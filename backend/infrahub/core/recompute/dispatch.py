@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core.merge.builder import build_default_branch_barrier
 from infrahub.core.merge.python_target_sources import build_python_target_resolver
 from infrahub.core.merge.recompute_coalescing import (
@@ -11,11 +13,13 @@ from infrahub.core.merge.recompute_coalescing import (
     CoalescedRecomputeSubmitter,
     RecomputeChainSubmitter,
 )
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.recompute.bulk_write import BulkRecomputeWriter
+from infrahub.core.recompute.merge_gate import MERGE_WAIT_POLL_INTERVAL_SECONDS, MergeSourceWriteGate
 from infrahub.core.registry import registry
 from infrahub.events.constants import NodeMutationOrigin
 from infrahub.exceptions import BranchNotFoundError
-from infrahub.workers.dependencies import get_database, get_event_service, get_workflow
+from infrahub.workers.dependencies import get_cache, get_database, get_event_service, get_workflow
 
 if TYPE_CHECKING:
     from infrahub.core.recompute.bulk_write import AttributeValueWrite, WrittenNode
@@ -83,7 +87,13 @@ async def build_bulk_recompute_dispatcher(*, schema_branch: SchemaBranch, coales
     read-set index and the barrier behind it, so a live pass is not made to build any of them.
     """
     db = await get_database()
-    writer = BulkRecomputeWriter(db=db, event_service=await get_event_service())
+    merge_gate = MergeSourceWriteGate(
+        db=db,
+        status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=await get_cache())),
+        sleep=asyncio.sleep,
+        poll_interval_seconds=MERGE_WAIT_POLL_INTERVAL_SECONDS,
+    )
+    writer = BulkRecomputeWriter(db=db, event_service=await get_event_service(), merge_gate=merge_gate)
     chain = None
     if coalesced:
         chain = RecomputeChainSubmitter(
