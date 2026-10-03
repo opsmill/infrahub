@@ -1,9 +1,11 @@
 import contextlib
 import logging
 import os
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 import typer
 from anyio.abc import TaskStatus
@@ -11,7 +13,9 @@ from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.exceptions import Error as SdkError
 from prefect import Flow
 from prefect import settings as prefect_settings
+from prefect.client.schemas.objects import Flow as FlowSchema
 from prefect.client.schemas.objects import FlowRun
+from prefect.client.schemas.responses import DeploymentResponse
 from prefect.context import AsyncClientContext
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
@@ -48,6 +52,7 @@ from infrahub.workers.dependencies import (
     set_component_type,
 )
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
+from infrahub.workers.read_cache import ExpiringModelCache
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
 from infrahub.workers.utils import get_parameter_name, load_flow_function
@@ -61,6 +66,8 @@ WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{T
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
 # FastAPI traces the health-check server that Prefect runs in the worker process, and those spans describe no work.
 PREFECT_WORKER_HEALTHCHECK_PATH = "/health"
+# Bounds how long the claim path keeps using a deployment after it has been re-saved or deleted.
+DEFINITION_READ_TTL_SECONDS = 60.0
 
 
 def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: InfrahubServices) -> None:
@@ -184,6 +191,7 @@ class InfrahubWorkerAsync(BaseWorker):
             )
         )
         await super().setup(**kwargs)
+        self._cache_definition_reads()
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -244,6 +252,23 @@ class InfrahubWorkerAsync(BaseWorker):
                 await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")
 
         return InfrahubWorkerAsyncResult(status_code=0, identifier=str(flow_run.id))
+
+    def _cache_definition_reads(self) -> None:
+        # Prefect 3.9 reads every claimed run's deployment and flow through this client, without a hook to supply them.
+        client = self.client
+        deployments = ExpiringModelCache(
+            read=client.read_deployment, ttl_seconds=DEFINITION_READ_TTL_SECONDS, clock=time.monotonic
+        )
+        flows = ExpiringModelCache(read=client.read_flow, ttl_seconds=DEFINITION_READ_TTL_SECONDS, clock=time.monotonic)
+
+        async def read_deployment(deployment_id: UUID | str) -> DeploymentResponse:
+            return await deployments.read(key=deployment_id)
+
+        async def read_flow(flow_id: UUID) -> FlowSchema:
+            return await flows.read(key=flow_id)
+
+        client.read_deployment = read_deployment  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
+        client.read_flow = read_flow  # type: ignore[method-assign]  # ty: ignore[invalid-assignment]
 
     async def _submit_scheduled_flow_runs(self, flow_run_response: list["WorkerFlowRunResponse"]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.
