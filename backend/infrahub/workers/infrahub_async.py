@@ -51,7 +51,7 @@ from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
 from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
 from infrahub.workers.suspension import skip_flow_run_suspension_observer
-from infrahub.workers.utils import get_parameter_name, load_flow_function
+from infrahub.workers.utils import get_parameter_name, load_flow_function, with_opt_in_result_persistence
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
 
 if TYPE_CHECKING:
@@ -237,7 +237,7 @@ class InfrahubWorkerAsync(BaseWorker):
 
         file_path, flow_name = entrypoint.split(":")
         module_path = file_path.removeprefix("backend/").removesuffix(".py").replace("/", ".")
-        flow_func = load_flow_function(module_path=module_path, flow_name=flow_name)
+        flow_func = with_opt_in_result_persistence(load_flow_function(module_path=module_path, flow_name=flow_name))
         inject_service_parameter(func=flow_func, parameters=flow_run.parameters, service=self.service)
         flow_run_logger.debug("Validating parameters")
         params = flow_func.validate_parameters(parameters=flow_run.parameters)
