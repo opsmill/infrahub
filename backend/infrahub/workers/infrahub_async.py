@@ -263,6 +263,11 @@ class InfrahubWorkerAsync(BaseWorker):
 
         return InfrahubWorkerAsyncResult(status_code=0, identifier=str(flow_run.id))
 
+    async def _propose_submitting_state(self, flow_run: FlowRun) -> None:  # noqa: ARG002
+        # Prefect>=3.6.22 proposes Submitting before every run, but a flow starts in this event loop right after
+        # its claim, so the state would only cost the task manager one more state transition per run.
+        return
+
     async def _submit_scheduled_flow_runs(self, flow_run_response: list["WorkerFlowRunResponse"]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.
         self._submission_window.replace_candidates(entries=flow_run_response)
