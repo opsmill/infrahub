@@ -26,7 +26,7 @@ Prefect server for runs due within the next 10 seconds (Prefect's prefetch windo
 in the pool, and gets back up to 200 of them, ordered by queue precedence and then by scheduled time.
 A poll changes nothing on the server: a run stays `SCHEDULED` until a worker claims it.
 
-Claiming and starting one run takes eight sequential calls to the Prefect API in seven steps (step 3
+Claiming and starting one run takes seven sequential calls to the Prefect API in six steps (step 3
 makes two). All of them except the `Running` report in step 6 go through the worker's own Prefect
 client, which holds 16 connections for the whole worker:
 
@@ -35,8 +35,10 @@ client, which holds 16 connections for the whole worker:
 3. read the deployment and the flow again, to build the job configuration;
 4. add the worker labels to the run;
 5. propose `Submitting`;
-6. start the flow in the worker's event loop, which reports `Running` through a client of its own;
-7. record the infrastructure id.
+6. start the flow in the worker's event loop, which reports `Running` through a client of its own.
+
+The worker signals the start without an infrastructure id: the flow runs in its own event loop, so
+there is no infrastructure to record or to kill when a pending run is cancelled.
 
 A run that has been claimed (`Pending` or later) belongs to one worker and is never reordered: queue
 precedence orders runs only while they are still `SCHEDULED` on the server.
@@ -65,8 +67,9 @@ gives back the slots of its batch. The worker keeps polling, and the runs it did
 scheduled on the server for the next poll.
 
 The window bounds runs being claimed, not runs executing: a worker runs any number of flows at once.
-Prefect's `--limit` caps executing flows instead, and a high-priority run then waits for a running
-flow to finish, since nothing preempts a flow that has started.
+Prefect's `--limit` does not cap executing flows either. Prefect frees a run's limit slot as soon as
+the worker signals the start without an infrastructure id, so `--limit` caps only the runs being
+claimed and started.
 
 ## Awaited child runs
 
