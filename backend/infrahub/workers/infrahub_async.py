@@ -294,6 +294,11 @@ class InfrahubWorkerAsync(BaseWorker):
         # its claim, so the state would only cost the task manager one more state transition per run.
         return
 
+    async def _give_worker_labels_to_flow_run(self, flow_run_id: UUID) -> None:  # noqa: ARG002
+        # Prefect>=3.1.2 labels every claimed run with the worker and its work pool; nothing reads these labels, and
+        # adding them costs the task manager one more request per run.
+        return
+
     async def _submit_scheduled_flow_runs(self, flow_run_response: list["WorkerFlowRunResponse"]) -> list[FlowRun]:
         # Runs left out of the window stay scheduled on the server, where the next poll orders them by priority again.
         self._submission_window.replace_candidates(entries=flow_run_response)
