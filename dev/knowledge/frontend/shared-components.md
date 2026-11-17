@@ -120,6 +120,10 @@ and an `action` such as `EditMetadataButton` for field-specific editing controls
 each item so hovering one item reveals only its icon. Keyboard focus and an open popover also
 reveal the icon. On devices without hover, the icon stays visible.
 
+### Proposed change action buttons
+
+The proposed change details card and the create form build their action control from `entities/proposed-changes/ui/action-button/`. `PcSplitActionButton` draws the main button and the chevron that opens the action picker: pass the action's `availability` entry to disable the main button when the backend reports the action unavailable, and `onOpenMenu` to enable the chevron and give it the `proposed-change-action-button-select` test id. `PcActionPicker` keeps the selected action and shows the "Please login" placeholder until the available actions load and a user is signed in. `PcActionComboboxList` lists the picker options and shows an unavailable option as dimmed text with its reason in a tooltip. Each action button keeps its own mutation and success message.
+
 ### Layout
 
 | Need | Use | Location |
