@@ -195,10 +195,11 @@ relationship.
 - `copy_from_template` gives a new node the owners that its object template gives, with the `HAS_OWNER_SOURCE` mark.
 
 The save of an attribute with a new `owner` property calls the same write with one owner, so it replaces all own
-owners of the attribute. A cleared `owner` property gives the inherit state. The save of a new `source` property
-calls `NodeSourcesWriteQuery` with one source in the same way, so it replaces all sources of the attribute, and a
-cleared `source` property closes all of them. These saves call `OwnershipRepository.write`, not
-`OwnershipWriter`.
+owners of the attribute. A cleared `owner` property gives the inherit state. When the input of an attribute gives
+`owners` and `owner` together, the attribute ignores `owner` (`Attribute.__init__` and `Attribute.from_graphql`), so
+the mutation writes the owners once. The save of a new `source` property calls `NodeSourcesWriteQuery` with one
+source in the same way, so it replaces all sources of the attribute, and a cleared `source` property closes all of
+them. These saves call `OwnershipRepository.write`, not `OwnershipWriter`.
 
 - A profile that sets the value of an attribute sets its `source` property to the profile
   (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. When the profile stops
