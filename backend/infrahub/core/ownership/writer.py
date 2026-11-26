@@ -31,6 +31,8 @@ class OwnerStatesWrite:
 
     owner_states: Mapping[HolderKey, StoredOwnerState]
     user_id: str
+    keep_deleted_owners: bool = True
+    """True for a copy of stored owner states, which keeps a deleted owner. False for the owners that a user gives."""
 
 
 class OwnershipWriter:
@@ -159,10 +161,14 @@ async def store_owner_states(
     owner_states: Mapping[HolderKey, StoredOwnerState],
     user_id: str,
     at: Timestamp | None = None,
+    keep_deleted_owners: bool = True,
 ) -> None:
-    """Store a copy of stored owner states on a saved node, deleted owners included.
+    """Store owner states on a saved node. Give the transaction and the time of the save.
 
-    Give the transaction and the time of the save.
+    Args:
+        keep_deleted_owners: True for a copy of stored owner states, which keeps a deleted owner. False for the
+            owners that a user gives.
+
     """
     if not owner_states:
         return
@@ -174,7 +180,13 @@ async def store_owner_states(
     )
     for holder, state in owner_states.items():
         await writer.apply(
-            node=node, holder=holder, state=state, at=at, user_id=user_id, stored=stored, keep_deleted_owners=True
+            node=node,
+            holder=holder,
+            state=state,
+            at=at,
+            user_id=user_id,
+            stored=stored,
+            keep_deleted_owners=keep_deleted_owners,
         )
 
 
