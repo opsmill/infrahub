@@ -22,7 +22,6 @@ from infrahub.graphql.initialization import GraphqlContext, GraphqlParams
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
 from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
-from infrahub.graphql.resolvers.ownership import OwnershipGraphqlResolver
 from infrahub.graphql.resolvers.prefix_utilization import PrefixUtilizationResolver
 from infrahub.permissions import PermissionManager
 
@@ -163,7 +162,6 @@ class TestMergeBranchPermission:
                 reader=PrefixUtilizationReader(db=db, node_manager=NodeManager)
             ),
             grouped_attribute_read_policy=GroupedAttributeReadPolicy(database_type=DatabaseType.NEO4J),
-            ownership_resolver=OwnershipGraphqlResolver(),
             account_session=session,
             permissions=permission_manager,
         )
