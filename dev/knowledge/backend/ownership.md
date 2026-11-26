@@ -451,6 +451,9 @@ the row of that branch, and a peer that another branch added shows in it too.
   only. The activity log query (`graphql/queries/event.py`) adds one `<attribute>__owners` entry to `attributes` for
   the `owners` property, with the display labels. An automation trigger cannot match this entry, because the event has
   no related resource for it.
+- The activity log reads the display labels of the owners and the sources on the branch of each event, with one read
+  for each branch. A source can exist on one branch only. A global event, or an event of a deleted branch, reads them
+  on the branch of the request.
 - The global edges of a `LineageSet` that a schema change hides never close. The retirement of branch-agnostic data
   (`core/query/agnostic_retention.py`) reads only `Attribute` and `Relationship` vertices.
 - A `HAS_OWNER_SOURCE` edge of the global branch stays open after the delete of a branch-aware object template.
