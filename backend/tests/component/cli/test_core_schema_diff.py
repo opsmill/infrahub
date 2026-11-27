@@ -113,6 +113,12 @@ class TestCoreSchemaUpdateOnExistingMenuItems:
 
         refreshed_schema = registry.schema.get_node_schema(name="CoreMenuItem", branch=default_branch)
         assert "collapsed" in refreshed_schema.attribute_names
-        reloaded = await registry.manager.get_one(db=db, id=menu_item.id, branch=default_branch)
-        assert reloaded is not None
-        assert reloaded.collapsed.value is False  # type: ignore[attr-defined]
+        results = await db.execute_query(
+            query="""
+            MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE {status: "active"}]->(a:Attribute {name: "collapsed"})
+                  -[hv:HAS_VALUE {status: "active"}]->(av:AttributeValue)
+            RETURN av.value AS stored_value
+            """,
+            params={"node_id": menu_item.id},
+        )
+        assert [result.get("stored_value") for result in results] == [False]
