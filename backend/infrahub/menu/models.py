@@ -82,6 +82,11 @@ class Menu:
     sections: dict[str, list[MenuItemList]] = field(default_factory=dict)
 
 
+def _read_collapsed(node: CoreMenuItem) -> bool:
+    # A branch keeps its old schema until it is rebased, so its menu items can lack the attribute.
+    return node.collapsed.value if "collapsed" in node.get_schema().attribute_names else False
+
+
 class MenuItem(BaseModel):
     id: str | None = None
     namespace: str = Field(..., description="Namespace of the menu item")
@@ -125,7 +130,7 @@ class MenuItem(BaseModel):
             kind=obj.kind.value or "",
             section=obj.section.value,
             permissions=obj.required_permissions.value or [],
-            collapsed=obj.collapsed.value,
+            collapsed=_read_collapsed(obj),
         )
 
     async def to_node(self, db: InfrahubDatabase, parent: CoreMenuItem | None = None) -> CoreMenuItem:
@@ -266,7 +271,7 @@ class MenuItemDefinition(BaseModel):
             kind=node.kind.value or "",
             section=node.section.value,
             order_weight=node.order_weight.value,
-            collapsed=node.collapsed.value,
+            collapsed=_read_collapsed(node),
         )
 
     def get_path(self) -> str | None:

@@ -333,6 +333,42 @@ describe("SidebarMenuSectionObject", () => {
       await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
     });
 
+    test("matches an item path that carries a fragment", async () => {
+      // GIVEN
+      window.history.pushState({}, "", "/objects/Router");
+      const section = await renderSection(buildItems("/objects/Router#details"));
+
+      // WHEN
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
+    });
+
+    test("matches an item path with a trailing slash on its list page", async () => {
+      // GIVEN
+      window.history.pushState({}, "", "/objects/Router");
+      const section = await renderSection(buildItems("/objects/Router/"));
+
+      // WHEN
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
+    });
+
+    test("matches an item path with a trailing slash on a detail page", async () => {
+      // GIVEN
+      window.history.pushState({}, "", "/objects/Router/18a3f2c4-0001");
+      const section = await renderSection(buildItems("/objects/Router/"));
+
+      // WHEN
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
+    });
+
     test("keeps collapsed groups collapsed on a page outside them", async () => {
       // GIVEN
       window.history.pushState({}, "", "/objects/Unrelated");

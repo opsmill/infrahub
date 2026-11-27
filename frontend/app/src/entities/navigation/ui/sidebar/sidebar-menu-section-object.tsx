@@ -27,9 +27,9 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
   return <SidebarMenuItemAvatar name={item.label} />;
 }
 
-// An empty path never matches, and the "/" boundary keeps `/objects/Ntp` from matching `/objects/NtpServer`.
+// Query, fragment and trailing slashes are ignored (so "/" is empty and never matches), and the "/" boundary keeps `/objects/Ntp` from matching `/objects/NtpServer`.
 const isCurrentPage = (itemPath: string, pathname: string) => {
-  const [itemPathname] = itemPath.split("?");
+  const itemPathname = itemPath.split(/[?#]/)[0].replace(/\/+$/, "");
   return (
     itemPathname !== "" && (pathname === itemPathname || pathname.startsWith(`${itemPathname}/`))
   );
