@@ -91,10 +91,10 @@
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T016 Add the changelog fragment `changelog/+menu-collapsed.added.md` using the `creating-changelog-entries` skill. Content: menu files accept `collapsed: true` on a nested group so it starts collapsed in the object menu, and the group holding the current page still opens.
-- [ ] T017 Try the upgrade check (critique E6). Look in `backend/tests/component/` for an existing test that runs the core schema update (`update_core_schema`) on a database whose schema lacks an attribute. If the harness supports it, add a test that creates a `CoreMenuItem` without `collapsed`, runs the update, and asserts `collapsed.value is False`. If it does not, leave quickstart step 4 as a manual check and say so in the report.
-- [ ] T018 Run the formatters and linters: `uv run invoke format`, `uv run invoke lint`, `cd frontend && pnpm biome:fix`, `uv run invoke backend.validate-generated`, `uv run invoke docs.validate`. Fix the failures.
-- [ ] T019 Run the full validation from `quickstart.md` steps 1 and 2. Record the results in the implement report.
+- [X] T016 Add the changelog fragment `changelog/+menu-collapsed.added.md` using the `creating-changelog-entries` skill. Content: menu files accept `collapsed: true` on a nested group so it starts collapsed in the object menu, and the group holding the current page still opens.
+- [X] T017 Try the upgrade check (critique E6). Look in `backend/tests/component/` for an existing test that runs the core schema update (`update_core_schema`) on a database whose schema lacks an attribute. If the harness supports it, add a test that creates a `CoreMenuItem` without `collapsed`, runs the update, and asserts `collapsed.value is False`. If it does not, leave quickstart step 4 as a manual check and say so in the report.
+- [X] T018 Run the formatters and linters: `uv run invoke format`, `uv run invoke lint`, `cd frontend && pnpm biome:fix`, `uv run invoke backend.validate-generated`, `uv run invoke docs.validate`. Fix the failures.
+- [X] T019 Run the full validation from `quickstart.md` steps 1 and 2. Record the results in the implement report.
 
 ---
 
