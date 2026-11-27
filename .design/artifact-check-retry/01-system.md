@@ -76,3 +76,11 @@ The Checks view can avoid most background errors by offering an action only when
 - **A way to view a background rejection from Checks.** The failed task is in the Tasks tab only. Options: a link to the Tasks tab in the toast, a list query of the proposed change's failed tasks after a retry, or a backend change that reports these errors before returning `ok`. The backend change would be a comment on #11724.
 - **A count of failed artifacts per definition**, on the validator row and in the summary. It needs a query change (a `count` of failed checks per validator) and a display, probably a `Badge`.
 - **A per-check retry action on the check card.** It is one `Button` with `check_ids` and `validator_id`, shown only on a failed or unknown artifact check.
+
+## Prototype mount (phase 2)
+
+- **Route**: `/_proto/artifact-check-retry`, inside the app layout (sidebar and header), registered in `frontend/app/src/app/router.tsx` with a `PROTOTYPE design-jam artifact-check-retry` comment.
+- **Frame**: every direction changes only the content of the Checks tab, so the history panel gets `frame` set to the content area, measured from the route's container.
+- **Static parts**: `page-frame-v1.tsx` copies the proposed change header and tab bar without data, so the prototype runs without a proposed change in the database.
+- **Prototype data**: `fixtures-v1.ts` holds the data. `use-simulated-checks-v1.ts` stands in for the run-check mutation and for polling. Both stay frozen once rev 1 is reviewed.
+- **Nothing new for the product**: the directions use only the parts listed under Covered and Close above.

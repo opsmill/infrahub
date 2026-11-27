@@ -53,7 +53,14 @@ Read from the #11724 diff, not from documentation:
 - The mutation checks the input shape and ownership before it returns. It checks retry history later, in a background task.
 - The Checks list does not refresh by itself while checks run.
 
-## Change found in phase 1 (2026-11-27), waiting for approval
+## Change found in phase 1 (2026-11-27), approved by the user the same day
+
+Decisions:
+
+- The replacement riskiest assumption below is approved.
+- "Every artifact check of one artifact definition" stays, with a label that says it re-renders the changed artifacts, for example "Run changed artifacts again". The user chose this over dropping the action or asking #11724 to force every artifact to run.
+
+The note as written before approval:
 
 #11724 changed after this brief was written: commit `fc72ca231e` finds failed artifact checks in the database instead of the cache. The riskiest assumption above no longer holds, because the record of failures cannot expire. The sections above stay as written, so the reason for the change can be read later.
 

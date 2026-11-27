@@ -196,6 +196,11 @@ export const router = createBrowserRouter([
                 path: "/global-preferences",
                 lazy: () => import("@/pages/global-preferences"),
               },
+              // PROTOTYPE design-jam artifact-check-retry
+              {
+                path: "/_proto/artifact-check-retry",
+                lazy: () => import("@/pages/_proto/artifact-check-retry"),
+              },
               {
                 path: "/proposed-changes",
                 children: [
