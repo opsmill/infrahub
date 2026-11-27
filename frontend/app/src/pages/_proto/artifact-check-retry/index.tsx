@@ -11,6 +11,7 @@ import { FailuresFirstRev02 } from "./failures-first/rev-02";
 import { DATASETS, type DatasetName } from "./fixtures-v1";
 import { InlineRev01 } from "./inline/rev-01";
 import { InlineRev02 } from "./inline/rev-02";
+import { InlineRev03 } from "./inline/rev-03";
 import { SplitRev01 } from "./split/rev-01";
 import { SplitRev02 } from "./split/rev-02";
 import { TodayRev01 } from "./today/rev-01";
@@ -20,6 +21,7 @@ const SLUG = "artifact-check-retry";
 const PR_URL: string | undefined = undefined;
 const REV_1_DATE = "2026-11-27";
 const REV_2_DATE = "2026-11-27";
+const REV_3_DATE = "2026-11-27";
 /** Rev 1 of "Failures first" had a knob for this; rev 2 has no use for it, so it is fixed at its default. */
 const FAILURES_PER_DEFINITION = 5;
 
@@ -64,6 +66,14 @@ const VARIANTS: Variant[] = [
         date: REV_2_DATE,
         render: (k) => (
           <InlineRev02 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
+        ),
+      },
+      {
+        rev: 3,
+        note: "Same two actions at every scope: Retry failed and Run again, for all check types",
+        date: REV_3_DATE,
+        render: (k) => (
+          <InlineRev03 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
         ),
       },
     ],

@@ -49,3 +49,54 @@ What the backend needs, because #11724 cannot do this today:
 - **List width in "List and detail"**: 320 px, still a knob.
 - **Failures shown per definition in "Failures first" rev 1**: fixed at 5. Rev 2 has no use for it.
 - **Check cards per page**: 10, as today.
+
+## One action model for every scope (rev 3, lead direction)
+
+The user noted on 2026-11-27 that rev 2 used different actions for artifacts and for the other check types, and asked for actions at four scopes: all checks, one check type, one check, and one failing step. Rev 3 uses the same two actions at every scope:
+
+- **"Retry failed"** appears only where something failed and runs only what failed.
+- **"Run again"** is always available and runs the whole scope.
+
+| Scope | Where the engineer finds it | "Retry failed" | "Run again" |
+| --- | --- | --- | --- |
+| All checks | Summary bar above the list | "Retry failed checks", primary button | "Run all checks again", ghost button |
+| One check type | Menu on the label under each chart ("Artifact ⌄", "Generator ⌄"), replacing today's retry icon that appears on hover only | "Retry failed generator checks" | "Run generator checks again" |
+| One check (validator) | Its row | "Retry failed", outline button | Row menu: "Run again". Artifact definitions also offer "Render all N artifacts again", after a confirmation |
+| One step (check of one target) | Its card | "Retry", outline button | Icon button with the tooltip "Run again" |
+
+Rules behind the table:
+
+- **Failing items get a visible button.** Every failing row has "Retry failed", whatever its check type, so failures look the same everywhere (*Law of Similarity*).
+- **Data and schema checks are each one validator** with one computation. Their "Retry failed" and "Run again" do the same thing. Both stay so that every row has the same pattern.
+- **Data conflicts, schema violations and repository checks have no step actions.** Their results come from one computation and cannot be run alone.
+- **Steps have actions for artifacts, generators and user checks**, which run once per target. The prototype data now gives the generator 48 targets (3 failed) and the user check 8 targets (2 failed) (`fixtures-v2.ts`).
+- **"Retry failed checks" retries the failing checks that have finished.** Failures in a check that is still running are counted and named in the summary, then wait.
+- **The summary counts failed steps in every check type**: "67 checks failed in 7 validators".
+
+## What the backend supports for each action
+
+From the code on the base branch: `run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py`, and the generator, repository and user validators in `proposed_change/tasks.py` and `git/tasks.py`. Nothing here was built or tested.
+
+| Action | Artifact | Generator | User check | Repository | Data, schema |
+| --- | --- | --- | --- | --- | --- |
+| Run one check type again | `check_type: ARTIFACT` | `GENERATOR` | `USER` (runs repository checks too) | `REPOSITORY` (runs user checks too) | `DATA`, `SCHEMA` |
+| Retry failed of one check | #11724: `validator_id` and `retry_failed_only` | Missing | Missing | Missing; can only run all repository and user checks | Same as running the type: one validator |
+| Run one check again | #11724: `validator_id` (renders changed artifacts) | Missing | Missing | Missing | Same as running the type |
+| Retry one failed step | #11724: `check_ids` and `retry_failed_only` | Missing | Missing | Not applicable | Not applicable |
+| Run one passed step again | Missing: needs `ALL` (see above) | Missing | Missing | Not applicable | Not applicable |
+
+To make every row of the table work, #11724's inputs would need to apply to more than artifacts:
+
+- `validator_id` for `GENERATOR`, `USER` and `REPOSITORY`
+- `check_ids` for `GENERATOR` and `USER`
+- the targets selection proposed above (`CHANGED | FAILED | ALL`) for `GENERATOR` and `USER`
+
+The API then has the same three inputs for every check type that runs once per target.
+
+**If only #11724 ships**, the view can still keep the same pattern:
+
+- For generator, user and repository rows, "Retry failed" and "Run again" run the whole check type, and their tooltip says so ("Runs every generator check again").
+- Generator and user check cards have no step actions.
+- Nothing else in the table changes.
+
+**Not decided**: whether to extend #11724 or open a follow-up for the other check types.
