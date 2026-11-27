@@ -43,6 +43,31 @@ What the backend needs, because #11724 cannot do this today:
 | "Rendering 1" | "Rendering 1 artifact…" | Says what is rendering |
 | Toasts only for retries | A toast for every action: retry, render one, render all, render changed, run a type, run all | Every action responds (*Doherty Threshold*) |
 
+## Two phases (rev 4)
+
+The user asked on 2026-11-27 to split the work in two: phase 1 retries failed artifacts only, and phase 2 is the rev 3 prototype, which can run anything again at every scope. Rev 4 of the lead direction is phase 1; rev 3 stays as phase 2.
+
+**Phase 1** uses only the inputs that #11724 adds, all with `check_type: ARTIFACT`:
+
+| Scope | Where the engineer finds it | Action | #11724 input |
+| --- | --- | --- | --- |
+| All failed artifacts | Summary bar, primary button; also the menu under the artifact chart | "Retry failed artifacts" | `retry_failed_only`, no `validator_id`: retries every definition whose validator did not succeed or did not complete (`refresh_artifacts` in `backend/infrahub/proposed_change/tasks.py`) |
+| One definition | Its row, outline button | "Retry failed" | `validator_id` and `retry_failed_only` |
+| One artifact | Its failed card | "Retry" | `validator_id`, `check_ids` and `retry_failed_only` |
+
+Phase 1 also keeps two actions that ship today, without new backend work:
+
+- "Run all checks again" is today's "Retry all" (`check_type: ALL`).
+- "Run generator checks again" and the matching label for each check type is today's retry per check type (`check_type` of that type). It moves from an icon that appears only on hover to a menu on the label under each chart, so phase 2 only adds items to that menu.
+
+Left for phase 2:
+
+- Actions on the rows and steps of generator, user, repository, data and schema checks. Their rows show the result and the failure count without actions; the summary says which other check types failed and that they run again from the menu under their chart.
+- "Render again" on an artifact that passed, and "Render all N artifacts again", which need the targets selection described above.
+- "Run again" on one definition. #11724 supports it (`validator_id` without `retry_failed_only`), but it renders only the artifacts that the branch changes, so failures that the branch does not change stay failed. Phase 1 leaves it out so that every new action does what its label says.
+
+**Not decided**: whether phase 1 keeps "Run again" on one definition, with the explanation that rev 3 shows in its menu.
+
 ## Values
 
 - **Checks tab badge**: not decided, still a knob. Either the number of validators (today) or the number of failed artifacts.

@@ -12,6 +12,7 @@ import { DATASETS, type DatasetName } from "./fixtures-v1";
 import { InlineRev01 } from "./inline/rev-01";
 import { InlineRev02 } from "./inline/rev-02";
 import { InlineRev03 } from "./inline/rev-03";
+import { InlineRev04 } from "./inline/rev-04";
 import { SplitRev01 } from "./split/rev-01";
 import { SplitRev02 } from "./split/rev-02";
 import { TodayRev01 } from "./today/rev-01";
@@ -22,6 +23,7 @@ const PR_URL: string | undefined = undefined;
 const REV_1_DATE = "2026-11-27";
 const REV_2_DATE = "2026-11-27";
 const REV_3_DATE = "2026-11-27";
+const REV_4_DATE = "2026-11-27";
 /** Rev 1 of "Failures first" had a knob for this; rev 2 has no use for it, so it is fixed at its default. */
 const FAILURES_PER_DEFINITION = 5;
 
@@ -74,6 +76,14 @@ const VARIANTS: Variant[] = [
         date: REV_3_DATE,
         render: (k) => (
           <InlineRev03 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
+        ),
+      },
+      {
+        rev: 4,
+        note: "Phase 1: retry failed artifacts only, with what #11724 ships (rev 3 is phase 2)",
+        date: REV_4_DATE,
+        render: (k) => (
+          <InlineRev04 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
         ),
       },
     ],
