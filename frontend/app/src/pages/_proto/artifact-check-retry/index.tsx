@@ -7,15 +7,21 @@ import { useTitle } from "@/shared/hooks/useTitle";
 
 import { DesignHistory, type Knob, type KnobValue, type Variant } from "./design-history-panel";
 import { FailuresFirstRev01 } from "./failures-first/rev-01";
+import { FailuresFirstRev02 } from "./failures-first/rev-02";
 import { DATASETS, type DatasetName } from "./fixtures-v1";
 import { InlineRev01 } from "./inline/rev-01";
+import { InlineRev02 } from "./inline/rev-02";
 import { SplitRev01 } from "./split/rev-01";
+import { SplitRev02 } from "./split/rev-02";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
 const SLUG = "artifact-check-retry";
 const PR_URL: string | undefined = undefined;
 const REV_1_DATE = "2026-11-27";
+const REV_2_DATE = "2026-11-27";
+/** Rev 1 of "Failures first" had a knob for this; rev 2 has no use for it, so it is fixed at its default. */
+const FAILURES_PER_DEFINITION = 5;
 
 const SHARED_KNOBS: Knob[] = [
   { key: "dataset", label: "Data", type: "select", options: [...DATASETS], value: DATASETS[0] },
@@ -40,22 +46,9 @@ const outcome = (k: Record<string, KnobValue>) => k.outcome as Outcome;
 
 const VARIANTS: Variant[] = [
   {
-    id: "today",
-    label: "Today",
-    bet: "Reference: the Checks view as it ships, with the same data. Only Retry all and a hover-only retry per check kind.",
-    revisions: [
-      {
-        rev: 1,
-        note: "Today's view with worst-case data",
-        date: REV_1_DATE,
-        render: (k) => <TodayRev01 dataset={dataset(k)} outcome={outcome(k)} />,
-      },
-    ],
-  },
-  {
     id: "inline",
     label: "At every level",
-    bet: "Each retry sits on what it retries: the page, a definition row, a check card. Nothing moves; actions are added in place.",
+    bet: "Each action sits on what it acts on: the page, a definition row, a check card. Today's layout stays; actions are added in place.",
     revisions: [
       {
         rev: 1,
@@ -65,23 +58,20 @@ const VARIANTS: Variant[] = [
           <InlineRev01 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
         ),
       },
+      {
+        rev: 2,
+        note: "Render again on any artifact, render all per definition, run one check type again",
+        date: REV_2_DATE,
+        render: (k) => (
+          <InlineRev02 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
+        ),
+      },
     ],
   },
   {
     id: "failures-first",
     label: "Failures first",
-    bet: "One panel above the checks collects every failed artifact by definition; all retries happen there.",
-    knobs: [
-      {
-        key: "perGroup",
-        label: "Failures shown per definition",
-        type: "range",
-        min: 3,
-        max: 20,
-        step: 1,
-        value: 5,
-      },
-    ],
+    bet: "The summary above today's list names every definition with failures and holds its retry, so failures are found without opening rows.",
     revisions: [
       {
         rev: 1,
@@ -92,7 +82,19 @@ const VARIANTS: Variant[] = [
             dataset={dataset(k)}
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}
-            perGroup={k.perGroup as number}
+            perGroup={FAILURES_PER_DEFINITION}
+          />
+        ),
+      },
+      {
+        rev: 2,
+        note: "Simpler: today's list kept, failed definitions listed in the summary",
+        date: REV_2_DATE,
+        render: (k) => (
+          <FailuresFirstRev02
+            dataset={dataset(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
           />
         ),
       },
@@ -101,7 +103,7 @@ const VARIANTS: Variant[] = [
   {
     id: "split",
     label: "List and detail",
-    bet: "Validators in a list, the selected one's checks beside it at full height, as CI tools lay out jobs.",
+    bet: "Validators in a list beside the selected one's checks, as CI tools lay out jobs, with the same summary, actions and cards as today.",
     knobs: [
       {
         key: "listWidth",
@@ -126,6 +128,32 @@ const VARIANTS: Variant[] = [
             listWidth={k.listWidth as number}
           />
         ),
+      },
+      {
+        rev: 2,
+        note: "Simpler: today's cards and actions, no filter, summary on top",
+        date: REV_2_DATE,
+        render: (k) => (
+          <SplitRev02
+            dataset={dataset(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
+          />
+        ),
+      },
+    ],
+  },
+  {
+    id: "today",
+    label: "Today",
+    bet: "Reference: the Checks view as it ships, with the same data. Only Retry all and a hover-only retry per check kind.",
+    revisions: [
+      {
+        rev: 1,
+        note: "Today's view with worst-case data",
+        date: REV_1_DATE,
+        render: (k) => <TodayRev01 dataset={dataset(k)} outcome={outcome(k)} />,
       },
     ],
   },

@@ -53,6 +53,10 @@ Read from the #11724 diff, not from documentation:
 - The mutation checks the input shape and ownership before it returns. It checks retry history later, in a background task.
 - The Checks list does not refresh by itself while checks run.
 
+## Scope change requested by the user (2026-11-27)
+
+"Retrying or forcing a successful artifact" is no longer out of scope: the user asked for a way to re-run what already ran, even when it succeeded. The design offers it per artifact and per definition. It needs a change to #11724, described in `03-decisions.md`. The out-of-scope list above stays as written, so the change can be read later.
+
 ## Change found in phase 1 (2026-11-27), approved by the user the same day
 
 Decisions:
