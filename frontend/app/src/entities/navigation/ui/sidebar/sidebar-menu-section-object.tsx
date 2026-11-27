@@ -27,10 +27,12 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
   return <SidebarMenuItemAvatar name={item.label} />;
 }
 
-const collectGroupIdentifiers = (items: MenuItem[]): string[] =>
-  items.flatMap((item) =>
-    item.children?.length ? [item.identifier, ...collectGroupIdentifiers(item.children)] : []
-  );
+const getDefaultExpandedKeys = (items: MenuItem[]): string[] =>
+  items.flatMap((item) => {
+    if (!item.children?.length) return [];
+    const nestedKeys = getDefaultExpandedKeys(item.children);
+    return item.collapsed === true ? nestedKeys : [item.identifier, ...nestedKeys];
+  });
 
 // Each level is pushed (level + 1) * 18px past its parent, plus the 1px guide line of every level above.
 const nestedIndentPx = (depth: number) => (18 * depth * (depth + 1)) / 2 + depth;
@@ -141,7 +143,7 @@ function ObjectGroup({ item }: { item: MenuItem }) {
       <Popover placement="right top" className="no-scrollbar min-w-60 overflow-auto">
         <NavigationTree
           aria-label={item.label}
-          defaultExpandedKeys={collectGroupIdentifiers(groupItems)}
+          defaultExpandedKeys={getDefaultExpandedKeys(groupItems)}
           className="p-1"
         >
           {groupItems.map((child) => (

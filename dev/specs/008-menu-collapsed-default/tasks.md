@@ -36,9 +36,9 @@
 
 ### Tests
 
-- [ ] T007 [P] [US1] In `backend/tests/unit/menu/test_models.py`, add tests showing that `MenuItemDict.from_definition` keeps `collapsed=True`, that `to_list()` output includes `collapsed` for parent and child, and that `diff_attributes` reports `{"collapsed": True}` when only that field changes.
-- [ ] T008 [P] [US1] In `backend/tests/component/menu/test_repository.py`, add a test that creates a menu with `MenuRepository.create_menu` from `MenuItemDefinition`s where a child group has `collapsed=True`, reads it back with `get_menu()`, and asserts `collapsed` is `True` on that group and `False` on the others in `to_rest()`. Add a second case where `update_menu` changes `collapsed` from `True` to `False` and the stored value follows.
-- [ ] T009 [P] [US1] In `frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.test.tsx`, add tests:
+- [X] T007 [P] [US1] In `backend/tests/unit/menu/test_models.py`, add tests showing that `MenuItemDict.from_definition` keeps `collapsed=True`, that `to_list()` output includes `collapsed` for parent and child, and that `diff_attributes` reports `{"collapsed": True}` when only that field changes.
+- [X] T008 [P] [US1] In `backend/tests/component/menu/test_repository.py`, add a test that creates a menu with `MenuRepository.create_menu` from `MenuItemDefinition`s where a child group has `collapsed=True`, reads it back with `get_menu()`, and asserts `collapsed` is `True` on that group and `False` on the others in `to_rest()`. Add a second case where `update_menu` changes `collapsed` from `True` to `False` and the stored value follows.
+- [X] T009 [P] [US1] In `frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.test.tsx`, add tests:
   - a nested group with `collapsed: true` hides its children when the top-level item opens, and a sibling group without it shows its children;
   - selecting the chevron on the collapsed group shows its children;
   - a collapsed group inside an expanded collapsed group stays collapsed after the outer group expands;
@@ -48,7 +48,7 @@
 
 ### Implementation
 
-- [ ] T010 [US1] In `frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.tsx`, replace `collectGroupIdentifiers` with `getDefaultExpandedKeys(items, pathname)`. For now it returns the identifiers of groups (items with children) where `collapsed !== true`, recursing into all children regardless of the parent's state. Pass its result to `NavigationTree.defaultExpandedKeys` in `ObjectGroup`. Treat a missing `collapsed` as expanded. Make T009 pass.
+- [X] T010 [US1] In `frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.tsx`, replace `collectGroupIdentifiers` with `getDefaultExpandedKeys(items, pathname)`. For now it returns the identifiers of groups (items with children) where `collapsed !== true`, recursing into all children regardless of the parent's state. Pass its result to `NavigationTree.defaultExpandedKeys` in `ObjectGroup`. Treat a missing `collapsed` as expanded. Make T009 pass.
 
 **Checkpoint**: US1 works without US2.
 

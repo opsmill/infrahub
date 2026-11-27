@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { ReactAriaRouterProvider } from "@/app/providers/react-aria-router-provider";
 
@@ -7,7 +8,7 @@ import { SidebarProvider } from "@/shared/components/layout/sidebar";
 import { SidebarMenuSectionObject } from "@/entities/navigation/ui/sidebar/sidebar-menu-section-object";
 
 import { render } from "../../../../../tests/components/render";
-import { generateMenuItem } from "../../../../../tests/fake/menu";
+import { generateMenuItem, generateMenuItems } from "../../../../../tests/fake/menu";
 
 const items = [
   generateMenuItem({
@@ -28,11 +29,11 @@ const items = [
   }),
 ];
 
-const renderSection = () =>
+const renderSection = (menuItems = items) =>
   render(
     <ReactAriaRouterProvider>
       <SidebarProvider>
-        <SidebarMenuSectionObject items={items} />
+        <SidebarMenuSectionObject items={menuItems} />
       </SidebarProvider>
     </ReactAriaRouterProvider>
   );
@@ -136,5 +137,116 @@ describe("SidebarMenuSectionObject", () => {
     // THEN
     await expect.element(section.getByRole("treegrid", { name: "Organization" })).toBeVisible();
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("textValue"));
+  });
+
+  describe("groups with collapsed set", () => {
+    const collapsedItems = [
+      generateMenuItem({
+        label: "Network",
+        path: "",
+        children: [
+          generateMenuItem({
+            label: "Routing",
+            path: "",
+            collapsed: true,
+            children: [
+              generateMenuItem({ label: "Router" }),
+              generateMenuItem({
+                label: "Protocols",
+                path: "",
+                collapsed: true,
+                children: [generateMenuItem({ label: "Bgp" })],
+              }),
+            ],
+          }),
+          generateMenuItem({
+            label: "Switching",
+            path: "",
+            children: [generateMenuItem({ label: "Switch" })],
+          }),
+        ],
+      }),
+    ];
+
+    test("hides the children of a collapsed group and shows those of its sibling", async () => {
+      // GIVEN
+      const section = await renderSection(collapsedItems);
+
+      // WHEN
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Switch" })).toBeVisible();
+      expect(section.getByRole("link", { name: "Router" }).query()).toBeNull();
+    });
+
+    test("shows the children of a collapsed group after selecting its chevron", async () => {
+      // GIVEN
+      const section = await renderSection(collapsedItems);
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // WHEN
+      await section.getByRole("button", { name: "Expand Routing" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
+    });
+
+    test("keeps a collapsed group collapsed inside an expanded collapsed group", async () => {
+      // GIVEN
+      const section = await renderSection(collapsedItems);
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // WHEN
+      await section.getByRole("button", { name: "Expand Routing" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
+      expect(section.getByRole("link", { name: "Bgp" }).query()).toBeNull();
+    });
+
+    test("collapses the group again after closing and reopening the menu", async () => {
+      // GIVEN
+      const section = await renderSection(collapsedItems);
+      await section.getByRole("button", { name: "Network" }).click();
+      await section.getByRole("button", { name: "Expand Routing" }).click();
+      await expect.element(section.getByRole("link", { name: "Router" })).toBeVisible();
+
+      // WHEN
+      await userEvent.keyboard("{Escape}");
+      await expect
+        .element(section.getByRole("dialog", { name: "Network" }))
+        .not.toBeInTheDocument();
+      await section.getByRole("button", { name: "Network" }).click();
+
+      // THEN
+      await expect.element(section.getByRole("link", { name: "Switch" })).toBeVisible();
+      expect(section.getByRole("link", { name: "Router" }).query()).toBeNull();
+    });
+
+    test("shows none of the 15 links of a collapsed group", async () => {
+      // GIVEN
+      const section = await renderSection([
+        generateMenuItem({
+          label: "Inventory",
+          path: "",
+          children: [
+            generateMenuItem({
+              label: "Devices",
+              path: "",
+              collapsed: true,
+              children: generateMenuItems(15, "Device"),
+            }),
+          ],
+        }),
+      ]);
+
+      // WHEN
+      await section.getByRole("button", { name: "Inventory" }).click();
+
+      // THEN
+      await expect.element(section.getByText("Devices")).toBeVisible();
+      expect(section.getByRole("link", { name: /^Device \d+$/ }).elements()).toHaveLength(0);
+    });
   });
 });
