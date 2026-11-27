@@ -77,3 +77,61 @@ async def test_update_menu_default_menu(
 
     diff = DeepDiff(default_menu_dict.to_rest().sections["object"], menu_after.to_rest().sections["object"])
     assert diff == {}
+
+
+def _menu_with_collapsed_group(collapsed: bool) -> list[MenuItemDefinition]:
+    return [
+        MenuItemDefinition(
+            namespace="Builtin",
+            name="Parent",
+            label="Parent",
+            children=[
+                MenuItemDefinition(
+                    namespace="Builtin",
+                    name="Group",
+                    label="Group",
+                    collapsed=collapsed,
+                    children=[MenuItemDefinition(namespace="Builtin", name="Leaf", label="Leaf")],
+                ),
+                MenuItemDefinition(namespace="Builtin", name="Sibling", label="Sibling"),
+            ],
+        )
+    ]
+
+
+async def test_create_menu_stores_collapsed(
+    menu_repository: MenuRepository,
+    default_branch: Branch,
+    register_core_models_schema: SchemaRoot,
+) -> None:
+    await menu_repository.create_menu(menu=_menu_with_collapsed_group(collapsed=True))
+
+    menu = await menu_repository.get_menu()
+
+    parent = next(item for item in menu.to_rest().sections["object"] if item.name == "Parent")
+    children = {child.name: child for child in parent.children}
+    assert parent.collapsed is False
+    assert children["Group"].collapsed is True
+    assert children["Group"].children[0].collapsed is False
+    assert children["Sibling"].collapsed is False
+
+
+async def test_update_menu_applies_collapsed_change(
+    menu_repository: MenuRepository,
+    default_branch: Branch,
+    register_core_models_schema: SchemaRoot,
+) -> None:
+    await menu_repository.create_menu(menu=_menu_with_collapsed_group(collapsed=True))
+    menu_nodes = await menu_repository.get_menu_db()
+    existing_menu = await menu_repository.get_menu(nodes=menu_nodes)
+
+    await menu_repository.update_menu(
+        existing_menu=existing_menu,
+        new_menu=MenuDict.from_definition_list(_menu_with_collapsed_group(collapsed=False)),
+        menu_nodes=menu_nodes,
+    )
+
+    menu_after = await menu_repository.get_menu()
+    parent = next(item for item in menu_after.to_rest().sections["object"] if item.name == "Parent")
+    group = next(child for child in parent.children if child.name == "Group")
+    assert group.collapsed is False
