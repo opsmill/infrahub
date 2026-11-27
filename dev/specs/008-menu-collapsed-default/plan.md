@@ -86,6 +86,12 @@ changelog/+menu-collapsed.added.md                      # fragment
 - **Frontend function**: `getDefaultExpandedKeys(items, pathname)` walks the tree. A group is expanded when it is not `collapsed`, or when any descendant's path matches the current pathname (research R5). The function stays in the component file because only this component uses it.
 - **Path match**: compare `location.pathname` with the pathname part of `item.path`, as an exact match or as a prefix followed by `/`.
 - **Built-in menu**: unchanged. `backend/infrahub/menu/menu.py` does not set the field.
+- **Older servers**: the frontend treats any value except `true` as expanded, so a missing field behaves as `false`.
+- **Removing the key from a file** (critique P4): a component test loads a menu item with `collapsed: true`, upserts it again without the key, and records the stored value. The docs state the observed behavior. If the value stays `true`, the docs tell authors to set `collapsed: false`.
+- **Upgrade check** (critique E6): try a component test that runs the core schema update on a database holding a menu item created without the attribute. If the harness cannot do that, quickstart step 4 stays a manual check and the report marks it as not run.
+- **Path matching tests** (critique E2): include an item path with a query string.
+- **Docs version note** (critique P5): the reference row says the key is available from the release that ships it.
+- **SDK submodule** (critique E8): separate task and commit in `python_sdk`, listed as a PR dependency.
 
 ## Complexity Tracking
 
