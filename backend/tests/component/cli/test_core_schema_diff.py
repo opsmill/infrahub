@@ -1,7 +1,9 @@
 import pytest
 
+from infrahub.cli.db import update_core_schema
 from infrahub.core import registry
 from infrahub.core.branch import Branch
+from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -80,3 +82,37 @@ class TestCoreSchemaDiffFromDatabase:
         attrs_diff = node_diff.changed["attributes"]
         assert attrs_diff is not None
         assert removed_attribute.name in attrs_diff.added
+
+
+class TestCoreSchemaUpdateOnExistingMenuItems:
+    async def test_update_core_schema_defaults_collapsed_to_false_on_existing_menu_items(
+        self, db: InfrahubDatabase, default_branch: Branch
+    ) -> None:
+        # simulate a database created by a release that has no `collapsed` attribute on menu items
+        schema_branch = registry.schema.register_schema(
+            schema=SchemaRoot(**internal_schema), branch=default_branch.name
+        )
+        schema_branch.load_schema(schema=SchemaRoot(**core_models))
+        schema_branch.load_schema(schema=SchemaRoot(**deprecated_models))
+        schema_branch.process()
+        for kind in ("CoreMenu", "CoreMenuItem"):
+            menu_schema = schema_branch.get(name=kind, duplicate=True)
+            menu_schema.attributes = [attr for attr in menu_schema.attributes if attr.name != "collapsed"]
+            schema_branch.set(name=kind, schema=menu_schema)
+        await registry.schema.load_schema_to_db(schema=schema_branch, branch=default_branch, db=db)
+
+        menu_item_schema = (await registry.schema.load_schema_from_db(db=db, branch=default_branch)).get(
+            name="CoreMenuItem"
+        )
+        assert "collapsed" not in menu_item_schema.attribute_names
+        menu_item = await Node.init(db=db, schema=menu_item_schema, branch=default_branch)
+        await menu_item.new(db=db, namespace="Custom", name="LegacyItem", label="Legacy")
+        await menu_item.save(db=db)
+
+        await update_core_schema(db=db, initialize=False)
+
+        refreshed_schema = registry.schema.get_node_schema(name="CoreMenuItem", branch=default_branch)
+        assert "collapsed" in refreshed_schema.attribute_names
+        reloaded = await registry.manager.get_one(db=db, id=menu_item.id, branch=default_branch)
+        assert reloaded is not None
+        assert reloaded.collapsed.value is False  # type: ignore[attr-defined]
