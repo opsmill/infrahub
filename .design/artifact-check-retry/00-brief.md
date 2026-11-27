@@ -52,3 +52,11 @@ Read from the #11724 diff, not from documentation:
   - `check_ids`: requires `validator_id`
 - The mutation checks the input shape and ownership before it returns. It checks retry history later, in a background task.
 - The Checks list does not refresh by itself while checks run.
+
+## Change found in phase 1 (2026-11-27), waiting for approval
+
+#11724 changed after this brief was written: commit `fc72ca231e` finds failed artifact checks in the database instead of the cache. The riskiest assumption above no longer holds, because the record of failures cannot expire. The sections above stay as written, so the reason for the change can be read later.
+
+Proposed replacement for the riskiest assumption: the engineer can tell that a retry is running and when it ends. The mutation returns only `ok`, the Checks list does not refresh, and the backend still rejects some retries in a background task that appears in the Tasks tab only. Details in `01-system.md`.
+
+A second change to "Done looks like": "every artifact check of one artifact definition" re-renders only the targets the branch changes, not every target. The action needs a label that says so, or a backend change.
