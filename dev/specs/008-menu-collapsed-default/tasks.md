@@ -12,7 +12,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm the worktree can run the backend menu tests and frontend sidebar tests before any change: `uv run pytest backend/tests/unit/menu -q` and `cd frontend/app && pnpm vitest run src/entities/navigation/ui/sidebar`. If `import infrahub_sdk` fails, run `uv sync --all-groups --reinstall-package infrahub-server`. Record the baseline result.
+- [X] T001 Confirm the worktree can run the backend menu tests and frontend sidebar tests before any change: `uv run pytest backend/tests/unit/menu -q` and `cd frontend/app && pnpm vitest run src/entities/navigation/ui/sidebar`. If `import infrahub_sdk` fails, run `uv sync --all-groups --reinstall-package infrahub-server`. Record the baseline result.
 
 ---
 
