@@ -70,6 +70,8 @@ A menu author reads the menu file reference and the nested menus guide, and find
 - **Built-in menu.** The default Infrahub menu does not set the key, so it does not change.
 - **Branches.** The menu is read per branch. A branch can hold a menu with different `collapsed` values, and the user views the values of the branch they are on.
 - **Changing the key.** A menu author changes `collapsed` from `true` to `false` and loads the file again. The next time the panel opens, the group is expanded.
+- **Removing the key.** A menu author deletes `collapsed: true` from the file and loads it again. A menu load leaves attributes that are absent from the file unchanged, so the group probably stays collapsed. To undo the setting, the author sets `collapsed: false`. A test confirms the actual behavior, and the docs describe the behavior that the test finds.
+- **Older Infrahub versions.** A menu file that uses `collapsed` fails to load on a version without the attribute. The docs name the release that adds it.
 - **Narrow sidebar.** When the user collapses the whole sidebar to icons, the panel behaves the same way. The narrow sidebar setting and group collapse are independent.
 
 ## Requirements *(mandatory)*
@@ -97,7 +99,7 @@ A menu author reads the menu file reference and the nested menus guide, and find
 
 ### Measurable Outcomes
 
-- **SC-001**: With the SD-WAN menu from the Slack thread and *System features* set to `collapsed: true`, the open panel shows 15 fewer rows than today (the 15 children of *System features*).
+- **SC-001**: With a menu like the SD-WAN menu from the Slack thread, where a group of 15 children is set to `collapsed: true`, the open panel shows those 15 children hidden. A test fixture with the same shape measures this.
 - **SC-002**: A user on a page inside a collapsed group sees the current page's item in the open panel without selecting any chevron, in 100% of tested cases.
 - **SC-003**: Every existing menu file in the repository's test fixtures loads and renders the same as before the change. These include `models/base_menu.yml` and the car-dealership menus.
 - **SC-004**: After an upgrade from the previous release, existing menu items render expanded, with no manual migration step.
