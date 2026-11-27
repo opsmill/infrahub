@@ -27,11 +27,24 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
   return <SidebarMenuItemAvatar name={item.label} />;
 }
 
-const getDefaultExpandedKeys = (items: MenuItem[]): string[] =>
+// An empty path never matches, and the "/" boundary keeps `/objects/Ntp` from matching `/objects/NtpServer`.
+const isCurrentPage = (itemPath: string, pathname: string) => {
+  const [itemPathname] = itemPath.split("?");
+  return (
+    itemPathname !== "" && (pathname === itemPathname || pathname.startsWith(`${itemPathname}/`))
+  );
+};
+
+const holdsCurrentPage = (item: MenuItem, pathname: string): boolean =>
+  isCurrentPage(item.path, pathname) ||
+  (item.children ?? []).some((child) => holdsCurrentPage(child, pathname));
+
+const getDefaultExpandedKeys = (items: MenuItem[], pathname: string): string[] =>
   items.flatMap((item) => {
     if (!item.children?.length) return [];
-    const nestedKeys = getDefaultExpandedKeys(item.children);
-    return item.collapsed === true ? nestedKeys : [item.identifier, ...nestedKeys];
+    const nestedKeys = getDefaultExpandedKeys(item.children, pathname);
+    const isExpanded = item.collapsed !== true || holdsCurrentPage(item, pathname);
+    return isExpanded ? [item.identifier, ...nestedKeys] : nestedKeys;
   });
 
 // Each level is pushed (level + 1) * 18px past its parent, plus the 1px guide line of every level above.
@@ -143,7 +156,7 @@ function ObjectGroup({ item }: { item: MenuItem }) {
       <Popover placement="right top" className="no-scrollbar min-w-60 overflow-auto">
         <NavigationTree
           aria-label={item.label}
-          defaultExpandedKeys={getDefaultExpandedKeys(groupItems)}
+          defaultExpandedKeys={getDefaultExpandedKeys(groupItems, location.pathname)}
           className="p-1"
         >
           {groupItems.map((child) => (

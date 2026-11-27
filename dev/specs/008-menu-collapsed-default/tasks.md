@@ -62,7 +62,7 @@
 
 ### Tests
 
-- [ ] T011 [P] [US2] In `sidebar-menu-section-object.test.tsx`, add tests:
+- [X] T011 [P] [US2] In `sidebar-menu-section-object.test.tsx`, add tests:
   - on the list page of an item inside a collapsed group, the group is expanded when the popover opens;
   - with two nested collapsed groups above the current page, both are expanded;
   - on an object detail page (`/objects/<Kind>/<id>`) of an item inside a collapsed group, the group is expanded;
@@ -73,7 +73,7 @@
 
 ### Implementation
 
-- [ ] T012 [US2] In `sidebar-menu-section-object.tsx`, extend `getDefaultExpandedKeys` so a group is also expanded when any descendant item's path matches the current pathname. Match: take the pathname part of `item.path` (before `?`). It matches when it equals `location.pathname`, or when `location.pathname` starts with it followed by `/`. Read `location.pathname` from the `useLocation()` call already in `ObjectGroup`. Make T011 pass.
+- [X] T012 [US2] In `sidebar-menu-section-object.tsx`, extend `getDefaultExpandedKeys` so a group is also expanded when any descendant item's path matches the current pathname. Match: take the pathname part of `item.path` (before `?`). It matches when it equals `location.pathname`, or when `location.pathname` starts with it followed by `/`. Read `location.pathname` from the `useLocation()` call already in `ObjectGroup`. Make T011 pass.
 
 **Checkpoint**: US1 and US2 both pass.
 
