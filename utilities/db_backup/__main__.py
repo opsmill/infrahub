@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Generator
 
 import docker
+from docker.errors import NotFound
 from docker.models.containers import Container
 from docker.models.networks import Network
 
@@ -197,7 +198,7 @@ class Neo4jBackupRestoreBase:
             self._print_message("Existing export container found, removing")
             existing_exporter_container.stop()
             existing_exporter_container.remove()
-        except docker.errors.NotFound:
+        except NotFound:
             pass
 
         volumes = {
