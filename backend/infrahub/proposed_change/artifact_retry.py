@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.artifacts.checks import artifact_check_name
+from infrahub.artifacts.checks import artifact_check_name, artifact_target_name
 from infrahub.core.constants import ValidatorConclusion
 from infrahub.exceptions import ValidationError
 
@@ -61,8 +61,12 @@ class ArtifactRunPlanner:
         self._targets_by_artifact = {target.artifact_id: target.target_id for target in targets if target.artifact_id}
         self._targets_by_name: dict[str, list[str]] = defaultdict(list)
         for target in targets:
+            target_names = {artifact_target_name(display_label=target.label, target_id=target.target_id)}
+            # Checks written by earlier versions name a target whose display label is empty by that empty label.
             if target.label is not None:
-                name = artifact_check_name(artifact_name=artifact_name, target_name=target.label)
+                target_names.add(target.label)
+            for target_name in target_names:
+                name = artifact_check_name(artifact_name=artifact_name, target_name=target_name)
                 self._targets_by_name[name].append(target.target_id)
         self._unresolved_checks = list(unresolved_checks)
 

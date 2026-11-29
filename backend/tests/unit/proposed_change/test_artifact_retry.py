@@ -66,6 +66,40 @@ def test_a_check_with_an_artifact_never_matches_a_target_by_name() -> None:
 
 
 @dataclass
+class UnlabeledTargetCase:
+    name: str
+    label: str | None
+    check_name: str
+
+
+UNLABELED_TARGET_CASES: list[UnlabeledTargetCase] = [
+    UnlabeledTargetCase(name="missing_label_named_by_id", label=None, check_name="config: router-9"),
+    UnlabeledTargetCase(name="empty_label_named_by_id", label="", check_name="config: router-9"),
+    UnlabeledTargetCase(name="empty_label_named_by_empty_label", label="", check_name="config: "),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNLABELED_TARGET_CASES])
+def test_a_target_without_a_label_matches_its_check_by_name(test_case: UnlabeledTargetCase) -> None:
+    planner = ArtifactRunPlanner(
+        artifact_name=ARTIFACT_NAME,
+        targets=[ArtifactTarget(target_id="router-9", label=test_case.label, artifact_id=None)],
+        unresolved_checks=[
+            ArtifactCheckState(
+                check_id="failed-9",
+                artifact_id=None,
+                name=test_case.check_name,
+                conclusion=ValidatorConclusion.FAILURE.value,
+            )
+        ],
+    )
+
+    assert planner.plan_failed_retry(requested_checks=None) == ArtifactRunPlan(
+        target_ids=["router-9"], check_ids={"router-9": "failed-9"}, obsolete_check_ids=[], keeps_failure=False
+    )
+
+
+@dataclass
 class SharedNameCase:
     name: str
     unresolved_check_ids: list[str]

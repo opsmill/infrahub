@@ -32,7 +32,7 @@ from prefect.states import Completed, Failed
 from pydantic import BaseModel
 
 from infrahub import config, lock
-from infrahub.artifacts.checks import artifact_check_name, save_artifact_check
+from infrahub.artifacts.checks import artifact_check_name, artifact_target_name, save_artifact_check
 from infrahub.artifacts.models import CheckArtifactCreate
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
@@ -809,6 +809,7 @@ async def _run_artifact_target(
 ) -> ValidatorConclusion:
     if check_id is None and artifact_id is None:
         check_id = str(uuid.uuid4())
+    target_name = artifact_target_name(display_label=member.display_label, target_id=member.id)
     try:
         repository = model.branch_diff.get_repository(repository_id=model.artifact_definition.repository_id)
         check_model = CheckArtifactCreate(
@@ -831,7 +832,7 @@ async def _run_artifact_target(
             variables=await member.extract(params=artifact_definition.parameters.value),
             target_id=member.id,
             target_kind=member.get_kind(),
-            target_name=member.display_label,
+            target_name=target_name,
             timeout=model.artifact_definition.timeout,
             validator_id=validator_id,
             check_id=check_id,
@@ -855,8 +856,7 @@ async def _run_artifact_target(
                 check_id=check_id,
                 artifact_id=artifact_id,
                 name=artifact_check_name(
-                    artifact_name=model.artifact_definition.artifact_name,
-                    target_name=member.display_label or member.id,
+                    artifact_name=model.artifact_definition.artifact_name, target_name=target_name
                 ),
                 origin=model.artifact_definition.repository_id,
                 conclusion=ValidatorConclusion.FAILURE,

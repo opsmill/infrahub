@@ -16,6 +16,11 @@ def artifact_check_name(*, artifact_name: str, target_name: str) -> str:
     return f"{artifact_name}: {target_name}"
 
 
+def artifact_target_name(*, display_label: str | None, target_id: str) -> str:
+    """Return the name of a target in its artifact check: its display label, or its ID when the label is empty."""
+    return display_label or target_id
+
+
 async def save_artifact_check(
     client: InfrahubClient,
     *,
