@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from graphene import Field, Int, List, NonNull, ObjectType, String
@@ -8,7 +9,7 @@ from prefect.client.schemas.objects import StateType
 
 from infrahub.core.constants import TaskConclusion
 from infrahub.graphql.field_extractor import extract_graphql_fields
-from infrahub.graphql.queries.task_actions import TaskActionGenerator
+from infrahub.graphql.queries.task_actions import AvailableAction, TaskActionGenerator
 from infrahub.graphql.types.task import TaskNodes, TaskState
 from infrahub.proposed_change.artifact_task_retry import (
     ArtifactCheckTask,
@@ -33,6 +34,9 @@ if TYPE_CHECKING:
 
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.proposed_change.artifact_task_retry import ArtifactTaskRetryPlanner
+
+
+NO_RETRY_REFUSALS: Mapping[str, str] = MappingProxyType({})
 
 
 class ArtifactRetryRefusalReader:
@@ -72,18 +76,13 @@ class FlowRunConnectionSerializer:
     def __init__(self) -> None:
         self._action_generator = TaskActionGenerator()
 
-    def serialize(self, result: FlowRunQueryResult, retry_refusals: Mapping[str, str] | None = None) -> dict[str, Any]:
-        """Render the runs of a query result.
-
-        Args:
-            result: The runs to render.
-            retry_refusals: Why a retry would be refused, keyed by the ID of each task whose retry would be.
-
-        """
-        refusals = retry_refusals or {}
+    def serialize(
+        self, result: FlowRunQueryResult, retry_refusals: Mapping[str, str] = NO_RETRY_REFUSALS
+    ) -> dict[str, Any]:
+        """Render the runs of a query result, with the reason of each refused retry keyed by the ID of its task."""
         return {
             "count": result.count,
-            "edges": [{"node": self._serialize_node(run=run, retry_refusals=refusals)} for run in result.runs],
+            "edges": [{"node": self._serialize_node(run=run, retry_refusals=retry_refusals)} for run in result.runs],
         }
 
     def _serialize_node(self, run: EnrichedFlowRun, retry_refusals: Mapping[str, str]) -> dict[str, Any]:
@@ -109,11 +108,7 @@ class FlowRunConnectionSerializer:
             "branch": run.branch,
             "tags": flow.tags,
             "workflow": run.workflow_name,
-            "available_actions": self._action_generator.generate(
-                workflow_name=run.workflow_name,
-                state_type=flow.state_type,
-                retry_refusal=retry_refusals.get(str(flow.id)),
-            ),
+            "available_actions": self._available_actions(run=run, retry_refusals=retry_refusals),
             "related_node": related_node.id if related_node else None,
             "related_node_kind": related_node.kind if related_node else None,
             "related_nodes": [node.model_dump() for node in run.related_nodes],
@@ -126,6 +121,13 @@ class FlowRunConnectionSerializer:
             "http_request": http.get("request"),
             "http_response": http.get("response"),
         }
+
+    def _available_actions(self, run: EnrichedFlowRun, retry_refusals: Mapping[str, str]) -> list[AvailableAction]:
+        actions = self._action_generator.generate(workflow_name=run.workflow_name, state_type=run.flow_run.state_type)
+        retry_refusal = retry_refusals.get(str(run.flow_run.id))
+        if retry_refusal is None:
+            return actions
+        return self._action_generator.refuse_retry(actions=actions, reason=retry_refusal)
 
 
 def _build_fetch_options(fields: dict[str, Any], log_limit: int | None, log_offset: int | None) -> FlowRunFetchOptions:

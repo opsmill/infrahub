@@ -310,7 +310,9 @@ class ArtifactDefinitionTaskRetryResolver(ArtifactTaskRetryResolver):
         proposed_change_states = await self._read_proposed_change_states(
             ids={run.proposed_change for run in runs.values()}
         )
-        unresolved_checks = await self._count_unresolved_checks(validators=list(validators.values()))
+        unresolved_validator_ids = await self._find_validators_with_unresolved_checks(
+            validators=list(validators.values())
+        )
 
         for position, run in runs.items():
             validator = validators.get(position)
@@ -320,7 +322,7 @@ class ArtifactDefinitionTaskRetryResolver(ArtifactTaskRetryResolver):
             outcomes[position] = self._decide(
                 run=run,
                 validator=validator,
-                unresolved_checks=unresolved_checks.get(validator.id, 0),
+                has_unresolved_check=validator.id in unresolved_validator_ids,
                 proposed_change_state=proposed_change_states.get(run.proposed_change),
             )
         return [outcomes[position] for position in range(len(parameters))]
@@ -352,13 +354,13 @@ class ArtifactDefinitionTaskRetryResolver(ArtifactTaskRetryResolver):
         self,
         run: ArtifactDefinitionRun,
         validator: CoreArtifactValidator,
-        unresolved_checks: int,
+        has_unresolved_check: bool,
         proposed_change_state: ProposedChangeState | None,
     ) -> CheckRunRequest | RetryRefusal:
         refusal = self._refuse_validator(validator=validator)
         if refusal is not None:
             return refusal
-        if unresolved_checks == 0:
+        if not has_unresolved_check:
             return NO_UNRESOLVED_CHECK
         refusal = self._refuse_proposed_change(state=proposed_change_state)
         if refusal is not None:
@@ -370,19 +372,19 @@ class ArtifactDefinitionTaskRetryResolver(ArtifactTaskRetryResolver):
             validator_id=validator.id,
         )
 
-    async def _count_unresolved_checks(self, validators: Sequence[CoreArtifactValidator]) -> dict[str, int]:
-        counts: dict[str, int] = {}
+    async def _find_validators_with_unresolved_checks(self, validators: Sequence[CoreArtifactValidator]) -> set[str]:
         failed_validator_ids = sorted(
             {validator.id for validator in validators if self._refuse_validator(validator=validator) is None}
         )
-        # A count cannot be grouped by validator, so each failed validator takes one read.
-        for validator_id in failed_validator_ids:
-            counts[validator_id] = await self.node_manager.count(
-                db=self.db,
-                schema=CoreArtifactCheck,
-                filters={"validator__ids": [validator_id], "conclusion__values": list(UNRESOLVED_CHECK_CONCLUSIONS)},
-            )
-        return counts
+        if not failed_validator_ids:
+            return set()
+        unresolved_validators = await self.node_manager.query(
+            db=self.db,
+            schema=CoreArtifactValidator,
+            filters={"ids": failed_validator_ids, "checks__conclusion__values": list(UNRESOLVED_CHECK_CONCLUSIONS)},
+            fields={"state": None},
+        )
+        return {validator.id for validator in unresolved_validators}
 
 
 class ArtifactTaskRetryPlanner:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -35,6 +36,7 @@ from infrahub.webhook.tasks.process import webhook_send
 from infrahub.workflows.catalogue import REQUEST_PROPOSED_CHANGE_PIPELINE, WEBHOOK_SEND
 from infrahub.workflows.constants import TAG_NAMESPACE
 from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql_mutation, graphql_query
 from tests.helpers.permissions import define_permissions
 
@@ -84,6 +86,21 @@ query TaskActions($ids: [String!]) {
     }
 }
 """
+
+TASK_IDS = """
+query TaskIds($ids: [String!]) {
+    InfrahubTask(ids: $ids, limit: 50) {
+        edges {
+            node {
+                id
+            }
+        }
+    }
+}
+"""
+
+NODE_LIST_QUERY = "node_get_list"
+"""The name of the database query that every read of validators, checks and proposed changes starts with."""
 
 ARTIFACT_NAME = "configuration"
 FAILED_ARTIFACT_ID = "17b3b2f0-89aa-4fdd-8beb-c1e5b0e5d661"
@@ -846,9 +863,90 @@ class TestTaskRetry:
         assert result.errors is None
         assert result.data
         assert len(expected) == len(TARGET_RETRY_CASES) + 1 + len(REFUSAL_CASES)
+        assert len(result.data["InfrahubTask"]["edges"]) == len(expected)
         assert {
             edge["node"]["id"]: edge["node"]["available_actions"] for edge in result.data["InfrahubTask"]["edges"]
         } == expected
+
+    async def create_run_of_each_case(self, prefect_client: PrefectClient, checks: ArtifactChecks) -> list[str]:
+        """Create one finished or running task for each accepted and refused case, and return their IDs."""
+        parameters: list[tuple[ArtifactTask, dict[str, Any], StateType]] = [
+            (ArtifactTask.TARGET, retry_case.build_parameters(checks), StateType.COMPLETED)
+            for retry_case in TARGET_RETRY_CASES
+        ]
+        parameters.append(
+            (
+                ArtifactTask.DEFINITION,
+                definition_parameters(
+                    checks=checks, proposed_change_id=checks.proposed_change_id, definition_id=checks.definition_id
+                ),
+                StateType.COMPLETED,
+            )
+        )
+        parameters.extend(
+            (refusal_case.task, refusal_case.build_parameters(checks), refusal_case.state)
+            for refusal_case in REFUSAL_CASES
+        )
+        task_ids: list[str] = []
+        for task, task_parameters, state in parameters:
+            run = await self.create_artifact_run(
+                prefect_client=prefect_client, task=task, parameters=task_parameters, state=state
+            )
+            task_ids.append(str(run.id))
+        return task_ids
+
+    async def count_task_queries(
+        self, counting_db: CountingInfrahubDatabase, query: str, task_ids: list[str]
+    ) -> tuple[int, Counter[str]]:
+        """Run a task query and return the number of tasks it returned and the database queries it made."""
+        counting_db.reset_counts()
+        result = await graphql_query(query=query, db=counting_db, variables={"ids": task_ids})
+        assert result.errors is None
+        assert result.data
+        return len(result.data["InfrahubTask"]["edges"]), Counter(counting_db.query_counts)
+
+    async def test_task_query_reads_the_checks_of_a_page_together(
+        self,
+        db: InfrahubDatabase,
+        prefect_client: PrefectClient,
+        artifact_checks: ArtifactChecks,
+    ) -> None:
+        """A page that holds every case twice makes the same database queries as a page that holds it once."""
+        first_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
+        second_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+        await self.count_task_queries(counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks)
+        nbr_tasks_once, queries_once = await self.count_task_queries(
+            counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks
+        )
+        nbr_tasks_twice, queries_twice = await self.count_task_queries(
+            counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks + second_tasks
+        )
+
+        assert (nbr_tasks_once, nbr_tasks_twice) == (len(first_tasks), 2 * len(first_tasks))
+        assert queries_once[NODE_LIST_QUERY] > 0
+        assert queries_twice == queries_once
+
+    async def test_task_query_reads_no_check_unless_it_selects_the_actions(
+        self,
+        db: InfrahubDatabase,
+        prefect_client: PrefectClient,
+        artifact_checks: ArtifactChecks,
+    ) -> None:
+        task_ids = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+        nbr_tasks_with_actions, queries_with_actions = await self.count_task_queries(
+            counting_db=counting_db, query=TASK_ACTIONS, task_ids=task_ids
+        )
+        nbr_tasks_ids_only, queries_ids_only = await self.count_task_queries(
+            counting_db=counting_db, query=TASK_IDS, task_ids=task_ids
+        )
+
+        assert (nbr_tasks_with_actions, nbr_tasks_ids_only) == (len(task_ids), len(task_ids))
+        assert queries_with_actions[NODE_LIST_QUERY] > 0
+        assert queries_ids_only[NODE_LIST_QUERY] == 0
 
     @pytest.mark.parametrize("task", list(ArtifactTask))
     async def test_cancel_of_an_artifact_task_is_not_supported(

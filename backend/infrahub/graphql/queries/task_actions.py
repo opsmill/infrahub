@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from prefect.client.schemas.objects import TERMINAL_STATES, StateType
 
@@ -36,31 +36,30 @@ class TaskActionGenerator:
     """Generates the recovery actions a task run exposes from its workflow and current state.
 
     A webhook delivery supports retry once it has settled and cancel while it is still in flight. An artifact
-    check task supports retry once it has finished and left a check to retry. The state of its run does not say
-    whether it did, because a failed render also ends in a completed run, so the caller passes the reason a retry
-    would be refused. Any other task type exposes no actions.
+    check task supports retry once it has finished. The state of its run does not say whether it left a check to
+    retry, because a failed render also ends in a completed run, so a caller that knows a retry would be refused
+    turns the retry down with the reason. Any other task type exposes no actions.
     """
 
-    def generate(
-        self, workflow_name: str | None, state_type: StateType | None, retry_refusal: str | None = None
-    ) -> list[AvailableAction]:
-        """Return the actions of a run of this workflow in this state.
-
-        Args:
-            workflow_name: The name of the workflow of the run.
-            state_type: The current state of the run.
-            retry_refusal: Why a retry of a finished artifact check task would be refused, when it would be.
-
-        """
+    def generate(self, workflow_name: str | None, state_type: StateType | None) -> list[AvailableAction]:
         if workflow_name == WEBHOOK_SEND.name:
             return self._delivery_actions(state_type=state_type)
         if workflow_name in ARTIFACT_CHECK_WORKFLOW_NAMES:
-            return self._artifact_check_actions(state_type=state_type, retry_refusal=retry_refusal)
+            return self._artifact_check_actions(state_type=state_type)
         return []
 
     def reads_retry_outcome(self, workflow_name: str | None, state_type: StateType | None) -> bool:
         """Whether the retry of this run also depends on what its artifact checks recorded."""
         return workflow_name in ARTIFACT_CHECK_WORKFLOW_NAMES and state_type in TERMINAL_STATES
+
+    def refuse_retry(self, actions: list[AvailableAction], reason: str) -> list[AvailableAction]:
+        """Return the actions with an available retry made unavailable for this reason."""
+        return [
+            replace(action, available=False, unavailability_reason=reason)
+            if action.action == TaskActionType.RETRY and action.available
+            else action
+            for action in actions
+        ]
 
     def require_available(
         self, workflow_name: str | None, state_type: StateType | None, action: TaskActionType
@@ -101,6 +100,12 @@ class TaskActionGenerator:
             ),
         ]
 
-    def _artifact_check_actions(self, state_type: StateType | None, retry_refusal: str | None) -> list[AvailableAction]:
-        reason = retry_refusal if state_type in TERMINAL_STATES else ARTIFACT_CHECK_RETRY_UNAVAILABLE_REASON
-        return [AvailableAction(action=TaskActionType.RETRY, available=reason is None, unavailability_reason=reason)]
+    def _artifact_check_actions(self, state_type: StateType | None) -> list[AvailableAction]:
+        can_retry = state_type in TERMINAL_STATES
+        return [
+            AvailableAction(
+                action=TaskActionType.RETRY,
+                available=can_retry,
+                unavailability_reason=None if can_retry else ARTIFACT_CHECK_RETRY_UNAVAILABLE_REASON,
+            )
+        ]

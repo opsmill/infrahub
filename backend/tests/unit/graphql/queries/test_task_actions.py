@@ -27,7 +27,6 @@ class AvailableActionsCase:
     workflow_name: str | None
     state_type: StateType | None
     expected: list[AvailableAction]
-    retry_refusal: str | None = None
 
 
 RETRY_AVAILABLE = AvailableAction(action=TaskActionType.RETRY, available=True)
@@ -153,42 +152,49 @@ CASES = [
         state_type=None,
         expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
     ),
-    AvailableActionsCase(
-        name="artifact_target_check_finished_with_nothing_to_retry_blocks_retry",
-        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
-        state_type=StateType.COMPLETED,
-        retry_refusal=CHECK_PASSED,
-        expected=[ARTIFACT_CHECK_RETRY_REFUSED],
-    ),
-    AvailableActionsCase(
-        name="artifact_definition_check_finished_with_nothing_to_retry_blocks_retry",
-        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
-        state_type=StateType.FAILED,
-        retry_refusal=CHECK_PASSED,
-        expected=[ARTIFACT_CHECK_RETRY_REFUSED],
-    ),
-    AvailableActionsCase(
-        name="artifact_check_in_progress_reports_its_state_before_the_refusal",
-        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
-        state_type=StateType.RUNNING,
-        retry_refusal=CHECK_PASSED,
-        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
-    ),
-    AvailableActionsCase(
-        name="delivery_ignores_the_refusal_of_an_artifact_check_retry",
-        workflow_name=WEBHOOK_SEND.name,
-        state_type=StateType.COMPLETED,
-        retry_refusal=CHECK_PASSED,
-        expected=[RETRY_AVAILABLE, CANCEL_BLOCKED],
-    ),
 ]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_generate_available_actions(case: AvailableActionsCase) -> None:
-    actions = TaskActionGenerator().generate(
-        workflow_name=case.workflow_name, state_type=case.state_type, retry_refusal=case.retry_refusal
-    )
+    actions = TaskActionGenerator().generate(workflow_name=case.workflow_name, state_type=case.state_type)
+    assert actions == case.expected
+
+
+@dataclass
+class RefuseRetryCase:
+    name: str
+    actions: list[AvailableAction]
+    expected: list[AvailableAction]
+
+
+REFUSE_RETRY_CASES = [
+    RefuseRetryCase(
+        name="available_retry_becomes_unavailable_for_the_reason",
+        actions=[RETRY_AVAILABLE],
+        expected=[ARTIFACT_CHECK_RETRY_REFUSED],
+    ),
+    RefuseRetryCase(
+        name="retry_blocked_by_the_state_keeps_its_reason",
+        actions=[ARTIFACT_CHECK_RETRY_BLOCKED],
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
+    RefuseRetryCase(
+        name="other_actions_are_left_as_they_are",
+        actions=[RETRY_AVAILABLE, CANCEL_AVAILABLE],
+        expected=[ARTIFACT_CHECK_RETRY_REFUSED, CANCEL_AVAILABLE],
+    ),
+    RefuseRetryCase(
+        name="no_action_stays_no_action",
+        actions=[],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("case", REFUSE_RETRY_CASES, ids=[case.name for case in REFUSE_RETRY_CASES])
+def test_refuse_retry_turns_down_only_an_available_retry(case: RefuseRetryCase) -> None:
+    actions = TaskActionGenerator().refuse_retry(actions=case.actions, reason=CHECK_PASSED)
     assert actions == case.expected
 
 
