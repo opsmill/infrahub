@@ -27,6 +27,7 @@ class AvailableActionsCase:
     workflow_name: str | None
     state_type: StateType | None
     expected: list[AvailableAction]
+    retry_refusal: str | None = None
 
 
 RETRY_AVAILABLE = AvailableAction(action=TaskActionType.RETRY, available=True)
@@ -42,6 +43,10 @@ CANCEL_IN_PROGRESS = AvailableAction(
 )
 ARTIFACT_CHECK_RETRY_BLOCKED = AvailableAction(
     action=TaskActionType.RETRY, available=False, unavailability_reason=ARTIFACT_CHECK_RETRY_UNAVAILABLE_REASON
+)
+CHECK_PASSED = "The artifact check 'configuration: device' passed, so there is nothing to retry."
+ARTIFACT_CHECK_RETRY_REFUSED = AvailableAction(
+    action=TaskActionType.RETRY, available=False, unavailability_reason=CHECK_PASSED
 )
 
 
@@ -148,10 +153,90 @@ CASES = [
         state_type=None,
         expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
     ),
+    AvailableActionsCase(
+        name="artifact_target_check_finished_with_nothing_to_retry_blocks_retry",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.COMPLETED,
+        retry_refusal=CHECK_PASSED,
+        expected=[ARTIFACT_CHECK_RETRY_REFUSED],
+    ),
+    AvailableActionsCase(
+        name="artifact_definition_check_finished_with_nothing_to_retry_blocks_retry",
+        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
+        state_type=StateType.FAILED,
+        retry_refusal=CHECK_PASSED,
+        expected=[ARTIFACT_CHECK_RETRY_REFUSED],
+    ),
+    AvailableActionsCase(
+        name="artifact_check_in_progress_reports_its_state_before_the_refusal",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.RUNNING,
+        retry_refusal=CHECK_PASSED,
+        expected=[ARTIFACT_CHECK_RETRY_BLOCKED],
+    ),
+    AvailableActionsCase(
+        name="delivery_ignores_the_refusal_of_an_artifact_check_retry",
+        workflow_name=WEBHOOK_SEND.name,
+        state_type=StateType.COMPLETED,
+        retry_refusal=CHECK_PASSED,
+        expected=[RETRY_AVAILABLE, CANCEL_BLOCKED],
+    ),
 ]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_generate_available_actions(case: AvailableActionsCase) -> None:
-    actions = TaskActionGenerator().generate(workflow_name=case.workflow_name, state_type=case.state_type)
+    actions = TaskActionGenerator().generate(
+        workflow_name=case.workflow_name, state_type=case.state_type, retry_refusal=case.retry_refusal
+    )
     assert actions == case.expected
+
+
+@dataclass
+class RetryOutcomeCase:
+    name: str
+    workflow_name: str | None
+    state_type: StateType | None
+    expected: bool
+
+
+RETRY_OUTCOME_CASES = [
+    RetryOutcomeCase(
+        name="finished_artifact_target_check",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.COMPLETED,
+        expected=True,
+    ),
+    RetryOutcomeCase(
+        name="failed_artifact_definition_check",
+        workflow_name=REQUEST_ARTIFACT_DEFINITION_CHECK.name,
+        state_type=StateType.FAILED,
+        expected=True,
+    ),
+    RetryOutcomeCase(
+        name="artifact_check_in_progress",
+        workflow_name=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE.name,
+        state_type=StateType.RUNNING,
+        expected=False,
+    ),
+    RetryOutcomeCase(
+        name="settled_delivery",
+        workflow_name=WEBHOOK_SEND.name,
+        state_type=StateType.COMPLETED,
+        expected=False,
+    ),
+    RetryOutcomeCase(
+        name="unknown_workflow",
+        workflow_name=None,
+        state_type=StateType.COMPLETED,
+        expected=False,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", RETRY_OUTCOME_CASES, ids=[case.name for case in RETRY_OUTCOME_CASES])
+def test_reads_retry_outcome_only_for_finished_artifact_check_tasks(case: RetryOutcomeCase) -> None:
+    reads_outcome = TaskActionGenerator().reads_retry_outcome(
+        workflow_name=case.workflow_name, state_type=case.state_type
+    )
+    assert reads_outcome is case.expected

@@ -977,14 +977,14 @@ async def test_task_query_polymorphic_typing(
     assert "http_request" not in dummy_node
 
 
-async def test_task_query_artifact_check_tasks_expose_retry_once_finished(
+async def test_task_query_artifact_check_tasks_expose_retry_and_never_cancel(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: None,
     prefect_client: PrefectClient,
     delete_flow_runs: None,
 ) -> None:
-    """A finished artifact check task offers retry whatever its result, and never cancel."""
+    """Retry is blocked while the run is in progress, and afterwards when its parameters name no validator."""
     for name, flow, state in (
         ("artifact-target-completed", check_artifact_target, "COMPLETED"),
         ("artifact-target-failed", check_artifact_target, "FAILED"),
@@ -1000,7 +1000,16 @@ async def test_task_query_artifact_check_tasks_expose_retry_once_finished(
 
     assert result.errors is None
     assert result.data
-    retry_available = [{"action": "RETRY", "available": True, "unavailability_reason": None}]
+    retry_refused = [
+        {
+            "action": "RETRY",
+            "available": False,
+            "unavailability_reason": (
+                "The parameters stored for this task do not identify its artifact validator. "
+                "Run the artifact checks of the proposed change again."
+            ),
+        }
+    ]
     retry_blocked = [
         {"action": "RETRY", "available": False, "unavailability_reason": "Artifact check still in progress"}
     ]
@@ -1013,10 +1022,10 @@ async def test_task_query_artifact_check_tasks_expose_retry_once_finished(
         )
         for edge in result.data["InfrahubTask"]["edges"]
     } == {
-        "artifact-target-completed": ("TaskNode", "git-repository-check-artifact-create", retry_available),
-        "artifact-target-failed": ("TaskNode", "git-repository-check-artifact-create", retry_available),
+        "artifact-target-completed": ("TaskNode", "git-repository-check-artifact-create", retry_refused),
+        "artifact-target-failed": ("TaskNode", "git-repository-check-artifact-create", retry_refused),
         "artifact-target-running": ("TaskNode", "git-repository-check-artifact-create", retry_blocked),
-        "artifact-definition-completed": ("TaskNode", "artifacts-generation-validation", retry_available),
+        "artifact-definition-completed": ("TaskNode", "artifacts-generation-validation", retry_refused),
         "artifact-definition-scheduled": ("TaskNode", "artifacts-generation-validation", retry_blocked),
     }
 

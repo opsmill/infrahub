@@ -35,7 +35,7 @@ from infrahub.webhook.tasks.process import webhook_send
 from infrahub.workflows.catalogue import REQUEST_PROPOSED_CHANGE_PIPELINE, WEBHOOK_SEND
 from infrahub.workflows.constants import TAG_NAMESPACE
 from tests.adapters.workflow import WorkflowRecorder
-from tests.helpers.graphql import graphql_mutation
+from tests.helpers.graphql import graphql_mutation, graphql_query
 from tests.helpers.permissions import define_permissions
 
 if TYPE_CHECKING:
@@ -64,6 +64,23 @@ CANCEL_TASK = """
 mutation CancelTask($id: String!) {
     InfrahubTaskCancel(data: {id: $id}) {
         ok
+    }
+}
+"""
+
+TASK_ACTIONS = """
+query TaskActions($ids: [String!]) {
+    InfrahubTask(ids: $ids, limit: 50) {
+        edges {
+            node {
+                id
+                available_actions {
+                    action
+                    available
+                    unavailability_reason
+                }
+            }
+        }
     }
 }
 """
@@ -236,6 +253,12 @@ class RefusalCase:
     build_parameters: Callable[[ArtifactChecks], dict[str, Any]]
     expected_error: str
     state: StateType = StateType.COMPLETED
+    expected_reason: str | None = None
+
+    @property
+    def unavailability_reason(self) -> str:
+        """The reason the task query reports, which is the error of the mutation unless the case names another."""
+        return self.expected_reason or self.expected_error
 
 
 REFUSAL_CASES: list[RefusalCase] = [
@@ -246,6 +269,7 @@ REFUSAL_CASES: list[RefusalCase] = [
             checks=checks, validator_id=checks.validator_id, check_id=checks.failed_check_id, target_name="device"
         ),
         expected_error="Retry is unavailable: Artifact check still in progress.",
+        expected_reason="Artifact check still in progress",
         state=StateType.RUNNING,
     ),
     RefusalCase(
@@ -367,6 +391,7 @@ REFUSAL_CASES: list[RefusalCase] = [
             checks=checks, proposed_change_id=checks.proposed_change_id, definition_id=checks.definition_id
         ),
         expected_error="Retry is unavailable: Artifact check still in progress.",
+        expected_reason="Artifact check still in progress",
         state=StateType.RUNNING,
     ),
     RefusalCase(
@@ -779,6 +804,51 @@ class TestTaskRetry:
         assert result.errors
         assert [error.message for error in result.errors] == [case.expected_error]
         assert recorder.calls == []
+
+    async def test_task_query_offers_retry_only_on_the_tasks_whose_retry_is_accepted(
+        self,
+        db: InfrahubDatabase,
+        prefect_client: PrefectClient,
+        artifact_checks: ArtifactChecks,
+    ) -> None:
+        """One page of tasks from several validators and proposed changes reports each task on its own checks."""
+        expected: dict[str, list[dict[str, Any]]] = {}
+        for retry_case in TARGET_RETRY_CASES:
+            run = await self.create_artifact_run(
+                prefect_client=prefect_client,
+                task=ArtifactTask.TARGET,
+                parameters=retry_case.build_parameters(artifact_checks),
+            )
+            expected[str(run.id)] = [{"action": "RETRY", "available": True, "unavailability_reason": None}]
+        definition_run = await self.create_artifact_run(
+            prefect_client=prefect_client,
+            task=ArtifactTask.DEFINITION,
+            parameters=definition_parameters(
+                checks=artifact_checks,
+                proposed_change_id=artifact_checks.proposed_change_id,
+                definition_id=artifact_checks.definition_id,
+            ),
+        )
+        expected[str(definition_run.id)] = [{"action": "RETRY", "available": True, "unavailability_reason": None}]
+        for refusal_case in REFUSAL_CASES:
+            run = await self.create_artifact_run(
+                prefect_client=prefect_client,
+                task=refusal_case.task,
+                parameters=refusal_case.build_parameters(artifact_checks),
+                state=refusal_case.state,
+            )
+            expected[str(run.id)] = [
+                {"action": "RETRY", "available": False, "unavailability_reason": refusal_case.unavailability_reason}
+            ]
+
+        result = await graphql_query(query=TASK_ACTIONS, db=db, variables={"ids": list(expected)})
+
+        assert result.errors is None
+        assert result.data
+        assert len(expected) == len(TARGET_RETRY_CASES) + 1 + len(REFUSAL_CASES)
+        assert {
+            edge["node"]["id"]: edge["node"]["available_actions"] for edge in result.data["InfrahubTask"]["edges"]
+        } == expected
 
     @pytest.mark.parametrize("task", list(ArtifactTask))
     async def test_cancel_of_an_artifact_task_is_not_supported(

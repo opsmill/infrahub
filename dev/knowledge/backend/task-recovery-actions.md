@@ -9,14 +9,15 @@ retry.
 
 A task run exposes recovery actions through the `available_actions` field of the GraphQL `Task`
 type. `TaskActionGenerator` (`graphql/queries/task_actions.py`) derives the action set from the
-run's workflow name and current state, with one rule per task type. `InfrahubTaskRetry` and
-`InfrahubTaskCancel` carry the actions out and apply the same rule again, so an action that no
-longer applies is refused.
+run's workflow name and current state, with one rule per task type. For a finished artifact check
+task it also takes the reason a retry would be refused, because the state of that run does not say
+whether a check failed. `InfrahubTaskRetry` and `InfrahubTaskCancel` carry the actions out and apply
+the same rule again, so an action that no longer applies is refused.
 
 | Task type | Workflows | Retry | Cancel |
 |-----------|-----------|-------|--------|
 | Webhook delivery | `WEBHOOK_SEND` | Once the delivery has settled, or is being cancelled | While the delivery is in flight |
-| Artifact check | `GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE`, `REQUEST_ARTIFACT_DEFINITION_CHECK` | Once the run has finished | Not offered |
+| Artifact check | `GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE`, `REQUEST_ARTIFACT_DEFINITION_CHECK` | Once the run has finished, when it left a failed or unfinished check that can run again | Not offered |
 
 Any other task type exposes no action. The delivery-specific behavior is in
 [Webhooks](webhooks.md#delivery-operability).
@@ -33,12 +34,13 @@ a task type retryable, add its availability rule to `TaskActionGenerator` and it
 ## Artifact check retry
 
 Do not retry an artifact check task by replaying the parameters stored with its run. They hold the
-repository commit of the earlier run, a run of one target does not update the conclusion of the
-validator, and a replay skips the lock of the artifact definition and the check that the proposed
-change is open. The handler submits the request that `CoreProposedChangeRunCheck` submits for a
-failed-only retry. Both build it with `proposed_change/check_run.py::CheckRunRequestBuilder`, which
-validates the selection of checks, the state of the proposed change, and that the validator and the
-checks belong to it. The retry requires the permissions that `CoreProposedChangeRunCheck` requires.
+repository commit of the earlier run. A replayed run of one target also runs outside the lock of the
+artifact definition, does not check that the proposed change is open and does not update the
+conclusion of the validator. The handler submits the request that `CoreProposedChangeRunCheck`
+submits for a failed-only retry. Both build it with
+`proposed_change/check_run.py::CheckRunRequestBuilder`, which validates the selection of checks, the
+state of the proposed change, and that the validator and the checks belong to it. The retry requires
+the permissions that `CoreProposedChangeRunCheck` requires.
 
 - A `git-repository-check-artifact-create` task retries the check of its target. That is the check
   the run names in `check_id`. When the run names none, it is the validator's check of the same
@@ -46,18 +48,25 @@ checks belong to it. The retry requires the permissions that `CoreProposedChange
 - An `artifacts-generation-validation` task retries every failed or unfinished check of the
   validator of its artifact definition.
 
-Retry is offered on every finished artifact check task, not only on a failed one. The task history
-reads the result of a task from the state of its run, and the flow that checks a target records a
-failed render in the check and ends in a completed state. The mutation therefore reads the check and
-its validator (`proposed_change/artifact_task_retry.py`), and returns an error without submitting
-anything in these cases:
+The task history reads the result of a task from the state of its run, and the flow that checks a
+target records a failed render in the check and ends in a completed state. Whether a finished task
+can be retried is therefore read from its check and its validator
+(`proposed_change/artifact_task_retry.py::ArtifactTaskRetryPlanner`). The retry is refused in these
+cases, in this order:
 
 - The validator or the check is not found.
-- The check passed, or the validator passed.
+- The check of a target task passed.
 - The checks of the validator are not complete. The flow refuses a failed-only retry of such a
-  validator after the mutation has returned, so the mutation refuses it first. This also refuses a
+  validator after the mutation has returned, so the retry is refused first. This also refuses a
   retry while the checks of the validator are still running.
+- The validator passed, or the validator of a definition task has no failed or unfinished check.
 - The proposed change is not open.
+
+The task query and the mutation share the planner. The query reports a refused retry as unavailable,
+with the reason as `unavailability_reason`, and the mutation returns the same reason as its error
+and submits nothing. The query runs the planner only when it selects `available_actions`, and the
+planner reads the validators, checks and proposed changes of all the tasks of a page together. Keep
+both properties when changing it: a page of the task history can hold one task per artifact target.
 
 The mutation returns no `task` for an artifact check retry. The request goes to a run of
 `REQUEST_PROPOSED_CHANGE_PIPELINE`, an internal workflow that the task history does not list.

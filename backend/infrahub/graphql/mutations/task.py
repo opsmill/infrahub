@@ -18,8 +18,9 @@ from infrahub.exceptions import ValidationError
 from infrahub.graphql.queries.task_actions import UNSUPPORTED_ACTION_REASON, TaskActionGenerator
 from infrahub.graphql.types.task import TaskActionType, TaskInfo
 from infrahub.proposed_change.artifact_task_retry import (
-    ArtifactDefinitionTaskRetryResolver,
-    ArtifactTargetTaskRetryResolver,
+    ArtifactCheckTask,
+    RetryRefusal,
+    build_artifact_task_retry_planner,
 )
 from infrahub.proposed_change.check_run import CheckRunRequestBuilder
 from infrahub.task_manager.flow_run.prefect_client import PrefectClientAdapter
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.permissions.manager import PermissionManager
-    from infrahub.proposed_change.artifact_task_retry import ArtifactTaskRetryResolver
+    from infrahub.proposed_change.artifact_task_retry import ArtifactTaskRetryPlanner
     from infrahub.services.adapters.workflow import InfrahubWorkflow
     from infrahub.task_manager.flow_run.prefect_client import ReaderPrefectClient
     from infrahub.workflows.models import WorkflowInfo
@@ -210,22 +211,26 @@ class ArtifactCheckRetryHandler(TaskRetryHandler):
 
     def __init__(
         self,
-        resolver: ArtifactTaskRetryResolver,
+        planner: ArtifactTaskRetryPlanner,
         request_builder: CheckRunRequestBuilder,
         workflow: InfrahubWorkflow,
         context: InfrahubContext,
     ) -> None:
-        self.resolver = resolver
+        self.planner = planner
         self.request_builder = request_builder
         self.workflow = workflow
         self.context = context
 
     def supports(self, run: DeliveryRun) -> bool:
-        return run.workflow_name == self.resolver.workflow_name
+        return self.planner.supports(workflow_name=run.workflow_name)
 
     async def retry(self, run: DeliveryRun) -> WorkflowInfo | None:
-        request = await self.resolver.resolve(parameters=run.parameters)
-        pipeline_request = await self.request_builder.build(request=request)
+        [outcome] = await self.planner.plan(
+            tasks=[ArtifactCheckTask(workflow_name=run.workflow_name, parameters=run.parameters)]
+        )
+        if isinstance(outcome, RetryRefusal):
+            raise ValidationError(input_value=outcome.reason)
+        pipeline_request = await self.request_builder.build(request=outcome)
         await self.workflow.submit_workflow(
             workflow=REQUEST_PROPOSED_CHANGE_PIPELINE,
             parameters={"model": pipeline_request},
@@ -275,13 +280,7 @@ def build_task_retry_dispatcher(graphql_context: GraphqlContext, run: DeliveryRu
                 context=context,
             ),
             ArtifactCheckRetryHandler(
-                resolver=ArtifactTargetTaskRetryResolver(db=graphql_context.db, node_manager=NodeManager),
-                request_builder=request_builder,
-                workflow=workflow,
-                context=context,
-            ),
-            ArtifactCheckRetryHandler(
-                resolver=ArtifactDefinitionTaskRetryResolver(db=graphql_context.db, node_manager=NodeManager),
+                planner=build_artifact_task_retry_planner(db=graphql_context.db),
                 request_builder=request_builder,
                 workflow=workflow,
                 context=context,
