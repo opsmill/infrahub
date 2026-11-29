@@ -32,8 +32,39 @@ describe("TaskActions", () => {
     await expect
       .element(component.getByText('Retry "Generate artifact startup-config" task?'))
       .toBeVisible();
-    await expect.element(component.getByText(/The current one stays Completed/)).toBeVisible();
+    await expect
+      .element(
+        component.getByText(
+          "This creates a new task with the same settings. The current one stays Completed. Track progress in the new run."
+        )
+      )
+      .toBeVisible();
   });
+
+  test.each(["git-repository-check-artifact-create", "artifacts-generation-validation"])(
+    "describes the retry of a %s task as a new run of its failed checks",
+    async (workflow) => {
+      const task = {
+        id: "task-4",
+        title: "Validating generation of artifacts for startup-config",
+        state: "COMPLETED",
+        workflow,
+        available_actions: [{ action: "RETRY", available: true, unavailability_reason: null }],
+      };
+
+      const component = await render(<TaskActions task={task} />);
+
+      await component.getByRole("button", { name: "Retry" }).click();
+
+      await expect
+        .element(
+          component.getByText(
+            "This runs again the artifact checks that this task left failed or unfinished. The current task stays Completed. View the result in the Checks tab of the proposed change."
+          )
+        )
+        .toBeVisible();
+    }
+  );
 
   test("shows the Cancel action when it is available and opens a destructive confirmation", async () => {
     const task = {

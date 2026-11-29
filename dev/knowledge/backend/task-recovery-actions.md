@@ -31,6 +31,11 @@ the task history lists for the retry, or none, and the mutation returns that run
 a task type retryable, add its availability rule to `TaskActionGenerator` and its handler to
 `build_task_retry_dispatcher`.
 
+The frontend shows one Retry button for every task type and words its confirmation from the workflow
+of the task (`frontend/app/src/entities/tasks/ui/task-actions.tsx`). Its default wording says that
+the retry creates a new task with the same settings. Give a task type its own wording there when its
+retry does something else, as the artifact check retry does.
+
 ## Artifact check retry
 
 Do not retry an artifact check task by replaying the parameters stored with its run. They hold the

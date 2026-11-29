@@ -13,6 +13,7 @@ import { ModalDanger } from "@/shared/components/modals/modal-danger";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 
+import { isArtifactCheckWorkflow } from "@/entities/tasks/domain/rules/is-artifact-check-workflow";
 import { useCancelTaskMutation } from "@/entities/tasks/ui/queries/cancel-task.mutation";
 import { useRetryTaskMutation } from "@/entities/tasks/ui/queries/retry-task.mutation";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
@@ -27,12 +28,21 @@ export type TaskActionsTask = {
   id: string;
   title: string;
   state?: string | null;
+  workflow?: string | null;
   available_actions: TaskAction[];
 };
 
 const formatState = (state?: string | null) => {
   if (!state) return "settled";
   return state.charAt(0).toUpperCase() + state.slice(1).toLowerCase();
+};
+
+const getRetryDescription = (task: TaskActionsTask) => {
+  const currentState = formatState(task.state);
+  if (isArtifactCheckWorkflow(task.workflow)) {
+    return `This runs again the artifact checks that this task left failed or unfinished. The current task stays ${currentState}. View the result in the Checks tab of the proposed change.`;
+  }
+  return `This creates a new task with the same settings. The current one stays ${currentState}. Track progress in the new run.`;
 };
 
 const isActionAvailable = (task: TaskActionsTask, action: string) =>
@@ -103,7 +113,7 @@ export const TaskActions = ({ task, className }: { task: TaskActionsTask; classN
         isOpen={isRetryConfirmOpen}
         onOpenChange={setIsRetryConfirmOpen}
         title={`Retry "${task.title}" task?`}
-        description={`This creates a new task with the same settings. The current one stays ${formatState(task.state)}. Track progress in the new run.`}
+        description={getRetryDescription(task)}
         confirmLabel="Retry"
         isLoading={retryMutation.isPending}
         onConfirm={() => retryMutation.mutate({ id: task.id })}
