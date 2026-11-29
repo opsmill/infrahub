@@ -108,10 +108,11 @@ class SchemaRoot(BaseModel):
 
     def _validate_namespaces(self) -> list[str]:
         models = self.nodes + self.generics
-        errors: list[str] = []
-        for model in models:
-            if model.namespace in RESTRICTED_NAMESPACES:
-                errors.append(f"Restricted namespace '{model.namespace}' used on '{model.name}'")
+        errors: list[str] = [
+            f"Restricted namespace '{model.namespace}' used on '{model.name}'"
+            for model in models
+            if model.namespace in RESTRICTED_NAMESPACES
+        ]
 
         return errors
 
@@ -119,16 +120,16 @@ class SchemaRoot(BaseModel):
         models = self.nodes + self.generics + self.extensions.nodes
         errors: list[str] = []
         for model in models:
-            for attr in model.attributes:
-                if attr.name.endswith(RESOURCE_POOL_REL_SUFFIX):
-                    errors.append(
-                        f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on attribute '{attr.name}' in '{model.kind}'"
-                    )
-            for rel in model.relationships:
-                if rel.name.endswith(RESOURCE_POOL_REL_SUFFIX):
-                    errors.append(
-                        f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on relationship '{rel.name}' in '{model.kind}'"
-                    )
+            errors.extend(
+                f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on attribute '{attr.name}' in '{model.kind}'"
+                for attr in model.attributes
+                if attr.name.endswith(RESOURCE_POOL_REL_SUFFIX)
+            )
+            errors.extend(
+                f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on relationship '{rel.name}' in '{model.kind}'"
+                for rel in model.relationships
+                if rel.name.endswith(RESOURCE_POOL_REL_SUFFIX)
+            )
         return errors
 
     def gather_warnings(self) -> list[SchemaWarning]:
@@ -199,12 +200,14 @@ class SchemaRoot(BaseModel):
                     item.id = str(uuid.uuid4())
 
     def merge(self, schema: SchemaRoot) -> SchemaRoot:
-        """Return a new `SchemaRoot` after merging `self` with `schema`."""
-        return SchemaRoot.model_validate(deep_merge_dict(dicta=self.model_dump(), dictb=schema.model_dump()))
+        """Return a new `SchemaRoot` after merging `self` with `schema`; a field that neither of them states stays unset."""
+        return SchemaRoot.model_validate(
+            deep_merge_dict(dicta=self.model_dump(exclude_unset=True), dictb=schema.model_dump(exclude_unset=True))
+        )
 
     def duplicate(self) -> SchemaRoot:
-        """Return a duplicate of the current schema."""
-        return SchemaRoot.model_validate(self.model_dump())
+        """Return a duplicate of the current schema, which states the same fields."""
+        return SchemaRoot.model_validate(self.model_dump(exclude_unset=True))
 
 
 internal_schema = internal.to_dict()

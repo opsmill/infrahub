@@ -62,6 +62,7 @@ from infrahub.core.migrations.runner import MigrationRunner
 from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -84,6 +85,7 @@ from infrahub.git.constants import (
 from infrahub.git.merge_readiness import RemoteHeadsMergeCheck
 from infrahub.git.remote_refs import GitRemoteHeadReader
 from infrahub.graphql.mutations.models import BranchCreateModel  # noqa: TC001
+from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.profiles.submission import submit_profile_refresh
 from infrahub.utils import log_exception_guard
 from infrahub.workers.dependencies import (
@@ -408,9 +410,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                         migration_executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
                         migrations=migrations,
                         update_db=False,
-                        update_registry=True,
                         user_id=user_id,
                         manage_rollback=True,
+                        application_id=None,
                     )
                     log.info("Migrations completed")
 
@@ -518,13 +520,11 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             log.exception("Widening the post-rebase Python recompute: its resolver could not be built")
             python_resolver = UnavailablePythonTargetResolver()
 
+        schema_name = (
+            user_branch.name if user_branch.name in registry.get_altered_schema_branches() else registry.default_branch
+        )
+        schema_branch = registry.schema.get_schema_branch(name=schema_name)
         with log_exception_guard(log, "Failed to submit the coalesced post-rebase recompute"):
-            schema_name = (
-                user_branch.name
-                if user_branch.name in registry.get_altered_schema_branches()
-                else registry.default_branch
-            )
-            schema_branch = registry.schema.get_schema_branch(name=schema_name)
             coordinator = MergeRecomputeCoordinator(
                 builder=CoalescedRecomputeBuilder(schema_branch=schema_branch, refresh_updated_nodes=True),
                 submitter=CoalescedRecomputeSubmitter(workflow=get_workflow()),
@@ -532,6 +532,14 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                 barrier=barrier,
             )
             await coordinator.run(changes=changes, branch=user_branch.name, context=event_context)
+
+    with log_exception_guard(log, "Failed to submit the post-rebase refresh of the replayed profiles"):
+        await ProfileReplayRefresher(workflow=workflow).refresh(
+            branch_name=user_branch.name,
+            schema_branch=schema_branch,
+            changelogs=[*default_branch_changelogs, *branch_changelogs],
+            context=low_context.to_event_context(),
+        )
 
     if profile_refresh_node_ids:
         with log_exception_guard(log, "Failed to submit the post-rebase profile refresh"):
@@ -632,7 +640,12 @@ async def delete_branch(
 
         log = get_run_logger()
         orchestrator = BranchDeleteOrchestrator(
-            data_deleter=BranchDataDeleter(db=db, batch_size=config.SETTINGS.database.query_size_limit, log=log),
+            data_deleter=BranchDataDeleter(
+                db=db,
+                batch_size=config.SETTINGS.database.query_size_limit,
+                schema_change_records=build_schema_change_repository(db=db),
+                log=log,
+            ),
             diff_freezer=diff_repository,
             event_service=event_service,
             workflow=workflow,
