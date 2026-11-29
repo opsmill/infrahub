@@ -15,12 +15,10 @@ from infrahub.core.constants import (
     InfrahubKind,
     MetadataOptions,
     PermissionDecision,
-    ValidatorConclusion,
-    ValidatorState,
 )
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.manager import NodeManager
-from infrahub.core.protocols import CoreArtifactCheck, CoreArtifactValidator, CoreProposedChange
+from infrahub.core.protocols import CoreProposedChange
 from infrahub.core.schema import NodeSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.dependencies.registry import get_component_registry
@@ -36,7 +34,6 @@ from infrahub.graphql.mutations.main import InfrahubMutationMixin
 from infrahub.graphql.types.enums import CheckType as GraphQLCheckType
 from infrahub.graphql.types.task import TaskInfo
 from infrahub.proposed_change.approval_revoker import do_revoke_approvals_on_updated_pcs
-from infrahub.proposed_change.artifact_retry import UNRESOLVED_CHECK_CONCLUSIONS
 from infrahub.proposed_change.constants import ProposedChangeApprovalDecision, ProposedChangeState
 from infrahub.proposed_change.models import RequestProposedChangePipeline
 from infrahub.workers.dependencies import get_event_service
@@ -287,7 +284,6 @@ class ProposedChangeRequestRunCheck(Mutation):
         state = ProposedChangeState(proposed_change.state.value.value)
         state.validate_state_check_run()
 
-        requested_checks: list[CoreArtifactCheck] | None = None
         if validator_id is not None:
             validators = await NodeManager.query(
                 db=graphql_context.db,
@@ -299,21 +295,13 @@ class ProposedChangeRequestRunCheck(Mutation):
                     "validator_id must identify an artifact validator belonging to this proposed change"
                 )
             if check_ids is not None:
-                requested_checks = await NodeManager.query(
+                checks = await NodeManager.query(
                     db=graphql_context.db,
-                    schema=CoreArtifactCheck,
+                    schema=InfrahubKind.ARTIFACTCHECK,
                     filters={"ids": check_ids, "validator__ids": [validator_id]},
                 )
-                if {check.id for check in requested_checks} != set(check_ids):
+                if {check.id for check in checks} != set(check_ids):
                     raise ValidationError("check_ids must identify artifact checks belonging to the selected validator")
-
-        if retry_failed_only:
-            await _ensure_failed_artifact_retry_has_work(
-                db=graphql_context.db,
-                proposed_change_id=proposed_change.id,
-                validator_id=validator_id,
-                requested_checks=requested_checks,
-            )
 
         destination_branch = proposed_change.destination_branch.value
         source_branch = await _get_source_branch(db=graphql_context.db, name=proposed_change.source_branch.value)
@@ -608,71 +596,3 @@ async def _get_source_branch(db: InfrahubDatabase, name: str) -> Branch:
         raise ValidationError(
             input_value="The specified source branch for this proposed change was not found."
         ) from None
-
-
-async def _ensure_failed_artifact_retry_has_work(
-    db: InfrahubDatabase,
-    proposed_change_id: str,
-    validator_id: str | None,
-    requested_checks: list[CoreArtifactCheck] | None,
-) -> None:
-    """Refuse a failed-only artifact retry that its scheduled runs would refuse or that would render nothing.
-
-    Raises:
-        ValidationError: When an artifact validator in scope has not completed, when none failed, when a failed one
-            has no failed or unfinished check, or when none of the requested checks failed or is unfinished.
-
-    """
-    filters: dict[str, list[str]] = {"proposed_change__ids": [proposed_change_id]}
-    if validator_id is not None:
-        filters["ids"] = [validator_id]
-    validators = await NodeManager.query(db=db, schema=CoreArtifactValidator, filters=filters)
-
-    # A request queued behind a running check would show no sign that it waits, so it is refused instead.
-    incomplete = [
-        validator for validator in validators if validator.state.value.value != ValidatorState.COMPLETED.value
-    ]
-    if incomplete:
-        raise ValidationError(
-            f"Artifact checks have not completed for {_validator_names(incomplete)}. "
-            "Wait for them to finish, or run the artifact checks again if they were interrupted."
-        )
-
-    failed = [
-        validator for validator in validators if validator.conclusion.value.value != ValidatorConclusion.SUCCESS.value
-    ]
-    if not failed:
-        raise ValidationError("No failed artifact check to retry.")
-
-    unresolved_checks = await NodeManager.query(
-        db=db,
-        schema=CoreArtifactCheck,
-        filters={
-            "validator__ids": [validator.id for validator in failed],
-            "conclusion__values": list(UNRESOLVED_CHECK_CONCLUSIONS),
-        },
-        prefetch_relationships=True,
-    )
-    validator_ids_with_unresolved_checks = {
-        relationship.peer_id
-        for check in unresolved_checks
-        for relationship in await check.validator.get_relationships(db=db)
-    }
-    without_unresolved_checks = [
-        validator for validator in failed if validator.id not in validator_ids_with_unresolved_checks
-    ]
-    if without_unresolved_checks:
-        raise ValidationError(
-            f"No failed artifact check was found for {_validator_names(without_unresolved_checks)}. "
-            "Run the artifact checks again."
-        )
-
-    if requested_checks is not None and not any(
-        check.conclusion.value is not None and check.conclusion.value.value in UNRESOLVED_CHECK_CONCLUSIONS
-        for check in requested_checks
-    ):
-        raise ValidationError("None of the selected artifact checks failed or is unfinished.")
-
-
-def _validator_names(validators: list[CoreArtifactValidator]) -> str:
-    return ", ".join(sorted(validator.label.value or validator.id for validator in validators))

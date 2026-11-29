@@ -1,7 +1,6 @@
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 from unittest.mock import ANY, call, patch
 from uuid import uuid4
 
@@ -24,14 +23,12 @@ from infrahub.core.constants import (
     InfrahubKind,
     PermissionDecision,
     RepositoryInternalStatus,
-    ValidatorConclusion,
-    ValidatorState,
 )
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.node.lock_utils import build_object_lock_name
-from infrahub.core.protocols import CoreArtifactValidator, CoreProposedChange, CoreRepository
+from infrahub.core.protocols import CoreProposedChange, CoreRepository
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
@@ -149,165 +146,12 @@ mutation RunScopedCheck(
 class ArtifactCheckScope:
     proposed_change_id: str
     source_branch: Branch
-    repository_id: str
-    definition_ids: list[str]
     validator_id: str
     check_ids: list[str]
     other_validator_id: str
     other_check_id: str
     schema_validator_id: str
     standard_check_id: str
-
-
-@dataclass(frozen=True)
-class RetryValidatorState:
-    label: str
-    state: ValidatorState
-    conclusion: ValidatorConclusion
-    check_conclusions: tuple[ValidatorConclusion, ...]
-
-
-@dataclass(frozen=True)
-class FailedRetryScenario:
-    proposed_change_id: str
-    validator_ids: dict[str, str]
-    check_ids: dict[str, list[str]]
-
-
-@dataclass(frozen=True)
-class FailedRetryRequestCase:
-    name: str
-    scenario: str
-    validator_label: str | None = None
-    check_indexes: tuple[int, ...] | None = None
-    error: str | None = None
-
-
-STARTUP_VALIDATOR = "Artifact Validator: startup-config"
-INTERFACES_VALIDATOR = "Artifact Validator: interfaces"
-
-FAILED_RETRY_SCENARIOS: dict[str, tuple[RetryValidatorState, ...]] = {
-    "no-validator": (),
-    "passed": (
-        RetryValidatorState(
-            label=STARTUP_VALIDATOR,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.SUCCESS,
-            check_conclusions=(ValidatorConclusion.SUCCESS,),
-        ),
-    ),
-    "running": (
-        RetryValidatorState(
-            label=STARTUP_VALIDATOR,
-            state=ValidatorState.IN_PROGRESS,
-            conclusion=ValidatorConclusion.UNKNOWN,
-            check_conclusions=(ValidatorConclusion.UNKNOWN,),
-        ),
-        RetryValidatorState(
-            label=INTERFACES_VALIDATOR,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.FAILURE,
-            check_conclusions=(ValidatorConclusion.FAILURE,),
-        ),
-    ),
-    "failed-without-failed-check": (
-        RetryValidatorState(
-            label=STARTUP_VALIDATOR,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.FAILURE,
-            check_conclusions=(ValidatorConclusion.FAILURE, ValidatorConclusion.SUCCESS),
-        ),
-        RetryValidatorState(
-            label=INTERFACES_VALIDATOR,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.FAILURE,
-            check_conclusions=(ValidatorConclusion.SUCCESS,),
-        ),
-    ),
-    "failed-and-passed": (
-        RetryValidatorState(
-            label=STARTUP_VALIDATOR,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.FAILURE,
-            check_conclusions=(ValidatorConclusion.UNKNOWN, ValidatorConclusion.SUCCESS),
-        ),
-        RetryValidatorState(
-            label=INTERFACES_VALIDATOR,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.SUCCESS,
-            check_conclusions=(ValidatorConclusion.SUCCESS,),
-        ),
-    ),
-}
-
-NOTHING_TO_RETRY = "No failed artifact check to retry."
-STARTUP_NOT_COMPLETED = (
-    "Artifact checks have not completed for Artifact Validator: startup-config. "
-    "Wait for them to finish, or run the artifact checks again if they were interrupted."
-)
-INTERFACES_WITHOUT_FAILED_CHECK = (
-    "No failed artifact check was found for Artifact Validator: interfaces. Run the artifact checks again."
-)
-
-REFUSED_FAILED_RETRY_CASES = [
-    FailedRetryRequestCase(name="no-artifact-validator", scenario="no-validator", error=NOTHING_TO_RETRY),
-    FailedRetryRequestCase(name="every-validator-passed", scenario="passed", error=NOTHING_TO_RETRY),
-    FailedRetryRequestCase(
-        name="selected-validator-passed", scenario="passed", validator_label=STARTUP_VALIDATOR, error=NOTHING_TO_RETRY
-    ),
-    FailedRetryRequestCase(name="a-validator-is-running", scenario="running", error=STARTUP_NOT_COMPLETED),
-    FailedRetryRequestCase(
-        name="selected-validator-is-running",
-        scenario="running",
-        validator_label=STARTUP_VALIDATOR,
-        error=STARTUP_NOT_COMPLETED,
-    ),
-    FailedRetryRequestCase(
-        name="a-failed-validator-has-no-failed-check",
-        scenario="failed-without-failed-check",
-        error=INTERFACES_WITHOUT_FAILED_CHECK,
-    ),
-    FailedRetryRequestCase(
-        name="selected-failed-validator-has-no-failed-check",
-        scenario="failed-without-failed-check",
-        validator_label=INTERFACES_VALIDATOR,
-        error=INTERFACES_WITHOUT_FAILED_CHECK,
-    ),
-    FailedRetryRequestCase(
-        name="selected-checks-did-not-fail",
-        scenario="failed-without-failed-check",
-        validator_label=STARTUP_VALIDATOR,
-        check_indexes=(1,),
-        error="None of the selected artifact checks failed or is unfinished.",
-    ),
-]
-
-ACCEPTED_FAILED_RETRY_CASES = [
-    FailedRetryRequestCase(name="failed-and-passed-validators", scenario="failed-and-passed"),
-    FailedRetryRequestCase(
-        name="selected-failed-validator-while-another-runs", scenario="running", validator_label=INTERFACES_VALIDATOR
-    ),
-    FailedRetryRequestCase(
-        name="selected-checks-include-a-failed-one",
-        scenario="failed-without-failed-check",
-        validator_label=STARTUP_VALIDATOR,
-        check_indexes=(0, 1),
-    ),
-]
-
-
-def _failed_retry_variables(scenario: FailedRetryScenario, case: FailedRetryRequestCase) -> dict[str, Any]:
-    validator_id = None if case.validator_label is None else scenario.validator_ids[case.validator_label]
-    check_ids = None
-    if case.validator_label is not None and case.check_indexes is not None:
-        check_ids = [scenario.check_ids[case.validator_label][index] for index in case.check_indexes]
-    return {
-        "proposed_change": scenario.proposed_change_id,
-        "check_type": "ARTIFACT",
-        "retry_failed_only": True,
-        "validator_id": validator_id,
-        "check_ids": check_ids,
-    }
 
 
 UPDATE_PROPOSED_CHANGE = """
@@ -700,29 +544,19 @@ class TestTriggerProposedChange(TestInfrahubApp):
             db=db, name="scoped-artifact-transform", query=query, repository=repository, template_path="template.j2"
         )
         await transformation.save(db=db)
-        definitions = []
-        for name in ("scoped-artifact-definition", "other-scoped-artifact-definition"):
-            definition = await Node.init(db=db, schema=InfrahubKind.ARTIFACTDEFINITION)
-            await definition.new(
-                db=db,
-                name=name,
-                artifact_name="configuration",
-                content_type="text/plain",
-                parameters={"value": {}},
-                targets=group,
-                transformation=transformation,
-            )
-            await definition.save(db=db)
-            definitions.append(definition)
-        definition = definitions[0]
-        validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
-        await validator.new(
+        definition = await Node.init(db=db, schema=InfrahubKind.ARTIFACTDEFINITION)
+        await definition.new(
             db=db,
-            proposed_change=proposed_change,
-            definition=definition,
-            state=ValidatorState.COMPLETED.value,
-            conclusion=ValidatorConclusion.FAILURE.value,
+            name="scoped-artifact-definition",
+            artifact_name="configuration",
+            content_type="text/plain",
+            parameters={"value": {}},
+            targets=group,
+            transformation=transformation,
         )
+        await definition.save(db=db)
+        validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
+        await validator.new(db=db, proposed_change=proposed_change, definition=definition)
         await validator.save(db=db)
         other_validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
         await other_validator.new(db=db, proposed_change=other_proposed_change, definition=definition)
@@ -747,8 +581,6 @@ class TestTriggerProposedChange(TestInfrahubApp):
         return ArtifactCheckScope(
             proposed_change_id=proposed_change.id,
             source_branch=source_branch,
-            repository_id=repository.id,
-            definition_ids=[definition.id for definition in definitions],
             validator_id=validator.id,
             check_ids=check_ids,
             other_validator_id=other_validator.id,
@@ -756,53 +588,6 @@ class TestTriggerProposedChange(TestInfrahubApp):
             schema_validator_id=schema_validator.id,
             standard_check_id=standard_check.id,
         )
-
-    @pytest.fixture(scope="class")
-    async def failed_retry_scenarios(
-        self, db: InfrahubDatabase, artifact_check_scope: ArtifactCheckScope
-    ) -> dict[str, FailedRetryScenario]:
-        scenarios = {}
-        for name, validator_states in FAILED_RETRY_SCENARIOS.items():
-            proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
-            await proposed_change.new(
-                db=db,
-                name=f"failed-retry-{name}",
-                destination_branch="main",
-                source_branch=artifact_check_scope.source_branch.name,
-            )
-            await proposed_change.save(db=db)
-            validator_ids: dict[str, str] = {}
-            check_ids: dict[str, list[str]] = {}
-            definition_ids = artifact_check_scope.definition_ids[: len(validator_states)]
-            for definition_id, validator_state in zip(definition_ids, validator_states, strict=True):
-                validator = await Node.init(db=db, schema=InfrahubKind.ARTIFACTVALIDATOR)
-                await validator.new(
-                    db=db,
-                    label=validator_state.label,
-                    proposed_change=proposed_change,
-                    definition=definition_id,
-                    state=validator_state.state.value,
-                    conclusion=validator_state.conclusion.value,
-                )
-                await validator.save(db=db)
-                validator_ids[validator_state.label] = validator.id
-                check_ids[validator_state.label] = []
-                for index, conclusion in enumerate(validator_state.check_conclusions):
-                    check = await Node.init(db=db, schema=InfrahubKind.ARTIFACTCHECK)
-                    await check.new(
-                        db=db,
-                        name=f"configuration: device-{index}",
-                        origin=artifact_check_scope.repository_id,
-                        kind="ArtifactDefinition",
-                        validator=validator,
-                        conclusion=conclusion.value,
-                    )
-                    await check.save(db=db)
-                    check_ids[validator_state.label].append(check.id)
-            scenarios[name] = FailedRetryScenario(
-                proposed_change_id=proposed_change.id, validator_ids=validator_ids, check_ids=check_ids
-            )
-        return scenarios
 
     async def test_scoped_artifact_checks_forward_the_scope_in_either_mode(
         self, db: InfrahubDatabase, create_test_admin: Node, artifact_check_scope: ArtifactCheckScope
@@ -938,15 +723,17 @@ class TestTriggerProposedChange(TestInfrahubApp):
             ]
         assert recorder.submit_calls == []
 
-    @pytest.mark.parametrize("case", REFUSED_FAILED_RETRY_CASES, ids=lambda case: case.name)
-    async def test_failed_only_retry_without_failed_work_is_refused_without_dispatch(
+    async def test_failed_only_artifact_retry_is_forwarded_to_pipeline(
         self,
         db: InfrahubDatabase,
         create_test_admin: Node,
-        failed_retry_scenarios: dict[str, FailedRetryScenario],
-        case: FailedRetryRequestCase,
     ) -> None:
-        scenario = failed_retry_scenarios[case.scenario]
+        source_branch = await create_branch(db=db, branch_name="trigger-failed-artifact-retry")
+        proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
+        await proposed_change.new(
+            db=db, name="failed-artifact-retry", destination_branch="main", source_branch=source_branch.name
+        )
+        await proposed_change.save(db=db)
         recorder = WorkflowRecorder()
         service = await InfrahubServices.new(database=db, workflow=recorder)
         account_session = AccountSession(
@@ -954,50 +741,13 @@ class TestTriggerProposedChange(TestInfrahubApp):
         )
 
         result = await graphql_mutation(
-            query=RUN_SCOPED_CHECK,
+            query=RUN_CHECK_FAILED_ONLY,
             db=db,
-            variables=_failed_retry_variables(scenario=scenario, case=case),
-            service=service,
-            account_session=account_session,
-        )
-
-        assert result.errors
-        assert [error.message for error in result.errors] == [case.error]
-        assert recorder.submit_calls == []
-        validators = await NodeManager.query(
-            db=db,
-            schema=CoreArtifactValidator,
-            filters={"proposed_change__ids": [scenario.proposed_change_id]},
-        )
-        assert {
-            validator.label.value: (validator.state.value.value, validator.conclusion.value.value)
-            for validator in validators
-        } == {
-            validator_state.label: (validator_state.state.value, validator_state.conclusion.value)
-            for validator_state in FAILED_RETRY_SCENARIOS[case.scenario]
-        }
-
-    @pytest.mark.parametrize("case", ACCEPTED_FAILED_RETRY_CASES, ids=lambda case: case.name)
-    async def test_failed_only_retry_with_failed_work_is_forwarded_to_pipeline(
-        self,
-        db: InfrahubDatabase,
-        create_test_admin: Node,
-        artifact_check_scope: ArtifactCheckScope,
-        failed_retry_scenarios: dict[str, FailedRetryScenario],
-        case: FailedRetryRequestCase,
-    ) -> None:
-        scenario = failed_retry_scenarios[case.scenario]
-        recorder = WorkflowRecorder()
-        service = await InfrahubServices.new(database=db, workflow=recorder)
-        account_session = AccountSession(
-            authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
-        )
-        variables = _failed_retry_variables(scenario=scenario, case=case)
-
-        result = await graphql_mutation(
-            query=RUN_SCOPED_CHECK,
-            db=db,
-            variables=variables,
+            variables={
+                "proposed_change": proposed_change.id,
+                "check_type": "ARTIFACT",
+                "retry_failed_only": True,
+            },
             service=service,
             account_session=account_session,
         )
@@ -1010,14 +760,12 @@ class TestTriggerProposedChange(TestInfrahubApp):
         assert submitted["workflow"] == REQUEST_PROPOSED_CHANGE_PIPELINE
         assert request == RequestProposedChangePipeline(
             pipeline_id=request.pipeline_id,
-            proposed_change=scenario.proposed_change_id,
-            source_branch=artifact_check_scope.source_branch.name,
-            source_branch_sync_with_git=artifact_check_scope.source_branch.sync_with_git,
+            proposed_change=proposed_change.id,
+            source_branch=source_branch.name,
+            source_branch_sync_with_git=source_branch.sync_with_git,
             destination_branch="main",
             check_type=CheckType.ARTIFACT,
             retry_failed_only=True,
-            validator_id=variables["validator_id"],
-            check_ids=variables["check_ids"],
         )
 
     async def test_failed_only_retry_rejects_other_categories_without_dispatch(
