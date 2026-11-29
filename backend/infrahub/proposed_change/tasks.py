@@ -1177,6 +1177,8 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
         )
     obsolete_check_ids = set(plan.obsolete_check_ids)
     await _delete_checks(client=client, checks=[check for check in unresolved_checks if check.id in obsolete_check_ids])
+    # One validator holds the conclusion of every target of the definition, so a run limited to some targets must
+    # leave it failed while a failed check outside that scope remains, or the merge would no longer be blocked.
     if plan.keeps_failure:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
 
