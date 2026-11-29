@@ -52,7 +52,7 @@ distinction that matters operationally is each category's **temporal model** (be
 | `branches_created` / `_merged` / `_deleted` | Branch lifecycle events. |
 | `webhooks_fired_success` / `_failure` | Terminal `webhook-process` flow-run states. |
 | `validators_started` | The validators that `checks_started` counts, split by kind: one key per kind that inherits from `CoreValidator`, `0` for a kind with no started validator. |
-| `workflow_runs` | One row per workflow and end state (`COMPLETED`, `FAILED`, `CRASHED`, `CANCELLED`) with the number of runs and their summed run time in whole seconds. Only the workflows in `REPORTED_WORKFLOW_NAMES` are read. A workflow with no ended run has no row. The end state is the state of the run, not the result of the work: the three workflows that run inside a proposed change (`run-generator-as-check`, `git-repository-check-artifact-create`, `git-repository-run-user-check`) record a failed generator, artifact generation or check as a failed check and end in `COMPLETED`. |
+| `workflow_runs` | One row per workflow and end state (`COMPLETED`, `FAILED`, `CRASHED`, `CANCELLED`) with the number of runs and their summed run time in whole seconds. Only the workflows in `REPORTED_WORKFLOW_NAMES` are read. A workflow with no ended run has no row. The end state is the state of the run, not the result of the work: the three workflows that run inside a proposed change (`run-generator-as-check`, `git-repository-check-artifact-create`, `git-repository-run-user-check`) record a failed generator, artifact generation or check as a failed check and end in `COMPLETED`. Inside a proposed change, `run-generator-as-check` and `git-repository-check-artifact-create` run only for the targets that the change affects, so a proposed change that affects no target adds no run of either. |
 
 Rows are keyed by workflow name, never by run name: a run name can contain a name the customer chose.
 
@@ -73,6 +73,12 @@ Rows are keyed by workflow name, never by run name: a run name can contain a nam
   instances of its runs inside proposed changes stay on the source branches. Its objects are
   counted only after the generator has run for them on the default branch, which a user or a
   trigger rule with a generator action can start.
+
+The three reads behind these five totals have no time limit. On a test graph with 50,006 artifact
+targets, 150,024 artifacts and 50,020 generator instances they took about 5.4 seconds together.
+The artifact read costs about 131 database hits for each artifact and the generator instance read
+about 69 for each instance; the count of artifact targets can read one edge of every node in the
+graph ([measurement](../../specs/infp-749-telemetry-usage-counts/research.md), R10).
 
 ## CPU and memory figures
 
@@ -110,7 +116,9 @@ process that stopped about two hours earlier and is only remembered by its prese
 Every CPU and memory figure is a whole number, except the database's two memory settings, which
 are text. Keep every new numeric figure a whole number: the telemetry endpoint checks the checksum
 by writing the received data out again in JavaScript, which writes `2.0` as `2`, so a float with a
-whole-number value fails the check and the endpoint drops the whole report.
+whole-number value fails the check and the endpoint drops the whole report. For the same reason,
+never use a whole number written as text, such as `"42"`, as a key of a map in the report:
+JavaScript writes such a key before the other keys of the map, so the checksum no longer matches.
 
 Each API server and task-worker process stores its own figures in the cache. At startup and then
 every 5 minutes, the main loop starts a read of the limits on a separate thread, so that a slow read

@@ -250,12 +250,12 @@ An analyst reads how many artifact definitions, check definitions and generator 
 
 - The change ships in a 1.12 patch release and targets the `stable` branch.
 - The owner of the data warehouse adds a table for the run rows and columns for the other new values. That work is outside this repository.
-- The telemetry endpoint accepts a report with the new values: the larger request body, a list and a map inside `activity_24h`, and `null` inside `features`. This is not yet confirmed. A report that the endpoint rejects reaches the data warehouse with none of its values, so [research.md](research.md) lists the confirmation as a check before the pull request is merged.
+- The telemetry endpoint accepts a report with the new values: the larger request body, a list and a map inside `activity_24h`, and `null` inside `features`. A local copy of the receiving service accepted such reports on 2026-11-29 ([research R13](research.md)); no report was sent to the production endpoint. A report that the endpoint rejects reaches the data warehouse with none of its values.
 - The task manager keeps the runs of the previous UTC day until the report runs, except the ended runs of a branch that was deleted (Edge Cases).
 - The schema accepts a kind that inherits from `CoreValidator` only in the Core namespace, so no validator kind has a name that a customer defined.
 - The report code keeps its structure: the new values are gathered beside the existing ones, with no new top-level block in the payload.
 - The rules for `null` in `validators_started` and in the five node totals were proposed in the design doc and follow the rule of the existing values. The rules for the run rows and for the three definition counts were decided by the owner of the telemetry code.
-- The time of the two new reads of the graph database on a large deployment is not measured. The reads start from the artifact nodes and the generator instance nodes, so their cost follows the number of those nodes and not the number of all nodes.
+- The three new reads of the graph database were measured on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances. They took about 5.4 seconds together ([research R10](research.md)). The reads of the artifacts and of the generator instances start from those nodes, so their cost follows the number of those nodes and not the number of all nodes. The cost of the count of artifact targets can follow the number of all nodes. The reads have no time limit.
 
 ## Out of Scope
 

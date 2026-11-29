@@ -39,17 +39,39 @@ The Technical Context of the plan has no open clarification.
 
 - **Decision**: build the list `task_manager.py::REPORTED_WORKFLOW_NAMES` from the catalogue definitions `REQUEST_GENERATOR_RUN`, `RUN_GENERATOR_AS_CHECK`, `REQUEST_ARTIFACT_GENERATE`, `GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE`, `GIT_REPOSITORY_USER_CHECK_RUN`, `TRANSFORM_PYTHON_RENDER`, `TRANSFORM_JINJA2_RENDER` and `REQUEST_PROPOSED_CHANGE_PIPELINE`. The component test pins the 8 names as literal strings.
 - **Rationale**: the workflow name in the catalogue equals the flow name in the task manager; an existing unit test requires it (`backend/tests/unit/workflows/test_catalogue.py`). The data warehouse reads the rows by name, so a renamed workflow must fail a test.
-- **What one run means** (read in the code, not run):
+- **What one run means** (read in the code, then run on a deployment, see "Run on a deployment" below):
   - `git-repository-run-user-check` is one check definition for one target. The workflow before it starts one `CoreUserValidator` per check definition, then runs the check once per member of the definition's target group, or once when the definition has no target group (`git/tasks.py::trigger_repository_user_checks_definitions`).
   - `generator-run` and `run-generator-as-check` are each one generator definition for one target. Neither starts the other.
   - `artifact-generate` and `git-repository-check-artifact-create` are each one artifact generation. Neither starts the other.
   - `proposed-changed-pipeline` starts the next workflows with `submit_workflow` and does not wait for them (`proposed_change/tasks.py::run_proposed_change_pipeline`).
   - Only the REST endpoints `/api/transform/python/{transform_id}` and `/api/transform/jinja2/{transform_id}` start the two transformation workflows.
-- **Which state a run ends in when the work fails** (read in the code; a short script on Prefect 3.8.6 confirmed that a flow that returns a failure conclusion ends in `COMPLETED` and that a flow that raises ends in `FAILED`; no real workflow was run):
+- **Which state a run ends in when the work fails** (read in the code; a short script on Prefect 3.8.6 confirmed that a flow that returns a failure conclusion ends in `COMPLETED` and that a flow that raises ends in `FAILED`; then run on a deployment, see "Run on a deployment" below):
   - `generator-run` (`generators/tasks.py::run_generator`) and `artifact-generate` (`git/tasks.py::generate_artifact`) raise the exception again, so the run ends in `FAILED`. The two transformation workflows do not catch exceptions.
   - `git-repository-check-artifact-create` (`artifacts/tasks.py::create`) catches every exception of the render, saves a check with the conclusion `failure` and returns, so the run ends in `COMPLETED`.
   - `run-generator-as-check` (`proposed_change/tasks.py::run_generator_as_check`) catches the exception, sets the conclusion to `failure` and returns, so the run ends in `COMPLETED`.
   - `git-repository-run-user-check` (`git/tasks.py::run_user_check`) catches `CheckError`, saves the check with the conclusion `failure` and returns, so the run ends in `COMPLETED`.
+- **Run on a deployment** (2026-11-29, task T037): a local deployment built from the branch, with two task workers. Its repository was the test repository `backend/tests/fixtures/repos/car-dealership` with three additions that raise an exception: a generator, a Python transformation with an artifact definition, and a Jinja2 template. The target group had four people. Two proposed changes were opened. `task_manager.py::gather_workflow_runs` returned these rows for the UTC day:
+
+  | Workflow | End state | Runs | Run seconds | What ran |
+  |----------|-----------|------|-------------|----------|
+  | `generator-run` | `COMPLETED` | 16 | 54 | 4 generator definitions for 4 targets |
+  | `generator-run` | `FAILED` | 4 | 11 | The generator that raises, for 4 targets |
+  | `run-generator-as-check` | `COMPLETED` | 4 | 15 | 4 generator definitions for the one target that the second proposed change affects. One of the 4 is the generator that raises |
+  | `artifact-generate` | `COMPLETED` | 20 | 50 | 5 artifact definitions for 4 targets |
+  | `artifact-generate` | `FAILED` | 4 | 7 | The artifact definition whose transformation raises, for 4 targets |
+  | `git-repository-check-artifact-create` | `COMPLETED` | 6 | 10 | 6 artifact definitions for the one affected target. One of the 6 generations failed |
+  | `git-repository-run-user-check` | `COMPLETED` | 10 | 9 | In each proposed change, one check with no target group and one check for 4 targets. 3 of the 5 checks failed in each proposed change |
+  | `transform_render_python` | `COMPLETED` | 1 | 0 | One call of the REST endpoint |
+  | `transform_render_python` | `FAILED` | 1 | 0 | One call for the transformation that raises. The endpoint answered with status 500 |
+  | `transform_render_jinja2_template` | `COMPLETED` | 1 | 2 | One call of the REST endpoint |
+  | `transform_render_jinja2_template` | `FAILED` | 1 | 0 | One call for the template that raises. The endpoint answered with status 500 |
+  | `proposed-changed-pipeline` | `COMPLETED` | 2 | 8 | 2 proposed changes |
+
+  What the run showed:
+  - The end states are the ones listed above. Outside a proposed change, failed work ends in `FAILED`. Inside a proposed change, the generator that raises and the artifact generation that raises ended in `COMPLETED`; Infrahub saved a `CoreGeneratorCheck` and a `CoreArtifactCheck` with the conclusion `failure`, and the two validators ended with the conclusion `failure`.
+  - A check whose code raises an exception also ends in `COMPLETED`. The check for a person with no age raised a `TypeError`; `git/integrator.py` turns it into a `CheckError`, and the check was saved with the conclusion `failure`.
+  - One run is one definition for one target, as read in the code. Of the 5 generator definitions, the one with `execute_in_proposed_change: false` did not run inside the proposed change.
+  - Inside a proposed change, `run-generator-as-check` and `git-repository-check-artifact-create` run only for the targets that the change affects. The first proposed change changed the description of a person, which no generator query and no artifact query reads. Its pipeline started no run of the two workflows, and its generator validators and artifact validators ended with the conclusion `success`. The second proposed change changed an age and the name of a car, which the queries read. `git-repository-run-user-check` ran for every target in both proposed changes.
 - **Consequence**: for the three workflows that run inside a proposed change, the rows do not separate failed work from successful work. A failed artifact generation sends no created or updated event, so the number of unchanged artifact generations that the reader computes also contains the artifact generations that failed inside a proposed change. The design doc states in its behaviour rows that a failed artifact generation appears in a failed row for both workflows; this entry corrects that for `git-repository-check-artifact-create`.
 - **Alternatives considered**:
   - Rows for every workflow of the catalogue: 93 workflows in Community, 93 calls a day and a largest request body of about 41 KB.
@@ -113,7 +135,22 @@ The Technical Context of the plan has no open clarification.
   - Infrahub keeps one generator instance per generator definition and target and creates it the first time the generator runs for that target (`generators/tasks.py::_define_instance`), so the instance marks the nodes a generator has run for.
 - **Checked**: the query was run on a test Neo4j and returned the expected counts in 16 checks: two artifacts on one node, an artifact with no stored content, a deleted artifact, a deleted generator instance, a deleted node, a node with instances of two generator definitions, an instance in status `Pending` or `Error`, and an artifact or instance created on another branch. A first version of the query, for artifacts only, also passed checks for stored content that a later generation replaced, for content stored after the artifact was created, and for an artifact deleted on another branch only.
 - **Two clauses that no test guards**: the query checks that the output node and the target node are themselves active (their latest `IS_PART_OF` edge). On 2026-11-27 each check was removed in turn and the 14 tests of `backend/tests/component/telemetry/test_database.py` still passed. The delete of a node and a kind migration also mark the relationship edges of the node as deleted, so the check on the relationship already leaves these nodes out. The two checks decide the result only for a deleted node that keeps an active relationship edge, a state that no test builds. They are kept. If the profile of T038 shows that they cost time, removing them is an option.
-- **Not measured**: the time on a large graph. The read starts from the artifact nodes or the generator instance nodes by label, so its cost follows their number and not the number of all nodes.
+- **Measured on 2026-11-29** (task T038) on the deployment of task T037 (R5): Neo4j 2026.05.0 Enterprise in Docker with its default page cache of 512 MiB, on a host with 8 CPUs. The graph was loaded in three steps with people of a kind that inherits from `CoreArtifactTarget`. Each person has 3 artifacts, 2 of them with a `storage_id`, and 1 generator instance. All artifacts belong to one artifact definition and all generator instances to one generator definition. Each read was run 3 times as the report runs it, and its query text and parameters were run 3 times with `PROFILE`:
+
+  | Read | 2,006 artifact targets | 10,006 artifact targets | 50,006 artifact targets |
+  |------|------------------------|-------------------------|-------------------------|
+  | Size of the graph | 131,048 vertices, 6,024 artifacts, 2,020 generator instances | 563,048 vertices, 30,024 artifacts, 10,020 generator instances | 2,723,521 vertices, 150,024 artifacts, 50,020 generator instances |
+  | `count_artifact_targets` | 53,980 database hits, 17 to 60 ms | 253,980 database hits, 81 to 168 ms | 1,254,116 database hits, 386 to 396 ms |
+  | `count_nodes_with_output` for artifacts | 789,957 database hits, 220 to 439 ms | 3,933,673 database hits, 801 to 1,161 ms | 19,653,879 database hits, 4,049 to 4,081 ms |
+  | `count_nodes_with_output` for generator instances | 139,443 database hits, 50 to 166 ms | 691,459 database hits, 172 to 329 ms | 3,451,537 database hits, 927 to 932 ms |
+
+  - The database hits grow in proportion to the graph: about 131 for each artifact and about 69 for each generator instance. On the largest graph the three reads took about 5.4 seconds together.
+  - The two reads of `count_nodes_with_output` start from the artifact nodes or the generator instance nodes by label, so their cost follows the number of those nodes and not the number of all nodes. For artifacts, the two largest parts of the plan are the read of the `storage_id` value, about 9.3 million of the 19.7 million hits, which reads the 8 attributes of each artifact to find one, and the filter on the two relationship edges, 4.5 million hits.
+  - The read of `count_artifact_targets` did not start from the artifact targets in these three graphs. Its plan started from the index on the `from` property of the `IS_PART_OF` edges, read the edge of every node in the graph, about 251,000 nodes in the largest graph, and then kept the artifact targets: about 5 database hits for each node of the graph. Before the load, with 6 artifact targets, the plan had 43 database hits. So the cost of this read can follow the number of all nodes.
+  - On the largest graph the store was larger than the page cache: each run had between 140,000 and 210,000 page cache misses. The two smaller graphs had none.
+  - Limits of the measurement: one host, which other work also used; a graph with no history, no deleted node and one branch; every artifact in one definition. A `PROFILE` run gets its own plan, which can differ from the plan of the report.
+  - The reads have no time limit. `Query.execute` takes `timeout_seconds`, so the two reads of `count_nodes_with_output` can get one with a small change. `NodeManager.count` takes no time limit. The decision is with the owner of the telemetry code.
+  - [CLAUDE RECOMMENDED – based on the figures above] Add no time limit in this change. The cost grows in proportion to the number of artifacts, so a deployment with ten times as many artifacts needs about 40 seconds for the artifact read, once a day. A time limit would report `null` for exactly the largest deployments.
 - **Consequence**: artifacts and generator instances are branch-local (`BranchSupportType.LOCAL`), so only the ones created on the default branch are counted, and a merge does not copy them. The total of nodes with a generator instance includes a node whose only run failed or has not finished. A generator definition with `execute_after_merge: false` does not run after a merge (`generators/tasks.py::run_generator_definition` skips it for a run that a merge starts), so the instances of its runs inside proposed changes stay on the source branches. Its nodes are counted only after the generator has run for them on the default branch, which a user or a trigger rule with a generator action can start (`actions/models.py` passes the branch of the event to the generator run). This was read in the code and not run.
 - **Alternatives considered**:
   - One row per concrete kind with the kind name: needs names that a customer defined.
@@ -140,7 +177,18 @@ The Technical Context of the plan has no open clarification.
   - With rows for 5 workflows in one end state and 2 in a second: 4,955 bytes
   - When all 8 calls fail: 5,018 bytes
   - Largest possible, 8 workflows each in 4 end states: 7,489 bytes
-- **Open**: whether the telemetry endpoint accepts the report is not yet confirmed (see the checks before the pull request is merged). The same body is stored in each deployment every day.
+- **Checked on 2026-11-29** (task T039) against a local copy of the receiving service, started with its development server from its repository at commit `b3b140e`. No report was sent to the production endpoint.
+  - The deployment of task T037 sent its report to the local copy, which answered with status 200. The stored report has the send status `sent`.
+  - Three more reports were accepted. Each was built from that stored report with `models.py::TelemetryData` and sent with the envelope and the checksum of `tasks.py::send_telemetry_push`:
+    - The stored report, unchanged.
+    - The largest report: 32 run rows, and `null` for one validator kind, for the three definition counts and for four node totals. The request body had 6,979 bytes.
+    - The report of a day on which every new read of the task manager failed: 8 run rows with null figures and a null `validators_started`. The request body had 4,435 bytes.
+  - The records that the service stored hold the run rows and the `null` values unchanged.
+  - A report with a wrong checksum was rejected with status 400, so each accepted report had the checksum that the service computes from the data it received.
+  - The service checks the envelope, the deployment id and the checksum. It does not check the keys inside `data`, and its code sets no limit on the size of the body.
+  - The checksum check gives one more rule for a later change. A map key that is a whole number written as text, for example `"42"`, was rejected with status 400: JavaScript writes such a key before the other keys of the map. No new key has this form: the keys of `validators_started` are kind names, and the keys of a run row are fixed.
+  - Not checked: the models of the data warehouse that read the stored reports.
+- The same body is stored in each deployment every day.
 
 ## R14. Documentation that the change updates
 
@@ -180,7 +228,7 @@ How to make one read fail without a mock:
 
 ## R17. The ended runs of a deleted branch are missing from the run rows
 
-Found by the review of the pull request on 2026-11-26. Read in the code, not run.
+Found by the review of the pull request on 2026-11-26 and read in the code. Confirmed on 2026-11-29 on the deployment of task T037 (R5): a third proposed change added 4 runs of `run-generator-as-check`, 5 of `git-repository-check-artifact-create` and 5 of `git-repository-run-user-check`. Within one minute after its branch was deleted, the rows of the three workflows were back at their earlier numbers of runs, and the row of `proposed-changed-pipeline` kept its 3 runs.
 
 - **Fact**: when a branch is deleted, the trigger `branch/triggers.py::TRIGGER_BRANCH_DELETED_PURGE_TASKS` starts a workflow that deletes every ended flow run tagged with that branch (`task_manager/flow_run/branch_cleanup.py::BranchFlowRunPurger.purge_for_branch`). The run history reads the stored flow runs, so a deleted run is not counted.
 - **Which workflows**: seven of the 8 reported workflows tag their run with the branch. `proposed-changed-pipeline` adds no branch tag.
@@ -212,8 +260,11 @@ The review left three findings open. The owner of the telemetry code decided to 
 [CLAUDE RECOMMENDED – based on the critique of 2026-11-26, `tasks.py::send_telemetry_push` and principle V of `dev/constitution.md`]
 
 - The telemetry endpoint accepts a report with the new values: a body of the largest size (32 run rows), a list of rows and a map inside `activity_24h`, and `null` inside `features`. When the endpoint rejects a report, `tasks.py::send_telemetry_push` marks the stored report as failed, and the data warehouse receives none of its values, the existing ones included. No setting turns the new values off in a released version.
+  - State on 2026-11-29: a local copy of the receiving service accepted the report of a deployment, the largest report and the report of a day with failed reads (R13). No report was sent to the production endpoint, and the owner of the telemetry code has not confirmed.
 - The two reads of `database.py::count_nodes_with_output` and the read of `database.py::count_artifact_targets` are run with `PROFILE` on the largest dataset available, and the time and the database hits are recorded in R10. The reads have no time limit: `database.py::count_nodes_with_output` passes no `timeout_seconds` to the query. For the owner to decide: pass a time limit, so that a slow read is reported as `null` through `safe_metric`.
-- The workflows are run once for real on a local deployment, with work that succeeds and work that fails, inside and outside a proposed change, and the rows are compared with R5 ([quickstart.md](quickstart.md)). R5 was read in the code and not run.
+  - Done on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances (R10). The time limit is not decided.
+- The workflows are run once for real on a local deployment, with work that succeeds and work that fails, inside and outside a proposed change, and the rows are compared with R5 ([quickstart.md](quickstart.md)).
+  - Done on 2026-11-29: the 8 workflows ran, and the end states are the ones that R5 lists.
 
 ## Questions for the owner of the telemetry code
 
@@ -222,6 +273,8 @@ The review left three findings open. The owner of the telemetry code decided to 
 - The public FAQ entry about what telemetry Infrahub sends says: "This information is used as aggregated analysis to better understand what and how to improve the project." Does the sentence still describe how the new counts are used? FR-031 covers the list of values and not this sentence.
 - Does Infrahub Enterprise call `task_manager.py::gather_activity_24h`, build its own activity gatherer, or run generators, artifact generations or checks through a flow with another name? `gather_activity_24h` gains a required parameter, and so does `utils.py::safe_metric` (R18). No checkout of the Enterprise repository was available to check.
 - Which of the two check figures does the analyst use: one run of `git-repository-run-user-check`, or one started `CoreUserValidator`? The report sends both.
+- Do the three reads of the graph database get a time limit? On a test graph with 150,024 artifacts they took about 5.4 seconds together (R10).
+- Is the check against a local copy of the receiving service enough, or is one report sent to the production endpoint before the pull request is merged (R13)?
 
 ## Open items that block nothing in this change
 
