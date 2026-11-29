@@ -94,7 +94,6 @@ from tests.helpers.schema_cache import install_processed_core_schema_branch, ins
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import find_available_prefect_port
 from tests.helpers.workflow_override import override_workflow
-from tests.test_data import dataset01 as ds01
 
 COMPONENT_TESTS_DIR = Path(__file__).parent
 
@@ -1113,6 +1112,17 @@ async def base_dataset_04(
 
 @pytest.fixture
 async def choices_schema(db: InfrahubDatabase, default_branch: Branch, node_group_schema: None) -> None:
+    do_choices_schema(branch=default_branch)
+
+
+@pytest.fixture(scope="class")
+async def choices_schema_scope_class(
+    db: InfrahubDatabase, default_branch_scope_class: Branch, node_group_schema_scope_class: None
+) -> None:
+    do_choices_schema(branch=default_branch_scope_class)
+
+
+def do_choices_schema(branch: Branch) -> None:
     SCHEMA: dict[str, Any] = {
         "generics": [
             {
@@ -1161,7 +1171,7 @@ async def choices_schema(db: InfrahubDatabase, default_branch: Branch, node_grou
     }
 
     schema = SchemaRoot(**SCHEMA)
-    registry.schema.register_schema(schema=schema, branch=default_branch.name)
+    registry.schema.register_schema(schema=schema, branch=branch.name)
 
 
 @pytest.fixture
@@ -2977,11 +2987,6 @@ async def mock_core_schema_01(helper: TestHelper, httpx_mock: HTTPXMock) -> HTTP
     response_text = helper.schema_file(file_name="core_schema_01.json")
     httpx_mock.add_response(method="GET", url="http://mock/api/schema?branch=main", json=response_text)
     return httpx_mock
-
-
-@pytest.fixture
-def dataset01(init_db: Any) -> None:
-    ds01.load_data()
 
 
 @pytest.fixture
