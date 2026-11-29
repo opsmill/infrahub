@@ -1101,7 +1101,6 @@ include = ["tests/e2e/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 
 [[tool.ty.overrides]]
@@ -1125,7 +1124,6 @@ include = ["models/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unresolved-import = "ignore"
 
