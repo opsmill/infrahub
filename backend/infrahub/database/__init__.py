@@ -25,7 +25,7 @@ from neo4j import (
     TrustCustomCAs,
     TrustSystemCAs,
 )
-from neo4j.exceptions import ClientError, Neo4jError, ServiceUnavailable, TransientError
+from neo4j.exceptions import ClientError, Neo4jError, ServiceUnavailable, SessionExpired, TransientError
 from opentelemetry import trace
 
 from infrahub import config, lock
@@ -276,18 +276,24 @@ class InfrahubDatabase:
             and get_execution_priority() in self._writer_read_priorities
         )
 
-    def _open_session(self) -> AsyncSession:
-        access_mode = WRITE_ACCESS
+    def _access_mode(self) -> str:
         # A cluster runs a write-mode session on its leader, which is where writer-read priorities must read.
         if self._session_mode == InfrahubDatabaseSessionMode.READ and not self._reads_on_writer():
-            access_mode = READ_ACCESS
+            return READ_ACCESS
+        return WRITE_ACCESS
+
+    def _open_session(self, access_mode: str) -> AsyncSession:
         return self._driver.session(database=config.SETTINGS.database.database_name, default_access_mode=access_mode)
+
+    async def _reopen_session_on_reader(self) -> None:
+        await self._get_open_session().close()
+        self._session = self._open_session(access_mode=READ_ACCESS)
 
     async def session(self) -> AsyncSession:
         if self._session:
             return self._session
 
-        self._session = self._open_session()
+        self._session = self._open_session(access_mode=self._access_mode())
         self._is_session_local = True
         return self._session
 
@@ -303,7 +309,7 @@ class InfrahubDatabase:
 
     async def __aenter__(self) -> Self:
         if self._mode == InfrahubDatabaseMode.SESSION:
-            self._session = self._open_session()
+            self._session = self._open_session(access_mode=self._access_mode())
 
         elif self._mode == InfrahubDatabaseMode.TRANSACTION:
             session = await self.session()
@@ -463,13 +469,12 @@ class InfrahubDatabase:
             with QUERY_EXECUTION_METRICS.labels(**labels).time():
                 execution_start = time.monotonic()
                 try:
-                    response = await self.run_query(
+                    response, results = await self._run_and_fetch(
                         query=query, params=params, name=name, timeout_seconds=timeout_seconds
                     )
                     if response is None:
                         span.set_attribute("rows", "empty")
                         return [], {}
-                    results = [item async for item in response]
                 except ClientError as exc:
                     # A server-side transaction timeout surfaces as a ClientError while the
                     # result is consumed; translate it into a domain error callers can handle.
@@ -487,6 +492,37 @@ class InfrahubDatabase:
                 metadata = response._metadata or {}
                 span.set_attribute("rows", len(results))
                 return results, metadata
+
+    async def _run_and_fetch(
+        self, query: str, params: dict[str, Any] | None, name: str, timeout_seconds: float | None
+    ) -> tuple[AsyncResult | None, list[Record]]:
+        """Run the query and read all its rows; a read moved to the writer runs again on a reader if its session expires.
+
+        Raises:
+            SessionExpired: If the session expires outside of a read moved to the writer, or again on the reader.
+
+        """
+        try:
+            return await self._run_and_fetch_once(
+                query=query, params=params, name=name, timeout_seconds=timeout_seconds
+            )
+        except SessionExpired:
+            # A cluster has no writer during a leader election, while its followers still serve reads.
+            if self.is_transaction or not self._reads_on_writer():
+                raise
+            log.warning("No database writer is available, running the read on a reader", query=name)
+            await self._reopen_session_on_reader()
+            return await self._run_and_fetch_once(
+                query=query, params=params, name=name, timeout_seconds=timeout_seconds
+            )
+
+    async def _run_and_fetch_once(
+        self, query: str, params: dict[str, Any] | None, name: str, timeout_seconds: float | None
+    ) -> tuple[AsyncResult | None, list[Record]]:
+        response = await self.run_query(query=query, params=params, name=name, timeout_seconds=timeout_seconds)
+        if response is None:
+            return None, []
+        return response, [item async for item in response]
 
     async def run_query(
         self,

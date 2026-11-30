@@ -16,9 +16,12 @@ that serves a priority in `writer_read_priorities` opens with `WRITE_ACCESS`; ev
 session opens with `READ_ACCESS`. Sending different priorities to different readers would need a
 driver, and a connection pool, per policy.
 
-A read session that opens with `WRITE_ACCESS` needs the writer: while the cluster has no leader,
-for example during a leader election, it cannot run, where a `READ_ACCESS` session keeps running on
-a follower.
+A read session that opens with `WRITE_ACCESS` needs the writer. While the cluster has no leader, for
+example during a leader election, the driver raises `SessionExpired` when the session runs a query;
+the session then reopens with `READ_ACCESS` and runs the query again on a reader. A JWT check runs
+no query, so the GraphQL queries of the web interface, which sends `high`, need no leader when the
+setting is empty; without this fallback, listing `high` would make all of them fail during an
+election. A read-only transaction and every write session still fail without a leader.
 
 The setting requires the `neo4j` protocol and database type, because only a routing driver sends a
 read session elsewhere than the writer.

@@ -412,8 +412,8 @@ class DatabaseSettings(BaseSettings):
             "when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing "
             "policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no "
             "other member is present. Write sessions run on the leader for every priority. API requests that "
-            "send no priority are medium. While the cluster has no leader, the reads of the listed priorities "
-            "cannot run. Requires the 'neo4j' database type and the 'neo4j' protocol."
+            "send no priority are medium. While the cluster has no leader, the reads of the listed priorities run "
+            "on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol."
         ),
     )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
