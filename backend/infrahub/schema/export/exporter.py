@@ -381,6 +381,8 @@ class SchemaExporter:
         self, schema_branch: SchemaBranch, full_document: SchemaExportDocument
     ) -> tuple[SchemaExportDocument, int]:
         """Return the document that leaves out every value processing produces again, and the number of passes."""
+        if not full_document.nodes and not full_document.generics:
+            return full_document, 0
         full_data = full_document.model_dump(exclude_unset=True)
         candidate = copy.deepcopy(full_data)
         for model, element in zip(full_document.nodes, candidate["nodes"], strict=True):

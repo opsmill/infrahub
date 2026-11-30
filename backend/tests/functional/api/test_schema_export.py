@@ -15,9 +15,9 @@ from infrahub_sdk.schema.generated.write import (
 from pydantic import BaseModel, TypeAdapter
 from structlog.testing import capture_logs
 
-from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.query import QueryType
+from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.schema_branch import SchemaBranch

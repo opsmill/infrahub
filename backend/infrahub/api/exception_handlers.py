@@ -36,14 +36,17 @@ def _rest_envelope(
 ) -> dict[str, Any]:
     """Preserve the legacy REST response shape (integer ``extensions.code``).
 
-    ``error_extensions`` adds fields to the ``extensions`` of each message, in the same order.
+    ``error_extensions`` adds fields to the ``extensions`` of each message, in the same order. When its length
+    differs from the number of messages, it is ignored.
     """
-    extra_fields = error_extensions or [{} for _ in messages]
+    # A failure here would replace the error being reported with a bare 500.
+    if error_extensions is None or len(error_extensions) != len(messages):
+        error_extensions = [{} for _ in messages]
     return {
         "data": None,
         "errors": [
             {"message": message, "extensions": {**extra, "code": http_code}}
-            for message, extra in zip(messages, extra_fields, strict=True)
+            for message, extra in zip(messages, error_extensions, strict=True)
         ],
     }
 

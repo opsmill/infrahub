@@ -290,22 +290,35 @@ async def get_schema_summary(
     return schema_branch.get_hash_full()
 
 
+SCHEMA_EXPORT_MAX_CONCURRENT = 2
+"""Schema exports one API worker runs at the same time; further requests wait for a free slot."""
+
+_schema_export_slots = asyncio.Semaphore(SCHEMA_EXPORT_MAX_CONCURRENT)
+
+
 def get_schema_exporter() -> SchemaExporter:
     return SchemaExporter(baseline_factory=copy_core_schema_baseline)
+
+
+def get_schema_export_slots() -> asyncio.Semaphore:
+    return _schema_export_slots
 
 
 @router.get("/export", response_model_exclude_unset=True)
 async def export_schema(
     branch: Branch = Depends(get_branch_dep),
     exporter: SchemaExporter = Depends(get_schema_exporter),
+    export_slots: asyncio.Semaphore = Depends(get_schema_export_slots),
     mode: SchemaExportMode = SchemaExportMode.BRIEF,
     namespaces: list[str] | None = Query(default=None),
     _: AccountSession = Depends(get_current_user),
 ) -> SchemaExportDocument:
     log.debug("schema_export_request", branch=branch.name, mode=mode.value, namespaces=namespaces)
-    # The export runs in a thread for seconds, so it reads a copy whose cache a schema refresh cannot purge.
-    schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate_with_own_cache(name=branch.name)
-    return await asyncio.to_thread(exporter.export, schema_branch=schema_branch, mode=mode, namespaces=namespaces)
+    # A BRIEF export holds a thread of the shared pool for about a second, and load shedding does not cover it.
+    async with export_slots:
+        # The export runs in a thread for seconds, so it reads a copy whose cache a schema refresh cannot purge.
+        schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate_with_own_cache(name=branch.name)
+        return await asyncio.to_thread(exporter.export, schema_branch=schema_branch, mode=mode, namespaces=namespaces)
 
 
 @router.get("/{schema_kind}")

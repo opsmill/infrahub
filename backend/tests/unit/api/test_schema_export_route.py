@@ -1,19 +1,23 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infrahub import __version__
 from infrahub.api.dependencies import get_branch_dep, get_current_user
-from infrahub.api.schema import router
+from infrahub.api.schema import get_schema_export_slots, get_schema_exporter, router
 from infrahub.core.branch import Branch
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
-from infrahub.schema.export.exporter import build_core_schema_baseline
+from infrahub.core.schema.schema_branch import SchemaBranch  # noqa: TC001
+from infrahub.schema.export.exporter import SchemaExporter, build_core_schema_baseline, copy_core_schema_baseline
+from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 
 BRANCH_NAME = "main"
 DEVICE_SCHEMA: dict[str, Any] = {
@@ -101,6 +105,39 @@ def test_export_route_rejects_an_unknown_mode(schema_api_client: TestClient) -> 
             }
         ]
     }
+
+
+class RecordingSchemaExporter(SchemaExporter):
+    def __init__(self) -> None:
+        super().__init__(baseline_factory=copy_core_schema_baseline)
+        self.started: list[SchemaExportMode] = []
+
+    def export(
+        self, schema_branch: SchemaBranch, mode: SchemaExportMode, namespaces: list[str] | None
+    ) -> SchemaExportDocument:
+        self.started.append(mode)
+        return super().export(schema_branch=schema_branch, mode=mode, namespaces=namespaces)
+
+
+async def test_export_route_waits_for_a_free_export_slot(schema_api_client: TestClient) -> None:
+    export_slots = asyncio.Semaphore(1)
+    exporter = RecordingSchemaExporter()
+    app = schema_api_client.app
+    assert isinstance(app, FastAPI)
+    app.dependency_overrides[get_schema_export_slots] = lambda: export_slots
+    app.dependency_overrides[get_schema_exporter] = lambda: exporter
+
+    await export_slots.acquire()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        request = asyncio.create_task(client.get("/api/schema/export", params={"mode": "FULL"}))
+        done, _ = await asyncio.wait({request}, timeout=0.2)
+        assert (done, exporter.started) == (set(), [])
+
+        export_slots.release()
+        response = await request
+
+    assert (response.status_code, exporter.started) == (200, [SchemaExportMode.FULL])
+    assert [node["name"] for node in response.json()["nodes"]] == ["Device"]
 
 
 def test_schema_kind_route_still_serves_a_kind(schema_api_client: TestClient) -> None:

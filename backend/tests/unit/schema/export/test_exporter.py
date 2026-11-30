@@ -410,3 +410,18 @@ def test_export_of_a_namespace_that_holds_only_kinds_infrahub_defines_is_empty(
     document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=["Ipam"])
 
     assert (document.nodes, document.generics) == ([], [])
+
+
+def test_brief_export_of_a_branch_without_user_kinds_does_not_process_the_core_schema() -> None:
+    built_baselines: list[str] = []
+
+    def record_baseline(branch_name: str) -> SchemaBranch:
+        built_baselines.append(branch_name)
+        return copy_core_schema_baseline(branch_name)
+
+    exporter = SchemaExporter(baseline_factory=record_baseline)
+    document = exporter.export(
+        schema_branch=copy_core_schema_baseline("main"), mode=SchemaExportMode.BRIEF, namespaces=None
+    )
+
+    assert (document.nodes, document.generics, built_baselines) == ([], [], [])
