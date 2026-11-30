@@ -48,6 +48,11 @@ export const router = createBrowserRouter([
                 index: true,
                 lazy: () => import("@/pages/homepage"),
               },
+              // PROTO lineage-filters: remove with src/pages/proto/lineage-filters
+              {
+                path: "/proto/lineage-filters",
+                lazy: () => import("@/pages/proto/lineage-filters"),
+              },
               {
                 path: "/branches",
                 children: [
