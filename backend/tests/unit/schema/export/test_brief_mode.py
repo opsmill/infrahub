@@ -38,7 +38,7 @@ from .conftest import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, MutableMapping
+    from collections.abc import Iterator, Mapping, MutableMapping
 
 WARNING_LOG_LEVEL = "warning"
 REPEATED_EXPORTS = 3
@@ -253,10 +253,9 @@ def _keys(value: Any) -> Iterator[str]:
             yield from _keys(item)
 
 
-def _declared_kinds(variation: VariationSchema) -> set[str]:
+def _declared_kinds(schema: Mapping[str, Any]) -> set[str]:
     return {
-        f"{element['namespace']}{element['name']}"
-        for element in variation.schema.get("nodes", []) + variation.schema.get("generics", [])
+        f"{element['namespace']}{element['name']}" for element in schema.get("nodes", []) + schema.get("generics", [])
     }
 
 
@@ -275,19 +274,19 @@ def _brief_export(schema_exporter: SchemaExporter, variation: VariationSchema) -
 
 
 def test_brief_export_loads_to_the_same_schema_without_the_fallback(
-    variation_schema: VariationSchema, schema_round_trip: RoundTrip
+    all_variation_schemas: dict[str, Any], schema_round_trip: RoundTrip
 ) -> None:
     with capture_logs() as records:
-        document = schema_round_trip(variation_schema.payload(), SchemaExportMode.BRIEF)
+        document = schema_round_trip(all_variation_schemas, SchemaExportMode.BRIEF)
 
     exported = document.model_dump(exclude_unset=True)
-    source = load_on_new_baseline(variation_schema.payload())
+    source = load_on_new_baseline(all_variation_schemas)
     elements = _exported_elements(exported)
 
     assert _exporter_warnings(records) == []
     assert (exported["version"], exported["infrahub_version"]) == (EXPECTED_FILE_FORMAT_VERSION, __version__)
     assert "id" not in set(_keys(exported))
-    assert set(elements) == _declared_kinds(variation_schema)
+    assert set(elements) == _declared_kinds(all_variation_schemas)
     assert InfrahubKind.IPNAMESPACE not in elements
     assert [kind for kind, element in elements.items() if element["namespace"] in RESTRICTED_NAMESPACES] == []
     for kind, element in elements.items():

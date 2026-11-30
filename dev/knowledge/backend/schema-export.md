@@ -168,7 +168,10 @@ exporter.
 
 A field that needs the mark and does not have it shows in CI as a failure of
 `backend/tests/unit/schema/export/test_brief_mode.py::test_brief_export_loads_to_the_same_schema_without_the_fallback`,
-which asserts that the export of each variation schema logs no fallback or difference warning. A new write
+which exports all variation schemas merged into one schema and asserts that the export logs no fallback or
+difference warning. The variation schemas use distinct kinds and namespaces
+(`test_variation_schemas.py::test_variation_schemas_have_distinct_kinds_and_namespaces`), and each one is
+loaded and processed alone in `test_variation_schemas.py`. A new write
 field cannot skip that test: `backend/tests/unit/schema/export/test_field_coverage.py` fails until a variation
 schema in `backend/tests/helpers/schema/export_variations.py` sets the field, or the field's table entry
 records why none is needed.

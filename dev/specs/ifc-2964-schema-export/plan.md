@@ -115,7 +115,7 @@ tasks/backend.py                # _sdk_root adds infrahub_version to the write r
 backend/tests/unit/schema/export/
 ├── test_field_coverage.py      # every write-visible field has a test schema or a reason (D12)
 ├── test_full_mode.py
-├── test_brief_mode.py          # one test per variation schema
+├── test_brief_mode.py          # one round trip of all variation schemas merged
 └── conftest.py                 # variation schemas, in-memory round-trip helper
 backend/tests/functional/api/
 └── test_schema_export.py       # round trip through the database: models/base/ and variations, both modes

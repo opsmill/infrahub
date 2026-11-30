@@ -17,7 +17,6 @@ from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
     DEPRECATED_VALIDATION_FIELDS,
     NUMBER_POOL_RANGES,
-    VariationSchema,
 )
 
 from .conftest import (
@@ -132,14 +131,16 @@ def _full_export(schema_exporter: SchemaExporter, schema_branch: SchemaBranch) -
     return _exported_elements(document.model_dump(exclude_unset=True))
 
 
-def test_full_export_loads_to_the_same_schema(variation_schema: VariationSchema, schema_round_trip: RoundTrip) -> None:
-    schema_round_trip(variation_schema.payload(), SchemaExportMode.FULL)
+def test_full_export_loads_to_the_same_schema(
+    all_variation_schemas: dict[str, Any], schema_round_trip: RoundTrip
+) -> None:
+    schema_round_trip(all_variation_schemas, SchemaExportMode.FULL)
 
 
 def test_full_export_holds_every_value_of_the_stored_elements(
-    variation_schema: VariationSchema, schema_exporter: SchemaExporter
+    all_variation_schemas: dict[str, Any], schema_exporter: SchemaExporter
 ) -> None:
-    source = load_on_new_baseline(variation_schema.payload())
+    source = load_on_new_baseline(all_variation_schemas)
     elements = _full_export(schema_exporter, source)
 
     missing: dict[str, dict[str, Any]] = {}
@@ -150,15 +151,15 @@ def test_full_export_holds_every_value_of_the_stored_elements(
 
     assert set(elements) == {
         f"{element['namespace']}{element['name']}"
-        for element in variation_schema.schema.get("nodes", []) + variation_schema.schema.get("generics", [])
+        for element in all_variation_schemas.get("nodes", []) + all_variation_schemas.get("generics", [])
     }
     assert {kind: values for kind, values in missing.items() if values} == {}
 
 
 def test_full_export_writes_the_state_of_each_element(
-    variation_schema: VariationSchema, schema_exporter: SchemaExporter
+    all_variation_schemas: dict[str, Any], schema_exporter: SchemaExporter
 ) -> None:
-    elements = _full_export(schema_exporter, load_on_new_baseline(variation_schema.payload()))
+    elements = _full_export(schema_exporter, load_on_new_baseline(all_variation_schemas))
 
     states: dict[tuple[str, str | None, str | None], Any] = {
         (kind, None, None): element["state"] for kind, element in elements.items()

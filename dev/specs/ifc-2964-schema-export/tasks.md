@@ -82,7 +82,7 @@ Write these first and check that they fail before the implementation tasks.
   - a hierarchical generic and nodes, which get generated `Hierarchy` relationships;
   - a node with `generate_profile` and `generate_template` set, which gets generated `Profile` and `Template` relationships;
   - an attribute with an explicit `order_weight`, an attribute with `optional: true` and a `default_value`, and an attribute whose `label` equals the label derived from its name
-- [X] T014 [P] [US1] In `backend/tests/unit/schema/export/test_brief_mode.py`, add one round-trip test per variation schema from T013 in `BRIEF` mode, using the helper from T012 (SC-001, SC-003). Assert on the export document itself:
+- [X] T014 [P] [US1] In `backend/tests/unit/schema/export/test_brief_mode.py`, add one round-trip test per variation schema from T013 in `BRIEF` mode, using the helper from T012 (SC-001, SC-003). Changed on 2026-11-30: one round trip of all variation schemas merged, because the per-variation tests made the Python 3.12 unit test job exceed its 10-minute limit. Assert on the export document itself:
   - no `id`, no attribute or relationship with `inherited: true` on a node, no relationship of kind `Group`, `Profile`, `Hierarchy` or `Template`, no restricted namespace, no `IpamNamespace` (FR-003, FR-004);
   - the pinned properties are written on the node that took them from its generic (FR-005);
   - a `label` equal to the derived label is left out (FR-006);
@@ -153,7 +153,7 @@ Write these first and check that they fail before the implementation tasks.
 
 ### Tests for User Story 2
 
-- [X] T029 [P] [US2] In `backend/tests/unit/schema/export/test_full_mode.py`, add one round-trip test per variation schema from T013 in `FULL` mode (SC-001, SC-003), and the check that reads the exported document alone and finds every write-visible field that has a value on the stored element, except the ones FR-003 and FR-004 remove and the deprecated forms T022 converts (SC-005). This includes `state`, which every write model has, so a `FULL` export writes `state: present` on each element
+- [X] T029 [P] [US2] In `backend/tests/unit/schema/export/test_full_mode.py`, add one round-trip test per variation schema from T013 in `FULL` mode (SC-001, SC-003; changed on 2026-11-30 to one round trip of all variation schemas merged, as T014), and the check that reads the exported document alone and finds every write-visible field that has a value on the stored element, except the ones FR-003 and FR-004 remove and the deprecated forms T022 converts (SC-005). This includes `state`, which every write model has, so a `FULL` export writes `state: present` on each element
 - [X] T030 [P] [US2] In `backend/tests/unit/schema/export/test_full_mode.py`, add the label scenario (User Story 2): two in-memory schemas with the same nodes and different labels; the `FULL` export of the first holds its labels, and the `BRIEF` export of the first leaves out a label derived from the attribute name. Also assert that `FULL` writes `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute (FR-007)
 - [X] T031 [P] [US2] In `backend/tests/functional/api/test_schema_export.py`, run both test classes from T020 in `FULL` mode as well as `BRIEF`, so each class resets the database once per mode (research R8). Add a test that `mode=OTHER` returns 422 with FastAPI's request validation error
 
