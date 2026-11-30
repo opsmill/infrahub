@@ -1,0 +1,21 @@
+frontend/app/src/entities/nodes/object/ui/queries/get-display-label.query.ts
+  s_57da0a74dbaa97::t_df9bceb35ef2d3 8,43,46,52
+frontend/app/src/entities/nodes/object/ui/node-label.test.tsx
+  s_57da0a74dbaa97::t_df860d548f1b38 5,19-22,24-28,33,38,50,52-53,67,70-76,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a64d23f32ce5edf5dde3982fd88d29ca835de2ad",
+  "prompts": {},
+  "sessions": {
+    "s_57da0a74dbaa97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d858318a-9eb3-4ab0-810e-9220922d57d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
