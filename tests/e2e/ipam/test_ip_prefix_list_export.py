@@ -2,8 +2,9 @@
 
 Exports the child prefixes tab of 10.0.0.0/8, where the list shows the available ranges between
 the child prefixes, and the prefix list of the default namespace, then reads the downloaded file
-back with the csv module. Metadata is not available for IP prefixes, so the dialog's metadata
-option stays disabled.
+back with the csv module. IpamIPPrefix is the only kind that inherits from BuiltinIPPrefix here, so
+both lists export IpamIPPrefix, whose list query returns node metadata, and the dialog's metadata
+option is enabled.
 
 The tests only read data, so they run as Admin against main with no throwaway branch;
 `data_ipam_pools` provides 10.0.0.0/8 and its three /16 child prefixes.
@@ -76,7 +77,7 @@ class TestIpPrefixListExport:
         prefixes_on_screen = [label.strip() for label in await child_prefix_links.all_inner_texts()]
 
         dialog = await _open_export_dialog(admin_page)
-        await expect(dialog.get_by_role("checkbox", name="Include metadata")).to_be_disabled()
+        await expect(dialog.get_by_role("checkbox", name="Include metadata")).to_be_enabled()
         path = await _download_export(admin_page, dialog, tmp_path)
 
         header, *rows = _read_csv(path)
