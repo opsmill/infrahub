@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: opsmill
   source: opsmill:commands/summary.md
-  version: 1.4.1
+  version: 1.5.1
 user-invocable: true
 disable-model-invocation: false
 ---

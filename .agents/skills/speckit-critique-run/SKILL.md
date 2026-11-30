@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: github-spec-kit
   source: critique-opsmill:commands/speckit.critique.run.md
-  version: 1.0.0
+  version: 1.5.0
 user-invocable: true
 disable-model-invocation: false
 ---
