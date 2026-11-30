@@ -158,7 +158,8 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
     their shared nodes in one order. A node delete also locks its
     peer nodes in no fixed order, so these writers can still deadlock through the peers of a deleted node. The
     cascade locks all its nodes first and then deletes them in its own order, because a delete leaves out of its
-    changelog the links that an earlier delete closed.
+    changelog the links that an earlier delete closed. The IPAM reconciler also locks all its nodes first, because a
+    link write locks both of its nodes and comes before the saves.
   - A caller that saves several nodes in one transaction in another order can still deadlock against one of
     these writers or against another caller, for example two scripts that each call `node.save()` on the same two
     nodes in the reverse order.
@@ -237,8 +238,9 @@ branches and at all times, so a closed edge also makes the query read the holder
 `OwnershipResolver` (`core/ownership/resolver.py`) reads the nodes, their parents and their profiles. The pure
 rules are in `core/ownership/resolution.py`.
 
-- For `MAX_NODES_FOR_LINEAGE_WALK` nodes or fewer, the resolver runs one query. For more nodes, it runs one query
-  for each level of parents, because the nodes of a page share their parents and the walk reads the parents again
+- For `MAX_NODES_FOR_LINEAGE_WALK` nodes or fewer, the resolver runs one query with the walk, then one more read for
+  each level of parents or profiles that the walk did not return. For more nodes, it runs one query for each level of
+  parents, because the nodes of a page share their parents and the walk reads the parents again
   for each node.
 - `LineageWalk` (`core/ownership/queries.py`) adds a walk to the start of `NodeOwnerStateReadQuery`. The walk goes
   from each node up to its parents. It stops at the depth limit, at a node with its own owners, and at a copy from an
