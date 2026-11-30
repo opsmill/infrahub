@@ -443,6 +443,11 @@ the owner edges of the default branch under the new kind.
 - The removal of a relationship closes only the sets whose key is the identifier of the relationship. The own set of
   the relationship on a profile or on an object template has the key `profile_<identifier>` or
   `template_<identifier>`, so it stays open. No code of this release writes such a set, and no API reads it.
+- A schema update does not block writes on the branch (`core/schema/update_coordinator.py`). A write that still
+  uses the schema from before the removal of a field can write owners of that field after the removal migration
+  read the node, for example the copy from an object template at a create. That owner edge stays open on a set that
+  the node no longer reaches, and no read shows it. The node lock of a rename does not cover this: the migration
+  does not find a set that a write commits after the migration read.
 - When a branch changes the kind of a node (a kind migration) and then merges, the default branch loses the owner
   changes of the node and the relationship changes that it made on the old `Node` vertex after the start of the
   branch. Three causes are older than the owner model: the kind migration copies only the open edges
