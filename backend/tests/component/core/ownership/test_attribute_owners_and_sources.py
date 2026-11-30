@@ -4,6 +4,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.ownership.fields import ATTRIBUTE_OWNERS_PROPERTY, owner_list_value
 from infrahub.core.ownership.models import INHERIT, NODE_SOURCES_HOLDER, HolderKey, HolderKind, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -87,6 +88,25 @@ async def test_write_of_the_single_owner_replaces_all_own_owners_and_a_clear_set
     await person.save(db=db)
     assert await _stored(db, default_branch, person.id, NAME_HOLDER) == INHERIT
     assert await _single_owner_id(db, default_branch, person.id) is None
+    await verify_graph(db=db)
+
+
+@pytest.mark.parametrize("owner_count", [pytest.param(2, id="two_own_owners"), pytest.param(0, id="no_owner")])
+async def test_clear_of_the_single_owner_sets_inherit_when_the_attribute_has_no_single_owner(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str], owner_count: int
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    owner_ids = tuple(groups[:owner_count])
+    await _write(db=db, branch=default_branch, node_id=person.id, holder=NAME_HOLDER, owner_ids=owner_ids)
+    assert await _single_owner_id(db, default_branch, person.id) is None
+
+    person = await NodeManager.get_one(db=db, id=person.id, include_metadata=MetadataOptions.OWNER, raise_on_error=True)
+    person.name.clear_owner()
+    await person.save(db=db)
+
+    assert await _stored(db, default_branch, person.id, NAME_HOLDER) == INHERIT
+    change = person.node_changelog.attributes["name"].properties[ATTRIBUTE_OWNERS_PROPERTY]
+    assert (change.value, change.value_previous) == (None, owner_list_value(owner_ids=owner_ids))
     await verify_graph(db=db)
 
 
