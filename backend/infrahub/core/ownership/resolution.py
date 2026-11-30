@@ -63,7 +63,7 @@ def resolve_field_ownership(
     if node_ownership.origin is None:
         return ResolvedOwnership(state=state, owner_ids=(), origin=None, origin_node_id=None)
     return ResolvedOwnership(
-        state=state, owner_ids=node_ownership.owner_ids, origin=OwnerOrigin.NODE, origin_node_id=node.node_id
+        state=state, owner_ids=node_ownership.owner_ids, origin=OwnerOrigin.OBJECT, origin_node_id=node.node_id
     )
 
 

@@ -13435,7 +13435,7 @@ input OrderInput {
 
 """An enumeration."""
 enum OwnerOrigin {
-  NODE
+  OBJECT
   PARENT
   PROFILE
   SELF

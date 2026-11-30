@@ -21,7 +21,7 @@ class OwnerOrigin(StrEnum):
     PROFILE = "profile"
     TEMPLATE = "template"
     PARENT = "parent"
-    NODE = "node"
+    OBJECT = "object"
 
 
 class HolderKind(StrEnum):
