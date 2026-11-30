@@ -6,6 +6,7 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.query.ipam import IPPrefixReconcileQuery
+from infrahub.core.query.node import NodeLockQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError
@@ -125,6 +126,10 @@ class IpamReconciler:
             branch=self.branch,
             ids=list(all_uuids),
         )
+        # A link write locks both of its nodes, so every node is locked first, in one order for all reconciles.
+        for node_id in sorted(all_nodes):
+            lock_query = await NodeLockQuery.init(db=self.db, node=all_nodes[node_id])
+            await lock_query.execute(db=self.db)
 
         reconcile_nodes = IPNodesToReconcile(
             node_uuid=ip_node_uuid,
@@ -142,7 +147,6 @@ class IpamReconciler:
             updated_uuids |= await self.update_current_children(reconcile_nodes)
             updated_uuids |= await self.update_calculated_children(reconcile_nodes)
 
-        # Writers of several nodes lock them sorted by ID, so two writers lock their shared nodes in one order.
         for updated_uuid in sorted(updated_uuids):
             node = reconcile_nodes.get_node_by_uuid(updated_uuid)
             await node.save(db=self.db, at=self.at)
