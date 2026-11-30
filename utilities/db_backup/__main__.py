@@ -135,7 +135,7 @@ class Neo4jBackupRestoreBase:
     @contextmanager
     def _print_task_status(
         self, start: str, completion_message: str | None = None, with_timestamp: bool = True
-    ) -> Generator[None, None, None]:
+    ) -> Generator[None]:
         end = "" if completion_message else "\n"
         to_print = start
         if with_timestamp:
@@ -367,7 +367,7 @@ class Neo4jRestoreRunner(Neo4jBackupRestoreBase):
         return backup_map
 
     @contextmanager
-    def _stopped_database(self, database_container: Container, database_name: str) -> Generator[None, None, None]:
+    def _stopped_database(self, database_container: Container, database_name: str) -> Generator[None]:
         with self._print_task_status(f"Stopping '{database_name}' database...", "stopped"):
             database_command = f"STOP DATABASE {database_name}"
             self._execute_cypher_command(database_container, database_container, database_command)

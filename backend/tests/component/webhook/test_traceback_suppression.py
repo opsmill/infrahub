@@ -50,7 +50,7 @@ async def _send_classifying_in_task() -> None:
 
 
 @pytest.fixture
-def traceback_suppression_installed() -> Generator[None, None, None]:
+def traceback_suppression_installed() -> Generator[None]:
     with traceback_suppression():
         yield
 

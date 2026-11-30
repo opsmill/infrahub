@@ -77,7 +77,7 @@ class AttributeHealDetectionQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["node_uuid", "attribute_name"]
 
-    def get_data(self) -> Generator[AttributeHealDetectionQueryResult, None, None]:
+    def get_data(self) -> Generator[AttributeHealDetectionQueryResult]:
         for result in self.get_results():
             yield AttributeHealDetectionQueryResult(
                 node_uuid=result.get_as_type("node_uuid", str),

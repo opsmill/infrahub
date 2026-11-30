@@ -1172,7 +1172,7 @@ async def mock_update_artifact(httpx_mock: HTTPXMock) -> HTTPXMock:
 
 
 @pytest.fixture
-def import_sync_branch_names() -> Generator[None, None, None]:
+def import_sync_branch_names() -> Generator[None]:
     initial_import_sync_branch_names = config.SETTINGS.git.import_sync_branch_names
     config.SETTINGS.git.import_sync_branch_names = ["branch.*"]
     yield
@@ -1180,7 +1180,7 @@ def import_sync_branch_names() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def no_import_sync_branch_names() -> Generator[None, None, None]:
+def no_import_sync_branch_names() -> Generator[None]:
     initial_import_sync_branch_names = config.SETTINGS.git.import_sync_branch_names
     config.SETTINGS.git.import_sync_branch_names = []
     yield
@@ -1200,7 +1200,7 @@ async def mock_create_branch_git_repo_03(db: InfrahubDatabase, default_branch: B
 
 
 @pytest.fixture
-def git_use_explicit_merge_commit_config() -> Generator[None, None, None]:
+def git_use_explicit_merge_commit_config() -> Generator[None]:
     initial_use_explicit_merge_commit = config.SETTINGS.git.use_explicit_merge_commit
     config.SETTINGS.git.use_explicit_merge_commit = True
     yield

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def _fast_retry() -> Generator[None, None, None]:
+def _fast_retry() -> Generator[None]:
     original_retry_limit = config.SETTINGS.database.retry_limit
     original_base_delay = config.SETTINGS.database.retry_base_delay
     original_max_delay = config.SETTINGS.database.retry_max_delay

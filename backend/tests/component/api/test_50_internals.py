@@ -202,7 +202,7 @@ async def test_info_endpoint_anonymous_account(
 
 
 @pytest.fixture
-def override_search_index_path() -> Generator[None, None, None]:
+def override_search_index_path() -> Generator[None]:
     old_search_index_path = config.SETTINGS.main.docs_index_path
     old_search_docs_loader = internal.search_docs_loader
     config.SETTINGS.main.docs_index_path = get_fixtures_dir() / "docs" / "search-index.json"
@@ -213,7 +213,7 @@ def override_search_index_path() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def no_search_index_path() -> Generator[None, None, None]:
+def no_search_index_path() -> Generator[None]:
     old_search_index_path = config.SETTINGS.main.docs_index_path
     old_search_docs_loader = internal.search_docs_loader
     config.SETTINGS.main.docs_index_path = get_fixtures_dir() / "docs" / "no-index.json"

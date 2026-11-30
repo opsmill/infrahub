@@ -289,7 +289,7 @@ class TestImportFailureLogs(TestInfrahubApp):
     """A failed branch import logs one error entry, without a Prefect traceback, and stays on its branch."""
 
     @pytest.fixture(autouse=True)
-    def traceback_suppression_installed(self) -> Generator[None, None, None]:
+    def traceback_suppression_installed(self) -> Generator[None]:
         with traceback_suppression():
             yield
 

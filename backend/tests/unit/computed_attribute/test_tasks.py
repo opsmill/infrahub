@@ -157,7 +157,7 @@ def _python_attribute(name: str, transform: str | None) -> AttributeSchema:
 
 
 @pytest.fixture
-def restored_registry_schema() -> Generator[None, None, None]:
+def restored_registry_schema() -> Generator[None]:
     """Let a test swap the registry schema freely and put the original back."""
     original = registry._schema
     yield
