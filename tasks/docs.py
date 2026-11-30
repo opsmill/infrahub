@@ -337,7 +337,7 @@ def _extract_nested_parameters(
     prop_schema: dict,
     model_fields: dict,
     env_source: EnvSettingsSource,
-    defs: dict[str, object],
+    defs: dict[str, dict],
     parent_default: dict | None = None,
     env_prefix: str | None = None,
     object_model_fields: dict | None = None,
