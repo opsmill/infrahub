@@ -15,6 +15,8 @@ export interface IpPoolUtilizationKeysParams extends IpPoolKeysParams {
 
 export interface IpPoolAllocationsKeysParams extends IpPoolKeysParams {
   resourceId: string;
+  branchName: string;
+  atDate?: Date | null;
 }
 
 export interface NumberPoolKeysParams {
@@ -52,12 +54,34 @@ export interface NumberPoolsKeysParams {
 
 export const resourceManagerQueryKeys = {
   all: ["resource-manager"] as const,
+<<<<<<< HEAD
   ipPool: (params: IpPoolKeysParams) =>
     [...resourceManagerQueryKeys.all, "ip-pool", params] as const,
   ipPoolUtilization: (params: IpPoolUtilizationKeysParams) =>
     [...resourceManagerQueryKeys.all, "ip-pool-utilization", params] as const,
   ipPoolAllocations: (params: IpPoolAllocationsKeysParams) =>
     [...resourceManagerQueryKeys.all, "ip-pool-allocations", params] as const,
+=======
+  utilization: (params: ResourceUtilizationKeysParams) =>
+    [
+      ...resourceManagerQueryKeys.all,
+      "utilization",
+      params.poolId,
+      params.branchName,
+      params.atDate,
+    ] as const,
+  allocated: (params: ResourceAllocatedKeysParams) =>
+    [
+      ...resourceManagerQueryKeys.all,
+      "allocated",
+      params.poolId,
+      params.resourceId,
+      params.limit,
+      params.offset,
+      params.branchName,
+      params.atDate,
+    ] as const,
+>>>>>>> origin/stable
   numberPool: (params: NumberPoolKeysParams) =>
     [
       ...resourceManagerQueryKeys.all,
