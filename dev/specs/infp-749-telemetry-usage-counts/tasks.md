@@ -172,7 +172,7 @@ Single backend project. Source under `backend/infrahub/telemetry/`, tests under 
 - [x] T036 Run `uv run invoke docs.lint` with Vale and `markdownlint-cli2` installed, and `uv run invoke docs.validate` on a tree with the docs changes committed. Run on 2026-11-26: Vale 3.12.0 on the two public pages and the changelog fragment, and `markdownlint-cli2` 0.24.1 on the two public pages, with no issue; `docs.validate` passed on the committed tree. The two linters were run directly on the changed files and not through `docs.lint`, because neither is installed on the machine
 - [x] T037 Run the workflows once for real on a local deployment, with work that succeeds and work that fails, inside and outside a proposed change, and record the rows in research R5 (step 5 of [quickstart.md](quickstart.md)); read a stored report and compare its new keys with [contracts/telemetry-payload.md](contracts/telemetry-payload.md) (step 4). Run on 2026-11-29 on a deployment built from the branch: the 8 workflows ran, and the rows and the end states are in [research R5](research.md). The stored report for that day was read on 2026-11-30: its 12 run rows equal the rows of the task manager, and `CoreDataValidator` and `CoreSchemaValidator` are `0` although both validators ran ([research R7](research.md))
 - [x] T038 Run the two reads of `database.py::count_nodes_with_output` and the read of `database.py::count_artifact_targets` with `PROFILE` on the largest dataset available, and record the time and the database hits in research R10. The owner of the telemetry code decides whether the reads get a time limit. Run on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances; the figures are in [research R10](research.md), and the time limit is not decided
-- [ ] T039 Before the pull request is merged, the owner of the telemetry code confirms that the telemetry endpoint accepts a report with the new values: a body with 32 run rows, a list and a map inside `activity_24h`, and `null` inside `features`. Checked on 2026-11-29 against a local copy of the receiving service, which accepted the report of a deployment and the largest report ([research R13](research.md)). Open: no report was sent to the production endpoint, and the owner has not confirmed
+- [x] T039 Before the pull request is merged, the owner of the telemetry code confirms that the telemetry endpoint accepts a report with the new values: a body with 32 run rows, a list and a map inside `activity_24h`, and `null` inside `features`. Checked on 2026-11-29 against a local copy of the receiving service, which accepted the report of a deployment and the largest report ([research R13](research.md)). On 2026-11-30 the owner approved one request to the production endpoint: the stored report of 2026-11-29, with 12 run rows, was sent, and the endpoint answered with status 200. A report with 32 run rows, and a report with `null` in the new keys, were accepted by the local copy only
 - [ ] T040 Write the design doc text of 2026-11-26, with the correction about end states, to the design doc page, then end the `Sources` line of `dev/specs/infp-749-telemetry-usage-counts/spec.md` after the link
 
 ---
@@ -223,7 +223,7 @@ Single backend project. Source under `backend/infrahub/telemetry/`, tests under 
 - T027 before T024, and before the last part of T034
 - T010, T023, T025, T026, T029 and T030 depend on no open task
 - T035 and T036 after every change to code, tests and docs
-- T037, T038 and T039 need a local deployment, a large dataset and the receiving service; they depend on no other open task and must be done before the pull request is merged. T037 and T038 were done on 2026-11-29
+- T037, T038 and T039 need a local deployment, a large dataset and the receiving service; they depend on no other open task and must be done before the pull request is merged. T037 and T038 were done on 2026-11-29, and T039 on 2026-11-30
 - T040 needs the connection to the design doc page
 
 ### Parallel Opportunities
@@ -260,17 +260,16 @@ Phases 1 to 6 are built in the working tree: the four groups of values, their te
 5. T052 to T056: the three decisions of 2026-11-27.
 6. T037 and T038 on 2026-11-29: the 8 workflows were run on a deployment built from the branch, and the three graph reads were profiled on a test graph. T039 was checked against a local copy of the receiving service.
 7. T037 on 2026-11-30: the stored report for the day of the run was read. Its run rows and its validator counts equal the rows and the started events of the task manager. Two validator kinds are always `0`; the contract, the specification and the knowledge doc now say so.
+8. T039 on 2026-11-30: the stored report of 2026-11-29 was sent once to the production endpoint, which answered with status 200.
 
 ### What is open
 
-1. T039: no report was sent to the production endpoint, and the owner of the telemetry code has not confirmed.
-2. T040: the design doc page. The owner of the telemetry code set this task aside on 2026-11-29.
-3. Two decisions of the owner of the telemetry code, listed under "Questions for the owner" in [research.md](research.md): whether the three graph reads get a time limit (T038 measured them), and whether `CoreDataValidator` and `CoreSchemaValidator` stay as keys that are always `0`.
+1. T040: the design doc page. The owner of the telemetry code set this task aside on 2026-11-29.
+2. Two decisions of the owner of the telemetry code, listed under "Questions for the owner" in [research.md](research.md): whether the three graph reads get a time limit (T038 measured them), and whether `CoreDataValidator` and `CoreSchemaValidator` stay as keys that are always `0`.
 
 ### Suggested order
 
-1. T039 before the merge
-2. T040 when the owner takes it up again
+1. T040 when the owner takes it up again
 
 ---
 

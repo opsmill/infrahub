@@ -251,7 +251,7 @@ An analyst reads how many artifact definitions, check definitions and generator 
 
 - The change ships in a 1.12 patch release and targets the `stable` branch.
 - The owner of the data warehouse adds a table for the run rows and columns for the other new values. That work is outside this repository.
-- The telemetry endpoint accepts a report with the new values: the larger request body, a list and a map inside `activity_24h`, and `null` inside `features`. A local copy of the receiving service accepted such reports on 2026-11-29 ([research R13](research.md)); no report was sent to the production endpoint. A report that the endpoint rejects reaches the data warehouse with none of its values.
+- The telemetry endpoint accepts a report with the new values: the larger request body, a list and a map inside `activity_24h`, and `null` inside `features`. A local copy of the receiving service accepted such reports on 2026-11-29, and the production endpoint accepted the report of a test deployment, with 12 run rows, on 2026-11-30 ([research R13](research.md)). A report that the endpoint rejects reaches the data warehouse with none of its values.
 - The task manager keeps the runs of the previous UTC day until the report runs, except the ended runs of a branch that was deleted (Edge Cases).
 - The schema accepts a kind that inherits from `CoreValidator` only in the Core namespace, so no validator kind has a name that a customer defined.
 - The report code keeps its structure: the new values are gathered beside the existing ones, with no new top-level block in the payload.

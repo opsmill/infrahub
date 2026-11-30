@@ -195,7 +195,7 @@ The Technical Context of the plan has no open clarification.
   - With rows for 5 workflows in one end state and 2 in a second: 4,955 bytes
   - When all 8 calls fail: 5,018 bytes
   - Largest possible, 8 workflows each in 4 end states: 7,489 bytes
-- **Checked on 2026-11-29** (task T039) against a local copy of the receiving service, started with its development server from its repository at commit `b3b140e`. No report was sent to the production endpoint.
+- **Checked on 2026-11-29** (task T039) against a local copy of the receiving service, started with its development server from its repository at commit `b3b140e`.
   - The deployment of task T037 sent its report to the local copy, which answered with status 200. The stored report has the send status `sent`.
   - Three more reports were accepted. Each was built from that stored report with `models.py::TelemetryData` and sent with the envelope and the checksum of `tasks.py::send_telemetry_push`:
     - The stored report, unchanged.
@@ -206,6 +206,12 @@ The Technical Context of the plan has no open clarification.
   - The service checks the envelope, the deployment id and the checksum. It does not check the keys inside `data`, and its code sets no limit on the size of the body.
   - The checksum check gives one more rule for a later change. A map key that is a whole number written as text, for example `"42"`, was rejected with status 400: JavaScript writes such a key before the other keys of the map. No new key has this form: the keys of `validators_started` are kind names, and the keys of a run row are fixed.
   - Not checked: the models of the data warehouse that read the stored reports.
+- **Sent to the production endpoint on 2026-11-30** (task T039), after the owner of the telemetry code approved one request:
+  - The stored report of 2026-11-29 (R5) was sent once, with the envelope and the checksum of the stored report. The request body had 4,976 bytes. It held 12 run rows and the map `validators_started`.
+  - The deployment of task T037 produced the report. It was built from the branch before the change of 2026-11-30 to two of the graph reads (R10).
+  - The endpoint answered with status 200.
+  - Not sent to the production endpoint: the largest report and the report of a day with failed reads. A report with 32 run rows, and a report with `null` in the new keys, were accepted by the local copy only.
+  - Not checked: whether the production endpoint runs the code of commit `b3b140e`, and how the models of the data warehouse read the report that was sent.
 - The same body is stored in each deployment every day.
 
 ## R14. Documentation that the change updates
@@ -278,7 +284,8 @@ The review left three findings open. The owner of the telemetry code decided to 
 [CLAUDE RECOMMENDED – based on the critique of 2026-11-26, `tasks.py::send_telemetry_push` and principle V of `dev/constitution.md`]
 
 - The telemetry endpoint accepts a report with the new values: a body of the largest size (32 run rows), a list of rows and a map inside `activity_24h`, and `null` inside `features`. When the endpoint rejects a report, `tasks.py::send_telemetry_push` marks the stored report as failed, and the data warehouse receives none of its values, the existing ones included. No setting turns the new values off in a released version.
-  - State on 2026-11-29: a local copy of the receiving service accepted the report of a deployment, the largest report and the report of a day with failed reads (R13). No report was sent to the production endpoint, and the owner of the telemetry code has not confirmed.
+  - State on 2026-11-29: a local copy of the receiving service accepted the report of a deployment, the largest report and the report of a day with failed reads (R13).
+  - Done on 2026-11-30: the owner of the telemetry code approved one request to the production endpoint. The stored report of 2026-11-29, with 12 run rows, was sent, and the endpoint answered with status 200 (R13). A report with 32 run rows, and a report with `null` in the new keys, were accepted by the local copy only.
 - The two reads of `database.py::count_nodes_with_output` and the read of `database.py::count_artifact_targets` are run with `PROFILE` on the largest dataset available, and the time and the database hits are recorded in R10. The reads have no time limit: `database.py::count_nodes_with_output` passes no `timeout_seconds` to the query. For the owner to decide: pass a time limit, so that a slow read is reported as `null` through `safe_metric`.
   - Done on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances (R10). The time limit is not decided.
 - The workflows are run once for real on a local deployment, with work that succeeds and work that fails, inside and outside a proposed change, and the rows are compared with R5 ([quickstart.md](quickstart.md)).
@@ -293,7 +300,6 @@ The review left three findings open. The owner of the telemetry code decided to 
 - Does Infrahub Enterprise call `task_manager.py::gather_activity_24h`, build its own activity gatherer, or run generators, artifact generations or checks through a flow with another name? `gather_activity_24h` gains a required parameter, and so does `utils.py::safe_metric` (R18). No checkout of the Enterprise repository was available to check.
 - Which of the two check figures does the analyst use: one run of `git-repository-run-user-check`, or one started `CoreUserValidator`? The report sends both.
 - Do the three reads of the graph database get a time limit? On a test graph with 150,024 artifacts they took about 5.4 seconds together, measured before the change of 2026-11-30 to two of the reads (R10).
-- Is the check against a local copy of the receiving service enough, or is one report sent to the production endpoint before the pull request is merged (R13)?
 - `validators_started` is `0` for `CoreDataValidator` and `CoreSchemaValidator` in every report, because Infrahub sends no started event for the two kinds (R7). Do the two keys stay with this limit stated, or does the analyst need a count of the two kinds?
 
 ## Open items that block nothing in this change
