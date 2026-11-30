@@ -298,7 +298,7 @@ The owners that apply to a node come from the first level that has a state:
    `Parent`, otherwise the peer of the hierarchy relationship `parent`.
 
 `OwnershipResolver.resolve_fields` gives the owners that apply to a field: its own state, its profiles by priority,
-its copy from an object template, then the owners of its node (`NODE`, with the node as origin node). The owners
+its copy from an object template, then the owners of its node (`OBJECT`, with the node as origin node). The owners
 that a profile or an object template gives come from `resolve_target_ownership`, as the profile or the template
 stores them.
 

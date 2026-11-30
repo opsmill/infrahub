@@ -99,7 +99,7 @@ Review mode: command (/code-review)
 ## 6. Autonomous decisions
 
 - Before the run, the orchestrator changed the spec set (commit `0c44f461d3`), after two answers of the maintainer on 2026-11-26:
-  - The origin of a field that takes the owners of its node is `NODE`, as in the engineering design. It replaces `OBJECT`.
+  - The origin of a field that takes the owners of its node is `NODE`, as in the engineering design. It replaces `OBJECT`. On 2026-11-30, a product decision set it back to `OBJECT` (provisional-decisions.md).
   - T031 is dropped, because two tests of test_owner_sets.py cover it.
   - T018, T019, T027, T043 and T136 were open again, because pull request 1 had removed their code. T152 was added to bring it back.
   - T044 and T106 do not assert query counts (decision of 2026-11-18).
