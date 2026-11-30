@@ -33,6 +33,10 @@ class DependencyName(StrEnum):
     TASK_MANAGER_DB = "task_manager_db"
 
 
+REQUIRED_DEPENDENCIES = frozenset({DependencyName.DATABASE})
+"""Services without which no request works; reads still work while any other service is down."""
+
+
 class DependencyStatus(StrEnum):
     UP = "up"
     DOWN = "down"
@@ -40,7 +44,10 @@ class DependencyStatus(StrEnum):
 
 class HealthStatus(StrEnum):
     HEALTHY = "healthy"
+    DEGRADED = "degraded"
+    """Only a service that some requests do without is down."""
     UNHEALTHY = "unhealthy"
+    """A service that no request does without is down."""
 
 
 class ErrorCategory(StrEnum):
@@ -146,6 +153,13 @@ def _category_of_joined_errors(message: str) -> ErrorCategory | None:
     return categories.pop()
 
 
+def _overall_status(dependencies: list[DependencyHealth]) -> HealthStatus:
+    down = {dependency.name for dependency in dependencies if dependency.status == DependencyStatus.DOWN}
+    if down & REQUIRED_DEPENDENCIES:
+        return HealthStatus.UNHEALTHY
+    return HealthStatus.DEGRADED if down else HealthStatus.HEALTHY
+
+
 class HealthChecker:
     """Checks the backing services concurrently and reports whether this API server can serve requests."""
 
@@ -175,11 +189,8 @@ class HealthChecker:
                     return latest
 
             dependencies = list(await asyncio.gather(*(self._run_check(check) for check in self._checks)))
-            healthy = all(dependency.status == DependencyStatus.UP for dependency in dependencies)
             report = HealthReport(
-                status=HealthStatus.HEALTHY if healthy else HealthStatus.UNHEALTHY,
-                dependencies=dependencies,
-                timestamp=datetime.now(tz=UTC),
+                status=_overall_status(dependencies), dependencies=dependencies, timestamp=datetime.now(tz=UTC)
             )
             self._latest = (self._clock(), report)
             return report

@@ -4,17 +4,17 @@ title: Check the health of an API server
 
 # Check the health of an API server
 
-Each Infrahub API server answers `GET /api/health` with the state of the services it needs to serve requests: the database, the message broker, the cache, the task manager and the database of the task manager. Use this endpoint in a load balancer, in a Kubernetes readiness probe or in your monitoring system, so that requests go only to API servers that can serve them, and so that you know which service to repair.
+Each Infrahub API server answers `GET /api/health` with the state of the services it needs to serve requests: the database, the message broker, the cache, the task manager and the database of the task manager. Use this endpoint in a load balancer, in a Kubernetes readiness probe or in your monitoring system, so that requests go only to API servers that can serve them, and so that you know which service to repair. Do not use it as a liveness probe.
 
 The endpoint requires no authentication. Its answer contains no address, version or error message, only the state of each service and a category of error.
 
 ## Read the answer
 
-The API server answers with HTTP status `200` when every service is up, and with `503` when at least one service is down. The body is the same JSON document in both cases:
+The API server answers with HTTP status `503` only when the database is down, because no request works without it. When another service is down, it answers with `200` and the status `degraded`, because requests that do not need that service still work: reads through GraphQL and the schema, and browsing in the user interface. Only the operations that need the failed service fail, for example a write that starts a task needs the task manager. The body is the same JSON document in every case:
 
 ```json
 {
-  "status": "unhealthy",
+  "status": "degraded",
   "dependencies": [
     {"name": "database", "status": "up", "error": "none"},
     {"name": "message_bus", "status": "up", "error": "none"},
@@ -28,7 +28,7 @@ The API server answers with HTTP status `200` when every service is up, and with
 
 | Field | Value |
 |---|---|
-| `status` | `healthy` when every service is up, `unhealthy` otherwise |
+| `status` | `healthy` when every service is up, `degraded` when the database is up and another service is down, `unhealthy` when the database is down |
 | `dependencies[].name` | The service: `database`, `message_bus`, `cache`, `task_manager` or `task_manager_db` |
 | `dependencies[].status` | `up` or `down` |
 | `dependencies[].error` | Why the service is down, or `none` when it is up |
@@ -87,13 +87,13 @@ infrahubServer:
       failureThreshold: 3
 ```
 
-All API server pods use the same database, message broker, cache and task manager. When one of these services is down, every pod fails its readiness probe, and the Kubernetes service has no pod to send requests to until the service is back. This includes an outage of the task manager database alone.
+All API server pods use the same database, message broker, cache and task manager. The probe fails only when the database is down. Then every pod fails its readiness probe, and the Kubernetes service has no pod to send requests to until the database is back. An outage of another service leaves the pods ready, with the status `degraded` in the answer. To be alerted of it, have your monitoring system read the `status` field.
 
-Keep the liveness probe on `/api/config`. A failed liveness probe restarts the container, and restarting every API server does not repair a database or a cache that is down.
+Do not use `/api/health` as a liveness probe, and keep the liveness probe on `/api/config`. A failed liveness probe restarts the container, and restarting every API server does not repair a service that is down.
 
 ## Use it in a load balancer
 
-Configure the health check of your load balancer to send `GET /api/health` to each API server and to expect the status `200`. For example, with HAProxy:
+Configure the health check of your load balancer to send `GET /api/health` to each API server and to expect the status `200`. The load balancer keeps sending requests to an API server whose status is `degraded`. For example, with HAProxy:
 
 ```text title="haproxy.cfg"
 backend infrahub_api
@@ -103,7 +103,7 @@ backend infrahub_api
     server infrahub-server-2 infrahub-server-2:8000 check inter 5s
 ```
 
-All API servers use the same database, message broker, cache and task manager. When one of these services is down, every API server fails its health check, and the load balancer has no API server to send requests to.
+All API servers use the same database. When it is down, every API server fails its health check, and the load balancer has no API server to send requests to.
 
 ## Related resources
 

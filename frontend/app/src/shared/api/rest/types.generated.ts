@@ -174,6 +174,8 @@ export interface paths {
         /**
          * Get Health
          * @description Report whether this API server can reach the services it needs, without requiring authentication.
+         *
+         *     Answers 503 only when the database is down; another service that is down gives 200 with the status `degraded`.
          */
         get: operations["get_health_api_health_get"];
         put?: never;
@@ -1448,7 +1450,7 @@ export interface components {
          * HealthStatus
          * @enum {string}
          */
-        HealthStatus: "healthy" | "unhealthy";
+        HealthStatus: "healthy" | "degraded" | "unhealthy";
         /** InfoAPI */
         InfoAPI: {
             /** Deployment Id */
@@ -4305,7 +4307,7 @@ export interface operations {
                     "application/json": components["schemas"]["HealthReport"];
                 };
             };
-            /** @description At least one backing service is down */
+            /** @description A service without which no request works is down */
             503: {
                 headers: {
                     [name: string]: unknown;

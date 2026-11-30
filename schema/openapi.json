@@ -617,7 +617,7 @@
         "/api/health": {
             "get": {
                 "summary": "Get Health",
-                "description": "Report whether this API server can reach the services it needs, without requiring authentication.",
+                "description": "Report whether this API server can reach the services it needs, without requiring authentication.\n\nAnswers 503 only when the database is down; another service that is down gives 200 with the status `degraded`.",
                 "operationId": "get_health_api_health_get",
                 "responses": {
                     "200": {
@@ -631,7 +631,7 @@
                         }
                     },
                     "503": {
-                        "description": "At least one backing service is down",
+                        "description": "A service without which no request works is down",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4608,6 +4608,7 @@
                 "type": "string",
                 "enum": [
                     "healthy",
+                    "degraded",
                     "unhealthy"
                 ],
                 "title": "HealthStatus"

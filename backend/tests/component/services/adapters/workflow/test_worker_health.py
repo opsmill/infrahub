@@ -80,14 +80,18 @@ async def test_task_manager_check_requests_the_health_probe(workflow: WorkflowWo
 async def test_checks_raise_when_nothing_listens_at_the_task_manager_address(
     workflow: WorkflowWorkerExecution,
 ) -> None:
-    with temporary_settings(updates={PREFECT_API_URL: f"http://127.0.0.1:{closed_local_port()}/api"}):
-        with pytest.raises(httpx.ConnectError, match=r"^All connection attempts failed$") as exc_info:
-            await workflow.check_health()
+    with (
+        temporary_settings(updates={PREFECT_API_URL: f"http://127.0.0.1:{closed_local_port()}/api"}),
+        pytest.raises(httpx.ConnectError, match=r"^All connection attempts failed$") as exc_info,
+    ):
+        await workflow.check_health()
 
     assert classify_error(exc_info.value) == ErrorCategory.CONNECTION_REFUSED
 
 
 async def test_checks_raise_when_no_task_manager_address_is_configured(workflow: WorkflowWorkerExecution) -> None:
-    with temporary_settings(restore_defaults={PREFECT_API_URL}):
-        with pytest.raises(DependencyUnhealthyError, match=r"^The task manager address is not configured$"):
-            await workflow.check_health()
+    with (
+        temporary_settings(restore_defaults={PREFECT_API_URL}),
+        pytest.raises(DependencyUnhealthyError, match=r"^The task manager address is not configured$"),
+    ):
+        await workflow.check_health()

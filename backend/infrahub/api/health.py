@@ -17,16 +17,22 @@ router = APIRouter(prefix="/health")
     "",
     response_model=HealthReport,
     responses={
-        HTTP_503_SERVICE_UNAVAILABLE: {"model": HealthReport, "description": "At least one backing service is down"}
+        HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": HealthReport,
+            "description": "A service without which no request works is down",
+        }
     },
 )
 async def get_health(request: Request) -> Response:
-    """Report whether this API server can reach the services it needs, without requiring authentication."""
+    """Report whether this API server can reach the services it needs, without requiring authentication.
+
+    Answers 503 only when the database is down; another service that is down gives 200 with the status `degraded`.
+    """
     health_checker: HealthChecker = request.app.state.health_checker
     report = await health_checker.report()
     return Response(
         content=report.model_dump_json(),
         media_type="application/json",
-        status_code=HTTP_200_OK if report.status == HealthStatus.HEALTHY else HTTP_503_SERVICE_UNAVAILABLE,
+        status_code=HTTP_503_SERVICE_UNAVAILABLE if report.status == HealthStatus.UNHEALTHY else HTTP_200_OK,
         headers={"Cache-Control": "no-store"},
     )

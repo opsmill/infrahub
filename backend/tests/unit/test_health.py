@@ -216,7 +216,7 @@ async def test_report_is_healthy_when_every_check_passes() -> None:
     ]
 
 
-async def test_one_failing_check_makes_the_report_unhealthy_and_the_others_still_run() -> None:
+async def test_one_failing_check_is_reported_and_the_others_still_run() -> None:
     database = RecordingCheck()
     cache = RecordingCheck(error=_chained(RuntimeError(SECRET_IN_ERROR), ConnectionRefusedError()))
     task_manager = RecordingCheck()
@@ -229,7 +229,7 @@ async def test_one_failing_check_makes_the_report_unhealthy_and_the_others_still
 
     report = await checker.report()
 
-    assert report.status == HealthStatus.UNHEALTHY
+    assert report.status == HealthStatus.DEGRADED
     assert report.dependencies == [
         DependencyHealth(name=DependencyName.DATABASE, status=DependencyStatus.UP, error=ErrorCategory.NONE),
         DependencyHealth(
@@ -259,10 +259,54 @@ async def test_a_check_slower_than_the_timeout_is_reported_as_a_timeout() -> Non
 
     report = await checker.report()
 
-    assert report.status == HealthStatus.UNHEALTHY
+    assert report.status == HealthStatus.DEGRADED
     assert report.dependencies[1] == DependencyHealth(
         name=DependencyName.MESSAGE_BUS, status=DependencyStatus.DOWN, error=ErrorCategory.TIMEOUT
     )
+
+
+@pytest.mark.parametrize(
+    "down",
+    [
+        pytest.param(DependencyName.MESSAGE_BUS, id="message_bus"),
+        pytest.param(DependencyName.CACHE, id="cache"),
+        pytest.param(DependencyName.TASK_MANAGER, id="task_manager"),
+        pytest.param(DependencyName.TASK_MANAGER_DB, id="task_manager_db"),
+    ],
+)
+async def test_report_is_degraded_when_only_a_service_other_than_the_database_is_down(
+    down: DependencyName,
+) -> None:
+    checks = [
+        (name, RecordingCheck(error=ConnectionRefusedError()) if name == down else RecordingCheck())
+        for name in DependencyName
+    ]
+
+    report = await _checker(*checks, clock=FakeClock()).report()
+
+    assert report.status == HealthStatus.DEGRADED
+
+
+async def test_report_is_degraded_when_every_service_other_than_the_database_is_down() -> None:
+    checks = [
+        (name, RecordingCheck() if name == DependencyName.DATABASE else RecordingCheck(error=ConnectionRefusedError()))
+        for name in DependencyName
+    ]
+
+    report = await _checker(*checks, clock=FakeClock()).report()
+
+    assert report.status == HealthStatus.DEGRADED
+
+
+async def test_report_is_unhealthy_when_the_database_is_down_whatever_the_other_services_do() -> None:
+    checks = [
+        (name, RecordingCheck(error=ConnectionRefusedError()) if name == DependencyName.DATABASE else RecordingCheck())
+        for name in DependencyName
+    ]
+
+    report = await _checker(*checks, clock=FakeClock()).report()
+
+    assert report.status == HealthStatus.UNHEALTHY
 
 
 async def test_report_is_reused_until_it_is_older_than_the_maximum_age() -> None:
