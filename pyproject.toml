@@ -1077,10 +1077,7 @@ include = ["tasks/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
-invalid-return-type = "ignore"
-invalid-type-form = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unsupported-operator = "ignore"
 
