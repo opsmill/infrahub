@@ -117,6 +117,9 @@ class CountNodesWithOutputQuery(Query):
     ) -> None:
         super().__init__(**kwargs)
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
+        # One filter per edge: Neo4j reads the edge properties again for every term of a list predicate over both edges.
+        r1_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="r1")
+        r2_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="r2")
         self.params.update(branch_params)
         self.params["relationship_identifier"] = relationship_identifier
 
@@ -127,14 +130,15 @@ class CountNodesWithOutputQuery(Query):
             content_query = """
         CALL (output) {
             OPTIONAL MATCH (output)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: $content_attribute})-[r2:HAS_VALUE]->(av)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
+            WHERE %(r1_filter)s
+                AND %(r2_filter)s
             RETURN av.value AS content, r1.status = "active" AND r2.status = "active" AS content_is_active
             ORDER BY r2.branch_level DESC, r2.from DESC, r2.status ASC
             LIMIT 1
         }
         WITH output, target,
             CASE WHEN content_is_active AND content IS NOT NULL AND content <> $null_value THEN 1 ELSE 0 END AS has_content
-            """ % {"branch_filter": branch_filter}
+            """ % {"r1_filter": r1_filter, "r2_filter": r2_filter}
 
         query = """
         MATCH (output:%(output_kind)s)
@@ -152,7 +156,8 @@ class CountNodesWithOutputQuery(Query):
         CALL (output, rl) {
             MATCH (output)-[r1:IS_RELATED]->(rl)<-[r2:IS_RELATED]-(target:Node)
             WHERE target.uuid <> output.uuid
-                AND all(r IN [r1, r2] WHERE (%(branch_filter)s))
+                AND %(r1_filter)s
+                AND %(r2_filter)s
             RETURN target, r1.status = "active" AND r2.status = "active" AS is_related
             // status is a tie-breaker for an edge added and deleted at the same time
             ORDER BY r1.branch_level + r2.branch_level DESC, r2.from DESC, r2.status ASC, r1.from DESC, r1.status ASC
@@ -174,7 +179,13 @@ class CountNodesWithOutputQuery(Query):
         RETURN count(target_id) AS nodes,
             sum(CASE WHEN outputs_with_content > 0 THEN 1 ELSE 0 END) AS nodes_with_content,
             sum(outputs_with_content) AS outputs_with_content
-        """ % {"output_kind": output_kind, "branch_filter": branch_filter, "content_query": content_query}
+        """ % {
+            "output_kind": output_kind,
+            "branch_filter": branch_filter,
+            "r1_filter": r1_filter,
+            "r2_filter": r2_filter,
+            "content_query": content_query,
+        }
         self.add_to_query(query)
         self.return_labels = ["nodes", "nodes_with_content", "outputs_with_content"]
 

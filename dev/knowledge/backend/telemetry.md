@@ -76,9 +76,11 @@ Rows are keyed by workflow name, never by run name: a run name can contain a nam
 
 The three reads behind these five totals have no time limit. On a test graph with 50,006 artifact
 targets, 150,024 artifacts and 50,020 generator instances they took about 5.4 seconds together.
-The artifact read costs about 131 database hits for each artifact and the generator instance read
-about 69 for each instance; the count of artifact targets can read one edge of every node in the
-graph ([measurement](../../specs/infp-749-telemetry-usage-counts/research.md), R10).
+That measurement is of an earlier form of the artifact read and the generator instance read, which
+cost about 131 database hits for each artifact and about 69 for each instance. The current form
+costs about a third fewer on a test graph with 6,400 artifacts and was not measured on the large
+graph. The count of artifact targets can read one edge of every node in the graph
+([measurement](../../specs/infp-749-telemetry-usage-counts/research.md), R10).
 
 ## CPU and memory figures
 
