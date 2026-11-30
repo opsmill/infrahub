@@ -62,17 +62,6 @@ MODE_TEST_CASES: list[ModeTestCase] = [
 ]
 
 
-<<<<<<< HEAD
-=======
-@pytest.fixture
-async def driver() -> AsyncGenerator[AsyncDriver]:
-    # Building a driver opens no connection, and these tests never execute against it.
-    driver = AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused"))
-    yield driver
-    await driver.close()
-
-
->>>>>>> origin/develop
 def build_db(
     driver: AsyncDriver, mode: InfrahubDatabaseMode, runner: RecordingRunner | FailingRunner
 ) -> InfrahubDatabase:
