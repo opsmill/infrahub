@@ -6,7 +6,7 @@ from infrahub import config
 from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, InfrahubKind
 from infrahub.core.migrations.shared import ArbitraryMigration, MigrationInput, MigrationResult
-from infrahub.core.ownership.report import RepositoryOwnersReportQuery
+from infrahub.core.ownership.report import OPEN_ATTRIBUTE_EDGE_FILTER, RepositoryOwnersReportQuery
 from infrahub.core.query import Query, QueryType
 
 if TYPE_CHECKING:
@@ -16,7 +16,9 @@ if TYPE_CHECKING:
 class CloseRepositoryOwnerEdgesQuery(Query):
     """Close the open owner edges from attributes to repositories, on every branch, and count them by repository.
 
-    Each edge keeps its `from` time and gets a `to` time, so a read at an earlier time still returns the repository.
+    It closes only the edges that the report before the close lists: those of an attribute with an open
+    `HAS_ATTRIBUTE` edge. Each edge keeps its `from` time and gets a `to` time, so a read at an earlier time still
+    returns the repository.
     The writes are batched, so this query cannot run inside an explicit transaction. A second run finds no open
     edge.
     """
@@ -31,14 +33,18 @@ class CloseRepositoryOwnerEdgesQuery(Query):
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
         query = """
-MATCH (:Attribute)-[r:HAS_OWNER]->(repository:%(repository_label)s)
+MATCH (a:Attribute)-[r:HAS_OWNER]->(repository:%(repository_label)s)
 WHERE r.status = "active" AND r.to IS NULL
+AND EXISTS {
+    MATCH (:Node)-[ha:HAS_ATTRIBUTE]->(a)
+    WHERE %(open_attribute_edge)s
+}
 CALL (r) {
     SET r.to = $at, r.to_user_id = $user_id
 } IN TRANSACTIONS OF $batch_size ROWS
 RETURN repository.uuid AS repository_id, repository.kind AS repository_kind, count(r) AS nb_edges
 ORDER BY repository_id
-        """ % {"repository_label": InfrahubKind.GENERICREPOSITORY}
+        """ % {"repository_label": InfrahubKind.GENERICREPOSITORY, "open_attribute_edge": OPEN_ATTRIBUTE_EDGE_FILTER}
         self.add_to_query(query)
         self.return_labels = ["repository_id", "repository_kind", "nb_edges"]
 
