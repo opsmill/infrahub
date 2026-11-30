@@ -30,6 +30,7 @@ from infrahub.core.constants.schema import NodeProperty
 from infrahub.core.graph.schema import get_attribute_value_key
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
+from infrahub.core.ownership.fields import attribute_owners_change
 from infrahub.core.ownership.input import check_owner_kinds
 from infrahub.core.ownership.models import HolderKey, HolderKind, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
@@ -570,11 +571,21 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         # ---------- Update the Node Properties ----------
         for prop_name in self._node_properties:
             current_prop_id = getattr(self, f"{prop_name}_id")
-            database_prop_id: str | None = None
-            if prop_name in current_attr_data.node_properties:
-                database_prop_id = current_attr_data.node_properties[prop_name].uuid
+            database_prop = current_attr_data.node_properties.get(prop_name)
+            database_prop_id: str | None = database_prop.uuid if database_prop else None
             needs_update = current_prop_id is not None and current_prop_id != database_prop_id
             needs_clear = self.is_clear(prop_name) and database_prop_id
+
+            if await self._clear_stored_owners(
+                db=db,
+                prop_name=prop_name,
+                database_prop_id=database_prop_id,
+                write_branch=branch,
+                at=update_at,
+                user_id=user_id,
+                changelog=changelog,
+            ):
+                continue
 
             if not needs_update and not needs_clear:
                 continue
@@ -716,6 +727,36 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             at=at,
             user_id=user_id,
         )
+
+    async def _clear_stored_owners(
+        self,
+        db: InfrahubDatabase,
+        prop_name: str,
+        database_prop_id: str | None,
+        write_branch: Branch,
+        at: Timestamp,
+        user_id: str,
+        changelog: AttributeChangelog,
+    ) -> bool:
+        """Set the attribute to inherit when a clear of its owner meets a state that the single owner read does not give.
+
+        Returns:
+            True when the clear is handled here: the read gave no single owner, for several own owners, "no owner"
+            or a copy from an object template.
+
+        """
+        if prop_name != NodeProperty.OWNER.value or not self.is_clear(prop_name) or database_prop_id:
+            return False
+        holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute=self.name)
+        node_id = self.node.get_id()
+        stored = await OwnershipRepository(db=db, branch=self.branch, at=None).read(node_ids=[node_id], attributes=True)
+        previous = stored[node_id].get(holder) if node_id in stored else None
+        if previous is None or previous.owner_ids is None:
+            return True
+        name, value, value_previous = attribute_owners_change(owner_ids=None, previous_owner_ids=previous.owner_ids)
+        changelog.add_property(name=name, value_current=value, value_previous=value_previous)
+        await self._replace_own_owners(db=db, owner_id=None, write_branch=write_branch, at=at, user_id=user_id)
+        return True
 
     def _owner_reference_for_graphql(self) -> dict[str, Any] | None:
         """The object `owner` names, for its field resolver to load."""
