@@ -423,8 +423,8 @@ nested fields concurrently. The GraphQL types do not expose `format_version` of 
 
 The query is in `graphql/schema.py::QUERIES_REQUIRING_AUTHENTICATION`: it needs a logged-in account
 and no other permission, and is refused to an anonymous user even when anonymous read access is on.
-The checker pipeline finds the field by the names of the root selections, which leave out a field
-inside a fragment, so the resolver also raises `AuthorizationError` for a session that is not
-authenticated.
+The checker pipeline finds the field among the root selections, including a field selected through a
+top-level fragment, and refuses an anonymous request with a 401 before the query runs. The resolver
+also raises `AuthorizationError` for a session that is not authenticated.
 The error of an application and the errors of a migration are the text a load returned to its
 caller, which can hold the text of a database exception.
