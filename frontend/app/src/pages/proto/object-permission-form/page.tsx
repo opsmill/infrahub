@@ -53,6 +53,9 @@ const APPLIES_TO_SCHEMA = {
   kind: "Dropdown",
 } as AttributeSchema;
 
+/** The backend has no "Applies to" yet; the first rows get each value so the table shows all three. */
+const SAMPLE_APPLIES_TO: AppliesTo[] = ["all", "owned", "unowned"];
+
 const appliesToLabel = (value: AppliesTo) =>
   APPLIES_TO_OPTIONS.find((option) => option.value === value)?.label ?? value;
 
@@ -83,7 +86,7 @@ function ProtoPermissionTable({
 }: {
   edition: Edition;
   appliesTo: Record<string, AppliesTo>;
-  onEdit: (node: NodeObject) => void;
+  onEdit: (node: NodeObject, appliesTo: AppliesTo) => void;
 }) {
   const { filters: rawFilters, selectedSchema } = useObjectTableContext();
   const filters = resolveObjectPermissionFilters(rawFilters);
@@ -105,7 +108,7 @@ function ProtoPermissionTable({
     id: "applies_to",
     header: () => <TableColumnHeaderSimple columnSchema={APPLIES_TO_SCHEMA} />,
     cell: ({ row }) => {
-      const value = appliesTo[row.original.id] ?? "all";
+      const value = appliesTo[row.original.id] ?? SAMPLE_APPLIES_TO[row.index] ?? "all";
       return (
         <TableCell className={value === "all" ? "text-foreground-muted" : undefined}>
           {appliesToLabel(value)}
@@ -116,7 +119,13 @@ function ProtoPermissionTable({
   const actionsColumn = columnHelper.display({
     id: "actions",
     header: () => <ActionsHeaderCell />,
-    cell: ({ row }) => <ProtoActionsCell onEdit={() => onEdit(row.original)} />,
+    cell: ({ row }) => (
+      <ProtoActionsCell
+        onEdit={() =>
+          onEdit(row.original, appliesTo[row.original.id] ?? SAMPLE_APPLIES_TO[row.index] ?? "all")
+        }
+      />
+    ),
   }) as ColumnDef<NodeObject>;
 
   const columns = [
@@ -212,11 +221,12 @@ export function ObjectPermissionsPage({
   const [sheet, setSheet] = React.useState<{
     isOpen: boolean;
     editing: NodeObject | null;
+    editingAppliesTo: AppliesTo;
     session: number;
-  }>({ isOpen: true, editing: null, session: 0 });
+  }>({ isOpen: true, editing: null, editingAppliesTo: "all", session: 0 });
 
-  const open = (editing: NodeObject | null) =>
-    setSheet({ isOpen: true, editing, session: sheet.session + 1 });
+  const open = (editing: NodeObject | null, editingAppliesTo: AppliesTo = "all") =>
+    setSheet({ isOpen: true, editing, editingAppliesTo, session: sheet.session + 1 });
   const close = () => setSheet({ ...sheet, isOpen: false });
   const editing = sheet.editing;
   const editingLabel = editing ? getNodeLabel(editing) : null;
@@ -259,7 +269,7 @@ export function ObjectPermissionsPage({
         <Variant
           key={`${edition}-${sheet.session}`}
           currentObject={editing ?? undefined}
-          appliesTo={editing ? (appliesTo[editing.id] ?? "all") : "all"}
+          appliesTo={sheet.editingAppliesTo}
           edition={edition}
           onCancel={close}
           onSaved={(values) => {
