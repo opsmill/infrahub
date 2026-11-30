@@ -18,7 +18,9 @@ export interface RelationshipTableToolbarProps {
  * The schema arrives as a prop rather than from `useObjectTableContext()` because two of
  * `RelationshipTable`'s three hosts (`ipam-details-relationship-page.tsx`,
  * `repository-objects-manager.tsx`) render it without an `ObjectTableProvider`, so reading the
- * context here would throw. The surface is named explicitly for the same reason.
+ * context here would throw. The surface is likewise named explicitly: the one host that does
+ * provide a context (`object-relationships-manager.tsx`) carries the default object surface, whose
+ * `canReveal: true` would offer `extra` fields the relationship fetch path never requests.
  */
 export function RelationshipTableToolbar({ schema, actions }: RelationshipTableToolbarProps) {
   return (

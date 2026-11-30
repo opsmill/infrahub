@@ -3,7 +3,6 @@ import { toast } from "react-toastify";
 
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
-import { RELATIONSHIP_COLUMN_SURFACE } from "@/entities/nodes/columns/domain/rules/column-surfaces";
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { RelationshipsButtons } from "@/entities/nodes/object/ui/object-details/action-buttons/relationships-buttons";
 import { ObjectTableProvider } from "@/entities/nodes/object/ui/object-table/object-table-context";
@@ -47,7 +46,7 @@ export function ObjectRelationshipsManager({
   }
 
   return (
-    <ObjectTableProvider schema={relationshipSchema} columnSurface={RELATIONSHIP_COLUMN_SURFACE}>
+    <ObjectTableProvider schema={relationshipSchema}>
       <RelationshipTable
         parentKind={parentNodeSchema.kind!}
         parentId={parentNodeData.id}
