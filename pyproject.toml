@@ -415,6 +415,7 @@ ignore = [
     "COM812",   # missing-trailing-comma
     "D203",     # incorrect-blank-line-before-class (incompatible with D211)
     "D213",     # multi-line-summary-second-line (incompatible with D212)
+    "SIM108",   # if-else-block-instead-of-if-exp (a ternary can be harder to read than an if-else block)
 
     ##################################################################################################
     # Rules below needs to be Investigated                                                           #

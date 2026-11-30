@@ -181,7 +181,10 @@ class InfrahubEventFilter(EventFilter):
         if until:
             occurred_filter["until"] = Timestamp(until.isoformat()).to_datetime()
 
-        filters = cls(occurred=EventOccurredFilter(**occurred_filter)) if occurred_filter else cls()
+        if occurred_filter:
+            filters = cls(occurred=EventOccurredFilter(**occurred_filter))
+        else:
+            filters = cls()
 
         match order:
             case EventSortOrder.ASC:

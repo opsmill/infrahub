@@ -57,10 +57,9 @@ def get_global_permission_for_kind(schema: MainSchemaTypes) -> GlobalPermissions
 def define_object_permission_from_branch(
     schema: MainSchemaTypes, action: PermissionAction, branch_name: str
 ) -> ObjectPermission:
-    decision = (
-        PermissionDecision.ALLOW_DEFAULT
-        if branch_name in {GLOBAL_BRANCH_NAME, registry.default_branch}
-        else PermissionDecision.ALLOW_OTHER
-    )
+    if branch_name in {GLOBAL_BRANCH_NAME, registry.default_branch}:
+        decision = PermissionDecision.ALLOW_DEFAULT
+    else:
+        decision = PermissionDecision.ALLOW_OTHER
 
     return ObjectPermission(namespace=schema.namespace, name=schema.name, action=action.value, decision=decision.value)
