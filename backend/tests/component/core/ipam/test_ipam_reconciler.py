@@ -12,6 +12,7 @@ from infrahub.core.initialization import (
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.node import NodeLockQuery
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import NodeNotFoundError
@@ -550,3 +551,41 @@ async def test_reconcile_saves_its_nodes_sorted_by_id(
 
     assert len(saved_ids) == 9
     assert saved_ids == sorted(saved_ids)
+
+
+async def test_reconcile_locks_its_nodes_sorted_by_id_before_the_first_link_write(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_ipnamespace: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix_schema = registry.schema.get_node_schema(name="IpamIPPrefix", branch=default_branch)
+    for prefix in [f"10.0.{index}.0/24" for index in range(8)] + ["10.0.0.0/16"]:
+        node = await Node.init(db=db, schema=prefix_schema)
+        await node.new(db=db, prefix=prefix, ip_namespace=default_ipnamespace)
+        await node.save(db=db)
+    events: list[tuple[str, str]] = []
+    original_execute = NodeLockQuery.execute
+    original_update_parent = IpamReconciler._update_node_parent
+
+    async def recording_execute(self: NodeLockQuery, *args: object, **kwargs: object) -> NodeLockQuery:
+        events.append(("lock", self.node_id))
+        return await original_execute(self, *args, **kwargs)
+
+    async def recording_update_parent(self: IpamReconciler, node: Node, new_parent_uuid: str | None) -> None:
+        events.append(("write", node.get_id()))
+        await original_update_parent(self, node=node, new_parent_uuid=new_parent_uuid)
+
+    monkeypatch.setattr(NodeLockQuery, "execute", recording_execute)
+    monkeypatch.setattr(IpamReconciler, "_update_node_parent", recording_update_parent)
+
+    await IpamReconciler(db=db, branch=default_branch).reconcile(
+        ip_value=ipaddress.ip_network("10.0.0.0/16"), namespace=default_ipnamespace
+    )
+
+    first_write = next(index for index, (kind, _) in enumerate(events) if kind == "write")
+    locked_first = [node_id for kind, node_id in events[:first_write] if kind == "lock"]
+    assert locked_first == sorted(locked_first)
+    assert {node_id for kind, node_id in events if kind == "write"} <= set(locked_first)
