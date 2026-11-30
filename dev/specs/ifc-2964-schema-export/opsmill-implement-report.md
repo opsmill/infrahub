@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -154,9 +154,22 @@ A second review ran after the run: `/code-review` at `xhigh` with the rules in `
 | SDK `58ced06a` | The CLI reports a rejected login as an authentication failure, and prints paths and names that contain square brackets as written. |
 | SDK `efeebb71` | The CLI writes the JSON body the server returned, after the SDK has checked it, instead of the SDK write models. With an SDK older than the server, a field that a later Infrahub release adds was left out of the files with no message; it is now written. `split_by_namespace` takes and returns dicts and copies every other top-level field to each namespace document. `export` still returns a `SchemaExportDocument`, so Python code that calls it still drops unknown fields. |
 
+## Fixes from the pull request reviews
+
+The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-reviewer` review of SDK `efeebb71` ran after the pull requests were opened. Each code fix below has a test that fails without it.
+
+- Infrahub: each API worker runs at most two exports at the same time (`SCHEMA_EXPORT_MAX_CONCURRENT` in `api/schema.py`), and further requests wait for a free slot.
+- Infrahub: a `BRIEF` export of a branch with no user-defined nodes or generics returns without processing the core schema.
+- Infrahub: the REST error handler ignores `error_extensions` whose length differs from the number of messages, instead of failing with a 500 that hides the error.
+- Infrahub: a changelog fragment names the seven OpenAPI components split into `-Input` and `-Output`.
+- Infrahub: the knowledge document lists the four errors that send `BRIEF` to the `FULL` fallback, and no longer says the loop never fails the request.
+- SDK `32c3902c`: `split_by_namespace` accepts the `SchemaExportDocument` that `export` returns again, as well as a dict. The export response body is parsed once. The sync `_export_payload` is tested. The generated `contract.py` docstring describes `KEEP_IN_EXPORT_FIELDS`.
+- Not changed: `GENERATED_RELATIONSHIPS` keeps its literal names and identifiers, because schema processing has no constants for them to import; adding them would change processing code.
+
 ## Decisions made after the run
 
-- No limit on concurrent exports. The feature owner does not expect many export requests.
+- Concurrent exports (changed 2026-11-30): each API worker runs at most two exports at the same time, and further requests wait. The feature owner first left this out because few export requests are expected, then added the limit after the pull request review showed that the admission middleware does not shed `/api/schema` paths and that the exports share the default thread pool.
+- OpenAPI component names (2026-11-30): in `schema/openapi.json`, seven write components (`NodeSchemaWrite`, `GenericSchemaWrite` and five attribute write components) are each split into an `-Input` and an `-Output` component, because the export uses the write models as a response. The JSON the API sends does not change. A changelog fragment names the rename for clients generated from the OpenAPI document.
 - The 404 for a namespace is told apart from the 404 for an unknown URL by the `extensions.namespace` field, not by the status or the message.
 - The core schema baseline is built once per process and reused, after a test showed that processing replaces the schema objects it changes instead of changing them in place.
 - The list of relationships processing adds is kept by hand, matched by kind, name and identifier. A relationship the schema owner defined with the same kind, name and identifier as a generated one is still left out. The long-term fix is to record on each relationship, attribute and field whether processing added it.
@@ -172,7 +185,7 @@ Planned as follow-up tickets:
 - Record whether processing added a relationship, attribute or field, so the exporter no longer needs a list kept by hand.
 - Tell the client when a BRIEF export falls back to FULL. Today only the server log shows it.
 - Log each deprecation warning once per export. Today each pass of the BRIEF loop logs it again.
-- Optional: limit the number of exports that run at the same time.
+- Optional: stop an export when its client disconnects, and let the admission middleware shed exports when the server is overloaded.
 
 Open questions for the pull request descriptions, because `backend/AGENTS.md` asks for agreement first or the design document says otherwise:
 

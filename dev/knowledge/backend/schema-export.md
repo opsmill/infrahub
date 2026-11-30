@@ -13,12 +13,23 @@ The endpoint is `backend/infrahub/api/schema.py::export_schema`. The work is in
 
 ## The route runs the export in a thread
 
-A `BRIEF` export processes the schema twice or more, about 2 to 3 seconds of CPU for `models/base/`. The
+A `BRIEF` export processes the schema twice or more, which took 1.1 to 1.4 seconds for `models/base/` in local
+runs once the processed core schema was built. The
 route runs it with `asyncio.to_thread`, so the API worker keeps answering other requests. The thread reads
 `SchemaBranch.duplicate_with_own_cache()` of the registry's branch schema, taken on the event loop. A copy made
 with `duplicate()` would share the registry's cache dict, and `SchemaManager.purge_inactive_branches` deletes
 the hashes no active branch uses from that dict when a schema change reaches this worker, so a running export
 could no longer read a kind it started with.
+
+Each API worker runs at most `SCHEMA_EXPORT_MAX_CONCURRENT` (2) exports at the same time, through the
+semaphore `api/schema.py::get_schema_export_slots` returns; further requests wait on the event loop for a free
+slot. The limit exists because nothing else bounds the exports: `asyncio.to_thread` uses the default thread
+pool, which other work on the worker shares, and the admission middleware does not shed `/api/schema` paths
+(`EXCLUDED_PATHS` in `api/admission/middleware.py`). An export that has started runs to the end when the client
+disconnects.
+
+A `BRIEF` export of a branch with no user-defined nodes or generics returns the empty document without
+processing the core schema.
 
 The processed core schema is built once per process (`exporter.py::copy_core_schema_baseline`), and each pass
 loads into `SchemaBranch.duplicate_with_own_cache()` of it, which takes about 1 ms instead of about 0.6 s for
@@ -97,9 +108,11 @@ route serializes with `response_model_exclude_unset=True`; without that, every w
 come back. `infrahubctl schema export` writes the JSON body it received, not the SDK models, so the files
 also keep a field that a newer server returns and the SDK's write models do not declare.
 
-The loop never makes the endpoint fail:
+In two cases the loop returns a document instead of failing the request. Any other error the loop raises
+fails the request.
 
-- When processing a candidate raises `ValueError` or `ValidationError`, the exporter logs the warning
+- When processing a candidate raises `ValueError`, `ValidationError`, `SchemaNotFoundError` or
+  `AttributePathParsingError`, the exporter logs the warning
   `A schema export candidate failed validation, the export holds every value instead` with the branch and the
   error, and returns the `FULL` document.
 - When differences remain that writing more values cannot remove (the candidate already holds the `FULL`
