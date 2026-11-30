@@ -82,6 +82,13 @@ Deprecated forms are converted, not removed, by `exporter.py::convert_deprecated
 field (Text and TextArea have all three, List has only `regex`, so List keeps top-level `min_length` and
 `max_length`), and NumberPool `start_range` and `end_range` become one `ranges` entry.
 
+Loaded back into the source instance, an export of a NumberPool attribute stored with `start_range` and
+`end_range` is a schema update: the stored parameters change to `ranges`, the hash changes and the workers sync
+the new schema. Pools do not change, because the pool sync compares the effective ranges, which are the same in
+both forms (`schema_number_pool_synchronizer.py::_update_pool_from_schema`). Top-level `regex`, `min_length` and
+`max_length` give no update, because processing stores them both at the top level and under `parameters`, so
+both forms load to the same stored values.
+
 Attributes and relationships are written sorted by `order_weight`, then by name, because a schema read back
 from the database does not keep the order in which they were loaded. Nodes and generics are sorted by kind.
 
