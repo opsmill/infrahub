@@ -224,3 +224,4 @@ both gated on the `READ_TELEMETRY` global permission.
 
 - [Events System](events.md) — the Prefect events the activity metrics count
 - [Asynchronous Tasks](async-tasks.md) — how the daily flow is scheduled and run
+- [Testing telemetry in a distributed deployment](../../guides/backend/testing-telemetry-in-a-distributed-deployment.md) — checking figures that depend on container limits, replicas or a database cluster

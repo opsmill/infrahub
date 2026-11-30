@@ -118,6 +118,7 @@ Backend guides in [guides/backend/](guides/backend/):
 - [creating-events.md](guides/backend/creating-events.md) - How to create new events
 - [creating-async-tasks.md](guides/backend/creating-async-tasks.md) - How to create async tasks
 - [creating-messages.md](guides/backend/creating-messages.md) - How to create message bus messages
+- [testing-telemetry-in-a-distributed-deployment.md](guides/backend/testing-telemetry-in-a-distributed-deployment.md) - Check telemetry figures that depend on the deployment on the Helm HA deployment
 
 ## Current Commands
 
