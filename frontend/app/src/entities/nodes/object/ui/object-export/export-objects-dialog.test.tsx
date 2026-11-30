@@ -4,12 +4,8 @@ import { userEvent } from "vitest/browser";
 
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
-import type { ColumnSurface } from "@/entities/nodes/columns/domain/model/column-surface";
-import {
-  IP_ADDRESS_COLUMN_SURFACE,
-  IP_PREFIX_COLUMN_SURFACE,
-  OBJECT_COLUMN_SURFACE,
-} from "@/entities/nodes/columns/domain/rules/column-surfaces";
+import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
+import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
 import { getExportFileName } from "@/entities/nodes/object/domain/rules/get-export-file-name";
 import {
   type ExportObjectsParams,
@@ -50,7 +46,6 @@ const renderDialog = (overrides: Partial<ExportObjectsDialogProps> = {}) => {
         fields={[nameField]}
         filters={[]}
         sort={null}
-        columnSurface={OBJECT_COLUMN_SURFACE}
         isOpen
         onOpenChange={vi.fn()}
         {...overrides}
@@ -158,10 +153,10 @@ describe("ExportObjectsDialog", () => {
   describe("metadata", () => {
     test("leaves the metadata option off when the dialog opens", async () => {
       // GIVEN
-      const columnSurface = OBJECT_COLUMN_SURFACE;
+      const kind = KIND;
 
       // WHEN
-      const component = await renderDialog({ columnSurface });
+      const component = await renderDialog({ kind });
 
       // THEN
       const checkbox = component.getByRole("checkbox", { name: "Include metadata" });
@@ -188,12 +183,12 @@ describe("ExportObjectsDialog", () => {
       ]);
     });
 
-    test.each<[string, ColumnSurface]>([
-      ["IP prefix", IP_PREFIX_COLUMN_SURFACE],
-      ["IP address", IP_ADDRESS_COLUMN_SURFACE],
-    ])("disables the metadata option on the %s list", async (_, columnSurface) => {
+    test.each([
+      ["IP prefix", IP_PREFIX_GENERIC],
+      ["IP address", IP_ADDRESS_GENERIC],
+    ])("disables the metadata option for the %s kind", async (_, kind) => {
       // GIVEN
-      const props = { columnSurface };
+      const props = { kind };
 
       // WHEN
       const component = await renderDialog(props);
@@ -204,9 +199,9 @@ describe("ExportObjectsDialog", () => {
         .toBeDisabled();
     });
 
-    test("explains why the metadata option is disabled on an IPAM list", async () => {
+    test("explains why the metadata option is disabled for an IPAM kind", async () => {
       // GIVEN
-      const component = await renderDialog({ columnSurface: IP_PREFIX_COLUMN_SURFACE });
+      const component = await renderDialog({ kind: IP_PREFIX_GENERIC });
       const heading = component.getByRole("heading", { name: "Export to CSV" });
       await initPointerTracking(heading);
 

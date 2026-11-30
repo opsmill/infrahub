@@ -9,6 +9,7 @@ The feature stores nothing: no graph node, no schema change, and no server-side 
 | `EXPORT_NODE_LIMIT` | `10_000` | FR-020, FR-021. Lowered if the measurement in [quickstart.md](quickstart.md) scenario 9 misses SC-001. |
 | `EXPORT_PAGE_SIZE` | `500` (initial) | Tuned by the same measurement ([research.md](research.md) R7). Lives in `ui/queries/object-export.constants.ts` and reaches the use case as `limit`. |
 | `CSV_SEPARATORS` | `[",", ";"]` | FR-027. |
+| `KINDS_WITHOUT_NODE_METADATA` | `BuiltinIPPrefix`, `BuiltinIPAddress` | FR-017. Their GraphQL resolver returns no node metadata ([research.md](research.md) R16). |
 | `DEFAULT_CSV_SEPARATOR` | `","` | FR-027. |
 | `EXPORT_METADATA_COLUMNS` | `["created_at", "updated_at", "created_by", "updated_by"]` | FR-017, in this order. |
 | `NON_EXPORTABLE_ATTRIBUTE_KINDS` | `Password`, `HashedPassword`, `JSON`, `List`, `Any` | FR-016. |

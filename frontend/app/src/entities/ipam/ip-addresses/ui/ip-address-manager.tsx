@@ -2,6 +2,7 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import {
+  IP_ADDRESS_TABLE_COLUMN_ORDER,
   IpAddressTable,
   type IpAddressTableProps,
 } from "@/entities/ipam/ip-addresses/ui/ip-address-table";
@@ -26,7 +27,10 @@ export function IpAddressManager({ schema: ipAddressSchema, baseFilters }: IpAdd
       columnSurface={IP_ADDRESS_COLUMN_SURFACE}
       supportsColumnVisibility
     >
-      <ObjectsManagerToolbar baseFilters={baseFilters} />
+      <ObjectsManagerToolbar
+        baseFilters={baseFilters}
+        columnOrder={IP_ADDRESS_TABLE_COLUMN_ORDER}
+      />
       <IpAddressTable baseFilters={baseFilters} />
     </ObjectTableProvider>
   );

@@ -25,12 +25,14 @@ You need to be signed in to view the **Export** button. When no nodes match the 
 The **Export** button is in the toolbar of these list views:
 
 - The list view of any kind, including generic kinds, resource managers, and repositories
-- The account, group, role, global permission, and object permission lists under **Admin > Role Management**
 - The IPAM lists:
   - The IP prefix list and the IP address list
   - The child prefixes tab and the IP addresses tab of a prefix
 
-The relationship tabs on a node's page have no **Export** button.
+These lists have no **Export** button:
+
+- The account, group, role, global permission, and object permission lists under **Admin > Role Management**
+- The relationship tabs on a node's page
 
 ## Export options
 
@@ -39,7 +41,7 @@ The **Export to CSV** dialog has two options:
 - **Column separator**: `Comma (,)` or `Semicolon (;)`. Comma is the default. Your browser remembers your last choice and preselects it the next time you open the dialog. Choose the separator that your spreadsheet application expects.
 - **Include metadata**: Adds the `created_at`, `updated_at`, `created_by`, and `updated_by` columns at the end of each row. The option is off each time you open the dialog.
 
-On the IPAM lists, **Include metadata** is disabled, and its tooltip reads `Metadata is not available for IP prefixes and IP addresses.`
+On the IPAM lists, and on the list views of the `BuiltinIPPrefix` and `BuiltinIPAddress` generic kinds, **Include metadata** is disabled, and its tooltip reads `Metadata is not available for IP prefixes and IP addresses.`
 
 ## Nodes in the file
 
@@ -96,7 +98,7 @@ Each row after the header is one node. The cells contain these values:
 
 ### Values that a spreadsheet could run as formulas
 
-To prevent a spreadsheet application from running a value as a formula, the export puts a `'` before every value that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return. A value that is a number stays unchanged. A number here is a series of digits with an optional leading `+` or `-` and an optional decimal point, such as `-5`. The rule applies to attribute, relationship, and metadata cells.
+To prevent a spreadsheet application from running a value as a formula, the export puts a `'` before every value that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return. A value that is a number stays unchanged. A number here is a series of digits with an optional leading `+` or `-` and an optional decimal point, such as `-5`. The rule applies to every cell, including the header row.
 
 ### Values that contain the separator, a double quote, or a line break
 

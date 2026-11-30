@@ -34,9 +34,11 @@ const mockCount = (count: number) =>
 const renderButton = ({
   filters = [],
   baseFilters = [],
+  supportsColumnVisibility = true,
 }: {
   filters?: Filter[];
   baseFilters?: Filter[];
+  supportsColumnVisibility?: boolean;
 } = {}) =>
   render(
     <ObjectTableContext
@@ -47,7 +49,7 @@ const renderButton = ({
         selectedSchema: schema,
         permission: PERMISSION_ALLOW_ALL,
         columnSurface: OBJECT_COLUMN_SURFACE,
-        supportsColumnVisibility: true,
+        supportsColumnVisibility,
       }}
     >
       <ExportObjectsButton baseFilters={baseFilters} />
@@ -66,6 +68,18 @@ describe("ExportObjectsButton", () => {
 
     // WHEN
     const component = await renderButton();
+
+    // THEN
+    await expect.element(component.getByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  test("renders nothing on a table whose columns ignore the column-visibility params", async () => {
+    // GIVEN
+    mockSignedIn(true);
+    mockCount(3);
+
+    // WHEN
+    const component = await renderButton({ supportsColumnVisibility: false });
 
     // THEN
     await expect.element(component.getByRole("button", { name: "Export" })).not.toBeInTheDocument();

@@ -17,9 +17,14 @@ import { isGenericSchema } from "@/entities/schema/domain/rules/is-generic-schem
 
 interface ObjectsManagerToolbarProps {
   baseFilters?: Array<Filter>;
+  /** The table's fixed column order, which the export follows. */
+  columnOrder?: ReadonlyArray<string>;
 }
 
-export function ObjectsManagerToolbar({ baseFilters = [] }: ObjectsManagerToolbarProps) {
+export function ObjectsManagerToolbar({
+  baseFilters = [],
+  columnOrder,
+}: ObjectsManagerToolbarProps) {
   const {
     selectedSchema,
     baseSchema,
@@ -48,7 +53,7 @@ export function ObjectsManagerToolbar({ baseFilters = [] }: ObjectsManagerToolba
 
         <FilterPicker filterDefinitions={getFilterDefinitions(selectedSchema)} filters={filters} />
 
-        <ExportObjectsButton baseFilters={baseFilters} />
+        <ExportObjectsButton baseFilters={baseFilters} columnOrder={columnOrder} />
 
         <ObjectCreateFormTrigger
           schema={selectedSchema}

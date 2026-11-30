@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { AuthContext } from "@/entities/authentication/ui/auth-provider";
-import type { ColumnSurface } from "@/entities/nodes/columns/domain/model/column-surface";
-import {
-  OBJECT_COLUMN_SURFACE,
-  RELATIONSHIP_COLUMN_SURFACE,
-} from "@/entities/nodes/columns/domain/rules/column-surfaces";
+import { OBJECT_COLUMN_SURFACE } from "@/entities/nodes/columns/domain/rules/column-surfaces";
 import type { NodeCore, NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { exportObjects } from "@/entities/nodes/object/domain/use-cases/export-objects";
 import { ObjectTableContext } from "@/entities/nodes/object/ui/object-table/object-table-context";
@@ -24,7 +20,7 @@ const selectedRows: NodeCore[] = [
   { id: "obj-2", display_label: "Object 2", __typename: "TestType" },
 ];
 
-const renderSignedInToolbar = (columnSurface: ColumnSurface = OBJECT_COLUMN_SURFACE) =>
+const renderSignedInToolbar = (supportsColumnVisibility = true) =>
   render(
     <AuthContext
       value={{ accessToken: "token", isAuthenticated: true, setToken: vi.fn(), user: null }}
@@ -36,8 +32,8 @@ const renderSignedInToolbar = (columnSurface: ColumnSurface = OBJECT_COLUMN_SURF
           baseSchema: schema,
           selectedSchema: schema,
           permission: PERMISSION_ALLOW_ALL,
-          columnSurface,
-          supportsColumnVisibility: false,
+          columnSurface: OBJECT_COLUMN_SURFACE,
+          supportsColumnVisibility,
         }}
       >
         <ObjectTableToolbar selectedRows={selectedRows} onClose={vi.fn()} />
@@ -108,10 +104,10 @@ describe("ObjectTableToolbar Component", () => {
 
     test("offers an Export action for the selected rows", async () => {
       // GIVEN
-      const columnSurface = OBJECT_COLUMN_SURFACE;
+      const supportsColumnVisibility = true;
 
       // WHEN
-      const component = await renderSignedInToolbar(columnSurface);
+      const component = await renderSignedInToolbar(supportsColumnVisibility);
 
       // THEN
       await expect
@@ -123,12 +119,12 @@ describe("ObjectTableToolbar Component", () => {
         .toBeVisible();
     });
 
-    test("offers no Export action on a relationship tab", async () => {
+    test("offers no Export action on a table whose columns ignore the column-visibility params", async () => {
       // GIVEN
-      const columnSurface = RELATIONSHIP_COLUMN_SURFACE;
+      const supportsColumnVisibility = false;
 
       // WHEN
-      const component = await renderSignedInToolbar(columnSurface);
+      const component = await renderSignedInToolbar(supportsColumnVisibility);
 
       // THEN
       await expect

@@ -1,6 +1,14 @@
+import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
+import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 
 export const EXPORT_NODE_LIMIT = 10_000;
+
+// The GraphQL resolver of these two kinds returns no node metadata.
+export const KINDS_WITHOUT_NODE_METADATA: ReadonlyArray<string> = [
+  IP_PREFIX_GENERIC,
+  IP_ADDRESS_GENERIC,
+];
 
 export const CSV_SEPARATORS = [",", ";"] as const;
 

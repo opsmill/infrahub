@@ -54,7 +54,7 @@ The file the browser downloads. Tests read it with Python's `csv` module, openin
 
 ## Escaping, applied to every cell in this order
 
-1. **Formula guard (FR-018):** If the value starts with `=`, `+`, `-`, `@`, a tab or a carriage return, a `'` is put before it, unless the whole value matches `^[+-]?\d+(\.\d+)?$`.
+1. **Formula guard (FR-018):** If the value starts with `=`, `+`, `-`, `@`, a tab or a carriage return, a `'` is put before it, unless the whole value matches `^[+-]?\d+(\.\d+)?$`. The guard applies to every cell, the header row included.
 2. **Quoting (FR-019):** If the value contains the separator, `"`, `\r` or `\n`, it is enclosed in `"`, and each `"` inside it is doubled.
 
 | Value | Separator | Written as |

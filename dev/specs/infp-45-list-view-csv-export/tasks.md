@@ -167,7 +167,7 @@ description: "Task list for exporting a list view to a CSV file"
 
 - [X] T016 [P] [US1] Write component tests for `ExportObjectsDialog` in `frontend/app/src/entities/nodes/object/ui/object-export/export-objects-dialog.test.tsx`, using the texts in [contracts/export-dialog.md](contracts/export-dialog.md). Mock `exportObjects`. Cases:
   - **Separator:** the radio group preselects the stored separator, falls back to comma for an invalid stored value, and saves the new choice.
-  - **Metadata:** the checkbox is off on open. It is disabled, with the tooltip `Metadata is not available for IP prefixes and IP addresses.`, when the surface is `IP_PREFIX_COLUMN_SURFACE` or `IP_ADDRESS_COLUMN_SURFACE`.
+  - **Metadata:** the checkbox is off on open. It is disabled, with the tooltip `Metadata is not available for IP prefixes and IP addresses.`, when the kind is `BuiltinIPPrefix` or `BuiltinIPAddress` (changed by T038; it first checked the IPAM column surfaces).
   - **Progress:** `Counting nodes…`, then `Read <read> of <total> nodes`.
   - **Messages:** the refused, empty and failed messages.
   - **Closing:** closing the dialog while reading aborts the signal, and no download starts.
@@ -206,18 +206,18 @@ description: "Task list for exporting a list view to a CSV file"
   - Call `exportObjects`.
   - On `completed`, call `buildCsvFile` and `getExportFileName`, then a function local to this file that:
     1. creates a `Blob` of type `text/csv;charset=utf-8`
-    2. creates an object URL and clicks a detached anchor with `download` set
-    3. revokes the URL
+    2. creates an object URL and clicks an anchor with `download` set, added to the page while it is clicked (T040)
+    3. revokes the URL 40 seconds later (T040)
 
   Depends on T013, T015 and T020.
 
-  **Note:** `EXPORT_PAGE_SIZE` (500) moved to `ui/queries/object-export.constants.ts` and reaches `exportObjects` as the new `limit` param; `start` builds the columns with `getExportColumns`; `downloaded` and `cancelled` close the dialog, which returns the state to `options`; the object URL is revoked on the next task, after the click.
+  **Note:** `EXPORT_PAGE_SIZE` (500) moved to `ui/queries/object-export.constants.ts` and reaches `exportObjects` as the new `limit` param; `start` builds the columns with `getExportColumns`; `downloaded` and `cancelled` close the dialog, which returns the state to `options`; T040 changed the object URL's revoke from the next task to 40 seconds after the click.
 - [X] T022 [US1] Implement `ExportObjectsDialog` in `frontend/app/src/entities/nodes/object/ui/object-export/export-objects-dialog.tsx`, following [contracts/export-dialog.md](contracts/export-dialog.md):
   - Use the `Modal` from `@infrahub/ui`; `onOpenChange(false)` calls `cancel()`.
   - Use `shared/components/aria/radio-group.tsx::RadioGroup` and `::Radio` for the separator, bound to `csvSeparatorAtom`.
-  - Use the `Checkbox` from `@infrahub/ui` for metadata, disabled with a `Tooltip` on the IPAM surfaces.
+  - Use the `Checkbox` from `@infrahub/ui` for metadata, disabled with a `Tooltip` for the `BuiltinIPPrefix` and `BuiltinIPAddress` kinds (T038).
   - Show progress with a small progress bar built on react-aria `ProgressBar`, defined in this file ([research.md](research.md) R12).
-  - Take as props `kind`, `columns`, `filters`, `sort`, an optional `ids`, `columnSurface` and the open state.
+  - Take as props `kind`, `columns`, `filters`, `sort`, an optional `ids` and the open state. (T038 removed the `columnSurface` prop.)
 
   Make T016 pass. Depends on T021.
 
@@ -225,7 +225,7 @@ description: "Task list for exporting a list view to a CSV file"
 - [X] T023 [US1] Implement `ExportObjectsButton({ baseFilters })` in `frontend/app/src/entities/nodes/object/ui/object-export/export-objects-button.tsx`:
   - Read `useObjectTableContext()` for `selectedSchema`, `filters`, `columnSurface` and `supportsColumnVisibility`.
   - Read `useSort(selectedSchema).customSort`.
-  - Read `useColumnVisibility` with the list's surface, and take the visible fields as `columnSchemas.filter((field) => columnVisibility[field.name] !== false)`. When `supportsColumnVisibility` is false, take the default visible fields.
+  - Read `useColumnVisibility` with the list's surface, and take the visible fields as `columnSchemas.filter((field) => columnVisibility[field.name] !== false)`. When `supportsColumnVisibility` is false, render nothing (T037; it first exported the default visible fields).
   - Read `useObjectsCount` with `[...baseFilters, ...filters]`, `useCurrentBranch()` and `useAuth()`.
   - Render nothing when signed out.
   - For the disabled state, follow `shared/components/form/object-create-form-trigger.tsx::ObjectCreateFormTrigger` (`Button isDisabledAndFocusable` inside `Tooltip`).
@@ -276,7 +276,7 @@ description: "Task list for exporting a list view to a CSV file"
   - Read the same table context, sort and columns as `ExportObjectsButton`. Extract the shared reading into a hook in `frontend/app/src/entities/nodes/object/ui/hooks/` only now that there are two callers.
   - Open `ExportObjectsDialog` with `ids = selectedRows.map((row) => row.id)` and the selection title.
 
-  **Note:** `ObjectTableToolbar` cannot reach the IPAM base filters, so the selection export sends the selected IDs with the list's own filters only; the action renders nothing outside an `ObjectTableProvider` or on a relationship tab, and `ObjectRelationshipsManager` now gives its provider `RELATIONSHIP_COLUMN_SURFACE` so the action can tell.
+  **Note:** `ObjectTableToolbar` cannot reach the IPAM base filters, so the selection export sends the selected IDs with the list's own filters only; the action renders nothing outside an `ObjectTableProvider` or when the table ignores the column-visibility parameters (`supportsColumnVisibility` is false), which covers relationship tabs (T037; it first checked `RELATIONSHIP_COLUMN_SURFACE`, which `ObjectRelationshipsManager` no longer sets).
 - [X] T029 [US2] Render `<ToolbarExportAction selectedRows={selectedRows} />` in `frontend/app/src/entities/nodes/object/ui/object-table/toolbar/object-table-toolbar.tsx::ObjectTableToolbar`, next to the existing object actions. Make T026 and T027 pass. Depends on T028.
 
 **Checkpoint**: T026 and T027 pass, and [quickstart.md](quickstart.md) scenario 11 behaves as described.
@@ -308,8 +308,23 @@ description: "Task list for exporting a list view to a CSV file"
   Then do the manual [quickstart.md](quickstart.md) scenario 12: open the file in Excel, LibreOffice Calc and Google Sheets (SC-004).
   **Status (2026-11-30):** E2E part done: 7 passed against image `infrahub:csv-export` (`test_object_list_export.py` 5, `test_ip_prefix_list_export.py` 2). Open: the manual check of scenario 12 in Excel, LibreOffice Calc and Google Sheets, which needs a person.
 - [ ] T034 Update [research.md](research.md) R7 with the measured page size and export time. Grep `dev/specs/infp-45-list-view-csv-export/` for any figure the implementation changed, such as the limit, the page size or a dialog text, and update every file that repeats it.
-  **Status (2026-11-30):** Spec set updated for the implementation (page size location, `buildCsvFile` signature, dialog states, selection filters, relationship surface). Open: the measured page size and export time, which wait for T003.
+  **Status (2026-11-30):** Spec set updated for the implementation (page size location, `buildCsvFile` signature, dialog states, selection filters, relationship surface), then again for the review fixes in Phase 6. Open: the measured page size and export time, which wait for T003.
 - [ ] T035 Remind the user to run `/pre-ci`, and fix what it reports.
+
+## Phase 6: Fixes from the pull request review
+
+The review of the pull request found these issues. The user chose the fixes.
+
+- [X] T036 Fix the IPAM list resolver so that a page after the first never repeats the last node of the previous page, in `backend/infrahub/graphql/resolvers/ipam.py::ipam_paginated_list_resolver`, with a regression test in `backend/tests/component/graphql/queries/test_ipam.py` and a `fixed` changelog fragment. An export of 501 IP prefixes wrote 502 rows.
+
+  **Note:** The resolver now always drops the item before the page, and keeps it as the context for available prefixes and ranges only when the page holds at least one other item. The existing case `(limit=5, offset=6)` of `test_ipaddress_include_available_pagination` expected the repeated address; it moved to offset 5, the real last page. Pre-existing problems found and left for a follow-up: pages after the first get no end-of-page context, so they list available prefixes and ranges to the end of the parent; a gap between two pages shows on both; the `kinds` filter can return `limit + 1` items.
+- [X] T037 Hide Export on tables that ignore the column-visibility parameters: `useObjectExportSource` returns `canExport` (signed in and `supportsColumnVisibility`), and `ToolbarExportAction` checks `supportsColumnVisibility`. This hides Export on the five role-management pages, whose tables show a fixed set of columns and send no sort. Revert the `RELATIONSHIP_COLUMN_SURFACE` change in `object-relationships-manager.tsx`.
+- [X] T038 Disable the metadata option by kind instead of by column surface: `KINDS_WITHOUT_NODE_METADATA` in `domain/model/object-export.ts` holds `BuiltinIPPrefix` and `BuiltinIPAddress`, which also covers `/objects/BuiltinIPPrefix` and `/objects/BuiltinIPAddress`.
+- [X] T039 Follow the IPAM tables' column order: export `IP_PREFIX_TABLE_COLUMN_ORDER` and `IP_ADDRESS_TABLE_COLUMN_ORDER`, pass them through the new `columnOrder` prop of `ObjectsManagerToolbar` and `ExportObjectsButton`, and apply them with the new rule `domain/rules/order-export-fields.ts::orderExportFields` (+ `.test.ts`).
+- [X] T040 Add the download link to the page while it is clicked, and revoke the object URL 40 seconds after the click, in `ui/hooks/use-export-objects.ts`.
+- [X] T041 State the 10,000-row limit in `changelog/+list-view-csv-export.added.md`, and state in `docs/docs/objects/export-to-csv.mdx` that the formula guard applies to every cell, that the role-management lists have no Export button, and that the metadata option is disabled for the two IPAM generic kinds.
+
+The review also reported that a failed count shows the error twice. This is not the case: `getObjectsCountFromApi` already passes `processErrorMessage: () => {}`, so only the dialog shows it.
 
 ---
 

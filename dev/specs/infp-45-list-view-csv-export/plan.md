@@ -15,7 +15,7 @@ Users export a list view to a CSV file from an Export button in the list view to
 5. It writes the file with the chosen separator, quoting, formula guard and byte-order mark.
 6. It starts the download.
 
-The same button serves the object lists, the IPAM lists and the role-management pages, because they share the toolbar. IPAM lists get the fixed scope they show through a new optional toolbar prop. On IPAM lists the metadata option is disabled, because their list query returns no node metadata ([research.md](research.md) R16).
+The same button serves the object lists and the IPAM lists. The role-management pages render the same toolbar, but the button is hidden there, because their tables ignore the column-visibility parameters ([research.md](research.md) R15). IPAM lists get the fixed scope and the column order they show through new optional toolbar props. When the list's kind is `BuiltinIPPrefix` or `BuiltinIPAddress`, as on the IPAM lists, the metadata option is disabled, because the query for these kinds returns no node metadata ([research.md](research.md) R16).
 
 ## Technical Context
 
@@ -48,7 +48,7 @@ The same button serves the object lists, the IPAM lists and the role-management 
 - No new mutation, query field, schema change, permission, configuration setting, REST endpoint or dependency.
 - Every request uses the same branch and `at` moment (FR-005).
 - No partial file is ever offered for download (FR-023).
-- The Export button is added to `ObjectsManagerToolbar`. The object list, the two IPAM managers (which serve the IPAM list pages and a prefix's tabs) and the five role-management pages all render it.
+- The Export button is added to `ObjectsManagerToolbar`. The object list and the two IPAM managers (which serve the IPAM list pages and a prefix's tabs) show it. The five role-management pages render the toolbar without the button, because their tables ignore the column-visibility parameters.
 
 **Scale/Scope**:
 
@@ -120,7 +120,8 @@ frontend/app/src/
 │   │   │   ├── get-export-columns.ts                 # new (+ .test.ts)
 │   │   │   ├── get-export-cell-value.ts              # new (+ .test.ts)
 │   │   │   ├── build-csv-file.ts                     # new (+ .test.ts)
-│   │   │   └── get-export-file-name.ts               # new (+ .test.ts)
+│   │   │   ├── get-export-file-name.ts               # new (+ .test.ts)
+│   │   │   └── order-export-fields.ts                # new (+ .test.ts): a table's fixed column order
 │   │   └── use-cases/
 │   │       └── export-objects.ts                     # new (+ .test.ts): count, limit, page loop, progress, cancel; params and result types
 │   └── ui/
@@ -133,13 +134,18 @@ frontend/app/src/
 │       │   ├── csv-separator.atom.ts                 # new
 │       │   ├── export-objects-button.tsx             # new (+ .test.tsx)
 │       │   └── export-objects-dialog.tsx             # new (+ .test.tsx), with the local progress bar
-│       ├── objects-manager-toolbar.tsx               # changed: Export button, optional baseFilters prop
+│       ├── objects-manager-toolbar.tsx               # changed: Export button, optional baseFilters and columnOrder props
 │       └── object-table/toolbar/
 │           ├── object-table-toolbar.tsx                    # changed (P2): renders the Export action
 │           └── actions/objects/toolbar-export-action.tsx   # new (P2): Export selected rows
-├── entities/ipam/ip-prefixes/ui/ip-prefix-manager.tsx     # changed: pass baseFilters to the toolbar
-├── entities/ipam/ip-addresses/ui/ip-address-manager.tsx   # changed: pass baseFilters to the toolbar
-└── entities/nodes/relationships/ui/object-relationships-manager.tsx  # changed: its provider names RELATIONSHIP_COLUMN_SURFACE, so the selection action stays hidden on relationship tabs
+├── entities/ipam/ip-prefixes/ui/ip-prefix-manager.tsx     # changed: pass baseFilters and the table's column order to the toolbar
+├── entities/ipam/ip-prefixes/ui/ip-prefix-table.tsx       # changed: exports IP_PREFIX_TABLE_COLUMN_ORDER
+├── entities/ipam/ip-addresses/ui/ip-address-manager.tsx   # changed: pass baseFilters and the table's column order to the toolbar
+└── entities/ipam/ip-addresses/ui/ip-address-table.tsx     # changed: exports IP_ADDRESS_TABLE_COLUMN_ORDER
+
+backend/
+├── infrahub/graphql/resolvers/ipam.py                # changed: a later page no longer repeats the previous page's last item (T036)
+└── tests/component/graphql/queries/test_ipam.py      # changed: paging tests for IP prefixes and IP addresses
 
 tests/e2e/
 ├── objects/test_object_list_export.py                # new (shard_sites_b, data_sites)
@@ -151,7 +157,8 @@ docs/
 └── sidebars.ts                                       # changed: Objects group
 
 changelog/
-└── <fragment>.added.md                               # new, through the creating-changelog-entries skill
+├── <fragment>.added.md                               # new, through the creating-changelog-entries skill
+└── +ip-list-page-repeats-previous.fixed.md           # new: the IPAM resolver fix (T036)
 ```
 
 **Structure Decision**: The new code lives in the `nodes/object` entity, following its api/domain/ui layers (`dev/knowledge/frontend/entities-structure.md`):
@@ -165,7 +172,7 @@ Keeping the code in the entity avoids the open question of whether one entity's 
 
 ### Key implementation notes
 
-- **Toolbar wiring.** `ExportObjectsButton` reads these sources and renders nothing when the user is not signed in:
+- **Toolbar wiring.** `ExportObjectsButton` reads these sources. It renders nothing when the user is not signed in, or when the table ignores the column-visibility parameters (`supportsColumnVisibility` is false), as on the role-management pages, relationship tabs and proposed changes:
   - `useObjectTableContext()`: `selectedSchema`, `filters`, `columnSurface` and `supportsColumnVisibility`
   - `useSort(selectedSchema).customSort`
   - `useColumnVisibility` with the list's surface
@@ -174,9 +181,9 @@ Keeping the code in the entity avoids the open question of whether one entity's 
 
   The button follows `ObjectCreateFormTrigger` for the disabled state with a tooltip.
 - **IPAM fixed scope.** `IpPrefixManager` and `IpAddressManager` pass their `baseFilters` to `ObjectsManagerToolbar` as well as to their tables (R3). The export removes `include_available` from the combined filters.
-- **IPAM metadata.** The dialog disables the metadata checkbox when `columnSurface` is `IP_PREFIX_COLUMN_SURFACE` or `IP_ADDRESS_COLUMN_SURFACE` (R16).
+- **IPAM metadata.** The dialog disables the metadata checkbox when the kind is in `KINDS_WITHOUT_NODE_METADATA`: `BuiltinIPPrefix` and `BuiltinIPAddress` (R16).
 - **Columns.**
-  - **Visible fields:** `columnSchemas.filter((field) => columnVisibility[field.name] !== false)` from `useColumnVisibility`, or the default visible fields when `supportsColumnVisibility` is false.
+  - **Visible fields:** `columnSchemas.filter((field) => columnVisibility[field.name] !== false)` from `useColumnVisibility`, ordered by `orderExportFields` with the table's fixed column order on the IPAM lists (R8).
   - **File columns:** `getExportColumns` adds the four core columns first and the metadata columns last, and removes the non-exportable attribute kinds (R8).
 - **Use case flow** (`exportObjects`):
   1. Count at `atDate`. Return `refused` above the limit, or `empty` at 0.
@@ -186,7 +193,7 @@ Keeping the code in the entity avoids the open question of whether one entity's 
 - **Hook** (`useExportObjects`):
   - Owns the dialog state from [data-model.md](data-model.md) and an `AbortController`. The dialog's `onOpenChange(false)` aborts it.
   - Fixes `atDate = datetime ?? new Date()` when Export is clicked.
-  - On `completed`, calls `buildCsvFile` and `getExportFileName`, then the local download function (Blob, object URL, detached anchor, revoke).
+  - On `completed`, calls `buildCsvFile` and `getExportFileName`, then the local download function (Blob, object URL, an anchor added to the page while it is clicked, revoke 40 seconds later).
 - **Selection export (P2).** `ObjectTableToolbar` gets an Export action that opens the same dialog with the selected IDs. The use case sends them as the `ids` variable, with the list's sort, so the file follows the list's order (R14).
 - **Constants** follow `dev/guidelines/constants.md`. `EXPORT_NODE_LIMIT`, the separators and the metadata column names live in `domain/model/object-export.ts`. `EXPORT_PAGE_SIZE` lives in `ui/queries/object-export.constants.ts` and reaches the use case as its `limit` parameter, because `dev/knowledge/frontend/entities-structure.md` keeps page sizes out of the domain.
 - **E2E tests:**

@@ -8,16 +8,19 @@ import { ExportObjectsDialog } from "@/entities/nodes/object/ui/object-export/ex
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 
 interface ExportObjectsButtonProps {
-  baseFilters: Filter[];
+  baseFilters?: Filter[];
+  columnOrder?: ReadonlyArray<string>;
 }
 
-export function ExportObjectsButton({ baseFilters }: ExportObjectsButtonProps) {
+export function ExportObjectsButton({ baseFilters, columnOrder }: ExportObjectsButtonProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const { isAuthenticated, kind, filters, sort, fields, columnSurface } =
-    useObjectExportSource(baseFilters);
+  const { canExport, kind, filters, sort, fields } = useObjectExportSource({
+    baseFilters,
+    columnOrder,
+  });
   const { data: count } = useObjectsCount({ objectKind: kind, filters });
 
-  if (!isAuthenticated) return null;
+  if (!canExport) return null;
 
   const hasNoNodes = count === 0;
 
@@ -40,7 +43,6 @@ export function ExportObjectsButton({ baseFilters }: ExportObjectsButtonProps) {
         fields={fields}
         filters={filters}
         sort={sort}
-        columnSurface={columnSurface}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
       />

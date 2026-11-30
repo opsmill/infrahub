@@ -4,7 +4,8 @@ The user-facing behavior that tests and reviewers check. The Export button sits 
 
 - object list views
 - the IP prefix list, the IP address list and a prefix's child prefixes and IP addresses tabs
-- the role-management pages: accounts, groups, roles, global permissions and object permissions
+
+The role-management pages (accounts, groups, roles, global permissions and object permissions) render the same toolbar without the Export button, because their tables ignore the column-visibility parameters.
 
 ## Export button in the list view toolbar
 
@@ -30,7 +31,7 @@ When rows are selected, the selection toolbar shows an `Export` action. It opens
 |---|---|---|
 | Radio group `Column separator` | `Comma (,)`, `Semicolon (;)` | Preselects the last choice stored in the browser, otherwise comma (FR-027). |
 | Checkbox `Include metadata` | Description: `Adds created_at, updated_at, created_by and updated_by columns.` | Off each time the dialog opens (FR-017). |
-| Checkbox on IPAM lists | Disabled; tooltip `Metadata is not available for IP prefixes and IP addresses.` | FR-017. |
+| Checkbox when the kind is `BuiltinIPPrefix` or `BuiltinIPAddress` (the IPAM lists) | Disabled; tooltip `Metadata is not available for IP prefixes and IP addresses.` | FR-017. |
 | Buttons | `Cancel`, `Export` | `Export` starts the export. |
 
 **While the export runs:**

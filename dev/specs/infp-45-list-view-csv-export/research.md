@@ -94,7 +94,8 @@ Phase 0 output for [plan.md](plan.md). Each entry records a decision, why it was
 
 - **Decision**: The export button reads the list's visible fields in screen order from the hook the columns picker uses, `entities/nodes/columns/ui/hooks/use-column-visibility.ts::useColumnVisibility`, with the list's `columnSurface`:
   - The visible fields are `columnSchemas.filter((field) => columnVisibility[field.name] !== false)`.
-  - When the list doesn't support column visibility (`supportsColumnVisibility` is false, as on the role-management pages), the default visible fields are exported.
+  - Only lists whose table follows the column-visibility parameters (`supportsColumnVisibility`) offer the export (R15), so the visible fields always match the screen.
+  - The IP prefix and IP address tables put some columns first (`IP_PREFIX_TABLE_COLUMN_ORDER`, `IP_ADDRESS_TABLE_COLUMN_ORDER`). The IPAM managers pass that order to the toolbar, and `entities/nodes/object/domain/rules/order-export-fields.ts::orderExportFields` applies it to the visible fields.
   - A new pure rule, `entities/nodes/object/domain/rules/get-export-columns.ts::getExportColumns`, builds the file's columns:
     - `id`, `hfid`, `display_label` and `kind`
     - then the visible fields, with Password, HashedPassword, JSON, List and Any attributes removed (FR-016)
@@ -133,8 +134,8 @@ Phase 0 output for [plan.md](plan.md). Each entry records a decision, why it was
 - **Download**:
   - **Decision**: `entities/nodes/object/ui/hooks/use-export-objects.ts` starts the download through a function local to that file:
     1. It creates a `Blob` of type `text/csv;charset=utf-8`.
-    2. It creates an object URL, sets it on a detached anchor and clicks the anchor.
-    3. It revokes the object URL.
+    2. It creates an object URL, sets it on an anchor, adds the anchor to the page, clicks it and removes it. Some browsers ignore a click on a link that is not in the page.
+    3. It revokes the object URL 40 seconds later, because some browsers read the file after the click returns.
   - **Rationale**: `shared/components/download.tsx::Download` always renders a link and never revokes its object URL. The only programmatic precedent is in the schema-visualizer submodule, which the app can't import. A shared helper would have one caller, and constitution VII asks for two before extraction.
 - **Cancellation**:
   - **Decision**: The use case takes an `AbortSignal` and checks it before each page and before returning. Closing the dialog aborts it. A page request already sent completes, and its result is discarded.
@@ -173,14 +174,13 @@ Phase 0 output for [plan.md](plan.md). Each entry records a decision, why it was
 - **Rationale**: The toolbar serves all the lists in FR-001 at once:
   - the object list (`entities/nodes/object/ui/objects-manager.tsx`)
   - the IP prefix and IP address lists and a prefix's tabs (`entities/ipam/ip-prefixes/ui/ip-prefix-manager.tsx::IpPrefixManager`, `entities/ipam/ip-addresses/ui/ip-address-manager.tsx::IpAddressManager`)
-  - the five role-management pages (`pages/role-management/*.tsx`), which list accounts, groups, roles and permissions
 
-  The role-management pages are list views of node kinds, so FR-001 covers them, and FR-016 keeps account password attributes out of the file.
+  The toolbar also renders on the five role-management pages (`pages/role-management/*.tsx`). Their tables (for example `entities/role-manager/ui/account-table.tsx::AccountTable`) show a fixed set of columns and send no sort, so an export there would not match the screen. The button and the selection action therefore show only when the table context has `supportsColumnVisibility`, which is true for exactly the object list and the two IPAM managers. The same check hides the selection action on relationship tabs and on the proposed changes list.
 
 ## R16. Metadata on IPAM lists
 
 - **Finding**: `backend/infrahub/graphql/manager.py` serves the top-level `BuiltinIPPrefix` and `BuiltinIPAddress` fields with `backend/infrahub/graphql/resolvers/ipam.py::ipam_paginated_list_resolver`. That resolver builds each edge as `{"node": ...}` without `node_metadata`, while `default_paginated_list_resolver` fills it. An IPAM export with metadata would therefore have empty metadata columns.
-- **Decision**: The user chose to disable the metadata option on the IPAM lists, with a tooltip (FR-017, recorded in the spec's Clarifications). The dialog recognizes an IPAM list by its column surface: `IP_PREFIX_COLUMN_SURFACE` or `IP_ADDRESS_COLUMN_SURFACE` (`entities/nodes/columns/domain/rules/column-surfaces.ts`).
+- **Decision**: The user chose to disable the metadata option on the IPAM lists, with a tooltip (FR-017, recorded in the spec's Clarifications). The dialog disables it when the list's kind is `BuiltinIPPrefix` or `BuiltinIPAddress` (`KINDS_WITHOUT_NODE_METADATA` in `entities/nodes/object/domain/model/object-export.ts`), the two kinds this resolver serves. This covers the IPAM lists, which always query these generics, and the object list views of the two generics, such as `/objects/BuiltinIPPrefix`.
 - **Alternatives considered**:
   - Fill `node_metadata` in the IPAM resolver. This is a backend change, left as a follow-up.
   - Read metadata with a second query by node ID. This depends on view permission for the kind that query uses, which a user who can view the IPAM list may not have.

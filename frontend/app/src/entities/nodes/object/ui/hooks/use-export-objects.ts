@@ -15,6 +15,9 @@ import type { Sort } from "@/entities/nodes/sort/domain/model/sort";
 import type { FieldSchema } from "@/entities/schema/domain/model/schema";
 
 const CSV_CONTENT_TYPE = "text/csv;charset=utf-8";
+// Some browsers read the file from its object URL after the click returns, so the URL has to outlive
+// the click by more than a single task.
+const OBJECT_URL_LIFETIME_MS = 40_000;
 
 type ExportState =
   | { status: "options" }
@@ -39,9 +42,11 @@ const downloadCsvFile = (content: string, fileName: string) => {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = fileName;
+  // Some browsers ignore a click on a link that is not in the document.
+  document.body.append(anchor);
   anchor.click();
-  // Some browsers read the object URL after the click returns, so it is revoked on a later task.
-  setTimeout(() => URL.revokeObjectURL(url));
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_LIFETIME_MS);
 };
 
 const getErrorMessage = (error: unknown): string =>

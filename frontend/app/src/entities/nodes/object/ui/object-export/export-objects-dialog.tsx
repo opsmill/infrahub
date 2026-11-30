@@ -7,27 +7,17 @@ import { Radio, RadioGroup } from "@/shared/components/aria/radio-group";
 import { Col, Row } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
 
-import type { ColumnSurface } from "@/entities/nodes/columns/domain/model/column-surface";
-import {
-  IP_ADDRESS_COLUMN_SURFACE,
-  IP_PREFIX_COLUMN_SURFACE,
-} from "@/entities/nodes/columns/domain/rules/column-surfaces";
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
 import {
   type CsvSeparator,
   DEFAULT_CSV_SEPARATOR,
   isCsvSeparator,
+  KINDS_WITHOUT_NODE_METADATA,
 } from "@/entities/nodes/object/domain/model/object-export";
 import { useExportObjects } from "@/entities/nodes/object/ui/hooks/use-export-objects";
 import { csvSeparatorAtom } from "@/entities/nodes/object/ui/object-export/csv-separator.atom";
 import type { Sort } from "@/entities/nodes/sort/domain/model/sort";
 import type { FieldSchema } from "@/entities/schema/domain/model/schema";
-
-// The IPAM list queries return no node metadata.
-const SURFACES_WITHOUT_METADATA: ReadonlyArray<ColumnSurface> = [
-  IP_PREFIX_COLUMN_SURFACE,
-  IP_ADDRESS_COLUMN_SURFACE,
-];
 
 const formatCount = (count: number) => count.toLocaleString();
 
@@ -86,18 +76,18 @@ function ExportDialogLayout({ title, children, actions }: ExportDialogLayoutProp
 
 interface ExportOptionsProps {
   title: string;
-  columnSurface: ColumnSurface;
+  kind: string;
   onCancel: () => void;
   onExport: (options: { separator: CsvSeparator; includeMetadata: boolean }) => void;
 }
 
-function ExportOptions({ title, columnSurface, onCancel, onExport }: ExportOptionsProps) {
+function ExportOptions({ title, kind, onCancel, onExport }: ExportOptionsProps) {
   const [storedSeparator, setStoredSeparator] = useAtom(csvSeparatorAtom);
   const [includeMetadata, setIncludeMetadata] = React.useState(false);
   const metadataDescriptionId = React.useId();
 
   const separator = isCsvSeparator(storedSeparator) ? storedSeparator : DEFAULT_CSV_SEPARATOR;
-  const isMetadataUnavailable = SURFACES_WITHOUT_METADATA.includes(columnSurface);
+  const isMetadataUnavailable = KINDS_WITHOUT_NODE_METADATA.includes(kind);
 
   const metadataCheckbox = (
     <Checkbox
@@ -166,7 +156,6 @@ export interface ExportObjectsDialogProps {
   filters: Filter[];
   sort: Sort[] | null;
   ids?: string[];
-  columnSurface: ColumnSurface;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }
@@ -177,7 +166,6 @@ export function ExportObjectsDialog({
   filters,
   sort,
   ids,
-  columnSurface,
   isOpen,
   onOpenChange,
 }: ExportObjectsDialogProps) {
@@ -209,14 +197,7 @@ export function ExportObjectsDialog({
   const renderContent = () => {
     switch (state.status) {
       case "options":
-        return (
-          <ExportOptions
-            title={title}
-            columnSurface={columnSurface}
-            onCancel={close}
-            onExport={handleExport}
-          />
-        );
+        return <ExportOptions title={title} kind={kind} onCancel={close} onExport={handleExport} />;
       case "counting":
         return (
           <ExportDialogLayout title={title} actions={cancelButton}>

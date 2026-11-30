@@ -46,6 +46,7 @@ The spec differs from the card in these decisions:
 - Q: When the list view's filters match no nodes, what should Export do? → A: The Export action is disabled, with a tooltip stating that no nodes match the filters. No header-only file is produced.
 - Q: Where in each row should the four metadata columns go when the user turns on the metadata option? → A: After the field columns, at the end of the row, so the field columns keep their positions whether the option is on or off.
 - Q: How should the export handle metadata on IPAM lists, where the list query returns no node metadata? → A: The metadata option is disabled on the IPAM lists, with a tooltip stating that metadata is not available for IP prefixes and IP addresses. The feature stays a user interface change only. (Decided during planning, after research found the gap.)
+- Q: Should the role management pages offer Export, given that their tables show a fixed set of columns and send no sort? → A: No. Export is hidden on those pages. (Decided during the review of the pull request.)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -143,8 +144,8 @@ The user selects rows in a list view with the checkboxes and exports only those 
   - `created_at` and `updated_at`, in ISO 8601 in UTC
   - `created_by` and `updated_by`, as the account's display label
 
-  On the IPAM lists (FR-001), the metadata option MUST be disabled, with a tooltip stating that metadata is not available for IP prefixes and IP addresses.
-- **FR-018**: The export MUST put a `'` before every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return, unless the whole cell is a number. A number here means digits with an optional leading sign and an optional decimal point. The rule applies to attribute, relationship and metadata cells alike.
+  When the list's kind is `BuiltinIPPrefix` or `BuiltinIPAddress`, as on the IPAM lists (FR-001), the metadata option MUST be disabled, with a tooltip stating that metadata is not available for IP prefixes and IP addresses.
+- **FR-018**: The export MUST put a `'` before every cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return, unless the whole cell is a number. A number here means digits with an optional leading sign and an optional decimal point. The rule applies to every cell, the header row included.
 - **FR-019**: The file MUST be encoded as UTF-8 with a byte-order mark and end each line with a carriage return and a line feed. A cell that contains the column separator, a double quote or a line break MUST be enclosed in double quotes, with each double quote inside it doubled, as RFC 4180 specifies.
 - **FR-027**: The dialog MUST offer the column separator: comma (the default) or semicolon. The browser MUST remember the last choice and preselect it the next time the dialog opens. The cell rules in FR-014 and FR-019 apply with either separator.
 
@@ -195,6 +196,7 @@ The CSV file and the export dialog are new, but nothing about them is stored.
 ## Out of Scope
 
 - Exporting from the relationship tabs on a node's page.
+- Exporting from the role management pages (accounts, groups, roles, global permissions and object permissions). Their tables show a fixed set of columns and ignore the sort, so the file could not match the screen.
 - Rows for available prefixes and addresses on IPAM lists.
 - Showing metadata as list view columns. This is a candidate follow-up.
 - Metadata on the IPAM lists. The query behind the IP prefix and IP address lists returns no node metadata today; making it return metadata is a backend change and a candidate follow-up.
