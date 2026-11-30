@@ -182,3 +182,32 @@ RETURN e.to IS NULL AS is_open
 
     assert plan.edges_to_update == []
     assert plan.edges_to_delete == []
+
+
+async def test_edge_deduplication_plan_reads_only_the_deleted_edges_of_the_duplicated_type(
+    db: InfrahubDatabase, default_branch: Branch
+) -> None:
+    # Two active HAS_ATTRIBUTE edges between one pair, and an older deleted HAS_OWNER edge between the same pair:
+    # an attribute that its own node owned.
+    await db.execute_query(
+        query="""
+CREATE (n:Node {uuid: "dup-node", kind: "TestPerson", branch_support: "aware"})
+CREATE (a:Attribute {uuid: "dup-attribute", name: "name", branch_support: "aware"})
+CREATE (n)-[:HAS_ATTRIBUTE {branch: $branch, branch_level: 1, status: "active", from: $second}]->(a)
+CREATE (n)-[:HAS_ATTRIBUTE {branch: $branch, branch_level: 1, status: "active", from: $third}]->(a)
+CREATE (a)-[:HAS_OWNER {branch: $branch, branch_level: 1, status: "deleted", from: $first}]->(n)
+""",
+        params={
+            "branch": default_branch.name,
+            "first": "2026-01-01T00:00:00.000000Z",
+            "second": "2026-01-02T00:00:00.000000Z",
+            "third": "2026-01-03T00:00:00.000000Z",
+        },
+    )
+
+    plan = await DeleteDuplicatedEdgesPatchQuery(db=db).plan()
+
+    assert len(plan.edges_to_delete) == 1
+    assert [(edge.after_props.get("from"), edge.after_props.get("to")) for edge in plan.edges_to_update] == [
+        ("2026-01-02T00:00:00.000000Z", None)
+    ]

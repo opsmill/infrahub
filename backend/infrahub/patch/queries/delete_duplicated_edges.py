@@ -47,6 +47,7 @@ CALL (node_with_dup_edges, edge_type, edge_branch, peer) {
     ORDER BY active_edge.from ASC
     WITH node_with_dup_edges, edge_type, edge_branch, peer, head(collect(active_edge.from)) AS active_from
     OPTIONAL MATCH (node_with_dup_edges)-[deleted_edge {branch: edge_branch, status: "deleted"}]-(peer)
+    WHERE type(deleted_edge) = edge_type
     WITH node_with_dup_edges, edge_type, edge_branch, peer, active_from, deleted_edge
     ORDER BY deleted_edge.from ASC
     WITH node_with_dup_edges, edge_type, edge_branch, peer, active_from, head(collect(deleted_edge.from)) AS deleted_from
