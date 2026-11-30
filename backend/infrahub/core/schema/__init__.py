@@ -54,6 +54,8 @@ NUMBER_POOL_SHORTHAND_DEPRECATION = (
 
 class SchemaWarningType(Enum):
     DEPRECATION = "deprecation"
+    IGNORED_VALUE = "ignored_value"
+    KEPT_VALUE = "kept_value"
 
 
 class SchemaWarningKind(BaseModel):

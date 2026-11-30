@@ -56,8 +56,8 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
 
 **Purpose**: Add the two new warning types to the backend, and regenerate the files that export them. Every later phase emits these types.
 
-- [ ] T006 Add `IGNORED_VALUE = "ignored_value"` and `KEPT_VALUE = "kept_value"` to `SchemaWarningType` in `backend/infrahub/core/schema/__init__.py`.
-- [ ] T007 Regenerate `schema/openapi.json` with `uv run invoke schema.generate-jsonschema`, then `frontend/app/src/shared/api/rest/types.generated.ts` with `cd frontend/app && pnpm codegen`. Check that the only change in both files is the `SchemaWarningType` enum (depends on T006).
+- [x] T006 Add `IGNORED_VALUE = "ignored_value"` and `KEPT_VALUE = "kept_value"` to `SchemaWarningType` in `backend/infrahub/core/schema/__init__.py`.
+- [x] T007 Regenerate `schema/openapi.json` with `uv run invoke schema.generate-jsonschema`, then `frontend/app/src/shared/api/rest/types.generated.ts` with `cd frontend/app && pnpm codegen`. Check that the only change in both files is the `SchemaWarningType` enum (depends on T006).
 
 **Checkpoint**: The backend accepts the `ignored_value` and `kept_value` warning types.
 

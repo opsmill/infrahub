@@ -8840,7 +8840,9 @@
             "SchemaWarningType": {
                 "type": "string",
                 "enum": [
-                    "deprecation"
+                    "deprecation",
+                    "ignored_value",
+                    "kept_value"
                 ],
                 "title": "SchemaWarningType"
             },
