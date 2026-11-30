@@ -20,13 +20,14 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.initialization import create_branch, initialize_registry
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.ownership.models import field_holder
 from infrahub.core.query.diff import DiffCountChanges
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from tests.helpers.agnostic_edges import create_gadget, create_widget
 from tests.helpers.number_pool import add_pool_range, create_range_only_pool
-from tests.helpers.ownership import add_node
+from tests.helpers.ownership import add_node, load_owner_dataset, set_owners
 from tests.helpers.schema import TICKET, load_schema
 from tests.helpers.schema.agnostic_retirement import AGNOSTIC_RETIREMENT_SCHEMA, BEACON_KIND
 
@@ -36,14 +37,26 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 FULL_SCAN_COUNT = """
-MATCH (p:Node|Attribute|Relationship)-[diff_rel]-(q)
-WHERE diff_rel.branch IN $branch_names
-AND (
-    (diff_rel.from >= $from_time AND diff_rel.from < $to_time)
-    OR (diff_rel.to >= $from_time AND diff_rel.to < $to_time)
-)
-AND (p.branch_support = "aware" OR q.branch_support = "aware")
-RETURN diff_rel.branch AS branch_name, count(*) AS num_changes
+CALL () {
+    MATCH (p:Node|Attribute|Relationship)-[diff_rel]-(q)
+    WHERE diff_rel.branch IN $branch_names
+    AND (
+        (diff_rel.from >= $from_time AND diff_rel.from < $to_time)
+        OR (diff_rel.to >= $from_time AND diff_rel.to < $to_time)
+    )
+    AND (p.branch_support = "aware" OR q.branch_support = "aware")
+    RETURN diff_rel.branch AS branch_name, count(*) AS num_changes
+  UNION ALL
+    // an OwnerSet has no branch support, and an edge that starts at one counts once
+    MATCH (:OwnerSet)-[diff_rel]->()
+    WHERE diff_rel.branch IN $branch_names
+    AND (
+        (diff_rel.from >= $from_time AND diff_rel.from < $to_time)
+        OR (diff_rel.to >= $from_time AND diff_rel.to < $to_time)
+    )
+    RETURN diff_rel.branch AS branch_name, count(*) AS num_changes
+}
+RETURN branch_name, sum(num_changes) AS num_changes
 """
 
 EDGE_TIMES = """
@@ -401,3 +414,29 @@ async def test_count_matches_for_owner_source_and_pool_reservation_edges(
     largest = await assert_counts_match_in_every_window(db=db, timeline=timeline, branch_name_sets=name_sets)
     assert largest[branch.name] > 0
     assert largest[GLOBAL_BRANCH_NAME] > 0
+
+
+async def test_owner_set_edge_counts_once_and_matches_the_full_scan(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    dataset = await load_owner_dataset(db=db, default_branch=default_branch)
+    rack = field_holder(
+        schema=registry.schema.get_node_schema(name="TestDevice", branch=default_branch), field_name="rack"
+    )
+    assert rack is not None
+    timeline = Timeline()
+    branch = await create_branch(db=db, branch_name="count-changes-owner-set")
+    before_write = timeline.mark()
+    await set_owners(
+        db=db, branch=branch, node_id=dataset.ids["device-a"], owner_ids=dataset.owners(("dc-emea",)), holder=rack
+    )
+    after_write = timeline.mark()
+    await set_owners(db=db, branch=branch, node_id=dataset.ids["device-a"], owner_ids=(), holder=rack)
+    timeline.mark()
+
+    # The HAS_OWNER_SET edge counts for the device, and the owner edge of the set counts once.
+    count = await indexed_count(db=db, branch_names=[branch.name], from_time=before_write, to_time=after_write)
+    assert count == {branch.name: 2}
+    await assert_counts_match_in_every_window(
+        db=db, timeline=timeline, branch_name_sets=branch_name_sets(default_branch, branch)
+    )
