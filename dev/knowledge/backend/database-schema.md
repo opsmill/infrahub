@@ -178,7 +178,7 @@ Same patterns apply to `Relationship` vertices:
 |------|--------|---------|---------|
 | `IS_PROTECTED` | `Boolean` | `false` | Marks the value as protected; no permission or constraint check reads it |
 | `HAS_SOURCE` | `Node` | none | Tracks data provenance (where data came from) |
-| `HAS_OWNER` | `Node` | none | Tracks ownership (who is responsible for data) |
+| `HAS_OWNER` | `Node`, or `NoOwner` from an `Attribute` | none | Tracks ownership (who is responsible for data). An edge to `NoOwner` means "no owner" |
 
 A `Relationship` vertex has at most one active `HAS_OWNER` edge. An `Attribute` vertex can have several, or one
 edge to `NoOwner` for "no owner": a query that reads "the owner" of an attribute ends the edge at `(:Node)`, and
