@@ -1226,7 +1226,6 @@ include = ["python_testcontainers/**"]
 ##################################################################################################
 invalid-assignment = "ignore"
 possibly-missing-submodule = "ignore"
-too-many-positional-arguments = "ignore"
 unresolved-attribute = "ignore"
 unused-type-ignore-comment = "ignore" # Clashes with mypy's type ignore comments
 
