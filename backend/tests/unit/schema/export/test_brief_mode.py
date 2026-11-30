@@ -16,7 +16,7 @@ from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.node_inheritance_handler import PROPERTIES_INHERITED_FROM_GENERIC
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.exceptions import SchemaNotFoundError
-from infrahub.schema.export.exporter import SchemaExporter, build_core_schema_baseline, is_generated_relationship
+from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline, is_generated_relationship
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
     ATTRIBUTE_SETTINGS,
@@ -100,7 +100,7 @@ def test_export_ends_and_logs_the_differences_processing_cannot_remove(schema_ex
 
 def _exporter_with_generic_in_baseline(namespace: str, name: str) -> SchemaExporter:
     def build_baseline(branch_name: str) -> SchemaBranch:
-        baseline = build_core_schema_baseline(branch_name)
+        baseline = copy_core_schema_baseline(branch_name)
         baseline.load_schema(
             schema=SchemaRoot(
                 generics=[{"name": name, "namespace": namespace, "attributes": [{"name": "name", "kind": "Text"}]}]
@@ -133,7 +133,7 @@ def test_export_returns_the_full_document_when_processing_rejects_the_candidate(
 def test_export_returns_the_full_document_when_the_stored_schema_fails_validation(
     schema_exporter: SchemaExporter,
 ) -> None:
-    source = build_core_schema_baseline(ROUND_TRIP_BRANCH_NAME)
+    source = copy_core_schema_baseline(ROUND_TRIP_BRANCH_NAME)
     source.load_schema(schema=SchemaRoot(**_device_schema(display_label="{{ missing__value }}")))
     source.process(validate_schema=False)
 
@@ -219,7 +219,7 @@ def test_exports_keep_no_schema_and_leave_the_schema_cache_unchanged(
         schema_exporter.export(schema_branch=registry_schema_branch, mode=SchemaExportMode.BRIEF, namespaces=None)
 
     assert len(registry.schema.get_schema_branch(name=ROUND_TRIP_BRANCH_NAME)._cache) == cache_size
-    assert vars(schema_exporter) == {"_baseline_factory": build_core_schema_baseline}
+    assert vars(schema_exporter) == {"_baseline_factory": copy_core_schema_baseline}
 
 
 def test_exports_leave_the_branch_schema_unchanged(

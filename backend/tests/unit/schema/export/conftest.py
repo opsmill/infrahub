@@ -9,7 +9,7 @@ from infrahub_sdk.schema.generated.write import GenericSchemaWrite, NodeSchemaWr
 from infrahub.core.schema import SchemaRoot
 from infrahub.schema.export.exporter import (
     SchemaExporter,
-    build_core_schema_baseline,
+    copy_core_schema_baseline,
     normalize_element_for_comparison,
 )
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
@@ -25,12 +25,12 @@ RoundTrip = Callable[[Mapping[str, Any], SchemaExportMode], SchemaExportDocument
 
 @pytest.fixture
 def schema_exporter() -> SchemaExporter:
-    return SchemaExporter(baseline_factory=build_core_schema_baseline)
+    return SchemaExporter(baseline_factory=copy_core_schema_baseline)
 
 
 @pytest.fixture(scope="session")
 def core_schema_kinds() -> frozenset[str]:
-    baseline = build_core_schema_baseline(ROUND_TRIP_BRANCH_NAME)
+    baseline = copy_core_schema_baseline(ROUND_TRIP_BRANCH_NAME)
     return frozenset(baseline.nodes) | frozenset(baseline.generics)
 
 
@@ -47,7 +47,7 @@ def all_variation_schemas() -> dict[str, Any]:
 
 
 def load_on_new_baseline(schema: Mapping[str, Any]) -> SchemaBranch:
-    schema_branch = build_core_schema_baseline(ROUND_TRIP_BRANCH_NAME)
+    schema_branch = copy_core_schema_baseline(ROUND_TRIP_BRANCH_NAME)
     schema_branch.load_schema(schema=SchemaRoot(**schema))
     schema_branch.process()
     return schema_branch

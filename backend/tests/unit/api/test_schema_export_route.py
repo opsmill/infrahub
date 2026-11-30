@@ -16,7 +16,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.schema_branch import SchemaBranch  # noqa: TC001
-from infrahub.schema.export.exporter import SchemaExporter, build_core_schema_baseline, copy_core_schema_baseline
+from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 
 BRANCH_NAME = "main"
@@ -37,7 +37,7 @@ DEVICE_SCHEMA: dict[str, Any] = {
 
 @pytest.fixture
 def schema_api_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    schema_branch = build_core_schema_baseline(BRANCH_NAME)
+    schema_branch = copy_core_schema_baseline(BRANCH_NAME)
     schema_branch.load_schema(schema=SchemaRoot(**DEVICE_SCHEMA))
     schema_branch.process()
     manager = SchemaManager()

@@ -12,7 +12,7 @@ from infrahub_sdk.schema.generated.write import (
 from pydantic import BaseModel, TypeAdapter
 
 from infrahub.core.schema import GenericSchema, NodeSchema
-from infrahub.schema.export.exporter import SchemaExporter, build_core_schema_baseline, is_generated_relationship
+from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline, is_generated_relationship
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
     DEPRECATED_VALIDATION_FIELDS,
@@ -180,7 +180,7 @@ def test_full_export_never_builds_a_baseline() -> None:
 
     def build_baseline(branch_name: str) -> SchemaBranch:
         built_baselines.append(branch_name)
-        return build_core_schema_baseline(branch_name)
+        return copy_core_schema_baseline(branch_name)
 
     exporter = SchemaExporter(baseline_factory=build_baseline)
     source = load_on_new_baseline(_device_schema(device_label="Network device", name_label="Hostname"))
