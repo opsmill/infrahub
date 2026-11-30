@@ -8,35 +8,31 @@ import { graphqlClient } from "@/shared/api/graphql/client";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useGetResourceAllocated } from "@/entities/resource-manager/ui/queries/get-resource-allocated.query";
+import { useGetIpPoolUtilization } from "@/entities/resource-manager/ui/queries/get-ip-pool-utilization.query";
 
 import { generateBranch } from "../../../../../tests/fake/branch";
 
 vi.mock("@/entities/branches/ui/branches-provider");
 
-describe("useGetResourceAllocated", () => {
+describe("useGetIpPoolUtilization", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("requests the allocated resources on the current branch", async () => {
+  it("requests the pool utilization on the current branch", async () => {
     // GIVEN
     vi.mocked(useCurrentBranch).mockReturnValue({
       currentBranch: generateBranch({ name: "feat-pool" }),
     } as ReturnType<typeof useCurrentBranch>);
     const querySpy = vi.spyOn(graphqlClient, "query").mockResolvedValue({
-      data: { InfrahubResourcePoolAllocated: { edges: [], count: 0 } },
+      data: { InfrahubResourcePoolUtilization: { edges: [], count: 0 } },
     } as Awaited<ReturnType<typeof graphqlClient.query>>);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(QueryClientProvider, { client: queryClient }, children);
 
     // WHEN
-    await renderHook(
-      () =>
-        useGetResourceAllocated({ poolId: "pool-1", resourceId: "res-1", limit: 10, offset: 0 }),
-      { wrapper }
-    );
+    await renderHook(() => useGetIpPoolUtilization("pool-1"), { wrapper });
 
     // THEN
     await expect.poll(() => querySpy.mock.calls.length).toBe(1);
@@ -45,13 +41,13 @@ describe("useGetResourceAllocated", () => {
     );
   });
 
-  it("requests the allocated resources again after the branch and time-machine date change", async () => {
+  it("requests the pool utilization again after the branch and time-machine date change", async () => {
     // GIVEN
     vi.mocked(useCurrentBranch).mockReturnValue({
       currentBranch: generateBranch({ name: "feat-a" }),
     } as ReturnType<typeof useCurrentBranch>);
     const querySpy = vi.spyOn(graphqlClient, "query").mockResolvedValue({
-      data: { InfrahubResourcePoolAllocated: { edges: [], count: 0 } },
+      data: { InfrahubResourcePoolUtilization: { edges: [], count: 0 } },
     } as Awaited<ReturnType<typeof graphqlClient.query>>);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const store = createStore();
@@ -61,11 +57,9 @@ describe("useGetResourceAllocated", () => {
         { store },
         React.createElement(QueryClientProvider, { client: queryClient }, children)
       );
-    const { rerender } = await renderHook(
-      () =>
-        useGetResourceAllocated({ poolId: "pool-1", resourceId: "res-1", limit: 10, offset: 0 }),
-      { wrapper }
-    );
+    const { rerender } = await renderHook(() => useGetIpPoolUtilization("pool-1"), {
+      wrapper,
+    });
     await expect.poll(() => querySpy.mock.calls.length).toBe(1);
 
     // WHEN
