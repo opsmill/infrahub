@@ -1,3 +1,4 @@
+import { Button } from "@infrahub/ui";
 import React from "react";
 
 import { constructPath } from "@/shared/api/rest/fetch";
@@ -28,7 +29,7 @@ export const NodeEvents = ({
   objectKind?: string;
   maxEvent?: number;
 }) => {
-  const { isPending, data, error } = useGetEvents({
+  const { isPending, data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useGetEvents({
     parentIds: parentId ? [parentId] : undefined,
     relatedNodeIds: objectId ? [objectId] : undefined,
     limit: parentId ? MAX_SUB_EVENTS : maxEvent,
@@ -68,6 +69,19 @@ export const NodeEvents = ({
       {flatData.map((activity) => (
         <EventCard key={activity.id} {...activity} />
       ))}
+
+      {parentId && hasNextPage && (
+        <div className="flex items-center justify-center">
+          <Button
+            variant="outline"
+            size="sm"
+            isPending={isFetchingNextPage}
+            onPress={() => fetchNextPage()}
+          >
+            Load more sub-activities
+          </Button>
+        </div>
+      )}
 
       {!parentId && !isLoadingNodeLabel && (
         <div className="flex items-center justify-center">
