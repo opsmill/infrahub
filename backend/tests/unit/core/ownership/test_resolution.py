@@ -291,7 +291,7 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
         node=_server(),
         profiles=[],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.NODE, origin_node_id="server"
+            state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.OBJECT, origin_node_id="server"
         ),
     ),
     FieldOwnershipTestCase(
@@ -339,7 +339,7 @@ FIELD_OWNERSHIP_TEST_CASES: list[FieldOwnershipTestCase] = [
             _field_profile(node_id="profile-b", holder=OTHER_GIVEN_FIELD, owner_ids=("security",)),
         ],
         expected=ResolvedOwnership(
-            state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.NODE, origin_node_id="server"
+            state=OwnerState.INHERIT, owner_ids=("server-team",), origin=OwnerOrigin.OBJECT, origin_node_id="server"
         ),
     ),
     FieldOwnershipTestCase(
