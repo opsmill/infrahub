@@ -61,7 +61,7 @@ describe("IpPrefixTreeMap", () => {
     // THEN
     await expect
       .element(component.getByRole("status"))
-      .toHaveTextContent("Showing the first 1,000 of 1,200 children");
+      .toMatchTextContent("Showing the first 1,000 of 1,200 children");
     await expect
       .element(component.getByRole("link", { name: /not loaded$/ }).first())
       .toBeVisible();

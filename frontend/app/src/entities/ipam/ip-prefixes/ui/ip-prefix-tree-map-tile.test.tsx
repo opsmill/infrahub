@@ -149,11 +149,11 @@ describe("IpPrefixTreeMapTile", () => {
 
     // THEN
     const tooltip = component.getByRole("tooltip");
-    await expect.element(tooltip).toHaveTextContent("10.1.0.0/16");
-    await expect.element(tooltip).toHaveTextContent("Interconnections");
-    await expect.element(tooltip).toHaveTextContent("Member type: prefix");
-    await expect.element(tooltip).toHaveTextContent("50% utilized");
-    await expect.element(tooltip).toHaveTextContent("16 child prefixes");
+    await expect.element(tooltip).toMatchTextContent("10.1.0.0/16");
+    await expect.element(tooltip).toMatchTextContent("Interconnections");
+    await expect.element(tooltip).toMatchTextContent("Member type: prefix");
+    await expect.element(tooltip).toMatchTextContent("50% utilized");
+    await expect.element(tooltip).toMatchTextContent("16 child prefixes");
     await initPointerTracking(component.locator);
   });
 
@@ -546,7 +546,7 @@ describe("IpPrefixTreeMapTile", () => {
     await expect
       .element(component.getByRole("tooltip"))
       .toHaveTextContent(`${shownMembers.join(", ")} and 5 more`);
-    await expect.element(component.getByRole("tooltip")).not.toHaveTextContent("10.0.20.0/24");
+    await expect.element(component.getByRole("tooltip")).not.toMatchTextContent("10.0.20.0/24");
     await initPointerTracking(component.locator);
   });
 
