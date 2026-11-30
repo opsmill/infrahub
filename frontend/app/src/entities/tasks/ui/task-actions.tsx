@@ -1,4 +1,4 @@
-import { Button } from "@infrahub/ui";
+import { Button, Tooltip } from "@infrahub/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRightIcon } from "lucide-react";
 import { useState } from "react";
@@ -45,8 +45,8 @@ const getRetryDescription = (task: TaskActionsTask) => {
   return `This creates a new task with the same settings. The current one stays ${currentState}. Track progress in the new run.`;
 };
 
-const isActionAvailable = (task: TaskActionsTask, action: string) =>
-  task.available_actions.some((entry) => entry.action === action && entry.available);
+const findAction = (task: TaskActionsTask, action: string) =>
+  task.available_actions.find((entry) => entry.action === action);
 
 export const TaskActions = ({ task, className }: { task: TaskActionsTask; className?: string }) => {
   const queryClient = useQueryClient();
@@ -90,16 +90,29 @@ export const TaskActions = ({ task, className }: { task: TaskActionsTask; classN
     },
   });
 
-  const canRetry = isActionAvailable(task, "RETRY");
-  const canCancel = isActionAvailable(task, "CANCEL");
+  const retryAction = findAction(task, "RETRY");
+  const canRetry = retryAction?.available ?? false;
+  // The run of an artifact check task does not show whether a check failed, so its details page
+  // has to say why the retry is refused.
+  const isRetryRefused = isArtifactCheckWorkflow(task.workflow) && retryAction?.available === false;
+  const canCancel = findAction(task, "CANCEL")?.available ?? false;
 
   return (
     <Row className={className}>
-      {canRetry && (
-        <Button variant="outline" onPress={() => setIsRetryConfirmOpen(true)}>
-          <Icon icon="mdi:restore" />
-          Retry
-        </Button>
+      {(canRetry || isRetryRefused) && (
+        <Tooltip
+          message={isRetryRefused ? retryAction?.unavailability_reason : undefined}
+          className="max-w-xs"
+        >
+          <Button
+            variant="outline"
+            isDisabledAndFocusable={isRetryRefused}
+            onPress={() => setIsRetryConfirmOpen(true)}
+          >
+            <Icon icon="mdi:restore" />
+            Retry
+          </Button>
+        </Tooltip>
       )}
 
       {canCancel && (

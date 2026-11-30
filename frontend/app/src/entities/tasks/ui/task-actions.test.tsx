@@ -1,14 +1,28 @@
 import { describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { retryTaskFromApi } from "@/entities/tasks/api/retry-task-from-api";
 import { TaskActions } from "@/entities/tasks/ui/task-actions";
 
 import { render } from "../../../../tests/components/render";
+import { initPointerTracking } from "../../../../tests/components/utils";
 
 vi.mock("@/entities/tasks/api/retry-task-from-api");
 vi.mock("@/entities/tasks/api/cancel-task-from-api");
 
 const retryTaskFromApiMock = vi.mocked(retryTaskFromApi);
+
+const VALIDATOR_PASSED =
+  "The artifact checks of this task's validator passed, so there is nothing to retry.";
+
+const refusedRetryTask = {
+  id: "task-5",
+  title: "Validating generation of artifacts for startup-config",
+  state: "COMPLETED",
+  available_actions: [
+    { action: "RETRY", available: false, unavailability_reason: VALIDATOR_PASSED },
+  ],
+};
 
 describe("TaskActions", () => {
   test("shows the Retry action when it is available and opens a confirmation", async () => {
@@ -65,6 +79,65 @@ describe("TaskActions", () => {
         .toBeVisible();
     }
   );
+
+  test.each(["git-repository-check-artifact-create", "artifacts-generation-validation"])(
+    "explains why the Retry of a %s task is disabled",
+    async (workflow) => {
+      // GIVEN
+      const component = await render(<TaskActions task={{ ...refusedRetryTask, workflow }} />);
+      const retryButton = component.getByRole("button", { name: "Retry" });
+      await expect.element(retryButton).toBeDisabled();
+
+      // WHEN
+      await initPointerTracking(component.locator);
+      await retryButton.hover();
+
+      // THEN
+      await expect
+        .element(component.getByRole("tooltip", { name: VALIDATOR_PASSED }))
+        .toBeVisible();
+      // Move the pointer off the trigger so the tooltip does not carry into the next test.
+      await initPointerTracking(component.locator);
+    }
+  );
+
+  test("opens no confirmation from the disabled Retry of an artifact check task", async () => {
+    // GIVEN
+    const component = await render(
+      <TaskActions task={{ ...refusedRetryTask, workflow: "artifacts-generation-validation" }} />
+    );
+    await userEvent.tab();
+    await expect.element(component.getByRole("button", { name: "Retry" })).toHaveFocus();
+
+    // WHEN
+    await userEvent.keyboard("{Enter}");
+
+    // THEN
+    await expect
+      .element(component.getByText(`Retry "${refusedRetryTask.title}" task?`))
+      .not.toBeInTheDocument();
+  });
+
+  test("shows no Retry on a webhook delivery that cannot be retried yet", async () => {
+    // GIVEN
+    const task = {
+      id: "task-6",
+      title: "Send webhook for the event node.created",
+      state: "RUNNING",
+      workflow: "webhook-send",
+      available_actions: [
+        { action: "RETRY", available: false, unavailability_reason: "Delivery still in progress" },
+        { action: "CANCEL", available: true, unavailability_reason: null },
+      ],
+    };
+
+    // WHEN
+    const component = await render(<TaskActions task={task} />);
+
+    // THEN
+    await expect.element(component.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect.element(component.getByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
 
   test("shows the Cancel action when it is available and opens a destructive confirmation", async () => {
     const task = {

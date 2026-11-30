@@ -37,6 +37,10 @@ of the task (`frontend/app/src/entities/tasks/ui/task-actions.tsx`). Its default
 the retry creates a new task with the same settings. Give a task type its own wording there when its
 retry does something else, as the artifact check retry does.
 
+The frontend hides an action that is unavailable, with one exception. The run of an artifact check
+task does not show whether a check failed, so the Retry button of such a task stays visible when the
+retry is unavailable: it is disabled and its tooltip gives `unavailability_reason`.
+
 ## Artifact check retry
 
 Do not retry an artifact check task by replaying the parameters stored with its run. They hold the
