@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -164,6 +164,7 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
 - Infrahub: a changelog fragment names the seven OpenAPI components split into `-Input` and `-Output`.
 - Infrahub: the knowledge document lists the four errors that send `BRIEF` to the `FULL` fallback, and no longer says the loop never fails the request.
 - SDK `32c3902c`: `split_by_namespace` accepts the `SchemaExportDocument` that `export` returns again, as well as a dict. The export response body is parsed once. The sync `_export_payload` is tested. The generated `contract.py` docstring describes `KEEP_IN_EXPORT_FIELDS`.
+- SDK `9cb60d54`: `infrahubctl schema export` writes each value on one line. PyYAML split values longer than 80 characters, such as a Jinja2 template, over several lines; the files loaded to the same values but were hard to read.
 - Not changed: `GENERATED_RELATIONSHIPS` keeps its literal names and identifiers, because schema processing has no constants for them to import; adding them would change processing code.
 
 ## Decisions made after the run
