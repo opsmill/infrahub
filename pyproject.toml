@@ -1696,9 +1696,7 @@ include = ["backend/tests/integration/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-await = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unsupported-operator = "ignore"
 
