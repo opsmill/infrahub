@@ -576,7 +576,7 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
             url, json={"query": NAMES_QUERY}, headers={"X-INFRAHUB-KEY": token_without_permission}
         )
 
-        assert (anonymous_response.status_code, anonymous_response.json()) == (
+        authentication_required = (
             401,
             {
                 "data": None,
@@ -588,20 +588,11 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                 ],
             },
         )
-        assert (anonymous_fragment_response.status_code, anonymous_fragment_response.json()) == (
-            200,
-            {
-                "data": None,
-                "errors": [
-                    {
-                        "message": "Authentication is required to perform this operation",
-                        "locations": [{"line": 7, "column": 3}],
-                        "path": ["InfrahubSchemaChange"],
-                        "extensions": {"code": "AUTHENTICATION_REQUIRED", "http_status": 401, "data": {}},
-                    }
-                ],
-            },
-        )
+        assert (anonymous_response.status_code, anonymous_response.json()) == authentication_required
+        assert (
+            anonymous_fragment_response.status_code,
+            anonymous_fragment_response.json(),
+        ) == authentication_required
         assert (account_response.status_code, account_response.json()) == (
             200,
             {

@@ -35,7 +35,6 @@ async def infrahub_schema_change_resolver(
 
     """
     graphql_context: GraphqlContext = info.context
-    # The checker pipeline finds this field by its name only when it is not inside a fragment.
     if graphql_context.account_session is None or not graphql_context.account_session.authenticated:
         raise AuthorizationError("Authentication is required to perform this operation")
     page = validate_page_arguments(
