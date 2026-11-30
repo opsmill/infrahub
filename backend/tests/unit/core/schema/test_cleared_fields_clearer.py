@@ -310,14 +310,17 @@ def test_parameters_of_a_number_pool_attribute_are_not_cleared(clears: SchemaFie
             id="node",
         ),
         pytest.param(
-            _file(
-                [
-                    {
-                        "name": "Interface",
-                        "namespace": "Nowhere",
-                        "relationships": [{"name": "device", "common_parent": None}],
-                    }
-                ]
+            SchemaFieldClears.from_payload(
+                {
+                    "version": "1.0",
+                    "generics": [
+                        {
+                            "name": "Interface",
+                            "namespace": "Nowhere",
+                            "relationships": [{"name": "device", "common_parent": None}],
+                        }
+                    ],
+                }
             ),
             id="generic",
         ),

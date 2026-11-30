@@ -52,7 +52,7 @@ Removing a branch-agnostic attribute or relationship this way releases its value
 
 ## Remove existing values {#remove-existing-text-field-values}
 
-A key that you leave out of a schema file keeps the value already stored in Infrahub. To remove a stored value, state the removal in the file and load the schema again. The value to write depends on the field.
+When a schema file leaves out the key of one of the fields that this section lists, or the `optional` key of an attribute, Infrahub keeps the value already stored for that field. A file that leaves out the key of another field, such as `read_only`, `unique` or `branch`, can load the default value of that field instead. To remove a stored value, state the removal in the file and load the schema again. The value to write depends on the field.
 
 ### Clear an attribute or relationship field with `null`
 
@@ -111,7 +111,7 @@ Each field inside `parameters` is checked on its own. There is no such warning f
 
 ### Clear a text field of a node or generic with an empty string
 
-To remove the value of a text field of a node or a generic, set it to an empty string and load the schema again. These fields are `default_filter`, `description`, `label`, `menu_placement`, `documentation`, `parent` and `children`.
+To remove the value of a text field of a node or a generic, set it to an empty string and load the schema again. These fields are `default_filter`, `description`, `label`, `menu_placement` and `documentation`.
 
 ### Order of the files in one load
 

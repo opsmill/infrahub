@@ -233,10 +233,13 @@ class SchemaFieldClears:
 
 @dataclass(frozen=True)
 class SchemaFieldClearResult:
+    """What clearing the nulls of the schema files changed, and what it did not clear."""
+
     cleared: frozenset[SchemaPath]
     """Each path set to the value of a field that was never set, including each parameter and deprecated field of a cleared `parameters`."""
 
     warnings: list[SchemaWarning]
+    """The warnings about the nulls that were not cleared, and about the stored values kept because the files leave out their keys."""
 
 
 class SchemaFieldClearer:
@@ -399,7 +402,10 @@ class SchemaFieldClearer:
         ]
 
     def _kept_field_paths(self, before: SchemaBranch, candidate: SchemaBranch, element: SchemaPath) -> list[str]:
-        """Return each clearable field path of an element that holds a value in `candidate`."""
+        """Return each clearable field path of an element that holds a value in `candidate`.
+
+        Returns nothing for a new element or an inherited one, and never returns the parameters of a `NumberPool` attribute.
+        """
         if not before.has(name=element.schema_kind) or not candidate.has(name=element.schema_kind):
             return []
         before_element = _find_element(node=before.get(name=element.schema_kind, duplicate=False), path=element)

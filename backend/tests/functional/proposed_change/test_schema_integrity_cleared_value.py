@@ -143,3 +143,21 @@ class TestSchemaIntegrityOfAClearedRegex(TestInfrahubApp):
         main_code = registry.schema.get_schema_branch(name=registry.default_branch).get(name=WIDGET_KIND)
         assert main_code.get_attribute("code").label == "Product code"
         assert conclusions == ["success"]
+
+    @pytest.mark.usefixtures("widget_schema")
+    async def test_check_rejects_a_branch_node_that_the_regex_set_on_main_rejects(
+        self, db: InfrahubDatabase, client: InfrahubClient, memory_cache: MemoryCache
+    ) -> None:
+        await client.schema.load(schemas=[CLEARING_FILE])
+        await client.branch.create(branch_name="keep-regex")
+        branch = registry.get_branch_from_registry(branch="keep-regex")
+        widget = await client.create(kind=WIDGET_KIND, branch=branch.name, name="widget", code=REJECTED_BY_STORED_REGEX)
+        await widget.save()
+        await client.schema.load(schemas=[STORED_FILE])
+
+        conclusions = await self._check_conclusions(db=db, client=client, cache=memory_cache, branch=branch)
+
+        branch_code = registry.schema.get_schema_branch(name=branch.name).get(name=WIDGET_KIND).get_attribute("code")
+        main_code = registry.schema.get_schema_branch(name=registry.default_branch).get(name=WIDGET_KIND)
+        assert (branch_code.parameters.regex, main_code.get_attribute("code").parameters.regex) == (None, STORED_REGEX)
+        assert conclusions == ["failure", "failure", "failure"]

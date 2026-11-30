@@ -38,7 +38,7 @@ class SchemaCandidate:
     """The diff from the branch schema to `schema`, and the migrations, constraints and errors calculated from it."""
 
     warnings: list[SchemaWarning]
-    """The warnings about the nulls of the schema file that the load does not apply in full."""
+    """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
 
 
 class SchemaCandidateBuilder:

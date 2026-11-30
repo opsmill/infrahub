@@ -65,7 +65,7 @@ class SchemaOperationBuildResult:
     """The diff from the branch schema to `direct_load_schema`, which the operations are built from."""
 
     warnings: list[SchemaWarning]
-    """The warnings about the nulls of the schema file that the load does not apply in full."""
+    """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
 
 
 @dataclass
@@ -123,7 +123,7 @@ class SchemaOperationBuilder:
     ) -> SchemaOperationBuildResult:
         """Lay the schema file over a copy of the branch schema, clear the fields it sets to null, and return the operations it makes.
 
-        A field that the file sets to null counts as stated, so its operation sets it to `None`. Raises the errors
+        A field that the file sets to null counts as stated, so its operation sets it to its unset value. Raises the errors
         that laying a schema file over a schema and processing it raise, and never changes `branch_schema`.
         """
         direct_load_schema = branch_schema.duplicate()

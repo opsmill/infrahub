@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -281,8 +282,12 @@ class TestMergeOfAClearedRegex:
         await _change_code_attribute(db=db, branch=default_branch, change=_set_main_regex)
 
         conflict_paths = await _conflict_paths(db=db, default_branch=default_branch, branch=branch)
-        with pytest.raises(MergeConflictsUnresolvedError):
+        with pytest.raises(
+            MergeConflictsUnresolvedError,
+            match=rf"^{re.escape(f"Unable to merge the branch '{branch.name}', conflict resolution missing: ")}",
+        ):
             await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
+        assert _code_attribute(branch_name=default_branch.name).parameters.regex == MAIN_REGEX
         await _conflict_paths(
             db=db, default_branch=default_branch, branch=branch, selection=ConflictSelection.BASE_BRANCH
         )
@@ -375,9 +380,11 @@ class TestCandidateSchemaOfAClearedRegex:
             candidate = await analyzer.get_candidate_schema(schemas_differ=True)
 
         assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex == STORED_REGEX
-        warnings = [record for record in records if record["log_level"] == "warning"]
-        assert len(warnings) == 1
-        assert branch.name in warnings[0]["event"]
+        warnings = [record["event"] for record in records if record["log_level"] == "warning"]
+        assert warnings == [
+            f"Unable to load the schema of '{default_branch.name}' at the creation of branch '{branch.name}', "
+            "the candidate schema keeps the destination's value of each field the branch cleared"
+        ]
 
     async def test_merge_stops_when_the_past_schema_is_unavailable(
         self,
@@ -392,6 +399,7 @@ class TestCandidateSchemaOfAClearedRegex:
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
             await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
+        assert _code_attribute(branch_name=default_branch.name).parameters.regex == STORED_REGEX
 
     async def test_rebase_stops_when_the_past_schema_is_unavailable(
         self,
@@ -405,3 +413,4 @@ class TestCandidateSchemaOfAClearedRegex:
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
             await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)
+        assert _code_attribute(branch_name=branch.name).parameters.regex is None

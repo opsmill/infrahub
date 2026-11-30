@@ -100,7 +100,7 @@ if TYPE_CHECKING:
     from infrahub_sdk.checks import InfrahubCheck
     from infrahub_sdk.ctl.utils import YamlFileVar
     from infrahub_sdk.protocols_base import CoreNode
-    from infrahub_sdk.schema import InfrahubSchemaBase, MainSchemaTypesAPI
+    from infrahub_sdk.schema import InfrahubSchemaBase, MainSchemaTypesAPI, SchemaWarning
     from infrahub_sdk.schema.repository import InfrahubRepositoryArtifactDefinitionConfig
     from infrahub_sdk.transforms import InfrahubTransform
     from infrahub_sdk.yaml import LocalFile
@@ -322,6 +322,14 @@ def _artifact_definition_label(name: str) -> str:
 
 def _schema_label(path: Path | str) -> str:
     return f"Schema '{path}'"
+
+
+def schema_load_warning_line(warning: SchemaWarning) -> str:
+    """Return the task log line of a warning that a schema load returned, naming its kinds when it has some."""
+    line = f"schema load: '{warning.message}'"
+    if not warning.kinds:
+        return line
+    return f"{line} ({', '.join(kind.display for kind in warning.kinds)})"
 
 
 def validate_jinja2_transform_against_schema(
@@ -1238,8 +1246,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         for warning in response.warnings:
             if (warning.type.value, warning.message) in logged_messages:
                 continue
-            kinds = ", ".join(kind.display for kind in warning.kinds)
-            log.warning(f"schema load: '{warning.message}' ({kinds})")
+            log.warning(schema_load_warning_line(warning=warning))
 
         for schema_file in schemas_data:
             log.info(f"schema '{schema_file.identifier}' loaded successfully!")

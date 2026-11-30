@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
@@ -26,49 +26,68 @@ class ClearedValueResolver:
         for kind in candidate.all_names:
             if not (source.has(name=kind) and destination.has(name=kind) and common_ancestor.has(name=kind)):
                 continue
-            node = candidate.get(name=kind)
+            node = candidate.get(name=kind, duplicate=False)
             nodes = (
                 source.get(name=kind, duplicate=False),
                 destination.get(name=kind, duplicate=False),
                 common_ancestor.get(name=kind, duplicate=False),
             )
-            changed = False
-            for attribute in node.attributes:
-                changed |= self._resolve_element(
-                    element=attribute,
-                    others=[other.get_attribute_or_none(name=attribute.name) for other in nodes],
-                    field_names=self._attribute_fields(attribute=attribute),
+            attribute_changes = {
+                attribute.name: changes
+                for attribute in node.attributes
+                if (
+                    changes := self._changed_values(
+                        element=attribute,
+                        others=[other.get_attribute_or_none(name=attribute.name) for other in nodes],
+                        field_names=self._attribute_fields(attribute=attribute),
+                    )
                 )
-            for relationship in node.relationships:
-                changed |= self._resolve_element(
-                    element=relationship,
-                    others=[other.get_relationship_or_none(name=relationship.name) for other in nodes],
-                    field_names=CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP],
+            }
+            relationship_changes = {
+                relationship.name: changes
+                for relationship in node.relationships
+                if (
+                    changes := self._changed_values(
+                        element=relationship,
+                        others=[other.get_relationship_or_none(name=relationship.name) for other in nodes],
+                        field_names=CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP],
+                    )
                 )
-            if changed:
-                candidate.set(name=kind, schema=node)
+            }
+            if not attribute_changes and not relationship_changes:
+                continue
+            node = node.duplicate()
+            for name, changes in attribute_changes.items():
+                self._apply(element=node.get_attribute(name=name), changes=changes)
+            for name, changes in relationship_changes.items():
+                self._apply(element=node.get_relationship(name=name), changes=changes)
+            candidate.set(name=kind, schema=node)
 
     def _attribute_fields(self, attribute: AttributeSchema) -> frozenset[str]:
         if isinstance(attribute.parameters, NumberPoolParameters):
             return CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE] - {PARAMETERS_FIELD}
         return CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]
 
-    def _resolve_element(
+    def _changed_values(
         self,
         element: AttributeSchema | RelationshipSchema,
         others: list[AttributeSchema | None] | list[RelationshipSchema | None],
         field_names: frozenset[str],
-    ) -> bool:
+    ) -> dict[str, Any]:
         source_element, destination_element, ancestor_element = others
         if source_element is None or destination_element is None or ancestor_element is None:
-            return False
-        changed = False
+            return {}
+        changes: dict[str, Any] = {}
         for field_name in sorted(field_names):
             source_value = getattr(source_element, field_name)
             if getattr(destination_element, field_name) != getattr(ancestor_element, field_name):
                 continue
             if getattr(element, field_name) == source_value:
                 continue
-            setattr(element, field_name, deepcopy(source_value))
-            changed = True
-        return changed
+            changes[field_name] = source_value
+        return changes
+
+    @staticmethod
+    def _apply(element: AttributeSchema | RelationshipSchema, changes: dict[str, Any]) -> None:
+        for field_name, value in changes.items():
+            setattr(element, field_name, deepcopy(value))
