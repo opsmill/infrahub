@@ -38,7 +38,7 @@ class BranchParams(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase, None]:
+async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase]:
     async with request.app.state.db.start_session() as db:
         yield db
 

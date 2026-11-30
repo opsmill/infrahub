@@ -65,7 +65,7 @@ MODE_TEST_CASES: list[ModeTestCase] = [
 
 
 @pytest.fixture
-async def driver() -> AsyncGenerator[AsyncDriver, None]:
+async def driver() -> AsyncGenerator[AsyncDriver]:
     # Building a driver opens no connection, and these tests never execute against it.
     driver = AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused"))
     yield driver

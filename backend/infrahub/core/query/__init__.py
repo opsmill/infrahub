@@ -394,13 +394,13 @@ class QueryResult:
             raise ValueError(f"{label} holds a value that is not a Relationship")
         return rels
 
-    def get_rels(self) -> Generator[Neo4jRelationship, None, None]:
+    def get_rels(self) -> Generator[Neo4jRelationship]:
         """Return all relationships."""
         for item in self.data:
             if isinstance(item, Neo4jRelationship):
                 yield item
 
-    def get_nodes(self) -> Generator[Neo4jNode, None, None]:
+    def get_nodes(self) -> Generator[Neo4jNode]:
         """Return all nodes."""
         for item in self.data:
             if isinstance(item, Neo4jNode):
@@ -412,7 +412,7 @@ class QueryResult:
             return path
         raise ValueError(f"{label} is not a Path")
 
-    def get_paths(self, label: str) -> Generator[Neo4jPath, None, None]:
+    def get_paths(self, label: str) -> Generator[Neo4jPath]:
         for path in self.get_list(label=label):
             if isinstance(path, Neo4jPath):
                 yield path
@@ -816,7 +816,7 @@ class Query:
         except StopIteration:
             return None
 
-    def get_results(self) -> Generator[QueryResult, None, None]:
+    def get_results(self) -> Generator[QueryResult]:
         """Get all the results sorted by score."""
         score_idx = {}
         for idx, result in enumerate(self.results):
@@ -825,7 +825,7 @@ class Query:
         for idx, _ in sorted(score_idx.items(), key=operator.itemgetter(1), reverse=True):
             yield self.results[idx]
 
-    def get_results_group_by(self, *args: Any) -> Generator[QueryResult, None, None]:
+    def get_results_group_by(self, *args: Any) -> Generator[QueryResult]:
         """Return results group by the labels and attributes provided and filtered by scored.
 
         Examples:

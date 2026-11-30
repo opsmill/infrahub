@@ -80,7 +80,7 @@ class TestProposedChangesCreateEditMerge:
         self,
         infrahub_client: InfrahubClient,
         demo_edge_repo: None,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("main-copy-for-pc-e2e")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

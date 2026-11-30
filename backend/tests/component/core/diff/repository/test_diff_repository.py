@@ -60,7 +60,7 @@ class TestDiffRepositorySaveAndLoad(DiffRepositoryTestBase):
     diff_to_time = Timestamp("2024-06-15T18:49:40Z")
 
     @pytest.fixture
-    def diff_repository(self, db: InfrahubDatabase) -> Generator[DiffRepository, None, None]:
+    def diff_repository(self, db: InfrahubDatabase) -> Generator[DiffRepository]:
         original_depth = config.SETTINGS.database.max_depth_search_hierarchy
         original_size = config.SETTINGS.database.query_size_limit
         config.SETTINGS.database.max_depth_search_hierarchy = 10
@@ -797,7 +797,7 @@ class TestDiffRepositorySaveAndLoad(DiffRepositoryTestBase):
         }
 
     @pytest.fixture
-    def small_query_size_limit(self) -> Generator[int, None, None]:
+    def small_query_size_limit(self) -> Generator[int]:
         original_size = config.SETTINGS.database.query_size_limit
         config.SETTINGS.database.query_size_limit = 50
         yield 50

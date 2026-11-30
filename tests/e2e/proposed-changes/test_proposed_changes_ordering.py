@@ -84,7 +84,7 @@ class TestProposedChangesOrdering:
         self,
         infrahub_client: InfrahubClient,
         schema_base: None,
-    ) -> AsyncGenerator[list[InfrahubNode], None]:
+    ) -> AsyncGenerator[list[InfrahubNode]]:
         """Create three proposed changes, oldest first, each on its own branch."""
         created: list[tuple[InfrahubNode, str]] = []
         try:
