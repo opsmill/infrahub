@@ -150,6 +150,44 @@ async def test_repository_owners_are_closed_and_readable_before_the_upgrade(
     assert [(edge["owner_id"], edge["status"], edge["to"]) for edge in link_edges] == [(repository.id, "active", None)]
 
 
+async def test_close_skips_the_attributes_that_the_report_skips(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+) -> None:
+    repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
+    await repository.new(db=db, name="repo01", location="git@github.com:user/repo01.git")
+    await repository.save(db=db)
+    person = await Node.init(db=db, schema="TestPerson")
+    await person.new(db=db, name="John")
+    await person.save(db=db)
+    live_car = await create_car(db=db, name="live-car", person=person)
+    await add_owner_edge(
+        db=db, query=ADD_ATTRIBUTE_OWNER, branch=default_branch, node_id=live_car.id, owner_id=repository.id
+    )
+    # The attribute of a deleted node keeps its HAS_ATTRIBUTE edge only closed, so the report does not list it.
+    deleted_car = await create_car(db=db, name="deleted-car", person=person)
+    await deleted_car.delete(db=db)
+    await add_owner_edge(
+        db=db, query=ADD_ATTRIBUTE_OWNER, branch=default_branch, node_id=deleted_car.id, owner_id=repository.id
+    )
+
+    console = Console(width=1000, log_time=False, log_path=False)
+    with console.capture() as capture:
+        result = await Migration086().execute(migration_input=MigrationInput(db=db, console=console))
+
+    assert result.errors == []
+    assert [line.rstrip() for line in capture.get().splitlines()] == [
+        "Attributes that a repository owns, before the close: 1",
+        f"  TestCar.color, repository {repository.id} ({InfrahubKind.REPOSITORY}), branch main: 1",
+        "Closed 1 owner edge(s) from attributes to repositories.",
+        f"  repository {repository.id} ({InfrahubKind.REPOSITORY}): 1",
+    ]
+    edges = [edge for edge in await _owner_edges(db=db) if edge["owner_id"] == repository.id]
+    assert [edge["to"] is not None for edge in edges].count(True) == 1
+
+
 async def test_branch_made_before_the_upgrade_reads_no_repository_owner_after_the_upgrade(
     db: InfrahubDatabase,
     default_branch: Branch,
