@@ -1,0 +1,120 @@
+# Schema Load: Nulls, Missing Keys and `optional`
+
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [git-sync.md](git-sync.md)
+
+How a schema load combines the files with the stored schema when a file sets a field to `null`,
+leaves a key out, or leaves out `optional`, and how the merge, rebase and proposed-change checks keep
+a value that the source branch cleared.
+
+## Where a `null` is lost
+
+Record a `null` from the raw request payload, never from the parsed schema. A load lays each file over
+the branch schema with `HashableModel.update`, which skips every `None`, and
+`SchemaLoadAPI.internal_schema` is dumped with `exclude_none`, so a `null` and a missing key reach
+`SchemaRoot` as the same thing. The field validators of `SchemaRoot` also turn `parameters: null` into
+an empty parameters object, the same value as `parameters: {}`.
+
+`SchemaLoadAPI.validate_write_contract` therefore builds `SchemaFieldClears.from_payload` from the raw
+dict after the write contract has accepted it, and keeps it as `SchemaLoadAPI.cleared_fields`.
+
+## The payload walk
+
+`core/schema/cleared_fields.py::SchemaFieldClears.from_payload` reads the keys of each node, generic and
+node extension, of their attributes and relationships, and the keys directly inside `parameters`. A
+`null` deeper than that, such as `start: null` in a number pool range, is not recorded and keeps its
+meaning. It skips the read-only keys of the write contract (`READ_ONLY_FIELDS` in the SDK), which get
+their own warning. It records:
+
+- `clears`: each `null` on an allow-listed field (`CLEARABLE_FIELDS`): `parameters`, each field inside
+  it, `default_value`, `computed_attribute` and `enum` on an attribute, `common_parent` on a
+  relationship
+- `ignored`: each `null` on any other key, including the deprecated top-level `regex`, `min_length`
+  and `max_length`
+- `values_set`: each allow-listed field set to a value; a value on a deprecated top-level field counts
+  as the field of the same name inside `parameters`
+- `listed_elements`: each attribute and relationship the file lists
+- `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing
+
+The load and check endpoints combine the records of the files in request order with
+`SchemaFieldClears.merge`: a value in a later file drops an earlier file's `null` on the same path (a
+later field inside `parameters` drops an earlier `parameters: null`), and the last file that has an
+`optional` key decides.
+
+## The clearer
+
+`SchemaOperationBuilder` takes a `SchemaFieldClearer` and calls it once, after laying the merged file
+over its copy of the branch schema and before it reads the unprocessed copy of each kind.
+`SchemaFieldClearer.apply` changes only that copy, never the branch schema:
+
+- It sets each cleared field to the value of a field that was never set: `parameters` becomes the
+  default parameters object of the attribute kind and also sets the deprecated top-level fields to
+  `None`, and every other field becomes `None`. A cleared field inside `parameters` that has a
+  deprecated top-level twin clears the twin too, because processing copies the top-level value back
+  into an empty parameter.
+- It skips a path whose kind or element is not in the copy, and a `parameters` path on a `NumberPool`
+  attribute, which gives an `ignored_value` warning naming the attribute: clearing them would change
+  the pool, because `number_pool_id` cannot be updated and `ranges: null` means one range up to the
+  largest supported number.
+- It sets `optional` on each listed attribute (see the next section).
+- It returns the warnings and the set of cleared paths, which holds each parameter and deprecated field
+  of a cleared `parameters`.
+
+The builder counts a cleared path as stated, so it builds an operation that sets the field to `None`.
+Without that operation the applied schema keeps the old value, the comparison with the direct-load
+schema fails, and the load fails with `SchemaOperationsRebuildError` (see *Every load checks its
+operations* in [schema-changes.md](schema-changes.md)). A cleared path carries the kind and element
+names of the file and no ID.
+
+The warnings are `ignored_value` (one per field name, for each `ignored` path) and `kept_value` (one
+per field path, for each listed attribute or relationship that existed before the load, is not
+inherited, and holds a value for an allow-listed path that no file states). `SchemaCandidate.warnings`
+returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
+changes nothing and takes the early return. A Git repository sync
+(`InfrahubRepositoryIntegrator.import_schema_files`) logs each warning of the response, except the
+read-only field warnings that its own validation already logged.
+
+A field of an inherited attribute is cleared on the generic: processing copies the generic's attribute
+over the node's again on every load. Profile and template schemas are generated from the node, so a
+clear on the node reaches them.
+
+## The `optional` rule
+
+A missing `optional` key on an attribute keeps the stored value; only `optional: false` makes an
+attribute required. A missing key loads as `optional: false`, and processing sets `optional: true` on
+every attribute with a default value, so without the rule clearing `default_value` would make the
+attribute required. The clearer sets `optional` from the file when the key is present, and from
+the branch schema before the load when it is missing. A new attribute without the key keeps the value
+the load gives it.
+
+The SDK's `schema_to_export_dict` and `infrahubctl schema format --strip-defaults` keep `optional:
+false` on attributes for the same reason.
+
+## Cleared values in the merge, rebase and proposed-change checks
+
+`SchemaBranch.update` keeps the destination's value wherever the source holds `None`, so a candidate
+built from it loses a value cleared on the source branch.
+`MergeSchemaAnalyzer.get_candidate_schema(schemas_differ=...)` builds the candidate with
+`SchemaBranch.update`, then, when the schemas differ, loads the common-ancestor schema (the
+destination's schema at the source branch's `branched_from`) and passes it to
+`core/merge/cleared_value_resolver.py::ClearedValueResolver`.
+
+The resolver sets an allow-listed field of the candidate to the source's value when the destination's
+value equals the common ancestor's, for each attribute and relationship present in all three
+schemas. It compares and copies `parameters` as one value, so a parameter changed on the destination
+keeps the destination's whole `parameters`, and the data diff reports the conflict. It leaves out
+`parameters` on a `NumberPool` attribute and does not resolve the deprecated top-level `regex`,
+`min_length` and `max_length`.
+
+Each caller decides whether the schemas differ:
+
+| Caller | Condition |
+|--------|-----------|
+| Merge (`GraphMerger`) | `MergeSchemaAnalyzer.has_schema_changes()` |
+| Rebase (`core/branch/tasks.py::rebase_branch`) | `Branch.schema_differs_from_default_branch` |
+| Proposed change (`run_proposed_change_schema_integrity_check`) | The source and destination schema hashes differ |
+
+When the common-ancestor schema cannot be loaded (`ValueError`, `ValidationError`,
+`SchemaNotFoundError`, `DatabaseError` or `QueryTimeoutError`), `get_candidate_schema` logs a warning
+naming the source branch and returns the candidate without the resolver. The proposed-change check
+continues with the destination's values. A merge or a rebase still stops with the error, because its
+three-way schema diff (`get_3ways_diff_schema`) loads the same schema without catching it.

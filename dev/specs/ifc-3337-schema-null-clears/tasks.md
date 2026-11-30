@@ -261,7 +261,7 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
 
 ## Phase 7: Polish and cross-cutting concerns
 
-- [ ] T038 [P] Update the section "Remove existing text field values" in `docs/docs/schema/migration.mdx` through the `opsmill-docs-writing-infrahub-docs` skill. It describes `null` for each allow-listed field, keeps the empty string for the text fields of a node or generic, and states:
+- [x] T038 [P] Update the section "Remove existing text field values" in `docs/docs/schema/migration.mdx` through the `opsmill-docs-writing-infrahub-docs` skill. It describes `null` for each allow-listed field, keeps the empty string for the text fields of a node or generic, and states:
   - `read_only` must also be removed when `computed_attribute` is cleared;
   - a field of an inherited attribute is cleared on the generic;
   - a `null` on the deprecated top-level `regex`, `min_length` or `max_length` is ignored, and the field inside `parameters` is cleared instead;
@@ -271,11 +271,11 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
   - loading `null` on a field inside `parameters` also replaces a value stored as an empty string, such as an earlier `regex: ""`;
   - `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` keep `optional: false` on attributes (FR-011);
   - the file order of a load: `infrahubctl` sorts by full path, a repository sync follows the `schemas` list in `.infrahub.yml`, and the order inside one directory is not defined.
-- [ ] T039 [P] Update the internal docs, following `dev/guidelines/documentation.md`:
+- [x] T039 [P] Update the internal docs, following `dev/guidelines/documentation.md`:
   - Write a note in `dev/knowledge/backend/` (new file, for example `schema-load.md`, linked from `backend/AGENTS.md` under Knowledge) on how a schema load combines a file with the stored schema: where a `null` was lost, the payload walk, the clearer, the `optional` rule, and how the merge, rebase and proposed-change checks resolve cleared values.
   - In `dev/knowledge/backend/schema-changes.md`, *How a load, a check and a mutation build their schema*, state that the operation builder runs the clearer after laying the file over the branch schema and counts the cleared paths as stated.
   - In `dev/knowledge/backend/merge-schema-checks.md`, *Limits* and the paragraph on `SchemaBranch.update`, state that for an allow-listed field the candidate takes the source branch's cleared value when the default branch did not change the field since the branch was created.
-- [ ] T040 [P] Add one towncrier fragment in `changelog/` with the `creating-changelog-entries` skill, stating the four FR-009 changes in words a schema author notices: a `null` on an allow-listed field now clears the stored value and the next repository sync applies these clears; a load now warns when the file leaves out a key whose stored value is kept; making an attribute required now needs an explicit `optional: false`; `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` now keep `optional: false` on attributes.
+- [x] T040 [P] Add one towncrier fragment in `changelog/` with the `creating-changelog-entries` skill, stating the four FR-009 changes in words a schema author notices: a `null` on an allow-listed field now clears the stored value and the next repository sync applies these clears; a load now warns when the file leaves out a key whose stored value is kept; making an attribute required now needs an explicit `optional: false`; `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` now keep `optional: false` on attributes.
 - [ ] T041 Run `uv run invoke format`, `uv run invoke lint`, `uv run invoke docs.lint` and `uv run invoke docs.validate`, and fix what they report.
 - [ ] T042 Run the unit tests and the component tests changed by this feature (with `INFRAHUB_USE_TEST_CONTAINERS=true`), including every test in `backend/tests/unit/core/schema_change/`, then walk quickstart.md Scenarios 1 to 7 against a development instance.
 - [ ] T043 Grep the diff for every claim in the changelog fragment, the docs page and the knowledge notes, and check that each matches what the code does.
