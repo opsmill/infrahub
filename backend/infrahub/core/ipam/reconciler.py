@@ -8,7 +8,7 @@ from infrahub.core.node import Node
 from infrahub.core.query.ipam import IPPrefixReconcileQuery
 from infrahub.core.query.node import NodeLockQuery
 from infrahub.core.timestamp import Timestamp
-from infrahub.database import InfrahubDatabase, retry_db_transaction
+from infrahub.database import InfrahubDatabase, retry_db_transaction, within_transaction
 from infrahub.exceptions import NodeNotFoundError
 
 from .constants import AllIPTypes
@@ -95,6 +95,20 @@ class IpamReconciler:
         is_delete: bool = False,
         at: Timestamp | None = None,
     ) -> Node | None:
+        # The node locks last until the commit, so a reconcile in a session runs in a transaction of its own
+        async with within_transaction(db=self.db) as dbt:
+            return await IpamReconciler(db=dbt, branch=self.branch)._reconcile(
+                ip_value=ip_value, namespace=namespace, node_uuid=node_uuid, is_delete=is_delete, at=at
+            )
+
+    async def _reconcile(
+        self,
+        ip_value: AllIPTypes,
+        namespace: Node | str | None,
+        node_uuid: str | None,
+        is_delete: bool,
+        at: Timestamp | None,
+    ) -> Node | None:
         self.at = Timestamp(at)
 
         query = await IPPrefixReconcileQuery.init(
@@ -126,10 +140,14 @@ class IpamReconciler:
             branch=self.branch,
             ids=list(all_uuids),
         )
-        # A link write locks both of its nodes, so every node is locked first, in one order for all reconciles.
+        # A save locks its node, and on the default branch a link write locks both of its nodes, so every node is
+        # locked first, in one order for all reconciles
         for node_id in sorted(all_nodes):
             lock_query = await NodeLockQuery.init(db=self.db, node=all_nodes[node_id])
             await lock_query.execute(db=self.db)
+            if not lock_query.is_active():
+                node = all_nodes[node_id]
+                raise NodeNotFoundError(node_type=node.get_kind(), identifier=node_id, branch_name=self.branch.name)
 
         reconcile_nodes = IPNodesToReconcile(
             node_uuid=ip_node_uuid,
