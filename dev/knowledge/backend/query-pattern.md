@@ -225,7 +225,7 @@ Three details make this correct:
 
 #### A read without a limit runs once
 
-`Query.execute()` runs a READ query once. With neither `limit` nor `offset`, the query has no `SKIP`/`LIMIT` and returns every row, and the driver streams the rows in batches. Paging a read has a cost: each page after the first runs the whole query again to skip the rows before it, so a read of N rows costs about N / page size runs of the query. Page a read only to bound the work or the memory of one run, with the recipe above.
+`Query.execute()` runs a READ query once. With neither `limit` nor `offset`, the query has no `SKIP`/`LIMIT` and returns every row. The database layer collects every row into one list before `execute()` returns, so the whole result is in memory. Paging a read has a cost: each page after the first runs the whole query again to skip the rows before it, so a read of N rows costs about N / page size runs of the query. Page a read only to bound the work or the memory of one run, with the recipe above.
 
 `CountingInfrahubDatabase` in `backend/tests/helpers/db_query_counter.py` counts executions and rows by query name, so a test can assert how many queries a read issues.
 
