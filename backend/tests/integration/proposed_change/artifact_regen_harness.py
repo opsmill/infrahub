@@ -44,7 +44,7 @@ class ArtifactRegenGateHarness(TestInfrahubApp):
         self,
         workflow_local: Any,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[WorkflowRecorder, None]:
+    ) -> AsyncGenerator[WorkflowRecorder]:
         # workflow_local scopes build_workflow to the live local backend; depend on it so it runs
         # first, then re-scope to the recorder as the inner (active) provider for refresh_artifacts.
         with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:

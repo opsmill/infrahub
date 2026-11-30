@@ -36,7 +36,7 @@ class TestClosureFailureIsolation(TestInfrahubApp):
     """
 
     @pytest.fixture(autouse=True)
-    def propagate_task_logs(self) -> Generator[None, None, None]:
+    def propagate_task_logs(self) -> Generator[None]:
         logger = logging.getLogger(TASK_RUN_LOGGER)
         original = logger.propagate
         logger.propagate = True

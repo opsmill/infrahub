@@ -52,7 +52,7 @@ class BrokenMigration(SchemaMigration):
 
 
 @pytest.fixture
-def patched_migrations() -> Generator[None, None, None]:
+def patched_migrations() -> Generator[None]:
     original_map = tasks_module.MIGRATION_MAP.copy()
 
     # Replace the attribute.name.update migration with our broken one

@@ -2625,7 +2625,7 @@ class NodeGetListByAttributeValueQuery(Query):
 
         self.add_to_query(query)
 
-    def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult, None, None]:
+    def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult]:
         """Yield results as typed dataclass instances."""
         for result in self.get_results():
             yield NodeGetListByAttributeValueQueryResult(
@@ -2837,11 +2837,11 @@ class NodeGetHierarchyQuery(Query):
             self.params.update(subquery_params)
             self.add_subquery(subquery=subquery, node_alias="peer")
 
-    def get_peer_ids(self) -> Generator[str, None, None]:
+    def get_peer_ids(self) -> Generator[str]:
         for result in self.get_results_group_by(("peer", "uuid")):
             yield result.get_node("peer").get("uuid")
 
-    def get_relatives(self) -> Generator[PeerInfo, None, None]:
+    def get_relatives(self) -> Generator[PeerInfo]:
         for result in self.get_results_group_by(("peer", "uuid")):
             peer_node = result.get_node("peer")
             yield PeerInfo(

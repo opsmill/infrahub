@@ -112,7 +112,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
 
 class TestBranchMergeRollback(TestInfrahubApp):
     @pytest.fixture(autouse=True)
-    async def clear_merge_protection(self, service: InfrahubServices) -> AsyncGenerator[None, None]:
+    async def clear_merge_protection(self, service: InfrahubServices) -> AsyncGenerator[None]:
         """Clear the merge-protection key around this test.
 
         This test deliberately fails a merge, and the merge flow holds the shared merge:protected key

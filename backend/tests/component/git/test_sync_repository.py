@@ -127,7 +127,7 @@ def no_import_sync_filter(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def message_bus_recorder(helper: TestHelper) -> Generator[BusRecorder, None, None]:
+def message_bus_recorder(helper: TestHelper) -> Generator[BusRecorder]:
     """Install a recording bus and drop cached singletons so the flow resolves it, restoring on exit."""
     original = config.OVERRIDE.message_bus
     recorder = helper.get_message_bus_recorder()
@@ -280,7 +280,7 @@ class TestSkippedBranchTaskLog(TestInfrahubApp):
     """
 
     @pytest.fixture(scope="class")
-    async def prefect_client(self, prefect: str) -> AsyncGenerator[PrefectClient, None]:
+    async def prefect_client(self, prefect: str) -> AsyncGenerator[PrefectClient]:
         async with get_client(sync_client=False) as client:
             yield client
 
@@ -294,7 +294,7 @@ class TestSkippedBranchTaskLog(TestInfrahubApp):
         assert registry.default_branch == "main"
 
     @pytest.fixture
-    def fresh_worker_dir(self, git_repos_dir: Path, tmp_path: Path) -> Generator[Path, None, None]:
+    def fresh_worker_dir(self, git_repos_dir: Path, tmp_path: Path) -> Generator[Path]:
         """An empty repositories directory for the test to switch to, restored before the regular one is."""
         directory = tmp_path / "fresh-worker-repositories"
         directory.mkdir()

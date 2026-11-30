@@ -101,7 +101,7 @@ async def expect_no_generators_section(page: Page) -> None:
 @pytest.mark.usefixtures("demo_edge_repo")
 class TestObjectDetailsGenerators:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         name = generate_random_branch_name("node-generators")
         await branch_api.create(name)
         yield name

@@ -152,7 +152,7 @@ RETURN n.uuid AS repository_id, branch_name, a.name AS attribute_name, a.uuid AS
             "updated_at",
         ]
 
-    def get_data(self) -> Generator[RepositoryBranchAttributeValue, None, None]:
+    def get_data(self) -> Generator[RepositoryBranchAttributeValue]:
         """Yield one resolved value per repository, branch and attribute name that produced a row."""
         for result in self.get_results():
             raw_value = result.get_as_optional_type("value", str)

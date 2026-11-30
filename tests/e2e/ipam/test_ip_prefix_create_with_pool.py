@@ -30,7 +30,7 @@ class TestAllocateIpPrefixWithPool:
     @pytest.fixture
     async def branch(
         self, branch_api: BranchAPI, data_scenario_branches: ScenarioBranchesHandle
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("ip-prefix-pool-")
         await branch_api.create(name)
         yield name
