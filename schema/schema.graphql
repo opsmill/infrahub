@@ -4471,9 +4471,13 @@ input CoreKeyValueUpdateInput {
 
 """Element of the Menu"""
 interface CoreMenu {
-  ancestors(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  children(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  descendants(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  ancestors(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  children(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttribute
+  descendants(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
   description: TextAttribute
   display_label: String
   """Human friendly identifier"""
@@ -4505,9 +4509,13 @@ interface CoreMenu {
 
 """Menu Item"""
 type CoreMenuItem implements CoreMenu & CoreNode {
-  ancestors(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  children(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
-  descendants(description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  ancestors(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  children(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttribute
+  descendants(collapsed__is_protected: Boolean, collapsed__owner__id: ID, collapsed__source__id: ID, collapsed__value: Boolean, collapsed__values: [Boolean], description__is_protected: Boolean, description__owner__id: ID, description__source__id: ID, description__value: String, description__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], icon__is_protected: Boolean, icon__owner__id: ID, icon__source__id: ID, icon__value: String, icon__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], namespace__is_protected: Boolean, namespace__owner__id: ID, namespace__source__id: ID, namespace__value: String, namespace__values: [String], offset: Int, order: OrderInput, order_weight__is_protected: Boolean, order_weight__owner__id: ID, order_weight__source__id: ID, order_weight__value: BigInt, order_weight__values: [BigInt], path__is_protected: Boolean, path__owner__id: ID, path__source__id: ID, path__value: String, path__values: [String], protected__is_protected: Boolean, protected__owner__id: ID, protected__source__id: ID, protected__value: Boolean, protected__values: [Boolean], required_permissions__is_protected: Boolean, required_permissions__owner__id: ID, required_permissions__source__id: ID, required_permissions__value: GenericScalar, required_permissions__values: [GenericScalar], section__is_protected: Boolean, section__owner__id: ID, section__source__id: ID, section__value: String, section__values: [String]): NestedPaginatedCoreMenu!
   description: TextAttribute
   display_label: String
   """Human friendly identifier"""
@@ -4545,6 +4553,10 @@ type CoreMenuItemCreate {
 
 input CoreMenuItemCreateInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeCreate
   description: TextAttributeCreate
   """Icon identifier for the menu item"""
   icon: TextAttributeCreate
@@ -4581,6 +4593,10 @@ type CoreMenuItemUpdate {
 
 input CoreMenuItemUpdateInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   hfid: [String]
   """Icon identifier for the menu item"""
@@ -4613,6 +4629,10 @@ type CoreMenuItemUpsert {
 
 input CoreMenuItemUpsertInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   hfid: [String]
   """Icon identifier for the menu item"""
@@ -4645,6 +4665,10 @@ type CoreMenuUpdate {
 
 input CoreMenuUpdateInput {
   children: [RelatedNodeInput]
+  """
+  Whether the menu item starts collapsed when it is a nested group in the object menu
+  """
+  collapsed: CheckboxAttributeUpdate
   description: TextAttributeUpdate
   hfid: [String]
   """Icon identifier for the menu item"""
@@ -20773,6 +20797,11 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    children__collapsed__is_protected: Boolean
+    children__collapsed__owner__id: ID
+    children__collapsed__source__id: ID
+    children__collapsed__value: Boolean
+    children__collapsed__values: [Boolean]
     children__description__is_protected: Boolean
     children__description__owner__id: ID
     children__description__source__id: ID
@@ -20833,6 +20862,12 @@ type Query {
     children__section__source__id: ID
     children__section__value: String
     children__section__values: [String]
+    collapsed__is_protected: Boolean
+    collapsed__isnull: Boolean
+    collapsed__owner__id: ID
+    collapsed__source__id: ID
+    collapsed__value: Boolean
+    collapsed__values: [Boolean]
     description__is_protected: Boolean
     description__isnull: Boolean
     description__owner__id: ID
@@ -20916,6 +20951,11 @@ type Query {
     order_weight__source__id: ID
     order_weight__value: BigInt
     order_weight__values: [BigInt]
+    parent__collapsed__is_protected: Boolean
+    parent__collapsed__owner__id: ID
+    parent__collapsed__source__id: ID
+    parent__collapsed__value: Boolean
+    parent__collapsed__values: [Boolean]
     parent__description__is_protected: Boolean
     parent__description__owner__id: ID
     parent__description__source__id: ID
@@ -21021,6 +21061,11 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    children__collapsed__is_protected: Boolean
+    children__collapsed__owner__id: ID
+    children__collapsed__source__id: ID
+    children__collapsed__value: Boolean
+    children__collapsed__values: [Boolean]
     children__description__is_protected: Boolean
     children__description__owner__id: ID
     children__description__source__id: ID
@@ -21081,6 +21126,12 @@ type Query {
     children__section__source__id: ID
     children__section__value: String
     children__section__values: [String]
+    collapsed__is_protected: Boolean
+    collapsed__isnull: Boolean
+    collapsed__owner__id: ID
+    collapsed__source__id: ID
+    collapsed__value: Boolean
+    collapsed__values: [Boolean]
     description__is_protected: Boolean
     description__isnull: Boolean
     description__owner__id: ID
@@ -21164,6 +21215,11 @@ type Query {
     order_weight__source__id: ID
     order_weight__value: BigInt
     order_weight__values: [BigInt]
+    parent__collapsed__is_protected: Boolean
+    parent__collapsed__owner__id: ID
+    parent__collapsed__source__id: ID
+    parent__collapsed__value: Boolean
+    parent__collapsed__values: [Boolean]
     parent__description__is_protected: Boolean
     parent__description__owner__id: ID
     parent__description__source__id: ID

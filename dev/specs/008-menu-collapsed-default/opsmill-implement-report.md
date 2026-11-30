@@ -18,6 +18,7 @@
 | 5 | Phase 5: US3 | T013–T015 | 3 ✅ | `812a2b7d93` | Removing `collapsed: true` from a menu file keeps the stored value (tested through `MenuFile.process`). The docs version note says "Infrahub 1.13", which is not confirmed. |
 | 6 | Phase 6: Polish | T016–T019 | 4 ✅ | `93e5911255` | The upgrade check is a component test, not a manual step. |
 | R | Review fixes | 3 fixes | 3 ✅ | `7c35f5b24a` | See section 5. |
+| P | `/pre-ci` fixes | 2 fixes | 2 ✅ | see `git log` | The path-matching fix added one TypeScript error, and Betterer counted 168 issues instead of 167. A `?? ""` fallback fixed it. T004 also missed `schema/schema.graphql` and the frontend GraphQL types, so both were regenerated. |
 
 ## 2. Tasks not completed
 
