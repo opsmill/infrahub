@@ -1,0 +1,19 @@
+backend/infrahub/graphql/analyzer.py
+  s_2879359926753f::t_8b5cc5da70a251 805-809
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57fe0b834728203d51da78e395405f7eae8f4c5b",
+  "prompts": {},
+  "sessions": {
+    "s_2879359926753f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21edb25-0358-4c19-8f2d-e24cb800a225",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
