@@ -29,7 +29,7 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
 
 // Query, fragment and trailing slashes are ignored (so "/" is empty and never matches), and the "/" boundary keeps `/objects/Ntp` from matching `/objects/NtpServer`.
 const isCurrentPage = (itemPath: string, pathname: string) => {
-  const itemPathname = itemPath.split(/[?#]/)[0].replace(/\/+$/, "");
+  const itemPathname = (itemPath.split(/[?#]/)[0] ?? "").replace(/\/+$/, "");
   return (
     itemPathname !== "" && (pathname === itemPathname || pathname.startsWith(`${itemPathname}/`))
   );
