@@ -1,0 +1,1 @@
+Added the Retry action to the details page of an artifact check task: it runs the failed or unfinished artifact check of the target of the task again, or every failed or unfinished artifact check of the artifact definition of the task, and it is disabled, with the reason in its tooltip, when the retry cannot run.
