@@ -161,7 +161,7 @@ These pods are in Helm only:
 ### What the Helm pods write
 
 Method: Infrahub and the `infrahub-observability` chart from the head `dbaa36a` of helm#131 were
-installed in a local vcluster (release `obs`, `grafana-mcp-setup.enabled=true`), as the e2e tests of
+installed in a local vcluster (release `obs`, with the Grafana MCP server turned on), as the e2e tests of
 the chart do. The MCP requests `initialize`, `tools/list`, `list_datasources` and `search_dashboards`
 were sent with the caller token through a port-forward. Then the logs of every container of every
 pod were read with `kubectl logs --all-containers`, for the first 4 to 5 minutes after the install.

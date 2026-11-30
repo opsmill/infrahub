@@ -238,7 +238,7 @@ infrahub-observability:
 | `alloy.cadvisor.enabled` | `true` | Scrape per-container metrics from the kubelet cAdvisor endpoint. Disable where cluster policy forbids `nodes/proxy` access |
 | `tempo.tempo.metricsGenerator.enabled` | `false` | Generate request metrics from spans. Requires `tempo.tempo.metricsGenerator.remoteWriteUrl` |
 | `prefectExporter.enabled` | `true` | Deploy the Prefect metrics exporter |
-| `grafana-mcp-setup.enabled` | `false` | Deploy the Grafana MCP server, see [Connect an AI assistant](#connect-an-ai-assistant) |
+| `grafana-mcp-infrahub.enabled` | `false` | Deploy the Grafana MCP server, see [Connect an AI assistant](#connect-an-ai-assistant) |
 | `global.infrahubReleaseName`, `global.infrahubNamespace` | `infrahub`, release namespace | Standalone only (top-level, never nested): point the release at a separately named or located Infrahub. Auto-resolved when bundled |
 
 For the complete list of values, see the chart's `values.yaml`.
@@ -295,7 +295,7 @@ kubectl create secret generic grafana-mcp-token --from-literal=token=<token> -n 
 ```
 
 ```yaml
-grafana-mcp-setup:
+grafana-mcp-infrahub:
   enabled: true
 grafana-mcp:
   serverAuth:
@@ -303,7 +303,7 @@ grafana-mcp:
       name: grafana-mcp-token
 ```
 
-`grafana-mcp-setup.enabled` turns on the server and its service account Job together. The settings of the server itself are under `grafana-mcp`, the key of the community `grafana-mcp` chart that the observability chart installs.
+`grafana-mcp-infrahub.enabled` turns on the server and its service account Job together. The settings of the server itself are under `grafana-mcp`, the key of the community `grafana-mcp` chart that the observability chart installs.
 
 The server reaches Grafana at `http://obs-grafana`, the Grafana Service of a release named `obs`. For a release with another name, set `grafana-mcp.grafana.url` to `http://<release>-grafana`. When Grafana is not part of the stack, set it to the address of your Grafana. The install fails while the default address does not match the release.
 
@@ -317,7 +317,7 @@ Apply the change with `helm upgrade`. After each install and upgrade, a Job logs
 The service account step logs in with the Grafana admin user each time it runs, so the server depends on that account. Change the default `admin` / `admin` before you turn the server on:
 
 - **Docker Compose:** set `INFRAHUB_GRAFANA_ADMIN_USER` and `INFRAHUB_GRAFANA_ADMIN_PASSWORD` in the `.env` file. Grafana and the service account step both read these two settings. Grafana applies them when it creates its database, at the first start. If you change the password later in Grafana, change the setting too, or the step stops with `Grafana refused the admin login`.
-- **Helm:** set `grafana.admin.existingSecret` to a Secret you manage, as described in [Services and access](#services-and-access). The Job reads the same Secret. To give the Job another Secret, set `grafana-mcp-setup.grafanaAdminSecret`.
+- **Helm:** set `grafana.admin.existingSecret` to a Secret you manage, as described in [Services and access](#services-and-access). The Job reads the same Secret. To give the Job another Secret, set `grafana-mcp-infrahub.grafanaAdminSecret`.
 
 ### Connect your assistant
 
