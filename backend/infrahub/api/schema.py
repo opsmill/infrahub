@@ -51,6 +51,7 @@ from infrahub.core.schema import (
     SchemaWarningType,
     TemplateSchema,
 )
+from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
@@ -128,6 +129,7 @@ def read_only_field_warnings(details: list[SchemaValidationWarningDetail]) -> li
 class SchemaLoadAPI(InfrahubSchemaWrite):
     _internal_schema: SchemaRoot = PrivateAttr()
     _contract_warnings: list[SchemaWarning] = PrivateAttr(default_factory=list)
+    _cleared_fields: SchemaFieldClears = PrivateAttr(default_factory=SchemaFieldClears)
 
     @model_validator(mode="wrap")
     @classmethod
@@ -154,6 +156,8 @@ class SchemaLoadAPI(InfrahubSchemaWrite):
 
         if result is not None:
             instance._contract_warnings = read_only_field_warnings(details=result.warnings)
+        if isinstance(data, dict):
+            instance._cleared_fields = SchemaFieldClears.from_payload(payload=data)
         return instance
 
     @model_validator(mode="after")
@@ -169,6 +173,10 @@ class SchemaLoadAPI(InfrahubSchemaWrite):
     @property
     def contract_warnings(self) -> list[SchemaWarning]:
         return self._contract_warnings
+
+    @property
+    def cleared_fields(self) -> SchemaFieldClears:
+        return self._cleared_fields
 
 
 class SchemasLoadAPI(BaseModel):
@@ -221,12 +229,20 @@ def _merge_candidate_schemas(schemas: Sequence[SchemaRoot]) -> SchemaRoot:
     return merged
 
 
+def _merge_candidate_clears(clears: Sequence[SchemaFieldClears]) -> SchemaFieldClears:
+    merged = SchemaFieldClears()
+    for file_clears in clears:
+        merged = merged.merge(later=file_clears)
+    return merged
+
+
 def build_candidate_from_schemas(
     *,
     candidate_builder: SchemaCandidateBuilder,
     branch_schema: SchemaBranch,
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
+    clears: Sequence[SchemaFieldClears],
 ) -> SchemaCandidate:
     """Merge the schema files of a request and build their candidate schema over the branch schema.
 
@@ -243,6 +259,7 @@ def build_candidate_from_schemas(
             branch_schema=branch_schema,
             schema_root=_merge_candidate_schemas(schemas=schemas),
             default_branch_schema=default_branch_schema,
+            clears=_merge_candidate_clears(clears=clears),
         )
     except ValueError as exc:
         raise SchemaNotValidError(message=str(exc)) from exc
@@ -266,6 +283,7 @@ async def build_candidate_from_submitted_schemas(
     branch_schema: SchemaBranch,
     default_branch_schema: SchemaBranch,
     schemas: Sequence[SchemaRoot],
+    clears: Sequence[SchemaFieldClears],
 ) -> SubmittedSchemaCandidate:
     """Resolve the IDs of the submitted schema files, then build their candidate schema over the branch schema.
 
@@ -288,6 +306,7 @@ async def build_candidate_from_submitted_schemas(
         branch_schema=branch_schema,
         default_branch_schema=default_branch_schema,
         schemas=resolution.schemas,
+        clears=clears,
     )
     return SubmittedSchemaCandidate(candidate=candidate, id_warnings=resolution.warnings)
 
@@ -469,9 +488,11 @@ async def load_schema(
     errors: list[str] = []
     warnings: list[SchemaWarning] = []
     candidate_schemas: list[SchemaRoot] = []
+    candidate_clears: list[SchemaFieldClears] = []
     for schema in schemas.schemas:
         internal_schema = schema.internal_schema
         candidate_schemas.append(internal_schema)
+        candidate_clears.append(schema.cleared_fields)
         errors += internal_schema.validate_reserved_names()
         warnings += internal_schema.gather_warnings()
         warnings += schema.contract_warnings
@@ -490,10 +511,12 @@ async def load_schema(
             branch_schema=branch_schema,
             default_branch_schema=default_branch_schema,
             schemas=candidate_schemas,
+            clears=candidate_clears,
         )
         candidate = submitted.candidate
         result = candidate.validation
         warnings += submitted.id_warnings
+        warnings += candidate.warnings
 
         if not result.diff.all:
             return SchemaUpdate(hash=original_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
@@ -562,9 +585,11 @@ async def check_schema(
     errors: list[str] = []
     warnings: list[SchemaWarning] = []
     candidate_schemas: list[SchemaRoot] = []
+    candidate_clears: list[SchemaFieldClears] = []
     for schema in schemas.schemas:
         internal_schema = schema.internal_schema
         candidate_schemas.append(internal_schema)
+        candidate_clears.append(schema.cleared_fields)
         errors += internal_schema.validate_reserved_names()
         warnings += internal_schema.gather_warnings()
         warnings += schema.contract_warnings
@@ -578,9 +603,11 @@ async def check_schema(
         branch_schema=registry.schema.get_schema_branch(name=branch.name),
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
         schemas=candidate_schemas,
+        clears=candidate_clears,
     )
     candidate = submitted.candidate
     warnings += submitted.id_warnings
+    warnings += candidate.warnings
 
     # ----------------------------------------------------------
     # Validate if the new schema is valid with the content of the database
