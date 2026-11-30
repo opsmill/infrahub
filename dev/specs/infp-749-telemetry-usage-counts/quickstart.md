@@ -87,6 +87,8 @@ To get rows in `workflow_runs`, run a generator or generate an artifact, then re
 
 [Research R5](research.md) says what one run means and which state a run ends in when the work fails. Both were read in the code. This step checks them on a deployment, without waiting for the next UTC day.
 
+The test `backend/tests/integration_docker/test_telemetry_usage_counts.py` runs this step on a test deployment and compares the rows with fixed numbers. It needs an Infrahub image built from the branch; `INFRAHUB_TESTING_IMAGE_VER` names the tag of the image. The steps below repeat the check by hand.
+
 1. On the local deployment, run one generator that succeeds and one that raises, and generate one artifact that succeeds and one whose transformation raises. Do each of the four outside a proposed change and inside a proposed change.
 2. In a Python shell in the task worker container, call `infrahub.telemetry.task_manager.gather_workflow_runs` with a task manager client and the window of the current UTC day.
 3. Compare the rows with the paragraph about end states in User Story 1 of [spec.md](spec.md), and record the rows in research R5.

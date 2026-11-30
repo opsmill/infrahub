@@ -207,6 +207,18 @@ Single backend project. Source under `backend/infrahub/telemetry/`, tests under 
 
 ---
 
+## Phase 12: The deployment run as a repeatable test
+
+**Purpose**: The run of the workflows on a deployment (T037) was done by hand. On 2026-11-30 the owner of the telemetry code asked for a form that can be repeated.
+
+- [x] T057 Add `backend/tests/integration_docker/test_telemetry_usage_counts.py` (CI shard `a`): on a test deployment with two API servers and two task workers, run generators, artifact generations and transformations that succeed and that raise, open one proposed change and delete its branch, and compare the rows of `task_manager.py::gather_workflow_runs` and the counts of `task_manager.py::count_started_validators` with fixed numbers. Run on 2026-11-30 against an image built from the branch: the 6 tests pass in 2 minutes 17 seconds
+- [x] T058 Run the tests of T057 against code with the guarded behaviour removed. Run on 2026-11-30, two runs:
+  - With the `FAILED` state removed from `task_manager.py::REPORTED_RUN_STATES`, the test of the runs outside a proposed change fails: the four `FAILED` rows are missing.
+  - With the kind filter removed from `task_manager.py::_windowed_event_filter` and `run_seconds` set to `0` in `task_manager.py::build_workflow_run_rows`, three tests fail: the run seconds differ from the run time of the listed runs, and every validator kind counts 13 in place of its own number. The two tests of the run counts pass.
+- [x] T059 Correct the statement about the targets of a generator and of an artifact generation inside a proposed change in [contracts/telemetry-payload.md](contracts/telemetry-payload.md), `dev/knowledge/backend/telemetry.md` and [research R5](research.md). The first run of T057 showed that the statement was incomplete: a target with no generator instance or no artifact of the definition also gets a run
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -261,11 +273,13 @@ Phases 1 to 6 are built in the working tree: the four groups of values, their te
 6. T037 and T038 on 2026-11-29: the 8 workflows were run on a deployment built from the branch, and the three graph reads were profiled on a test graph. T039 was checked against a local copy of the receiving service.
 7. T037 on 2026-11-30: the stored report for the day of the run was read. Its run rows and its validator counts equal the rows and the started events of the task manager. Two validator kinds are always `0`; the contract, the specification and the knowledge doc now say so.
 8. T039 on 2026-11-30: the stored report of 2026-11-29 was sent once to the production endpoint, which answered with status 200.
+9. T057 to T059 on 2026-11-30: the deployment run of T037 is now a docker integration test, and the statement about the targets inside a proposed change is corrected.
 
 ### What is open
 
 1. T040: the design doc page. The owner of the telemetry code set this task aside on 2026-11-29.
 2. Two decisions of the owner of the telemetry code, listed under "Questions for the owner" in [research.md](research.md): whether the three graph reads get a time limit (T038 measured them), and whether `CoreDataValidator` and `CoreSchemaValidator` stay as keys that are always `0`.
+3. The profile of the three graph reads (T038) and the check of the telemetry endpoint (T039) are not tests. [CLAUDE RECOMMENDED – based on the suites under `backend/tests/` and on the code of the receiving service] The profile fits `backend/tests/query_benchmark/`, which is run by hand and not in CI. The endpoint check fits the tests of the receiving service, which is another repository.
 
 ### Suggested order
 

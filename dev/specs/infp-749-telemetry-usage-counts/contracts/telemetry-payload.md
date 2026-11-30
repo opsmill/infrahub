@@ -60,7 +60,11 @@ A list of rows `{workflow, state, runs, run_seconds}` for the previous full UTC 
 - A run belongs to the UTC day it was expected to start.
 - A run that has not ended when the report is produced is in no row, in that report or a later one.
 - The ended runs of a branch that is deleted before the report is produced are in no row either: Infrahub deletes them with the branch. Seven of the 8 workflows are affected; `proposed-changed-pipeline` is not. The rows of the three workflows that run inside a proposed change are therefore a lower bound when branches are deleted after the merge.
-- Inside a proposed change, Infrahub runs a generator and generates an artifact only for the targets that the change affects. `run-generator-as-check` and `git-repository-check-artifact-create` have no run for a proposed change that affects no target. `git-repository-run-user-check` runs for every target of a check definition.
+- Inside a proposed change, Infrahub runs a generator and generates an artifact for these targets (`core/regeneration/members.py`):
+  - the targets that the change affects
+  - every target that has no generator instance, or no artifact, of the definition yet
+  - every target, when the proposed change changes the query, the definition or the file of the definition in the repository, or when Infrahub cannot determine which targets the change affects
+- `run-generator-as-check` and `git-repository-check-artifact-create` have no run for a proposed change with no such target. `git-repository-run-user-check` runs for every target of a check definition.
 - An empty list means that no named workflow had a run in an end state.
 - A row with `state`, `runs` and `run_seconds` all `null` means that the read for that workflow failed or was not answered within 60 seconds.
 - A `null` list means that the report could not read the activity of the day at all.
