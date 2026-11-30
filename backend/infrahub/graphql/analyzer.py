@@ -802,11 +802,11 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         A field selected through ``... on Type { field }``, ``... { field }`` or a fragment spread
         is executed as if it were a direct child of the operation, so it is reported here too.
         """
-        operations: list[SdkGraphQLOperation] = []
-        for definition in self._operation_definitions:
-            for field_node in self._iter_operation_fields(selection_set=definition.selection_set):
-                operations.append(SdkGraphQLOperation(operation_type=definition.operation, name=field_node.name.value))
-        return operations
+        return [
+            SdkGraphQLOperation(operation_type=definition.operation, name=field_node.name.value)
+            for definition in self._operation_definitions
+            for field_node in self._iter_operation_fields(selection_set=definition.selection_set)
+        ]
 
     def _iter_operation_fields(
         self, selection_set: SelectionSetNode, visited_fragments: set[str] | None = None
