@@ -5,7 +5,7 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: spec-kit-core
   source: git:commands/speckit.git.remote.md
-  version: 1.0.0
+  version: 1.0.9
 user-invocable: true
 disable-model-invocation: false
 ---

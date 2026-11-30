@@ -1,0 +1,41 @@
+schema_version: "1.0"
+workflow:
+  id: "opsmill-auto"
+  name: "OpsMill end to end"
+  version: "1.0.2"
+  author: "opsmill"
+  description: "Runs the opsmill-prep workflow, then the opsmill-implement workflow when prep reports that the spec is ready."
+
+requires:
+  speckit_version: ">=1.2.6"
+  integrations:
+    any:
+      - "claude"
+      - "codex"
+
+inputs:
+  spec:
+    type: string
+    required: true
+    prompt: "Describe the feature, or give the URL of the ticket or PRD"
+  integration:
+    type: string
+    default: "auto"
+    prompt: "Integration to use ('auto' uses the project's integration)"
+
+steps:
+  # opsmill-prep completes only with a spec that is ready to implement. When it
+  # stops, this run stops with it.
+  - id: prep
+    type: workflow
+    workflow: opsmill-prep
+    input:
+      spec: "{{ inputs.spec }}"
+      integration: "{{ inputs.integration }}"
+
+  - id: implement
+    type: workflow
+    workflow: opsmill-implement
+    input:
+      spec_dir: "{{ steps.prep.output.spec-dir }}"
+      integration: "{{ inputs.integration }}"
