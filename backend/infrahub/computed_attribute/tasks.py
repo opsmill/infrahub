@@ -156,8 +156,8 @@ def _partition_transform_results(
 ) -> tuple[list[AttributeValueWrite], list[tuple[str, str]]]:
     """Split results into values to persist and ``(node_id, reason)`` skips.
 
-    A raised result or one not of ``expected_type`` is skipped so one bad node cannot block its
-    siblings, and a failure never overwrites the last good value with null.
+    A raised result or one not of ``expected_type`` is skipped, and a failure never overwrites the
+    last good value with null; a value that fails the attribute's own validation is not caught here.
     """
     writes: list[AttributeValueWrite] = []
     skipped: list[tuple[str, str]] = []
@@ -347,6 +347,12 @@ async def process_transform(
     if not transform_attribute:
         log.warning(f"'{node_kind}' has no Python computed attribute named '{computed_attribute_name}'")
         return
+    attribute_kind = next(
+        attribute.kind
+        for attribute in schema_branch.computed_attributes.get_python_attributes_per_node()[node_kind]
+        if attribute.name == computed_attribute_name
+    )
+    expected_type = PYTHON_TRANSFORM_VALUE_TYPES.get(attribute_kind, str)
 
     if not transform_attribute.transform:
         if not widened:
@@ -411,10 +417,7 @@ async def process_transform(
     results: list[tuple[str, AttributeValueWrite | Exception]] = [
         (oid, result) async for oid, result in batch.execute()
     ]
-    attribute_kind = schema_branch.get(name=node_kind, duplicate=False).get_attribute(name=computed_attribute_name).kind
-    writes, skipped = _partition_transform_results(
-        results, expected_type=PYTHON_TRANSFORM_VALUE_TYPES.get(attribute_kind, str)
-    )
+    writes, skipped = _partition_transform_results(results, expected_type=expected_type)
     for skipped_id, reason in skipped:
         log.warning(f"Skipping recompute of '{computed_attribute_name}' for node {skipped_id}: {reason}")
 

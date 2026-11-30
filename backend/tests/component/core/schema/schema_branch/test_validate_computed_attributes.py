@@ -521,7 +521,8 @@ async def test_schema_computed_attribute_violations(schema_root: SchemaRoot, exp
     assert str(exc.value) == expected_error
 
 
-async def test_schema_accepts_a_boolean_computed_by_a_python_transform() -> None:
+@pytest.mark.parametrize("attribute_kind", ["Boolean", "Checkbox"])
+async def test_schema_accepts_a_boolean_computed_by_a_python_transform(attribute_kind: str) -> None:
     schema = SchemaBranch(cache={}, name="test")
     schema.load_schema(
         schema=SchemaRoot(
@@ -533,7 +534,7 @@ async def test_schema_accepts_a_boolean_computed_by_a_python_transform() -> None
                         AttributeSchema(name="name", kind="Text"),
                         AttributeSchema(
                             name="has_redundant_modules",
-                            kind="Boolean",
+                            kind=attribute_kind,
                             read_only=True,
                             optional=True,
                             computed_attribute=ComputedAttribute(
