@@ -41,8 +41,7 @@ export function RelationshipTable({
   const { data: permission } = useGetObjectPermissions(parentKind);
   const [filters] = useFilters();
   // The surface is named here rather than read from `ObjectTableContext`: two of the three hosts
-  // render this table without a provider, and the one that does provide it carries the object
-  // surface, whose `canReveal: true` would offer fields the relationship fetch never requests.
+  // render this table without a provider.
   const { columnVisibility } = useColumnVisibility(relationshipSchema, RELATIONSHIP_COLUMN_SURFACE);
   const { data: count } = useGetRelationshipCount({
     objectKind: parentKind,

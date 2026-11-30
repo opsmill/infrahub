@@ -26,7 +26,7 @@ export function IpAddressManager({ schema: ipAddressSchema, baseFilters }: IpAdd
       columnSurface={IP_ADDRESS_COLUMN_SURFACE}
       supportsColumnVisibility
     >
-      <ObjectsManagerToolbar />
+      <ObjectsManagerToolbar baseFilters={baseFilters} />
       <IpAddressTable baseFilters={baseFilters} />
     </ObjectTableProvider>
   );

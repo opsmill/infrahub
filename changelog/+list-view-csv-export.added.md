@@ -1,0 +1,1 @@
+Added an Export button to list views, including the IPAM lists, that downloads a CSV file with the visible columns of every row that matches the current filters, and an Export action in the selection toolbar that downloads only the selected rows.

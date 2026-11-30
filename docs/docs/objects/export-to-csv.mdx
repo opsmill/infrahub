@@ -1,0 +1,179 @@
+---
+title: Export a list view to CSV
+description: Download the nodes that match a list view's filters as a CSV file, with the columns the list view displays.
+---
+
+Export a list view in the web interface to a CSV file to analyze, report on, or check your data in a spreadsheet. The file contains every node that matches the list view's filters, in the list view's sort order, with the columns the list view displays.
+
+Your browser builds the file while you wait. Infrahub keeps no copy of the file and no record of the export.
+
+## Export a list view
+
+1. Open the list view and set its filters, sort order, and visible columns. The file follows all three.
+2. Click **Export** in the list view toolbar, to the left of the create button.
+3. In the **Export to CSV** dialog, choose the [export options](#export-options).
+4. Click **Export**.
+
+While the export runs, the dialog shows `Counting nodes…`, then `Read <read> of <total> nodes`. When all nodes are read, your browser downloads the file and the dialog closes.
+
+To stop the export, click **Cancel**, press Escape, or close the dialog or the browser tab. No file is downloaded.
+
+You need to be signed in to view the **Export** button. When no nodes match the filters, the button is disabled and its tooltip reads `No nodes match the filters`.
+
+### List views that you can export
+
+The **Export** button is in the toolbar of these list views:
+
+- The list view of any kind, including generic kinds, resource managers, and repositories
+- The account, group, role, global permission, and object permission lists under **Admin > Role Management**
+- The IPAM lists:
+  - The IP prefix list and the IP address list
+  - The child prefixes tab and the IP addresses tab of a prefix
+
+The relationship tabs on a node's page have no **Export** button.
+
+## Export options
+
+The **Export to CSV** dialog has two options:
+
+- **Column separator**: `Comma (,)` or `Semicolon (;)`. Comma is the default. Your browser remembers your last choice and preselects it the next time you open the dialog. Choose the separator that your spreadsheet application expects.
+- **Include metadata**: Adds the `created_at`, `updated_at`, `created_by`, and `updated_by` columns at the end of each row. The option is off each time you open the dialog.
+
+On the IPAM lists, **Include metadata** is disabled, and its tooltip reads `Metadata is not available for IP prefixes and IP addresses.`
+
+## Nodes in the file
+
+The file contains:
+
+- Every node that matches the list view's filters, not only the rows that the list view has loaded.
+- On the IPAM lists, the nodes in the list's namespace or parent prefix that match your filters. The rows for available prefixes and addresses are not exported.
+- The nodes in the list view's sort order.
+- The data on the branch that the list view shows, read as of one moment: the date you set with the time selector in the header, or, when you have not set one, the moment you click **Export** in the dialog. Changes made to the data while the export runs do not appear in the file.
+- Only the data that you are allowed to view in the list view. The export uses the same permissions as the list view.
+
+The **Export** button in the list view toolbar exports all matching nodes, even when you have selected rows. To export only the selected rows, see [Export selected rows](#export-selected-rows).
+
+## Columns in the file
+
+The first line of the file is a header row with field names, not field labels. The columns are, in this order:
+
+1. `id`
+2. `hfid`
+3. `display_label`
+4. `kind`
+5. The columns visible in the list view, in the order the list view shows them
+6. `created_at`, `updated_at`, `created_by`, and `updated_by`, when you turn on **Include metadata**
+
+A column that you hide in the list view is not exported. A column that you show in the list view is exported. Attributes of kind `Password`, `HashedPassword`, `JSON`, `List`, and `Any` are never exported.
+
+When you export the list view of a generic kind, the `kind` column contains each node's own kind, and the field columns are the visible fields of the generic.
+
+This is the file for a device list with the `name`, `role`, `status`, and `site` columns visible, exported with the comma separator:
+
+```text
+id,hfid,display_label,kind,name,role,status,site
+18a2c3e0-...,ams1-core1,ams1-core1,InfraDevice,ams1-core1,core,active,ams1
+18a2c3e1-...,ams1-edge1,ams1-edge1,InfraDevice,ams1-edge1,edge,active,ams1
+```
+
+## Cell values
+
+Each row after the header is one node. The cells contain these values:
+
+- `id`: The node's ID.
+- `hfid`: The parts of the node's human-friendly ID (HFID), joined by `__`. For example, an HFID with the parts `ams1-core1` and `Ethernet1` is written as `ams1-core1__Ethernet1`. The cell is empty when the node's kind has no HFID.
+- `display_label`: The node's display label.
+- `kind`: The node's own kind.
+- `Text`, `Number`, and other attribute kinds: The stored value as text.
+- `Dropdown` attributes: The stored value, not its label.
+- `DateTime` attributes: The date in ISO 8601 format in UTC, with seconds, for example `2026-11-30T14:05:00Z`. A stored value that is not a valid date is written as it is stored.
+- `Boolean` attributes: `true` or `false`.
+- Empty attribute values: An empty cell.
+- Relationships with cardinality `one`: The peer's HFID parts joined by `__`, without the kind. When the peer has no HFID, the cell contains the peer's display label. When the peer has no display label either, the cell contains the peer's ID. The cell is empty when there is no peer.
+- Relationships with cardinality `many`: One cell that lists each peer as described for cardinality `one`, separated by a comma and a space.
+- `created_at` and `updated_at`: The date in ISO 8601 format in UTC, with seconds.
+- `created_by` and `updated_by`: The display label of the account. The cell is empty when the account is not known.
+
+### Values that a spreadsheet could run as formulas
+
+To prevent a spreadsheet application from running a value as a formula, the export puts a `'` before every value that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return. A value that is a number stays unchanged. A number here is a series of digits with an optional leading `+` or `-` and an optional decimal point, such as `-5`. The rule applies to attribute, relationship, and metadata cells.
+
+### Values that contain the separator, a double quote, or a line break
+
+A value that contains the column separator, a double quote, or a line break is enclosed in double quotes, and each double quote inside it is doubled, as RFC 4180 specifies. Each value stays in one cell with either separator. The export applies the formula rule first and the quoting rule second.
+
+| Value | Separator | Written as |
+|---|---|---|
+| `ams1-core1` | Comma | `ams1-core1` |
+| `=1+1` | Comma | `'=1+1` |
+| `-5` | Comma | `-5` |
+| `- spare uplink` | Comma | `'- spare uplink` |
+| `ams1, rack 4` | Comma | `"ams1, rack 4"` |
+| `ams1, rack 4` | Semicolon | `ams1, rack 4` |
+| `ams1; rack 4` | Semicolon | `"ams1; rack 4"` |
+| `say "hi"` | Comma | `"say ""hi"""` |
+
+## File encoding
+
+The file is encoded as UTF-8 and starts with a byte-order mark. Each line, including the last, ends with a carriage return and a line feed. Excel reads a UTF-8 CSV file correctly only when the file starts with a byte-order mark.
+
+Some scripts need to be told about the byte-order mark. For example, the Python `csv` module reads the first column name as `\ufeffid` unless you open the file with the `utf-8-sig` encoding:
+
+```python
+import csv
+
+with open("InfraDevice_main_2026-11-30T14-05-00Z.csv", encoding="utf-8-sig", newline="") as csv_file:
+    for row in csv.DictReader(csv_file):
+        print(row["id"], row["name"])
+```
+
+For a file with the semicolon separator, pass `delimiter=";"` to `csv.DictReader`.
+
+## File name
+
+The file name has the format `<Kind>_<branch>_<timestamp>.csv`:
+
+- `<Kind>`: The kind of the list view. For the list view of a generic kind, the generic kind.
+- `<branch>`: The branch that the list view shows.
+- `<timestamp>`: The date and time of the data in the file, in UTC, in the format `YYYY-MM-DDTHH-mm-ssZ`, with `-` in place of `:`. This is the date you set with the time selector, or, when you have not set one, the moment you clicked **Export** in the dialog.
+
+Characters that are not allowed in file names (`/ \ : * ? " < > |` and control characters) are replaced by `-`. For example:
+
+- `InfraDevice_main_2026-11-30T14-05-00Z.csv`
+- `BuiltinIPPrefix_feature-x_2026-11-30T14-05-00Z.csv`, for the branch `feature/x`
+
+## Export selected rows
+
+1. In the list view, select the rows with their checkboxes.
+2. Click **Export** in the selection toolbar.
+3. In the **Export selected nodes to CSV** dialog, choose the [export options](#export-options).
+4. Click **Export**.
+
+The file contains only the selected nodes, with the same columns and cell values as an export of the whole list view.
+
+## Export more than 10,000 nodes
+
+An export contains at most 10,000 nodes. Administrators cannot change this limit. Before it reads any node, the dialog counts the matching nodes. When more than 10,000 nodes match, the dialog reads none of them and shows `<count> nodes match the filters, more than the limit of 10,000. Add filters to export fewer nodes.`
+
+To export more than 10,000 nodes, use `infrahubctl`:
+
+```bash
+infrahubctl object get <Kind> --output csv
+```
+
+`infrahubctl` writes the columns and cell values with its own rules, which differ from the rules for the list view export. See [Manage objects with infrahubctl](./manage-from-cli.mdx).
+
+## Messages when an export stops
+
+Besides the limit message, the dialog can show these messages, each with a **Close** button. No file is downloaded.
+
+- `No nodes match the filters.`: The nodes were deleted after the **Export** button was enabled.
+- `The export failed: <error message>`: Reading the nodes failed.
+
+When the server refuses a request because it is busy, the web interface retries the request, as it does for every request. The export fails only when those retries run out.
+
+## Related
+
+- [Manage objects with infrahubctl](./manage-from-cli.mdx): Export more than 10,000 nodes with `infrahubctl object get --output csv`
+- [Import data from CSV](./import-from-csv.mdx): Translate a CSV file into object files and load them
+- [Data lineage and metadata](./metadata.mdx): The `created_at`, `updated_at`, `created_by`, and `updated_by` fields

@@ -158,6 +158,7 @@ const sidebars: SidebarsConfig = {
             { type: 'doc', id: 'objects/manage-from-cli', label: 'Manage objects with infrahubctl' },
             { type: 'doc', id: 'objects/load-from-yaml', label: 'Load data using YAML file' },
             { type: 'doc', id: 'objects/import-from-csv', label: 'Import data from CSV' },
+            { type: 'doc', id: 'objects/export-to-csv', label: 'Export a list view to CSV' },
             { type: 'doc', id: 'objects/convert-object-kind', label: 'Convert object kind' },
             { type: 'doc', id: 'objects/metadata', label: 'Metadata & lineage' },
           ],

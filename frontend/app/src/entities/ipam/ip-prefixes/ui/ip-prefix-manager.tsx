@@ -19,7 +19,7 @@ export function IpPrefixManager({ schema: prefixSchema, baseFilters }: IpPrefixM
       columnSurface={IP_PREFIX_COLUMN_SURFACE}
       supportsColumnVisibility
     >
-      <ObjectsManagerToolbar />
+      <ObjectsManagerToolbar baseFilters={baseFilters} />
       <IpPrefixTable baseFilters={baseFilters} />
     </ObjectTableProvider>
   );
