@@ -2,6 +2,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from infrahub_sdk.schema import NodeSchemaAPI
+from infrahub_sdk.schema.export import schema_to_export_dict
 
 from infrahub import lock
 from infrahub.core.branch import Branch
@@ -594,3 +596,173 @@ async def test_a_parameter_set_after_null_parameters_keeps_the_other_stored_para
         }
         for field_path in ("parameters.min_length", "parameters.regex")
     ]
+
+
+def _status_file(**status_fields: Any) -> dict[str, Any]:
+    return {
+        "version": "1.0",
+        "nodes": [
+            {
+                "name": "Widget",
+                "namespace": "Test",
+                "attributes": [_name(unique=True), {"name": "status", "kind": "Text", **status_fields}],
+            }
+        ],
+    }
+
+
+def _graphql(client: TestClient, headers: dict[str, str], query: str) -> dict[str, Any]:
+    response = client.post("/graphql", headers=headers, json={"query": query})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "errors" not in body, body
+    return body["data"]
+
+
+def _create_widget(client: TestClient, headers: dict[str, str]) -> None:
+    data = _graphql(client, headers, 'mutation { TestWidgetCreate(data: {name: {value: "w1"}}) { ok } }')
+    assert data["TestWidgetCreate"]["ok"] is True
+
+
+def _widget_statuses(client: TestClient, headers: dict[str, str]) -> list[Any]:
+    data = _graphql(client, headers, "query { TestWidget { edges { node { status { value } } } } }")
+    return [edge["node"]["status"]["value"] for edge in data["TestWidget"]["edges"]]
+
+
+async def test_a_null_default_value_removes_the_default_and_keeps_the_attribute_optional(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _status_file(default_value="up"))
+        status_before = _attribute(_read_widget(load_client, admin_headers), "status")
+        first_body = _load(load_client, admin_headers, _status_file(default_value=None))
+        status_after_first = _attribute(_read_widget(load_client, admin_headers), "status")
+        second_body = _load(load_client, admin_headers, _status_file(default_value=None))
+        status_after_second = _attribute(_read_widget(load_client, admin_headers), "status")
+
+    assert (status_before["default_value"], status_before["optional"]) == ("up", True)
+    assert first_body["schema_updated"] is True
+    assert (status_after_first["default_value"], status_after_first["optional"]) == (None, True)
+    assert second_body["schema_updated"] is False
+    assert (status_after_second["default_value"], status_after_second["optional"]) == (None, True)
+
+
+async def test_a_node_created_before_the_default_value_is_cleared_keeps_the_default(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _status_file(default_value="up"))
+        _create_widget(load_client, admin_headers)
+        _load(load_client, admin_headers, _status_file(default_value=None))
+        statuses = _widget_statuses(load_client, admin_headers)
+
+    assert statuses == ["up"]
+
+
+async def test_an_optional_attribute_stays_optional_when_the_file_has_no_optional_key(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _status_file(optional=True))
+        body = _load(load_client, admin_headers, _status_file())
+        status = _attribute(_read_widget(load_client, admin_headers), "status")
+
+    assert body["schema_updated"] is False
+    assert (status["default_value"], status["optional"]) == (None, True)
+
+
+async def test_an_optional_false_key_makes_an_optional_attribute_required(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _status_file(optional=True))
+        body = _load(load_client, admin_headers, _status_file(optional=False))
+        status = _attribute(_read_widget(load_client, admin_headers), "status")
+
+    assert body["schema_updated"] is True
+    assert status["optional"] is False
+
+
+async def test_a_null_enum_removes_the_enum(load_client: TestClient, admin_headers: dict[str, str]) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _status_file(optional=True, enum=["up", "down"]))
+        enum_before = _attribute(_read_widget(load_client, admin_headers), "status")["enum"]
+        first_body = _load(load_client, admin_headers, _status_file(optional=True, enum=None))
+        enum_after = _attribute(_read_widget(load_client, admin_headers), "status")["enum"]
+        second_body = _load(load_client, admin_headers, _status_file(optional=True, enum=None))
+
+    assert enum_before == ["up", "down"]
+    assert first_body["schema_updated"] is True
+    assert enum_after is None
+    assert second_body["schema_updated"] is False
+
+
+RACK_KIND = "TestRack"
+BUNDLE_KIND = "TestBundle"
+
+
+def _rack_file(common_parent: str | None) -> dict[str, Any]:
+    def rack_relationship() -> dict[str, Any]:
+        return {"name": "rack", "peer": RACK_KIND, "kind": "Parent", "cardinality": "one", "optional": False}
+
+    return {
+        "version": "1.0",
+        "nodes": [
+            {"name": "Rack", "namespace": "Test", "attributes": [_name(unique=True)]},
+            {
+                "name": "Port",
+                "namespace": "Test",
+                "attributes": [_name()],
+                "relationships": [rack_relationship()],
+            },
+            {
+                "name": "Bundle",
+                "namespace": "Test",
+                "attributes": [_name()],
+                "relationships": [
+                    rack_relationship(),
+                    {"name": "members", "peer": "TestPort", "cardinality": "many", "common_parent": common_parent},
+                ],
+            },
+        ],
+    }
+
+
+async def test_a_null_common_parent_removes_the_common_parent(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    def members(schema: dict[str, Any]) -> dict[str, Any]:
+        return next(relationship for relationship in schema["relationships"] if relationship["name"] == "members")
+
+    with load_client:
+        _load(load_client, admin_headers, _rack_file(common_parent="rack"))
+        common_parent_before = members(_read(load_client, admin_headers, BUNDLE_KIND))["common_parent"]
+        first_body = _load(load_client, admin_headers, _rack_file(common_parent=None))
+        common_parent_after = members(_read(load_client, admin_headers, BUNDLE_KIND))["common_parent"]
+        second_body = _load(load_client, admin_headers, _rack_file(common_parent=None))
+
+    assert common_parent_before == "rack"
+    assert first_body["schema_updated"] is True
+    assert common_parent_after is None
+    assert second_body["schema_updated"] is False
+
+
+async def test_an_exported_required_attribute_is_required_after_the_export_is_loaded(
+    db: InfrahubDatabase, load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _status_file(optional=False))
+        exported = schema_to_export_dict(NodeSchemaAPI(**_read_widget(load_client, admin_headers)))
+        branch = await create_branch(branch_name="load-export", db=db)
+        _load_on(load_client, admin_headers, branch.name, _status_file(optional=True))
+        optional_before = _attribute(_read(load_client, admin_headers, WIDGET_KIND, branch=branch.name), "status")[
+            "optional"
+        ]
+        _load_on(load_client, admin_headers, branch.name, {"version": "1.0", "nodes": [exported]})
+        optional_after = _attribute(_read(load_client, admin_headers, WIDGET_KIND, branch=branch.name), "status")[
+            "optional"
+        ]
+
+    assert _attribute(exported, "status")["optional"] is False
+    assert optional_before is True
+    assert optional_after is False
