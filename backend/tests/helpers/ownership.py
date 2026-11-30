@@ -290,7 +290,7 @@ def from_node(node_id: str, *owner_ids: str) -> dict[str, Any]:
     """Return the short `ownership` of a field that takes the owners of its node."""
     return {
         "state": "INHERIT",
-        "origin": "NODE",
+        "origin": "OBJECT",
         "origin_node": {"id": node_id},
         "owners": [{"id": owner_id} for owner_id in sorted(owner_ids)],
     }

@@ -25391,7 +25391,7 @@ export type OrderInput = {
 
 /** An enumeration. */
 export const OwnerOrigin = {
-  NODE: 'NODE',
+  OBJECT: 'OBJECT',
   PARENT: 'PARENT',
   PROFILE: 'PROFILE',
   SELF: 'SELF',
