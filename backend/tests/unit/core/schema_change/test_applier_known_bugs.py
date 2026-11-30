@@ -2,6 +2,7 @@ import pytest
 
 from infrahub.core.constants import RelationshipDeleteBehavior, RelationshipKind
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -23,7 +24,7 @@ from tests.unit.core.schema_change.helpers import (
 
 
 def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaLoadResult:
-    build_result = SchemaOperationBuilder().build(
+    build_result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
         branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
     )
     applied_schema = SchemaChangeApplier().apply(
