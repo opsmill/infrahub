@@ -168,7 +168,7 @@ class DiffLabelsEnricher(DiffEnricherInterface):
         for node_id in [value] if owner_ids is None else owner_ids:
             label = yield DisplayLabelRequest(node_id=node_id, branch_name=branch_name)
             if label or owner_ids is not None:
-                labels.append(label or deleted)
+                labels.append(deleted if label is None else label)
 
     def _update_relationship_labels(self, enriched_diff: EnrichedDiffRoot) -> None:
         for node in enriched_diff.nodes:
