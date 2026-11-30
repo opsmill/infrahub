@@ -18,10 +18,11 @@ driver, and a connection pool, per policy.
 
 A read session that opens with `WRITE_ACCESS` needs the writer. While the cluster has no leader, for
 example during a leader election, the driver raises `SessionExpired` when the session runs a query;
-the session then reopens with `READ_ACCESS` and runs the query again on a reader. A JWT check runs
-no query, so the GraphQL queries of the web interface, which sends `high`, need no leader when the
-setting is empty; without this fallback, listing `high` would make all of them fail during an
-election. A read-only transaction and every write session still fail without a leader.
+the session then reopens with `READ_ACCESS` and runs the query again on a reader. With the setting
+empty, the GraphQL queries of the web interface, which sends `high`, need no leader as long as their
+request's write session runs no query (see below); without this fallback, listing `high` would make
+them fail during an election. A transaction started in a read session that opened with
+`WRITE_ACCESS`, and every write session that runs a query, still fail without a leader.
 
 The setting requires the `neo4j` protocol and database type, because only a routing driver sends a
 read session elsewhere than the writer.
@@ -35,7 +36,9 @@ writes.
 - GraphQL query resolvers each open a read session, so the reads of the GraphQL API follow the
   priority of the request, including the queries a workflow sends through the SDK (see below).
 - The session the GraphQL app opens for the request, and the one REST endpoints get from `get_db`,
-  are write sessions: authentication, branch lookup and mutations run on the writer.
+  are write sessions: the queries of authentication, branch lookup and mutations run on the writer.
+  A JWT check runs no query, and the branch lookup queries the database only for a branch that is
+  not in the worker's registry; a session that runs no query opens no connection.
 - Infrahub passes no bookmarks between sessions. A read session on a follower can miss a write that
   another session committed just before, so keep a read that must see that write in the write
   session, or in a transaction of it.
@@ -52,6 +55,8 @@ timings would compare a reader's timing with the writer's best one.
   sample.
 - REST endpoints load permissions in their write session, which runs on the writer for every
   priority; those samples still feed the signal.
+- The check reads the access mode the session opened with, not the priority, so a session that fell
+  back to a reader during a leader election feeds the signal again.
 
 ## Where the priority comes from
 

@@ -10,6 +10,7 @@ from neo4j.exceptions import SessionExpired
 
 from infrahub.core.query import QueryType
 from infrahub.database import InfrahubDatabase, get_db
+from infrahub.database.metrics import REFERENCE_QUERY_NAME
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.workflows.constants import WorkflowPriority
 
@@ -17,6 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from neo4j import AsyncResult, AsyncSession
+
+    from infrahub.database.load_signal import ReferenceQueryLoadTracker
 
 NO_WRITER_MESSAGE = "Failed to obtain connection towards 'WRITE' server."
 
@@ -95,3 +98,15 @@ async def test_write_session_fails_when_no_writer_is_available(
                 await dbs.execute_query(query="RETURN 1 AS one", name="probe", type=QueryType.READ)
 
     assert dbs.opened_access_modes == [WRITE_ACCESS]
+
+
+async def test_reference_query_run_on_a_reader_after_the_fallback_feeds_the_stress_signal(
+    high_reads_on_writer_db: NoWriterInfrahubDatabase, stress_tracker: ReferenceQueryLoadTracker
+) -> None:
+    with bind_execution_priority(WorkflowPriority.HIGH):
+        async with high_reads_on_writer_db.start_session(read_only=True) as dbs:
+            assert isinstance(dbs, NoWriterInfrahubDatabase)
+            await dbs.execute_query(query="RETURN 1", name=REFERENCE_QUERY_NAME, type=QueryType.READ)
+
+    assert dbs.opened_access_modes == [WRITE_ACCESS, READ_ACCESS]
+    assert stress_tracker.sample_count() == 1

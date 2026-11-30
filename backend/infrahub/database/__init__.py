@@ -172,6 +172,7 @@ class InfrahubDatabase:
         default_neo4j_runtime: Neo4jRuntime = Neo4jRuntime.DEFAULT,
         schemas: list[SchemaBranch] | None = None,
         session: AsyncSession | None = None,
+        session_access_mode: str | None = None,
         session_mode: InfrahubDatabaseSessionMode = InfrahubDatabaseSessionMode.WRITE,
         transaction: AsyncTransaction | None = None,
         queries_names_to_config: dict[str, QueryConfig] | None = None,
@@ -181,6 +182,7 @@ class InfrahubDatabase:
         self._driver: AsyncDriver = driver
         self._writer_read_priorities = writer_read_priorities
         self._session: AsyncSession | None = session
+        self._session_access_mode: str | None = session_access_mode
         self._session_mode: InfrahubDatabaseSessionMode = session_mode
         self._is_session_local: bool = False
         self._transaction: AsyncTransaction | None = transaction
@@ -263,39 +265,43 @@ class InfrahubDatabase:
             schemas=schemas or list(self._schemas.values()),
             driver=self._driver,
             session=self._session,
+            session_access_mode=self._session_access_mode,
             session_mode=self._session_mode,
             queries_names_to_config=self.queries_names_to_config,
             writer_read_priorities=self._writer_read_priorities,
             **context,
         )
 
-    def _reads_on_writer(self) -> bool:
-        """Whether this is a read-only session that serves a priority whose reads run on the writer."""
-        return (
-            self._session_mode == InfrahubDatabaseSessionMode.READ
-            and get_execution_priority() in self._writer_read_priorities
-        )
-
     def _access_mode(self) -> str:
         # A cluster runs a write-mode session on its leader, which is where writer-read priorities must read.
-        if self._session_mode == InfrahubDatabaseSessionMode.READ and not self._reads_on_writer():
+        if (
+            self._session_mode == InfrahubDatabaseSessionMode.READ
+            and get_execution_priority() not in self._writer_read_priorities
+        ):
             return READ_ACCESS
         return WRITE_ACCESS
 
+    def _reads_on_writer(self) -> bool:
+        """Whether this is a read-only session whose open session runs on the writer."""
+        return self._session_mode == InfrahubDatabaseSessionMode.READ and self._session_access_mode == WRITE_ACCESS
+
     def _open_session(self, access_mode: str) -> AsyncSession:
-        return self._driver.session(database=config.SETTINGS.database.database_name, default_access_mode=access_mode)
+        self._session = self._driver.session(
+            database=config.SETTINGS.database.database_name, default_access_mode=access_mode
+        )
+        self._session_access_mode = access_mode
+        return self._session
 
     async def _reopen_session_on_reader(self) -> None:
         await self._get_open_session().close()
-        self._session = self._open_session(access_mode=READ_ACCESS)
+        self._open_session(access_mode=READ_ACCESS)
 
     async def session(self) -> AsyncSession:
         if self._session:
             return self._session
 
-        self._session = self._open_session(access_mode=self._access_mode())
         self._is_session_local = True
-        return self._session
+        return self._open_session(access_mode=self._access_mode())
 
     async def transaction(self, name: str | None) -> AsyncTransaction:
         if self._transaction:
@@ -309,7 +315,7 @@ class InfrahubDatabase:
 
     async def __aenter__(self) -> Self:
         if self._mode == InfrahubDatabaseMode.SESSION:
-            self._session = self._open_session(access_mode=self._access_mode())
+            self._open_session(access_mode=self._access_mode())
 
         elif self._mode == InfrahubDatabaseMode.TRANSACTION:
             session = await self.session()

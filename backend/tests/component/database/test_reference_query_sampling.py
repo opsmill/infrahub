@@ -6,14 +6,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.query import QueryType
-from infrahub.database import InfrahubDatabase, get_db, load_signal_registry
-from infrahub.database.load_signal import ReferenceQueryLoadTracker
+from infrahub.database import InfrahubDatabase, get_db
 from infrahub.database.metrics import REFERENCE_QUERY_NAME
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.workflows.constants import WorkflowPriority
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+
+    from infrahub.database.load_signal import ReferenceQueryLoadTracker
 
 
 @dataclass
@@ -57,14 +58,6 @@ async def high_reads_on_writer_db(db: InfrahubDatabase) -> AsyncGenerator[Infrah
     driver = await get_db()
     yield InfrahubDatabase(driver=driver, writer_read_priorities=frozenset({WorkflowPriority.HIGH}))
     await driver.close()
-
-
-@pytest.fixture
-def stress_tracker(monkeypatch: pytest.MonkeyPatch) -> ReferenceQueryLoadTracker:
-    # A clock that never advances keeps every sample inside the window.
-    tracker = ReferenceQueryLoadTracker(observers=[], clock=lambda: 0.0)
-    monkeypatch.setattr(load_signal_registry, "_reference_query_load_tracker", tracker)
-    return tracker
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in SAMPLING_CASES])
