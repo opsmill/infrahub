@@ -204,14 +204,15 @@ The Technical Context of the plan has no open clarification.
   - The records that the service stored hold the run rows and the `null` values unchanged.
   - A report with a wrong checksum was rejected with status 400, so each accepted report had the checksum that the service computes from the data it received.
   - The service checks the envelope, the deployment id and the checksum. It does not check the keys inside `data`, and its code sets no limit on the size of the body.
+  - The service stores each accepted report as one JSON file in a storage bucket. It starts the write and answers with status 200 without waiting for it. `dev/knowledge/backend/telemetry.md` now lists what the service checks.
   - The checksum check gives one more rule for a later change. A map key that is a whole number written as text, for example `"42"`, was rejected with status 400: JavaScript writes such a key before the other keys of the map. No new key has this form: the keys of `validators_started` are kind names, and the keys of a run row are fixed.
   - Not checked: the models of the data warehouse that read the stored reports.
 - **Sent to the production endpoint on 2026-11-30** (task T039), after the owner of the telemetry code approved one request:
   - The stored report of 2026-11-29 (R5) was sent once, with the envelope and the checksum of the stored report. The request body had 4,976 bytes. It held 12 run rows and the map `validators_started`.
   - The deployment of task T037 produced the report. It was built from the branch before the change of 2026-11-30 to two of the graph reads (R10).
-  - The endpoint answered with status 200.
+  - The endpoint answered with status 200. Status 200 shows that the report passed the checks of the service: the envelope, the deployment id and the checksum. It does not show that the file was stored, because the service answers before the write ends.
   - Not sent to the production endpoint: the largest report and the report of a day with failed reads. A report with 32 run rows, and a report with `null` in the new keys, were accepted by the local copy only.
-  - Not checked: whether the production endpoint runs the code of commit `b3b140e`, and how the models of the data warehouse read the report that was sent.
+  - Not checked: whether the production endpoint runs the code of commit `b3b140e`, whether it stored the file, and how the models of the data warehouse read the report that was sent.
 - The same body is stored in each deployment every day.
 
 ## R14. Documentation that the change updates

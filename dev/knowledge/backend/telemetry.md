@@ -276,6 +276,28 @@ Snapshots are stored as `TelemetrySnapshot` nodes with a `remote_send_status`
 `infrahubctl telemetry list` / `infrahubctl telemetry export` or `GET /api/telemetry/snapshots`,
 both gated on the `READ_TELEMETRY` global permission.
 
+## What the telemetry endpoint checks
+
+Do not treat status 200 from the telemetry endpoint as proof that a change to the report works: the
+endpoint checks the envelope and not the keys inside `data`. Confirm a new or changed key with the
+owner of the data warehouse models.
+
+The endpoint is a separate OpsMill service, and its code is not in this repository. It answers with
+status 400 when:
+
+- the body is not JSON, or `data` is not a JSON object
+- `kind`, `payload_format`, `data` or `checksum` is missing
+- `data.deployment_id` is missing or is not a UUID
+- the checksum does not match the data, which the two rules for numbers and map keys under
+  [CPU and memory figures](#cpu-and-memory-figures) prevent
+
+It does not check the values of `kind` and `payload_format`, the keys and values inside `data`, or
+the size of the body. A new key, a removed key or a key with another type does not make the endpoint
+reject a report.
+
+The endpoint stores each accepted report as one JSON file in a storage bucket. It starts the write
+and answers without waiting for it, so status 200 does not show that the file was written.
+
 ## Key Locations
 
 | Path | Purpose |
