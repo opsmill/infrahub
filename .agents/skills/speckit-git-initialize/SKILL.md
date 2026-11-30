@@ -5,6 +5,9 @@ compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: spec-kit-core
   source: git:commands/speckit.git.initialize.md
+  version: 1.0.0
+user-invocable: true
+disable-model-invocation: false
 ---
 
 # Initialize Git Repository
