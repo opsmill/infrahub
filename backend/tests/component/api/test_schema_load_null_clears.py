@@ -3,10 +3,17 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from infrahub import lock
 from infrahub.core.branch import Branch
+from infrahub.core.constants import InfrahubKind
+from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
+from infrahub.lock import InfrahubLockRegistry
+from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
+from tests.helpers.number_pool import provision_schema_number_pools
 
 WIDGET_KIND = "TestWidget"
 STORED_REGEX = "^[a-z]+$"
@@ -232,3 +239,358 @@ async def test_a_check_with_a_null_regex_reports_the_change_and_changes_nothing(
         "removed": {},
     }
     assert _attribute(widget, "name")["parameters"]["regex"] == STORED_REGEX
+
+
+VLAN_KIND = "TestVlan"
+VLAN_RANGES = [{"start": 100, "end": 199}]
+INTERFACE_KIND = "TestInterface"
+ETHERNET_KIND = "TestEthernet"
+
+SCHEMA_CHANGE_OPERATIONS_QUERY = """
+query {
+  InfrahubSchemaChange(limit: 1, offset: 0) {
+    edges {
+      node {
+        operations(limit: 50) {
+          edges { node { operation_type kind element_name property_name value previous_value } }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def _name(**fields: Any) -> dict[str, Any]:
+    return {"name": "name", "kind": "Text", **fields}
+
+
+def _read(client: TestClient, headers: dict[str, str], kind: str, branch: str | None = None) -> dict[str, Any]:
+    url = f"/api/schema/{kind}" + (f"?branch={branch}" if branch else "")
+    response = client.get(url, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _load_on(client: TestClient, headers: dict[str, str], branch: str, *schemas: dict[str, Any]) -> dict[str, Any]:
+    response = client.post(f"/api/schema/load?branch={branch}", headers=headers, json={"schemas": list(schemas)})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _name_parameters(client: TestClient, headers: dict[str, str], kind: str = WIDGET_KIND, **kwargs: Any) -> Any:
+    return _attribute(_read(client, headers, kind, **kwargs), "name")["parameters"]
+
+
+async def test_a_null_regex_clears_the_regex_on_a_branch_and_on_main(
+    db: InfrahubDatabase, load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    clear_regex = _widget_file(name_attribute=_name(parameters={"regex": None}))
+
+    with load_client:
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX})))
+        branch = await create_branch(branch_name="clear-regex", db=db)
+        branch_body = _load_on(load_client, admin_headers, branch.name, clear_regex)
+        branch_regex = _name_parameters(load_client, admin_headers, branch=branch.name)["regex"]
+        main_regex_after_branch_load = _name_parameters(load_client, admin_headers)["regex"]
+        branch_reload_body = _load_on(load_client, admin_headers, branch.name, clear_regex)
+        main_body = _load(load_client, admin_headers, clear_regex)
+        main_regex = _name_parameters(load_client, admin_headers)["regex"]
+        main_reload_body = _load(load_client, admin_headers, clear_regex)
+
+    assert branch_body["schema_updated"] is True
+    assert branch_regex is None
+    assert main_regex_after_branch_load == STORED_REGEX
+    assert branch_reload_body["schema_updated"] is False
+    assert main_body["schema_updated"] is True
+    assert main_body["diff"]["changed"] == {
+        WIDGET_KIND: {
+            "added": {},
+            "changed": {
+                "attributes": {
+                    "added": {},
+                    "changed": {
+                        "name": {
+                            "added": {},
+                            "changed": {
+                                "parameters": {"added": {}, "changed": {"regex": None}, "removed": {}},
+                                "regex": None,
+                            },
+                            "removed": {},
+                        }
+                    },
+                    "removed": {},
+                }
+            },
+            "removed": {},
+        }
+    }
+    assert main_regex is None
+    assert main_reload_body["schema_updated"] is False
+
+
+async def test_the_schema_change_of_a_branch_records_the_cleared_regex(
+    db: InfrahubDatabase, load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX})))
+        branch = await create_branch(branch_name="schema-change-clear", db=db)
+        _load_on(
+            load_client, admin_headers, branch.name, _widget_file(name_attribute=_name(parameters={"regex": None}))
+        )
+        response = load_client.post(
+            f"/graphql/{branch.name}", headers=admin_headers, json={"query": SCHEMA_CHANGE_OPERATIONS_QUERY}
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "errors" not in body, body
+    operations = [
+        edge["node"] for edge in body["data"]["InfrahubSchemaChange"]["edges"][0]["node"]["operations"]["edges"]
+    ]
+    assert [operation for operation in operations if operation["element_name"] == "name"] == [
+        {
+            "operation_type": "ELEMENT_PROPERTY",
+            "kind": WIDGET_KIND,
+            "element_name": "name",
+            "property_name": "parameters.regex",
+            "value": None,
+            "previous_value": STORED_REGEX,
+        },
+        {
+            "operation_type": "ELEMENT_PROPERTY",
+            "kind": WIDGET_KIND,
+            "element_name": "name",
+            "property_name": "regex",
+            "value": None,
+            "previous_value": STORED_REGEX,
+        },
+    ]
+
+
+async def test_null_parameters_clear_every_parameter_and_empty_parameters_change_nothing(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    stored = {"regex": STORED_REGEX, "min_length": 2, "max_length": 50}
+
+    with load_client:
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters=stored)))
+        empty_body = _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={})))
+        after_empty = _name_parameters(load_client, admin_headers)
+        null_body = _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters=None)))
+        widget = _read_widget(load_client, admin_headers)
+
+    assert empty_body["schema_updated"] is False
+    assert after_empty == stored
+    assert null_body["schema_updated"] is True
+    name = _attribute(widget, "name")
+    assert name["parameters"] == {"regex": None, "min_length": None, "max_length": None}
+    assert (name["regex"], name["min_length"], name["max_length"]) == (None, None, None)
+
+
+def _vlan_file(parameters: dict[str, Any] | None) -> dict[str, Any]:
+    return {
+        "version": "1.0",
+        "nodes": [
+            {
+                "name": "Vlan",
+                "namespace": "Test",
+                "attributes": [
+                    {"name": "vlan_id", "kind": "NumberPool", "read_only": True, "parameters": parameters},
+                ],
+            }
+        ],
+    }
+
+
+async def _provision_number_pools(db: InfrahubDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The lock registry of the closed test client is bound to that client's event loop.
+    with monkeypatch.context() as patch:
+        patch.setattr(lock, "registry", InfrahubLockRegistry(local_only=True))
+        await provision_schema_number_pools(db=db)
+
+
+async def _pool_ranges(db: InfrahubDatabase) -> list[tuple[int | None, int | None]]:
+    pools = await NodeManager.query(
+        db=db,
+        schema=InfrahubKind.NUMBERPOOL,
+        filters={"node__value": VLAN_KIND, "node_attribute__value": "vlan_id"},
+        branch_agnostic=True,
+    )
+    assert len(pools) == 1
+    ranges = await NumberPoolRepository(db=db).get_ranges(pool_id=pools[0].get_id())
+    return [(item.start.value, item.end.value) for item in ranges]
+
+
+@pytest.mark.parametrize("parameters", [None, {"ranges": None}], ids=["parameters", "ranges"])
+async def test_a_null_on_number_pool_parameters_is_ignored_with_a_warning(
+    db: InfrahubDatabase,
+    load_client: TestClient,
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    parameters: dict[str, Any] | None,
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _vlan_file(parameters={"ranges": VLAN_RANGES}))
+    await _provision_number_pools(db=db, monkeypatch=monkeypatch)
+    ranges_before = await _pool_ranges(db=db)
+    with load_client:
+        body = _load(load_client, admin_headers, _vlan_file(parameters=parameters))
+        vlan = _read(load_client, admin_headers, VLAN_KIND)
+    await _provision_number_pools(db=db, monkeypatch=monkeypatch)
+    ranges_after = await _pool_ranges(db=db)
+
+    assert _warnings_of_type(body, "ignored_value") == [
+        {
+            "type": "ignored_value",
+            "kinds": [{"kind": VLAN_KIND, "field": "vlan_id"}],
+            "message": "The parameters of the NumberPool attribute 'vlan_id' cannot be cleared, "
+            "the submitted value is ignored",
+        }
+    ]
+    assert body["schema_updated"] is False
+    assert [(item["start"], item["end"]) for item in _attribute(vlan, "vlan_id")["parameters"]["ranges"]] == [
+        (100, 199)
+    ]
+    assert ranges_before == [(100, 199)]
+    assert ranges_after == [(100, 199)]
+
+
+async def test_a_null_regex_parameter_also_clears_the_deprecated_regex(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(regex=STORED_REGEX)))
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": None})))
+        name = _attribute(_read_widget(load_client, admin_headers), "name")
+
+    assert (name["parameters"]["regex"], name["regex"]) == (None, None)
+
+
+async def test_null_parameters_also_clear_the_deprecated_fields(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(
+            load_client,
+            admin_headers,
+            _widget_file(name_attribute=_name(regex=STORED_REGEX, min_length=2, max_length=50)),
+        )
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters=None)))
+        name = _attribute(_read_widget(load_client, admin_headers), "name")
+
+    assert name["parameters"] == {"regex": None, "min_length": None, "max_length": None}
+    assert (name["regex"], name["min_length"], name["max_length"]) == (None, None, None)
+
+
+async def test_a_null_on_the_deprecated_regex_keeps_the_stored_regex_and_warns(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX})))
+        body = _load(load_client, admin_headers, _widget_file(name_attribute=_name(regex=None)))
+        name = _attribute(_read_widget(load_client, admin_headers), "name")
+
+    assert body["schema_updated"] is False
+    assert _warnings_of_type(body, "ignored_value") == [
+        {
+            "type": "ignored_value",
+            "kinds": [{"kind": WIDGET_KIND, "field": "name"}],
+            "message": "'regex' cannot be cleared with null, the submitted value is ignored",
+        }
+    ]
+    assert name["parameters"]["regex"] == STORED_REGEX
+
+
+def _interface_file(name_parameters: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "version": "1.0",
+        "generics": [
+            {"name": "Interface", "namespace": "Test", "attributes": [_name(parameters=name_parameters)]},
+        ],
+        "nodes": [{"name": "Ethernet", "namespace": "Test", "inherit_from": [INTERFACE_KIND]}],
+    }
+
+
+async def test_a_null_regex_on_a_generic_attribute_clears_it_on_every_inheriting_node(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(load_client, admin_headers, _interface_file(name_parameters={"regex": "^eth"}))
+        ethernet_before = _name_parameters(load_client, admin_headers, kind=ETHERNET_KIND)["regex"]
+        _load(load_client, admin_headers, _interface_file(name_parameters={"regex": None}))
+        interface_regex = _name_parameters(load_client, admin_headers, kind=INTERFACE_KIND)["regex"]
+        ethernet_regex = _name_parameters(load_client, admin_headers, kind=ETHERNET_KIND)["regex"]
+
+    assert ethernet_before == "^eth"
+    assert (interface_regex, ethernet_regex) == (None, None)
+
+
+async def test_a_null_regex_also_clears_the_generated_profile_and_template(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    generated = {"generate_profile": True, "generate_template": True}
+
+    with load_client:
+        _load(
+            load_client,
+            admin_headers,
+            _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX}), **generated),
+        )
+        before = [
+            _name_parameters(load_client, admin_headers, kind=kind)["regex"]
+            for kind in (f"Profile{WIDGET_KIND}", f"Template{WIDGET_KIND}")
+        ]
+        _load(load_client, admin_headers, _widget_file(name_attribute=_name(parameters={"regex": None}), **generated))
+        after = [
+            _name_parameters(load_client, admin_headers, kind=kind)["regex"]
+            for kind in (f"Profile{WIDGET_KIND}", f"Template{WIDGET_KIND}")
+        ]
+
+    assert before == [STORED_REGEX, STORED_REGEX]
+    assert after == [None, None]
+
+
+async def test_a_later_file_of_the_same_load_wins_over_an_earlier_one(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    def regex_file(regex: str | None) -> dict[str, Any]:
+        return _widget_file(name_attribute=_name(parameters={"regex": regex}))
+
+    with load_client:
+        _load(load_client, admin_headers, regex_file(STORED_REGEX))
+        _load(load_client, admin_headers, regex_file(None), regex_file("^b"))
+        set_after_null = _name_parameters(load_client, admin_headers)["regex"]
+        _load(load_client, admin_headers, regex_file("^c"), regex_file(None))
+        null_after_set = _name_parameters(load_client, admin_headers)["regex"]
+
+    assert set_after_null == "^b"
+    assert null_after_set is None
+
+
+async def test_a_parameter_set_after_null_parameters_keeps_the_other_stored_parameters_and_warns(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    with load_client:
+        _load(
+            load_client,
+            admin_headers,
+            _widget_file(name_attribute=_name(parameters={"regex": STORED_REGEX, "min_length": 2, "max_length": 50})),
+        )
+        body = _load(
+            load_client,
+            admin_headers,
+            _widget_file(name_attribute=_name(parameters=None)),
+            _widget_file(name_attribute=_name(parameters={"max_length": 30})),
+        )
+        parameters = _name_parameters(load_client, admin_headers)
+
+    assert parameters == {"regex": STORED_REGEX, "min_length": 2, "max_length": 30}
+    assert _warnings_of_type(body, "kept_value") == [
+        {
+            "type": "kept_value",
+            "kinds": [{"kind": WIDGET_KIND, "field": "name"}],
+            "message": f"'{field_path}' is not in the file and keeps its stored value, set it to null to remove it",
+        }
+        for field_path in ("parameters.min_length", "parameters.regex")
+    ]
