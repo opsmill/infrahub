@@ -1,0 +1,447 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any
+
+from infrahub_sdk.schema.generated.contract import READ_ONLY_FIELDS
+from infrahub_sdk.schema.generated.write import (
+    AttributeParametersWrite,
+    AttributeSchemaBaseWrite,
+    GenericAttributeWrite,
+    GenericSchemaWrite,
+    ListAttributeParametersWrite,
+    ListAttributeWrite,
+    NodeExtensionWrite,
+    NodeSchemaWrite,
+    NumberAttributeParametersWrite,
+    NumberAttributeWrite,
+    NumberPoolAttributeWrite,
+    NumberPoolParametersWrite,
+    RelationshipSchemaWrite,
+    TextAttributeParametersWrite,
+    TextAttributeWrite,
+)
+from pydantic import BaseModel
+
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.path import SchemaPath
+from infrahub.core.schema import SchemaWarning, SchemaWarningKind, SchemaWarningType
+from infrahub.core.schema.attribute_parameters import NumberPoolParameters, get_attribute_parameters_class_for_kind
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from infrahub.core.schema import AttributeSchema, MainSchemaTypes, RelationshipSchema
+    from infrahub.core.schema.schema_branch import SchemaBranch
+
+PARAMETERS_FIELD = "parameters"
+PARAMETERS_PATH_PREFIX = f"{PARAMETERS_FIELD}."
+OPTIONAL_FIELD = "optional"
+
+CLEARABLE_FIELDS: Mapping[SchemaPathType, frozenset[str]] = MappingProxyType(
+    {
+        SchemaPathType.ATTRIBUTE: frozenset({PARAMETERS_FIELD, "default_value", "computed_attribute", "enum"}),
+        SchemaPathType.RELATIONSHIP: frozenset({"common_parent"}),
+    }
+)
+"""The fields that a schema file clears by setting them to null, per element type."""
+
+DEPRECATED_PARAMETER_FIELDS = ("regex", "min_length", "max_length")
+"""Top-level attribute fields that processing copies into the parameter of the same name when that parameter is unset."""
+
+
+def _read_only_fields(*write_classes: type[BaseModel]) -> frozenset[str]:
+    return frozenset().union(
+        *(READ_ONLY_FIELDS.get(write_class.__name__, frozenset()) for write_class in write_classes)
+    )
+
+
+NODE_READ_ONLY_FIELDS = _read_only_fields(NodeSchemaWrite)
+GENERIC_READ_ONLY_FIELDS = _read_only_fields(GenericSchemaWrite)
+EXTENSION_READ_ONLY_FIELDS = _read_only_fields(NodeExtensionWrite)
+ATTRIBUTE_READ_ONLY_FIELDS = _read_only_fields(
+    AttributeSchemaBaseWrite,
+    TextAttributeWrite,
+    NumberAttributeWrite,
+    ListAttributeWrite,
+    NumberPoolAttributeWrite,
+    GenericAttributeWrite,
+)
+RELATIONSHIP_READ_ONLY_FIELDS = _read_only_fields(RelationshipSchemaWrite)
+PARAMETERS_READ_ONLY_FIELDS = _read_only_fields(
+    AttributeParametersWrite,
+    TextAttributeParametersWrite,
+    NumberAttributeParametersWrite,
+    ListAttributeParametersWrite,
+    NumberPoolParametersWrite,
+)
+
+
+@dataclass
+class _PayloadWalk:
+    clears: list[SchemaPath] = field(default_factory=list)
+    ignored: list[SchemaPath] = field(default_factory=list)
+    values_set: set[SchemaPath] = field(default_factory=set)
+    listed_elements: set[SchemaPath] = field(default_factory=set)
+    optional_keys: list[tuple[str, str, bool | None]] = field(default_factory=list)
+
+    def walk_kind(self, definition: Any, kind: Any, read_only: frozenset[str]) -> None:
+        if not isinstance(definition, dict) or not isinstance(kind, str):
+            return
+        for key, value in definition.items():
+            if value is None and key not in read_only:
+                self.ignored.append(
+                    SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, field_name=key, property_name=key)
+                )
+        for attribute in definition.get("attributes") or []:
+            self._walk_attribute(kind=kind, attribute=attribute)
+        for relationship in definition.get("relationships") or []:
+            self._walk_relationship(kind=kind, relationship=relationship)
+
+    def _walk_attribute(self, kind: str, attribute: Any) -> None:
+        if not isinstance(attribute, dict) or not isinstance(name := attribute.get("name"), str):
+            return
+        self.listed_elements.add(SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=name))
+        self.optional_keys.append((kind, name, attribute.get(OPTIONAL_FIELD)))
+
+        def path(property_name: str) -> SchemaPath:
+            return SchemaPath(
+                path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=name, property_name=property_name
+            )
+
+        for key, value in attribute.items():
+            if key in ATTRIBUTE_READ_ONLY_FIELDS:
+                continue
+            if key == PARAMETERS_FIELD and isinstance(value, dict):
+                for parameter, parameter_value in value.items():
+                    if parameter in PARAMETERS_READ_ONLY_FIELDS:
+                        continue
+                    self._record(path=path(f"{PARAMETERS_PATH_PREFIX}{parameter}"), value=parameter_value)
+            elif key in DEPRECATED_PARAMETER_FIELDS and value is not None:
+                self.values_set.add(path(f"{PARAMETERS_PATH_PREFIX}{key}"))
+            elif key in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]:
+                self._record(path=path(key), value=value)
+            elif value is None:
+                self.ignored.append(path(key))
+
+    def _walk_relationship(self, kind: str, relationship: Any) -> None:
+        if not isinstance(relationship, dict) or not isinstance(name := relationship.get("name"), str):
+            return
+        self.listed_elements.add(SchemaPath(path_type=SchemaPathType.RELATIONSHIP, schema_kind=kind, field_name=name))
+        for key, value in relationship.items():
+            if key in RELATIONSHIP_READ_ONLY_FIELDS:
+                continue
+            path = SchemaPath(
+                path_type=SchemaPathType.RELATIONSHIP, schema_kind=kind, field_name=name, property_name=key
+            )
+            if key in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
+                self._record(path=path, value=value)
+            elif value is None:
+                self.ignored.append(path)
+
+    def _record(self, path: SchemaPath, value: Any) -> None:
+        if value is None:
+            self.clears.append(path)
+        else:
+            self.values_set.add(path)
+
+    def result(self) -> SchemaFieldClears:
+        return SchemaFieldClears(
+            clears=tuple(self.clears),
+            ignored=tuple(self.ignored),
+            values_set=frozenset(self.values_set),
+            listed_elements=frozenset(self.listed_elements),
+            optional_keys=tuple(self.optional_keys),
+        )
+
+
+@dataclass(frozen=True)
+class SchemaFieldClears:
+    """The nulls, values, listed elements and `optional` keys of the schema files of one load."""
+
+    clears: tuple[SchemaPath, ...] = ()
+    """Each null on a field that a null clears."""
+
+    ignored: tuple[SchemaPath, ...] = ()
+    """Each null on a field that a null does not clear."""
+
+    values_set: frozenset[SchemaPath] = frozenset()
+    """Each clearable field set to a value, where a deprecated top-level field counts as its parameter."""
+
+    listed_elements: frozenset[SchemaPath] = frozenset()
+    """Each attribute and relationship that the files list, without a property name."""
+
+    optional_keys: tuple[tuple[str, str, bool | None], ...] = ()
+    """The kind, name and `optional` value of each attribute, with None when the key is missing."""
+
+    @classmethod
+    def from_payload(cls, payload: dict[str, Any]) -> SchemaFieldClears:
+        """Record what one schema file states, reading only its keys and not any stored schema."""
+        walk = _PayloadWalk()
+        for node in payload.get("nodes") or []:
+            if isinstance(node, dict):
+                walk.walk_kind(
+                    definition=node, kind=f"{node.get('namespace')}{node.get('name')}", read_only=NODE_READ_ONLY_FIELDS
+                )
+        for generic in payload.get("generics") or []:
+            if isinstance(generic, dict):
+                walk.walk_kind(
+                    definition=generic,
+                    kind=f"{generic.get('namespace')}{generic.get('name')}",
+                    read_only=GENERIC_READ_ONLY_FIELDS,
+                )
+        extensions = payload.get("extensions")
+        if isinstance(extensions, dict):
+            for extension in extensions.get("nodes") or []:
+                if isinstance(extension, dict):
+                    walk.walk_kind(
+                        definition=extension, kind=extension.get("kind"), read_only=EXTENSION_READ_ONLY_FIELDS
+                    )
+        return walk.result()
+
+    def merge(self, later: SchemaFieldClears) -> SchemaFieldClears:
+        """Combine with the clears of a file that the load applies after this one."""
+        optional_keys: dict[tuple[str, str], bool | None] = {
+            (kind, name): value for kind, name, value in self.optional_keys
+        }
+        for kind, name, value in later.optional_keys:
+            if value is not None or (kind, name) not in optional_keys:
+                optional_keys[kind, name] = value
+        return SchemaFieldClears(
+            clears=(*(path for path in self.clears if not later.sets_value(path)), *later.clears),
+            ignored=(*self.ignored, *later.ignored),
+            values_set=self.values_set | later.values_set,
+            listed_elements=self.listed_elements | later.listed_elements,
+            optional_keys=tuple((kind, name, value) for (kind, name), value in optional_keys.items()),
+        )
+
+    def sets_value(self, path: SchemaPath) -> bool:
+        """Return whether the files set the field of the path, or any parameter when the path is `parameters`."""
+        if path in self.values_set:
+            return True
+        if path.property_name != PARAMETERS_FIELD:
+            return False
+        return any(
+            value.path_type == path.path_type
+            and value.schema_kind == path.schema_kind
+            and value.field_name == path.field_name
+            and (value.property_name or "").startswith(PARAMETERS_PATH_PREFIX)
+            for value in self.values_set
+        )
+
+
+@dataclass(frozen=True)
+class SchemaFieldClearResult:
+    cleared: frozenset[SchemaPath]
+    """Each path set to the value of a field that was never set, including each parameter and deprecated field of a cleared `parameters`."""
+
+    warnings: list[SchemaWarning]
+
+
+class SchemaFieldClearer:
+    """Applies the nulls of the schema files to the schema they are loaded into, and reports what it did not clear."""
+
+    def apply(self, before: SchemaBranch, candidate: SchemaBranch, clears: SchemaFieldClears) -> SchemaFieldClearResult:
+        """Clear the fields of `candidate` that the files set to null, and set `optional` on each attribute they list.
+
+        `before` is the schema before the load and is never changed.
+        """
+        cleared, number_pool_warnings = self._clear(candidate=candidate, paths=clears.clears)
+        self._set_optional(before=before, candidate=candidate, optional_keys=clears.optional_keys)
+        return SchemaFieldClearResult(
+            cleared=frozenset(cleared),
+            warnings=[
+                *number_pool_warnings,
+                *self._ignored_warnings(paths=clears.ignored),
+                *self._kept_value_warnings(before=before, candidate=candidate, clears=clears),
+            ],
+        )
+
+    def _clear(
+        self, candidate: SchemaBranch, paths: tuple[SchemaPath, ...]
+    ) -> tuple[set[SchemaPath], list[SchemaWarning]]:
+        cleared: set[SchemaPath] = set()
+        number_pool_attributes: list[tuple[str, str]] = []
+        for kind, kind_paths in _group_by_kind(paths).items():
+            if not candidate.has(name=kind):
+                continue
+            node = candidate.get(name=kind)
+            cleared_before = len(cleared)
+            for path in kind_paths:
+                if path.path_type == SchemaPathType.ATTRIBUTE:
+                    attribute = node.get_attribute_or_none(name=path.field_name or "")
+                    if attribute is None:
+                        continue
+                    if _is_parameters_path(path) and isinstance(attribute.parameters, NumberPoolParameters):
+                        if (kind, attribute.name) not in number_pool_attributes:
+                            number_pool_attributes.append((kind, attribute.name))
+                        continue
+                    cleared.update(
+                        path.model_copy(update={"property_name": property_name})
+                        for property_name in self._clear_attribute_field(attribute=attribute, path=path)
+                    )
+                elif path.path_type == SchemaPathType.RELATIONSHIP:
+                    relationship = node.get_relationship_or_none(name=path.field_name or "")
+                    if relationship is None or path.property_name not in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
+                        continue
+                    setattr(relationship, path.property_name, None)
+                    cleared.add(path)
+            if len(cleared) != cleared_before:
+                candidate.set(name=kind, schema=node)
+
+        warnings = [
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=kind, field=attribute_name)],
+                message=(
+                    f"The parameters of the NumberPool attribute '{attribute_name}' cannot be cleared, "
+                    "the submitted value is ignored"
+                ),
+            )
+            for kind, attribute_name in number_pool_attributes
+        ]
+        return cleared, warnings
+
+    def _clear_attribute_field(self, attribute: AttributeSchema, path: SchemaPath) -> list[str]:
+        """Clear one field of an attribute and return the property names it set."""
+        property_name = path.property_name or ""
+        if property_name == PARAMETERS_FIELD:
+            attribute.parameters = get_attribute_parameters_class_for_kind(attribute.kind)()
+            for deprecated_field in DEPRECATED_PARAMETER_FIELDS:
+                setattr(attribute, deprecated_field, None)
+            return [
+                PARAMETERS_FIELD,
+                *(f"{PARAMETERS_PATH_PREFIX}{parameter}" for parameter in _parameter_fields(attribute.parameters)),
+                *DEPRECATED_PARAMETER_FIELDS,
+            ]
+        if property_name.startswith(PARAMETERS_PATH_PREFIX):
+            parameter = property_name.removeprefix(PARAMETERS_PATH_PREFIX)
+            if parameter not in _parameter_fields(attribute.parameters):
+                return []
+            setattr(attribute.parameters, parameter, None)
+            if parameter not in DEPRECATED_PARAMETER_FIELDS:
+                return [property_name]
+            setattr(attribute, parameter, None)
+            return [property_name, parameter]
+        if property_name in CLEARABLE_FIELDS[SchemaPathType.ATTRIBUTE]:
+            setattr(attribute, property_name, None)
+            return [property_name]
+        return []
+
+    def _set_optional(
+        self, before: SchemaBranch, candidate: SchemaBranch, optional_keys: tuple[tuple[str, str, bool | None], ...]
+    ) -> None:
+        keys_by_kind: dict[str, list[tuple[str, bool | None]]] = {}
+        for kind, name, value in optional_keys:
+            keys_by_kind.setdefault(kind, []).append((name, value))
+
+        for kind, keys in keys_by_kind.items():
+            if not candidate.has(name=kind):
+                continue
+            node = candidate.get(name=kind)
+            before_node = before.get(name=kind, duplicate=False) if before.has(name=kind) else None
+            changed = False
+            for name, value in keys:
+                attribute = node.get_attribute_or_none(name=name)
+                if attribute is None:
+                    continue
+                optional = value
+                if optional is None and before_node is not None:
+                    before_attribute = before_node.get_attribute_or_none(name=name)
+                    optional = before_attribute.optional if before_attribute is not None else None
+                if optional is None or attribute.optional == optional:
+                    continue
+                attribute.optional = optional
+                changed = True
+            if changed:
+                candidate.set(name=kind, schema=node)
+
+    def _ignored_warnings(self, paths: tuple[SchemaPath, ...]) -> list[SchemaWarning]:
+        grouped: dict[str, list[SchemaWarningKind]] = {}
+        for path in paths:
+            kinds = grouped.setdefault(path.property_name or "", [])
+            kind = SchemaWarningKind(
+                kind=path.schema_kind, field=None if path.path_type == SchemaPathType.NODE else path.field_name
+            )
+            if kind not in kinds:
+                kinds.append(kind)
+        return [
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=kinds,
+                message=f"'{field_name}' cannot be cleared with null, the submitted value is ignored",
+            )
+            for field_name, kinds in grouped.items()
+        ]
+
+    def _kept_value_warnings(
+        self, before: SchemaBranch, candidate: SchemaBranch, clears: SchemaFieldClears
+    ) -> list[SchemaWarning]:
+        stated = {*clears.clears, *clears.values_set}
+        grouped: dict[str, list[SchemaWarningKind]] = {}
+        for element in sorted(
+            clears.listed_elements, key=lambda path: (path.schema_kind, path.path_type.value, path.field_name or "")
+        ):
+            for field_path in self._kept_field_paths(before=before, candidate=candidate, element=element):
+                if element.model_copy(update={"property_name": field_path}) in stated:
+                    continue
+                grouped.setdefault(field_path, []).append(
+                    SchemaWarningKind(kind=element.schema_kind, field=element.field_name)
+                )
+        return [
+            SchemaWarning(
+                type=SchemaWarningType.KEPT_VALUE,
+                kinds=kinds,
+                message=(f"'{field_path}' is not in the file and keeps its stored value, set it to null to remove it"),
+            )
+            for field_path, kinds in sorted(grouped.items())
+        ]
+
+    def _kept_field_paths(self, before: SchemaBranch, candidate: SchemaBranch, element: SchemaPath) -> list[str]:
+        """Return each clearable field path of an element that holds a value in `candidate`."""
+        if not before.has(name=element.schema_kind) or not candidate.has(name=element.schema_kind):
+            return []
+        before_element = _find_element(node=before.get(name=element.schema_kind, duplicate=False), path=element)
+        candidate_element = _find_element(node=candidate.get(name=element.schema_kind, duplicate=False), path=element)
+        if before_element is None or candidate_element is None or candidate_element.inherited:
+            return []
+
+        values: dict[str, object] = {
+            field_name: getattr(candidate_element, field_name)
+            for field_name in CLEARABLE_FIELDS[element.path_type]
+            if field_name != PARAMETERS_FIELD
+        }
+        parameters = getattr(candidate_element, PARAMETERS_FIELD, None)
+        if isinstance(parameters, BaseModel) and not isinstance(parameters, NumberPoolParameters):
+            values.update(
+                {
+                    f"{PARAMETERS_PATH_PREFIX}{parameter}": getattr(parameters, parameter)
+                    for parameter in _parameter_fields(parameters)
+                }
+            )
+        return [field_path for field_path, value in values.items() if value is not None]
+
+
+def _group_by_kind(paths: tuple[SchemaPath, ...]) -> dict[str, list[SchemaPath]]:
+    grouped: dict[str, list[SchemaPath]] = {}
+    for path in paths:
+        grouped.setdefault(path.schema_kind, []).append(path)
+    return grouped
+
+
+def _parameter_fields(parameters: BaseModel) -> list[str]:
+    return [name for name in type(parameters).model_fields if name not in PARAMETERS_READ_ONLY_FIELDS]
+
+
+def _is_parameters_path(path: SchemaPath) -> bool:
+    property_name = path.property_name or ""
+    return property_name == PARAMETERS_FIELD or property_name.startswith(PARAMETERS_PATH_PREFIX)
+
+
+def _find_element(node: MainSchemaTypes, path: SchemaPath) -> AttributeSchema | RelationshipSchema | None:
+    if path.path_type == SchemaPathType.ATTRIBUTE:
+        return node.get_attribute_or_none(name=path.field_name or "")
+    if path.path_type == SchemaPathType.RELATIONSHIP:
+        return node.get_relationship_or_none(name=path.field_name or "")
+    return None
