@@ -11,7 +11,6 @@ from infrahub_sdk.schema.generated.read import (
     TemplateSchemaRead,
 )
 from infrahub_sdk.schema.generated.write import InfrahubSchemaWrite
-from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from infrahub_sdk.schema.validate import validate_schema as validate_write_schema
 from pydantic import (
     BaseModel,
@@ -47,12 +46,11 @@ from infrahub.core.schema import (
     ProfileSchema,
     SchemaRoot,
     SchemaWarning,
-    SchemaWarningKind,
-    SchemaWarningType,
     TemplateSchema,
 )
 from infrahub.core.schema.cleared_fields import SchemaFieldClears
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
+from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
@@ -98,32 +96,6 @@ class SchemaReadAPI(BaseModel):
     profiles: list[ProfileSchemaRead] = Field(default_factory=list)
     templates: list[TemplateSchemaRead] = Field(default_factory=list)
     namespaces: list[SchemaNamespace] = Field(default_factory=list)
-
-
-def read_only_field_warnings(details: list[SchemaValidationWarningDetail]) -> list[SchemaWarning]:
-    """Aggregate read-only field findings into one warning per field name.
-
-    A payload read back from the schema API repeats the same read-only field on every node and
-    attribute it contains, so grouping by field name keeps the response proportional to the number
-    of distinct offending fields rather than to the size of the schema.
-    """
-    grouped: dict[str, list[SchemaWarningKind]] = {}
-    for detail in details:
-        kinds = grouped.setdefault(detail.name, [])
-        if detail.kind is None:
-            continue
-        kind = SchemaWarningKind(kind=detail.kind, field=detail.element)
-        if kind not in kinds:
-            kinds.append(kind)
-
-    return [
-        SchemaWarning(
-            type=SchemaWarningType.DEPRECATION,
-            kinds=kinds,
-            message=f"'{name}' is a read-only field, the submitted value is ignored",
-        )
-        for name, kinds in grouped.items()
-    ]
 
 
 class SchemaLoadAPI(InfrahubSchemaWrite):

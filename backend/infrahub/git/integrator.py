@@ -37,6 +37,7 @@ from infrahub_sdk.schema.repository import (
     InfrahubRepositoryGraphQLConfig,
     InfrahubWatchConfig,
 )
+from infrahub_sdk.schema.validate import SchemaValidationWarningDetail
 from infrahub_sdk.schema.validate import validate_schema as validate_write_schema
 from infrahub_sdk.spec.menu import MenuFile
 from infrahub_sdk.spec.object import ObjectFile
@@ -57,6 +58,7 @@ from infrahub.auth.session import AnonymousSession
 from infrahub.context import InfrahubContext
 from infrahub.core.constants import ArtifactStatus, ContentType, InfrahubKind, RepositoryObjects, RepositorySyncStatus
 from infrahub.core.registry import registry
+from infrahub.core.schema.read_only_fields import read_only_field_warnings
 from infrahub.events.artifact_action import ArtifactCreatedEvent, ArtifactUpdatedEvent
 from infrahub.events.models import EventMeta
 from infrahub.events.repository_action import CommitUpdatedEvent
@@ -1196,8 +1198,10 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
                 )
 
         # Valid data format of content
+        validation_warnings: list[SchemaValidationWarningDetail] = []
         for schema_file in schemas_data:
             result = validate_write_schema(schema=schema_file.content or {})
+            validation_warnings.extend(result.warnings)
             for warning in result.warnings:
                 log.warning(f"{schema_file.identifier}: {warning.message}")
             if not result.valid:
@@ -1226,6 +1230,16 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
             raise ValidationError(
                 identifier=str(self.id), message=f"Unable to load the schema : {', '.join(error_messages)}"
             )
+
+        # The server repeats the read-only field warnings that the validation above already logged.
+        logged_messages = {
+            (warning.type.value, warning.message) for warning in read_only_field_warnings(details=validation_warnings)
+        }
+        for warning in response.warnings:
+            if (warning.type.value, warning.message) in logged_messages:
+                continue
+            kinds = ", ".join(kind.display for kind in warning.kinds)
+            log.warning(f"schema load: '{warning.message}' ({kinds})")
 
         for schema_file in schemas_data:
             log.info(f"schema '{schema_file.identifier}' loaded successfully!")
