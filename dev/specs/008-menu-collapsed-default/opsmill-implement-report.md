@@ -15,10 +15,9 @@
 | 2 | Phase 2: Foundational | T002–T006 | 5 ✅ | `6798094520`, submodule `7c244a76` | `backend/tests/protocols.py` also regenerates. `tsc --noEmit` has 176 errors before and after the change (none from it). |
 | 3 | Phase 3: US1 | T007–T010 | 4 ✅ | `856e846336` | `MenuRepository.get_menu_db` reads only `Builtin` nodes, so the repository tests use that namespace. |
 | 4 | Phase 4: US2 | T011–T012 | 2 ✅ | `f96910ddd5` | None. |
-| 5 | Phase 5: US3 | T013–T015 | 3 ✅ | `812a2b7d93` | Removing `collapsed: true` from a menu file keeps the stored value (tested through `MenuFile.process`). The docs version note first said "Infrahub 1.13" and now says 1.12.5 (see section 4). |
+| 5 | Phase 5: US3 | T013–T015 | 3 ✅ | `812a2b7d93` | Removing `collapsed: true` from a menu file keeps the stored value (tested through `MenuFile.process`). The docs version note says "Infrahub 1.13", which is not confirmed. |
 | 6 | Phase 6: Polish | T016–T019 | 4 ✅ | `93e5911255` | The upgrade check is a component test, not a manual step. |
 | R | Review fixes | 3 fixes | 3 ✅ | `7c35f5b24a` | See section 5. |
-| P | `/pre-ci` fixes | 2 fixes | 2 ✅ | see `git log` | The path-matching fix added one TypeScript error, and Betterer counted 168 issues instead of 167. A `?? ""` fallback fixed it. T004 also missed `schema/schema.graphql` and the frontend GraphQL types, so both were regenerated. |
 
 ## 2. Tasks not completed
 
@@ -58,7 +57,7 @@ Review mode: dual review under the user's CLAUDE.md, run in parallel: one Opus s
 | high | Codex | `backend/infrahub/menu/models.py` | `from_node` reads `collapsed` unconditionally. A branch with the schema from before the upgrade (not rebased yet) would fail `GET /api/menu` and render no menu. | Fixed in `7c35f5b24a`, with a test that reproduced the error |
 | medium | Opus | `backend/tests/component/cli/test_core_schema_diff.py` | The upgrade test's final assertion cannot fail, because missing values load as the schema default. | Fixed: a Cypher query checks the stored value, and the assertion fails when the migration is removed |
 | medium | Codex, and Opus as low | `sidebar-menu-section-object.tsx` | A path with a trailing slash or a `#fragment` never matches the current page. | Fixed, with 3 tests |
-| medium | Opus | `docs/docs/reference/menu.mdx` | The docs said "available from Infrahub 1.13", but the branch is cut from `stable`. | Fixed: the PR targets `stable`, so the docs now name 1.12.5 (1.12.4 is already released) |
+| medium | Opus | `docs/docs/reference/menu.mdx` | The docs say "available from Infrahub 1.13", but the branch is cut from `stable`, where the next release would be 1.12.4. | Deferred: depends on the target branch |
 | low | Opus | `sidebar-menu-section-object.tsx` | A menu entry for a generic kind does not open its group on a node's detail page, because the detail URL uses the concrete kind. | Deferred |
 | low | Opus | `backend/infrahub/menu/repository.py` | The built-in menu sync resets `collapsed` on `Builtin*` groups at startup. Labels and icons already behave this way. | Deferred: docs could mention it |
 | low | Opus | `sidebar-menu-section-object.test.tsx` | The 15-links test repeats the "hides children" test. | Deferred |
@@ -75,7 +74,17 @@ Review mode: dual review under the user's CLAUDE.md, run in parallel: one Opus s
 ## 6. Suggested next steps
 
 1. Send the Slack message to Bilal about the core schema change.
-2. Target branch: decided as `stable`. The docs version note now says 1.12.5.
+2. Decide the target branch. Feature work normally targets `develop`. If it does, rebase onto `develop` and keep "1.13" in the docs. If it targets `stable`, change the version note.
 3. Push `python_sdk` branch `mla/menu-collapsed` and open the SDK PR against `infrahub-develop` (or `stable`). Only then open this PR, because the submodule pointer must reference an upstream commit.
 4. Decide on the deferred low findings, especially a docs note for generic-kind menu entries.
 5. Run `/pre-ci` before pushing.
+
+## Erratum (2026-11-30)
+
+This report records the state at commit `228b6a9089`. These changes came later:
+
+- **Target branch:** the PR targets `stable` ([#11800](https://github.com/opsmill/infrahub/pull/11800)), so `docs/docs/reference/menu.mdx` names Infrahub 1.12.5, not 1.13. 1.12.4 is already released.
+- **`/pre-ci` fixes (`fd4e8dc75f`):** the path-matching fix added one TypeScript error, and Betterer counted 168 issues instead of 167. A `?? ""` fallback fixed it. T004 missed `schema/schema.graphql` and the frontend GraphQL types, so both were regenerated.
+- **Generic-kind entries:** the low finding on generic kinds is now documented, not fixed. `nested-menus.mdx` and the changelog fragment no longer say the group holding the current page "always opens". They state that a node's detail page opens the group only when the item's `kind` is the node's own kind.
+- **Branches created before the upgrade:** the PR review found that a menu item created on a branch before the upgrade has no `collapsed` attribute after that branch merges without a rebase. A component test confirmed it: the stored value is missing, and setting `collapsed: true` later is lost without an error. A rebase before the merge adds the attribute. `menu.mdx` now tells readers to rebase such branches before merging them.
+- **Typing:** `test_legacy_schema.py` no longer uses `# type: ignore`. It loads the node through `NodeManager.get_one` with the `CoreMenuItem` protocol.
