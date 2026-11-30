@@ -76,7 +76,7 @@ Expected: no error. `docs.lint` needs Vale and `markdownlint-cli2`. `docs.valida
 2. Read the stored report with `infrahubctl telemetry export`, or with `GET /api/telemetry/snapshots`.
 3. Compare the new keys with [contracts/telemetry-payload.md](contracts/telemetry-payload.md):
    - `activity_24h.workflow_runs` is a list. It is empty on a deployment where none of the 8 workflows ran on the previous UTC day.
-   - `activity_24h.validators_started` has six keys, each `0` on a deployment with no proposed change on the previous UTC day.
+   - `activity_24h.validators_started` has six keys, each `0` on a deployment with no proposed change on the previous UTC day. `CoreDataValidator` and `CoreSchemaValidator` are `0` on every day ([research R7](research.md)).
    - `features` has the three definition keys.
    - `database.node_count` has the five new keys.
 4. Confirm that `payload_format` is `20260628`.

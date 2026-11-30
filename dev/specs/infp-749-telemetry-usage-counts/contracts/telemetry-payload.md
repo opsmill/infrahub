@@ -95,8 +95,10 @@ A map from validator kind to the number of validators of that kind that started 
 - The keys are the kinds that inherit from `CoreValidator`. Today these are `CoreArtifactValidator`, `CoreDataValidator`, `CoreGeneratorValidator`, `CoreRepositoryValidator`, `CoreSchemaValidator` and `CoreUserValidator`.
 - A later Infrahub release can add a key.
 - `0` means that no validator of the kind started. `null` for one key means that its count failed, was not answered within 60 seconds, or got a response with an unexpected shape. A `null` map means that the kinds could not be read.
+- `CoreDataValidator` and `CoreSchemaValidator` are `0` in every report. The pipeline of a proposed change runs the data integrity check when the branch changes a node, and the schema integrity check when the branch changes a node or the schema. Infrahub sends no started event for either validator. For these two keys, `0` does not mean that no validator ran. The report has no count of them.
 - One started `CoreUserValidator` is one check definition in one pipeline run. A re-run counts again.
-- `activity_24h.checks_started` still counts every started validator of all kinds.
+- One started `CoreArtifactValidator` or `CoreGeneratorValidator` is one definition in one pipeline run. It is counted also when the proposed change affects no target of the definition and no run of the workflow starts.
+- `activity_24h.checks_started` still counts every started event of all kinds, so it equals the sum of the six keys when every count succeeded. Like the map, it leaves out the data integrity and schema integrity validators.
 
 ## `features`
 

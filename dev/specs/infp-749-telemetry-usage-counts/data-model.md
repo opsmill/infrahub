@@ -34,7 +34,7 @@ Rules:
 Rules for `validators_started`:
 
 - The keys are the kinds that inherit from `CoreValidator` in the schema of the default branch, sorted by name.
-- A kind with no started validator has the value `0`.
+- A kind with no started event has the value `0`. `CoreDataValidator` and `CoreSchemaValidator` send no started event, so they are always `0` ([research R7](research.md)).
 - A kind whose count failed, was not answered within 60 seconds, or got a response with an unexpected shape has the value `None`.
 - The map is `None` when the kinds could not be read from the schema, or when the whole activity gather failed.
 
@@ -43,7 +43,7 @@ Rules for `workflow_runs`:
 - An empty list when no named workflow had a run in an end state.
 - `None` only when the whole activity gather failed, for example when the task manager client could not be created.
 
-The existing fields of the model are not changed. `checks_started` still counts every started validator of all kinds.
+The existing fields of the model are not changed. `checks_started` still counts the started event of every validator kind.
 
 ### `TelemetryData.features` (type widened)
 

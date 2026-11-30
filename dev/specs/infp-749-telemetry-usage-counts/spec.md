@@ -132,7 +132,7 @@ An analyst reads, for the previous UTC day, how many validators of each validato
 1. **Given** 2 started validators of one kind and 1 started validator of a second kind on the previous UTC day, **When** the report is produced, **Then** `validators_started` has the value 2 for the first kind, 1 for the second kind and `0` for every other validator kind.
 2. **Given** an event for a validator of one kind that names a node of another kind as a related resource, **When** the report is produced, **Then** the event is counted only under the kind of the validator itself.
 3. **Given** the schema of the default branch, **When** the report is produced, **Then** the keys of `validators_started` are the kinds that inherit from `CoreValidator` in that schema. Today these are `CoreArtifactValidator`, `CoreDataValidator`, `CoreGeneratorValidator`, `CoreRepositoryValidator`, `CoreSchemaValidator` and `CoreUserValidator`.
-4. **Given** the report of an upgraded deployment, **When** the analyst reads `checks_started`, **Then** it still counts every started validator of all kinds, as before.
+4. **Given** the report of an upgraded deployment, **When** the analyst reads `checks_started`, **Then** it still counts the started event of every validator kind, as before.
 
 ---
 
@@ -162,6 +162,7 @@ An analyst reads how many artifact definitions, check definitions and generator 
 - **A workflow name that the task manager does not know**: the read returns no run, so the workflow gets no row. This is the case on a deployment where a named workflow has never run.
 - **A long run among short runs**: the report sends the sum of run seconds and no median, so a few long runs can distort the average that the analyst computes.
 - **An Infrahub release adds a validator kind**: the new kind appears as a new key of `validators_started` with no change to the report.
+- **A validator kind that sends no started event**: Infrahub sends no started event for the data integrity validator (`CoreDataValidator`) and the schema integrity validator (`CoreSchemaValidator`). The two keys are `0` in every report, also on a day when proposed changes ran both validators, and `checks_started` does not count them either. Found on 2026-11-30 in the stored report of a test deployment ([research R7](research.md)).
 - **No core kind inherits from `CoreArtifactTarget`**: `artifact_target` counts only nodes of kinds that a customer defined, and the report still sends only the total.
 - **A generator ran only on another branch**: generator instances and artifacts are branch-local. They stay on the branch where the run created them, and a merge does not copy them to the default branch. A node is counted in `with_generator_instance` only after a generator has run for it on the default branch. A generator definition with `execute_after_merge: false` does not run after a merge, so its nodes are counted only after the generator has run for them on the default branch, which a user or a trigger rule with a generator action can start, although the merge brings the nodes that the generator created to the default branch. For such a deployment, the analyst reads the runs of `run-generator-as-check`.
 - **`features` holds two kinds of count**: the three new keys count the nodes that exist on the default branch. The existing keys count graph vertices on every branch, deleted nodes included.

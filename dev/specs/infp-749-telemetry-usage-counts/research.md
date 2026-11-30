@@ -72,6 +72,13 @@ The Technical Context of the plan has no open clarification.
   - A check whose code raises an exception also ends in `COMPLETED`. The check for a person with no age raised a `TypeError`; `git/integrator.py` turns it into a `CheckError`, and the check was saved with the conclusion `failure`.
   - One run is one definition for one target, as read in the code. Of the 5 generator definitions, the one with `execute_in_proposed_change: false` did not run inside the proposed change.
   - Inside a proposed change, `run-generator-as-check` and `git-repository-check-artifact-create` run only for the targets that the change affects. The first proposed change changed the description of a person, which no generator query and no artifact query reads. Its pipeline started no run of the two workflows, and its generator validators and artifact validators ended with the conclusion `success`. The second proposed change changed an age and the name of a car, which the queries read. `git-repository-run-user-check` ran for every target in both proposed changes.
+- **The stored report of that day** (read on 2026-11-30, task T037): the daily workflow was started by hand after the UTC day had ended. The report was stored with the send status `sent`, and the local copy of the receiving service (R13) answered with status 200.
+  - `activity_24h.workflow_runs` held 12 rows, the same rows that `task_manager.py::gather_workflow_runs` returned for the day: the rows of the table above, with 3 runs and 12 seconds for `proposed-changed-pipeline` after the third proposed change of R17.
+  - `activity_24h.validators_started` held 18 for `CoreArtifactValidator`, 12 for `CoreGeneratorValidator`, 3 for `CoreRepositoryValidator` and 6 for `CoreUserValidator`. For each of the three proposed changes that is 6 artifact definitions, the 4 generator definitions that run inside a proposed change, 1 repository and 2 check definitions. The event log of the deployment held the same number of `infrahub.validator.started` events for each kind, 39 in total, which is the value of `checks_started`.
+  - `CoreDataValidator` and `CoreSchemaValidator` were `0`, although each of the three proposed changes had one validator of each kind with a start time. R7 gives the cause.
+  - The first proposed change, which affected no target, still started its 6 artifact validators and its 4 generator validators. A started validator is therefore not a run of the workflow.
+  - `checks_passed` was 28 and `checks_failed` was 10, the numbers of passed and failed events. One artifact validator of the third proposed change never ended, because its workflow was cancelled during the test.
+  - `artifacts_created` was 20 and `artifacts_updated` was 4: 2 update events on the branch of the second proposed change and 2 on the deleted branch of the third. The formula of the contract gives 20 + 6 − 20 − 4 = 2 artifact generations that left the content unchanged or failed inside a proposed change. The second proposed change alone had 4: of its 6 runs, 2 updated an artifact, 1 failed and 3 left the content unchanged. The difference is the 2 update events of the deleted branch, whose 5 runs are in no row (R17).
 - **Consequence**: for the three workflows that run inside a proposed change, the rows do not separate failed work from successful work. A failed artifact generation sends no created or updated event, so the number of unchanged artifact generations that the reader computes also contains the artifact generations that failed inside a proposed change. The design doc states in its behaviour rows that a failed artifact generation appears in a failed row for both workflows; this entry corrects that for `git-repository-check-artifact-create`.
 - **Alternatives considered**:
   - Rows for every workflow of the catalogue: 93 workflows in Community, 93 calls a day and a largest request body of about 41 KB.
@@ -94,6 +101,16 @@ The Technical Context of the plan has no open clarification.
 - **Rationale**: `POST /events/count-by/event` accepts `filter.resource.labels` beside the event name and the time window. The label is set on the event's own resource (`events/validator_action.py`). A filter on `any_resource.labels` also matches related resources, so it would count an event under the kind of a node it only relates to.
 - **Checked**: run on Prefect 3.8.6. The filter returned 3 for 3 seeded events, 2 for a second kind and an empty list for a kind with no event.
 - **Consequence**: one call to the task manager per validator kind each day.
+- **Two kinds send no started event** (found on 2026-11-30 in the stored report of the deployment of task T037, R5, then read in the code):
+  - Infrahub sends the started event in `validators/tasks.py::start_validator`. The artifact, generator, repository and user validators are created there.
+  - The data integrity validator (`CoreDataValidator`) and the schema integrity validator (`CoreSchemaValidator`) are created by `core/integrity/object_conflict/conflict_recorder.py::ObjectConflictValidatorRecorder`, which sends no event. The event log of the deployment held no started, passed or failed event for the two kinds.
+  - So the keys `CoreDataValidator` and `CoreSchemaValidator` are `0` in every report, and `checks_started`, `checks_passed` and `checks_failed` do not count the two kinds either. This was so for the three older counts before the change.
+  - The pipeline starts the data integrity check when the branch changes a node, and the schema integrity check when the branch changes a node or the schema (`proposed_change/tasks.py::run_proposed_change_pipeline`). The report has no count of either.
+  - **Decision in this change**: none. The contract and the knowledge doc state the limit.
+  - **Options for the owner of the telemetry code** [CLAUDE RECOMMENDED – based on the facts above]:
+    - Keep the two keys and state that they are `0`. A later Infrahub release that sends the event for the two kinds is then counted with no change to telemetry. This is what the change does now.
+    - Leave the two kinds out of the map. This needs a fixed list of kinds in the code, which R8 avoided.
+    - Send the started event for the two kinds. This changes the events that Infrahub sends and the value of `checks_started`, and is not a telemetry-only change.
 
 ## R8. The validator kinds are read from the schema of the default branch
 
@@ -265,6 +282,7 @@ The review left three findings open. The owner of the telemetry code decided to 
   - Done on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances (R10). The time limit is not decided.
 - The workflows are run once for real on a local deployment, with work that succeeds and work that fails, inside and outside a proposed change, and the rows are compared with R5 ([quickstart.md](quickstart.md)).
   - Done on 2026-11-29: the 8 workflows ran, and the end states are the ones that R5 lists.
+  - Done on 2026-11-30: the stored report for that day held the same 12 run rows as the task manager, and its validator counts equal the started events of the day (R5). It also showed that two validator kinds are always `0` (R7).
 
 ## Questions for the owner of the telemetry code
 
@@ -275,6 +293,7 @@ The review left three findings open. The owner of the telemetry code decided to 
 - Which of the two check figures does the analyst use: one run of `git-repository-run-user-check`, or one started `CoreUserValidator`? The report sends both.
 - Do the three reads of the graph database get a time limit? On a test graph with 150,024 artifacts they took about 5.4 seconds together (R10).
 - Is the check against a local copy of the receiving service enough, or is one report sent to the production endpoint before the pull request is merged (R13)?
+- `validators_started` is `0` for `CoreDataValidator` and `CoreSchemaValidator` in every report, because Infrahub sends no started event for the two kinds (R7). Do the two keys stay with this limit stated, or does the analyst need a count of the two kinds?
 
 ## Open items that block nothing in this change
 
