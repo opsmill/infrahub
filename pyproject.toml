@@ -1496,16 +1496,6 @@ invalid-argument-type = "ignore"
 invalid-type-form = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/services/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-await = "ignore"
-
-[[tool.ty.overrides]]
 include = ["backend/infrahub/proposed_change/**"]
 
 [tool.ty.overrides.rules]
