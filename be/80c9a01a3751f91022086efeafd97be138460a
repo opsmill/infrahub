@@ -1,0 +1,22 @@
+frontend/app/src/entities/resource-manager/ui/queries/get-ip-pool-allocations.query.test.ts
+  s_2879359926753f::t_56f0d52ed85f74 1-34,38-62,64-82
+  s_2879359926753f::t_75977803e51390 35-37,63
+frontend/app/src/entities/resource-manager/ui/queries/get-ip-pool-utilization.query.test.ts
+  s_2879359926753f::t_56f0d52ed85f74 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be80c9a01a3751f91022086efeafd97be138460a",
+  "prompts": {},
+  "sessions": {
+    "s_2879359926753f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21edb25-0358-4c19-8f2d-e24cb800a225",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
