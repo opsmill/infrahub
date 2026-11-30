@@ -157,11 +157,24 @@ export const PermissionComboboxList = ({ ref, value, onSelect }: RelationshipCom
         </>
       )}
 
+<<<<<<< HEAD
       <ComboboxLoadMoreItem
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={fetchNextPage}
       />
+=======
+      {hasNextPage && (
+        <ComboboxItem
+          value="Load more"
+          onSelect={() => fetchNextPage()}
+          disabled={!hasNextPage || isFetchingNextPage}
+          className="justify-center text-accent"
+        >
+          {isFetchingNextPage ? "Loading more..." : "Load more"}
+        </ComboboxItem>
+      )}
+>>>>>>> origin/stable
     </ComboboxList>
   );
 };
