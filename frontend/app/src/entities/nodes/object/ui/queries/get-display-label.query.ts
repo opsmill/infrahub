@@ -4,9 +4,8 @@ import { useAtomValue } from "jotai";
 import type { ContextParams } from "@/shared/api/types";
 import { datetimeAtom } from "@/shared/stores/time.atom";
 
-import { findSelectedBranch } from "@/entities/branches/domain/rules/find-selected-branch";
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
-import { useGetBranches } from "@/entities/branches/ui/queries/get-branches.query";
+import { useBranchExists } from "@/entities/branches/ui/hooks/use-branch-exists";
 import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
 
 type NodeLabelProps = {
@@ -41,17 +40,16 @@ export function getNodeLabelQueryOptions({
 export const useNodeLabel = ({ objectId, kind, enabled, branch, atDate }: NodeLabelProps) => {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
-  const { data: branches, isPending: isBranchListPending } = useGetBranches();
+  const branchExists = useBranchExists(branch ?? undefined);
 
   // A historical record can name a branch deleted since; querying it would only return a 404.
-  const isBranchMissing = !!branch && !!branches && !findSelectedBranch(branches, branch);
-  const isBranchChecked = !branch || !isBranchListPending;
+  const isBranchMissing = !!branch && !branchExists;
 
   const { data, isPending, error } = useQuery(
     getNodeLabelQueryOptions({
       objectId,
       kind,
-      enabled: (enabled ?? true) && isBranchChecked && !isBranchMissing,
+      enabled: (enabled ?? true) && !isBranchMissing,
       branchName: branch ?? currentBranch.name,
       atDate: atDate ?? timeMachineDate,
     })

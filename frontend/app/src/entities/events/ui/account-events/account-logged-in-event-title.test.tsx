@@ -8,7 +8,6 @@ import { render } from "../../../../../tests/components/render";
 import { generateBranch } from "../../../../../tests/fake/branch";
 import { AccountLoggedInEventTitle } from "./account-logged-in-event-title";
 
-vi.mock("@/entities/branches/api/get-branches-from-api");
 vi.mock("@/entities/nodes/object/api/get-display-label-from-api");
 
 const loginEvent: AccountLoggedInEventType = {

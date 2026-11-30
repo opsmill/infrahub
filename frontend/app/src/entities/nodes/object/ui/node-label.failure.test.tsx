@@ -5,7 +5,6 @@ import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
 
 import { render } from "../../../../../tests/components/render";
 
-vi.mock("@/entities/branches/api/get-branches-from-api");
 vi.mock("react-toastify", { spy: true });
 
 const NODE_ID = "18a2e83c-0e80-fa90-3392-c51809fb54cf";
