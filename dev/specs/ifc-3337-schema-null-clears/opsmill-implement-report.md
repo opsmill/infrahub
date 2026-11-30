@@ -87,7 +87,7 @@ The five agents ran in parallel, then `code-simplifier`; its edits were recorded
 | medium | `cleared_fields.py`, `candidate.py`, `operation_builder.py` | Frozen dataclasses hold `warnings` as a `list`. | Consistent with `SchemaCandidate.operations`; the T013 and T015 signatures state `list`. |
 | medium | `test_cleared_schema_values.py` | No test loads the clearing file again on main after a merge, and none asserts the deprecated top-level `regex` that the candidate keeps. | Left for the pull request review. The checks read `parameters.regex`, as chunk 6 and the code reviewer confirmed. |
 | low | `cleared_fields.py` | A `null` on a parameter that the attribute kind does not have is dropped without a warning. | Not confirmed whether the write contract rejects such a file first. |
-| low | `candidate.py`, `operation_builder.py` | `clears` is optional with a `None` default. | T015 specifies `clears: SchemaFieldClears | None = None`. |
+| low | `candidate.py`, `operation_builder.py` | `clears` is optional with a `None` default. | T015 specifies `clears: SchemaFieldClears \| None = None`. |
 | low | `cleared_fields.py` `merge` | An earlier ignored `branch: null` still warns when a later file sets `branch`. | The spec does not cover this case. |
 | low | several test files | Some parametrizations use plain values instead of the dataclass case pattern. | Style. |
 | low | `cleared_fields.py`, `cleared_value_resolver.py` | `getattr` and `setattr` are used instead of `isinstance` narrowing for `parameters`. | Style. |
