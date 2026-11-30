@@ -1127,11 +1127,6 @@ include = ["python_testcontainers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-<<<<<<< HEAD
-too-many-positional-arguments = "ignore"
-=======
-possibly-missing-submodule = "ignore"
->>>>>>> origin/stable
 unresolved-attribute = "ignore"
 
 ##################################################################################################
