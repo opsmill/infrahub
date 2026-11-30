@@ -43,6 +43,7 @@ interface ScrollableFormProps {
   fieldsClassName: string;
   scrollAreaClassName?: string;
   aboveFormClassName?: string;
+  belowFormClassName?: string;
   children?: React.ReactNode;
 }
 
@@ -50,6 +51,7 @@ const ScrollableForm = ({
   fieldsClassName,
   scrollAreaClassName = "p-3",
   aboveFormClassName = "h-0",
+  belowFormClassName = "h-0",
   children,
 }: ScrollableFormProps) => (
   <div data-testid="scroll-area" className={classNames("h-50 overflow-auto", scrollAreaClassName)}>
@@ -61,12 +63,15 @@ const ScrollableForm = ({
         <FormSubmit>Save</FormSubmit>
       </FormActions>
     </Form>
+    <div className={belowFormClassName} />
   </div>
 );
 
 type RenderedForm = Awaited<ReturnType<typeof render>>;
 
-// Intersection observers report once after the first frame, so waiting past it keeps that report from standing in for a later update.
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+// Scroll timelines apply from a later frame, so waiting past it keeps the initial state from passing a check meant for an update.
 const waitForFirstFrames = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
@@ -75,8 +80,16 @@ const getVisibleBottom = (component: RenderedForm) => {
   return scrollArea.getBoundingClientRect().top + scrollArea.clientTop + scrollArea.clientHeight;
 };
 
+const getActionsStyle = (component: RenderedForm) =>
+  getComputedStyle(component.getByTestId("form-actions").element());
+
+const scrollToEnd = (component: RenderedForm) => {
+  const scrollArea = component.getByTestId("scroll-area").element();
+  scrollArea.scrollTop = scrollArea.scrollHeight;
+};
+
 describe("FormActions", () => {
-  it("keeps the buttons at the edge of the scroll area, above a separator, while fields are hidden beneath them", async () => {
+  it("draws a separator above the buttons while fields are hidden beneath them", async () => {
     // GIVEN
     const fieldsClassName = OVERFLOWING_FIELDS_CLASS;
 
@@ -84,13 +97,28 @@ describe("FormActions", () => {
     const component = await render(<ScrollableForm fieldsClassName={fieldsClassName} />);
 
     // THEN
-    const actionsElement = component.getByTestId("form-actions").element();
-    expect(actionsElement).toHaveAttribute("data-pinned");
-    expect(actionsElement.getBoundingClientRect().bottom).toBeCloseTo(
-      getVisibleBottom(component),
-      0
+    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+  });
+
+  it("covers the padding of the scroll area beneath the buttons while fields are hidden", async () => {
+    // GIVEN
+    const scrollAreaClassName = "p-3";
+
+    // WHEN
+    const component = await render(
+      <ScrollableForm
+        fieldsClassName={OVERFLOWING_FIELDS_CLASS}
+        scrollAreaClassName={scrollAreaClassName}
+      />
     );
-    expect(getComputedStyle(actionsElement).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
+
+    // THEN
+    await expect.poll(() => getActionsStyle(component).boxShadow).not.toBe("none");
+    const saveBottom = component
+      .getByRole("button", { name: "Save" })
+      .element()
+      .getBoundingClientRect().bottom;
+    expect(saveBottom).toBeLessThan(getVisibleBottom(component));
   });
 
   it("keeps the buttons fully in view in a scroll area without padding", async () => {
@@ -106,7 +134,7 @@ describe("FormActions", () => {
     );
 
     // THEN
-    await expect.element(component.getByTestId("form-actions")).toHaveAttribute("data-pinned");
+    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
     const saveBottom = component
       .getByRole("button", { name: "Save" })
       .element()
@@ -117,15 +145,29 @@ describe("FormActions", () => {
   it("drops the separator once the end of the form is scrolled into view", async () => {
     // GIVEN
     const component = await render(<ScrollableForm fieldsClassName={OVERFLOWING_FIELDS_CLASS} />);
-    await expect.element(component.getByTestId("form-actions")).toHaveAttribute("data-pinned");
-    await waitForFirstFrames();
+    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
 
     // WHEN
-    const scrollArea = component.getByTestId("scroll-area").element();
-    scrollArea.scrollTop = scrollArea.scrollHeight;
+    scrollToEnd(component);
 
     // THEN
-    await expect.element(component.getByTestId("form-actions")).not.toHaveAttribute("data-pinned");
+    await expect.poll(() => getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
+  });
+
+  it("drops the separator at the end of a form whose height is not a whole number of pixels", async () => {
+    // GIVEN
+    const component = await render(
+      <ScrollableForm fieldsClassName={OVERFLOWING_FIELDS_CLASS} scrollAreaClassName="p-0">
+        <p className="text-sm/snug">Line with a fractional height</p>
+      </ScrollableForm>
+    );
+    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+
+    // WHEN
+    scrollToEnd(component);
+
+    // THEN
+    await expect.poll(() => getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
   });
 
   it("draws the separator when content above the form grows and pushes fields out of view", async () => {
@@ -140,7 +182,7 @@ describe("FormActions", () => {
       .classList.replace("h-0", OVERFLOWING_FIELDS_CLASS);
 
     // THEN
-    await expect.element(component.getByTestId("form-actions")).toHaveAttribute("data-pinned");
+    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
   });
 
   it("keeps a field scrolled into view at the bottom edge above the buttons", async () => {
@@ -194,8 +236,26 @@ describe("FormActions", () => {
 
     // WHEN
     const component = await render(<ScrollableForm fieldsClassName={fieldsClassName} />);
+    await waitForFirstFrames();
 
     // THEN
-    expect(component.getByTestId("form-actions").element()).not.toHaveAttribute("data-pinned");
+    expect(getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
+  });
+
+  it("draws no separator when the form fits and content after it overflows", async () => {
+    // GIVEN
+    const fieldsClassName = FITTING_FIELDS_CLASS;
+
+    // WHEN
+    const component = await render(
+      <ScrollableForm
+        fieldsClassName={fieldsClassName}
+        belowFormClassName={OVERFLOWING_FIELDS_CLASS}
+      />
+    );
+    await waitForFirstFrames();
+
+    // THEN
+    expect(getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
   });
 });

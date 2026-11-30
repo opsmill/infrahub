@@ -42,6 +42,40 @@
   }
 }
 
+/* The form's button bar reads whether it is stuck from the marker after it, because a sticky element's own view timeline follows its stuck position. */
+@utility timeline-scope-form-end {
+  timeline-scope: --form-end;
+}
+
+@utility view-timeline-form-end {
+  view-timeline: --form-end block;
+}
+
+@utility pinned-until-form-end {
+  border-top-color: transparent;
+
+  @supports (timeline-scope: --form-end) {
+    animation: form-actions-pinned both step-start;
+    animation-timeline: --form-end;
+  }
+
+  /* Without scroll-driven animations the bar cannot tell it is stuck, and fields must never show through it. */
+  @supports not (timeline-scope: --form-end) {
+    border-top-color: var(--color-border-strong);
+    background-color: var(--color-table-cell-pinned);
+    box-shadow: 0 2rem 0 var(--color-table-cell-pinned);
+  }
+}
+
+@keyframes form-actions-pinned {
+  from {
+    border-top-color: var(--color-border-strong);
+    background-color: var(--color-table-cell-pinned);
+    /* Covers up to 2rem of scroll-area padding beneath the stuck bar; a shadow adds no scroll length. */
+    box-shadow: 0 2rem 0 var(--color-table-cell-pinned);
+  }
+}
+
 body {
   margin: 0;
   font-family: InterVariable, sans-serif;
