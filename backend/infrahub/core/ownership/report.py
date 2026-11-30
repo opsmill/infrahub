@@ -154,7 +154,12 @@ class LinkOwnersReportQuery(Query):
         query = """
 MATCH (link:Relationship)-[r:HAS_OWNER]->(owner:Node)
 WHERE %(open_edge)s
-WITH link, owner, r, COLLECT { MATCH (link)-[:IS_RELATED]-(peer:Node) RETURN DISTINCT peer.kind ORDER BY peer.kind } AS peer_kinds
+// A kind migration leaves the link a closed edge to the vertex of the old kind
+WITH link, owner, r, COLLECT {
+    MATCH (link)-[peer_edge:IS_RELATED]-(peer:Node)
+    WHERE peer_edge.status = "active" AND peer_edge.to IS NULL
+    RETURN DISTINCT peer.kind ORDER BY peer.kind
+} AS peer_kinds
         """ % {"open_edge": OPEN_EDGE_FILTER}
         self.add_to_query(query)
         self.return_labels = [

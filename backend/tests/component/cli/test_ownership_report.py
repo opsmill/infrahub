@@ -8,6 +8,7 @@ from infrahub.core.migrations.graph.m086_close_repository_owner_edges import Mig
 from infrahub.core.migrations.query.node_duplicate import NodeDuplicateQuery, SchemaNodeInfo
 from infrahub.core.node import Node
 from infrahub.core.ownership.report import (
+    LinkOwnerRow,
     OwnershipReport,
     ProtectedValueRow,
     RepositoryOwnerRow,
@@ -220,6 +221,35 @@ async def test_report_skips_the_vertex_that_a_kind_migration_replaced(
             ProtectedValueRow(node_kind="TestVehicle", attribute_name="color", branch=default_branch.name, nb_values=1)
         ],
     )
+
+
+async def test_report_lists_only_the_current_peer_kinds_of_a_link_after_a_kind_migration(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch, car_person_schema: None
+) -> None:
+    group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-team")
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    await _create_car(db=db, name="migrated-car", person=person, link_owner_id=group.id)
+    # The link keeps a closed edge to the vertex of the old kind.
+    migration = await NodeDuplicateQuery.init(
+        db=db,
+        branch=default_branch,
+        kind_updates_map={
+            "TestCar": SchemaNodeInfo(name="Vehicle", namespace="Test", labels=["TestVehicle"], kind="TestVehicle")
+        },
+    )
+    await migration.execute(db=db)
+
+    report = await build_ownership_report(db=db)
+
+    assert report.link_owners == [
+        LinkOwnerRow(
+            identifier="testcar__testperson",
+            peer_kinds=("TestPerson", "TestVehicle"),
+            owner_kind=InfrahubKind.ACCOUNTGROUP,
+            branch=default_branch.name,
+            nb_links=1,
+        )
+    ]
 
 
 async def test_report_lists_a_read_only_repository_as_owner(
