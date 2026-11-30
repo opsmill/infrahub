@@ -158,8 +158,10 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
     their shared nodes in one order. A node delete also locks its
     peer nodes in no fixed order, so these writers can still deadlock through the peers of a deleted node. The
     cascade locks all its nodes first and then deletes them in its own order, because a delete leaves out of its
-    changelog the links that an earlier delete closed. The IPAM reconciler also locks all its nodes first, because a
-    link write locks both of its nodes and comes before the saves.
+    changelog the links that an earlier delete closed. The IPAM reconciler also locks all its nodes first, in a
+    transaction of its own when its caller gives none, because a save locks its node and, on the default branch, a
+    link write locks both of its nodes. A node that is no longer active after its lock stops the reconcile with
+    `NodeNotFoundError`.
   - A caller that saves several nodes in one transaction in another order can still deadlock against one of
     these writers or against another caller, for example two scripts that each call `node.save()` on the same two
     nodes in the reverse order.
@@ -363,7 +365,9 @@ command first prints a warning: `m086` closed the owner edges from attributes to
 empty. Each row counts the attributes of one branch, so an attribute with an owner edge on two branches counts twice
 in the total of its section. The report does not compare the branch of the `HAS_ATTRIBUTE` edge with the branch of
 the owner edge. After a kind change on a branch, the new vertex shares the attribute vertex, so the report also lists
-the owner edges of the default branch under the new kind.
+the owner edges of the default branch under the new kind. The peer kinds of a row of links come from the open
+`IS_RELATED` edges of every branch, not only of the branch of the row: a peer that a branch removed still shows in
+the row of that branch, and a peer that another branch added shows in it too.
 
 ## Limits
 
