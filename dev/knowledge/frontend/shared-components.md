@@ -73,7 +73,7 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 
 **Use `.field.tsx` only inside a `<Form>` from `shared/components/ui/form.tsx`.** Outside a form, use the underlying input from `shared/components/inputs/` or the primitive from `shared/components/ui/`.
 
-**Put the Cancel and submit buttons of a form that can scroll in `FormActions`** from the same file, as the form's last child. How it keeps them in view, and its limits, are in [Building Forms](forms.md#keep-the-buttons-in-view-with-formactions).
+For the Cancel and submit buttons of a form that can scroll, use `FormActions` from the same file: see [Building forms](forms.md#keep-the-buttons-in-view-with-formactions).
 
 ### Tab bars
 

@@ -1,9 +1,8 @@
 # Form Guidelines
 
-> Part of: `dev/guidelines/frontend/` | Related: [Building Forms](../../knowledge/frontend/forms.md)
+> Part of: `dev/guidelines/frontend/` | Related: [Building forms](../../knowledge/frontend/forms.md)
 
-Prescriptive rules for form handling with react-hook-form. Which component a form starts from, the side
-panel, submit and the button bar are in [Building Forms](../../knowledge/frontend/forms.md).
+Prescriptive rules for form handling with react-hook-form. Which component a form starts from, the side panel, what happens on submit, and the button bar are in [Building forms](../../knowledge/frontend/forms.md).
 
 ## Value Structure
 
@@ -272,8 +271,7 @@ Examples: Network device configurations, user account templates, infrastructure 
 
 ### Integration with ObjectForm
 
-`ObjectForm` selects the profile form for node and template kinds that generate profiles. The full
-order of its checks is in [Building Forms](../../knowledge/frontend/forms.md#objectform-picks-a-form-from-the-kind).
+`ObjectForm` picks `FileWithProfileForm`, `NodeWithProfileForm`, or another form for each kind, in the order listed in [Building forms](../../knowledge/frontend/forms.md#objectform-picks-a-form-from-the-kind).
 
 ### Best Practices
 
