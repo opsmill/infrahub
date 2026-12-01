@@ -425,7 +425,7 @@ class SchemaExporter:
                     branch=schema_branch.name,
                     error=str(exc),
                 )
-                return full_document, passes
+                return self._without_full_mode_only_fields(full_data), passes
 
             differences = self._find_differences(
                 stored_elements=stored_elements, processed=baseline, full_elements=full_elements
@@ -453,6 +453,15 @@ class SchemaExporter:
                 differences=[difference.describe() for difference in differences],
             )
         return SchemaExportDocument.model_validate(candidate), passes
+
+    @staticmethod
+    def _without_full_mode_only_fields(full_data: Mapping[str, Any]) -> SchemaExportDocument:
+        """Return the `FULL` document as a `BRIEF` export that writes every value it is allowed to write."""
+        data = copy.deepcopy(dict(full_data))
+        for element in data["nodes"] + data["generics"]:
+            for field_name in FULL_MODE_ONLY_FIELDS:
+                element.pop(field_name, None)
+        return SchemaExportDocument.model_validate(data)
 
     @staticmethod
     def _pinned_properties(schema_branch: SchemaBranch, kind: str) -> set[str]:

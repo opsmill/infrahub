@@ -202,7 +202,7 @@ All entities exist already. No entity is added.
 ### Measurable Outcomes
 
 - **SC-001**: For 100% of the test schemas (`models/base/` and the variation schemas), loading the export into an empty instance gives the same user-defined schema as the source, ignoring IDs, in both `BRIEF` and `FULL` mode. In `BRIEF` mode the comparison also ignores `default_filter` (FR-006a).
-- **SC-002**: Loading an export into an empty instance on the same release or a newer one gives zero errors, for every test schema. It gives zero warnings, except deprecation warnings for `display_labels` and `default_filter` on a node or generic where the schema owner set the property or that took it from a generic (Edge Cases).
+- **SC-002**: Loading an export into an empty instance on the same release or a newer one gives zero errors, for every test schema. It gives zero warnings, except deprecation warnings for `display_labels`, and in `FULL` mode `default_filter`, on a node or generic where the schema owner set the property or that took it from a generic (Edge Cases).
 - **SC-003**: For every test schema, exporting the target again gives a document identical to the first export, apart from the Infrahub version field.
 - **SC-004**: A field that a schema file can set, added to the node, generic, attribute, relationship or attribute-parameter schema models, fails CI until a test schema uses it or it is marked as not needing a test (D12). Read-only fields are not tracked, because the export never writes them.
 - **SC-005**: For every test schema exported in `FULL` mode, a check of the exported file alone finds every value written, except the ones FR-003 and FR-004 leave out and the deprecated forms FR-008 and FR-009 replace.

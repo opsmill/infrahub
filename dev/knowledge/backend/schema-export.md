@@ -107,7 +107,7 @@ produces again on load. It does not use a list of derived fields; it asks proces
 2. Load the candidate into a copy of the core-only schema, the schema of an empty instance
    (`copy_core_schema_baseline` in the route), and run `SchemaBranch.process`, as a schema load does. When
    processing raises `ValueError`, `ValidationError`, `SchemaNotFoundError` or `AttributePathParsingError`, the
-   export returns the `FULL` document and logs a warning.
+   export returns the `FULL` document without the fields in `FULL_MODE_ONLY_FIELDS`, and logs a warning.
 3. Compare every write-visible field of each processed element with the stored element, both normalized
    by `normalize_element_for_comparison` (IDs dropped, deprecated forms converted). The fields in
    `FULL_MODE_ONLY_FIELDS` are not compared, so they are never put back and their absence logs no warning.
@@ -127,8 +127,9 @@ route serializes with `response_model_exclude_unset=True`; without that, every w
 come back. `infrahubctl schema export` writes the JSON body it received, not the SDK models, so the files
 also keep a field that a newer server returns and the SDK's write models do not declare. Before it writes a
 file, the CLI passes the YAML through `format_schema_text`, the function of `infrahubctl schema format`, with
-no option set: the file gets the `yaml-language-server` header and the key order of that command, and the
-function raises `FormatError` instead of writing a file whose values changed.
+no option set: the file gets the `---` marker, the `yaml-language-server` header and the key order of that
+command. The CLI renders every file before it writes any, so when the function raises `FormatError` for a file
+whose values would change, the CLI prints the error, writes no file and exits with code 1.
 
 In two cases the loop returns a document instead of failing the request. Any other error the loop raises
 fails the request.
@@ -136,7 +137,7 @@ fails the request.
 - When processing a candidate raises `ValueError`, `ValidationError`, `SchemaNotFoundError` or
   `AttributePathParsingError`, the exporter logs the warning
   `A schema export candidate failed validation, the export holds every value instead` with the branch and the
-  error, and returns the `FULL` document.
+  error, and returns the `FULL` document without the fields in `FULL_MODE_ONLY_FIELDS`.
 - When differences remain that writing more values cannot remove (the candidate already holds the `FULL`
   value of each), the exporter returns the candidate and logs the warning
   `The schema export loads to values that differ from the stored schema` with each kind, element and field.

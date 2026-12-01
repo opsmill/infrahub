@@ -112,17 +112,20 @@ def _exporter_with_generic_in_baseline(namespace: str, name: str) -> SchemaExpor
     return SchemaExporter(baseline_factory=build_baseline)
 
 
-def test_export_returns_the_full_document_when_processing_rejects_the_candidate(
+def test_export_returns_the_full_document_without_default_filter_when_processing_rejects_the_candidate(
     schema_exporter: SchemaExporter,
 ) -> None:
-    source = load_on_new_baseline(_device_schema())
+    source = load_on_new_baseline(_device_schema(default_filter="name__value"))
     rejecting_exporter = _exporter_with_generic_in_baseline(namespace="Testing", name="Device")
 
     with capture_logs() as records:
         document = rejecting_exporter.export(schema_branch=source, mode=SchemaExportMode.BRIEF, namespaces=None)
 
-    full_document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=None)
-    assert document.model_dump(exclude_unset=True) == full_document.model_dump(exclude_unset=True)
+    expected = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=None).model_dump(
+        exclude_unset=True
+    )
+    assert expected["nodes"][0].pop("default_filter") == "name__value"
+    assert document.model_dump(exclude_unset=True) == expected
     assert [(warning["branch"], warning["error"]) for warning in _warnings(records)] == [
         (
             ROUND_TRIP_BRANCH_NAME,
@@ -310,11 +313,11 @@ def test_brief_export_loads_to_the_same_schema_without_the_fallback(
 def test_brief_export_writes_the_properties_a_node_took_from_its_generic(schema_exporter: SchemaExporter) -> None:
     router = _brief_export(schema_exporter, INHERITED_PROPERTIES)["PinnedRouter"]
 
-    assert {name: router.get(name) for name in PROPERTIES_INHERITED_FROM_GENERIC} == {
+    assert "default_filter" not in router
+    assert {name: router.get(name) for name in PROPERTIES_INHERITED_FROM_GENERIC if name != "default_filter"} == {
         "human_friendly_id": ["name__value"],
         "display_label": "name__value",
         "display_labels": ["name__value"],
-        "default_filter": None,
         "menu_placement": "PinnedRack",
         "uniqueness_constraints": [["name__value"]],
         "icon": "mdi:router",
@@ -326,11 +329,8 @@ def test_brief_export_writes_no_default_filter(schema_exporter: SchemaExporter) 
     with capture_logs() as records:
         elements = _brief_export(schema_exporter, DEPRECATED_DISPLAY_FIELDS)
 
-    assert {kind: element.get("default_filter") for kind, element in elements.items()} == {
-        "OldstyleAsset": None,
-        "OldstyleServer": None,
-        "OldstylePrinter": None,
-    }
+    assert sorted(elements) == ["OldstyleAsset", "OldstylePrinter", "OldstyleServer"]
+    assert [kind for kind, element in elements.items() if "default_filter" in element] == []
     assert _exporter_warnings(records) == []
 
 

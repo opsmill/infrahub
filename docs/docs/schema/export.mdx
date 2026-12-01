@@ -61,7 +61,7 @@ A release earlier than 1.13.0 does not have the endpoint. It answers `GET /api/s
   </TabItem>
 </Tabs>
 
-An export holds the schema file format version, the Infrahub version of the instance that produced it, then the generics and the nodes. `infrahubctl schema export` writes each file in the layout that `infrahubctl schema format` gives a schema file: the file starts with the `yaml-language-server` comment that links the schema file format, and the keys of each node, generic, attribute, relationship and dropdown choice are in the order that `infrahubctl schema format` uses. The example below is the `BRIEF` export of a `Network` namespace with one generic and two nodes:
+An export holds the schema file format version, the Infrahub version of the instance that produced it, then the generics and the nodes. `infrahubctl schema export` writes each file in the layout that `infrahubctl schema format` gives a schema file: the file starts with `---` and the `yaml-language-server` comment that links the schema file format, the keys of each node, generic, attribute, relationship and dropdown choice are in the order that `infrahubctl schema format` uses, and a list that holds no mapping is written on one line. When a file cannot be formatted without changing a value, the command writes no file and exits with code 1. The example below is the `BRIEF` export of a `Network` namespace with one generic and two nodes:
 
 ```yaml
 ---
