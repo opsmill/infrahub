@@ -23,6 +23,16 @@ query {
       node {
         summary
         status
+        operations {
+          edges {
+            node {
+              position
+              operation_type
+              kind
+              migrations { count edges { cause node { migration_name schema_kind status } } }
+            }
+          }
+        }
         applications {
           count
           edges {
@@ -119,6 +129,30 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                 "node": {
                     "summary": "networkinterface_remove",
                     "status": "APPLIED",
+                    "operations": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "NODE_REMOVE",
+                                    "kind": "NetworkInterface",
+                                    "migrations": {
+                                        "count": 1,
+                                        "edges": [
+                                            {
+                                                "cause": "STATED",
+                                                "node": {
+                                                    "migration_name": "node.remove",
+                                                    "schema_kind": "NetworkInterface",
+                                                    "status": "APPLIED",
+                                                },
+                                            }
+                                        ],
+                                    },
+                                }
+                            }
+                        ]
+                    },
                     "applications": {
                         "count": 1,
                         "edges": [
@@ -147,6 +181,26 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                 "node": {
                     "summary": "networkdevice_add_and_1_more",
                     "status": "APPLIED",
+                    "operations": {
+                        "edges": [
+                            {
+                                "node": {
+                                    "position": 0,
+                                    "operation_type": "NODE_ADD",
+                                    "kind": "NetworkDevice",
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            },
+                            {
+                                "node": {
+                                    "position": 1,
+                                    "operation_type": "NODE_ADD",
+                                    "kind": "NetworkInterface",
+                                    "migrations": {"count": 0, "edges": []},
+                                }
+                            },
+                        ]
+                    },
                     "applications": {
                         "count": 1,
                         "edges": [{"node": {"status": "APPLIED", "migrations": {"count": 0, "edges": []}}}],
