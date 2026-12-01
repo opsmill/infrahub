@@ -208,9 +208,9 @@ async def test_owners_of_a_relationship_field_follow_the_node_when_its_kind_chan
         }
     rows = await db.execute_query(
         query="""
-MATCH (n:Node {uuid: $node_id})-[r:HAS_OWNER|HAS_OWNER_SET]->(peer)
+MATCH (n:Node {uuid: $node_id})-[r:HAS_OWNER|HAS_LINEAGE_SET]->(peer)
 WHERE r.status = "active" AND r.to IS NULL AND r.branch = $branch
-OPTIONAL MATCH (peer:OwnerSet)-[set_edge:HAS_OWNER]->(owner:Node)
+OPTIONAL MATCH (peer:LineageSet)-[set_edge:HAS_OWNER]->(owner:Node)
 WHERE set_edge.status = "active" AND set_edge.to IS NULL
 RETURN n.kind AS kind, type(r) AS edge_type, coalesce(peer.uuid, owner.uuid) AS owner_id
 ORDER BY edge_type, owner_id
@@ -219,11 +219,11 @@ ORDER BY edge_type, owner_id
         type=QueryType.READ,
     )
     assert [(row["kind"], row["edge_type"], row["owner_id"]) for row in rows] == [
+        (NEW_KIND, "HAS_LINEAGE_SET", group_ids["network-emea"]),
         *[(NEW_KIND, "HAS_OWNER", owner_id) for owner_id in node_owners],
-        (NEW_KIND, "HAS_OWNER_SET", group_ids["network-emea"]),
     ]
     sets = await db.execute_query(
-        query="MATCH (:Node {uuid: $node_id})-[:HAS_OWNER_SET]->(s:OwnerSet) RETURN count(DISTINCT s) AS sets",
+        query="MATCH (:Node {uuid: $node_id})-[:HAS_LINEAGE_SET]->(s:LineageSet) RETURN count(DISTINCT s) AS sets",
         params={"node_id": person.id},
         type=QueryType.READ,
     )
@@ -319,7 +319,7 @@ async def test_profile_template_and_template_copy_keep_their_owners_when_the_kin
         }
     rows = await db.execute_query(
         query="""
-MATCH (n:Node)-[r:HAS_OWNER_SOURCE|HAS_TARGET_OWNER_SET]->(peer)
+MATCH (n:Node)-[r:HAS_OWNER_SOURCE|HAS_TARGET_LINEAGE_SET]->(peer)
 WHERE r.status = "active" AND r.to IS NULL AND r.branch = $branch
 RETURN n.kind AS kind, type(r) AS edge_type, peer.kind AS peer_kind
 ORDER BY kind
@@ -328,8 +328,8 @@ ORDER BY kind
         type=QueryType.READ,
     )
     assert [(row["kind"], row["edge_type"], row["peer_kind"]) for row in rows] == [
-        ("ProfileTest2Gadget", "HAS_TARGET_OWNER_SET", None),
-        ("TemplateTest2Gadget", "HAS_TARGET_OWNER_SET", None),
+        ("ProfileTest2Gadget", "HAS_TARGET_LINEAGE_SET", None),
+        ("TemplateTest2Gadget", "HAS_TARGET_LINEAGE_SET", None),
         ("Test2Gadget", "HAS_OWNER_SOURCE", "TemplateTest2Gadget"),
     ]
     await verify_graph(db=db, kinds=[*previous_kinds.values(), *new_kinds.values()])
@@ -442,7 +442,7 @@ async def test_attribute_rename_on_two_branches_after_a_kind_change_on_one_branc
         }
     rows = await db.execute_query(
         query="""
-MATCH (:Node {uuid: $node_id})-[:HAS_TARGET_OWNER_SET]->(s:OwnerSet {attribute: "label"})
+MATCH (:Node {uuid: $node_id})-[:HAS_TARGET_LINEAGE_SET]->(s:LineageSet {attribute: "label"})
 RETURN count(DISTINCT s) AS sets
         """,
         params={"node_id": profile.id},

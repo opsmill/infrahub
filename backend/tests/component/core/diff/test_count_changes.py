@@ -47,8 +47,8 @@ CALL () {
     AND (p.branch_support = "aware" OR q.branch_support = "aware")
     RETURN diff_rel.branch AS branch_name, count(*) AS num_changes
   UNION ALL
-    // an OwnerSet has no branch support, and an edge that starts at one counts once
-    MATCH (:OwnerSet)-[diff_rel]->()
+    // a LineageSet has no branch support, and an edge that starts at one counts once
+    MATCH (:LineageSet)-[diff_rel]->()
     WHERE diff_rel.branch IN $branch_names
     AND (
         (diff_rel.from >= $from_time AND diff_rel.from < $to_time)
@@ -416,7 +416,7 @@ async def test_count_matches_for_owner_source_and_pool_reservation_edges(
     assert largest[GLOBAL_BRANCH_NAME] > 0
 
 
-async def test_owner_set_edge_counts_once_and_matches_the_full_scan(
+async def test_lineage_set_edge_counts_once_and_matches_the_full_scan(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
     dataset = await load_owner_dataset(db=db, default_branch=default_branch)
@@ -434,7 +434,7 @@ async def test_owner_set_edge_counts_once_and_matches_the_full_scan(
     await set_owners(db=db, branch=branch, node_id=dataset.ids["device-a"], owner_ids=(), holder=rack)
     timeline.mark()
 
-    # The HAS_OWNER_SET edge counts for the device, and the owner edge of the set counts once.
+    # The HAS_LINEAGE_SET edge counts for the device, and the owner edge of the set counts once.
     count = await indexed_count(db=db, branch_names=[branch.name], from_time=before_write, to_time=after_write)
     assert count == {branch.name: 2}
     await assert_counts_match_in_every_window(

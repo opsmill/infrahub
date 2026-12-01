@@ -79,10 +79,10 @@ async def _active_edges(db: InfrahubDatabase, branch: Branch, node_ids: list[str
     """
     branch_filter, params = branch.get_query_filter_path(at=Timestamp().to_string())
     query = """
-MATCH (n:Node)-[:HAS_ATTRIBUTE|HAS_OWNER_SET|HAS_TARGET_OWNER_SET*0..1]->(h)
+MATCH (n:Node)-[:HAS_ATTRIBUTE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET*0..1]->(h)
 WHERE n.uuid IN $node_ids
 WITH DISTINCT h
-MATCH (h)-[e:HAS_OWNER|HAS_OWNER_SET|HAS_TARGET_OWNER_SET|HAS_OWNER_SOURCE|HAS_SOURCE]-(peer)
+MATCH (h)-[e:HAS_OWNER|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_OWNER_SOURCE|HAS_SOURCE]-(peer)
 WITH DISTINCT startNode(e) AS start_vertex, type(e) AS edge_type, endNode(e) AS end_vertex
 CALL (start_vertex, edge_type, end_vertex) {
     MATCH (start_vertex)-[r:$(edge_type)]->(end_vertex)
@@ -97,7 +97,7 @@ UNWIND [start_vertex, end_vertex] AS vertex
 WITH start_vertex, edge_type, end_vertex, collect(
     CASE
         WHEN vertex:Attribute THEN "Attribute"
-        WHEN vertex:OwnerSet THEN "OwnerSet"
+        WHEN vertex:LineageSet THEN "LineageSet"
         WHEN vertex:NoOwner THEN "NoOwner"
         ELSE vertex.kind
     END
@@ -146,18 +146,18 @@ async def test_removal_of_a_kind_closes_the_owner_edges_and_the_source_edges_of_
     person_id = cars_and_person.person_id
     dc_emea, security = cars_and_person.group_ids
     car_schema = registry.schema.get(name=CAR_KIND, branch=default_branch, duplicate=False)
-    owner_set = field_holder(schema=car_schema, field_name="owner")
+    lineage_set = field_holder(schema=car_schema, field_name="owner")
     color = field_holder(schema=car_schema, field_name="color")
     person_name = field_holder(
         schema=registry.schema.get(name=PERSON_KIND, branch=default_branch, duplicate=False), field_name="name"
     )
-    assert owner_set
+    assert lineage_set
     assert color
     assert person_name
     for node_id, holder, owner_ids, template_id in (
         (accord_id, NODE_HOLDER, (dc_emea,), person_id),
         (accord_id, NODE_SOURCES_HOLDER, (security,), None),
-        (accord_id, owner_set, (security,), person_id),
+        (accord_id, lineage_set, (security,), person_id),
         (accord_id, color, (dc_emea,), None),
         (accord_id, NODE_TARGET_HOLDER, NO_OWNER, None),
         (camry_id, NODE_HOLDER, NO_OWNER, None),
@@ -177,15 +177,15 @@ async def test_removal_of_a_kind_closes_the_owner_edges_and_the_source_edges_of_
     assert car_edges == [
         ("Attribute", "HAS_OWNER", InfrahubKind.ACCOUNTGROUP),
         ("Attribute", "HAS_OWNER", "NoOwner"),
-        ("OwnerSet", "HAS_OWNER", InfrahubKind.ACCOUNTGROUP),
-        ("OwnerSet", "HAS_OWNER", "NoOwner"),
-        ("OwnerSet", "HAS_OWNER_SOURCE", PERSON_KIND),
+        ("LineageSet", "HAS_OWNER", InfrahubKind.ACCOUNTGROUP),
+        ("LineageSet", "HAS_OWNER", "NoOwner"),
+        ("LineageSet", "HAS_OWNER_SOURCE", PERSON_KIND),
+        (CAR_KIND, "HAS_LINEAGE_SET", "LineageSet"),
         (CAR_KIND, "HAS_OWNER", InfrahubKind.ACCOUNTGROUP),
         (CAR_KIND, "HAS_OWNER", "NoOwner"),
-        (CAR_KIND, "HAS_OWNER_SET", "OwnerSet"),
         (CAR_KIND, "HAS_OWNER_SOURCE", PERSON_KIND),
         (CAR_KIND, "HAS_SOURCE", InfrahubKind.ACCOUNTGROUP),
-        (CAR_KIND, "HAS_TARGET_OWNER_SET", "OwnerSet"),
+        (CAR_KIND, "HAS_TARGET_LINEAGE_SET", "LineageSet"),
     ]
     assert await _active_edges(db=db, branch=branch, node_ids=cars_and_person.car_ids) == []
     assert await _read(db=db, branch=branch, node_id=person_id) == person_before
@@ -240,19 +240,19 @@ async def test_removal_of_a_kind_keeps_the_owners_and_sources_that_are_its_nodes
         ("Attribute", "HAS_OWNER", CAR_KIND),
         ("Attribute", "HAS_OWNER_SOURCE", CAR_KIND),
         ("Attribute", "HAS_SOURCE", CAR_KIND),
-        ("OwnerSet", "HAS_OWNER", CAR_KIND),
-        ("OwnerSet", "HAS_OWNER_SOURCE", CAR_KIND),
+        ("LineageSet", "HAS_OWNER", CAR_KIND),
+        ("LineageSet", "HAS_OWNER_SOURCE", CAR_KIND),
+        (PERSON_KIND, "HAS_LINEAGE_SET", "LineageSet"),
         (PERSON_KIND, "HAS_OWNER", CAR_KIND),
-        (PERSON_KIND, "HAS_OWNER_SET", "OwnerSet"),
         (PERSON_KIND, "HAS_OWNER_SOURCE", CAR_KIND),
         (PERSON_KIND, "HAS_SOURCE", CAR_KIND),
     ]
     assert await _active_edges(db=db, branch=branch, node_ids=[person_id]) == [
         ("Attribute", "HAS_OWNER", CAR_KIND),
         ("Attribute", "HAS_SOURCE", CAR_KIND),
-        ("OwnerSet", "HAS_OWNER", CAR_KIND),
+        ("LineageSet", "HAS_OWNER", CAR_KIND),
+        (PERSON_KIND, "HAS_LINEAGE_SET", "LineageSet"),
         (PERSON_KIND, "HAS_OWNER", CAR_KIND),
-        (PERSON_KIND, "HAS_OWNER_SET", "OwnerSet"),
         (PERSON_KIND, "HAS_SOURCE", CAR_KIND),
     ]
     stored = await _read(db=db, branch=branch, node_id=person_id)

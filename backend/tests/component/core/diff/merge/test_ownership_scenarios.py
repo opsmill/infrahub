@@ -110,7 +110,7 @@ class OwnerListHolder:
 
     @property
     def set_edges(self) -> int:
-        """Return the number of edges from the node to an owner set that the holder needs for a state that is not inherit."""
+        """Return the number of edges from the node to a lineage set that the holder needs for a state that is not inherit."""
         return 1 if self.holder.kind in {HolderKind.FIELD_SET, HolderKind.TARGET_SET} else 0
 
     @property

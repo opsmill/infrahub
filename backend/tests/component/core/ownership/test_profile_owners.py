@@ -85,7 +85,7 @@ async def _given_owner_edges(db: InfrahubDatabase, profile_id: str) -> list[tupl
     """Return the edge to each set of owners that a profile gives, then the edges of the set, as stored."""
     rows = await db.execute_query(
         query="""
-        MATCH (:Node {uuid: $profile_id})-[attached:HAS_TARGET_OWNER_SET]->(s:OwnerSet)
+        MATCH (:Node {uuid: $profile_id})-[attached:HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
         OPTIONAL MATCH (s)-[r:HAS_OWNER]->(peer)
         UNWIND [[attached, "set"], [r, peer.uuid]] AS item
         WITH DISTINCT item[0] AS edge, item[1] AS peer
@@ -99,17 +99,17 @@ async def _given_owner_edges(db: InfrahubDatabase, profile_id: str) -> list[tupl
     return sorted((row["edge_type"], row["peer"], row["branch"], row["status"], row["is_open"]) for row in rows)
 
 
-async def _count_owner_sets(db: InfrahubDatabase, profile_id: str) -> int:
+async def _count_lineage_sets(db: InfrahubDatabase, profile_id: str) -> int:
     rows = await db.execute_query(
         query="""
-        MATCH (:Node {uuid: $profile_id})-[:HAS_TARGET_OWNER_SET]->(s:OwnerSet)
-        RETURN count(DISTINCT s) AS owner_sets
+        MATCH (:Node {uuid: $profile_id})-[:HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
+        RETURN count(DISTINCT s) AS lineage_sets
         """,
         params={"profile_id": profile_id},
-        name="test_count_owner_sets",
+        name="test_count_lineage_sets",
         type=QueryType.READ,
     )
-    return rows[0]["owner_sets"]
+    return rows[0]["lineage_sets"]
 
 
 @dataclass
@@ -785,14 +785,14 @@ class TestProfileOwnerChanges:
         main = dataset.branch.name
         assert await _given_owner_edges(db=db, profile_id=profile.id) == [
             ("HAS_OWNER", dataset.groups["dc-emea"], main, "active", True),
-            ("HAS_TARGET_OWNER_SET", "set", main, "active", True),
+            ("HAS_TARGET_LINEAGE_SET", "set", main, "active", True),
         ]
 
         await profile.delete(db=db)
 
         assert await _given_owner_edges(db=db, profile_id=profile.id) == [
             ("HAS_OWNER", dataset.groups["dc-emea"], main, "active", False),
-            ("HAS_TARGET_OWNER_SET", "set", main, "active", False),
+            ("HAS_TARGET_LINEAGE_SET", "set", main, "active", False),
         ]
         assert await _resolve(db=db, branch=dataset.branch, node_ids=[device.id]) == {
             device.id: ResolvedOwnership(
@@ -812,13 +812,13 @@ class TestProfileOwnerChanges:
         emea, security = dataset.groups["dc-emea"], dataset.groups["dc-security"]
 
         await _write(db=db, branch=other_branch, node_id=profile.id, holder=NODE_TARGET_HOLDER, owner_ids=None)
-        sets_after_inherit = await _count_owner_sets(db=db, profile_id=profile.id)
+        sets_after_inherit = await _count_lineage_sets(db=db, profile_id=profile.id)
         await _write(db=db, branch=other_branch, node_id=profile.id, holder=NODE_TARGET_HOLDER, owner_ids=(emea,))
         await _write(db=db, branch=dataset.branch, node_id=profile.id, holder=NODE_TARGET_HOLDER, owner_ids=(security,))
         await _write(db=db, branch=other_branch, node_id=profile.id, holder=NODE_TARGET_HOLDER, owner_ids=())
 
         assert sets_after_inherit == 0
-        assert await _count_owner_sets(db=db, profile_id=profile.id) == 1
+        assert await _count_lineage_sets(db=db, profile_id=profile.id) == 1
         assert await _stored(db=db, branch=dataset.branch, node_id=profile.id) == {
             NODE_TARGET_HOLDER: StoredOwnerState(owner_ids=(security,))
         }
@@ -828,7 +828,7 @@ class TestProfileOwnerChanges:
 
         await _write(db=db, branch=dataset.branch, node_id=profile.id, holder=NODE_TARGET_HOLDER, owner_ids=None)
 
-        assert await _count_owner_sets(db=db, profile_id=profile.id) == 1
+        assert await _count_lineage_sets(db=db, profile_id=profile.id) == 1
         assert await _stored(db=db, branch=dataset.branch, node_id=profile.id) == {}
         assert await _stored(db=db, branch=other_branch, node_id=profile.id) == {
             NODE_TARGET_HOLDER: StoredOwnerState(owner_ids=())

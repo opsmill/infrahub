@@ -9,7 +9,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations.query.owner_set_attribute import OwnerSetKeyMigrationQuery
+from infrahub.core.migrations.query.lineage_set_attribute import LineageSetKeyMigrationQuery
 from infrahub.core.node import Node
 from infrahub.core.ownership.fields import NODE_OWNERS_FIELD, owner_list_value
 from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, HolderKind, StoredOwnerState, field_holder
@@ -70,7 +70,7 @@ async def _write(
 
 async def _count_field_sets(db: InfrahubDatabase, node_id: str) -> int:
     records = await db.execute_query(
-        query="MATCH (:Node {uuid: $node_id})-[:HAS_OWNER_SET]->(s:OwnerSet) RETURN count(DISTINCT s) AS sets",
+        query="MATCH (:Node {uuid: $node_id})-[:HAS_LINEAGE_SET]->(s:LineageSet) RETURN count(DISTINCT s) AS sets",
         params={"node_id": node_id},
     )
     return records[0]["sets"]
@@ -169,7 +169,7 @@ async def test_write_reuses_a_set_that_has_another_property(
 ) -> None:
     holder = _holder(default_branch=default_branch, field_name="cars")
     await _write(db=db, branch=default_branch, node_id=person.id, holder=holder, owner_ids=group_ids[:1])
-    await db.execute_query(query='MATCH (s:OwnerSet) SET s.note = "not part of the key"')
+    await db.execute_query(query='MATCH (s:LineageSet) SET s.note = "not part of the key"')
 
     await _write(db=db, branch=default_branch, node_id=person.id, holder=holder, owner_ids=group_ids[1:])
 
@@ -186,15 +186,15 @@ async def test_graph_validation_reports_two_sets_with_the_same_key(
 
     await db.execute_query(
         query="""
-MATCH (n:Node {uuid: $node_id})-[e:HAS_OWNER_SET]->(s:OwnerSet)
-CREATE (n)-[copy:HAS_OWNER_SET]->(duplicate:OwnerSet)
+MATCH (n:Node {uuid: $node_id})-[e:HAS_LINEAGE_SET]->(s:LineageSet)
+CREATE (n)-[copy:HAS_LINEAGE_SET]->(duplicate:LineageSet)
 SET duplicate = properties(s), copy = properties(e)
 """,
         params={"node_id": person.id},
     )
 
     violations = await collect_graph_violations(db=db, kinds=["TestPerson"])
-    assert [violation.check for violation in violations] == [GraphCheck.DUPLICATE_OWNER_SETS]
+    assert [violation.check for violation in violations] == [GraphCheck.DUPLICATE_LINEAGE_SETS]
     assert person.id in violations[0].message
 
 
@@ -214,7 +214,7 @@ async def test_node_delete_closes_each_owner_edge_of_its_attributes_and_sets(
 
     records = await db.execute_query(
         query="""
-MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE|HAS_OWNER_SET]->(holder)-[r:HAS_OWNER]->(:Node)
+MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE|HAS_LINEAGE_SET]->(holder)-[r:HAS_OWNER]->(:Node)
 WHERE r.status = "active" AND r.to IS NULL
 RETURN count(r) AS open_edges
 """,
@@ -234,7 +234,7 @@ async def test_graph_validation_reports_an_open_owner_edge_of_a_set_of_a_deleted
 
     await db.execute_query(
         query="""
-MATCH (:Node {uuid: $node_id})-[:HAS_OWNER_SET]->(:OwnerSet)-[r:HAS_OWNER]->(:Node)
+MATCH (:Node {uuid: $node_id})-[:HAS_LINEAGE_SET]->(:LineageSet)-[r:HAS_OWNER]->(:Node)
 SET r.to = NULL
 """,
         params={"node_id": person.id},
@@ -242,7 +242,7 @@ SET r.to = NULL
 
     violations = await collect_graph_violations(db=db, kinds=["TestPerson"])
     assert [violation.check for violation in violations] == [GraphCheck.ORPHANED_ACTIVE_EDGES]
-    assert "HAS_OWNER edge on OwnerSet 'testcar__testperson'" in violations[0].message
+    assert "HAS_OWNER edge on LineageSet 'testcar__testperson'" in violations[0].message
 
 
 @pytest.mark.parametrize(
@@ -302,8 +302,8 @@ async def test_owner_write_and_node_delete_in_open_transactions_leave_no_open_ow
     records = await db.execute_query(
         query="""
 MATCH (n:Node {uuid: $node_id})
-MATCH (h)-[r:HAS_OWNER|HAS_OWNER_SET]->()
-WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_OWNER_SET]->(h) })
+MATCH (h)-[r:HAS_OWNER|HAS_LINEAGE_SET]->()
+WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_LINEAGE_SET]->(h) })
 AND r.branch = $branch AND r.status = "active" AND r.to IS NULL
 RETURN count(r) AS open_edges
 """,
@@ -342,8 +342,8 @@ async def test_owner_write_at_a_time_before_a_committed_node_delete_fails(
     records = await db.execute_query(
         query="""
 MATCH (n:Node {uuid: $node_id})
-MATCH (h)-[r:HAS_OWNER|HAS_OWNER_SET]->()
-WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_OWNER_SET]->(h) })
+MATCH (h)-[r:HAS_OWNER|HAS_LINEAGE_SET]->()
+WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_LINEAGE_SET]->(h) })
 AND r.status = "active" AND r.to IS NULL
 RETURN count(r) AS open_edges
 """,
@@ -364,8 +364,8 @@ async def _open_owner_edges(db: InfrahubDatabase, node_id: str) -> int:
     records = await db.execute_query(
         query="""
 MATCH (n:Node {uuid: $node_id})
-MATCH (h)-[r:HAS_OWNER|HAS_OWNER_SET]->()
-WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_OWNER_SET]->(h) })
+MATCH (h)-[r:HAS_OWNER|HAS_LINEAGE_SET]->()
+WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_LINEAGE_SET]->(h) })
 AND r.status = "active" AND r.to IS NULL
 RETURN count(r) AS open_edges
 """,
@@ -632,7 +632,7 @@ async def test_attribute_rename_gives_no_set_to_a_node_whose_delete_commits_whil
     async def rename_attribute() -> None:
         await asyncio.wait_for(node_is_deleted.wait(), timeout=SECONDS_TO_WAIT)
         async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            query = await OwnerSetKeyMigrationQuery.init(
+            query = await LineageSetKeyMigrationQuery.init(
                 db=dbt,
                 branch=default_branch,
                 at=rename_at,
@@ -648,8 +648,8 @@ async def test_attribute_rename_gives_no_set_to_a_node_whose_delete_commits_whil
     records = await db.execute_query(
         query="""
 MATCH (n:Node {uuid: $node_id})
-MATCH (h)-[r:HAS_OWNER|HAS_TARGET_OWNER_SET]->()
-WHERE (h = n OR EXISTS { (n)-[:HAS_TARGET_OWNER_SET]->(h) })
+MATCH (h)-[r:HAS_OWNER|HAS_TARGET_LINEAGE_SET]->()
+WHERE (h = n OR EXISTS { (n)-[:HAS_TARGET_LINEAGE_SET]->(h) })
 AND r.status = "active" AND r.to IS NULL
 RETURN count(r) AS open_edges
 """,

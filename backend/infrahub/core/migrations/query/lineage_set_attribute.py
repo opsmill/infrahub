@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
-from infrahub.core.ownership.queries import owner_set_key_filter
+from infrahub.core.ownership.queries import lineage_set_key_filter
 from infrahub.core.query import QueryType
 from infrahub.core.schema.generic_schema import GenericSchema
 
@@ -48,7 +48,7 @@ CALL (n) {
 """
 
 
-class OwnerSetKeyMigrationQuery(MigrationSelectionQuery):
+class LineageSetKeyMigrationQuery(MigrationSelectionQuery):
     """Close the sets of owners of one field of the nodes of some kinds, and their edges.
 
     For a renamed attribute, the owners first go to the set with the new name. The key of a set is a vertex
@@ -59,7 +59,7 @@ class OwnerSetKeyMigrationQuery(MigrationSelectionQuery):
     On the default branch, the new set of such a node gets its edges on the global branch.
     """
 
-    name = "migration_owner_set_key"
+    name = "migration_lineage_set_key"
     type: QueryType = QueryType.WRITE
     insert_return: bool = False
     selected_node: ClassVar[str] = "n"
@@ -92,7 +92,7 @@ class OwnerSetKeyMigrationQuery(MigrationSelectionQuery):
         branch_filter, _ = self.branch.get_query_filter_path(at=self.at)
         return """
 %(node_match)s
-MATCH (n)-[:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(s:OwnerSet)
+MATCH (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
 WHERE %(same_key)s
 WITH DISTINCT n, s
 %(lock)s
@@ -114,7 +114,7 @@ CALL (n) {
 WITH n, s, is_active
 WHERE $new_set_key IS NULL OR is_active
 CALL (n, s) {
-    MATCH (n)-[r:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(s)
+    MATCH (n)-[r:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s)
     WHERE %(branch_filter)s
     RETURN r AS attached
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -127,7 +127,7 @@ WHERE attached.status = "active"
                 "n", self.node_kinds, conditions=["none(label IN labels(n) WHERE label IN $kinds_to_skip)"]
             ),
             "branch_filter": branch_filter,
-            "same_key": owner_set_key_filter(vertex="s", key="set_key"),
+            "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
             "lock": NODE_LOCK if lock else "",
         }
 
@@ -183,7 +183,7 @@ CALL (n, attached, held) {
     WITH n, attached, held
     WHERE $new_set_key IS NOT NULL
     CALL (n, attached) {
-        OPTIONAL MATCH (:Node {uuid: n.uuid})-[e:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(existing:OwnerSet)
+        OPTIONAL MATCH (:Node {uuid: n.uuid})-[e:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(existing:LineageSet)
         WHERE type(e) = type(attached) AND %(same_new_key)s
         RETURN existing
         ORDER BY elementId(existing)
@@ -192,7 +192,7 @@ CALL (n, attached, held) {
     CALL (existing) {
         WITH existing
         WHERE existing IS NULL
-        CREATE (created:OwnerSet)
+        CREATE (created:LineageSet)
         SET created = $new_set_key
         RETURN created AS new_set
         UNION
@@ -223,17 +223,17 @@ CALL (edge) {
     WITH edge, startNode(edge) AS holder, endNode(edge) AS peer
     WHERE edge.branch <> $branch
     OR EXISTS {
-        MATCH (holder)-[inherited:HAS_OWNER|HAS_OWNER_SOURCE|HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(peer)
+        MATCH (holder)-[inherited:HAS_OWNER|HAS_OWNER_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(peer)
         WHERE type(inherited) = type(edge) AND inherited.branch <> $branch
         AND inherited.status = "active" AND %(inherited_filter)s
     }
     CREATE (holder)-[:$(type(edge)) $deleted_edge]->(peer)
 }
-RETURN DISTINCT elementId(s) AS owner_set
+RETURN DISTINCT elementId(s) AS lineage_set
         """ % {
             "selection": self.render_selection(lock=True),
             "branch_filter": branch_filter,
             "inherited_filter": inherited_filter,
-            "same_new_key": owner_set_key_filter(vertex="existing", key="new_set_key"),
+            "same_new_key": lineage_set_key_filter(vertex="existing", key="new_set_key"),
         }
         self.add_to_query(query)

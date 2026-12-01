@@ -78,13 +78,13 @@ class NodeRemoveMigrationBaseQuery(MigrationQuery):
 class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     """Close inbound edges that point to nodes of the removed kind.
 
-    Inbound edge types from another Node/Attribute/Relationship/OwnerSet to our active_node:
+    Inbound edge types from another Node/Attribute/Relationship/LineageSet to our active_node:
       - HAS_SOURCE        (Relationship -> Node)               : peer is the link with the source
       - HAS_OWNER         (Relationship -> Node)               : peer is the link with the owner
-      - HAS_OWNER_SOURCE  (Attribute|Node|OwnerSet -> Node)    : peer is the vertex with the owners
+      - HAS_OWNER_SOURCE  (Attribute|Node|LineageSet -> Node)    : peer is the vertex with the owners
       - IS_RELATED        (Node <-> Relationship, either dir)  : peer is the Relationship
 
-    The HAS_SOURCE and HAS_OWNER edges from an Attribute, a Node or an OwnerSet stay open.
+    The HAS_SOURCE and HAS_OWNER edges from an Attribute, a Node or a LineageSet stay open.
 
     For each such edge we close it on the migration branch and create a matching deleted
     edge so that downstream branches see the removal.
@@ -118,7 +118,7 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     // ----------------------------------------------------------
     // For each inbound edge to active_node, find the latest active edge on the branch
     // ----------------------------------------------------------
-    MATCH (active_node)<-[r:IS_RELATED|HAS_SOURCE|HAS_OWNER|HAS_OWNER_SOURCE]-(peer:Attribute|Relationship|Node|OwnerSet)
+    MATCH (active_node)<-[r:IS_RELATED|HAS_SOURCE|HAS_OWNER|HAS_OWNER_SOURCE]-(peer:Attribute|Relationship|Node|LineageSet)
     // The owner and source edges to a removed node stay open, as after the delete of the node.
     WHERE NOT (type(r) IN ["HAS_OWNER", "HAS_SOURCE"] AND NOT peer:Relationship)
     WITH DISTINCT active_node, type(r) AS edge_type, peer
@@ -137,7 +137,7 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     // ----------------------------------------------------------
     CALL (peer_node) {
         WITH peer_node
-        WHERE $set_metadata AND NOT peer_node:OwnerSet
+        WHERE $set_metadata AND NOT peer_node:LineageSet
         %(stamp_peer_node)s
     }
 
@@ -233,10 +233,10 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
       - IS_PART_OF    (Node -> Root)
       - IS_RELATED    (Node <-> Relationship, either dir)
       - HAS_OWNER, HAS_SOURCE, HAS_OWNER_SOURCE (Node -> Node, or HAS_OWNER Node -> NoOwner)
-      - HAS_OWNER_SET, HAS_TARGET_OWNER_SET (Node -> OwnerSet)
+      - HAS_LINEAGE_SET, HAS_TARGET_LINEAGE_SET (Node -> LineageSet)
 
-    After closing the parent HAS_ATTRIBUTE/IS_RELATED/HAS_OWNER_SET/HAS_TARGET_OWNER_SET edge, the
-    Attribute/Relationship/OwnerSet vertex is orphaned from active_node's perspective. We must also
+    After closing the parent HAS_ATTRIBUTE/IS_RELATED/HAS_LINEAGE_SET/HAS_TARGET_LINEAGE_SET edge, the
+    Attribute/Relationship/LineageSet vertex is orphaned from active_node's perspective. We must also
     close any active sub-edges hanging off that vertex (HAS_VALUE, HAS_SOURCE, HAS_OWNER,
     HAS_OWNER_SOURCE, IS_PROTECTED, far-side IS_RELATED) on the same branch
     """
@@ -276,8 +276,8 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     WITH active_node
     MATCH (active_node)-[
         e:HAS_ATTRIBUTE|IS_RELATED|IS_PART_OF
-        |HAS_OWNER|HAS_OWNER_SET|HAS_TARGET_OWNER_SET|HAS_OWNER_SOURCE|HAS_SOURCE
-    ]->(peer:Attribute|Relationship|Root|Node|NoOwner|OwnerSet)
+        |HAS_OWNER|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_OWNER_SOURCE|HAS_SOURCE
+    ]->(peer:Attribute|Relationship|Root|Node|NoOwner|LineageSet)
     WITH DISTINCT active_node, type(e) AS edge_type, peer
     CALL (active_node, edge_type, peer) {
         MATCH (active_node)-[r:$(edge_type)]->(peer)
@@ -325,10 +325,10 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     }
 
     // ----------------------------------------------------------
-    // Close sub-edges hanging off the Attribute/Relationship/OwnerSet peer vertex
+    // Close sub-edges hanging off the Attribute/Relationship/LineageSet peer vertex
     // ----------------------------------------------------------
     WITH DISTINCT active_node, peer_node
-    MATCH (peer_node:Attribute|Relationship|OwnerSet)-[e]-(sub_peer)
+    MATCH (peer_node:Attribute|Relationship|LineageSet)-[e]-(sub_peer)
     WHERE sub_peer <> active_node
     WITH DISTINCT active_node, peer_node, type(e) AS sub_edge_type, sub_peer
     CALL (peer_node, sub_edge_type, sub_peer) {

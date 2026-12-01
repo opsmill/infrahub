@@ -13,11 +13,11 @@ A holder is the vertex that carries one list of owners. `HolderKind` (`core/owne
 |---|---|---|
 | `NODE` | the `Node` vertex | the node itself |
 | `ATTRIBUTE` | the `Attribute` vertex | `HAS_ATTRIBUTE` |
-| `FIELD_SET` | an `OwnerSet` vertex with `identifier` and `direction` | `HAS_OWNER_SET` |
-| `TARGET_SET` | an `OwnerSet` vertex | `HAS_TARGET_OWNER_SET` |
+| `FIELD_SET` | a `LineageSet` vertex with `identifier` and `direction` | `HAS_LINEAGE_SET` |
+| `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` |
 | `SOURCES` | the `Node` vertex | the node itself |
 
-- A relationship field has no vertex of its own, so its owners go on an `OwnerSet`. The key of the set is the
+- A relationship field has no vertex of its own, so its owners go on a `LineageSet`. The key of the set is the
   `identifier` and the `direction` of the relationship.
 - A `TARGET_SET` holds the owners that a profile or an object template gives. Without a key, the owners go to the
   nodes. With `attribute`, or with `identifier` and `direction`, the owners go to that field of the nodes.
@@ -37,7 +37,7 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   `NoOwner` has no `Node` label. So a read of the owners of a holder skips this edge:
   - The read of the stored states drops the ID of `NoOwner` from the owners (`_stored_state` in
     `core/ownership/repository.py`). The diff, its labels and the changelog get their owner lists from this read.
-  - A Cypher query that reads owners from a `HAS_OWNER` edge of a `Node`, `Attribute` or `OwnerSet` vertex ends the
+  - A Cypher query that reads owners from a `HAS_OWNER` edge of a `Node`, `Attribute` or `LineageSet` vertex ends the
     edge at `(:Node)`, as the `owner` property of an attribute does (`NodeListGetAttributeQuery`). A query that ends
     it at any vertex returns `NoOwner` as an owner.
 - The creation of the `Root` vertex (`create_root_node`) and the graph migration `m087` create the `NoOwner` vertex. The write query also has a `MERGE` for a
@@ -54,10 +54,10 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   and are not part of this model.
   The merge of a branch that deletes a node closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship`
   vertex to that node, and the `HAS_SOURCE` edges from an `Attribute` vertex. The `HAS_OWNER` edges from a `Node`,
-  `Attribute` or `OwnerSet` vertex and the `HAS_SOURCE` edges from a `Node` vertex stay, so that a list shows a
+  `Attribute` or `LineageSet` vertex and the `HAS_SOURCE` edges from a `Node` vertex stay, so that a list shows a
   deleted owner or a deleted source.
 - A read applies one of two rules to the `HAS_OWNER` and `HAS_SOURCE` edges of a vertex:
-  - From a `Node`, `Attribute` or `OwnerSet` vertex, the read takes the latest edge for each peer, so several
+  - From a `Node`, `Attribute` or `LineageSet` vertex, the read takes the latest edge for each peer, so several
     owners can be active together (`NodeOwnerStateReadQuery`, and the `owner` property in
     `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of a `Node` vertex use this rule too.
   - From a `Relationship` vertex, the read takes the latest edge for each edge type, so the link has one owner and
@@ -101,10 +101,10 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
     stays in the list. The object conversion (`store_owner_states`), the copy from an object template
     (`copy_from_template`) and the owner resolution of a merge (`DiffMerger._apply_owner_diff_resolutions`) use
     this rule.
-- The query looks for the `OwnerSet` with the same key on all branches and on each `Node` vertex of the UUID, and
+- The query looks for the `LineageSet` with the same key on all branches and on each `Node` vertex of the UUID, and
   reuses it. So after a kind migration on one branch, the two branches write to the same set. It creates a set only
   for the first owner or the first "no owner". When the set goes back to inherit, its edges close and the vertex stays.
-- The query compares only the key properties of a set (`owner_set_key_filter`), so another property on the vertex
+- The query compares only the key properties of a set (`lineage_set_key_filter`), so another property on the vertex
   does not hide the set.
 - Before the query checks that the node is active, it takes a write lock on the node vertex in the database
   (`SET n.uuid = n.uuid`), for every kind of holder. The lock lasts until the commit of the transaction. So two
@@ -185,12 +185,12 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   delete.
 - `verify_graph` reports an open owner edge on a deleted attribute or on a set that its node no longer holds
   (`GraphCheck.ORPHANED_ACTIVE_EDGES`). It does not
-  report a `HAS_OWNER` edge from a `Node`, `Attribute` or `OwnerSet` vertex, or a `HAS_SOURCE` edge from a `Node`
+  report a `HAS_OWNER` edge from a `Node`, `Attribute` or `LineageSet` vertex, or a `HAS_SOURCE` edge from a `Node`
   vertex, to a deleted node, also when a write adds the edge after the delete, because a copy of a list keeps a
   deleted owner. It reports such an edge from a `Relationship` vertex, and a `HAS_SOURCE` edge from an `Attribute`
   vertex, when a write adds it after the delete (`GraphCheck.EDGES_AFTER_NODE_DELETE`): the merge does not copy a
   `HAS_SOURCE` edge of an attribute to a deleted node.
-- `verify_graph` reports a node that has two sets with the same key (`GraphCheck.DUPLICATE_OWNER_SETS`). A read
+- `verify_graph` reports a node that has two sets with the same key (`GraphCheck.DUPLICATE_LINEAGE_SETS`). A read
   gives the owners of both sets together, so this state gives owners that no write stored.
 
 `OwnershipWriter` (`core/ownership/writer.py`) wraps the write of one holder of a saved node:
@@ -281,7 +281,7 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
 
 - `DiffOwnerHoldersQuery` (`core/diff/query/ownership.py`) lists the holders whose owner edges changed on a branch.
   A kind migration links the old and the new `Node` vertex of a UUID to the same attribute or set. So the query keeps
-  the row of the vertex whose `HAS_ATTRIBUTE`, `HAS_OWNER_SET` or `HAS_TARGET_OWNER_SET` link to the holder is the
+  the row of the vertex whose `HAS_ATTRIBUTE`, `HAS_LINEAGE_SET` or `HAS_TARGET_LINEAGE_SET` link to the holder is the
   latest on the queried branch. The kind migration copies the owner edges and the source edges of the node to the
   new vertex, so for these holders the query keeps the row of the vertex whose `IS_PART_OF` edge is the latest on
   the queried branch. So the diff gives one node for each UUID. The query skips the `HAS_OWNER` edges to a
@@ -301,7 +301,7 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
 - `ConflictsEnricher._have_same_value` (`core/diff/conflicts_enricher.py`) gives no conflict for an owner list or a
   source list with the same owner IDs on both branches, or with an update that keeps the same list.
 - `core/graph/index.py` has a range index on `branch`, on `from` and on `to` of each of `HAS_OWNER_SOURCE`,
-  `HAS_OWNER_SET` and `HAS_TARGET_OWNER_SET`. The `HAS_OWNER` edges, "no owner" included, use the existing indexes
+  `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. The `HAS_OWNER` edges, "no owner" included, use the existing indexes
   `owner_branch`, `owner_from` and `owner_to`. The diff and the merge read these edges by branch,
   and the `from` and `to` indexes serve a read of the edges that changed in a time window. The server creates each
   missing index when it starts, so they need no migration.
@@ -314,8 +314,8 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
 
 - The kind migration (`core/migrations/query/node_duplicate.py`) copies each edge type between the node and each
   other vertex, so the owner edges and the source edges follow the node.
-- A rename or a removal of an attribute, and a removal of a relationship, close or move the `OwnerSet` vertices with
-  that key (`OwnerSetKeyMigrationQuery`). The key is a vertex property that all branches share, so a rename gives the
+- A rename or a removal of an attribute, and a removal of a relationship, close or move the `LineageSet` vertices with
+  that key (`LineageSetKeyMigrationQuery`). The key is a vertex property that all branches share, so a rename gives the
   branch an edge to another set and changes no key. For an attribute of a generic, the query also reads the
   profiles and the templates of each kind that inherits the attribute (`profile_and_template_kinds`). It skips the
   template of a kind that declares its own attribute with the same name, because that template also has the label of
@@ -330,9 +330,9 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
   its count of changes reads the same nodes as its write. A rename locks each node in the write only, because the
   count runs as a read query.
 - The removal of a kind (`core/migrations/schema/node_remove.py`) closes the owner edges and the source edges that
-  start at each node of the kind, at its attributes and at its `OwnerSet` vertices. For the edges that end at a node
+  start at each node of the kind, at its attributes and at its `LineageSet` vertices. For the edges that end at a node
   of the kind, it does what a delete of the node does: it closes each `HAS_OWNER_SOURCE` edge, and the `HAS_OWNER`
-  and `HAS_SOURCE` edges from a node, an attribute or an `OwnerSet` stay, so a removed owner or source stays in the
+  and `HAS_SOURCE` edges from a node, an attribute or a `LineageSet` stay, so a removed owner or source stays in the
   list. It closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship` vertex.
 - The attribute rename (`AttributeRenameQuery`) copies each edge type between the attribute and each other vertex,
   so an attribute keeps a source and an owner that are the same node.
@@ -425,7 +425,7 @@ the row of that branch, and a peer that another branch added shows in it too.
     branch.
   - The merge does not copy the `HAS_OWNER` edge of a link to a deleted owner. The default branch then reads no
     owner on the link, and the branch reads the deleted owner.
-- The global edges of an `OwnerSet` that a schema change hides never close. The retirement of branch-agnostic data
+- The global edges of a `LineageSet` that a schema change hides never close. The retirement of branch-agnostic data
   (`core/query/agnostic_retention.py`) reads only `Attribute` and `Relationship` vertices.
 - A `HAS_OWNER_SOURCE` edge of the global branch stays open after the delete of a branch-aware object template.
   This is the mark of a branch-agnostic attribute of a branch-aware node. Its owners still read as a copy from the
@@ -486,4 +486,4 @@ the row of that branch, and a peer that another branch added shows in it too.
 | `core/diff/query/bulk_merge.py` | `BulkMergeOwnershipEdgesQuery`: the merge of the owner edges |
 | `core/diff/conflicts_enricher.py` | `ConflictsEnricher._have_same_value`: no conflict for the same owner list |
 | `core/diff/merger/exclusion_plan.py`, `core/diff/merger/merger.py` | `OwnerDiffResolution` and `DiffMerger._apply_owner_diff_resolutions`: the owner conflicts that the branch side won |
-| `core/migrations/query/owner_set_attribute.py` | `OwnerSetKeyMigrationQuery`: the `OwnerSet` keys at a rename or a removal of a field |
+| `core/migrations/query/lineage_set_attribute.py` | `LineageSetKeyMigrationQuery`: the `LineageSet` keys at a rename or a removal of a field |

@@ -60,7 +60,7 @@ class DiffCountChanges(Query):
     """Count the edges of each branch that were opened or closed in a time window.
 
     An edge counts once for each of its two vertices that is a `Node`, `Attribute` or `Relationship`, when at
-    least one of the two is branch-aware. An `OwnerSet` vertex has no branch support, so an edge that starts at one
+    least one of the two is branch-aware. A `LineageSet` vertex has no branch support, so an edge that starts at one
     counts once, whatever its end, and the edge from the node to it counts from the node.
     """
 
@@ -88,10 +88,10 @@ class DiffCountChanges(Query):
         # each read sums its own edges, which costs less than passing every edge to one sum at the end
         count_vertices = """
             AND diff_rel.branch IN $branch_names
-            AND (p.branch_support = "aware" OR q.branch_support = "aware" OR p:OwnerSet)
+            AND (p.branch_support = "aware" OR q.branch_support = "aware" OR p:LineageSet)
             RETURN diff_rel.branch AS branch_name, sum(
-                (CASE WHEN p:Node|Attribute|Relationship|OwnerSet THEN 1 ELSE 0 END)
-                + (CASE WHEN q:Node|Attribute|Relationship AND NOT p:OwnerSet THEN 1 ELSE 0 END)
+                (CASE WHEN p:Node|Attribute|Relationship|LineageSet THEN 1 ELSE 0 END)
+                + (CASE WHEN q:Node|Attribute|Relationship AND NOT p:LineageSet THEN 1 ELSE 0 END)
             ) AS num_vertices
         """
         # each edge type is read through its `from` index, then through its `to` index, so the cost follows

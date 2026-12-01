@@ -135,10 +135,10 @@ async def _open_edges_of_removed_attributes(db: InfrahubDatabase) -> int:
 async def _open_edges_of_detached_sets(db: InfrahubDatabase) -> int:
     """Count the open owner edges and template marks of the sets of owners that no node holds."""
     query = """
-    MATCH (s:OwnerSet)-[r:HAS_OWNER|HAS_OWNER_SOURCE]->()
+    MATCH (s:LineageSet)-[r:HAS_OWNER|HAS_OWNER_SOURCE]->()
     WHERE r.status = "active" AND r.to IS NULL
     AND NOT EXISTS {
-        MATCH (:Node)-[held:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(s)
+        MATCH (:Node)-[held:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s)
         WHERE held.status = "active" AND held.to IS NULL
     }
     RETURN count(r) AS total
@@ -755,7 +755,7 @@ async def shared_profile(
         owner_id=group_ids["dc-emea"],
     )
     rows = await db.execute_query(
-        query="MATCH (:Node {uuid: $id})-[e]->(s:OwnerSet)-[r]->() RETURN e.branch AS eb, r.branch AS rb",
+        query="MATCH (:Node {uuid: $id})-[e]->(s:LineageSet)-[r]->() RETURN e.branch AS eb, r.branch AS rb",
         params={"id": profile.id},
     )
     assert [(row["eb"], row["rb"]) for row in rows] == [("-global-", "-global-")]
