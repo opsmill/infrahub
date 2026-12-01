@@ -1,6 +1,10 @@
+import json
 from typing import Any
 
 import pytest
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.types import Message
 
 from infrahub.auth.session import AccountSession
 from infrahub.core.account import ObjectPermission
@@ -15,9 +19,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import PermissionDeniedError
-from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
-from infrahub.graphql.auth.query_permission_checker.object_permission_checker import ObjectPermissionChecker
-from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.graphql.api.dependencies import build_graphql_app
 from tests.helpers.graphql import graphql_query
 from tests.helpers.permissions import define_permissions
 
@@ -27,7 +29,6 @@ async def _graphql_data(
     branch: Branch,
     query: str,
     variables: dict[str, Any],
-    account_session: AccountSession | None = None,
     at: Timestamp | str | None = None,
 ) -> dict[str, Any]:
     result = await graphql_query(
@@ -35,7 +36,6 @@ async def _graphql_data(
         db=db,
         branch=branch,
         variables=variables,
-        account_session=account_session,
         at=at,
     )
     assert result.errors is None, result.errors
@@ -321,6 +321,7 @@ async def test_nested_count_with_restricted_account_permissions(
     car_person_schema: SchemaBranch,
     default_permission_backend: None,
     first_account: Node,
+    session_admin: AccountSession,
     session_first_account: AccountSession,
     person_john_main: Node,
     car_accord_main: Node,
@@ -359,31 +360,37 @@ async def test_nested_count_with_restricted_account_permissions(
     }
     """
     variables = {"person_id": person_john_main.id}
-    data = await _graphql_data(
-        db=db,
-        branch=default_branch,
-        query=query,
-        variables=variables,
-        account_session=session_first_account,
-    )
-
-    assert data["TestPerson"]["edges"][0]["node"]["cars"]["count"] == 2
-
     branch = await create_branch(branch_name="relationship-count-permission-branch", db=db)
-    gql_params = await prepare_graphql_params(db=db, branch=branch, account_session=session_first_account)
-    analyzed_query = InfrahubGraphQLQueryAnalyzer(
-        query=query,
-        schema=gql_params.schema,
-        schema_branch=db.schema.get_schema_branch(name=branch.name),
-        query_variables=variables,
-        branch=branch,
-    )
+    app = Starlette()
+    app.state.service = None
+    graphql_app = build_graphql_app()
+    body = json.dumps({"query": query, "variables": variables}).encode()
 
-    with pytest.raises(PermissionDeniedError, match=":Person:view:"):
-        await ObjectPermissionChecker().check(
-            db=db,
-            account_session=session_first_account,
-            analyzed_query=analyzed_query,
-            query_parameters=gql_params,
-            branch=branch,
+    async def read_count(target: Branch, account: AccountSession) -> int:
+        async def receive() -> Message:
+            return {"type": "http.request", "body": body}
+
+        request = Request(
+            scope={
+                "type": "http",
+                "method": "POST",
+                "path": "/graphql",
+                "headers": [(b"content-type", b"application/json")],
+                "query_string": b"",
+                "app": app,
+            },
+            receive=receive,
         )
+        response = await graphql_app._handle_http_request(
+            request=request, db=db, branch=target, account_session=account
+        )
+        assert response.status_code == 200
+        data = json.loads(response.body)
+        assert "errors" not in data, data
+        return data["data"]["TestPerson"]["edges"][0]["node"]["cars"]["count"]
+
+    assert await read_count(default_branch, session_admin) == 2
+    assert await read_count(default_branch, session_first_account) == 2
+    assert await read_count(branch, session_admin) == 2
+    with pytest.raises(PermissionDeniedError, match=":Person:view:"):
+        await read_count(branch, session_first_account)
