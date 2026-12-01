@@ -250,16 +250,12 @@ class NodeHierarchyChecker(ConstraintCheckerInterface):
         return ConstraintIdentifier.NODE_HIERARCHY_UPDATE.value
 
     def supports(self, request: SchemaConstraintValidatorRequest) -> bool:
-<<<<<<< HEAD
-        return request.constraint_name in {"node.parent.update", "node.children.update"}
-=======
-        return request.constraint_name in (
+        return request.constraint_name in {
             ConstraintIdentifier.NODE_PARENT_UPDATE.value,
             ConstraintIdentifier.NODE_CHILDREN_UPDATE.value,
             ConstraintIdentifier.NODE_HIERARCHY_UPDATE.value,
             ConstraintIdentifier.NODE_HIERARCHICAL_UPDATE.value,
-        )
->>>>>>> origin/stable
+        }
 
     async def check(self, request: SchemaConstraintValidatorRequest) -> list[GroupedDataPaths]:
         if isinstance(request.node_schema, NodeSchema):
