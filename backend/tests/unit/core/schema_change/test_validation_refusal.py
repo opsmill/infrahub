@@ -1,0 +1,467 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
+from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
+from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
+from infrahub.core.validators.model import SchemaViolation
+from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
+
+DEVICE = "InfraDevice"
+CIRCUIT = "InfraCircuit"
+GENERIC = "InfraGeneric"
+
+ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
+RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
+
+UNIQUE_ATTRIBUTE = "attribute.unique.update"
+UNIQUENESS_CONSTRAINTS = "node.uniqueness_constraints.update"
+
+FIRST_MESSAGE = "Node sw1 (InfraDevice: 17d2) is not compliant."
+SECOND_MESSAGE = "Node sw2 (InfraDevice: 17d3) is not compliant."
+
+
+def node_path(kind: str, property_name: str) -> SchemaPath:
+    return SchemaPath(
+        schema_kind=kind, path_type=SchemaPathType.NODE, field_name=property_name, property_name=property_name
+    )
+
+
+def attribute_path(kind: str, name: str, property_name: str) -> SchemaPath:
+    return SchemaPath(
+        schema_kind=kind, path_type=SchemaPathType.ATTRIBUTE, field_name=name, property_name=property_name
+    )
+
+
+def relationship_path(kind: str, name: str, property_name: str) -> SchemaPath:
+    return SchemaPath(
+        schema_kind=kind, path_type=SchemaPathType.RELATIONSHIP, field_name=name, property_name=property_name
+    )
+
+
+def stated(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
+
+
+def derived(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
+
+
+def constraint(name: str, path: SchemaPath, causes: list[SchemaItemCause]) -> SchemaUpdateConstraintInfo:
+    return SchemaUpdateConstraintInfo(constraint_name=name, path=path, causes=causes)
+
+
+def response(name: str, path: SchemaPath, messages: list[str]) -> SchemaValidatorPathResponseData:
+    return SchemaValidatorPathResponseData(
+        constraint_name=name,
+        schema_path=path,
+        violations=[
+            SchemaViolation(
+                node_id=f"node-{index}",
+                node_kind=path.schema_kind,
+                display_label=f"node {index}",
+                full_display_label=f"node {index}",
+                message=message,
+            )
+            for index, message in enumerate(messages)
+        ],
+    )
+
+
+def node_property(kind: str, property_name: str, value: JsonValue) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.NODE_PROPERTY, kind=kind, property_name=property_name, value=value
+    )
+
+
+def element_property(
+    kind: str, section: SchemaOperationSection, element_name: str, property_name: str, value: JsonValue
+) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+        kind=kind,
+        section=section,
+        element_name=element_name,
+        property_name=property_name,
+        value=value,
+    )
+
+
+def element_add(kind: str, section: SchemaOperationSection, element_name: str) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_ADD,
+        kind=kind,
+        section=section,
+        element_name=element_name,
+        value={"name": element_name},
+    )
+
+
+def element_remove(kind: str, section: SchemaOperationSection, element_name: str) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_REMOVE, kind=kind, section=section, element_name=element_name
+    )
+
+
+SERIAL_UNIQUE = element_property(
+    kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="unique", value=True
+)
+ROLE_UNIQUE = element_property(kind=DEVICE, section=ATTRIBUTES, element_name="role", property_name="unique", value=True)
+NAME_CONSTRAINT = node_property(kind=DEVICE, property_name="uniqueness_constraints", value=[["name__value"]])
+
+
+def render_one(*, operations: list[SchemaOperation], validation: SchemaUpdateConstraintInfo) -> str | None:
+    return ValidationRefusalRenderer().render(
+        responses=[response(name=validation.constraint_name, path=validation.path, messages=[FIRST_MESSAGE])],
+        constraints=[validation],
+        operations=operations,
+    )
+
+
+@dataclass(frozen=True)
+class RefusalLineTestCase:
+    name: str
+    operations: list[SchemaOperation]
+    validation: SchemaUpdateConstraintInfo
+    expected_line: str
+
+
+REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
+    RefusalLineTestCase(
+        name="one_stated_cause_on_the_field_of_an_attribute",
+        operations=[SERIAL_UNIQUE],
+        validation=constraint(
+            name=UNIQUE_ATTRIBUTE,
+            path=attribute_path(kind=DEVICE, name="serial", property_name="unique"),
+            causes=[stated(0)],
+        ),
+        expected_line=(
+            "attribute.unique.update on InfraDevice.serial failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="one_derived_cause_on_a_property_of_a_kind",
+        operations=[SERIAL_UNIQUE],
+        validation=constraint(
+            name=UNIQUENESS_CONSTRAINTS,
+            path=node_path(kind=DEVICE, property_name="uniqueness_constraints"),
+            causes=[derived(0)],
+        ),
+        expected_line=(
+            "node.uniqueness_constraints.update on InfraDevice failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice (derived by schema processing)."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="several_causes_in_the_order_of_the_operations",
+        operations=[NAME_CONSTRAINT, ROLE_UNIQUE],
+        validation=constraint(
+            name=UNIQUENESS_CONSTRAINTS,
+            path=node_path(kind=DEVICE, property_name="uniqueness_constraints"),
+            causes=[stated(0), derived(1)],
+        ),
+        expected_line=(
+            "node.uniqueness_constraints.update on InfraDevice failed. "
+            "Causes: the change of 'uniqueness_constraints' on InfraDevice; "
+            "the change of 'unique' on the attribute 'role' of InfraDevice (derived by schema processing)."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="no_cause",
+        operations=[node_property(kind=DEVICE, property_name="label", value="Device")],
+        validation=constraint(
+            name=UNIQUENESS_CONSTRAINTS, path=node_path(kind=DEVICE, property_name="uniqueness_constraints"), causes=[]
+        ),
+        expected_line=(
+            "node.uniqueness_constraints.update on InfraDevice failed. No cause is recorded for this validation."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="target_of_a_kind_whose_path_names_no_field",
+        operations=[node_property(kind=DEVICE, property_name="human_friendly_id", value=["serial__value"])],
+        validation=constraint(
+            name=UNIQUENESS_CONSTRAINTS,
+            path=SchemaPath(schema_kind=DEVICE, path_type=SchemaPathType.NODE),
+            causes=[derived(0)],
+        ),
+        expected_line=(
+            "node.uniqueness_constraints.update on InfraDevice failed. "
+            "Cause: the change of 'human_friendly_id' on InfraDevice (derived by schema processing)."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="target_of_the_field_of_a_relationship",
+        operations=[
+            element_property(
+                kind=DEVICE, section=RELATIONSHIPS, element_name="site", property_name="optional", value=False
+            )
+        ],
+        validation=constraint(
+            name="relationship.optional.update",
+            path=relationship_path(kind=DEVICE, name="site", property_name="optional"),
+            causes=[stated(0)],
+        ),
+        expected_line=(
+            "relationship.optional.update on InfraDevice.site failed. "
+            "Cause: the change of 'optional' on the relationship 'site' of InfraDevice."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="attribute_renamed_and_another_property_of_it_changed",
+        operations=[
+            element_property(kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="name", value="sn"),
+            element_property(
+                kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="regex", value="^[A-Z]+$"
+            ),
+        ],
+        validation=constraint(
+            name="attribute.regex.update",
+            path=attribute_path(kind=DEVICE, name="sn", property_name="regex"),
+            causes=[stated(1)],
+        ),
+        expected_line=(
+            "attribute.regex.update on InfraDevice.sn failed. "
+            "Cause: the change of 'regex' on the attribute 'serial' of InfraDevice."
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in REFUSAL_LINE_TEST_CASES])
+def test_the_line_of_a_failed_validation_names_its_target_and_its_causes(test_case: RefusalLineTestCase) -> None:
+    refusal = render_one(operations=test_case.operations, validation=test_case.validation)
+
+    assert refusal == f"{test_case.expected_line}\n{FIRST_MESSAGE}"
+
+
+@dataclass(frozen=True)
+class OperationPhraseTestCase:
+    name: str
+    operation: SchemaOperation
+    expected_phrase: str
+
+
+OPERATION_PHRASE_TEST_CASES: list[OperationPhraseTestCase] = [
+    OperationPhraseTestCase(
+        name="node_add_of_a_node",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_ADD,
+            kind=DEVICE,
+            node_type=SchemaOperationNodeType.NODE,
+            value={"name": "Device", "namespace": "Infra"},
+        ),
+        expected_phrase="the added node InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="node_add_of_a_generic",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_ADD,
+            kind=GENERIC,
+            node_type=SchemaOperationNodeType.GENERIC,
+            value={"name": "Generic", "namespace": "Infra"},
+        ),
+        expected_phrase="the added generic InfraGeneric",
+    ),
+    OperationPhraseTestCase(
+        name="node_remove",
+        operation=SchemaOperation(operation_type=SchemaOperationType.NODE_REMOVE, kind=DEVICE),
+        expected_phrase="the removal of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="node_rename",
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.NODE_RENAME,
+            kind=DEVICE,
+            value={"name": "Switch", "namespace": "Infra"},
+            previous_value={"name": "Device", "namespace": "Infra"},
+        ),
+        expected_phrase="the rename of InfraDevice to InfraSwitch",
+    ),
+    OperationPhraseTestCase(
+        name="node_property",
+        operation=node_property(kind=DEVICE, property_name="human_friendly_id", value=["serial__value"]),
+        expected_phrase="the change of 'human_friendly_id' on InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_add_of_an_attribute",
+        operation=element_add(kind=DEVICE, section=ATTRIBUTES, element_name="serial"),
+        expected_phrase="the added attribute 'serial' of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_add_of_a_relationship",
+        operation=element_add(kind=DEVICE, section=RELATIONSHIPS, element_name="site"),
+        expected_phrase="the added relationship 'site' of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_remove_of_an_attribute",
+        operation=element_remove(kind=DEVICE, section=ATTRIBUTES, element_name="serial"),
+        expected_phrase="the removed attribute 'serial' of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_remove_of_a_relationship",
+        operation=element_remove(kind=DEVICE, section=RELATIONSHIPS, element_name="site"),
+        expected_phrase="the removed relationship 'site' of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_property_of_an_attribute",
+        operation=SERIAL_UNIQUE,
+        expected_phrase="the change of 'unique' on the attribute 'serial' of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_property_of_a_relationship",
+        operation=element_property(
+            kind=DEVICE, section=RELATIONSHIPS, element_name="site", property_name="cardinality", value="many"
+        ),
+        expected_phrase="the change of 'cardinality' on the relationship 'site' of InfraDevice",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in OPERATION_PHRASE_TEST_CASES])
+def test_the_line_names_each_type_of_operation_by_its_phrase(test_case: OperationPhraseTestCase) -> None:
+    refusal = render_one(
+        operations=[test_case.operation],
+        validation=constraint(
+            name=UNIQUENESS_CONSTRAINTS,
+            path=node_path(kind=DEVICE, property_name="uniqueness_constraints"),
+            causes=[stated(0)],
+        ),
+    )
+
+    assert refusal == (
+        f"node.uniqueness_constraints.update on InfraDevice failed. Cause: {test_case.expected_phrase}.\n"
+        f"{FIRST_MESSAGE}"
+    )
+
+
+SERIAL_UNIQUE_PATH = attribute_path(kind=DEVICE, name="serial", property_name="unique")
+DEVICE_CONSTRAINTS_PATH = node_path(kind=DEVICE, property_name="uniqueness_constraints")
+CIRCUIT_CONSTRAINTS_PATH = node_path(kind=CIRCUIT, property_name="uniqueness_constraints")
+
+
+@dataclass(frozen=True)
+class RefusalBlocksTestCase:
+    name: str
+    responses: list[SchemaValidatorPathResponseData]
+    expected_refusal: str | None
+
+
+REFUSAL_BLOCKS_TEST_CASES: list[RefusalBlocksTestCase] = [
+    RefusalBlocksTestCase(
+        name="two_failed_validations_ordered_by_field_name",
+        responses=[
+            response(
+                name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, messages=[FIRST_MESSAGE, SECOND_MESSAGE]
+            ),
+            response(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, messages=[FIRST_MESSAGE, SECOND_MESSAGE]),
+        ],
+        expected_refusal=(
+            "attribute.unique.update on InfraDevice.serial failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice.\n"
+            "Node sw1 (InfraDevice: 17d2) is not compliant.,\n"
+            "Node sw2 (InfraDevice: 17d3) is not compliant.\n"
+            "node.uniqueness_constraints.update on InfraDevice failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice (derived by schema processing).\n"
+            "Node sw1 (InfraDevice: 17d2) is not compliant.,\n"
+            "Node sw2 (InfraDevice: 17d3) is not compliant."
+        ),
+    ),
+    RefusalBlocksTestCase(
+        name="failed_validations_ordered_by_kind_first",
+        responses=[
+            response(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, messages=[FIRST_MESSAGE]),
+            response(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, messages=[SECOND_MESSAGE]),
+        ],
+        expected_refusal=(
+            "node.uniqueness_constraints.update on InfraCircuit failed. No cause is recorded for this validation.\n"
+            "Node sw2 (InfraDevice: 17d3) is not compliant.\n"
+            "attribute.unique.update on InfraDevice.serial failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice.\n"
+            "Node sw1 (InfraDevice: 17d2) is not compliant."
+        ),
+    ),
+    RefusalBlocksTestCase(
+        name="a_response_with_no_violation_gives_no_block",
+        responses=[
+            response(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, messages=[]),
+            response(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, messages=[FIRST_MESSAGE]),
+        ],
+        expected_refusal=(
+            "node.uniqueness_constraints.update on InfraDevice failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice (derived by schema processing).\n"
+            "Node sw1 (InfraDevice: 17d2) is not compliant."
+        ),
+    ),
+    RefusalBlocksTestCase(
+        name="no_refusal_when_no_response_holds_a_violation",
+        responses=[
+            response(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, messages=[]),
+            response(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, messages=[]),
+        ],
+        expected_refusal=None,
+    ),
+    RefusalBlocksTestCase(name="no_refusal_without_a_response", responses=[], expected_refusal=None),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in REFUSAL_BLOCKS_TEST_CASES])
+def test_each_failed_validation_is_a_block_of_its_line_and_its_messages(test_case: RefusalBlocksTestCase) -> None:
+    refusal = ValidationRefusalRenderer().render(
+        responses=test_case.responses,
+        constraints=[
+            constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(0)]),
+            constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(0)]),
+            constraint(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, causes=[]),
+        ],
+        operations=[SERIAL_UNIQUE],
+    )
+
+    assert refusal == test_case.expected_refusal
+
+
+def test_a_response_takes_the_causes_of_the_validation_with_its_name_and_its_schema_path() -> None:
+    role_unique_path = attribute_path(kind=DEVICE, name="role", property_name="unique")
+    serial_optional_path = attribute_path(kind=DEVICE, name="serial", property_name="optional")
+    serial_optional = element_property(
+        kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="optional", value=False
+    )
+
+    refusal = ValidationRefusalRenderer().render(
+        responses=[response(name=UNIQUE_ATTRIBUTE, path=role_unique_path, messages=[FIRST_MESSAGE])],
+        constraints=[
+            constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(0)]),
+            constraint(name="attribute.optional.update", path=serial_optional_path, causes=[stated(2)]),
+            constraint(name=UNIQUE_ATTRIBUTE, path=role_unique_path, causes=[stated(1)]),
+        ],
+        operations=[SERIAL_UNIQUE, ROLE_UNIQUE, serial_optional],
+    )
+
+    assert refusal == (
+        "attribute.unique.update on InfraDevice.role failed. "
+        "Cause: the change of 'unique' on the attribute 'role' of InfraDevice.\n"
+        "Node sw1 (InfraDevice: 17d2) is not compliant."
+    )
+
+
+def test_a_response_that_matches_no_validation_has_no_cause() -> None:
+    refusal = ValidationRefusalRenderer().render(
+        responses=[response(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, messages=[FIRST_MESSAGE])],
+        constraints=[constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(0)])],
+        operations=[SERIAL_UNIQUE],
+    )
+
+    assert refusal == (
+        "node.uniqueness_constraints.update on InfraCircuit failed. No cause is recorded for this validation.\n"
+        "Node sw1 (InfraDevice: 17d2) is not compliant."
+    )
