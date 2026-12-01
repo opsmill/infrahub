@@ -890,7 +890,7 @@ def _write_sdk_generated_contract(
         "}\n"
         "\n"
         "# Optional fields a schema export keeps unless they hold their default, keyed the same way: a\n"
-        "# shortened export without them fails validation, so the export writes every value.\n"
+        "# shortened export without them fails validation.\n"
         "KEEP_IN_EXPORT_FIELDS: dict[str, frozenset[str]] = {\n"
         f"{_render_field_table(keep_in_export_fields)}"
         "}\n"

@@ -103,7 +103,7 @@ class SchemaAttribute(BaseModel):
 
     @property
     def keep_in_export(self) -> bool:
-        # A shortened schema export without these fields fails validation, so the export writes every value.
+        # A shortened schema export without these fields fails validation, so the export keeps them unless they hold their default.
         return self.extra.get("keep_in_export", False)
 
     @property

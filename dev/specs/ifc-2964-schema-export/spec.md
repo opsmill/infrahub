@@ -10,7 +10,7 @@
 
 **Sources**:
 
-- [Engineering design document, INFP-723 · Export the running schema](https://app.notion.com/p/401228b83025812589c6e6664594db35): approved, source of truth for decisions D1 to D13, updated 2026-11-20. Section 5 records the amendments from planning on 2026-11-26 (A1 to A5); A1 and A2 are not agreed yet.
+- [Engineering design document, INFP-723 · Export the running schema](https://app.notion.com/p/401228b83025812589c6e6664594db35): approved, source of truth for decisions D1 to D13, updated 2026-11-20. Section 5 records the amendments from planning on 2026-11-26 (A1 to A5); Patrick confirmed A1 and A2 as settled on 2026-12-01.
 - [INFP-723](https://opsmill.atlassian.net/browse/INFP-723): product card.
 - [IFC-2964](https://opsmill.atlassian.net/browse/IFC-2964): engineering story.
 - Idea brief for IFC-2964, written before this specification. It restates the design document as user journeys and draft requirements.
@@ -23,9 +23,12 @@ Infrahub needs to produce the export itself, as one document in the schema file 
 
 Not decided yet:
 
-- the names of the export parameters, of the mode values and of the Infrahub version field (D6, D7);
-- whether the feature owner agrees that `BRIEF` writes a derived value next to the value it is derived from (FR-006), which differs from D3 and from the design document example;
-- whether the feature owner agrees that the export leaves out kinds Infrahub defines outside the restricted namespaces, such as `IpamNamespace` (FR-003), which extends D2.
+- the names of the export parameters, of the mode values and of the Infrahub version field (D6, D7).
+
+Settled on 2026-12-01, as confirmed by Patrick:
+
+- `BRIEF` can write a derived value next to the value it is derived from (FR-006, amendment A1), which differs from D3 and from the design document example;
+- the export leaves out kinds Infrahub defines outside the restricted namespaces, such as `IpamNamespace` (FR-003, amendment A2), which extends D2.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -132,7 +135,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
 - **FR-002**: Anyone who can call `GET /api/schema` MUST be able to call the export endpoint. No new permission is required (D10).
 - **FR-003**: The export MUST leave out (D2, D6):
   - the restricted namespaces;
-  - nodes and generics whose kind Infrahub defines in an unrestricted namespace, today only `IpamNamespace` (decided in planning on 2026-11-26, extends D2, needs the feature owner's agreement);
+  - nodes and generics whose kind Infrahub defines in an unrestricted namespace, today only `IpamNamespace` (decided in planning on 2026-11-26, extends D2, amendment A2, settled on 2026-12-01);
   - profile and template schemas;
   - generated relationships;
   - IDs and hashes;
@@ -152,7 +155,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
   A property whose value on the node differs from the generic's follows FR-006 in `BRIEF` mode. Example: processing adds a node's own `unique: true` attribute to the `uniqueness_constraints` it took from the generic, and a load produces the same merged value again. In `BRIEF` mode, `default_filter` follows FR-006a instead.
 - **FR-006**: In `BRIEF` mode, the export MUST leave out a value when processing would produce the same value on load, and write it otherwise. This applies to `order_weight` with no special rule (D3). There are three exceptions:
   - the properties in FR-005;
-  - a derived value MAY be written when the export also writes the value it is derived from, for example `optional: true` next to a `default_value`. The export MUST still load to the same schema (SC-001). This differs from D3 and needs the feature owner's agreement (decided in planning on 2026-11-26);
+  - a derived value MAY be written when the export also writes the value it is derived from, for example `optional: true` next to a `default_value`. The export MUST still load to the same schema (SC-001). This differs from D3 (decided in planning on 2026-11-26, amendment A1, settled on 2026-12-01);
   - the fields in FR-006a.
 - **FR-006a**: In `BRIEF` mode, the export MUST NOT write the deprecated `default_filter` of a node or generic, although the target then does not have it. Only `FULL` mode writes it (decided by Baptiste and Patrick in the review of the pull requests on 2026-12-01). They accept that the target lacks it: processing sets and changes `default_filter`, for example when a node takes it from its generic, so the stored value is not always one the schema owner wrote.
 - **FR-007**: In `FULL` mode, the export MUST write every value of the user-defined nodes, generics, attributes and relationships, including derived values such as `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute. The exclusions in FR-003 and FR-004 still apply (D6).

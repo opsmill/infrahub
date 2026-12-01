@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes, `b969aa34` after the local cubic review, `ee79914d` after the cubic review of the SDK pull request
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes, `b969aa34` after the local cubic review, `ee79914d` after the cubic review of the SDK pull request, `980d2b8f` after the cubic review of the Infrahub pull request
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -195,6 +195,9 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
   - `split_by_namespace` went through generics before nodes whatever the order of the input, so its docstring was wrong for an input that lists nodes first. It now goes through the sections in the order of the input; a unit test lists nodes first. The files that `infrahubctl schema export` writes do not change, because the CLI sorts the namespaces.
   - The SDK changelog said every value is written on one line. A value that holds a line break still takes several lines, so the changelog now says this of a value without a line break.
   - Not changed: the two comments that ask for a test against a running server. Patrick replied on the pull request that the test waits for a follow-up issue, because the integration tests run against a published Infrahub image.
+- Cubic review of the [Infrahub pull request](https://github.com/opsmill/infrahub/pull/11772) on 2026-12-01:
+  - Fixed: the user documentation called `IpamIPPrefix` and `IpamIPAddress` generics Infrahub defines; it now names the nodes that inherit from `BuiltinIPPrefix` or `BuiltinIPAddress`. The comment on `keep_in_export` now says a marked field is left out when it holds its default, and the comment the generator writes above `KEEP_IN_EXPORT_FIELDS` in the SDK no longer says the export writes every value (SDK `980d2b8f`).
+  - Not changed: the knowledge document describes amendment A1 as accepted, which Patrick confirmed as settled on 2026-12-01. The `python_sdk` pointer names the head of the open SDK pull request until it merges (T053).
 - The four contract items below go into the Infrahub pull request description for the reviewers to agree.
 
 ## Plan for the findings that are still open
@@ -211,8 +214,9 @@ Open questions for the pull request descriptions, because `backend/AGENTS.md` as
 
 - the new REST endpoint `GET /api/schema/export` (`backend/AGENTS.md`, Ask First: new REST endpoints);
 - the `keep_in_export` mark in the schema definitions (`backend/AGENTS.md`, Ask First: core schema definition changes);
-- the `extensions.namespace` field in REST error responses;
-- BRIEF can write a derived value next to the value it comes from, which the design document lists as left out.
+- the `extensions.namespace` field in REST error responses.
+
+Settled on 2026-12-01, as confirmed by Patrick: BRIEF can write a derived value next to the value it comes from, which the design document lists as left out (amendment A1), and the export leaves out `IpamNamespace` (amendment A2).
 
 Other findings that are still open:
 
