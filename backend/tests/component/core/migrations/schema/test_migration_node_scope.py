@@ -18,7 +18,7 @@ from infrahub.core import registry
 from infrahub.core.constants import BranchSupportType, HashableModelState, InfrahubKind, SchemaPathType
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations import MIGRATION_MAP
-from infrahub.core.migrations.query.owner_set_attribute import OwnerSetKeyMigrationQuery
+from infrahub.core.migrations.query.lineage_set_attribute import LineageSetKeyMigrationQuery
 from infrahub.core.migrations.schema.attribute_kind_update import (
     AttributeKindUpdateMigration,
     AttributeKindUpdateMigrationQuery,
@@ -912,7 +912,7 @@ async def test_profile_and_template_migration_changes_only_the_nodes_in_the_set(
 # ---------------------------------------------------------------------------
 
 TARGET_SET_KEYS = """
-MATCH (n:Node)-[r:HAS_TARGET_OWNER_SET]->(s:OwnerSet)
+MATCH (n:Node)-[r:HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
 WHERE n.uuid IN $node_ids AND r.status = "active" AND r.to IS NULL
 RETURN n.uuid AS node_id, collect(properties(s)) AS set_keys
 """
@@ -936,14 +936,14 @@ async def _relationship_owner_query(
 ) -> MigrationSelectionQuery:
     assert isinstance(migration, NodeRelationshipRemoveMigration)
     relationship = migration.previous_relationship_schema
-    return await OwnerSetKeyMigrationQuery.init(
+    return await LineageSetKeyMigrationQuery.init(
         db=db,
         branch=branch,
         at=at,
         node_ids=sorted(node_ids),
         node_kinds=migration._get_node_kinds(db=db, branch=branch),
         set_key={"identifier": relationship.get_identifier(), "direction": relationship.direction.value},
-        kinds_to_skip=migration._get_owner_set_kinds_to_skip(db=db, branch=branch),
+        kinds_to_skip=migration._get_lineage_set_kinds_to_skip(db=db, branch=branch),
     )
 
 

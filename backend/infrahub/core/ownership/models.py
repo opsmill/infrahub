@@ -29,10 +29,10 @@ class HolderKind(StrEnum):
     NODE = "node"
     ATTRIBUTE = "attribute"
     FIELD_SET = "field_set"
-    """An `OwnerSet` vertex for the owners of one relationship of the node."""
+    """A `LineageSet` vertex for the owners of one relationship of the node."""
 
     TARGET_SET = "target_set"
-    """An `OwnerSet` vertex for the owners that a profile or an object template gives to its nodes."""
+    """A `LineageSet` vertex for the owners that a profile or an object template gives to its nodes."""
 
     SOURCES = "sources"
     """The node vertex, for the list of sources of the node."""

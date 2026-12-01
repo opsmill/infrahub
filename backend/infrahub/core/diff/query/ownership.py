@@ -20,8 +20,8 @@ OWNER_STATE_EDGE_TYPES = (DatabaseEdgeType.HAS_OWNER,)
 ATTRIBUTE_PATTERN = '(n:Node)-[:HAS_ATTRIBUTE]->(holder:Attribute {branch_support: "aware"})'
 HOLDER_PATTERNS: dict[HolderKind, str] = {
     HolderKind.NODE: "(n:Node)",
-    HolderKind.FIELD_SET: "(n:Node)-[:HAS_OWNER_SET]->(holder:OwnerSet)",
-    HolderKind.TARGET_SET: "(n:Node)-[:HAS_TARGET_OWNER_SET]->(holder:OwnerSet)",
+    HolderKind.FIELD_SET: "(n:Node)-[:HAS_LINEAGE_SET]->(holder:LineageSet)",
+    HolderKind.TARGET_SET: "(n:Node)-[:HAS_TARGET_LINEAGE_SET]->(holder:LineageSet)",
     HolderKind.ATTRIBUTE: ATTRIBUTE_PATTERN,
     HolderKind.SOURCES: "(n:Node)",
 }
@@ -118,7 +118,7 @@ CALL () {%(patterns)s
 }
 // A kind migration links the vertices of one UUID to the same holder, so only the latest link on the branch counts
 CALL (n, holder) {
-    OPTIONAL MATCH (linked:Node)-[link:HAS_ATTRIBUTE|HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(holder)
+    OPTIONAL MATCH (linked:Node)-[link:HAS_ATTRIBUTE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(holder)
     WHERE linked.uuid = n.uuid AND %(link_filter)s
     RETURN linked
     ORDER BY link.branch_level DESC, link.from DESC, link.status ASC

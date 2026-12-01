@@ -14,7 +14,7 @@ from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.database import retry_db_transaction
 
 from ..query import MigrationBaseQuery
-from ..query.owner_set_attribute import OwnerSetKeyMigrationQuery
+from ..query.lineage_set_attribute import LineageSetKeyMigrationQuery
 from ..shared import MigrationResult, RelationshipSchemaMigration
 
 if TYPE_CHECKING:
@@ -308,7 +308,7 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
                 node_kinds.extend([f"Profile{inheriting_kind}", f"Template{inheriting_kind}"])
         return node_kinds
 
-    def _get_owner_set_kinds_to_skip(self, db: InfrahubDatabase, branch: Branch) -> list[str]:
+    def _get_lineage_set_kinds_to_skip(self, db: InfrahubDatabase, branch: Branch) -> list[str]:
         """Return the kinds that still declare the relationship with the same direction, with their copies.
 
         The key of a set of owners holds the direction, so the other side of the relationship keeps no set.
@@ -351,7 +351,7 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
                 await query.execute(db=ts)
                 result.nbr_migrations_executed += query.get_nbr_migrations_executed()
             # The owners of the field go with it, also when the other side keeps the data of the relationship.
-            owner_sets_query = await OwnerSetKeyMigrationQuery.init(
+            lineage_sets_query = await LineageSetKeyMigrationQuery.init(
                 db=ts,
                 branch=branch,
                 at=migration_input.at,
@@ -363,8 +363,8 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
                     "identifier": previous_relationship.get_identifier(),
                     "direction": previous_relationship.direction.value,
                 },
-                kinds_to_skip=self._get_owner_set_kinds_to_skip(db=migration_input.db, branch=branch),
+                kinds_to_skip=self._get_lineage_set_kinds_to_skip(db=migration_input.db, branch=branch),
             )
-            await owner_sets_query.execute(db=ts)
+            await lineage_sets_query.execute(db=ts)
 
         return result

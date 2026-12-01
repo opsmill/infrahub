@@ -109,7 +109,7 @@ OWNER_MERGE_TEST_CASES: list[OwnerMergeTestCase] = [
         action=DiffAction.REMOVED,
     ),
 ]
-OWNER_SET_MERGE_TEST_CASES = [tc for tc in OWNER_MERGE_TEST_CASES if tc.name not in {"owner_added", "owner_removed"}]
+LINEAGE_SET_MERGE_TEST_CASES = [tc for tc in OWNER_MERGE_TEST_CASES if tc.name not in {"owner_added", "owner_removed"}]
 
 
 def _open_edges(owner_ids: tuple[str, ...] | None) -> int:
@@ -531,7 +531,7 @@ async def test_merge_changelog_records_the_owner_change_of_the_changed_node_only
     }
 
 
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in OWNER_SET_MERGE_TEST_CASES])
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LINEAGE_SET_MERGE_TEST_CASES])
 async def test_owners_that_a_profile_gives_on_a_branch_are_merged(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -801,7 +801,7 @@ async def test_merge_closes_the_owners_that_the_default_branch_gave_through_a_pr
 NAME_HOLDER = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
 
 
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in OWNER_SET_MERGE_TEST_CASES])
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LINEAGE_SET_MERGE_TEST_CASES])
 async def test_owner_state_of_an_attribute_on_a_branch_is_merged(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -876,10 +876,10 @@ async def test_owner_of_an_attribute_replaced_through_the_owner_property_on_a_br
     await verify_graph(db=db)
 
 
-async def _count_field_owner_sets(db: InfrahubDatabase, branch: Branch, node_id: str) -> tuple[int, int]:
+async def _count_field_lineage_sets(db: InfrahubDatabase, branch: Branch, node_id: str) -> tuple[int, int]:
     """Count the sets of owners of the fields of a node, and the open owner edges of these sets on one branch."""
     query = """
-    MATCH (n:Node {uuid: $node_id})-[:HAS_OWNER_SET]->(s:OwnerSet)
+    MATCH (n:Node {uuid: $node_id})-[:HAS_LINEAGE_SET]->(s:LineageSet)
     OPTIONAL MATCH (s)-[r:HAS_OWNER]->()
     WHERE r.branch = $branch_name AND r.status = "active" AND r.to IS NULL
     RETURN count(DISTINCT s) AS sets, count(DISTINCT r) AS edges
@@ -956,7 +956,7 @@ async def test_two_branches_that_each_set_the_first_owners_of_a_relationship_lea
     assert await read_owners(db=db, branch=default_branch, node_id=device_id, holder=rack_holder) == dataset.owners(
         merged_owners
     )
-    assert await _count_field_owner_sets(db=db, branch=default_branch, node_id=device_id) == (1, 1)
+    assert await _count_field_lineage_sets(db=db, branch=default_branch, node_id=device_id) == (1, 1)
     await verify_graph(db=db)
 
 

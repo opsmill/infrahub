@@ -150,7 +150,7 @@ async def test_later_diff_update_keeps_the_whole_owner_lists(
 
 
 @pytest.mark.parametrize("holder_kind", ["field_set", "profile_target_set"])
-async def test_owner_changes_in_an_existing_owner_set_reach_a_later_diff_update(
+async def test_owner_changes_in_an_existing_lineage_set_reach_a_later_diff_update(
     db: InfrahubDatabase,
     default_branch: Branch,
     diff_repository: DiffRepository,

@@ -66,22 +66,22 @@ class GraphNodeRelationships(BaseModel):
         description="Outbound: a source of the node. Inbound: the node is the source of the object on the other side",
     )
     HAS_OWNER: GraphRelationship = Field(
-        GraphRelationship(peer="Attribute|Relationship|Node|OwnerSet|NoOwner", direction=GraphRelDirection.EITHER),
+        GraphRelationship(peer="Attribute|Relationship|Node|LineageSet|NoOwner", direction=GraphRelDirection.EITHER),
         description=(
             "Outbound: an owner of the node, or NoOwner when the node has no owner and does not inherit owners. "
             "Inbound: the node is the owner of the object on the other side"
         ),
     )
-    HAS_OWNER_SET: GraphRelationship = Field(
-        GraphRelationship(peer="OwnerSet", direction=GraphRelDirection.OUTBOUND),
+    HAS_LINEAGE_SET: GraphRelationship = Field(
+        GraphRelationship(peer="LineageSet", direction=GraphRelDirection.OUTBOUND),
         description="Attach the owners of one relationship of the node",
     )
-    HAS_TARGET_OWNER_SET: GraphRelationship = Field(
-        GraphRelationship(peer="OwnerSet", direction=GraphRelDirection.OUTBOUND),
+    HAS_TARGET_LINEAGE_SET: GraphRelationship = Field(
+        GraphRelationship(peer="LineageSet", direction=GraphRelDirection.OUTBOUND),
         description="Attach the owners that a profile or an object template gives",
     )
     HAS_OWNER_SOURCE: GraphRelationship = Field(
-        GraphRelationship(peer="Node|Attribute|OwnerSet", direction=GraphRelDirection.EITHER),
+        GraphRelationship(peer="Node|Attribute|LineageSet", direction=GraphRelDirection.EITHER),
         description=(
             "Outbound: the object template that the owners of the node are a copy from. "
             "Inbound: the node is the object template that the owners on the other side are a copy from"
@@ -254,9 +254,9 @@ class GraphBooleanNode(GraphVertex):
 
 
 # -----------------------------------------------------
-# OwnerSet and NoOwner
+# LineageSet and NoOwner
 # -----------------------------------------------------
-class GraphOwnerSetProperties(BaseModel):
+class GraphLineageSetProperties(BaseModel):
     attribute: Optional[str] = Field(
         None, description="Name of the attribute that the set is for, on a profile or an object template"
     )
@@ -264,12 +264,12 @@ class GraphOwnerSetProperties(BaseModel):
     direction: Optional[str] = Field(None, description="Direction of the relationship that the set is for")
 
 
-class GraphOwnerSetRelationships(BaseModel):
-    HAS_OWNER_SET: GraphRelationship = Field(
+class GraphLineageSetRelationships(BaseModel):
+    HAS_LINEAGE_SET: GraphRelationship = Field(
         GraphRelationship(peer="Node", direction=GraphRelDirection.INBOUND),
         description="Identify the node whose relationship has these owners",
     )
-    HAS_TARGET_OWNER_SET: GraphRelationship = Field(
+    HAS_TARGET_LINEAGE_SET: GraphRelationship = Field(
         GraphRelationship(peer="Node", direction=GraphRelDirection.INBOUND),
         description="Identify the profile or the object template that gives these owners",
     )
@@ -283,10 +283,10 @@ class GraphOwnerSetRelationships(BaseModel):
     )
 
 
-class GraphOwnerSetNode(GraphVertex):
-    default_label: str = "OwnerSet"
-    properties: GraphOwnerSetProperties
-    relationships: GraphOwnerSetRelationships
+class GraphLineageSetNode(GraphVertex):
+    default_label: str = "LineageSet"
+    properties: GraphLineageSetProperties
+    relationships: GraphLineageSetRelationships
 
 
 class GraphNoOwnerProperties(BaseModel):
@@ -295,7 +295,7 @@ class GraphNoOwnerProperties(BaseModel):
 
 class GraphNoOwnerRelationships(BaseModel):
     HAS_OWNER: GraphRelationship = Field(
-        GraphRelationship(peer="Node|Attribute|OwnerSet", direction=GraphRelDirection.INBOUND),
+        GraphRelationship(peer="Node|Attribute|LineageSet", direction=GraphRelDirection.INBOUND),
         description="Identify an object that has no owner, and does not inherit owners",
     )
 
@@ -338,7 +338,7 @@ def get_graph_schema() -> dict[str, dict[str, type[Any]]]:
         GraphAttributeIPNetworkNode,
         GraphAttributeIPHostNode,
         GraphBooleanNode,
-        GraphOwnerSetNode,
+        GraphLineageSetNode,
         GraphNoOwnerNode,
     ]
     return {
@@ -352,8 +352,8 @@ def get_graph_schema() -> dict[str, dict[str, type[Any]]]:
             "HAS_SOURCE": GraphRelationshipDefault,
             "HAS_OWNER": GraphRelationshipDefault,
             "IS_PROTECTED": GraphRelationshipDefault,
-            "HAS_OWNER_SET": GraphRelationshipDefault,
-            "HAS_TARGET_OWNER_SET": GraphRelationshipDefault,
+            "HAS_LINEAGE_SET": GraphRelationshipDefault,
+            "HAS_TARGET_LINEAGE_SET": GraphRelationshipDefault,
             "HAS_OWNER_SOURCE": GraphRelationshipDefault,
         },
     }

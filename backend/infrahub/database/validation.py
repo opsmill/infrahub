@@ -20,7 +20,7 @@ class GraphCheck(InfrahubStringEnum):
     RELATIONSHIP_EDGE_COUNTS = "relationship_edge_counts"
     DUPLICATE_ATTRIBUTES = "duplicate_attributes"
     ATTRIBUTE_EDGE_BRANCH = "attribute_edge_branch"
-    DUPLICATE_OWNER_SETS = "duplicate_owner_sets"
+    DUPLICATE_LINEAGE_SETS = "duplicate_lineage_sets"
     NO_OWNER_VERTEX = "no_owner_vertex"
 
 
@@ -231,9 +231,9 @@ RETURN elementId(p) AS node_id1, branch, from_time, edge_type, elementId(q) AS n
 
 
 async def _check_orphaned_active_edges(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
-    """Verify that deleting an attribute, a relationship or an owner set closed the edges hanging off it.
+    """Verify that deleting an attribute, a relationship or a lineage set closed the edges hanging off it.
 
-    When a HAS_ATTRIBUTE, IS_RELATED, HAS_OWNER_SET or HAS_TARGET_OWNER_SET edge is deleted on a branch, the
+    When a HAS_ATTRIBUTE, IS_RELATED, HAS_LINEAGE_SET or HAS_TARGET_LINEAGE_SET edge is deleted on a branch, the
     second-level edges the branch holds for that field (HAS_VALUE, IS_PROTECTED, HAS_OWNER, HAS_SOURCE, far-side
     IS_RELATED) should be closed at
     that same moment. An edge left open is orphaned, and one written or closed afterwards is an update to a
@@ -248,13 +248,13 @@ async def _check_orphaned_active_edges(db: InfrahubDatabase, kinds: list[str] | 
 // Group on the uuid rather than the vertex: a kind update copies the node vertex and both copies point at
 // the same field, so an edge left open on either of them means the field is still in use on that branch.
 // ----------------
-MATCH (n:%(node_labels)s)-[r:HAS_ATTRIBUTE|IS_RELATED|HAS_OWNER_SET|HAS_TARGET_OWNER_SET]-(field:Attribute|Relationship|OwnerSet)
+MATCH (n:%(node_labels)s)-[r:HAS_ATTRIBUTE|IS_RELATED|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]-(field:Attribute|Relationship|LineageSet)
 WHERE r.status = "deleted" OR r.to IS NOT NULL
 WITH DISTINCT n.uuid AS node_id, field, r.branch AS branch
 // ----------------
 // Then every edge the branch holds between that uuid and the field, deciding whether it deleted it
 // ----------------
-MATCH (node_copy:Node {uuid: node_id})-[r:HAS_ATTRIBUTE|IS_RELATED|HAS_OWNER_SET|HAS_TARGET_OWNER_SET]-(field)
+MATCH (node_copy:Node {uuid: node_id})-[r:HAS_ATTRIBUTE|IS_RELATED|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]-(field)
 WHERE r.branch = branch
 WITH node_id, field, branch,
     count(CASE WHEN r.status = "active" AND r.to IS NULL THEN 1 END) AS open_edges,
@@ -602,13 +602,13 @@ RETURN n.uuid AS node_id, a.name AS field_name, a.branch_support AS branch_suppo
     return violations
 
 
-async def _check_duplicate_owner_sets(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
+async def _check_duplicate_lineage_sets(db: InfrahubDatabase, kinds: list[str] | None) -> list[GraphViolation]:
     """Verify that a node has one set of owners for each key, on all branches together.
 
     A read gives the owners of all sets with the same key, so two sets give owners that no write stored.
     """
     query = """
-MATCH (n:%(node_labels)s)-[e:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(s:OwnerSet)
+MATCH (n:%(node_labels)s)-[e:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
 WITH n.uuid AS node_id, type(e) AS edge_type, s.attribute AS attribute, s.identifier AS identifier,
     s.direction AS direction, count(DISTINCT s) AS num_sets
 WHERE num_sets > 1
@@ -625,9 +625,9 @@ RETURN node_id, edge_type, attribute, identifier, direction, num_sets
         num_sets = record.get("num_sets")
         violations.append(
             GraphViolation(
-                check=GraphCheck.DUPLICATE_OWNER_SETS,
+                check=GraphCheck.DUPLICATE_LINEAGE_SETS,
                 message=(
-                    f"{num_sets} owner sets ({edge_type=},{attribute=},{identifier=},{direction=}) for node '{node_id}'"
+                    f"{num_sets} lineage sets ({edge_type=},{attribute=},{identifier=},{direction=}) for node '{node_id}'"
                 ),
             )
         )
@@ -664,7 +664,7 @@ async def collect_graph_violations(db: InfrahubDatabase, kinds: list[str] | None
     violations.extend(await _check_orphaned_active_edges(db=db, kinds=kinds))
     violations.extend(await _check_relationship_edge_counts(db=db, kinds=kinds))
     violations.extend(await _check_attribute_edge_branch(db=db, kinds=kinds))
-    violations.extend(await _check_duplicate_owner_sets(db=db, kinds=kinds))
+    violations.extend(await _check_duplicate_lineage_sets(db=db, kinds=kinds))
     violations.extend(await _check_no_owner_vertex(db=db, kinds=kinds))
     return violations
 

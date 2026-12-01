@@ -202,14 +202,14 @@ CALL (n, tgt_n, src) {
     // ------------------------------
     WITH DISTINCT tgt_n, src
     CALL (tgt_n, src) {
-        MATCH (tgt_n)-[own_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_OWNER_SET|HAS_TARGET_OWNER_SET|HAS_SOURCE]->()
+        MATCH (tgt_n)-[own_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_SOURCE]->()
         WHERE own_rel.branch = $target_branch
         AND own_rel.status = "active"
         AND own_rel.to IS NULL
         SET own_rel.to = $at, own_rel.to_user_id = src.from_user_id
     }
     CALL (tgt_n, src) {
-        MATCH (tgt_n)-[:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(:OwnerSet)-[set_rel:HAS_OWNER|HAS_OWNER_SOURCE]->()
+        MATCH (tgt_n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(:LineageSet)-[set_rel:HAS_OWNER|HAS_OWNER_SOURCE]->()
         WHERE set_rel.branch = $target_branch
         AND set_rel.status = "active"
         AND set_rel.to IS NULL
@@ -1059,19 +1059,19 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
 
 
 # The Cypher list that identifies a set of owners `{set}` of a node: its kind of holder and its key.
-OWNER_SET_KEY = (
+LINEAGE_SET_KEY = (
     '["{kind}", coalesce({set}.attribute, ""), coalesce({set}.identifier, ""), coalesce({set}.direction, "")]'
 )
 OWNER_HOLDER_KEYS: dict[HolderKind, str] = {
     HolderKind.NODE: f'["{HolderKind.NODE.value}", "", "", ""]',
     HolderKind.ATTRIBUTE: f'["{HolderKind.ATTRIBUTE.value}", holder.name, "", ""]',
-    HolderKind.FIELD_SET: OWNER_SET_KEY.format(kind=HolderKind.FIELD_SET.value, set="holder"),
-    HolderKind.TARGET_SET: OWNER_SET_KEY.format(kind=HolderKind.TARGET_SET.value, set="holder"),
+    HolderKind.FIELD_SET: LINEAGE_SET_KEY.format(kind=HolderKind.FIELD_SET.value, set="holder"),
+    HolderKind.TARGET_SET: LINEAGE_SET_KEY.format(kind=HolderKind.TARGET_SET.value, set="holder"),
     HolderKind.SOURCES: f'["{HolderKind.SOURCES.value}", "", "", ""]',
 }
-OWNER_SET_EDGE_TYPES: dict[HolderKind, DatabaseEdgeType] = {
-    HolderKind.FIELD_SET: DatabaseEdgeType.HAS_OWNER_SET,
-    HolderKind.TARGET_SET: DatabaseEdgeType.HAS_TARGET_OWNER_SET,
+LINEAGE_SET_EDGE_TYPES: dict[HolderKind, DatabaseEdgeType] = {
+    HolderKind.FIELD_SET: DatabaseEdgeType.HAS_LINEAGE_SET,
+    HolderKind.TARGET_SET: DatabaseEdgeType.HAS_TARGET_LINEAGE_SET,
 }
 
 
@@ -1079,7 +1079,7 @@ class BulkMergeOwnershipEdgesQuery(Query):
     """Bulk merge the owner edges that start at a node, at its attributes and at its sets of owners.
 
     The edges of each holder are HAS_OWNER, to an owner or to NoOwner, and the HAS_OWNER_SOURCE mark of a copy from an object
-    template. The edges of a node are also the HAS_OWNER_SET and HAS_TARGET_OWNER_SET edges to its sets, and the
+    template. The edges of a node are also the HAS_LINEAGE_SET and HAS_TARGET_LINEAGE_SET edges to its sets, and the
     HAS_SOURCE edges to its sources.
 
     The edges of each type form a set for each holder: a deleted source edge closes the active target edge of the
@@ -1152,12 +1152,12 @@ class BulkMergeOwnershipEdgesQuery(Query):
         ]
         patterns += [
             f"""
-    MATCH (n:Node)-[src:{edge_type.value}]->(child:OwnerSet)
+    MATCH (n:Node)-[src:{edge_type.value}]->(child:LineageSet)
     USING INDEX src:{edge_type.value}(branch)
     WHERE src.branch = $source_branch
     AND src.to IS NULL
-    RETURN n, n AS holder, {OWNER_SET_KEY.format(kind=holder_kind.value, set="child")} AS holder_key, src, child"""
-            for holder_kind, edge_type in OWNER_SET_EDGE_TYPES.items()
+    RETURN n, n AS holder, {LINEAGE_SET_KEY.format(kind=holder_kind.value, set="child")} AS holder_key, src, child"""
+            for holder_kind, edge_type in LINEAGE_SET_EDGE_TYPES.items()
         ]
         query = """
 // ==============================
@@ -1192,9 +1192,9 @@ CALL (n, holder, child, src, edge_type, prop_from_user_id) {
 // -------------------------
 CALL (child, src, prop_from_user_id) {
     WITH child, src, prop_from_user_id
-    WHERE src.status = "deleted" AND child:OwnerSet
+    WHERE src.status = "deleted" AND child:LineageSet
     AND NOT EXISTS {
-        MATCH ()-[kept:HAS_OWNER_SET|HAS_TARGET_OWNER_SET {branch: $source_branch, status: "active"}]->(child)
+        MATCH ()-[kept:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET {branch: $source_branch, status: "active"}]->(child)
         WHERE kept.to IS NULL
     }
     MATCH (child)-[set_edge:HAS_OWNER|HAS_OWNER_SOURCE]->()

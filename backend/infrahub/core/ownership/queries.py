@@ -156,7 +156,7 @@ class HeldEdges(TypedDict):
     """The active owner edges of one vertex that holds owners for a node."""
 
     set_type: str | None
-    """The type of the edge from the node to an `OwnerSet`. None for an attribute."""
+    """The type of the edge from the node to a `LineageSet`. None for an attribute."""
 
     attribute: str | None
     identifier: str | None
@@ -173,7 +173,7 @@ class NodeOwnerStateReadQueryResult:
     """The type and the peer ID of each active owner edge and source edge of the node vertex."""
 
     field_holders: tuple[tuple[HolderKey, tuple[tuple[str, str], ...]], ...]
-    """The active owner edges of each attribute and of each `OwnerSet` of the node."""
+    """The active owner edges of each attribute and of each `LineageSet` of the node."""
 
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
@@ -182,7 +182,7 @@ class NodeOwnerStateReadQueryResult:
 class NodeOwnerStateReadQuery(Query):
     """Read the owner states and the sources that each active node stores, with its parent and its profiles.
 
-    The states are the one of the node vertex and the one of each `OwnerSet` of the node, each with the object
+    The states are the one of the node vertex and the one of each `LineageSet` of the node, each with the object
     template that it is a copy from.
     """
 
@@ -261,7 +261,7 @@ CALL (n) {
     RETURN min(parent.uuid) AS parent_id
 }
 CALL (n) {
-    MATCH (n)-[attached:HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->(s:OwnerSet)
+    MATCH (n)-[attached:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
     WHERE %(attached_filter)s
     WITH s, type(attached) AS set_type, attached
     ORDER BY attached.branch_level DESC, attached.from DESC, attached.status ASC
@@ -345,7 +345,7 @@ def _edges(held: list[list[str]]) -> tuple[tuple[str, str], ...]:
     return tuple((edge_type, peer_id) for edge_type, peer_id in held)
 
 
-def owner_set_key_filter(vertex: str, key: str) -> str:
+def lineage_set_key_filter(vertex: str, key: str) -> str:
     """Return the Cypher condition that a set vertex has the key that the parameter `key` holds.
 
     The condition reads only the properties of the key, so that another property on the vertex does not hide the set.
@@ -357,7 +357,7 @@ def owner_set_key_filter(vertex: str, key: str) -> str:
 
 
 def _holder_key(item: HeldEdges) -> HolderKey:
-    kinds = {None: HolderKind.ATTRIBUTE, "HAS_OWNER_SET": HolderKind.FIELD_SET}
+    kinds = {None: HolderKind.ATTRIBUTE, "HAS_LINEAGE_SET": HolderKind.FIELD_SET}
     return HolderKey(
         kind=kinds.get(item["set_type"], HolderKind.TARGET_SET),
         attribute=item["attribute"],
@@ -476,7 +476,7 @@ CALL (h) {
         # the merges, also when a kind migration on one branch gives the node a new vertex.
         return """
 CALL (n) {
-    OPTIONAL MATCH (:Node {uuid: n.uuid})-[:%(set_edge)s]->(s:OwnerSet)
+    OPTIONAL MATCH (:Node {uuid: n.uuid})-[:%(set_edge)s]->(s:LineageSet)
     WHERE %(same_key)s
     RETURN s
     ORDER BY elementId(s)
@@ -485,7 +485,7 @@ CALL (n) {
 CALL (s) {
     WITH s
     WHERE s IS NULL AND $has_state
-    CREATE (created:OwnerSet)
+    CREATE (created:LineageSet)
     SET created = $set_key
     RETURN created AS h
     UNION
@@ -509,8 +509,8 @@ CALL (n, h) {
 }
 """ % {
             "branch_filter": branch_filter,
-            "set_edge": "HAS_OWNER_SET" if self.holder.kind == HolderKind.FIELD_SET else "HAS_TARGET_OWNER_SET",
-            "same_key": owner_set_key_filter(vertex="s", key="set_key"),
+            "set_edge": "HAS_LINEAGE_SET" if self.holder.kind == HolderKind.FIELD_SET else "HAS_TARGET_LINEAGE_SET",
+            "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
         }
 
     def _later_edges_query(self) -> str:
@@ -524,9 +524,9 @@ CALL (n, h) {
             holder = "(n)-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})"
             condition = ""
         elif self.holder.kind in {HolderKind.FIELD_SET, HolderKind.TARGET_SET}:
-            set_edge = "HAS_OWNER_SET" if self.holder.kind == HolderKind.FIELD_SET else "HAS_TARGET_OWNER_SET"
-            holder = f"(:Node {{uuid: n.uuid}})-[:{set_edge}]->(s:OwnerSet)"
-            condition = f"AND {owner_set_key_filter(vertex='s', key='set_key')}"
+            set_edge = "HAS_LINEAGE_SET" if self.holder.kind == HolderKind.FIELD_SET else "HAS_TARGET_LINEAGE_SET"
+            holder = f"(:Node {{uuid: n.uuid}})-[:{set_edge}]->(s:LineageSet)"
+            condition = f"AND {lineage_set_key_filter(vertex='s', key='set_key')}"
         else:
             holder = "(n)"
             condition = ""
@@ -715,12 +715,12 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
     # A delete can take its time from its caller, before an owner write that committed while the delete waited.
     closes_later_edges = True
     raise_error_if_empty = False
-    closed_edge_types = f"{OwnerStateWriteQuery.closed_edge_types}|HAS_OWNER_SET|HAS_TARGET_OWNER_SET|HAS_SOURCE"
+    closed_edge_types = f"{OwnerStateWriteQuery.closed_edge_types}|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_SOURCE"
     # The delete of an attribute closes the edge to the source of the attribute.
     edge_condition = """AND (type(r) <> "HAS_SOURCE" OR h:Node)
     AND (
         h = n
-        OR EXISTS { (n)-[:HAS_OWNER_SET|HAS_TARGET_OWNER_SET|HAS_ATTRIBUTE]->(h) }
+        OR EXISTS { (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_ATTRIBUTE]->(h) }
         OR (type(r) = "HAS_OWNER_SOURCE" AND peer = n)
     )"""
 
@@ -740,13 +740,13 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
         # Most nodes have no owner, so this check skips their holders; it comes after the lock to read committed edges.
         return """
 WITH n
-WHERE EXISTS { (n)-[:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE|HAS_OWNER_SET|HAS_TARGET_OWNER_SET]->() }
+WHERE EXISTS { (n)-[:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->() }
 OR EXISTS { (n)-[:HAS_ATTRIBUTE]->(:Attribute)-[:HAS_OWNER|HAS_OWNER_SOURCE]->() }
 OR EXISTS { ()-[:HAS_OWNER_SOURCE]->(n) }
 CALL (n) {
     RETURN n AS h
     UNION
-    MATCH (n)-[:HAS_OWNER_SET|HAS_TARGET_OWNER_SET|HAS_ATTRIBUTE]->(h:OwnerSet|Attribute)
+    MATCH (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_ATTRIBUTE]->(h:LineageSet|Attribute)
     RETURN h
     UNION
     MATCH (h)-[:HAS_OWNER_SOURCE]->(n)

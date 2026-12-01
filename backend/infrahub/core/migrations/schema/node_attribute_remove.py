@@ -7,7 +7,7 @@ from infrahub.core.migrations.schema.phases import MigrationPhase
 
 from ..query import AttributeMigrationQuery
 from ..query.attribute_remove import AttributeRemoveQuery
-from ..query.owner_set_attribute import OwnerSetKeyMigrationQuery, profile_and_template_kinds
+from ..query.lineage_set_attribute import LineageSetKeyMigrationQuery, profile_and_template_kinds
 from ..shared import AttributeSchemaMigration
 
 if TYPE_CHECKING:
@@ -31,7 +31,7 @@ class NodeAttributeRemoveMigrationQuery01(AttributeMigrationQuery, AttributeRemo
         )
 
 
-class NodeAttributeRemoveMigrationQuery02(AttributeMigrationQuery, OwnerSetKeyMigrationQuery):
+class NodeAttributeRemoveMigrationQuery02(AttributeMigrationQuery, LineageSetKeyMigrationQuery):
     """Close the owners that profiles and object templates give to the attribute."""
 
     name = "migration_node_attribute_remove_02"

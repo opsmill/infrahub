@@ -7,7 +7,7 @@ from infrahub.core.migrations.schema.phases import MigrationPhase
 
 from ..query import AttributeMigrationQuery
 from ..query.attribute_rename import AttributeInfo, AttributeRenameQuery
-from ..query.owner_set_attribute import OwnerSetKeyMigrationQuery, profile_and_template_kinds
+from ..query.lineage_set_attribute import LineageSetKeyMigrationQuery, profile_and_template_kinds
 from ..shared import AttributeSchemaMigration
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ class AttributeNameUpdateMigrationQuery01(AttributeMigrationQuery, AttributeRena
         return self.stats.get_counter(name="nodes_created")
 
 
-class AttributeNameUpdateMigrationQuery02(AttributeMigrationQuery, OwnerSetKeyMigrationQuery):
+class AttributeNameUpdateMigrationQuery02(AttributeMigrationQuery, LineageSetKeyMigrationQuery):
     """Move the owners that profiles and object templates give to the attribute to its new name."""
 
     name = "migration_attribute_name_update_02"
