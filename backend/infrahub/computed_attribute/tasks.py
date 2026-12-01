@@ -408,15 +408,16 @@ async def process_transform(
     for skipped_id, reason in skipped:
         log.warning(f"Skipping recompute of '{computed_attribute_name}' for node {skipped_id}: {reason}")
 
-    written = await dispatcher.dispatch(
+    written_nodes = await dispatcher.dispatch(
         writes=writes,
         branch_name=branch_name,
         context=context,
         recompute_depth=recompute_depth,
     )
+    written = sum(1 for node in written_nodes if computed_attribute_name in node.fields)
     log.info(
         f"Recompute of '{computed_attribute_name}' complete: submitted={len(results)} "
-        f"written={len(written)} unchanged={len(writes) - len(written)} skipped={len(skipped)}"
+        f"written={written} unchanged={len(writes) - written} skipped={len(skipped)}"
     )
 
 

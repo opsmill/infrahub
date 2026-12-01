@@ -16,6 +16,7 @@ from infrahub.computed_attribute.tasks import (
     trigger_update_python_computed_attributes,
 )
 from infrahub.core.constants import ComputedAttributeKind
+from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME
 from infrahub.core.recompute.bulk_write import AttributeValueWrite, WrittenNode
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, NodeSchema
@@ -480,10 +481,10 @@ class _BatchingClient(_RecordingClient):
 
 
 class _RecordingDispatcher:
-    """Records the values it is handed and reports a chosen subset of their nodes as written."""
+    """Records the values it is handed and reports chosen fields as written for a chosen subset of their nodes."""
 
-    def __init__(self, written_ids: set[str]) -> None:
-        self._written_ids = written_ids
+    def __init__(self, written_fields: dict[str, tuple[str, ...]]) -> None:
+        self._written_fields = written_fields
         self.dispatched: list[AttributeValueWrite] = []
 
     async def dispatch(
@@ -491,9 +492,9 @@ class _RecordingDispatcher:
     ) -> list[WrittenNode]:
         self.dispatched.extend(writes)
         return [
-            WrittenNode(node_id=write.node_id, kind=CAR_KIND, fields=(write.field,))
+            WrittenNode(node_id=write.node_id, kind=CAR_KIND, fields=self._written_fields[write.node_id])
             for write in writes
-            if write.node_id in self._written_ids
+            if write.node_id in self._written_fields
         ]
 
 
@@ -518,8 +519,8 @@ async def test_a_batch_reports_written_unchanged_and_skipped_values_separately(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A value already stored is handed to the writer but not saved, so it must not count as written."""
-    computed = {"c1": "new value", "c2": "value already stored"}
+    """A value already stored must not count as written, even when the save rewrites a field derived from it."""
+    computed = {"c1": "new value", "c2": "value already stored", "c3": "value already stored, stale display label"}
 
     async def _transform(*, object_id: str, attribute_name: str, **_kwargs: object) -> AttributeValueWrite:
         if object_id not in computed:
@@ -529,7 +530,9 @@ async def test_a_batch_reports_written_unchanged_and_skipped_values_separately(
     async def _repository(**_kwargs: object) -> None:
         return None
 
-    dispatcher = _RecordingDispatcher(written_ids={"c1"})
+    dispatcher = _RecordingDispatcher(
+        written_fields={"c1": (ATTRIBUTE_NAME, DISPLAY_LABEL_ATTRIBUTE_NAME), "c3": (DISPLAY_LABEL_ATTRIBUTE_NAME,)}
+    )
 
     async def _build_dispatcher(**_kwargs: object) -> _RecordingDispatcher:
         return dispatcher
@@ -546,16 +549,16 @@ async def test_a_batch_reports_written_unchanged_and_skipped_values_separately(
             computed_attribute_name=ATTRIBUTE_NAME,
             computed_attribute_kind=CAR_KIND,
             context=_context(),
-            object_ids=["c1", "c2", "c3"],
+            object_ids=["c1", "c2", "c3", "c4"],
         )
 
-    assert sorted(write.node_id for write in dispatcher.dispatched) == ["c1", "c2"]
+    assert sorted(write.node_id for write in dispatcher.dispatched) == ["c1", "c2", "c3"]
     assert len(recorded_tags.calls) == 1
     infos = [
         record.message for record in caplog.records if record.levelno == logging.INFO and record.name == LOGGER_NAME
     ]
     assert infos == [
-        f"Recompute of '{ATTRIBUTE_NAME}' complete: submitted=3 written=1 unchanged=1 skipped=1",
+        f"Recompute of '{ATTRIBUTE_NAME}' complete: submitted=4 written=1 unchanged=2 skipped=1",
     ]
 
 
