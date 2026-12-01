@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
 import type {
@@ -186,17 +185,17 @@ describe("SearchResults", () => {
     });
   });
 
-  test("starts again from the first page when the user searches for another text", async () => {
+  test("names the search text in the page heading", async () => {
     // GIVEN
     respondWith({ matchingObjects: [tag(1)] });
-    const component = await renderAt("/search?q=atl&page=3");
 
     // WHEN
-    await component.getByRole("searchbox", { name: "Search text" }).fill("  dc1  ");
-    await userEvent.keyboard("{enter}");
+    const component = await renderAt("/search?q=atl");
 
     // THEN
-    await expect.poll(() => window.location.search).toBe("?q=dc1");
+    await expect
+      .element(component.getByRole("heading", { level: 1, name: 'Search results for "atl"' }))
+      .toBeVisible();
   });
 
   test("starts again from the first page when the user turns on case-sensitive search", async () => {

@@ -1,7 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
-import { Row } from "@/shared/components/container";
-import { SearchInput } from "@/shared/components/inputs/search-input";
 import Content from "@/shared/components/layout/content";
 import { useTitle } from "@/shared/hooks/useTitle";
 import { toPageNumber } from "@/shared/utils/table-pagination";
@@ -16,7 +14,9 @@ export function SearchResults() {
   const { caseSensitive, page } = params;
   const topRef = useRef<HTMLDivElement>(null);
 
-  useTitle(search ? `Search results for ${search}` : "Search results");
+  const title = search ? `Search results for "${search}"` : "Search results";
+
+  useTitle(title);
 
   const goToPage = (nextPage: number) => {
     setParams({ page: nextPage });
@@ -28,22 +28,14 @@ export function SearchResults() {
       <div ref={topRef} />
 
       <Content.CardTitle
-        title="Search results"
+        title={title}
         end={
-          <Row className="gap-2">
-            <SearchResultsInput
-              // Back and Forward change the search in the URL, which replaces the text being typed.
-              key={search}
-              search={search}
-              onSubmit={(nextSearch) => setParams({ search: nextSearch, page: null })}
-            />
-            <SearchCaseSensitiveToggle
-              isSelected={caseSensitive}
-              onChange={(nextCaseSensitive) =>
-                setParams({ caseSensitive: nextCaseSensitive, page: null })
-              }
-            />
-          </Row>
+          <SearchCaseSensitiveToggle
+            isSelected={caseSensitive}
+            onChange={(nextCaseSensitive) =>
+              setParams({ caseSensitive: nextCaseSensitive, page: null })
+            }
+          />
         }
       />
 
@@ -54,25 +46,5 @@ export function SearchResults() {
         onPageChange={goToPage}
       />
     </Content.Card>
-  );
-}
-
-interface SearchResultsInputProps {
-  search: string;
-  onSubmit: (search: string) => void;
-}
-
-function SearchResultsInput({ search, onSubmit }: SearchResultsInputProps) {
-  const [text, setText] = useState(search);
-
-  return (
-    <SearchInput
-      aria-label="Search text"
-      placeholder="Search for objects and attributes"
-      value={text}
-      onChange={setText}
-      onSubmit={(value) => onSubmit(value.trim())}
-      className="w-72"
-    />
   );
 }
