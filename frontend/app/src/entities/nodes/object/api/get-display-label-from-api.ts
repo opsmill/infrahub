@@ -39,6 +39,7 @@ export function getNodeLabelFromApi({
     context: {
       branch: branchName,
       date: atDate,
+      processErrorMessage: () => {},
     },
   });
 }
