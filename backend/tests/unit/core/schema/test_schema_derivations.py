@@ -960,3 +960,146 @@ def test_add_hierarchy_node_returns_the_relationships_and_the_peers_it_derives(
     schema = _load(generics=test_case.generics, nodes=test_case.nodes)
 
     assert schema.add_hierarchy_node() == test_case.expected
+
+
+SITE_INHERIT_FROM = _site_value("inherit_from")
+
+
+def _location_without(*, attribute: str | None = None, relationship: str | None = None) -> GenericSchema:
+    location = _location(
+        hierarchical=False,
+        attributes=[
+            AttributeSchema(
+                name=attribute_name,
+                kind="Text",
+                state=HashableModelState.ABSENT if attribute_name == attribute else HashableModelState.PRESENT,
+            )
+            for attribute_name in ("name", "shortname")
+        ],
+    )
+    location.relationships = [
+        RelationshipSchema(
+            name="owner",
+            peer=PERSON_KIND,
+            cardinality=RelationshipCardinality.ONE,
+            state=HashableModelState.ABSENT if relationship == "owner" else HashableModelState.PRESENT,
+        )
+    ]
+    return location
+
+
+def _site_with_inherited_elements(
+    *,
+    inherit_from: list[str],
+    uniqueness_constraints: list[list[str]] | None = None,
+    order_by: list[str] | None = None,
+) -> NodeSchema:
+    return NodeSchema(
+        name="Site",
+        namespace="Testing",
+        inherit_from=inherit_from,
+        uniqueness_constraints=uniqueness_constraints,
+        order_by=order_by,
+        attributes=[
+            AttributeSchema(name="name", kind="Text", inherited=True),
+            AttributeSchema(name="shortname", kind="Text", inherited=True),
+        ],
+        relationships=[
+            RelationshipSchema(name="owner", peer=PERSON_KIND, cardinality=RelationshipCardinality.ONE, inherited=True)
+        ],
+    )
+
+
+def _site_with_every_path_property_on_name() -> NodeSchema:
+    site = _site_with_inherited_elements(
+        inherit_from=[LOCATION_KIND],
+        uniqueness_constraints=[["name__value"], ["shortname__value", "name__value"]],
+        order_by=["name__value", "shortname__value"],
+    )
+    site.human_friendly_id = ["name__value"]
+    site.display_labels = ["name__value"]
+    site.default_filter = "name__value"
+    return site
+
+
+NAME_REMOVED_ON_LOCATION = (
+    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="name"),
+    SITE_INHERIT_FROM,
+)
+
+
+CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
+    StepWithGenericsDerivationsTestCase(
+        name="path_properties_lose_an_attribute_removed_from_the_generic",
+        generics=[_location_without(attribute="name")],
+        nodes=[_site_with_every_path_property_on_name()],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="name__value"), sources=NAME_REMOVED_ON_LOCATION
+            ),
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="name__value,shortname__value"),
+                sources=NAME_REMOVED_ON_LOCATION,
+            ),
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="shortname__value"),
+                sources=NAME_REMOVED_ON_LOCATION,
+            ),
+            SchemaDerivation(derived=_site_value("human_friendly_id"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value("display_labels"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value("order_by"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value("default_filter"), sources=NAME_REMOVED_ON_LOCATION),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="path_properties_lose_a_relationship_removed_from_the_generic",
+        generics=[_location_without(relationship="owner")],
+        nodes=[_site_with_inherited_elements(inherit_from=[LOCATION_KIND], order_by=["owner__name__value"])],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("order_by"),
+                sources=(
+                    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.RELATIONSHIP, element_name="owner"),
+                    SITE_INHERIT_FROM,
+                ),
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="path_properties_lose_the_elements_of_a_generic_taken_out_of_inherit_from",
+        generics=[_location_without()],
+        nodes=[_site_with_inherited_elements(inherit_from=[], uniqueness_constraints=[["name__value"]])],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="name__value"), sources=(SITE_INHERIT_FROM,)
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="path_properties_that_name_no_removed_element_are_left_as_they_are",
+        generics=[_location_without(attribute="name")],
+        nodes=[
+            _site_with_inherited_elements(
+                inherit_from=[LOCATION_KIND],
+                uniqueness_constraints=[["shortname__value"]],
+                order_by=["shortname__value"],
+            )
+        ],
+        expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="node_whose_generic_holds_every_inherited_element_is_left_as_it_is",
+        generics=[_location_without()],
+        nodes=[_site_with_inherited_elements(inherit_from=[LOCATION_KIND], uniqueness_constraints=[["name__value"]])],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in CLEANUP_INHERITED_ELEMENTS_TEST_CASES])
+def test_cleanup_inherited_elements_returns_the_path_properties_it_changes(
+    test_case: StepWithGenericsDerivationsTestCase,
+) -> None:
+    schema = _load(generics=test_case.generics, nodes=test_case.nodes)
+
+    assert schema.cleanup_inherited_elements() == test_case.expected

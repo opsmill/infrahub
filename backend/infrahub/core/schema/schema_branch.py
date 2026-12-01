@@ -69,6 +69,7 @@ from infrahub.core.schema.derivation import (
     SchemaDerivation,
     SchemaValueRef,
     inherit_from_entry,
+    path_property_derivations,
     uniqueness_constraint_entry,
 )
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
@@ -926,13 +927,13 @@ class SchemaBranch:
         return derivations
 
     def process_post_validation(self) -> list[SchemaDerivation]:
-        self.cleanup_inherited_elements()
+        derivations = self.cleanup_inherited_elements()
         self.add_groups()
         self.generate_weight()
         self.process_labels()
         self.process_dropdowns()
         self.process_relationships()
-        derivations = self.process_human_friendly_id()
+        derivations.extend(self.process_human_friendly_id())
         self.register_human_friendly_id()
         return derivations
 
@@ -2641,7 +2642,33 @@ class SchemaBranch:
         self._generate_weight_templates()
         self._generate_generics_templates_weight()
 
-    def cleanup_inherited_elements(self) -> None:
+    def _removed_inherited_element_sources(
+        self, node: NodeSchema, attribute_names: list[str], relationship_names: list[str]
+    ) -> tuple[SchemaValueRef, ...]:
+        generics = [self.get_generic(name=generic_name, duplicate=False) for generic_name in node.inherit_from]
+        return (
+            *(
+                SchemaValueRef(kind=generic.kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name)
+                for attribute_name in sorted(attribute_names)
+                for generic in generics
+                if attribute_name in generic.attribute_names
+            ),
+            *(
+                _relationship_value(kind=generic.kind, relationship_name=relationship_name)
+                for relationship_name in sorted(relationship_names)
+                for generic in generics
+                if relationship_name in generic.relationship_names
+            ),
+            # The generic that the node stopped inheriting from is no longer in the list, so no entry names it.
+            _node_property_value(kind=node.kind, property_name=INHERIT_FROM_PROPERTY),
+        )
+
+    def cleanup_inherited_elements(self) -> list[SchemaDerivation]:
+        """Mark absent each inherited element that no generic of a node holds, and take its name out of the path properties.
+
+        Returns the path properties that it changes.
+        """
+        derivations: list[SchemaDerivation] = []
         for name in self.node_names:
             node = self.get_node(name=name, duplicate=False)
 
@@ -2690,7 +2717,17 @@ class SchemaBranch:
                     deleted_field_names=set(attributes_to_delete) | set(relationships_to_delete),
                     renamed_field_name_map={},
                 )
+                derivations.extend(
+                    path_property_derivations(
+                        before=node,
+                        after=node_copy,
+                        sources=self._removed_inherited_element_sources(
+                            node=node, attribute_names=attributes_to_delete, relationship_names=relationships_to_delete
+                        ),
+                    )
+                )
                 self.set(name=name, schema=node_copy)
+        return derivations
 
     def add_groups(self) -> None:
         if not self.has(name=InfrahubKind.GENERICGROUP):
