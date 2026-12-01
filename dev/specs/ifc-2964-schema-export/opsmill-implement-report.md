@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes, `b969aa34` after the local cubic review
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -186,6 +186,11 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
   - SDK `07b7f64d`: the CLI renders every file before it writes any, so a `FormatError` leaves no partial export; a list that holds no mapping is written inline, because the indentation of `schema format` wrote a nested list as `-   - device`; the long-value tests use values over 4096 characters.
   - Docs and changelog wording: the `---` marker, the inline lists, SC-002, and two assertions that used `.get()` where the key must be absent.
   - Not changed: Typer shows the custom `--directory` default in parentheses. Strings such as `1e3` and `0o17` are written without quotes, so a YAML 1.2 loader reads them as numbers; PyYAML, which `infrahubctl schema load` uses, reads them as strings, and the export behaved the same before these changes.
+- Local cubic review of both pull requests on 2026-12-01. Fixed:
+  - A cancelled export request gave its slot back while its thread kept running, so cancelled requests could run more than `SCHEMA_EXPORT_MAX_CONCURRENT` exports. The route now gives the slot back only when the export thread ends; a unit test cancels a request during an export and fails on the previous code.
+  - The timing functional test checks `passes` and `duration_seconds`, and the knowledge doc says a `BRIEF` export processes the schema once or more.
+  - SDK `b969aa34`: tests for a 200 response whose body is not JSON, for both clients and the CLI.
+  - Not changed: the SDK export has no integration test against a running server, because no published Infrahub image has the endpoint yet.
 - The four contract items below go into the Infrahub pull request description for the reviewers to agree.
 
 ## Plan for the findings that are still open
