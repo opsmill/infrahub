@@ -1,0 +1,20 @@
+backend/tests/integration_docker/test_schema_load_during_refused_merge.py
+  s_fb93ba73175985::t_13a2e43b164a36 31-33,331-337
+  s_fb93ba73175985::t_b67696f2c571b7 1-30,34-330,338-347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10315967baa35d071f4940d6e3c0c374dd20a4d5",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
