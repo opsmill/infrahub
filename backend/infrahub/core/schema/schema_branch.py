@@ -34,6 +34,7 @@ from infrahub.core.constants import (
     RelationshipDirection,
     RelationshipKind,
     SchemaElementPathType,
+    SchemaPathType,
 )
 from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.models import (
@@ -62,6 +63,12 @@ from infrahub.core.schema.attribute_parameters import (
 )
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
 from infrahub.core.schema.definitions.core import core_profile_schema_definition
+from infrahub.core.schema.derivation import (
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
+    SchemaDerivation,
+    SchemaValueRef,
+    uniqueness_constraint_entry,
+)
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
@@ -94,10 +101,48 @@ from .schema_branch_display import DisplayLabels
 from .schema_branch_hfid import HFIDs
 
 if TYPE_CHECKING:
-    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.validators.schema_branch.interface import SchemaBranchValidator
 
 log = get_logger()
+
+
+def _element_derivation(
+    *,
+    kind: str,
+    path_type: SchemaPathType,
+    element_name: str,
+    derived_property: str,
+    source_properties: tuple[str, ...],
+) -> SchemaDerivation:
+    """Return the record of a property of an attribute or a relationship calculated from other properties of it."""
+    return SchemaDerivation(
+        derived=SchemaValueRef(
+            kind=kind, path_type=path_type, element_name=element_name, property_name=derived_property
+        ),
+        sources=tuple(
+            SchemaValueRef(kind=kind, path_type=path_type, element_name=element_name, property_name=source_property)
+            for source_property in source_properties
+        ),
+    )
+
+
+def _attribute_unique_value(*, kind: str, attribute_name: str) -> SchemaValueRef:
+    return SchemaValueRef(
+        kind=kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name, property_name="unique"
+    )
+
+
+def _human_friendly_id_value(kind: str) -> SchemaValueRef:
+    return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name="human_friendly_id")
+
+
+def _uniqueness_constraint_value(*, kind: str, paths: list[str]) -> SchemaValueRef:
+    return SchemaValueRef(
+        kind=kind,
+        path_type=SchemaPathType.NODE,
+        property_name=UNIQUENESS_CONSTRAINTS_PROPERTY,
+        entry=uniqueness_constraint_entry(paths=paths),
+    )
 
 
 class SchemaBranchDict(TypedDict):
@@ -796,16 +841,16 @@ class SchemaBranch:
         self.process_dropdown_choices_state()
         self.process_relationships_state()
         self.generate_identifiers()
-        self.process_default_values()
-        self.process_deprecations()
+        derivations = self.process_default_values()
+        derivations.extend(self.process_deprecations())
         self._reconcile_legacy_attribute_parameters()
-        self.process_cardinality_counts()
+        derivations.extend(self.process_cardinality_counts())
 
         # Finalize HFID-derived state on generics before inheritance copies it to nodes;
         # scoped to generics because node HFIDs may reference not-yet-inherited attributes.
         generic_kinds = list(self.generic_names_without_templates)
-        self.process_human_friendly_id(kinds=generic_kinds, raise_parsing_errors=False)
-        self.sync_uniqueness_constraints_and_unique_attributes(kinds=generic_kinds)
+        derivations.extend(self.process_human_friendly_id(kinds=generic_kinds, raise_parsing_errors=False))
+        derivations.extend(self.sync_uniqueness_constraints_and_unique_attributes(kinds=generic_kinds))
 
         self.process_inheritance()
         self.process_hierarchy()
@@ -813,8 +858,8 @@ class SchemaBranch:
 
         # Re-run on nodes (and generics, no-op) now that they have inherited
         # attributes, HFIDs, and uniqueness_constraints from their generics.
-        self.process_human_friendly_id(raise_parsing_errors=False)
-        self.sync_uniqueness_constraints_and_unique_attributes()
+        derivations.extend(self.process_human_friendly_id(raise_parsing_errors=False))
+        derivations.extend(self.sync_uniqueness_constraints_and_unique_attributes())
         # set labels to be passed to generated Profiles and Templates
         self.process_labels()
         # set weights to be passed to generated Profiles and Templates
@@ -831,7 +876,7 @@ class SchemaBranch:
         # leaving some of their attributes unresolved
         self._reconcile_legacy_attribute_parameters()
         self.process_branch_support()
-        return []
+        return derivations
 
     def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> list[SchemaDerivation]:
         for validator in self.validators:
@@ -846,7 +891,7 @@ class SchemaBranch:
         self.validate_default_values()
         self.validate_count_against_cardinality()
         self.validate_identifiers()
-        self.sync_uniqueness_constraints_and_unique_attributes()
+        derivations = self.sync_uniqueness_constraints_and_unique_attributes()
         self.validate_uniqueness_constraints()
         # Cant move DisplayLabelValidator into the validators yet as the validation sequence would be broken
         # validate_uniqueness_constraints needs to run before display label validation
@@ -857,7 +902,7 @@ class SchemaBranch:
         self.validate_human_friendly_id()
         self.validate_required_relationships()
         self.validate_inherited_relationships_fields()
-        return []
+        return derivations
 
     def process_post_validation(self) -> list[SchemaDerivation]:
         self.cleanup_inherited_elements()
@@ -866,9 +911,9 @@ class SchemaBranch:
         self.process_labels()
         self.process_dropdowns()
         self.process_relationships()
-        self.process_human_friendly_id()
+        derivations = self.process_human_friendly_id()
         self.register_human_friendly_id()
-        return []
+        return derivations
 
     def _generate_identifier_string(self, node_kind: str, peer_kind: str) -> str:
         return "__".join(sorted([node_kind, peer_kind])).lower()
@@ -1017,7 +1062,10 @@ class SchemaBranch:
 
         return schema_attribute_path
 
-    def sync_uniqueness_constraints_and_unique_attributes(self, kinds: list[str] | None = None) -> None:
+    def sync_uniqueness_constraints_and_unique_attributes(
+        self, kinds: list[str] | None = None
+    ) -> list[SchemaDerivation]:
+        derivations: list[SchemaDerivation] = []
         target_names = kinds if kinds is not None else self.generic_names_without_templates + self.node_names
         for name in target_names:
             node_schema = self.get(name=name, duplicate=False)
@@ -1025,7 +1073,7 @@ class SchemaBranch:
             if not node_schema.unique_attributes and not node_schema.uniqueness_constraints:
                 continue
 
-            unique_attrs_in_constraints = set()
+            constraint_paths_by_unique_attr: dict[str, list[str]] = {}
             for constraint_paths in node_schema.uniqueness_constraints or []:
                 if len(constraint_paths) > 1:
                     continue
@@ -1042,7 +1090,8 @@ class SchemaBranch:
                     and schema_attribute_path.attribute_property_name == "value"
                     and schema_attribute_path.attribute_schema
                 ):
-                    unique_attrs_in_constraints.add(schema_attribute_path.attribute_schema.name)
+                    constraint_paths_by_unique_attr[schema_attribute_path.attribute_schema.name] = constraint_paths
+            unique_attrs_in_constraints = set(constraint_paths_by_unique_attr)
 
             unique_attrs_in_attrs = {
                 attr_schema.name for attr_schema in node_schema.unique_attributes if not attr_schema.inherited
@@ -1054,16 +1103,40 @@ class SchemaBranch:
             attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
             node_schema = self.get(name=name, duplicate=True)
 
-            for attr_name in attrs_to_make_unique:
+            for attr_name in sorted(attrs_to_make_unique):
                 attr_schema = node_schema.get_attribute(name=attr_name)
+                # An inherited attribute that a constraint names is in this set in every run, already unique or not.
+                if not attr_schema.unique:
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=_attribute_unique_value(kind=name, attribute_name=attr_name),
+                            sources=(
+                                _uniqueness_constraint_value(
+                                    kind=name, paths=constraint_paths_by_unique_attr[attr_name]
+                                ),
+                            ),
+                        )
+                    )
                 attr_schema.unique = True
 
             if attrs_to_add_to_constraints:
-                node_schema.uniqueness_constraints = (node_schema.uniqueness_constraints or []) + sorted(
-                    [[f"{attr_name}__value"] for attr_name in attrs_to_add_to_constraints]
+                attr_names_by_added_path = {
+                    f"{attr_name}__value": attr_name for attr_name in attrs_to_add_to_constraints
+                }
+                added_paths = sorted(attr_names_by_added_path)
+                node_schema.uniqueness_constraints = (node_schema.uniqueness_constraints or []) + [
+                    [path] for path in added_paths
+                ]
+                derivations.extend(
+                    SchemaDerivation(
+                        derived=_uniqueness_constraint_value(kind=name, paths=[path]),
+                        sources=(_attribute_unique_value(kind=name, attribute_name=attr_names_by_added_path[path]),),
+                    )
+                    for path in added_paths
                 )
 
             self.set(name=name, schema=node_schema)
+        return derivations
 
     def validate_uniqueness_constraints(self) -> None:
         for name in self.all_names:
@@ -1883,7 +1956,9 @@ class SchemaBranch:
             if schema_to_update:
                 self.set(name=schema_to_update.kind, schema=schema_to_update)
 
-    def process_human_friendly_id(self, kinds: list[str] | None = None, raise_parsing_errors: bool = True) -> None:
+    def process_human_friendly_id(
+        self, kinds: list[str] | None = None, raise_parsing_errors: bool = True
+    ) -> list[SchemaDerivation]:
         """For each schema node, if there is no HFID defined, set it with:
 
         - The first unique attribute if existing
@@ -1891,12 +1966,16 @@ class SchemaBranch:
 
         Also, HFID is added to the uniqueness constraints.
         """
+        derivations: list[SchemaDerivation] = []
         target_names = kinds if kinds is not None else self.generic_names_without_templates + self.node_names
         for name in target_names:
-            self._derive_human_friendly_id(name=name, raise_parsing_errors=raise_parsing_errors)
-            self._propagate_human_friendly_id_to_constraints(name=name, raise_parsing_errors=raise_parsing_errors)
+            derivations.extend(self._derive_human_friendly_id(name=name, raise_parsing_errors=raise_parsing_errors))
+            derivations.extend(
+                self._propagate_human_friendly_id_to_constraints(name=name, raise_parsing_errors=raise_parsing_errors)
+            )
+        return derivations
 
-    def _derive_human_friendly_id(self, name: str, raise_parsing_errors: bool) -> None:
+    def _derive_human_friendly_id(self, name: str, raise_parsing_errors: bool) -> list[SchemaDerivation]:
         """Set node.human_friendly_id from unique attributes or single-attribute constraints.
 
         No-op if the node already has an HFID. Tries `unique_attributes` first, then
@@ -1911,18 +1990,24 @@ class SchemaBranch:
         """
         node = self.get(name=name, duplicate=False)
         if node.human_friendly_id:
-            return
+            return []
 
         if node.unique_attributes:
             node = self.get(name=name, duplicate=True)
-            node.human_friendly_id = [f"{node.unique_attributes[0].name}__value"]
+            first_unique_attribute_name = node.unique_attributes[0].name
+            node.human_friendly_id = [f"{first_unique_attribute_name}__value"]
             self.set(name=node.kind, schema=node)
-            return
+            return [
+                SchemaDerivation(
+                    derived=_human_friendly_id_value(kind=name),
+                    sources=(_attribute_unique_value(kind=name, attribute_name=first_unique_attribute_name),),
+                )
+            ]
 
         # if no human_friendly_id and a uniqueness_constraint with a single attribute exists
         # then use that attribute as the human_friendly_id
         if not node.uniqueness_constraints:
-            return
+            return []
 
         for constraint_paths in node.uniqueness_constraints:
             if len(constraint_paths) > 1:
@@ -1942,9 +2027,17 @@ class SchemaBranch:
                 node = self.get(name=name, duplicate=True)
                 node.human_friendly_id = [f"{schema_path.attribute_schema.name}__value"]
                 self.set(name=node.kind, schema=node)
-                return
+                return [
+                    SchemaDerivation(
+                        derived=_human_friendly_id_value(kind=name),
+                        sources=(_uniqueness_constraint_value(kind=name, paths=constraint_paths),),
+                    )
+                ]
+        return []
 
-    def _propagate_human_friendly_id_to_constraints(self, name: str, raise_parsing_errors: bool) -> None:
+    def _propagate_human_friendly_id_to_constraints(
+        self, name: str, raise_parsing_errors: bool
+    ) -> list[SchemaDerivation]:
         """Append the HFID-derived constraint to node.uniqueness_constraints if not already present.
 
         Presence is the set of fields, so an existing constraint with the same fields in a
@@ -1963,19 +2056,30 @@ class SchemaBranch:
         except AttributePathParsingError:
             if raise_parsing_errors:
                 raise
-            return
+            return []
         if not hfid_uniqueness_constraint:
-            return
+            return []
 
         node = self.get(name=name, duplicate=True)
         # Make sure there is no duplicate regarding generics values.
         hfid_fields = set(hfid_uniqueness_constraint)
+        constraint_added = False
         if node.uniqueness_constraints:
             if not any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints):
                 node.uniqueness_constraints.append(hfid_uniqueness_constraint)
+                constraint_added = True
         else:
             node.uniqueness_constraints = [hfid_uniqueness_constraint]
+            constraint_added = True
         self.set(name=node.kind, schema=node)
+        if not constraint_added:
+            return []
+        return [
+            SchemaDerivation(
+                derived=_uniqueness_constraint_value(kind=name, paths=hfid_uniqueness_constraint),
+                sources=(_human_friendly_id_value(kind=name),),
+            )
+        ]
 
     def register_human_friendly_id(self) -> None:
         """Register HFID automations.
@@ -2175,8 +2279,9 @@ class SchemaBranch:
 
             self.set(name=name, schema=node)
 
-    def process_default_values(self) -> None:
+    def process_default_values(self) -> list[SchemaDerivation]:
         """Ensure that all attributes with a default value are flagged as optional: True."""
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
 
@@ -2190,11 +2295,22 @@ class SchemaBranch:
             for attr_name in attr_names_to_update:
                 attr = node.get_attribute(name=attr_name)
                 attr.optional = True
+                derivations.append(
+                    _element_derivation(
+                        kind=name,
+                        path_type=SchemaPathType.ATTRIBUTE,
+                        element_name=attr_name,
+                        derived_property="optional",
+                        source_properties=("default_value",),
+                    )
+                )
 
             self.set(name=name, schema=node)
+        return derivations
 
-    def process_cardinality_counts(self) -> None:
+    def process_cardinality_counts(self) -> list[SchemaDerivation]:
         """Ensure that all relationships with a cardinality of ONE have a min_count and max_count of 1."""
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
 
@@ -2226,6 +2342,7 @@ class SchemaBranch:
             for rel in node.relationships:
                 if rel.cardinality != RelationshipCardinality.ONE:
                     continue
+                counts_before = {"min_count": rel.min_count, "max_count": rel.max_count}
                 # Handle default values of RelationshipSchema when cardinality is ONE and set to valid values (1)
                 # RelationshipSchema default values 0 for min_count and max_count
                 if rel.optional and rel.min_count != 0:
@@ -2236,11 +2353,25 @@ class SchemaBranch:
                     rel.min_count = 1
                 if not rel.optional and rel.max_count == 0:
                     rel.max_count = 1
+                counts_after = {"min_count": rel.min_count, "max_count": rel.max_count}
+                derivations.extend(
+                    _element_derivation(
+                        kind=name,
+                        path_type=SchemaPathType.RELATIONSHIP,
+                        element_name=rel.name,
+                        derived_property=count_name,
+                        source_properties=("cardinality", "optional"),
+                    )
+                    for count_name, count_before in counts_before.items()
+                    if counts_after[count_name] != count_before
+                )
 
             self.set(name=name, schema=node)
+        return derivations
 
-    def process_deprecations(self) -> None:
+    def process_deprecations(self) -> list[SchemaDerivation]:
         """Mark deprecated attributes and relationships as optional."""
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
 
@@ -2262,11 +2393,25 @@ class SchemaBranch:
 
             node = node.duplicate()
 
-            for item in node.attributes + node.relationships:
+            elements: list[tuple[SchemaPathType, AttributeSchema | RelationshipSchema]] = [
+                *((SchemaPathType.ATTRIBUTE, attr) for attr in node.attributes),
+                *((SchemaPathType.RELATIONSHIP, rel) for rel in node.relationships),
+            ]
+            for path_type, item in elements:
                 if item.is_deprecated and not item.optional:
                     item.optional = True
+                    derivations.append(
+                        _element_derivation(
+                            kind=name,
+                            path_type=path_type,
+                            element_name=item.name,
+                            derived_property="optional",
+                            source_properties=("deprecation",),
+                        )
+                    )
 
             self.set(name=name, schema=node)
+        return derivations
 
     def process_relationships_state(self) -> None:
         for name in self.node_names + self.generic_names_without_templates:
