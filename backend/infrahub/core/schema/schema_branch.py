@@ -880,8 +880,8 @@ class SchemaBranch:
         # set weights to be passed to generated Profiles and Templates
         self.generate_weight()
 
-        self.manage_object_template_schemas()
-        self.manage_object_template_relationships()
+        derivations.extend(self.manage_object_template_schemas())
+        derivations.extend(self.manage_object_template_relationships())
         self.manage_profile_schemas()
         self.manage_profile_relationships()
         self.add_hierarchy_generic()
@@ -3069,11 +3069,13 @@ class SchemaBranch:
     def _get_object_template_kind(self, node_kind: str) -> str:
         return get_object_template_kind(node_kind=node_kind)
 
-    def manage_object_template_relationships(self) -> None:
+    def manage_object_template_relationships(self) -> list[SchemaDerivation]:
         """Add an `object_template` relationship to all nodes that can be created from object templates.
 
-        This relationship allows to record from which template an object has been created.
+        This relationship allows to record from which template an object has been created. Returns the relationships
+        it adds and the `peer` it sets on an existing one; it resets the other settings to constants.
         """
+        derivations: list[SchemaDerivation] = []
         for node_name in self.node_names:
             node = self.get(name=node_name, duplicate=False)
 
@@ -3102,6 +3104,16 @@ class SchemaBranch:
 
                 node_schema.relationships.append(RelationshipSchema(**template_rel_settings))
                 self.set(name=node_name, schema=node_schema)
+                derivations.append(
+                    SchemaDerivation(
+                        derived=SchemaValueRef(
+                            kind=node_name,
+                            path_type=SchemaPathType.RELATIONSHIP,
+                            element_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                        ),
+                        sources=(_node_property_value(kind=node_name, property_name="generate_template"),),
+                    )
+                )
             else:
                 has_changes: bool = False
                 rel_template = node.get_relationship(name=OBJECT_TEMPLATE_RELATIONSHIP_NAME)
@@ -3112,6 +3124,22 @@ class SchemaBranch:
                 if not has_changes:
                     continue
 
+                if rel_template.peer != template_rel_settings["peer"]:
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=SchemaValueRef(
+                                kind=node_name,
+                                path_type=SchemaPathType.RELATIONSHIP,
+                                element_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                                property_name="peer",
+                            ),
+                            sources=(
+                                _node_property_value(kind=node_name, property_name="name"),
+                                _node_property_value(kind=node_name, property_name="namespace"),
+                            ),
+                        )
+                    )
+
                 node_schema = self.get(name=node_name, duplicate=True)
                 rel_template = node_schema.get_relationship(name=OBJECT_TEMPLATE_RELATIONSHIP_NAME)
                 for name, value in template_rel_settings.items():
@@ -3119,6 +3147,7 @@ class SchemaBranch:
                         setattr(rel_template, name, value)
 
                 self.set(name=node_name, schema=node_schema)
+        return derivations
 
     def _create_attribute_resource_pool_relationship(self, attr: AttributeSchema) -> RelationshipSchema | None:
         """Create a resource pool relationship for a Number attribute on a template.
@@ -3428,7 +3457,17 @@ class SchemaBranch:
 
         return identified
 
-    def manage_object_template_schemas(self) -> None:
+    def _object_template_removal_sources(self, node: NodeSchema) -> tuple[SchemaValueRef, ...]:
+        reasons = (
+            (node.namespace in RESTRICTED_NAMESPACES, _node_property_value(kind=node.kind, property_name="namespace")),
+            (not node.generate_template, _node_property_value(kind=node.kind, property_name="generate_template")),
+            (node.state == HashableModelState.ABSENT, SchemaValueRef(kind=node.kind, path_type=SchemaPathType.NODE)),
+        )
+        return tuple(value for applies, value in reasons if applies)
+
+    def manage_object_template_schemas(self) -> list[SchemaDerivation]:
+        """Generate the template kinds that the nodes need and delete the others, and return the relationships it removes."""
+        derivations: list[SchemaDerivation] = []
         need_templates: set[NodeSchema | GenericSchema] = set()
         template_schema_kinds: set[str] = set()
 
@@ -3448,6 +3487,16 @@ class SchemaBranch:
                             r for r in node.relationships if r.name != OBJECT_TEMPLATE_RELATIONSHIP_NAME
                         ]
                         self.set(name=node_name, schema=node)
+                        derivations.append(
+                            SchemaDerivation(
+                                derived=SchemaValueRef(
+                                    kind=node.kind,
+                                    path_type=SchemaPathType.RELATIONSHIP,
+                                    element_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                                ),
+                                sources=self._object_template_removal_sources(node=node),
+                            )
+                        )
                     self.delete(name=self._get_object_template_kind(node_kind=node.kind))
                 except SchemaNotFoundError:
                     ...
@@ -3471,7 +3520,7 @@ class SchemaBranch:
                 self.delete(name=previous_template)
 
         if not template_schema_kinds:
-            return
+            return derivations
 
         core_template_schema = self.get(name=InfrahubKind.OBJECTTEMPLATE, duplicate=False)
         current_used_by_template = set(core_template_schema.used_by)
@@ -3492,3 +3541,4 @@ class SchemaBranch:
                 updated_used_by_node = set(chain(template_schema_kinds, set(core_node_schema.used_by)))
                 core_node_schema.used_by = sorted(updated_used_by_node)
                 self.set(name=InfrahubKind.NODE, schema=core_node_schema)
+        return derivations

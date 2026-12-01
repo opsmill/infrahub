@@ -4,7 +4,13 @@ from dataclasses import dataclass
 
 import pytest
 
-from infrahub.core.constants import RelationshipCardinality, SchemaPathType
+from infrahub.core.constants import (
+    BranchSupportType,
+    HashableModelState,
+    RelationshipCardinality,
+    RelationshipKind,
+    SchemaPathType,
+)
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.derivation import (
     SchemaDerivation,
@@ -650,3 +656,145 @@ def test_process_hierarchy_returns_the_values_it_derives_from_the_hierarchy(
     schema = _load(generics=test_case.generics, nodes=test_case.nodes)
 
     assert schema.process_hierarchy() == test_case.expected
+
+
+def _car_template_relationship(*, peer: str, order_weight: int = 1) -> RelationshipSchema:
+    return RelationshipSchema(
+        name="object_template",
+        identifier="node__objecttemplate",
+        peer=peer,
+        kind=RelationshipKind.TEMPLATE,
+        cardinality=RelationshipCardinality.ONE,
+        branch=BranchSupportType.AWARE,
+        order_weight=order_weight,
+        max_count=1,
+        min_count=0,
+    )
+
+
+def _car_with_template(
+    *,
+    generate_template: bool,
+    template_relationship: RelationshipSchema | None = None,
+    state: HashableModelState = HashableModelState.PRESENT,
+) -> NodeSchema:
+    return NodeSchema(
+        name="Car",
+        namespace="Testing",
+        generate_template=generate_template,
+        state=state,
+        attributes=[AttributeSchema(name="name", kind="Text")],
+        relationships=[template_relationship] if template_relationship else [],
+    )
+
+
+OBJECT_TEMPLATE_RELATIONSHIP = SchemaValueRef(
+    kind=CAR_KIND, path_type=SchemaPathType.RELATIONSHIP, element_name="object_template"
+)
+
+
+MANAGE_OBJECT_TEMPLATE_RELATIONSHIPS_TEST_CASES: list[StepDerivationsTestCase] = [
+    StepDerivationsTestCase(
+        name="node_that_generates_a_template_gets_the_relationship",
+        nodes=[_car_with_template(generate_template=True)],
+        expected=[
+            SchemaDerivation(derived=OBJECT_TEMPLATE_RELATIONSHIP, sources=(_node_value("generate_template"),)),
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="relationship_of_a_renamed_node_gets_the_new_template_as_peer",
+        nodes=[
+            _car_with_template(
+                generate_template=True, template_relationship=_car_template_relationship(peer="TemplateTestingAuto")
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_relationship_value("object_template", "peer"),
+                sources=(_node_value("name"), _node_value("namespace")),
+            ),
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="setting_reset_to_its_constant_gives_no_record",
+        nodes=[
+            _car_with_template(
+                generate_template=True,
+                template_relationship=_car_template_relationship(peer="TemplateTestingCar", order_weight=5),
+            )
+        ],
+        expected=[],
+    ),
+    StepDerivationsTestCase(
+        name="relationship_that_matches_the_node_is_left_as_it_is",
+        nodes=[
+            _car_with_template(
+                generate_template=True, template_relationship=_car_template_relationship(peer="TemplateTestingCar")
+            )
+        ],
+        expected=[],
+    ),
+    StepDerivationsTestCase(
+        name="node_that_generates_no_template_is_left_as_it_is",
+        nodes=[_car_with_template(generate_template=False)],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "test_case", [pytest.param(tc, id=tc.name) for tc in MANAGE_OBJECT_TEMPLATE_RELATIONSHIPS_TEST_CASES]
+)
+def test_manage_object_template_relationships_returns_the_relationship_and_the_peer_it_derives(
+    test_case: StepDerivationsTestCase,
+) -> None:
+    schema = _load(nodes=test_case.nodes)
+
+    assert schema.manage_object_template_relationships() == test_case.expected
+
+
+MANAGE_OBJECT_TEMPLATE_SCHEMAS_TEST_CASES: list[StepDerivationsTestCase] = [
+    StepDerivationsTestCase(
+        name="relationship_of_a_node_that_stops_generating_a_template_is_removed",
+        nodes=[
+            _car_with_template(
+                generate_template=False, template_relationship=_car_template_relationship(peer="TemplateTestingCar")
+            )
+        ],
+        expected=[
+            SchemaDerivation(derived=OBJECT_TEMPLATE_RELATIONSHIP, sources=(_node_value("generate_template"),)),
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="relationship_of_a_removed_node_is_removed",
+        nodes=[
+            _car_with_template(
+                generate_template=True,
+                template_relationship=_car_template_relationship(peer="TemplateTestingCar"),
+                state=HashableModelState.ABSENT,
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=OBJECT_TEMPLATE_RELATIONSHIP,
+                sources=(SchemaValueRef(kind=CAR_KIND, path_type=SchemaPathType.NODE),),
+            ),
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="node_without_the_relationship_is_left_as_it_is",
+        nodes=[_car_with_template(generate_template=False)],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "test_case", [pytest.param(tc, id=tc.name) for tc in MANAGE_OBJECT_TEMPLATE_SCHEMAS_TEST_CASES]
+)
+def test_manage_object_template_schemas_returns_the_relationship_it_removes(
+    test_case: StepDerivationsTestCase,
+) -> None:
+    schema = _load(nodes=test_case.nodes)
+
+    assert schema.manage_object_template_schemas() == test_case.expected
