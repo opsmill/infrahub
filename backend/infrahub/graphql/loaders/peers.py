@@ -1,3 +1,4 @@
+from collections.abc import Hashable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -13,6 +14,14 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 
 from .shared import to_frozen_set
+
+
+def peer_count_filter_key(value: Any) -> Hashable:
+    if isinstance(value, dict):
+        return frozenset((key, peer_count_filter_key(item)) for key, item in value.items())
+    if isinstance(value, list):
+        return tuple(peer_count_filter_key(item) for item in value)
+    return type(value), value
 
 
 @dataclass
@@ -83,3 +92,24 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
         for node_id in keys:
             results.append(peer_rels_by_node_id.get(node_id, []))
         return results
+
+
+class PeerCountDataLoader(DataLoader[str, int]):
+    def __init__(self, db: InfrahubDatabase, query_params: QueryPeerParams) -> None:
+        super().__init__(cache=False)
+        self.db = db
+        self.query_params = query_params
+
+    async def batch_load_fn(self, keys: list[str]) -> list[int]:
+        async with self.db.start_session(read_only=True) as db:
+            counts = await NodeManager.count_peers_by_source(
+                db=db,
+                ids=list(dict.fromkeys(keys)),
+                source_kind=self.query_params.source_kind,
+                schema=self.query_params.schema,
+                filters=self.query_params.filters,
+                at=self.query_params.at,
+                branch=self.query_params.branch,
+                branch_agnostic=self.query_params.branch_agnostic,
+            )
+        return [counts.get(key, 0) for key in keys]
