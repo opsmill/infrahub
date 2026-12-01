@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -296,6 +297,15 @@ SCHEMA_EXPORT_MAX_CONCURRENT = 2
 _schema_export_slots = asyncio.Semaphore(SCHEMA_EXPORT_MAX_CONCURRENT)
 
 
+_running_exports: set[asyncio.Task[SchemaExportDocument]] = set()
+"""Exports whose request may have been cancelled, kept referenced until their thread ends."""
+
+
+def _end_export(export: asyncio.Task[SchemaExportDocument], export_slots: asyncio.Semaphore) -> None:
+    _running_exports.discard(export)
+    export_slots.release()
+
+
 def get_schema_exporter() -> SchemaExporter:
     return SchemaExporter(baseline_factory=copy_core_schema_baseline)
 
@@ -315,10 +325,20 @@ async def export_schema(
 ) -> SchemaExportDocument:
     log.debug("schema_export_request", branch=branch.name, mode=mode.value, namespaces=namespaces)
     # A BRIEF export holds a thread of the shared pool for about a second, and load shedding does not cover it.
-    async with export_slots:
+    await export_slots.acquire()
+    try:
         # The export runs in a thread for seconds, so it reads a copy whose cache a schema refresh cannot purge.
         schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate_with_own_cache(name=branch.name)
-        return await asyncio.to_thread(exporter.export, schema_branch=schema_branch, mode=mode, namespaces=namespaces)
+        export = asyncio.create_task(
+            asyncio.to_thread(exporter.export, schema_branch=schema_branch, mode=mode, namespaces=namespaces)
+        )
+    except BaseException:
+        export_slots.release()
+        raise
+    _running_exports.add(export)
+    export.add_done_callback(partial(_end_export, export_slots=export_slots))
+    # A cancelled request cannot stop the thread, so the slot stays taken until the export itself ends.
+    return await asyncio.shield(export)
 
 
 @router.get("/{schema_kind}")

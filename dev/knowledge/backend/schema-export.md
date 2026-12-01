@@ -26,7 +26,9 @@ semaphore `api/schema.py::get_schema_export_slots` returns; further requests wai
 slot. The limit exists because nothing else bounds the exports: `asyncio.to_thread` uses the default thread
 pool, which other work on the worker shares, and the admission middleware does not shed `/api/schema` paths
 (`EXCLUDED_PATHS` in `api/admission/middleware.py`). An export that has started runs to the end when the client
-disconnects.
+disconnects, because `asyncio.to_thread` cannot stop its thread. The route therefore runs the export as a task
+that gives its slot back only when the thread ends (`api/schema.py::_end_export`), and awaits it through
+`asyncio.shield`: a cancelled request still counts against the limit until its export ends.
 
 A `BRIEF` export of a branch with no user-defined nodes or generics returns the empty document without
 processing the core schema.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from typing import Any
 
 import httpx
@@ -138,6 +139,50 @@ async def test_export_route_waits_for_a_free_export_slot(schema_api_client: Test
 
     assert (response.status_code, exporter.started) == (200, [SchemaExportMode.FULL])
     assert [node["name"] for node in response.json()["nodes"]] == ["Device"]
+
+
+THREAD_WAIT_SECONDS = 10
+"""Bound on each wait for the export thread, so a regression fails the test instead of hanging it."""
+
+
+class BlockingSchemaExporter(SchemaExporter):
+    """An exporter whose export waits in its thread until the test lets it finish."""
+
+    def __init__(self) -> None:
+        super().__init__(baseline_factory=copy_core_schema_baseline)
+        self.started = threading.Event()
+        self.finish = threading.Event()
+
+    def export(
+        self, schema_branch: SchemaBranch, mode: SchemaExportMode, namespaces: list[str] | None
+    ) -> SchemaExportDocument:
+        self.started.set()
+        self.finish.wait(timeout=THREAD_WAIT_SECONDS)
+        return super().export(schema_branch=schema_branch, mode=mode, namespaces=namespaces)
+
+
+async def test_export_route_keeps_the_slot_until_the_export_of_a_cancelled_request_ends(
+    schema_api_client: TestClient,
+) -> None:
+    export_slots = asyncio.Semaphore(1)
+    exporter = BlockingSchemaExporter()
+    app = schema_api_client.app
+    assert isinstance(app, FastAPI)
+    app.dependency_overrides[get_schema_export_slots] = lambda: export_slots
+    app.dependency_overrides[get_schema_exporter] = lambda: exporter
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        request = asyncio.create_task(client.get("/api/schema/export", params={"mode": "FULL"}))
+        assert await asyncio.to_thread(exporter.started.wait, THREAD_WAIT_SECONDS)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+
+        assert export_slots.locked()
+
+        exporter.finish.set()
+        await asyncio.wait_for(export_slots.acquire(), timeout=THREAD_WAIT_SECONDS)
+    export_slots.release()
 
 
 def test_schema_kind_route_still_serves_a_kind(schema_api_client: TestClient) -> None:
