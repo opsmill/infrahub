@@ -19,7 +19,10 @@ describe("DataConflict", () => {
   test("shows the destination branch change before the source branch change when the destination is not named main", async () => {
     // GIVEN
     useProposedChangeMock.mockReturnValue(
-      generateProposedChange({ destination_branch: { value: "primary" } })
+      generateProposedChange({
+        source_branch: { value: "feature-1" },
+        destination_branch: { value: "primary" },
+      })
     );
     const changes = [
       { branch: "feature-1", previous: "old-feature", new: "new-feature" },
