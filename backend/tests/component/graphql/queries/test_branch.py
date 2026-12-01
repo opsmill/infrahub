@@ -27,6 +27,81 @@ class BranchPartialTestCaseData:
     expected_count: int
 
 
+@dataclass
+class TimestampFilterCase:
+    name: str
+    argument: str
+    offset: timedelta
+    """Distance of the filter value from the branch's branched-from time, or from now for updated-at."""
+    expected_listed: bool
+
+
+BRANCHED_FROM = datetime(2020, 6, 1, tzinfo=UTC)
+
+TIMESTAMP_FILTER_CASES: list[TimestampFilterCase] = [
+    TimestampFilterCase(
+        name="branched-from-after-earlier-listed",
+        argument="branched_from__after",
+        offset=timedelta(days=-1),
+        expected_listed=True,
+    ),
+    TimestampFilterCase(
+        name="branched-from-after-same-excluded",
+        argument="branched_from__after",
+        offset=timedelta(days=0),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="branched-from-after-later-excluded",
+        argument="branched_from__after",
+        offset=timedelta(days=1),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="branched-from-before-later-listed",
+        argument="branched_from__before",
+        offset=timedelta(days=1),
+        expected_listed=True,
+    ),
+    TimestampFilterCase(
+        name="branched-from-before-same-excluded",
+        argument="branched_from__before",
+        offset=timedelta(days=0),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="branched-from-before-earlier-excluded",
+        argument="branched_from__before",
+        offset=timedelta(days=-1),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="updated-at-after-yesterday-listed",
+        argument="node_metadata__updated_at__after",
+        offset=timedelta(days=-1),
+        expected_listed=True,
+    ),
+    TimestampFilterCase(
+        name="updated-at-after-tomorrow-excluded",
+        argument="node_metadata__updated_at__after",
+        offset=timedelta(days=1),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="updated-at-before-tomorrow-listed",
+        argument="node_metadata__updated_at__before",
+        offset=timedelta(days=1),
+        expected_listed=True,
+    ),
+    TimestampFilterCase(
+        name="updated-at-before-yesterday-excluded",
+        argument="node_metadata__updated_at__before",
+        offset=timedelta(days=-1),
+        expected_listed=False,
+    ),
+]
+
+
 BRANCH_PARTIAL_MATCH_QUERY = """
 query($name: String, $partial_match: Boolean = false) {
   InfrahubBranch(name__value: $name, partial_match: $partial_match) {
@@ -1066,6 +1141,41 @@ class TestBranchQuery(TestInfrahubApp):
         # No branches should have been created before 2000
         # We check edges is empty since count might include branches with NULL created_at
         assert result.data["InfrahubBranch"]["edges"] == []
+
+    @pytest.mark.parametrize("case", TIMESTAMP_FILTER_CASES, ids=lambda case: case.name)
+    async def test_filter_by_timestamp_bound(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        service: InfrahubServices,
+        case: TimestampFilterCase,
+    ) -> None:
+        """A branch is listed only when its timestamp falls inside the bound."""
+        branch_name = f"timestamp-filter-{case.name}"
+        branch = Branch(name=branch_name, branched_from=Timestamp(BRANCHED_FROM.isoformat()).to_string())
+        await branch.save(db=db)
+        reference = BRANCHED_FROM if case.argument.startswith("branched_from") else datetime.now(UTC)
+
+        query = """
+        query($name: String, $value: DateTime) {
+            InfrahubBranch(name__value: $name, %(argument)s: $value) {
+                edges { node { name { value } } }
+            }
+        }
+        """ % {"argument": case.argument}
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch, service=service)
+        result = await graphql(
+            schema=gql_params.schema,
+            source=query,
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values={"name": branch_name, "value": (reference + case.offset).isoformat()},
+        )
+
+        assert result.errors is None
+        assert result.data
+        listed = [edge["node"]["name"]["value"] for edge in result.data["InfrahubBranch"]["edges"]]
+        assert listed == ([branch_name] if case.expected_listed else [])
 
     async def test_filter_combined_status_and_timestamp(
         self,
