@@ -238,11 +238,17 @@ async def seed_application(
     status: SchemaChangeApplicationStatus,
     at: Timestamp,
     user_id: str = SYSTEM_USER_ID,
+    uuid: str | None = None,
 ) -> str:
-    """Add an application to a stored schema change, as applying it to one more branch would, and return its ID."""
+    """Add an application to a stored schema change, as applying it to one more branch would, and return its ID.
+
+    Args:
+        uuid: The ID of the application; a new one when not given.
+
+    """
     created_at = Timestamp().to_string()
     application = SchemaChangeApplication(
-        uuid=str(UUIDT()),
+        uuid=uuid if uuid is not None else str(UUIDT()),
         branch=branch,
         status=status,
         at=at.to_string(),
