@@ -376,13 +376,6 @@ disable_error_code = [
     "union-attr",
 ]
 
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.types.standard_node"
-disable_error_code = [
-    "attr-defined",
-    "call-arg",
-]
-
 [tool.ruff]
 line-length = 120
 target-version = "py313"
@@ -1416,12 +1409,6 @@ include = [
 
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/graphql/types/standard_node.py"]
-
-[tool.ty.overrides.rules]
-invalid-context-manager = "ignore"
 
 ##################################################################################################
 # backend/infrahub/git/** type-check debt, scoped per file instead of module-wide.               #
