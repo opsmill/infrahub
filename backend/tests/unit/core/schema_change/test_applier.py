@@ -48,6 +48,25 @@ CHANGES_TO_THE_BASE_SCHEMA: list[SchemaOperation] = [
     ),
 ]
 
+RENAME_DEVICE_NAME = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=TestKind.DEVICE,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="name",
+    property_name="name",
+    value="hostname",
+    previous_value="name",
+)
+
+INTERFACE_MTU_ATTRIBUTE = "mtu"
+INTERFACE_MTU_ADD = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_ADD,
+    kind=TestKind.INTERFACE,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name=INTERFACE_MTU_ATTRIBUTE,
+    value={"name": INTERFACE_MTU_ATTRIBUTE, "kind": "Number", "optional": True},
+)
+
 
 @pytest.fixture(scope="module", autouse=True)
 def shared_schema_hashes_before_the_module(equivalence_base_schema: SchemaBranch) -> dict[str, str]:
@@ -323,7 +342,7 @@ def test_apply_leaves_the_target_schema_unchanged(equivalence_base_schema: Schem
         default_branch_schema=equivalence_base_schema,
     )
 
-    assert applied.get(name=TestKind.TAG, duplicate=False).label == "Label"
+    assert applied.schema.get(name=TestKind.TAG, duplicate=False).label == "Label"
     assert equivalence_base_schema.get(name=TestKind.TAG, duplicate=False).label == "Tag"
     assert equivalence_base_schema.get(name=TestKind.DEVICE, duplicate=False).local_attribute_names == [
         "name",
@@ -354,7 +373,7 @@ def test_properties_that_no_operation_names_keep_their_value(equivalence_base_sc
         target_schema=equivalence_base_schema, operations=operations, default_branch_schema=equivalence_base_schema
     )
 
-    tag = applied.get_node(name=TestKind.TAG, duplicate=False)
+    tag = applied.schema.get_node(name=TestKind.TAG, duplicate=False)
     assert (tag.label, tag.generate_profile, tag.order_by, tag.default_filter) == (
         "Label",
         False,
@@ -386,9 +405,46 @@ def test_the_same_target_and_operations_give_the_same_hash(equivalence_base_sche
         default_branch_schema=equivalence_base_schema,
     )
 
-    assert first.get_hash() != equivalence_base_schema.get_hash()
-    assert second.get_hash() == first.get_hash()
-    assert second.to_dict() == first.to_dict()
+    assert first.schema.get_hash() != equivalence_base_schema.get_hash()
+    assert second.schema.get_hash() == first.schema.get_hash()
+    assert second.schema.to_dict() == first.schema.to_dict()
+
+
+def test_apply_without_processing_rewrites_the_path_properties_to_the_new_names(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    hashes_before = schema_content_hashes(equivalence_base_schema)
+
+    applied = SchemaChangeApplier().apply_without_processing(
+        target_schema=equivalence_base_schema, operations=[RENAME_DEVICE_NAME]
+    )
+
+    device = applied.schema.get_node(name=TestKind.DEVICE, duplicate=False)
+    assert device.local_attribute_names == ["hostname", "manufacturer", "height", "weight", "airflow", "part_number"]
+    assert device.default_filter == "hostname__value"
+    assert schema_content_hashes(equivalence_base_schema) == hashes_before
+
+
+def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inherit_from_it(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    applier = SchemaChangeApplier()
+
+    unprocessed = applier.apply_without_processing(
+        target_schema=equivalence_base_schema, operations=[INTERFACE_MTU_ADD]
+    )
+    processed = applier.apply(
+        target_schema=equivalence_base_schema,
+        operations=[INTERFACE_MTU_ADD],
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert [
+        INTERFACE_MTU_ATTRIBUTE in applied.schema.get(name=kind, duplicate=False).attribute_names
+        for applied in (unprocessed, processed)
+        for kind in (TestKind.INTERFACE, TestKind.PHYSICAL_INTERFACE)
+    ] == [True, False, True, True]
+    assert unprocessed.derivations == []
 
 
 def test_the_shared_schema_is_unchanged_after_the_module(

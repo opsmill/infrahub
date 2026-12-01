@@ -18,6 +18,7 @@ from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaChangeRecordLabel, SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_recorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
@@ -185,7 +186,10 @@ class TestCoreSchemaUpdate:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
-            operation_builder=SchemaOperationBuilder(), applier=SchemaChangeApplier(), comparer=DifferingKindComparer()
+            operation_builder=SchemaOperationBuilder(),
+            applier=SchemaChangeApplier(),
+            comparer=DifferingKindComparer(),
+            linker=SchemaCauseLinker(),
         )
 
         status = await check_core_schema_diff(db=db, candidate_builder=candidate_builder)
@@ -212,6 +216,7 @@ class TestCoreSchemaUpdate:
             operation_builder=OperationBuilderThatFailsUnexpectedly(),
             applier=SchemaChangeApplier(),
             comparer=SchemaCandidateComparer(),
+            linker=SchemaCauseLinker(),
         )
 
         with pytest.raises(typer.Exit) as exit_info:

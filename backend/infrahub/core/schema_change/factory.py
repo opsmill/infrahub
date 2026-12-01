@@ -7,6 +7,7 @@ from infrahub.core.schema_change.application_runner import SchemaChangeApplicati
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -22,7 +23,10 @@ if TYPE_CHECKING:
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=SchemaChangeApplier(), comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(),
+        applier=SchemaChangeApplier(),
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
 
 

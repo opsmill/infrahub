@@ -94,6 +94,7 @@ from .schema_branch_display import DisplayLabels
 from .schema_branch_hfid import HFIDs
 
 if TYPE_CHECKING:
+    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.validators.schema_branch.interface import SchemaBranchValidator
 
 log = get_logger()
@@ -775,18 +776,21 @@ class SchemaBranch:
             new_item.update(node_extension)
             self.set(name=node_extension.kind, schema=new_item)
 
-    def process(self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None) -> None:
-        """Prepare the schema and validate it unless told otherwise.
+    def process(
+        self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None
+    ) -> list[SchemaDerivation]:
+        """Prepare the schema and validate it unless told otherwise, and return the values that the steps derived.
 
         A newly declared allocation scope resolves against the default branch's schema when it is given, and on this
-        schema alone otherwise.
+        schema alone otherwise. The records are in the order the steps ran.
         """
-        self.process_pre_validation()
+        derivations = self.process_pre_validation()
         if validate_schema:
-            self.process_validate(default_branch_schema=default_branch_schema)
-        self.process_post_validation()
+            derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))
+        derivations.extend(self.process_post_validation())
+        return derivations
 
-    def process_pre_validation(self) -> None:
+    def process_pre_validation(self) -> list[SchemaDerivation]:
         self.process_nodes_state()
         self.process_attributes_state()
         self.process_dropdown_choices_state()
@@ -827,8 +831,9 @@ class SchemaBranch:
         # leaving some of their attributes unresolved
         self._reconcile_legacy_attribute_parameters()
         self.process_branch_support()
+        return []
 
-    def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> None:
+    def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> list[SchemaDerivation]:
         for validator in self.validators:
             validator.check(schema_branch=self)
 
@@ -852,8 +857,9 @@ class SchemaBranch:
         self.validate_human_friendly_id()
         self.validate_required_relationships()
         self.validate_inherited_relationships_fields()
+        return []
 
-    def process_post_validation(self) -> None:
+    def process_post_validation(self) -> list[SchemaDerivation]:
         self.cleanup_inherited_elements()
         self.add_groups()
         self.generate_weight()
@@ -862,6 +868,7 @@ class SchemaBranch:
         self.process_relationships()
         self.process_human_friendly_id()
         self.register_human_friendly_id()
+        return []
 
     def _generate_identifier_string(self, node_kind: str, peer_kind: str) -> str:
         return "__".join(sorted([node_kind, peer_kind])).lower()

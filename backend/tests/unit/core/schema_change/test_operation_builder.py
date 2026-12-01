@@ -424,9 +424,9 @@ class TestOperationsOfAFileWithEveryOperationType:
             target_schema=equivalence_base_schema,
             operations=build_result.operations,
             default_branch_schema=equivalence_base_schema,
-        )
+        ).schema
         from_loaded = applier.apply(
             target_schema=equivalence_base_schema, operations=loaded, default_branch_schema=equivalence_base_schema
-        )
+        ).schema
         assert from_loaded.get_hash() == from_built.get_hash()
         assert from_loaded.to_dict() == from_built.to_dict()

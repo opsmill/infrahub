@@ -4,13 +4,22 @@ from dataclasses import dataclass
 
 import pytest
 
-from infrahub.core.constants import BranchSupportType, HashableModelState, SchemaPathType, UpdateValidationErrorType
+from infrahub.core.constants import (
+    BranchSupportType,
+    HashableModelState,
+    SchemaOperationCause,
+    SchemaPathType,
+    UpdateValidationErrorType,
+)
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, DropdownChoice, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -27,6 +36,7 @@ from tests.unit.core.schema_change.helpers import (
     BASE_NAMESPACE,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
+    FixedDerivationsApplier,
     FixedOperationsBuilder,
     RecordingSchemaChangeApplier,
     SchemaLoadResult,
@@ -213,7 +223,10 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 ) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
 
     candidate = builder.from_schema_root(
@@ -231,7 +244,10 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
 
     candidate = builder.from_schema_root(
@@ -335,6 +351,7 @@ def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
         operation_builder=FixedOperationsBuilder(operations=test_case.operations),
         applier=SchemaChangeApplier(),
         comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
 
     with pytest.raises(
@@ -533,7 +550,10 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
 ) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
 
     with pytest.raises(SchemaNameReusedError, match=rf"^{re.escape(test_case.expected_message)}$"):
@@ -551,7 +571,10 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 ) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
     tag = base_node_definition(TestKind.TAG)
     tag.id = UNKNOWN_KIND_ID
@@ -574,7 +597,10 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
     )
 
     candidate = builder.from_operations(
@@ -591,6 +617,71 @@ def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> N
         )
     ]
     assert sorted(candidate.validation.diff.changed) == [TestKind.DEVICE]
+
+
+def _remove_weight_and_relabel_manufacturer() -> SchemaRoot:
+    device = base_node_definition(TestKind.DEVICE)
+    device.get_attribute(name="weight").state = HashableModelState.ABSENT
+    device.get_attribute(name="manufacturer").label = "Maker"
+    return SchemaRoot(nodes=[device])
+
+
+REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS = [
+    SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_REMOVE,
+        kind=TestKind.DEVICE,
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name="weight",
+    ),
+    *RELABEL_ATTRIBUTE_OPERATIONS,
+]
+WEIGHT_FROM_MANUFACTURER_LABEL = SchemaDerivation(
+    derived=SchemaValueRef(kind=TestKind.DEVICE, path_type=SchemaPathType.ATTRIBUTE, element_name="weight"),
+    sources=(
+        SchemaValueRef(
+            kind=TestKind.DEVICE,
+            path_type=SchemaPathType.ATTRIBUTE,
+            element_name="manufacturer",
+            property_name="label",
+        ),
+    ),
+)
+
+
+def test_each_item_of_a_candidate_holds_its_causes_from_the_operations_and_the_records_of_the_applied_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    builder = SchemaCandidateBuilder(
+        operation_builder=FixedOperationsBuilder(operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS),
+        applier=FixedDerivationsApplier(derivations=[WEIGHT_FROM_MANUFACTURER_LABEL]),
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
+    )
+
+    from_file = builder.from_schema_root(
+        branch_schema=equivalence_base_schema,
+        schema_root=_remove_weight_and_relabel_manufacturer(),
+        default_branch_schema=equivalence_base_schema,
+    )
+    from_operations = builder.from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    expected_causes = [
+        SchemaItemCause(operation_position=0, cause=SchemaOperationCause.STATED),
+        SchemaItemCause(operation_position=1, cause=SchemaOperationCause.DERIVED),
+    ]
+    for candidate in (from_file, from_operations):
+        assert [
+            (migration.migration_name, migration.path.get_path(), migration.causes)
+            for migration in candidate.validation.migrations
+        ] == [("node.attribute.remove", "schema/TestingDevice/weight", expected_causes)]
+        assert [
+            (constraint.constraint_name, constraint.path.get_path(), constraint.causes)
+            for constraint in candidate.validation.constraints
+        ] == [("node.attribute.remove", "schema/TestingDevice/weight", expected_causes)]
 
 
 USER_GIVEN_ID = "3f8d2b61-0c4e-4a97-9b15-7e2a6c0d8f43"

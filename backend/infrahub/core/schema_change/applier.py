@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from pydantic import BaseModel, TypeAdapter
@@ -20,10 +21,20 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
+    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
 
 ATTRIBUTE_KIND_KEY = "kind"
+
+
+@dataclass(frozen=True)
+class AppliedSchema:
+    """A copy of a schema with schema operations applied, and the values derived while building it."""
+
+    schema: SchemaBranch
+    derivations: list[SchemaDerivation]
+    """The records of the rewrite of path properties, then those of the processing run when the copy was processed."""
 
 
 class SchemaChangeApplier:
@@ -35,8 +46,27 @@ class SchemaChangeApplier:
         target_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
         default_branch_schema: SchemaBranch,
-    ) -> SchemaBranch:
+    ) -> AppliedSchema:
         """Return a processed copy of `target_schema` with the operations applied in order; `target_schema` is unchanged.
+
+        Raises:
+            SchemaOperationTargetNotFoundError: When an operation names a kind, attribute or relationship that the
+                schema does not have at that step.
+            SchemaOperationTargetExistsError: When an operation adds a kind, or an attribute or relationship of a
+                kind, or renames a kind to one that the schema already has at that step, or when a rename leaves two
+                attributes or relationships of a kind with the same name after the last operation.
+
+        """
+        applied = self.apply_without_processing(target_schema=target_schema, operations=operations)
+        processing_derivations = applied.schema.process(default_branch_schema=default_branch_schema)
+        return AppliedSchema(schema=applied.schema, derivations=[*applied.derivations, *processing_derivations])
+
+    def apply_without_processing(
+        self, *, target_schema: SchemaBranch, operations: Sequence[SchemaOperation]
+    ) -> AppliedSchema:
+        """Return an unprocessed copy of `target_schema` with the operations applied in order; `target_schema` is unchanged.
+
+        The path properties of each kind are rewritten to the names after the operations.
 
         Raises:
             SchemaOperationTargetNotFoundError: When an operation names a kind, attribute or relationship that the
@@ -60,9 +90,7 @@ class SchemaChangeApplier:
             self._refuse_a_rename_onto_a_kept_name(node=node, changes=changes)
             changes.rewrite_paths(node=node)
             schema.set(name=kind, schema=node)
-
-        schema.process(default_branch_schema=default_branch_schema)
-        return schema
+        return AppliedSchema(schema=schema, derivations=[])
 
     def _apply_operation(
         self,

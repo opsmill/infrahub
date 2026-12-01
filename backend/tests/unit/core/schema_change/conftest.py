@@ -70,10 +70,10 @@ def combined_load(combined_base_schema: SchemaBranch) -> CombinedLoad:
         schema_root=merge_schema_files(case.schema_file(case.scope, base) for case in COMBINED_LOAD_CASES),
         default_branch_schema=base,
     )
-    applied_schema = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier().apply(
         target_schema=base, operations=build_result.operations, default_branch_schema=base
     )
-    actual = validate_candidate_schema(branch_schema=base, candidate_schema=applied_schema)
+    actual = validate_candidate_schema(branch_schema=base, candidate_schema=applied.schema)
     return CombinedLoad(base=base, expected=expected, actual=actual)
 
 

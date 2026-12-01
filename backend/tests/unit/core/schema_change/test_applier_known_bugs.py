@@ -26,10 +26,10 @@ def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: Schema
     build_result = SchemaOperationBuilder().build(
         branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
     )
-    applied_schema = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier().apply(
         target_schema=branch_schema, operations=build_result.operations, default_branch_schema=branch_schema
     )
-    return validate_candidate_schema(branch_schema=branch_schema, candidate_schema=applied_schema)
+    return validate_candidate_schema(branch_schema=branch_schema, candidate_schema=applied.schema)
 
 
 @pytest.mark.xfail(

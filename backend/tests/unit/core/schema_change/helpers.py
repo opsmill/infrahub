@@ -19,7 +19,7 @@ from infrahub.core.schema import (
 )
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
-from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.applier import AppliedSchema, SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.query import QueryType
+    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateFinalStep
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
@@ -731,7 +732,7 @@ class RecordingSchemaChangeApplier(SchemaChangeApplier):
         target_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
         default_branch_schema: SchemaBranch,
-    ) -> SchemaBranch:
+    ) -> AppliedSchema:
         self.calls.append(
             ApplierCall(
                 target_schema=target_schema, operations=list(operations), default_branch_schema=default_branch_schema
@@ -740,6 +741,26 @@ class RecordingSchemaChangeApplier(SchemaChangeApplier):
         return super().apply(
             target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
         )
+
+
+class FixedDerivationsApplier(SchemaChangeApplier):
+    """An applier that applies the operations, then returns the given derivation records in place of those of the run."""
+
+    def __init__(self, derivations: Sequence[SchemaDerivation]) -> None:
+        self.derivations = list(derivations)
+
+    @override
+    def apply(
+        self,
+        *,
+        target_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+        default_branch_schema: SchemaBranch,
+    ) -> AppliedSchema:
+        applied = super().apply(
+            target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
+        )
+        return AppliedSchema(schema=applied.schema, derivations=self.derivations)
 
 
 class FixedOperationsBuilder(SchemaOperationBuilder):
