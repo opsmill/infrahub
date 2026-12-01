@@ -13,11 +13,11 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 
 ## R-1: Storage structure (option E)
 
-- Decision: store owners as edges and `OwnerSet` vertices, as the spec describes in "Storage constraint: option E".
+- Decision: store owners as edges and `LineageSet` vertices, as the spec describes in "Storage constraint: option E".
   - `(:Node)-[:HAS_OWNER]->(owner)` for the own owners of a node. `(:Attribute)-[:HAS_OWNER]->(owner)` for the own owners of an attribute, as today.
-  - `(:Node)-[:HAS_OWNER_SET]->(:OwnerSet {identifier, direction})-[:HAS_OWNER]->(owner)` for a relationship field.
-  - `(:Node)-[:HAS_TARGET_OWNER_SET]->(:OwnerSet {attribute?, identifier?, direction?})-[:HAS_OWNER]->(owner)` for the owners that a profile or an object template gives.
-  - `-[:HAS_NO_OWNER]->(:NoOwner)` from a node, an attribute or an `OwnerSet` for "no owner".
+  - `(:Node)-[:HAS_LINEAGE_SET]->(:LineageSet {identifier, direction})-[:HAS_OWNER]->(owner)` for a relationship field.
+  - `(:Node)-[:HAS_TARGET_LINEAGE_SET]->(:LineageSet {attribute?, identifier?, direction?})-[:HAS_OWNER]->(owner)` for the owners that a profile or an object template gives.
+  - `-[:HAS_OWNER]->(:NoOwner)` from a node, an attribute or a `LineageSet` for "no owner". Decision of 2026-11-27: this was a separate `HAS_NO_OWNER` edge type before.
   - `-[:HAS_OWNER_SOURCE]->(template)` marks owners copied from an object template.
 - The edge types go into `core/constants/database.py::DatabaseEdgeType`. The vertices and edges go into `core/graph/schema.py`, next to `GraphNodeRelationships` and `GraphAttributeRelationships`.
 - Rationale: the request asks for one plan for each of options B and E. The team did not choose on 2026-11-09.
@@ -61,7 +61,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Code: `graphql/types/ownership.py::InfrahubOwnership`, `InfrahubMetadataNode`, wired in `graphql/manager.py`.
 - The deprecated `owner` field of attributes returns the own owner when the attribute has exactly one, else null (FR-014). `graphql/manager.py` sets the deprecation reason.
 - Open: product did not sign off on the names. An API review fixes them before the SDK change (spec, "Questions for engineering").
-- The origin value `OBJECT` and the values of `applies_to` (R-15) use "object", as the object permission does. The engineering design names this origin `NODE`, so the API review confirms the name.
+- The origin value is `OBJECT`, as the object permission and the values of `applies_to` (R-15) use "object". The engineering design names it `NODE`, and the decision of 2026-11-26 chose `NODE`. Decision of 2026-11-30, from product: `OBJECT` ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-30: the origin value is OBJECT").
 
 ## R-5: Write contract
 
@@ -83,7 +83,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Decision: two filters on list and count queries, computed in the database before pagination (FR-018 to FR-020):
   - `node_metadata__owners__ids`: a node matches if any owner that applies matches, own or inherited.
   - `node_metadata__owners__isnull`: `true` gives the nodes with no live owner.
-  - Code: `core/ownership/filter.py`, called from `core/query/node.py::NodeGetListQuery`. The names are in `core/ownership/constants.py`.
+  - Code: `core/ownership/filter.py`, called from `core/query/node.py::NodeGetListQuery`. The names are in `core/ownership/constants.py`. This code is in pull request 2.
 - SC-003 is not met with this filter: about 19 seconds for 480,000 interfaces in plain Cypher, and 6.7 seconds for 200,000 interfaces through GraphQL. Most of the cost is the walk to the parents and to the profiles.
 - Proposal for the spike, in this order:
   1. Start the query from the owner: find the nodes with the own owner (15.3 ms in the benchmark), then go down to the nodes that inherit. The earlier draft with option A met SC-003 for one owner group in this way, and missed it for all 50 groups.
@@ -98,7 +98,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 
 ## R-7: Profiles and object templates
 
-- Decision for profiles (D-6): Infrahub reads the owners that a profile gives through the profile, by profile priority. Nothing is copied to the nodes. The `OwnerSet` of the profile is reached by `HAS_TARGET_OWNER_SET`.
+- Decision for profiles (D-6): Infrahub reads the owners that a profile gives through the profile, by profile priority. Nothing is copied to the nodes. The `LineageSet` of the profile is reached by `HAS_TARGET_LINEAGE_SET`.
 - Decision for object templates (D-7): the create copies the owners that the template gives to the new node and to its fields, and adds a `HAS_OWNER_SOURCE` edge to the template. A write of owners by a user closes the mark.
   - Code: `core/node/create.py`, in the functions that read the template and its subtemplates (`read_template_components`, `read_subtemplates`, `handle_template_relationships`).
   - The create reads the owners of the template and of all subtemplates in a fixed number of queries (FR-027).
@@ -125,24 +125,25 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Decision: a separate path for owner edges, as in the prototype.
   - `core/diff/query/ownership.py`: the diff query, with one pattern for each edge type.
   - `core/diff/ownership_differ.py`: builds one property for each holder. Its value is the sorted list of owner IDs, and `[]` for no owner.
-  - `core/diff/ownership_fields.py`: holders that are not attributes appear under reserved names: `node_metadata__owners`, `<relationship>__owners`, `node_metadata__target_owners`, `<field>__target_owners`.
+  - `core/ownership/fields.py`: holders that are not attributes appear under reserved names: `node_metadata__owners`, `<relationship>__owners`, `node_metadata__target_owners`, `<field>__target_owners`.
   - `core/diff/calculator.py` and `core/diff/query_parser.py` call the differ.
   - `core/diff/query/bulk_merge.py`, `core/diff/merger/merger.py` and `core/diff/merger/exclusion_plan.py`: the merge copies owner edges as a set for each holder, edge type and owner. It adds what the branch added and closes what the branch removed.
-- The merge keeps the `HAS_OWNER` edges to an owner that the branch deleted, so the node shows "deleted group" (FR-008).
-- When a branch deletes a node, the merge closes the outgoing owner edges of the node and the edges of its `OwnerSet` vertices (E-11).
+- The merge keeps the `HAS_OWNER` edges to an owner that the branch deleted, so the node shows "deleted owner" (FR-008).
+- When a branch deletes a node, the merge closes the outgoing owner edges of the node and the edges of its `LineageSet` vertices (E-11).
 - A conflict exists when the default branch and another branch change the owner state of the same holder, and the two changes cannot both apply (FR-030). Code: `core/diff/conflicts_extractor.py`.
   - Decision of 2026-11-16 (PD-1): a conflict exists when both sides change the owner state of the same holder to different values. The diff compares the whole list of owners of the holder.
   - The engineering design expects no conflict when two branches change different owners of one node. This was not tested.
   - The differ builds one property for each holder, with the list of owners as value. So a conflict exists when both sides change the list to different values. The option E prototype has a test for this rule (`test_owner_conflict_resolved_to_base_skips_merge`).
 - Display labels (FR-029): `core/diff/enricher/labels.py::DiffLabelsEnricher` already resolves labels for `HAS_OWNER` properties (`PROPERTY_TYPES_WITH_LABELS`). It must resolve each ID of the list, and mark a deleted owner.
-- Index: `core/graph/index.py` already has `owner_branch` on `HAS_OWNER(branch)`. The diff query needs the same index on `HAS_NO_OWNER(branch)`. The benchmark did not measure it (27.9 ms without it, against 14.3 ms for option B). The spike measured it on 2026-11-12, and the index stays ([measurements.md](measurements.md)).
+- Index: `core/graph/index.py` already has `owner_branch` on `HAS_OWNER(branch)`. The diff query needs the same index on `HAS_NO_OWNER(branch)`. The benchmark did not measure it (27.9 ms without it, against 14.3 ms for option B). The spike measured it on 2026-11-12, and the index stays ([measurements.md](measurements.md)). Decision of 2026-11-27: "no owner" is a `HAS_OWNER` edge to `NoOwner`, so the diff query reads it through `owner_branch`, and the index on `HAS_NO_OWNER(branch)` is removed. Nobody measured the diff query after this change.
 - Each case of FR-030 gets one scenario test with a read on the branch, in the diff and on the default branch after the merge.
 
 ## R-10: Upgrade
 
-- Decision: three graph migrations (`m084` to `m086`), and `GRAPH_VERSION = 86` in `core/graph/__init__.py`. Steps 1 and 2 below are `m085` and `m084`: the hide step runs first. `m086` creates the `NoOwner` vertex. The first start of a new database creates it too.
-  1. Close the `HAS_OWNER` edges from attributes to repositories. Delete nothing, so a query at an earlier time still returns them (FR-036). Owners on links stay.
+- Decision: three graph migrations (`m085` to `m087`), and `GRAPH_VERSION = 87` in `core/graph/__init__.py`. Steps 1 and 2 below are `m086` and `m085`: the hide step runs first. `m087` creates the `NoOwner` vertex. The first start of a new database creates it too.
+  1. Close the `HAS_OWNER` edges from attributes to repositories. Delete nothing, so a query at an earlier time still returns them (FR-036). Owners on links stay in this step: step 3 closes them.
   2. Hide the attribute owner of the default branch that a branch replaced before the upgrade (FR-037). The prototype has this step (`m084_hide_replaced_branch_attribute_owners`).
+  3. Decision of 2026-12-01 (D-9): close the `HAS_OWNER` edges from `Relationship` vertices on every branch. Delete nothing, and print the counts, as `m086` does. This is a new graph migration after `m087`.
 - An attribute that has an owner today is already in the own state, so its state needs no migration.
 - From the upgrade, the writer accepts only accounts and account groups as owners, on attributes and on links (D-4).
   - The check is `core/ownership/input.py::check_owner_kinds`. It refuses an owner that is not found, and an owner of another kind.
@@ -150,7 +151,8 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
   - A write that does not change the owner runs no check. So a link keeps the owner that it had before the upgrade, also when the owner is a repository.
   - A write without an owner runs no query.
   - A save that replaces the peer of a relationship removes the old link before it writes the new link. The refusal of the new link needs the transaction of the mutation to keep the old link.
-- Report (FR-038): a command `infrahub db ownership-report` in `cli/db.py`, with its queries in `core/ownership/report.py`. It lists the repository owners, the relationships whose links have owners, and the values with `is_protected` set. It runs before the upgrade, so it must not need the new graph version.
+- Decision of 2026-12-01 (D-9): links have no owners. The write of a link in `core/relationship/model.py` writes no owner. The lines above about the owner of a link describe the build before this decision.
+- Report (FR-038): a command `infrahub db ownership-report` in `cli/db.py`, with its queries in `core/ownership/report.py`. It lists the repository owners, the relationships whose links have owners, and the values with `is_protected` set. It runs before the upgrade, so it must not need the new graph version. Since 2026-12-01, the upgrade closes the link owners that it lists (D-9).
   - The command prints its lines from `cli/db_commands/ownership_report.py`.
   - Each list gives a count for each branch: the attributes of a kind that a repository owns, the links of a relationship identifier for each kind of owner, and the attributes of a kind with a protected value.
   - The queries read the open edges with the status "active" on every branch. They read no vertex and no edge that the upgrade adds. Not checked: a run on a database of the release before.
@@ -160,19 +162,19 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 
 ## R-11: Kind change and schema migrations
 
-- Kind change (FR-040): `core/migrations/query/node_duplicate.py::NodeDuplicateQuery`, which `core/migrations/schema/node_kind_update.py::NodeKindUpdateMigrationQuery01` uses, copies the active edges of a node for each edge type of `GraphNodeRelationships`. It must copy the outgoing `HAS_OWNER` and `HAS_SOURCE` edges of the node, and the `HAS_OWNER_SET`, `HAS_TARGET_OWNER_SET`, `HAS_OWNER_SOURCE` and `HAS_NO_OWNER` edges.
+- Kind change (FR-040): `core/migrations/query/node_duplicate.py::NodeDuplicateQuery`, which `core/migrations/schema/node_kind_update.py::NodeKindUpdateMigrationQuery01` uses, copies the active edges of a node for each edge type of `GraphNodeRelationships`. It must copy the outgoing `HAS_OWNER` and `HAS_SOURCE` edges of the node, and the `HAS_LINEAGE_SET`, `HAS_TARGET_LINEAGE_SET` and `HAS_OWNER_SOURCE` edges.
   - Finding: the query reads only the latest edge between the node and each other vertex, of any edge type. When two edges of different types end at one vertex, it copies one. Two cases exist with node sources: an account group that is an owner and a source of the node (`HAS_OWNER` and `HAS_SOURCE`), and a template that is the origin of the owners and a source of the node (`HAS_OWNER_SOURCE` and `HAS_SOURCE`). This finding comes from a read of the query. No test proves it.
   - Finding: `GraphNodeRelationships` declares `HAS_OWNER` and `HAS_SOURCE` as incoming edges only, so the query does not copy the edges that start at the node.
   - Decision: add the new edge types to `GraphNodeRelationships`, declare `HAS_OWNER` and `HAS_SOURCE` in both directions, and change the query so that it reads the latest edge for each edge type between the node and each other vertex.
   - The prototype adds the new edge types to `GraphNodeRelationships`. No test proves that the copy is complete. A component test changes the kind of a node whose node owners and field owners include the same account group, and of a node that has the same account group as owner and as source.
 - Object conversion: `graphql/mutations/convert_object_type.py::ConvertObjectType` keeps the owners and sources of the node.
-- Attribute rename and removal (FR-041): `core/migrations/schema/attribute_name_update.py` and `node_attribute_remove.py` close the sets that profiles and templates give to the attribute. The query is in `core/migrations/query/owner_set_attribute.py`.
+- Attribute rename and removal (FR-041): `core/migrations/schema/attribute_name_update.py` and `node_attribute_remove.py` close the sets that profiles and templates give to the attribute. The query is in `core/migrations/query/lineage_set_attribute.py`.
   - The key of a set is a vertex property, which all branches share. So the migration changes the key of no set.
   - For a rename, the profile or the template gets an edge to a set with the new name on the branch of the migration. This set gets the owners of the old set. The migration reuses a set with the new name when the profile or the template already has one, as a write of owners does.
   - The own owners of an attribute need no change: the rename query copies every edge of the attribute vertex, and the removal query closes them.
 - Relationship removal (FR-041): `core/migrations/schema/node_relationship_remove.py` closes the sets with the identifier and the direction of the relationship, on the nodes of the kind and on its profiles and templates. It does this also when the other side keeps the data of the relationship, because the key of a set holds the direction.
 - Relationship rename: the key is the identifier and the direction, and the schema does not allow an update of the identifier. So a rename needs no migration.
-- Relationship removal: `core/migrations/schema/node_relationship_remove.py` must close the edges of the `OwnerSet` of the field.
+- Relationship removal: `core/migrations/schema/node_relationship_remove.py` must close the edges of the `LineageSet` of the field.
 - Node removal: `core/migrations/schema/node_remove.py` closes the owner edges of the node.
 - Open (spec): whether the stored schema keeps a generated identifier when a kind is renamed, and what happens when the direction of a relationship changes.
 
@@ -264,7 +266,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Functional tests through GraphQL: the scenarios of the user stories. These are the tests of the user-facing API.
 - Query benchmarks in `backend/tests/query_benchmark/`: SC-001 to SC-006 and SC-008, on the reference data set.
 - Integration Docker test in `backend/tests/integration_docker/`: a kind change and a field rename on nodes with owners. The constitution asks for this level for schema migrations.
-- E2E tests in `tests/e2e/ownership/`: one scenario for each of user stories 1 to 6, through the SDK client fixture `infrahub_client` on the full stack. They open no page. User story 7 has none, because its setting needs its own stack.
+- No E2E test. Decision of 2026-11-27: `tests/e2e/` is the browser suite, and the E2E tests come with the frontend work ([IFC-3638](https://opsmill.atlassian.net/browse/IFC-3638)), which is not part of these specs. The first build had API tests in `tests/e2e/ownership/`; they are removed.
 - Spike, before the first pull request: SC-003 to SC-006, SC-009 and SC-010 with plain Cypher queries. A second measure of SC-009 and SC-010 uses a test implementation of the change check that reads owners.
 - Not measured so far: the kind migration, concurrent writes, and a build without the ownership code for comparison.
 - The existing permission tests must pass without changes (SC-007).
@@ -284,14 +286,15 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Requirement: FR-032. Two writes of owners or sources on one item must keep one owner state, which is the complete state of one of the writes. On one branch, the state of the last write stays (a proposal of the spec).
 - Proposal: a mutation that writes owners or sources takes a lock for the node, with `lock.py::InfrahubMultiLock`. The lock name holds the node ID and no branch name.
   - Two writers on one branch run one after the other.
-  - Two writers on two branches also run one after the other. The second one finds the `OwnerSet` vertex of the first one and reuses it, because the vertex has no branch data.
+  - Two writers on two branches also run one after the other. The second one finds the `LineageSet` vertex of the first one and reuses it, because the vertex has no branch data.
   - Value writes take no owner lock.
 - Open (spec): what the merge does when two branches leave two active edges between the same two vertices.
 - A test runs two first writes of owners on one node at the same time, and merges two branches that each set the first owners of the same field.
-- Rejected: a uniqueness constraint in Neo4j on the `OwnerSet` key. The key is unique under one node only, and a constraint cannot express that.
+- Rejected: a uniqueness constraint in Neo4j on the `LineageSet` key. The key is unique under one node only, and a constraint cannot express that.
 - The lock was a proposal. Decision of 2026-11-16 (PD-2): the lock for the node stays, and the state of the last write stays.
-- Decision of 2026-11-16 (PD-5), for two branches that create the same `OwnerSet` vertex: the design is confirmed as built. Two branches reuse the same vertex, through the lock for the node.
-- Guillaume Mazoyer, maintainer, made both decisions ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16").
+- Decision of 2026-11-16 (PD-5), for two branches that create the same `LineageSet` vertex: the design is confirmed as built. Two branches reuse the same vertex, through the lock for the node.
+- The maintainer made both decisions ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16").
+- Decision of 2026-11-20, which replaces the proposal above and PD-2: no mutation takes `InfrahubMultiLock` for owners. A write lock in the database on the node vertex (`SET n.uuid = n.uuid`) makes two writes of one node run one after the other. `Node._update` and `Node.delete` take it at their start, and the owner queries take it before they write. The reasons are in [provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-20".
 
 ## R-22: Open points that the tasks carry
 
@@ -315,4 +318,19 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - Whether a change of owners or sources updates the audit metadata of the node (FR-053, R-5).
   - Decision of 2026-11-16 (PD-4): yes, for the changed node only.
 
-Guillaume Mazoyer, maintainer, made the decisions of 2026-11-16 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16"). Only the depth limit stays open.
+The maintainer made the decisions of 2026-11-16 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16"). Only the depth limit stays open.
+
+## R-23: Field sources
+
+- Decision of 2026-12-01 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-12-01: field sources and pull requests"): an attribute holds several `HAS_SOURCE` edges from its vertex. The single source of today is one of them.
+  - Today the attribute keeps one source: `core/attribute.py` has `source_id`, `set_source` and `clear_source`, and `core/query/attribute.py` reads the `HAS_SOURCE` edge as one property.
+  - The owners of an attribute made the same change from one `HAS_OWNER` edge to several (R-13). The sources follow the same path: the holder framework of `core/ownership/` (`HolderKey`, `StoredOwnerState`, `OwnershipRepository`) with the `HAS_SOURCE` edge type.
+- Decision of 2026-12-01, backend team meeting: a relationship of a node holds its sources on the vertex that holds its owners. The other option was a new vertex for each relationship of each node, between the node and its links, where the `IS_RELATED` edges of the relationship start.
+- The vertex is renamed from `OwnerSet` to `LineageSet`, because it holds owners and sources. Its edges become `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. The maintainer chose the name. The generics `LineageOwner` and `LineageSource` already use this word. `Lineage` is a reserved namespace (`RESTRICTED_NAMESPACES` in `core/constants/__init__.py`), and each node vertex carries its kind as a label (`core/schema/node_schema.py::get_labels`), so no kind of a user schema can have this label.
+- A relationship field holds `HAS_SOURCE` edges from its `LineageSet` vertex (`HAS_LINEAGE_SET` from the node, key `identifier` and `direction`). Infrahub creates the `LineageSet` at the first owner, the first "no owner" or the first source of the field.
+  - Product confirmed on 2026-12-01 that the sources belong to the whole field, not to each peer, and that a field with no peers can have sources. The `LineageSet` is reached from the node, so it holds the sources also when the field has no link.
+- Profiles: `profiles/node_applier.py` sets the source of a value to the profile (`set_source`) and clears it when the profile stops giving the value (`clear_source`). `core/attribute.py` clears it when a user changes a value that a profile set. These calls keep their meaning on the list: the list becomes the profile alone, or empty.
+- The diff, the merge, the conflicts and the changelog handle field sources with the owner path of R-9. The diff gives the source of an attribute as a JSON list of the sorted source IDs, as it gives the owner of an attribute.
+- Not verified: how the kind migration and the schema migrations keep several `HAS_SOURCE` edges of one attribute, and the `HAS_SOURCE` edges of a `LineageSet`. Each gets a test (R-11).
+- No new edge type and no new index: `source_branch` on `HAS_SOURCE(branch)` exists.
+

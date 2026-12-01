@@ -30,11 +30,7 @@ Expected: the owners follow a kind change and a field rename on the full stack (
 
 ## E2E tests
 
-```bash
-uv run pytest -c tests/e2e/pytest.ini tests/e2e/ownership -s --pdb
-```
-
-Expected: all tests pass. They run user stories 1 to 6 through the API on the full stack, and they open no page.
+None for these specs. The E2E tests in `tests/e2e/` open a page, and they come with the frontend work ([IFC-3638](https://opsmill.atlassian.net/browse/IFC-3638)). See [provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-27: E2E tests come with the frontend".
 
 ## Query benchmarks
 
@@ -89,7 +85,7 @@ Run each scenario as an administrator in the GraphQL sandbox, unless the step na
 
 ### 4. Field owners and the deprecated `owner` field (user story 3)
 
-1. Set `field_owners` on a relationship without peers.
+1. Set the owners of a relationship field in its input, without peers: `interfaces: { owners: [...] }` (decision of 2026-11-30; before, `node_metadata { field_owners }`).
    - Expected: the relationship returns its `ownership` block with `origin: SELF`. The other fields return `origin: OBJECT`.
 2. Read `owner` on an attribute with one own owner, then with two.
    - Expected: that owner, then null.
@@ -99,6 +95,10 @@ Run each scenario as an administrator in the GraphQL sandbox, unless the step na
 1. Create a device with `node_metadata: {sources: [...]}`.
 2. Filter devices with `node_metadata__sources__ids`.
    - Expected: the device, with the correct `count`.
+3. Set two sources on an attribute with `name: { value, sources: [...] }`, then read `source` and `sources` of the attribute (decision of 2026-12-01).
+   - Expected: `sources` gives both sources, and the deprecated `source` gives null. With one source, `source` gives it.
+4. Apply a profile that sets the value of the attribute.
+   - Expected: `sources` gives the profile alone.
 
 ### 6. Upgrade (user story 5)
 

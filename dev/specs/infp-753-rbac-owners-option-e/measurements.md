@@ -1,5 +1,12 @@
 # Measurements: owner and source metadata, storage option E
 
+## Source of the numbers and the test files in pull request 1
+
+- All numbers in this file come from the branch `rbac-owners-option-e-impl-infp-753`. "This branch" in this file means that branch. Pull request 1 does not measure them again.
+- Pull request 1 holds `conftest.py` and `test_no_owner_overhead.py` of `backend/tests/query_benchmark/ownership/`, and they pass.
+- The spike test `test_plain_cypher.py` stays on the branch `rbac-owners-option-e-impl-infp-753`. It is not in pull request 1. The numbers of the spike stay in this file.
+- A later pull request adds `test_owner_queries.py`, `option_specific.py` and `test_change_check_overhead.py`. `test_owner_queries.py` writes owners through the GraphQL owner API, and `test_change_check_overhead.py` needs the change check.
+
 ## "Today" numbers of SC-001 and SC-002, before any change
 
 SC-001 and SC-002 of [spec.md](spec.md) allow at most 5% more time than "today". This section records "today" (task T008).
@@ -116,7 +123,9 @@ uv run pytest backend/tests/query_benchmark/ownership/test_no_owner_overhead.py 
   - Since task T042, the delete of a node runs one more database query, `ownership_node_owner_edges_close`. The query closes the owner edges of the node. It runs also when the node has no owner.
   - This query alone takes 3.9 ms for a node without owners: the median of 50 calls on 2026-11-12, on a test database with one node, after 10 calls that are not counted. This is 17% of the "today" median of the delete.
   - The delete of one device with 4 interfaces deletes 5 nodes. Five more queries add about 20 ms to 150 seconds, so the table cannot show them.
-- Not decided: how the delete of a node closes its owner edges without one more query. One way is to close the edges in the query that deletes the node. No task of the list covers this change.
+- Decided: the delete of a node keeps the query that closes its owner edges, and the lock of the node (decision of the maintainer, finding 5 of the first review in [opsmill-implement-report.md](opsmill-implement-report.md)).
+  - An `EXISTS` check after the lock skips the reads of the holders for a node with no owner.
+  - After this change, a cascade delete of 550 nodes took about 6% more time than the base, and a plain delete was within the noise between runs ([opsmill-implement-report.md](opsmill-implement-report.md)). So SC-002 is not met for a cascade delete.
 
 ### Environment of the run
 
@@ -131,9 +140,118 @@ uv run pytest backend/tests/query_benchmark/ownership/test_no_owner_overhead.py 
 - The 3.9 ms of the added query come from a small database. The query starts from the node by its ID, so the size of the data set is not expected to change this time. This was not measured on the reference data set.
 - The test measures a customer who uses no owner. It does not measure a write of an owner on an attribute or a link, which now runs one more read query to check the kind of the owner.
 
+## Update and upsert with the lock of the node (2026-11-20)
+
+`Node._update` locks the node vertex at its start, so each update runs one more query. This section compares one update and one upsert that changes nothing with `develop`.
+
+### Run
+
+- Code: the head of the pull request, and `develop` at `ee2d2dc402`.
+- Test: a component test that is not committed. It creates one `TestPerson` on the default branch, then runs each GraphQL mutation 210 times and does not count the first 10.
+  - Update: `TestPersonUpdate` with a new `name` each time.
+  - Upsert that changes nothing: `TestPersonUpsert` with the same `id`, `name` and `height`. The upsert of an existing node saves it, so it takes the lock. The table uses the second series of upserts, which runs after the updates; the first series still includes the start of the database.
+- The time is the time of the GraphQL call only.
+- 3 runs on each code, in turn: head, `develop`, `develop`, head, `develop`, head.
+- Machine: the shared VM, 16 CPUs. Another agent ran tests at the same time. The load average of the last minute was 3.6 after the runs.
+- Database: Neo4j in a test container.
+
+### Results
+
+| Mutation | Runs of 200 | `develop` medians | Head medians |
+|---|---|---|---|
+| Update of one attribute | 3 | 22.65, 23.69, 21.72 ms | 22.29, 22.42, 18.11 ms |
+| Upsert that changes nothing | 3 | 11.54, 11.48, 11.20 ms | 11.80, 12.18, 10.53 ms |
+
+- In each round, the median of the head minus the median of `develop` is between 3.61 ms less and 0.70 ms more. The medians of one code differ by up to 4.31 ms between runs (the update on the head). So the run shows no added time, and it cannot show a difference smaller than this noise.
+- No query count was measured.
+
+## Pull request 2: cost for a customer with no owners (2026-11-26)
+
+This section compares the code of pull request 2 with the code of pull request 1 alone, for a customer who has no owners (FR-009, SC-001 and SC-002, task T044).
+
+- The runs show no added time that is larger than the change between two runs on this machine. Eight of the ten operations differ by 5.0% or less.
+- The object file load takes 10.3% more time on the head, and the delete of one interface takes 8.9% less. The code check below finds no owner query in these two operations when the input gives no owners.
+- The code check finds that a query that does not ask for an owner field or a source field, and uses no owner filter or source filter, reads no owners and no sources.
+- Each value is the median of one run. So a difference of a few percent is not significant.
+
+### Runs and data set
+
+- Head: the backend code of commit `3bf19c4c1b`. The commits after it up to `14eab625d7` change no code in
+  `backend/infrahub`. The later commits `3d0b3395a9`, `1e2ce01f82`, `7525979eae`, `5f37e5265e` and `b310d33b82` to
+  `9a5a17b1f5` change the backend code, and this benchmark did not run on them.
+  - Run: 2026-11-26, from 12:36:27 to 13:20:40 UTC. Result of the test runner: `4 passed, 1 warning in 2653.39s (0:44:13)`.
+- Base: commit `0c44f461d3`, the start of pull request 2. It holds the code of pull request 1 only. Two runs on this commit give the ten rows:
+  - Object file load, delete of one device and generator run: 2026-11-26, from 14:06:38 to 14:50:32 UTC. Result of the test runner: `2 passed, 1 warning in 2623.79s (0:43:43)`.
+  - List queries and create, update and delete of one interface: 2026-11-26, from 14:58:30 to 15:29:36 UTC. Result of the test runner: `2 passed, 1 warning in 1859.79s (0:30:59)`.
+- Test: [test_no_owner_overhead.py](../../../backend/tests/query_benchmark/ownership/test_no_owner_overhead.py), the same file on the two commits. Each run loads the data set again.
+- Real size of the data set: 10,000 devices, 480,000 interfaces, 363 locations in a hierarchy 5 levels deep and 50 account groups. No node has an owner.
+- Each value is the median of 20 calls (list queries, create, update and delete of one interface) or of 5 calls (the other rows), in one run.
+- Each number comes from a run with no other test stack on the machine.
+  - The base runs: a check every 2 minutes found no other test stack. In the second base run, the same check found no other pytest process.
+  - The first base run loaded its data set while an E2E test stack ran, from 14:08:30 to 14:10:49 UTC. Its measured calls of the object file load and of the delete of one device (5 loads, and 5 deletes of about 155 seconds) ended at 14:49:47 UTC, so they started at about 14:36 UTC. The generator run printed its row at 14:50:22 UTC.
+  - The load average of the last minute was between 1.0 and 2.4 from 14:37 to 14:49 UTC in the first base run, and between 2.3 and 3.2 in the second base run.
+  - The head run: the logs of this work show no other test stack during the run.
+- Machine: the shared VM, 16 CPUs (AMD EPYC 9R45) and 61 GiB of memory. Database: Neo4j `2026.10.1-enterprise` in a test container. Python 3.12.13.
+
+### Results
+
+| Operation | Criterion | Runs | Median on the base | Median on the head | Difference |
+|---|---|---|---|---|---|
+| List query: first page of 50 devices, with the count | SC-001 | 20 | 1,104.1 ms | 1,130.4 ms | 2.4% more |
+| List query: first page of 50 interfaces, with the count | SC-001 | 20 | 2,136.8 ms | 2,095.6 ms | 1.9% less |
+| List query: the interfaces of one device (filter `device__ids`) | SC-001 | 20 | 23.9 ms | 25.0 ms | 4.6% more |
+| List query: one device by name (filter `name__value`) | SC-001 | 20 | 10.6 ms | 10.4 ms | 1.9% less |
+| Create one interface | SC-002 | 20 | 39.5 ms | 38.0 ms | 3.8% less |
+| Update the description of one interface | SC-002 | 20 | 26.7 ms | 26.6 ms | 0.4% less |
+| Delete one interface | SC-002 | 20 | 31.5 ms | 28.7 ms | 8.9% less |
+| Delete one device with 4 interfaces | SC-002 | 5 | 155,384.6 ms | 147,674.2 ms | 5.0% less |
+| Object file load: 10 devices with 4 interfaces each | SC-002 | 5 | 1,226.2 ms | 1,352.7 ms | 10.3% more |
+| Generator run: 1 target, 1 node written | SC-002 | 5 | 503.7 ms | 502.2 ms | 0.3% less |
+
+- The delete of one device takes more than 2 minutes on the two commits. It was slow before pull request 2. See "Limits of these numbers" of the "today" run.
+- The list queries take other times than in the tables of 2026-11-12. For example, the first page of devices took 73.9 ms then. The cause was not examined. This section compares only the runs of this section.
+
+### Code check: a query without owner fields and owner filters reads no owners (FR-009)
+
+All references are to the code of pull request 2.
+
+- graphql-core runs the resolver of a field only when the request selects that field. Each owner field and source field has its own resolver:
+  - `ownership`, `target_ownership`, `target_field_ownership` and `sources` of `node_metadata`: `backend/infrahub/graphql/manager.py:801-828`
+  - `ownership` of an attribute or a relationship: `backend/infrahub/graphql/manager.py:142-148`
+  - `kind`, `display_label`, `hfid` and `is_deleted` of an owner or a source: `backend/infrahub/graphql/types/ownership.py:16-19`. These fields exist only under the owner fields and the source fields above.
+- The node, the attribute and the relationship put only a reference into the response, with no database read:
+  - `backend/infrahub/core/node/__init__.py:1648` loops over the requested fields of `node_metadata` only. Lines 1667 to 1674 add the reference when the request asks for an owner field or a source field.
+  - `backend/infrahub/core/attribute.py:679` adds the reference only when the request asks for `ownership`.
+  - `backend/infrahub/graphql/resolvers/single_relationship.py:129` adds the reference only when the request asks for `ownership`.
+  - `backend/infrahub/graphql/resolvers/many_relationship.py:135-140` always adds the reference to the response. This is a dictionary. It reads nothing.
+- The resolvers return without a database read when the reference is missing: `backend/infrahub/graphql/resolvers/ownership.py:171-173`, `183-185`, `192-194` and `209-211`. The data loaders of that file read the database only for the keys that these resolvers give: lines 42-46, 61-65, 77-80 and 92-111.
+- The only other caller of these loaders is the event query. It reads the labels of owners only when an event holds a change of owners: `backend/infrahub/graphql/queries/event.py:57-81`.
+- The list query adds the owner filter and the source filter only when the request gives one:
+  - `backend/infrahub/core/query/node.py:2155` calls `has_owner_filter`, which is true only when `node_metadata__owners__ids` or `node_metadata__owners__isnull` has a value: `backend/infrahub/core/ownership/filter.py:16` and `20-21`.
+  - `backend/infrahub/core/query/node.py:2167` adds the source filter only when `node_metadata__sources__ids` has a value.
+  - `backend/infrahub/core/query/node.py:1994` and `backend/infrahub/core/query/node_get_list_filters.py:214` skip these filter names in the filters on fields. They add no Cypher.
+- Result: a query that does not ask for `ownership`, `target_ownership`, `target_field_ownership` or `sources`, and uses no owner filter or source filter, reaches no owner read and no source read.
+- Mutations, which the table also measures: a create, an update or an upsert whose input gives no owners and no sources reads and writes no owners.
+  - `backend/infrahub/core/ownership/input.py:139-179` reads the database only for an owner key or a source key of the input.
+  - `backend/infrahub/core/ownership/writer.py:155` returns before any query when the input gives no owner state.
+  - Pull request 2 does not change the delete mutation. The query that closes the owner edges of a deleted node comes from pull request 1, so the base and the head both run it.
+
+### How to run the measure again
+
+On each commit:
+
+```bash
+uv run pytest backend/tests/query_benchmark/ownership/test_no_owner_overhead.py -s -p no:cacheprovider --no-cov -q --session-timeout=10800
+```
+
+### Limits of these numbers
+
+- One run on each commit gives each value. It is not known how many runs give a stable comparison with a limit of 5%.
+- The base and the head ran at different times of the day, on a shared VM.
+
 ## Spike on the storage of option E (tasks T022 and T023)
 
-The spike measures SC-003 to SC-006, SC-009 and SC-010 of [spec.md](spec.md) with plain Cypher queries on the storage of this branch. It also measures the index on the branch of `HAS_NO_OWNER` and the lookup of an `OwnerSet` vertex.
+The spike measures SC-003 to SC-006, SC-009 and SC-010 of [spec.md](spec.md) with plain Cypher queries on the storage of this branch. It also measures the index on the branch of `HAS_NO_OWNER` and the lookup of a `LineageSet` vertex.
 
 ### Data set of every spike number: the first data set of option E
 
@@ -170,7 +288,7 @@ The fixture of the first data set is in commit `5deaf7a9f9` of this branch. The 
 
 - Date of the run: 2026-11-12, from 15:50 to 16:23 UTC.
 - Code: commit `3b7b68eee7`, with the test file of the spike.
-- Test: [test_plain_cypher.py](../../../backend/tests/query_benchmark/ownership/test_plain_cypher.py). It is not product code. The tasks T144 and T145 can reuse its owner data and its helpers.
+- Test: `backend/tests/query_benchmark/ownership/test_plain_cypher.py` on the branch `rbac-owners-option-e-impl-infp-753`. It is not product code, and it is not in pull request 1. The tasks T144 and T145 can reuse its owner data and its helpers from that branch.
 - Command: `uv run pytest backend/tests/query_benchmark/ownership/test_plain_cypher.py -s -p no:cacheprovider --no-cov -q --durations=10 --session-timeout=14400`
 - Result of the run: 9 tests passed in 1,955 seconds. The setup took 1,384 seconds: the load of the data set, then the write of the owner edges.
 - Machine: AMD EPYC 9R45, 16 CPUs, 61 GiB of memory.
@@ -325,7 +443,7 @@ Measured on the first data set of option E (interface → device → location).
 Measured on the first data set of option E (interface → device → location).
 
 - The test writes 1,000 owner changes with a branch name that is not the default branch: 500 devices get an owner and 500 devices get "no owner".
-- The diff query lists the nodes whose owner edges changed on the branch. It has one pattern for each holder (node, attribute, `OwnerSet`) and each edge type, with an index hint where the index exists.
+- The diff query lists the nodes whose owner edges changed on the branch. It has one pattern for each holder (node, attribute, `LineageSet`) and each edge type, with an index hint where the index exists.
 - The test measures the query with the index and after a drop of the index. Then it adds 80,000 `HAS_NO_OWNER` edges on the default branch and measures both again.
 - Each row has 3 runs to warm up, then 30 measured runs.
 
@@ -339,18 +457,18 @@ Measured on the first data set of option E (interface → device → location).
 - With the index, the cost depends on the changes of the branch only.
 - Without the index, the cost grows with the number of `HAS_NO_OWNER` edges in the database: 20,561 db hits with 800 edges, and 413,525 db hits with 80,800 edges.
 
-### Lookup of an `OwnerSet` vertex by its key
+### Lookup of a `LineageSet` vertex by its key
 
 Measured on the first data set of option E (interface → device → location).
 
-- The test creates 1,019 `OwnerSet` vertices: one on each of 1,000 devices, for the same relationship, and 19 more on one of these devices.
-- The lookup matches the node by its ID, then reads the `HAS_OWNER_SET` edges of the node. No index exists on `OwnerSet`.
+- The test creates 1,019 `LineageSet` vertices: one on each of 1,000 devices, for the same relationship, and 19 more on one of these devices.
+- The lookup matches the node by its ID, then reads the `HAS_LINEAGE_SET` edges of the node. No index exists on `LineageSet`.
 - Each row has 3 runs to warm up, then 30 measured runs.
 
 | Node | Median (ms) | Minimum (ms) | Maximum (ms) | db hits |
 |---|---|---|---|---|
-| Node with 20 `OwnerSet` vertices | 0.4 | 0.4 | 7.5 | 69 |
-| Node with 1 `OwnerSet` vertex | 0.4 | 0.3 | 1.8 | 12 |
+| Node with 20 `LineageSet` vertices | 0.4 | 0.4 | 7.5 | 69 |
+| Node with 1 `LineageSet` vertex | 0.4 | 0.3 | 1.8 | 12 |
 
 ### Decisions of the spike
 
@@ -366,7 +484,8 @@ Measured on the first data set of option E (interface → device → location).
 2. Index on `HAS_NO_OWNER(branch)`: the index stays. Task T011 added it.
    - With the index, the diff query costs 13.1 to 13.4 ms for 1,000 changes, and the cost does not grow with the other `HAS_NO_OWNER` edges.
    - The cost of option B on this data set is not known. This run cannot measure option B. The benchmark of 2026-11-09 gave 14.3 ms for option B on other data and another machine.
-3. Lookup of an `OwnerSet` by its key: no index. The lookup costs 0.4 ms and 69 db hits for a node with 20 `OwnerSet` vertices.
+   - Decision of 2026-11-27: "no owner" is a `HAS_OWNER` edge to `NoOwner`, so the diff query reads it through `owner_branch`, and the index on `HAS_NO_OWNER(branch)` is removed. Nobody measured the diff query after this change.
+3. Lookup of a `LineageSet` by its key: no index. The lookup costs 0.4 ms and 69 db hits for a node with 20 `LineageSet` vertices.
 4. Task T023: the spike chose no index of the owners that apply. So no new database structure needs approval, and no task is added to [tasks.md](tasks.md).
 
 ### Limits of these numbers
@@ -386,7 +505,7 @@ Measured on the first data set of option E (interface → device → location).
 
 ### Method
 
-- The test is [test_change_check_overhead.py](../../../backend/tests/query_benchmark/ownership/test_change_check_overhead.py). It uses the common data set of [conftest.py](../../../backend/tests/query_benchmark/ownership/conftest.py).
+- The test is `backend/tests/query_benchmark/ownership/test_change_check_overhead.py` (a later pull request adds this file). It uses the common data set of [conftest.py](../../../backend/tests/query_benchmark/ownership/conftest.py).
 - The mutations run in the test process, through the GraphQL schema and without the HTTP layer. A mutation through the API takes longer, so the share of the change check through the API is smaller than in the table below.
 - "Without a session" is a request without an account session. Such a request builds no change set and calls no change check.
 - "With a session" is a request with the session of the administrator account. It builds the change set and calls the change check of Infrahub Community.
@@ -479,7 +598,7 @@ Date: 2026-11-13. The test is a temporary component test. It is not in the repos
 - Run: 2026-11-14, from 11:50:50 to 13:02:11 UTC. Result of the test runner: `10 passed, 1 warning in 4272.90s (1:11:12)`.
 - Code: commit `0f54daade5` of the branch `rbac-owners-option-e-impl-infp-753`.
   - The work tree was at commit `fc07690f315da522a00901da438781aa12ed38d2`. This commit adds one Markdown file to `0f54daade5` and changes no code.
-- Test: [test_owner_queries.py](../../../backend/tests/query_benchmark/ownership/test_owner_queries.py). The file is the same in each branch that implements owners. The parts that depend on the storage are in [option_specific.py](../../../backend/tests/query_benchmark/ownership/option_specific.py).
+- Test: `backend/tests/query_benchmark/ownership/test_owner_queries.py` (a later pull request adds this file). The file is the same in each branch that implements owners. The parts that depend on the storage are in `option_specific.py` of the same folder, which the same later pull request adds.
 - Real size of the data set: the full reference data set of the spec, from [conftest.py](../../../backend/tests/query_benchmark/ownership/conftest.py).
   - 10,000 devices
   - 480,000 interfaces (48 for each device)
@@ -579,24 +698,24 @@ The test plans each owner query with `EXPLAIN`, then runs it one time with `PROF
 | close of the owner edges of a deleted node | `NodeByLabelScan:NoOwner` | 83 |
 | owner filter on interfaces, page | none | 12,335 |
 | owner filter on interfaces, count | none | 11,935 |
-| "no owner" filter on devices, page | `DirectedRelationshipTypeScan:HAS_TARGET_OWNER_SET`, `NodeByLabelScan:BenchDevice` | 2,028,566 |
-| "no owner" filter on devices, count | `DirectedRelationshipTypeScan:HAS_TARGET_OWNER_SET`, `NodeByLabelScan:BenchDevice` | 2,023,805 |
+| "no owner" filter on devices, page | `DirectedRelationshipTypeScan:HAS_TARGET_LINEAGE_SET`, `NodeByLabelScan:BenchDevice` | 2,028,566 |
+| "no owner" filter on devices, count | `DirectedRelationshipTypeScan:HAS_TARGET_LINEAGE_SET`, `NodeByLabelScan:BenchDevice` | 2,023,805 |
 | source filter on interfaces, page | none | 7,006 |
 | source filter on interfaces, count | none | 6,206 |
-| diff of the owner changes of a branch | `NodeByLabelScan:OwnerSet` | 455 |
+| diff of the owner changes of a branch | `NodeByLabelScan:LineageSet` | 455 |
 | diff of the owner changes of one node | none | 90 |
-| merge of the owner edges of a branch | `DirectedRelationshipTypeScan:HAS_OWNER_SOURCE`, `DirectedRelationshipTypeScan:HAS_TARGET_OWNER_SET`, `NodeByLabelScan:OwnerSet` | 1,201 |
+| merge of the owner edges of a branch | `DirectedRelationshipTypeScan:HAS_OWNER_SOURCE`, `DirectedRelationshipTypeScan:HAS_TARGET_LINEAGE_SET`, `NodeByLabelScan:LineageSet` | 1,201 |
 
 - No plan has a scan of all nodes (`AllNodesScan`).
-- The test passed. No plan has a scan outside the accepted list of [option_specific.py](../../../backend/tests/query_benchmark/ownership/option_specific.py).
-- In the first run, the test failed because the plan of "diff of the owner changes of a branch" has the scan `NodeByLabelScan:OwnerSet`. The accepted list did not have it for this query.
+- The test passed. No plan has a scan outside the accepted list of `option_specific.py`.
+- In the first run, the test failed because the plan of "diff of the owner changes of a branch" has the scan `NodeByLabelScan:LineageSet`. The accepted list did not have it for this query.
 - Commit `3232ec2960` added the scan to the accepted list for this query. The reasons:
   - The whole query costs 455 database hits, so the label has fewer than 455 vertices in this data set.
-  - An `OwnerSet` vertex exists only for a relationship with own owners, and for each set of owners that a profile or an object template gives. A node or an attribute with own owners needs no `OwnerSet` vertex.
+  - A `LineageSet` vertex exists only for a relationship with own owners, and for each set of owners that a profile or an object template gives. A node or an attribute with own owners needs no `LineageSet` vertex.
   - The accepted list already had the same scan for the merge query.
 - The scans of each query are the same in the two runs. The database hits are the same, except for the "no owner" filter on devices: 2,031,164 and 2,026,403 in the first run.
 - Not examined: the operators of the plan around the scan. The benchmark does not save the plan, and the database of the run does not exist after the run.
-- Not measured: the diff query with many `OwnerSet` vertices. The cost of the scan grows with their number.
+- Not measured: the diff query with many `LineageSet` vertices. The cost of the scan grows with their number.
 - The "no owner" filter on devices costs 2.0 million database hits. Its plan scans all nodes of the kind, which the accepted list had before the first run.
 
 ### Success criteria
