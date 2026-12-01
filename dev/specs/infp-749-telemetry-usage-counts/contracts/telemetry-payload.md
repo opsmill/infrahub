@@ -109,7 +109,7 @@ A map from validator kind to the number of validators of that kind that started 
 Three new keys: `CoreArtifactDefinition`, `CoreCheckDefinition` and `CoreGeneratorDefinition`.
 
 - Each counts the nodes of the kind that exist on the default branch. A deleted node is not counted.
-- The three keys can be `null`, together, when their read failed.
+- The three keys can be `null`, together, when their read failed, including when its Neo4j execution exceeds the 60-second query timeout.
 - The existing keys count graph vertices on every branch, deleted nodes included, and are never `null`.
 
 ## `database.node_count`
@@ -122,7 +122,7 @@ Five new keys, all for the default branch:
 - `generated_artifact`: the artifacts that have stored content
 - `with_generator_instance`: the nodes with at least one generator instance. A node whose only generator run failed in the generator's code or has not finished is counted; a run that fails earlier, while the repository is prepared, creates no instance. Generator instances stay on the branch where the run created them, so a node is counted only after a generator has run for it on the default branch. A generator definition with `execute_after_merge: false` does not run after a merge, so its nodes are counted only after the generator has run for them on the default branch, which a user or a trigger rule with a generator action can start.
 
-Each key is `0` when there is nothing to count and `null` when its read failed. `with_artifact`, `with_generated_artifact` and `generated_artifact` are `null` together.
+Each key is `0` when there is nothing to count and `null` when its read failed, including when its Neo4j execution exceeds the 60-second query timeout. `with_artifact`, `with_generated_artifact` and `generated_artifact` are `null` together.
 
 ## What the report does not contain
 

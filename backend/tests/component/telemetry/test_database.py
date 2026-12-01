@@ -21,7 +21,11 @@ from infrahub.telemetry.database import (
     get_system_info,
 )
 from infrahub.telemetry.models import TelemetryDatabaseData
-from tests.helpers.db_query_failer import FailingQueryInfrahubDatabase, InjectedQueryError
+from tests.helpers.db_query_failer import (
+    FailingQueryInfrahubDatabase,
+    InjectedQueryError,
+    TimingOutQueryInfrahubDatabase,
+)
 
 from .conftest import create_artifact, create_generated_artifact, create_generator_instance
 
@@ -417,3 +421,25 @@ async def test_gather_database_information_failed_artifact_read_nulls_only_the_a
         "with_generator_instance": 1,
     }
     assert data.node_count["artifact_target"] == 4
+
+
+async def test_gather_database_information_graph_timeouts_null_only_the_new_counts(
+    db: InfrahubDatabase, car_person_data_generic: dict[str, Node]
+) -> None:
+    timing_out_db = TimingOutQueryInfrahubDatabase.from_db(db=db, failing_query_names={"node_get_list_count"})
+
+    data = await gather_database_information.fn(timing_out_db)
+
+    assert data.node_count["artifact_target"] is None
+    assert _output_totals(data=data) == dict.fromkeys(_OUTPUT_TOTALS, 0)
+    # The older count uses the same query without the telemetry timeout.
+    assert data.node_count["corenode"] is not None
+    assert data.node_count["user"] is not None
+    assert data.node_count["total"] is not None
+
+    timing_out_db = TimingOutQueryInfrahubDatabase.from_db(db=db, failing_query_names={"count-nodes-with-output"})
+
+    data = await gather_database_information.fn(timing_out_db)
+
+    assert data.node_count["artifact_target"] == 4
+    assert _output_totals(data=data) == dict.fromkeys(_OUTPUT_TOTALS)

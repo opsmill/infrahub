@@ -39,11 +39,12 @@ Expected: every test passes. The tests that cover the new values:
   - `test_gather_database_information_failed_artifact_read_nulls_only_the_artifact_totals`
   - `test_gather_database_information_failed_node_count_keeps_the_output_totals`
   - `test_gather_database_information_output_totals_after_a_kind_migration`
+  - `test_gather_database_information_graph_timeouts_null_only_the_new_counts`: 60-second query budgets and independent null fallback
 - `backend/tests/component/telemetry/test_tasks.py`:
   - `test_list_validator_kinds`: the six validator kinds
   - `test_gather_feature_information_counts_definitions_on_the_default_branch`
   - `test_gather_full_payload_fields_present`: the new fields are in the full report
-  - `test_gather_feature_information_failed_definition_read_nulls_only_the_definitions`
+  - `test_gather_feature_information_definition_timeout_nulls_only_the_definitions`
   - `test_gather_full_report_contains_no_customer_defined_name`: a full report on customer-defined kinds with an artifact and a generator instance
 
 ## 2. Run the linters

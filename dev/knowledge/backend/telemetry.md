@@ -74,8 +74,11 @@ Rows are keyed by workflow name, never by run name: a run name can contain a nam
   counted only after the generator has run for them on the default branch, which a user or a
   trigger rule with a generator action can start.
 
-The three reads behind these five totals have no time limit. On a test graph with 50,006 artifact
-targets, 150,024 artifacts and 50,020 generator instances they took about 5.4 seconds together.
+The three reads behind these five totals and the definition-count read each set a 60-second
+Neo4j query timeout (`GRAPH_QUERY_TIMEOUT_SECONDS`). A timeout reports `null` for that read
+through `safe_metric`; the other counts continue. This bounds query execution on the server,
+not time waiting for a connection. On a test graph with 50,006 artifact targets, 150,024 artifacts
+and 50,020 generator instances, the three node-total reads took about 5.4 seconds together.
 That measurement is of an earlier form of the artifact read and the generator instance read, which
 cost about 131 database hits for each artifact and about 69 for each instance. The current form
 costs about a third fewer on a test graph with 6,400 artifacts and was not measured on the large

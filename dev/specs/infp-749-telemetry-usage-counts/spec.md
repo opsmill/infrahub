@@ -226,6 +226,7 @@ An analyst reads how many artifact definitions, check definitions and generator 
 - **FR-033**: Each new read of the task manager (the 8 run history reads and the count per validator kind) MUST be given up after 60 seconds and reported as a failed read. Decided on 2026-11-27.
 - **FR-034**: For the event counts of `activity_24h`, a response of the task manager that is not a list of buckets with a count MUST be a failed read, reported as `null`. The `prefect.events` totals keep counting such a response as no event, because they have no `null` value. Decided on 2026-11-27.
 - **FR-035**: The log line of a failed read MUST name the value that could not be read and the type of the failure. Decided on 2026-11-27.
+- **FR-036**: Each new graph query (definitions, artifact targets, artifacts, and generator instances) MUST set a 60-second Neo4j execution timeout. A timeout MUST report only that query's values as `null`, and collection MUST continue. This is a server execution limit, not a deadline on connection acquisition. Decided on 2026-12-01.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -256,7 +257,7 @@ An analyst reads how many artifact definitions, check definitions and generator 
 - The schema accepts a kind that inherits from `CoreValidator` only in the Core namespace, so no validator kind has a name that a customer defined.
 - The report code keeps its structure: the new values are gathered beside the existing ones, with no new top-level block in the payload.
 - The rules for `null` in `validators_started` and in the five node totals were proposed in the design doc and follow the rule of the existing values. The rules for the run rows and for the three definition counts were decided by the owner of the telemetry code.
-- The three new reads of the graph database were measured on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances. They took about 5.4 seconds together ([research R10](research.md)). The reads of the artifacts and of the generator instances start from those nodes, so their cost follows the number of those nodes and not the number of all nodes. The cost of the count of artifact targets can follow the number of all nodes. The reads have no time limit.
+- The three new reads of the graph database were measured on 2026-11-29 on a test graph with 50,006 artifact targets, 150,024 artifacts and 50,020 generator instances. They took about 5.4 seconds together ([research R10](research.md)). The reads of the artifacts and of the generator instances start from those nodes, so their cost follows the number of those nodes and not the number of all nodes. The cost of the count of artifact targets can follow the number of all nodes. Each of these reads and the definition-count read now sets a 60-second Neo4j query timeout (FR-036).
 
 ## Out of Scope
 

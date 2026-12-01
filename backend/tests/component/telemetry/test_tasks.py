@@ -58,7 +58,7 @@ from infrahub.workers.dependencies import (
 )
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusSimulator
-from tests.helpers.db_query_failer import FailingQueryInfrahubDatabase
+from tests.helpers.db_query_failer import TimingOutQueryInfrahubDatabase
 from tests.helpers.dependency_override import override_dependency
 
 from .conftest import create_generated_artifact, create_generator_instance
@@ -307,14 +307,14 @@ async def test_gather_feature_information_counts_definitions_on_the_default_bran
     assert data[InfrahubKind.REPOSITORY] == 1
 
 
-async def test_gather_feature_information_failed_definition_read_nulls_only_the_definitions(
+async def test_gather_feature_information_definition_timeout_nulls_only_the_definitions(
     telemetry_environment: InfrahubDatabase, dependency_provider: Provider
 ) -> None:
     db = telemetry_environment
     repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
     await repository.new(db=db, name="repo01", location="git@github.com:user/repo01.git", commit="aaaaaaaaa")
     await repository.save(db=db)
-    failing_db = FailingQueryInfrahubDatabase.from_db(db=db, failing_query_names={"count-nodes-by-kinds"})
+    failing_db = TimingOutQueryInfrahubDatabase.from_db(db=db, failing_query_names={"count-nodes-by-kinds"})
 
     async def build_failing_database() -> InfrahubDatabase:
         return failing_db

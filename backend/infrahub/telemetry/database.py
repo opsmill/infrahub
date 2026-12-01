@@ -29,6 +29,7 @@ DEFINITION_KINDS = [
 OUTPUT_TARGET_RELATIONSHIP = "object"
 # The artifact attribute that is set once a generation has stored content.
 ARTIFACT_CONTENT_ATTRIBUTE = "storage_id"
+GRAPH_QUERY_TIMEOUT_SECONDS = 60.0
 
 
 async def get_server_info(db: InfrahubDatabase) -> list[TelemetryDatabaseServerData]:
@@ -150,7 +151,7 @@ async def count_definitions(db: InfrahubDatabase) -> dict[str, int]:
     schema_branch = db.schema.get_schema_branch(name=default_branch.name)
     schemas = [schema_branch.get_node(name=kind, duplicate=False) for kind in DEFINITION_KINDS]
     query = await CountNodesByKindsQuery.init(db=db, branch=default_branch, schemas=schemas)
-    await query.execute(db=db)
+    await query.execute(db=db, timeout_seconds=GRAPH_QUERY_TIMEOUT_SECONDS)
     counts = dict.fromkeys(DEFINITION_KINDS, 0)
     counts.update({item.kind: item.count for item in query.get_data()})
     return counts
@@ -158,7 +159,9 @@ async def count_definitions(db: InfrahubDatabase) -> dict[str, int]:
 
 async def count_artifact_targets(db: InfrahubDatabase) -> int:
     """Count the nodes on the default branch whose kind can have an artifact."""
-    return await NodeManager.count(db=db, schema=InfrahubKind.ARTIFACTTARGET)
+    return await NodeManager.count(
+        db=db, schema=InfrahubKind.ARTIFACTTARGET, timeout_seconds=GRAPH_QUERY_TIMEOUT_SECONDS
+    )
 
 
 async def count_nodes_with_output(
@@ -182,7 +185,7 @@ async def count_nodes_with_output(
         content_attribute=content_attribute,
         branch=default_branch,
     )
-    await query.execute(db=db)
+    await query.execute(db=db, timeout_seconds=GRAPH_QUERY_TIMEOUT_SECONDS)
     return query.get_data()
 
 
