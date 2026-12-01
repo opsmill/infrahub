@@ -12,7 +12,7 @@
 
 **Related tickets**: [INFP-477][INFP-477] asks to enforce `is_protected`, which the design replaces. [INFP-478][INFP-478] asks for node-level metadata, and the design uses its owner and source parts.
 
-**Sibling spec**: [`infp-753-rbac-owners-option-b`](../infp-753-rbac-owners-option-b/spec.md) describes the same behaviour with storage option B. Decided on 2026-11-16: the team builds option E ([provisional-decisions.md](provisional-decisions.md), "Storage decision of 2026-11-16"). The two specs differ only in the section "Storage constraint" and in the requirements, risks and open points that refer to it.
+**Sibling spec**: `infp-753-rbac-owners-option-b` (not in this repository) describes the same behaviour with storage option B. Decided on 2026-11-16: the team builds option E ([provisional-decisions.md](provisional-decisions.md), "Storage decision of 2026-11-16"). The two specs differ only in the section "Storage constraint" and in the requirements, risks and open points that refer to it.
 
 ## Summary
 
@@ -60,7 +60,7 @@ Each step builds on the step before it ([eng, section 1][eng]).
 - Step 1 (P1.1): node owners, inheritance and the owner filter. User stories 1 and 5.
 - Step 2 (P1.2): owners given by profiles and object templates. User story 2.
 - Step 3 (P1.3): owners of single attributes and relationship fields. User story 3.
-- Step 4 (P1.4): node sources. User story 4.
+- Step 4 (P1.4): node sources, and, since 2026-11-30, field sources. User story 4.
 - Step 5: the extension points for Infrahub Enterprise. User story 6.
 - Step 6: the account group tree behind a setting. User story 7.
 
@@ -101,6 +101,35 @@ The step numbers are the numbers of the engineering design. The plan and the tas
 
 - Q: Does this spec include frontend changes? → A: No. This spec covers the backend only.
 
+### Session 2026-11-30
+
+Product reviewed the GraphQL shape at the product sync of the week before. The maintainer decided the answers below on 2026-11-30.
+
+- Q: Where does a mutation set the owners of an attribute or a relationship field? → A: Directly on the input of the attribute or of the relationship. `node_metadata { field_owners }` is removed. An attribute takes `owners` next to `value`.
+- Q: How does a relationship input hold its owners? → A: The relationship input becomes an object with the peers and the owners, for example `site: { peer: { id }, owners }` and `interfaces: { peers: [{ id }], owners }`. This is a breaking change of the GraphQL API. A key left out changes nothing, so a mutation that changes only the owners leaves out the peers. The peer keys are named `peer` (cardinality one) and `peers` (cardinality many), confirmed on 2026-12-01 (see "Decisions that product owes").
+- Q: Do attributes and relationship fields have sources? → A: Yes. Each attribute and each relationship field holds a list of sources, set or cleared directly, as for nodes. Field sources have no states and no inheritance, and profiles and object templates do not give them. A profile that sets a value still writes itself as the source of that value, as today (session of 2026-12-01).
+- Q: What happens to the single `source` of an attribute, which a profile writes when it sets a value? → A: It stays separate from the new list. Infrahub keeps writing and reading it to mark a value that a profile sets. The API marks it as deprecated for clients. The upgrade copies nothing into the new list. Replaced by the session of 2026-12-01.
+- Q: Who changes the Python SDK and the frontend for the new relationship input? → A: Separate tickets, outside these specs. These specs state the dependency and the release order.
+- Q: Does the new relationship input replace the current input in one release, or do both inputs exist for some releases? → A: One release. Product decided this on 2026-11-30, because two input formats at the same time confuse users. The current relationship inputs are not kept as deprecated inputs.
+- Q: Do the inputs of profiles and object templates change (`target_owners`, `target_field_owners`, `target_field_ownership`)? → A: Not now. They stay until a separate review of these inputs. The review is pending.
+
+### Session 2026-12-01
+
+The maintainer decided the answers below on 2026-12-01.
+
+- Q: Is the list of sources of an attribute a new thing next to its single `source`, or the plural of it? → A: The plural. `sources` has the same meaning as `source`, and an attribute can now hold several sources. The single `source` is one entry of the list, so the upgrade changes nothing. This replaces the answer of 2026-11-30 that kept them separate.
+- Q: What does a profile do to the sources of a value that it sets? → A: The same as today with one source: the profile sets the list to the profile alone. When a user changes that value, or the profile stops giving it, the list is cleared.
+- Q: Which pull requests hold the changes of 2026-11-30? → A: Split by layer. The storage, diff, merge and migrations of field sources go into pull request 1. The API changes go into pull request 2: no `field_owners`, the relationship input as an object, the `sources` inputs and outputs of fields, and the deprecation of `source`.
+- Q: Are the sources of a relationship set for the whole relationship field, or for each peer? → A: For the whole relationship field, like its owners: one list for "the interfaces of device X". The `source` of each link (`properties { source }`) stays as it is today. Product answered this on 2026-12-01, in the comments of the [engineering design][eng].
+- Q: Can a relationship field with no peers have sources? → A: Yes, like owners. A mutation can set `sources` on a relationship input without peers. Product answered this on 2026-12-01, in the comments of the [engineering design][eng].
+- Q: What happens to the sources of a relationship field when its last peer is removed? → A: They stay, like owners. Only `sources: null` or `sources: []` clears them.
+- Q: How does the deprecated single `source` of an attribute behave with the list? → A: Like the deprecated `owner`: it gives the source when the list holds exactly one, else `null`. A write of `source` replaces the list with that one source. When one input gives `source` and `sources`, `sources` is written and `source` is ignored.
+- Q: Which vertex holds the owners and the sources of a relationship of a node? → A: The vertex that already holds its owners. The sources are `HAS_SOURCE` edges from it. The backend team chose this option in its meeting of 2026-12-01. The other option was a new vertex for each relationship of each node, between the node and its links.
+- Q: Does this vertex keep the name `OwnerSet`? → A: No. It holds owners and sources, so it becomes `LineageSet`, and its edges become `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. The backend team decided the rename, and the maintainer chose the name. The rename goes into pull request 1, which adds the vertex. Pull request 1 is not released, so the rename needs no migration.
+- Q: Do the links keep their owners? → A: No. The upgrade removes the owner of each link. The `source` of each link stays. This replaces D-9 of 2026-10-22.
+- Q: What does `properties { owner }` on a link give after the upgrade? → A: It is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input.
+- Q: How does the upgrade remove the owners of links? → A: As `m086` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts.
+
 ## User Scenarios & Testing *(mandatory)*
 
 All scenarios run through the API: GraphQL, the Python SDK and object files. In a scenario, "shows" means that the API returns the value. No scenario needs a frontend change.
@@ -122,10 +151,10 @@ A platform team gives an owner to 1,000 devices. The interfaces of those devices
 5. **Given** a node whose Parent relationship peer and hierarchy parent have different owners, **When** an engineer views the node, **Then** the node shows the owners of its Parent relationship peer.
 6. **Given** an interface whose device has owners, **When** an engineer sets the interface to "no owner", **Then** the interface shows no owner and matches the "no owner" filter.
 7. **Given** an interface set to "no owner", **When** an engineer sets the interface back to inherit, **Then** the interface shows the owners of its device again.
-8. **Given** a device owned only by the account group `dc-emea`, **When** an administrator deletes `dc-emea`, **Then** the device shows "deleted group", and the device and its interfaces match the "no owner" filter.
-9. **Given** the same deleted group, **When** an administrator creates a new account group with the name `dc-emea`, **Then** the device still shows "deleted group", and the new group does not own the device.
+8. **Given** a device owned only by the account group `dc-emea`, **When** an administrator deletes `dc-emea`, **Then** the device shows "deleted owner", and the device and its interfaces match the "no owner" filter.
+9. **Given** the same deleted group, **When** an administrator creates a new account group with the name `dc-emea`, **Then** the device still shows "deleted owner", and the new group does not own the device.
 10. **Given** a branch, **When** an engineer sets two owners on a device on that branch, **Then** the default branch shows no owners for the device. After the merge, the default branch shows both owners, and the interfaces of the device show them as inherited.
-11. **Given** a branch that deletes the account group `dc-emea`, **When** the branch is merged, **Then** a device that `dc-emea` owned shows "deleted group" on the default branch.
+11. **Given** a branch that deletes the account group `dc-emea`, **When** the branch is merged, **Then** a device that `dc-emea` owned shows "deleted owner" on the default branch.
 12. **Given** a repository, **When** an engineer gives the repository as the owner of a device, **Then** Infrahub refuses the whole change with an error that says that only an account or an account group can be an owner.
 13. **Given** a user without view permission on accounts and account groups, **When** the user views a node, **Then** the user views its owners.
 14. **Given** a user with update permission on the device kind, **When** the user changes the owners of a device that another team owns, **Then** Infrahub Community stores the change, because owners restrict nothing in Community.
@@ -173,7 +202,7 @@ A team is responsible for one field of nodes that another team manages. For exam
 5. **Given** an attribute with exactly one own owner, **When** a client reads the `owner` field of today, **Then** the client gets that owner.
 6. **Given** an attribute with two own owners, **When** a client reads the `owner` field of today, **Then** the client gets null.
 7. **Given** an attribute with two own owners, **When** a client writes one account group to the `owner` field of today, **Then** the own owners of the attribute become that account group.
-8. **Given** a relationship whose links have owners, **When** a client reads `properties { owner }` on the links, **Then** the client gets the same result as before the upgrade, and the owners of the relationship field do not change.
+8. **Given** a relationship whose links had owners before the upgrade, **When** a client reads `properties { owner }` on the links, **Then** the client gets `null`, and the owners of the relationship do not change (D-9).
 9. **Given** the profile "Server ownership" gives the owner `network-team` to the `ip_addresses` field, **When** the platform team attaches the profile to `srv01`, **Then** `ip_addresses` shows `network-team` with the origin "profile", and the other fields keep the owners of the node.
 10. **Given** an object template that gives the owner `network-team` to the `ip_addresses` field, **When** an engineer creates a server from the template, **Then** `ip_addresses` shows `network-team` with the origin "template".
 11. **Given** `ip_addresses` of `srv01` has owners set directly on the field, **When** the platform team attaches a profile that gives other owners to `ip_addresses`, **Then** the field keeps the owners set directly.
@@ -195,6 +224,7 @@ Teams that load data from other systems record the system that each node comes f
 3. **Given** a user with update permission on the device kind, **When** the user changes the sources of a device, **Then** Infrahub stores the new sources, and the activity log records the old and new values.
 4. **Given** a device with two sources, **When** a client reads the sources of the device in a list query, **Then** the client gets both sources.
 5. **Given** an attribute whose value a profile sets, **When** a client reads the source of the attribute, **Then** the client gets the profile, as before this feature.
+6. **Given** a device, **When** an engineer sets the sources `cmdb-sync` and `infra-data` on its `description` attribute and on its `interfaces` field, **Then** both fields show both sources, and the other fields show none.
 
 ---
 
@@ -263,7 +293,8 @@ A customer keeps its teams as a tree of account groups, for example `dc-emea` wi
 
 ### Edge Cases
 
-- E-1: a deleted owner stays in the list as "deleted group". It does not count as an owner. A new group with the same name does not get the data back.
+- E-17: a relationship input that leaves out the peers changes the owners or the sources of the field only. The links do not change. Added on 2026-11-30.
+- E-1: a deleted owner stays in the list as "deleted owner". It does not count as an owner. A new group with the same name does not get the data back.
 - E-2: a node with both a Parent relationship and a hierarchy parent inherits through the Parent relationship.
 - E-3: a component moved to another parent on a branch gets the owners of the new parent. Only the relationship change appears in the diff. Infrahub Enterprise treats the move as an owner change when the owners that apply change.
 - E-4: a change to the owners of a device sends an event for the device only. Webhook consumers get no event for its interfaces.
@@ -289,13 +320,13 @@ The numbers D-1 to D-11 are the numbers of the earlier phase 1 spec. The enginee
 - D-1: Infrahub reads inherited owners. It does not copy them. Only the node whose owners change records a change. Source: session of 2026-10-22.
 - D-2: several owners per item. The `owner` field of today is deprecated. On read, it returns the own owner of the field if the field has exactly one, otherwise null. On write, it replaces the own owners of the field. Source: session of 2026-10-22, [eng, section 2][eng].
 - D-3: owners pass down through two links only: the Parent relationship and the hierarchy parent. Own owners stop the read. If a node has both links, the Parent relationship wins. Source: session of 2026-10-22.
-- D-4: only accounts and account groups can own. From the upgrade, Infrahub refuses any other kind as owner, on links too. The upgrade closes the owner edges from attributes to repositories and deletes nothing. Owners on links stay as they are. A report before the upgrade lists those owners. Source: sessions of 2026-10-22 and 2026-10-27.
+- D-4: only accounts and account groups can own. From the upgrade, Infrahub refuses any other kind as owner. The upgrade closes the owner edges from attributes to repositories and deletes nothing. The upgrade also closes the owner edges of links (D-9). A report before the upgrade lists those owners. Source: sessions of 2026-10-22 and 2026-10-27.
 - D-5: nodes and fields have three owner states: inherit, own owners and no owner. In a mutation and in an object file: a key left out changes nothing, a list gives own owners, `[]` gives no owner, and `null` gives inherit. Source: session of 2026-10-22, [eng, section 2][eng].
 - D-6: Infrahub reads the owners that a profile gives through the profile. The order of owners for a node: its own state, then its profiles by priority, then its object template, then its parent. The history of the profile records a change, not the history of each node. Decision of 2026-11-16: this is enough for audits, and D-6 stays. Source: session of 2026-10-22, [eng, section 1][eng].
 - D-7: object templates copy owners at creation. The copy keeps the origin "template" and the template as origin node. A profile replaces these owners. A direct change replaces both. Later changes to the template do not reach existing nodes. Source: session of 2026-10-22.
 - D-8: the owners of a relationship field belong to the node, with one owner state per field. They exist when the field has no peers, and they apply to all links of the field. Source: session of 2026-10-22, [eng, section 6][eng].
-- D-9: owners on links stay unchanged as data. No check reads them. `properties { owner }` keeps its meaning of today. The upgrade does not convert them. Source: session of 2026-10-22.
-- D-10: sources are on nodes only in this work. Field sources stay as they are today. Anyone with update permission on the kind can change sources. Source: session of 2026-10-22.
+- D-9: links have no owners. The upgrade closes the `HAS_OWNER` edges from relationship vertices on every branch and deletes nothing. `properties { owner }` on links is deprecated and gives `null`, and a write of a link owner is refused. The `source` of each link does not change. Source: session of 2026-12-01, which replaces the decision of 2026-10-22 that kept the owners of links as data.
+- D-10: sources are on nodes, and, since 2026-11-30, on each attribute and relationship field as a list that users set. The single `source` of an attribute is deprecated for clients: since 2026-12-01, the list is its plural, and a profile that sets a value sets the list to the profile alone. `properties { source }` of links does not change. Anyone with update permission on the kind can change sources. Source: session of 2026-10-22, sessions of 2026-11-30 and 2026-12-01.
 - D-11: a read of owners and sources needs no view permission on accounts or account groups, as for `owner` today. Source: session of 2026-10-22, [eng, section 2][eng].
 - D-12: Infrahub does not restrict view by owner or by field. Source: scope change of 2026-11-02.
 - D-13: the check of Infrahub Enterprise runs inside the mutation, through a Community change check. Changes that follow from the change of a user do not call it. Source: session of 2026-10-27 (H-2).
@@ -320,10 +351,10 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: one test for each level of the order.
 - **FR-006**: When the owners of a node or the owners that a profile gives change, only that node or profile MUST record the change. The nodes that inherit MUST show the new owners at the next read (D-1).
   - Check: change the owners of a device. The diff lists one node, and the interfaces show the new owners.
-- **FR-007**: The owners of a relationship field MUST belong to the node, MUST exist when the field has no peers, and MUST apply to all links of the field (D-8). Owners on links MUST stay unchanged (D-9).
-  - Check: set owners on a relationship without peers, add peers, and read `properties { owner }` on the links.
+- **FR-007**: The owners of a relationship field MUST belong to the node, MUST exist when the field has no peers, and MUST apply to all links of the field (D-8). Links MUST have no owners (D-9).
+  - Check: set owners on a relationship without peers, add peers, and read the `ownership` of the relationship and `properties { owner }` on the links, which is `null`.
 - **FR-008**: A deleted owner MUST show as deleted and MUST NOT count as an owner. This MUST hold when the owner is deleted on the default branch, and when it is deleted on a branch that is then merged ([eng, section 2][eng]).
-  - Check: delete an account group on a branch, merge, and read a node that it owned. The node shows "deleted group" and matches the "no owner" filter.
+  - Check: delete an account group on a branch, merge, and read a node that it owned. The node shows "deleted owner" and matches the "no owner" filter.
 - **FR-009**: A query that does not request owners and does not filter by owner MUST NOT read owners.
   - Check: a query benchmark shows the same plan and time as before.
 
@@ -335,12 +366,13 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: count the database queries of a page of 50 devices with the `ownership` of `interfaces`.
 - **FR-012**: On a profile or an object template, users MUST be able to read the owners that it gives to its nodes and to each field of its nodes, separately from its own owners (E-7).
   - Check: read `target_ownership` and `target_field_ownership` on a profile that gives owners to its nodes and to one field.
-- **FR-013**: Users MUST be able to set owners in the create, update and upsert mutations, with the values of D-5: on the node, on an attribute or a relationship field by name, on an attribute next to its value, and, on a profile or an object template, the owners that it gives. A mutation MUST accept each owner by ID, or by HFID with the kind.
+  - Decision of 2026-11-26: `target_field_ownership(fields:)` refuses a name that is not an attribute or a relationship of the nodes, with an error that names the field.
+- **FR-013**: Users MUST be able to set owners in the create, update and upsert mutations, with the values of D-5: on the node in `node_metadata`, on an attribute next to its value, on a relationship field in its input next to the peers, and, on a profile or an object template, the owners that it gives. A mutation MUST accept each owner by ID, or by HFID with the kind. Since 2026-11-30, `node_metadata` has no `field_owners` input, and the relationship input is an object with the peers and the owners (breaking change in one release; the peer keys are `peer` and `peers`).
   - Check: the mutation examples of [eng, section 2][eng].
 - **FR-014**: The `owner` field of today on attributes MUST return the own owner of the field when the field has exactly one own owner, and null in all other cases. A write to it MUST replace the own owners of the field. The field MUST be marked as deprecated (D-2).
   - Check: read and write the field on attributes with zero, one and two own owners.
-- **FR-015**: Existing queries that read `owner` on attributes and `properties { owner }` on links MUST return the same results as before for existing data.
-  - Check: the existing tests pass without changes.
+- **FR-015**: Existing queries that read `owner` on attributes MUST return the same results as before for existing data. `properties { owner }` on links MUST be deprecated and MUST return `null`. A write of a link owner MUST be refused with an error that points to `owners` on the relationship input (D-9).
+  - Check: the existing tests of attribute owners pass without changes. A test reads `properties { owner }` on links and writes a link owner.
 - **FR-016**: Users MUST be able to read the owners and sources of a node without view permission on accounts or account groups (D-11).
   - Check: a user without that permission reads the owners and sources of a node.
 - **FR-017**: Infrahub MUST give one read of the owners that apply to many nodes and fields at one time, so that a page of a list, and a check of Infrahub Enterprise, each run a fixed number of owner queries.
@@ -368,13 +400,13 @@ The names of fields, filters and object file keys in this section follow the [en
 - **FR-027**: The creation of a node from an object template MUST read the owners of the template and of its subtemplates a fixed number of times, not once for each component.
   - Check: the number of owner reads is the same for a template with 2 components and with 6 components.
 - **FR-028**: Object files MUST set the owners and sources of a node under `node_metadata`, and the owners of a field on the field, with the values of D-5.
-  - A plain name is an account group. An account uses a typed form with its kind. Infrahub refuses a name that matches both an account and an account group.
+  - A plain name is an account group. An account uses a typed form with its kind. The SDK sends a plain name with the kind of an account group, because Infrahub refuses a name without a kind (decision of 2026-11-26).
   - In a profile or an object template, `node_metadata` also sets the owners that it gives to its nodes. A field can carry owners without a value.
   - Check: load files with each form and compare the stored states.
 
 #### Owners on branches
 
-- **FR-029**: The diff of a branch and of a proposed change MUST include changes to owners and owner states on nodes and fields, and changes to node sources. Each change MUST give a readable field name and the owners added and removed, by display label. A deleted owner MUST be marked as deleted.
+- **FR-029**: The diff of a branch and of a proposed change MUST include changes to owners and owner states on nodes and fields, and changes to the sources of nodes and, since 2026-11-30, of fields. Each change MUST give a readable field name and the owners added and removed, by display label. A deleted owner MUST be marked as deleted.
   - Check: add an owner on a branch. The diff query returns the display label of the added owner, not its UUID.
 - **FR-030**: A merge and a rebase MUST carry the owners of nodes, of fields and of the sets that profiles and object templates give. Conflict detection MUST report a conflict when the default branch and another branch change the owner state of the same item, and the two changes cannot both apply. Decision of 2026-11-16 (PD-1): two changes cannot both apply when both sides change the owner state of the same item to different values. The diff compares the whole list of owners of the item.
   - Check: one scenario test for each of these cases, with a read on the branch, in the diff and on the default branch after the merge: owners set, an owner added, an owner removed, "no owner" set, a node deleted on the branch, a rebase after both sides changed the same owners, two branches merged one after the other, a profile changed on a branch, a parent changed on a branch.
@@ -383,7 +415,7 @@ The names of fields, filters and object file keys in this section follow the [en
 - **FR-032**: When two writes of owners or sources on the same item run at the same time, Infrahub MUST keep one owner state for the item. The state MUST be the complete state of one of the writes, and never a mix of both.
   - On one branch, the writes MUST apply one after the other, so the state of the last write stays.
   - On two branches, the item MUST have one owner state after both merges. FR-030 says whether the second merge reports a conflict.
-  - A mutation replaces the whole list of owners of an item (D-5), so two writes at the same time cannot both stay. "The state of the last write stays" was a proposal of this spec. Decision of 2026-11-16 (PD-2): a mutation that writes owners or sources takes a lock for the node, and the state of the last write stays.
+  - A mutation replaces the whole list of owners of an item (D-5), so two writes at the same time cannot both stay. "The state of the last write stays" was a proposal of this spec. Decision of 2026-11-16 (PD-2): a mutation that writes owners or sources takes a lock for the node, and the state of the last write stays. Decision of 2026-11-20, which replaces PD-2: the lock is a write lock in the database on the node vertex, which each write of the node takes; the mutation takes no lock of its own.
   - Check: run two first writes of owners on one node at the same time, and merge two branches that each set the first owners of the same field.
 - **FR-053**: A change of the owners or of the sources of a node MUST update the "updated at" and "updated by" metadata of that node, like a change of a value. The nodes that inherit MUST NOT get new metadata (D-1). This requirement was a proposal of this spec. Decision of 2026-11-16 (PD-4): the change updates the metadata of the changed node only.
   - Known limits of this phase, accepted with the decision: the metadata does not change for an owner change on a branch other than the default branch, and after a merge of an owner change alone.
@@ -395,13 +427,13 @@ The names of fields, filters and object file keys in this section follow the [en
   - Check: set two sources on a branch. The default branch shows none. After the merge, it shows both.
 - **FR-034**: Users MUST be able to filter list queries by one or more sources, in GraphQL. A node matches if any of its sources matches.
   - Check: the filter on the source `cmdb-sync` returns 2,000 devices with the correct count.
-- **FR-035**: The sources of attributes and relationships MUST stay as they are today (D-10).
-  - Check: the existing tests pass without changes.
+- **FR-035**: Users MUST be able to set and read a list of sources on each attribute and each relationship field, in the input of the field and in a `sources` field of the field, with the same kinds of sources as FR-033. A key left out changes nothing, and `null` or `[]` clears the list. The single `source` of an attribute MUST be marked as deprecated. It MUST give the source when the list holds exactly one, else `null`, and a write of `source` MUST replace the list with that one source. A profile that sets a value MUST set the list to the profile alone, as it sets the single source today (session of 2026-12-01). The sources of a relationship MUST belong to the whole relationship field, not to each peer, and a relationship field with no peers MUST accept sources, as it accepts owners (session of 2026-12-01). `properties { source }` of links MUST stay as it is today (D-10).
+  - Check: set two sources on an attribute and on a relationship field without peers, read them, then clear them. The `source` of an attribute whose value a profile sets still gives the profile.
 
 #### Upgrade and schema changes
 
-- **FR-036**: From the time of the upgrade, Infrahub MUST refuse repositories as owners. The upgrade MUST close the owner edges from attributes to repositories and delete no data, so queries at a time before the upgrade still show the repositories as owners. Owners on links MUST stay as they are (D-4).
-  - Check: a migration test on a fixture with repository owners, account group owners and attributes without owners.
+- **FR-036**: From the time of the upgrade, Infrahub MUST refuse repositories as owners. The upgrade MUST close the owner edges from attributes to repositories and delete no data, so queries at a time before the upgrade still show the repositories as owners. The upgrade MUST close the owner edges of links in the same way, on every branch (D-9).
+  - Check: a migration test on a fixture with repository owners, account group owners, attributes without owners, and links with owners.
 - **FR-037**: After the upgrade, each existing attribute owner MUST read as the own state with that one owner, on the branch where it was written. An attribute without an owner MUST read as inherit.
   - Check: user story 5, scenarios 3 to 5.
 - **FR-038**: A report available before the upgrade MUST list the repository owners, the relationships whose links have owners, and the values with `is_protected` set.
@@ -447,21 +479,21 @@ This section is a constraint for the plan. It comes from the request to write on
 
 - Each owner of a node is one `HAS_OWNER` edge from the node vertex to the owner. Today, only attribute vertices and relationship vertices have this edge.
 - Each owner of an attribute is one `HAS_OWNER` edge from the attribute vertex. The owner edge that an attribute has today is one of them.
-- Each other set of owners is an `OwnerSet` vertex, with one `HAS_OWNER` edge to each owner:
-  - the owners of a relationship field: a `HAS_OWNER_SET` edge from the node
-  - the owners that a profile or an object template gives to its nodes, or to one field of its nodes: a `HAS_TARGET_OWNER_SET` edge from the profile or template
+- Each other set of owners is a `LineageSet` vertex (named `OwnerSet` before 2026-12-01), with one `HAS_OWNER` edge to each owner:
+  - the owners and the sources of a relationship of a node: a `HAS_LINEAGE_SET` edge from the node. The sources are `HAS_SOURCE` edges from the `LineageSet` (decision of 2026-12-01)
+  - the owners that a profile or an object template gives to its nodes, or to one field of its nodes: a `HAS_TARGET_LINEAGE_SET` edge from the profile or template
 - The own owners of a profile or an object template stay separate, as `HAS_OWNER` edges from its vertex. Two edge types keep the sets of its own fields apart from the sets that it gives, also when both have the same key.
-- An `OwnerSet` vertex has a key:
+- A `LineageSet` vertex has a key:
   - for a relationship field: the identifier and the direction of the relationship
   - for an attribute that a profile or template gives owners to: the name of the attribute
   - for the set that a profile or template gives to its nodes: no key
-- Infrahub creates an `OwnerSet` vertex at the first owner or the first "no owner" of the set. A write first reuses a vertex with the same key under the same node, created by any branch. When the set goes back to inherit, its edges close and the vertex stays.
-- The active edges of the node, attribute or `OwnerSet` vertex give the state:
+- Infrahub creates a `LineageSet` vertex at the first owner or the first "no owner" of the set, or at the first source of a relationship. A write first reuses a vertex with the same key under the same node, created by any branch. When the set goes back to inherit, its edges close and the vertex stays.
+- The active edges of the node, attribute or `LineageSet` vertex give the state:
   - no edge: inherit
-  - only a `HAS_NO_OWNER` edge to the shared `NoOwner` vertex: no owner
-  - at least one `HAS_OWNER` edge: those owners. They win over a `HAS_NO_OWNER` edge that a merge leaves active.
-- A `HAS_OWNER_SOURCE` edge, from the vertex that holds the owners to the template, marks the owners copied from an object template. A write closes the mark when a user changes those owners. The merge closes it when the template is deleted.
-- The links do not change. The owner of one link stays on its relationship vertex (D-9).
+  - only a `HAS_OWNER` edge to the shared `NoOwner` vertex: no owner. Decision of 2026-11-27: this was a separate `HAS_NO_OWNER` edge type before.
+  - at least one `HAS_OWNER` edge to an owner: those owners. They win over an edge to `NoOwner` that a merge leaves active.
+- A `HAS_OWNER_SOURCE` edge, from the vertex that holds the owners to the template, marks the owners copied from an object template. A write closes the mark when a user changes those owners. The delete of the template, and the merge of a branch that deletes it, close the mark. The copied owners stay.
+- Links have no owners. The upgrade closes the `HAS_OWNER` edge of each relationship vertex. The `HAS_SOURCE` edge of each link does not change (D-9).
 - No edge needs a property, and no two owner edges from a node vertex end at the same vertex.
 - Node sources break this rule for edges of different types (FR-033). Two cases are known:
   - an account group that is an owner and a source of the same node: a `HAS_OWNER` edge and a `HAS_SOURCE` edge end at the group
@@ -472,15 +504,15 @@ This section is a constraint for the plan. It comes from the request to write on
 
 - FR-037: an attribute that has an owner today is already in the own state, so the state needs no migration. One step is needed: today a branch can write an owner on an attribute that has another owner on the default branch, and a read of several owner edges returns both. The prototype has an upgrade step that hides the owner that the branch replaced.
 - FR-008: when a branch deletes an owner group, the merge closes the owner edges to it today. The merge must keep these owner edges, as a delete on the default branch does. It still closes the source edges.
-- FR-040: the kind migration must copy the new edge types (`HAS_OWNER_SET`, `HAS_TARGET_OWNER_SET`, `HAS_OWNER_SOURCE`, `HAS_NO_OWNER`) and the outgoing `HAS_OWNER` and `HAS_SOURCE` edges of a node. Today, the migration:
+- FR-040: the kind migration must copy the new edge types (`HAS_LINEAGE_SET`, `HAS_TARGET_LINEAGE_SET`, `HAS_OWNER_SOURCE`) and the outgoing `HAS_OWNER` and `HAS_SOURCE` edges of a node. Today, the migration:
   - copies only the latest edge between the node and each other vertex, of any type. With node sources, two edges of different types can end at the same vertex, so the migration must keep one edge for each edge type.
   - copies `HAS_OWNER` and `HAS_SOURCE` edges only when they end at the node, so it must also copy the edges that start at the node.
   - needs no copy of edge properties, because no edge of option E has one.
 - FR-041: the key of a relationship field is the identifier and the direction, and the schema does not allow an update of the identifier. So a rename of a relationship field needs no migration. The attribute rename and removal migrations must close the sets that profiles and templates give to that attribute. For a rename, a set with the new name gets the owners on the branch of the migration, because the key of a set is a vertex property that all branches share. The relationship removal migration must close the sets of the removed relationship.
-- FR-029 and FR-030: the diff and the merge do not read edges from the node vertex today. They must read the `OwnerSet` vertices, the new edge types and the owner edges of the node vertex. When a branch deletes a node, the merge must also close the outgoing owner edges of the node and the edges of its `OwnerSet` vertices.
+- FR-029 and FR-030: the diff and the merge do not read edges from the node vertex today. They must read the `LineageSet` vertices, the new edge types and the owner edges of the node vertex. When a branch deletes a node, the merge must also close the outgoing owner edges of the node and the edges of its `LineageSet` vertices.
 - FR-014 and FR-029: three readers take the latest `HAS_OWNER` edge of an attribute: the `owner` field of today, the diff labels and the changelog. Each one must handle several owners.
-- FR-030: the diff query must use one pattern for each edge type. In the form of the prototype, it reads every node and attribute vertex (1,737 ms against 33 ms in the benchmark of 2026-11-09). `HAS_NO_OWNER` has no index on the branch, so the tuned query still reads more than the query of option B (27.9 ms against 14.3 ms). An index on the branch of `HAS_NO_OWNER` was not measured.
-- FR-032: two branches can create two `OwnerSet` vertices for the same key at the same moment. Decision of 2026-11-16 (PD-5): two branches reuse the same `OwnerSet` vertex, through the lock for the node of FR-032.
+- FR-030: the diff query must use one pattern for each edge type. In the form of the prototype, it reads every node and attribute vertex (1,737 ms against 33 ms in the benchmark of 2026-11-09). `HAS_NO_OWNER` has no index on the branch, so the tuned query still reads more than the query of option B (27.9 ms against 14.3 ms). An index on the branch of `HAS_NO_OWNER` was not measured. Decision of 2026-11-27: "no owner" is a `HAS_OWNER` edge to `NoOwner`, so the diff query reads it through `owner_branch`, and the index on `HAS_NO_OWNER(branch)` is removed. Nobody measured the diff query after this change.
+- FR-032: two branches can create two `LineageSet` vertices for the same key at the same moment. Decision of 2026-11-16 (PD-5): two branches reuse the same `LineageSet` vertex, through the lock for the node of FR-032.
 
 #### What the benchmarks measured for option E
 
@@ -513,10 +545,10 @@ The engineering design lists these points for option E:
 
 - How many code paths read the latest `HAS_OWNER` edge of an attribute. Three are known.
 - Whether the stored schema keeps a generated identifier when a kind is renamed, and what happens when the direction of a relationship changes.
-- How a write stops two branches from creating two `OwnerSet` vertices for the same key at the same moment.
+- How a write stops two branches from creating two `LineageSet` vertices for the same key at the same moment.
 - What the merge does when two branches leave two active edges between the same two vertices.
 - What the `owner` field of today returns when its owner node is deleted.
-- The form of the diff query, and whether an index on the branch of `HAS_NO_OWNER` brings the diff query to the cost of option B.
+- The form of the diff query, and whether an index on the branch of `HAS_NO_OWNER` brings the diff query to the cost of option B. Decision of 2026-11-27: "no owner" is a `HAS_OWNER` edge to `NoOwner`, so the diff query reads it through `owner_branch`, and the index on `HAS_NO_OWNER(branch)` is removed. Nobody measured the diff query after this change.
 - The names of the labels and of the edge types.
 
 ### Key Entities *(include if feature involves data)*
@@ -526,7 +558,8 @@ The engineering design lists these points for option E:
 - Owner state of a node (new): inherit, own owners or no owner.
 - Owner state of a field (existing for attributes, new for relationship fields): the same three states. The owners of a relationship field belong to the node, with one state per field (D-8).
 - Origin: where the owners that apply come from: the item itself, a profile, an object template, a parent, or the node of the field. The origin node is the node that holds them.
-- Node source (new): a list. A source can be an account, an account group, a repository, a resource pool, a profile or an object template. Field sources stay as they are.
+- Node source (new): a list. A source can be an account, an account group, a repository, a resource pool, a profile or an object template.
+- Field source (new on 2026-11-30): a list on each attribute and each relationship field, with the same kinds as a node source, and no state. The list is the plural of the single `source` of an attribute (session of 2026-12-01).
 - Profile and object template (existing): each gives owners to nodes and to the fields of nodes, and keeps its own owners.
 - Link owner (existing): the owner of one relationship link. It stays unchanged, and no check reads it.
 - Change check (new): the place in a mutation where Infrahub Enterprise decides if the change is allowed. In Community, it allows what is allowed today.
@@ -587,7 +620,8 @@ The spike measures two limits for Infrahub Enterprise on this storage:
   - bulk actions on the owners of selected nodes in list views, with a warning before a node stops inheriting (session of 2026-10-27)
   - the display of owner and source changes in the proposed change diff and in the activity log
   - disabled items for what the user cannot change, with the reason on hover, in place of `is_protected` in the edit form
-- Several sources per field, source states, inherited sources, and sources from profiles and object templates.
+- Source states, inherited sources, and sources from profiles and object templates, for nodes and for fields. Several sources per field are in scope since 2026-11-30 (FR-035).
+- The changes to the Python SDK and to the frontend that the new relationship input needs. They are separate tickets. The server change ships in the same release as these changes, or after them.
 - Filters on the owners of single fields, apart from the existing `<attribute>__owner__id`. Sorts by owner or by source.
 - A group tree built from the identity provider. Sign-in creates groups with no parent.
 - Removal of group memberships at sign-in when a user leaves a group in the directory.
@@ -606,8 +640,16 @@ The spike measures two limits for Infrahub Enterprise on this storage:
   - Answer of 2026-11-16: the reference data set is the one of this spec (section "Reference data set"). For SC-003, the limit of the owner filter is accepted for this phase (PD-8).
 - Whether the `ownership` block must give the profile as origin node for a field whose node takes its owners from a profile (E-15).
   - Answer of 2026-11-16: E-15 stays as written. The field shows its own node as origin node. The API gives the origin value `OBJECT`.
+  - Answer of 2026-11-26: the origin value is `NODE`, as in the engineering design that product approved on 2026-11-19. The origin node stays the node of the field.
+  - Answer of 2026-11-30, from product: the origin value is `OBJECT`. The API does not use "NODE" for this origin. The origin node stays the node of the field.
 
-Guillaume Mazoyer, maintainer, gave these four answers on 2026-11-16. They confirm the values of PD-7 in [provisional-decisions.md](provisional-decisions.md) ("Decisions of 2026-11-16").
+- The names of the peer keys of the new relationship input (session of 2026-11-30).
+  - Answer of 2026-11-30, from product: `peer` and `peers` are the preferred names. Other team members give their input first.
+  - Answer of 2026-12-01: the team confirmed `peer` and `peers`, as proposed.
+  - Answer of 2026-11-30, from product: the new input replaces the current input in one release.
+- The inputs of profiles and object templates (`target_owners`, `target_field_owners`, `target_field_ownership`): a separate review of these inputs (session of 2026-11-30). Pending.
+
+The maintainer gave these four answers on 2026-11-16. They confirm the values of PD-7 in [provisional-decisions.md](provisional-decisions.md) ("Decisions of 2026-11-16").
 
 ### Questions for engineering
 
@@ -629,8 +671,11 @@ Guillaume Mazoyer, maintainer, gave these four answers on 2026-11-16. They confi
   - Decision of 2026-11-16 (PD-6): the names are those of the two contract files, plus the field `name` on `MetadataNodeInput`.
 - A reviewer proposed generated fields on profiles and templates for the owners that they give, like the fields for resource pools ([eng, comment of 2026-11-03][eng]).
 - A reviewer noted that a profile replaces the source of a template on an attribute today, so the read of both origins can need several sources ([eng, comment of 2026-11-09][eng]).
+- How the list of sources of an attribute is stored apart from its single `source`, which already uses a `HAS_SOURCE` edge from the attribute vertex, and where the sources of a relationship field are stored (session of 2026-11-30). The plan decides.
+  - Answer of 2026-12-01: the list is not apart from the single `source`. An attribute holds several `HAS_SOURCE` edges ([plan.md](plan.md), "Changes of 2026-11-30 and 2026-12-01").
+  - Answer of 2026-12-01: the backend team chose the vertex that already holds the owners of the relationship, and renamed it from `OwnerSet` to `LineageSet`. The other option was a new vertex for each relationship of each node, between the node and its links.
 
-Guillaume Mazoyer, maintainer, decided FR-030, FR-032 and FR-053 on 2026-11-16 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16"). E-16 is not decided: the build uses the provisional value PD-3.
+The maintainer decided FR-030, FR-032 and FR-053 on 2026-11-16 ([provisional-decisions.md](provisional-decisions.md), "Decisions of 2026-11-16"). E-16 is not decided: the build uses the provisional value PD-3.
 
 ## Earlier work on the dev VM
 
@@ -653,7 +698,7 @@ These points are constraints for `/speckit-plan`, not requirements for users.
 - III. Contracts: the GraphQL fields, filters and deprecations are defined before implementation. The change check is an interface with two implementations: the Community one that allows everything, and the Enterprise one.
 - IV. Tests: resolution, filters, the upgrade and each case of FR-030 need tests. E2E tests in `tests/e2e/` run the user stories through the API on the full stack. This spec adds no E2E test of a page, because it holds no frontend change. The kind change and the field rename need an integration Docker test, because they are schema migrations.
 - V. Query performance: the walk up to the parents is the main read cost. Each new query needs `EXPLAIN` and `PROFILE` checks on a large data set, with SC-001 to SC-006 as the limits.
-- VII. Simplicity: sources stay on nodes only. An index of the owners that apply is built only if the spike shows that SC-003 needs it.
+- VII. Simplicity: sources have no states and no inheritance, on nodes and on fields. An index of the owners that apply is built only if the spike shows that SC-003 needs it.
 
 ### Governance gates that this work crosses
 
