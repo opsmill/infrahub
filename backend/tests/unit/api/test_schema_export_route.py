@@ -79,12 +79,12 @@ def test_export_route_writes_every_value_in_full_mode(schema_api_client: TestCli
     assert (brief.status_code, full.status_code) == (200, 200)
     assert brief.json() == schema_api_client.get("/api/schema/export").json()
     device = full.json()["nodes"][0]
-    assert {name: device[name] for name in ("label", "branch", "human_friendly_id", "state")} == {
+    assert {name: device[name] for name in ("label", "branch", "human_friendly_id")} == {
         "label": "Device",
         "branch": "aware",
         "human_friendly_id": ["name__value"],
-        "state": "present",
     }
+    assert "state" not in device
     assert [
         (attribute["name"], attribute["label"], attribute["order_weight"]) for attribute in device["attributes"]
     ] == [("name", "Name", 1000), ("description", "Description", 2000)]
