@@ -1,3 +1,4 @@
+import { Button } from "@infrahub/ui";
 import React from "react";
 
 import { constructPath } from "@/shared/api/rest/fetch";
@@ -14,6 +15,8 @@ import { useNodeLabel } from "@/entities/nodes/object/ui/queries/get-display-lab
 import { EventCard } from "./event-card";
 
 const MAX_EVENTS = 5;
+// The events API refuses a limit above 50.
+const MAX_SUB_EVENTS = 50;
 
 export const NodeEvents = ({
   parentId,
@@ -26,10 +29,10 @@ export const NodeEvents = ({
   objectKind?: string;
   maxEvent?: number;
 }) => {
-  const { isPending, data, error } = useGetEvents({
+  const { isPending, data, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useGetEvents({
     parentIds: parentId ? [parentId] : undefined,
     relatedNodeIds: objectId ? [objectId] : undefined,
-    limit: parentId ? 0 : maxEvent,
+    limit: parentId ? MAX_SUB_EVENTS : maxEvent,
   });
 
   const {
@@ -66,6 +69,19 @@ export const NodeEvents = ({
       {flatData.map((activity) => (
         <EventCard key={activity.id} {...activity} />
       ))}
+
+      {parentId && hasNextPage && (
+        <div className="flex items-center justify-center">
+          <Button
+            variant="outline"
+            size="sm"
+            isPending={isFetchingNextPage}
+            onPress={() => fetchNextPage()}
+          >
+            Load more sub-activities
+          </Button>
+        </div>
+      )}
 
       {!parentId && !isLoadingNodeLabel && (
         <div className="flex items-center justify-center">
