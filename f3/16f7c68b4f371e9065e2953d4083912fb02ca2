@@ -1,0 +1,149 @@
+backend/tests/component/api/test_20_graphql.py
+  s_2879359926753f::t_49c996d60f724f 21-39,268-292
+backend/infrahub/git/integrator.py
+  s_2879359926753f::t_49c996d60f724f 650-654,659,684,689,692
+backend/infrahub/git/utils.py
+  s_2879359926753f::t_49c996d60f724f 41-42,96,118-122,130
+backend/infrahub/git/sync.py
+  s_2879359926753f::t_49c996d60f724f 9-15,19-21,38-41,159-161,168,173,179,185-188,199-204,251,254-256,260-284,287-296,343,358-360,367,369-370,412-443
+backend/infrahub/git/repository.py
+  s_2879359926753f::t_49c996d60f724f 14,40,137-155,195-196,400-424,472,499-500,520,558,580-588,863-868,870-871,1089,1096-1098,1123
+backend/infrahub/git/activity/recorder.py
+  s_2879359926753f::t_49c996d60f724f 10-16,79-109,115-118,127-130,132
+backend/infrahub/graphql/analyzer.py
+  s_2879359926753f::t_49c996d60f724f 39,798-835,842-847,913,1000
+backend/infrahub/graphql/app.py
+  s_2879359926753f::t_49c996d60f724f 315
+.github/workflows/ci.yml
+  s_2879359926753f::t_49c996d60f724f 519-521,539-544,546
+backend/infrahub/core/attribute.py
+  s_2879359926753f::t_49c996d60f724f 1157,1169,1368
+backend/infrahub/core/schema/__init__.py
+  s_2879359926753f::t_49c996d60f724f 13,118-125
+  s_2879359926753f::t_ed0914af1a7b13 126
+backend/infrahub/core/property.py
+  s_2879359926753f::t_49c996d60f724f 122
+backend/AGENTS.md
+  s_2879359926753f::t_49c996d60f724f 151
+backend/infrahub/core/node/__init__.py
+  s_2879359926753f::t_49c996d60f724f 1614
+backend/infrahub/exceptions.py
+  s_2879359926753f::t_49c996d60f724f 219-222
+backend/infrahub/git/constants.py
+  s_2879359926753f::t_49c996d60f724f 38-51
+backend/infrahub/git/tasks.py
+  s_2879359926753f::t_49c996d60f724f 93,434,444-445,482-486,547-556,565,575-578,587-588,618-619,639-658,662,672-677,679,730,752,807-825,845,854,857-878,881,887-888
+backend/infrahub/git/models.py
+  s_2879359926753f::t_49c996d60f724f 382
+backend/infrahub/git/state/cache_keys.py
+  s_2879359926753f::t_49c996d60f724f 34-37,63-64
+  s_2879359926753f::t_884eddc3b00bde 65-66
+backend/infrahub/git/base.py
+  s_2879359926753f::t_49c996d60f724f 26,432-433,458,466,471
+CHANGELOG.md
+  s_2879359926753f::t_588ce9e9baab71 14-31
+REVIEW.md
+  s_2879359926753f::t_77bf88e64b7237 20,29-37
+backend/tests/component/git/test_fresh_clone_import.py
+  s_2879359926753f::t_f3f32734c57fde 1-604
+backend/tests/component/git/test_git_rpc.py
+  s_2879359926753f::t_fa0b9ee958df66 34,104,130,135,142-144
+backend/tests/component/git/test_import_failure_logs.py
+  s_2879359926753f::t_3727b04dae4c3d 719,730,734
+backend/tests/component/git/test_stopped_import_repair.py
+  s_2879359926753f::t_4372ff6d6e8115 1-439
+backend/tests/component/git/test_utils.py
+  s_2879359926753f::t_6beddbce7a66ef 81,89,134-136,150-152,193-194,219-220
+backend/tests/component/git/writeback/test_import_deferral.py
+  s_2879359926753f::t_be73f9289df6b8 357,368-369,432,444,476,488
+backend/tests/component/graphql/auth/query_permission_checker/test_object_permission_checker.py
+  s_2879359926753f::t_7a649c379a35b9 289-332,562-594
+backend/tests/component/graphql/auth/test_anonymous_checker.py
+  s_2879359926753f::t_abbd45dd834b67 1,15,89-139
+backend/tests/component/graphql/conftest.py
+  s_2879359926753f::t_5808837fb412c9 12,14-15,18-19,22,421-437
+backend/tests/component/graphql/hidden_mutation_cases.py
+  s_2879359926753f::t_b680be675c0d2e 1-46
+backend/tests/component/graphql/test_query_analyzer.py
+  s_2879359926753f::t_465fd96b15b251 1,16,1193-1239
+backend/tests/helpers/git.py
+  s_2879359926753f::t_5b8319d99f3256 151
+backend/tests/unit/core/schema/test_schema_root.py
+  s_2879359926753f::t_18ab6f24b4ab9b 1-38
+backend/tests/unit/git/activity/test_recorder.py
+  s_2879359926753f::t_40b592d6711ad9 317-339
+changelog/+repository-imported-once.fixed.md
+  s_2879359926753f::t_46f570e6a1bc48 1
+dev/guides/backend/investigating-test-timeouts.md
+  s_2879359926753f::t_87c8d005987acc 20-24,49-50
+dev/knowledge/backend/database-indexes.md
+  s_2879359926753f::t_6b341c2fc01ef3 15
+dev/knowledge/backend/git-sync.md
+  s_2879359926753f::t_b4fd9cbe779722 396-433,464-466,529-530,603-644
+dev/knowledge/frontend/design-system.md
+  s_2879359926753f::t_9943b24c370f24 101-102
+docker-compose.yml
+  s_2879359926753f::t_93d64bc8cd8976 294,327,373
+docs/_templates/schema/attribute.j2
+  s_2879359926753f::t_1663ee70a48a73 50-56
+docs/docs/git-integration/develop-changes.mdx
+  s_2879359926753f::t_b709a331c4d7ee 7,27,30,33,36-47,56,60-62,69-70,73,77,82,84,91,103,110,119,129,134,145
+docs/docs/reference/schema/attribute.mdx
+  s_2879359926753f::t_de4a39650f6661 53-59
+docs/docs/release-notes/deprecation-guides/restricted-namespace-extensions.mdx
+  s_2879359926753f::t_7e951e6007003b 1-59
+docs/docs/release-notes/infrahub/release-1_12_4.mdx
+  s_2879359926753f::t_ab96299edd4475 1-38
+docs/docs/schema/extensions.mdx
+  s_2879359926753f::t_74a1c04bcadc32 43-44
+docs/sidebars.ts
+  s_2879359926753f::t_2174c2a051f73b 718
+frontend/app/src/entities/resource-manager/api/get-pool-utilization-from-api.ts
+  s_2879359926753f::t_4844b5a7ae6128 1-45
+frontend/app/src/entities/resource-manager/api/get-resource-allocated-from-api.ts
+  s_2879359926753f::t_ba60647b17dda4 1-56
+frontend/app/src/entities/resource-manager/ui/queries/get-pool-utilization.query.test.ts
+  s_2879359926753f::t_fdcd1b361e2aff 1-79
+frontend/app/src/entities/resource-manager/ui/queries/get-pool-utilization.query.ts
+  s_2879359926753f::t_78c1d7ad84dd07 1-36
+frontend/app/src/entities/resource-manager/ui/queries/get-resource-allocated.query.test.ts
+  s_2879359926753f::t_9271a7ee5c93fd 1-85
+frontend/app/src/entities/resource-manager/ui/queries/get-resource-allocated.query.ts
+  s_2879359926753f::t_e014e3aab601a1 1-36
+frontend/app/src/entities/resource-manager/ui/queries/resource-manager.query-keys.ts
+  s_2879359926753f::t_f98b2930c1df75 18-19,57,64-84
+frontend/app/src/shared/components/editor/markdown/mermaid-diagram.test.tsx
+  s_2879359926753f::t_f61b0f32a03a1d 51-54
+frontend/app/vitest.config.ts
+  s_2879359926753f::t_8068a3fca2be2d 46-50
+frontend/packages/ui/.storybook/main.ts
+  s_2879359926753f::t_f90a0e2fe1a29a 5
+frontend/packages/ui/.storybook/preview.ts
+  s_2879359926753f::t_aca9cfb1571d9e 1,15-20
+frontend/packages/ui/package.json
+  s_2879359926753f::t_4032f90e8753fa 27
+frontend/packages/ui/src/index.css
+  s_2879359926753f::t_19c31a2b930080 18
+frontend/pnpm-lock.yaml
+  s_2879359926753f::t_af3da863bc3f37 536-538,3304-3308,9984-9988
+prek.toml
+  s_2879359926753f::t_d8e2249ba51f66 1-55
+tasks/backend.py
+  s_2879359926753f::t_442c60027028d9 250-251,254-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f316f7c68b4f371e9065e2953d4083912fb02ca2",
+  "prompts": {},
+  "sessions": {
+    "s_2879359926753f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f21edb25-0358-4c19-8f2d-e24cb800a225",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
