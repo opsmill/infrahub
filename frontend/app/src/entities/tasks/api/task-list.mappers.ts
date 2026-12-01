@@ -15,6 +15,7 @@ export function toTaskListPage(connection: TaskListConnection): TaskListPage {
             branch: node.branch ?? null,
             state: node.state ?? null,
             workflow: node.workflow ?? null,
+            workflowType: node.workflow_type ?? null,
             relatedNodes: (node.related_nodes ?? []).filter((n) => !!n),
             updatedAt: node.updated_at,
           },

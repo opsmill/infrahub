@@ -3,11 +3,12 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from graphene import Boolean, Enum, Field, Float, Int, Interface, List, NonNull, ObjectType, String
+from graphene import Boolean, DateTime, Enum, Field, Float, Int, Interface, List, NonNull, ObjectType, String
 from graphene.types.generic import GenericScalar
 from prefect.client.schemas.objects import StateType
 
 from infrahub.workflows.catalogue import WEBHOOK_SEND
+from infrahub.workflows.constants import WorkflowType
 
 from .task_log import TaskLogEdge
 
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
 TaskState = Enum.from_enum(StateType)
+TaskWorkflowType = Enum.from_enum(WorkflowType)
 
 
 class TaskActionType(StrEnum):
@@ -68,6 +70,7 @@ class TaskNodeInterface(Interface):
     state = TaskState(required=False)
     progress = Float(required=False)
     workflow = String(required=False)
+    workflow_type = TaskWorkflowType(required=False)
     branch = String(required=False)
     created_at = String(required=True)
     updated_at = String(required=True)
@@ -119,3 +122,26 @@ TASK_TYPES: dict[str, type[ObjectType]] = {
 
 class TaskNodes(ObjectType):
     node = Field(TaskNodeInterface)
+
+
+class ScheduledWorkflowRun(ObjectType):
+    id = String(required=True)
+    state = TaskState(required=True)
+    expected_start_time = DateTime(required=False)
+    start_time = DateTime(required=False)
+
+
+class ScheduledWorkflow(ObjectType):
+    name = String(required=True)
+    workflow_type = TaskWorkflowType(required=True)
+    schedules = List(NonNull(String), required=True, description="Cron expressions of the active schedules")
+    paused = Boolean(required=True)
+    latest_run = Field(ScheduledWorkflowRun, required=False)
+    failed_count = Int(required=True, description="Failed or crashed runs expected to start in the window")
+    cancelled_count = Int(required=True, description="Cancelled runs expected to start in the window")
+    window_start = DateTime(required=True, description="Start of the period the counts cover")
+
+
+class ScheduledWorkflows(ObjectType):
+    edges = List(NonNull(ScheduledWorkflow), required=True)
+    count = Int(required=True)

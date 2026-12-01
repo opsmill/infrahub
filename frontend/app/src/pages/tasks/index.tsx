@@ -4,6 +4,7 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 
 import { useGetTaskCount } from "@/entities/tasks/ui/queries/get-task-count.query";
 import { TaskItems } from "@/entities/tasks/ui/task-items";
+import { TasksTabs } from "@/entities/tasks/ui/tasks-tabs";
 
 export function Component() {
   const { data: count, isPending, error } = useGetTaskCount();
@@ -27,6 +28,7 @@ export function Component() {
   return (
     <Content.Card>
       <Content.CardTitle title="Task Overview" badgeContent={count} />
+      <TasksTabs />
       <TaskItems />
     </Content.Card>
   );

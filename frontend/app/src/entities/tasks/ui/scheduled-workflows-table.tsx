@@ -1,0 +1,73 @@
+import { DateDisplay } from "@/shared/components/display/date-display";
+import { Table } from "@/shared/components/table/table";
+import { Badge } from "@/shared/components/ui/badge";
+
+import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
+import { getScheduledWorkflowRunsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
+
+const columns = [
+  { name: "name", label: "Flow" },
+  { name: "schedule", label: "Schedule" },
+  { name: "latest_state", label: "Latest run" },
+  { name: "latest_time", label: "Latest run time" },
+  { name: "failed", label: "Failed (24h)" },
+  { name: "cancelled", label: "Cancelled (24h)" },
+];
+
+interface ScheduledWorkflowsTableProps {
+  workflows: ScheduledWorkflow[];
+}
+
+export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTableProps) {
+  const rows = workflows.map((workflow) => {
+    const latestRunTime = workflow.latestRun?.startTime ?? workflow.latestRun?.expectedStartTime;
+
+    return {
+      link: getScheduledWorkflowRunsUrl(workflow.name, workflow.windowStart),
+      values: {
+        name: {
+          value: workflow.name,
+          display: <span data-testid="scheduled-workflow-name">{workflow.name}</span>,
+        },
+        schedule: {
+          value: workflow.schedules.join(", "),
+          display: (
+            <span className="flex items-center gap-2">
+              <code>{workflow.schedules.join(", ")}</code>
+              {workflow.paused && <Badge variant="yellow">Paused</Badge>}
+            </span>
+          ),
+        },
+        latest_state: {
+          value: workflow.latestRun?.state ?? null,
+          display: workflow.latestRun ? getStateBadge[workflow.latestRun.state] : "No run yet",
+        },
+        latest_time: {
+          value: latestRunTime ?? null,
+          display: latestRunTime ? <DateDisplay date={latestRunTime} /> : null,
+        },
+        failed: {
+          value: workflow.failedCount,
+          display: <FailureCount count={workflow.failedCount} />,
+        },
+        cancelled: {
+          value: workflow.cancelledCount,
+          display: <FailureCount count={workflow.cancelledCount} />,
+        },
+      },
+    };
+  });
+
+  return <Table columns={columns} rows={rows} className="border-none" />;
+}
+
+function FailureCount({ count }: { count: number }) {
+  if (count === 0) return <span>0</span>;
+
+  return (
+    <Badge variant="red" data-testid="scheduled-workflow-failures">
+      {count}
+    </Badge>
+  );
+}

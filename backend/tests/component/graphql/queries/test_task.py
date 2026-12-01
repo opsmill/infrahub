@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator, Generator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -6,8 +7,10 @@ from graphql import ExecutionResult
 from infrahub_sdk.graphql import Query
 from prefect.artifacts import ArtifactRequest
 from prefect.client.orchestration import PrefectClient, get_client
+from prefect.client.schemas.actions import DeploymentScheduleCreate
+from prefect.client.schemas.schedules import CronSchedule
 from prefect.flows import FlowRun
-from prefect.states import State
+from prefect.states import Cancelled, Completed, Failed, Scheduled, State
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
@@ -17,7 +20,8 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.tasks.dummy import dummy_flow, dummy_flow_broken
 from infrahub.webhook.tasks.process import webhook_send
 from infrahub.workers.dependencies import clear_singletons
-from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag
+from infrahub.workflows.catalogue import CLEAN_UP_DEADLOCKS
+from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag, WorkflowType
 from tests.helpers.graphql import graphql
 
 QUERY_TASK = """
@@ -1060,3 +1064,217 @@ async def test_task_only_count(
 
     assert result.errors is None
     assert result.data["InfrahubTask"]["count"] == 7
+
+
+QUERY_TASK_BY_WORKFLOW_TYPE = """
+query TaskQuery($workflow_type: [WorkflowType], $state: [StateType], $since: DateTime) {
+  InfrahubTask(workflow_type: $workflow_type, state: $state, expected_start_after: $since) {
+    count
+    edges {
+      node {
+        title
+        workflow_type
+      }
+    }
+  }
+}
+"""
+
+INTERNAL_TAG = WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.INTERNAL.value)
+CORE_TAG = WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.CORE.value)
+NOW = datetime.now(tz=UTC)
+
+
+@pytest.fixture
+async def workflow_type_runs(prefect_client: PrefectClient) -> None:
+    await prefect_client.create_flow_run(
+        flow=dummy_flow, name="core-completed", tags=[TAG_NAMESPACE, CORE_TAG], state=State(type="COMPLETED")
+    )
+    await prefect_client.create_flow_run(
+        flow=dummy_flow,
+        name="internal-tagged-at-run-time",
+        tags=[TAG_NAMESPACE, INTERNAL_TAG],
+        state=State(type="COMPLETED"),
+    )
+    await prefect_client.create_flow_run(
+        flow=dummy_flow, name="internal-completed", tags=[INTERNAL_TAG], state=State(type="COMPLETED")
+    )
+    await prefect_client.create_flow_run(
+        flow=dummy_flow, name="internal-failed", tags=[INTERNAL_TAG], state=State(type="FAILED")
+    )
+    cancelled = await prefect_client.create_flow_run(
+        flow=dummy_flow,
+        name="internal-cancelled-before-start",
+        tags=[INTERNAL_TAG],
+        state=Scheduled(scheduled_time=NOW - timedelta(hours=1)),
+    )
+    await prefect_client.set_flow_run_state(flow_run_id=cancelled.id, state=Cancelled(), force=True)
+    old = await prefect_client.create_flow_run(
+        flow=dummy_flow,
+        name="internal-old",
+        tags=[INTERNAL_TAG],
+        state=Scheduled(scheduled_time=NOW - timedelta(days=3)),
+    )
+    await prefect_client.set_flow_run_state(flow_run_id=old.id, state=Completed(), force=True)
+
+
+class TestTaskQueryWorkflowType:
+    async def test_default_query_keeps_namespaced_runs_and_hides_internal_runs(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+    ) -> None:
+        result = await run_query(db=db, branch=default_branch, query=QUERY_TASK_BY_WORKFLOW_TYPE, variables={})
+
+        assert result.errors is None
+        assert result.data
+        nodes = result.data["InfrahubTask"]["edges"]
+        assert sorted(node["node"]["title"] for node in nodes) == ["core-completed", "internal-tagged-at-run-time"]
+        assert result.data["InfrahubTask"]["count"] == 2
+
+    async def test_internal_type_returns_every_internal_run(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+    ) -> None:
+        result = await run_query(
+            db=db, branch=default_branch, query=QUERY_TASK_BY_WORKFLOW_TYPE, variables={"workflow_type": ["INTERNAL"]}
+        )
+
+        assert result.errors is None
+        assert result.data
+        nodes = [edge["node"] for edge in result.data["InfrahubTask"]["edges"]]
+        assert sorted(node["title"] for node in nodes) == [
+            "internal-cancelled-before-start",
+            "internal-completed",
+            "internal-failed",
+            "internal-old",
+            "internal-tagged-at-run-time",
+        ]
+        assert {node["workflow_type"] for node in nodes} == {"INTERNAL"}
+        assert result.data["InfrahubTask"]["count"] == 5
+
+    async def test_internal_type_combines_with_state(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+    ) -> None:
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query=QUERY_TASK_BY_WORKFLOW_TYPE,
+            variables={"workflow_type": ["INTERNAL"], "state": ["FAILED"]},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert [edge["node"]["title"] for edge in result.data["InfrahubTask"]["edges"]] == ["internal-failed"]
+        assert result.data["InfrahubTask"]["count"] == 1
+
+    async def test_expected_start_after_keeps_runs_cancelled_before_they_started(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+    ) -> None:
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query=QUERY_TASK_BY_WORKFLOW_TYPE,
+            variables={"workflow_type": ["INTERNAL"], "since": (NOW - timedelta(days=1)).isoformat()},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert sorted(edge["node"]["title"] for edge in result.data["InfrahubTask"]["edges"]) == [
+            "internal-cancelled-before-start",
+            "internal-completed",
+            "internal-failed",
+            "internal-tagged-at-run-time",
+        ]
+        assert result.data["InfrahubTask"]["count"] == 4
+
+
+QUERY_SCHEDULED_WORKFLOWS = """
+query {
+  InfrahubTaskScheduledWorkflows {
+    count
+    edges {
+      name
+      workflow_type
+      schedules
+      paused
+      failed_count
+      cancelled_count
+      window_start
+      latest_run {
+        state
+      }
+    }
+  }
+}
+"""
+
+
+@pytest.fixture
+async def clean_up_deadlocks_runs(prefect_client: PrefectClient) -> None:
+    flow_id = await prefect_client.create_flow_from_name(CLEAN_UP_DEADLOCKS.name)
+    deployment_id = await prefect_client.create_deployment(
+        flow_id=flow_id,
+        name=CLEAN_UP_DEADLOCKS.name,
+        schedules=[DeploymentScheduleCreate(schedule=CronSchedule(cron="* * * * *"))],
+        paused=True,
+    )
+    now = datetime.now(tz=UTC)
+
+    completed = await prefect_client.create_flow_run_from_deployment(
+        deployment_id=deployment_id, state=Scheduled(scheduled_time=now - timedelta(minutes=30))
+    )
+    await prefect_client.set_flow_run_state(flow_run_id=completed.id, state=Completed(), force=True)
+    cancelled = await prefect_client.create_flow_run_from_deployment(
+        deployment_id=deployment_id, state=Scheduled(scheduled_time=now - timedelta(minutes=20))
+    )
+    await prefect_client.set_flow_run_state(flow_run_id=cancelled.id, state=Cancelled(), force=True)
+    failed = await prefect_client.create_flow_run_from_deployment(
+        deployment_id=deployment_id, state=Scheduled(scheduled_time=now - timedelta(minutes=10))
+    )
+    await prefect_client.set_flow_run_state(flow_run_id=failed.id, state=Failed(), force=True)
+    old_failure = await prefect_client.create_flow_run_from_deployment(
+        deployment_id=deployment_id, state=Scheduled(scheduled_time=now - timedelta(days=3))
+    )
+    await prefect_client.set_flow_run_state(flow_run_id=old_failure.id, state=Failed(), force=True)
+    await prefect_client.create_flow_run_from_deployment(
+        deployment_id=deployment_id, state=Scheduled(scheduled_time=now + timedelta(minutes=5))
+    )
+
+
+async def test_scheduled_workflows_summarize_the_last_24_hours(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: None,
+    delete_flow_runs: None,
+    clean_up_deadlocks_runs: None,
+) -> None:
+    result = await run_query(db=db, branch=default_branch, query=QUERY_SCHEDULED_WORKFLOWS, variables={})
+
+    assert result.errors is None
+    assert result.data
+    summaries = {edge["name"]: edge for edge in result.data["InfrahubTaskScheduledWorkflows"]["edges"]}
+    summary = summaries[CLEAN_UP_DEADLOCKS.name]
+    assert summary["workflow_type"] == "INTERNAL"
+    assert summary["schedules"] == ["* * * * *"]
+    assert summary["paused"] is True
+    assert summary["failed_count"] == 1
+    assert summary["cancelled_count"] == 1
+    assert summary["latest_run"]["state"] == "FAILED"

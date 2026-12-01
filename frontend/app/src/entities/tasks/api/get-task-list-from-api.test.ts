@@ -37,3 +37,37 @@ describe.each([
     expect(mockQuery.mock.lastCall?.[0].context?.processErrorMessage).toEqual(expect.any(Function));
   });
 });
+
+describe.each([
+  ["getTaskListFromApi", getTaskListFromApi],
+  ["getTaskCountFromApi", getTaskCountFromApi],
+])("%s variables", (_, fetchTasks) => {
+  beforeEach(() => {
+    mockQuery.mockReset();
+    mockQuery.mockResolvedValue({ data: { InfrahubTask: { count: 0, edges: [] } } });
+  });
+
+  it("sends the workflow type, workflow name and start time when they are set", async () => {
+    // WHEN
+    await fetchTasks({
+      workflowType: ["INTERNAL"],
+      workflow: ["clean-up-deadlocks"],
+      expectedStartAfter: "2026-12-01T10:00:00+00:00",
+    });
+
+    // THEN
+    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
+      workflowType: ["INTERNAL"],
+      workflow: ["clean-up-deadlocks"],
+      expectedStartAfter: "2026-12-01T10:00:00+00:00",
+    });
+  });
+
+  it("sends none of the new variables when no filter is set", async () => {
+    // WHEN
+    await fetchTasks({ branchName: "main" });
+
+    // THEN
+    expect(mockQuery.mock.lastCall?.[0].variables).toEqual({ branchName: "main" });
+  });
+});

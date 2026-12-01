@@ -17,12 +17,19 @@ import { SEARCH_ANY_FILTER } from "@/entities/nodes/filters/domain/model/filter"
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { FilterSearchInput } from "@/entities/nodes/object/ui/filters/filter-search-input";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import {
+  EXPECTED_START_AFTER_FILTER,
+  WORKFLOW_FILTER,
+  WORKFLOW_TYPE_FILTER,
+  WORKFLOW_TYPE_LABELS,
+} from "@/entities/tasks/domain/model/task";
 import { useGetTaskCount } from "@/entities/tasks/ui/queries/get-task-count.query";
 import { useGetTaskList } from "@/entities/tasks/ui/queries/get-task-list.query";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 import { TaskFilters } from "@/entities/tasks/ui/task-filters";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
+import { TaskRunScopeNotice } from "@/entities/tasks/ui/task-run-scope-notice";
 
 const REFRESHED_QUERY_KEYS = [tasksQueryKeys.all];
 
@@ -32,38 +39,47 @@ interface TaskItemsProps {
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const location = useLocation();
-  const [filters] = useFilters();
+  const [filters, setFilters] = useFilters();
 
   const search = filters.find((filter) => filter.name === SEARCH_ANY_FILTER)?.value;
   const branchName = filters.find((filter) => filter.name === "branch__value")?.value;
   const state = filters.find((filter) => filter.name === "state__value")?.value;
   const node = filters.find((filter) => filter.name === "node__value")?.value;
+  const workflowType = filters.find((filter) => filter.name === WORKFLOW_TYPE_FILTER)?.value;
+  const workflow = filters.find((filter) => filter.name === WORKFLOW_FILTER)?.value;
+  const expectedStartAfter = filters.find(
+    (filter) => filter.name === EXPECTED_START_AFTER_FILTER
+  )?.value;
 
   const { pathname } = location;
 
   const relatedNode = relatedNodeId || node;
 
+  const requestFilters = {
+    search,
+    branchName,
+    state,
+    relatedNodeIds: relatedNode ? [relatedNode] : undefined,
+    workflowType: workflowType ? [workflowType] : undefined,
+    workflow: workflow ? [workflow] : undefined,
+    expectedStartAfter,
+  };
+
+  const clearRunScope = () => {
+    setFilters(
+      filters.filter(
+        (filter) => filter.name !== WORKFLOW_FILTER && filter.name !== EXPECTED_START_AFTER_FILTER
+      )
+    );
+  };
+
   const {
     data: count,
     isPending: isPendingCount,
     error: errorCount,
-  } = useGetTaskCount({
-    search,
-    branchName,
-    state,
-    relatedNodeIds: relatedNode ? [relatedNode] : undefined,
-  });
+  } = useGetTaskCount(requestFilters);
 
-  const {
-    data,
-    error,
-    isPending: loading,
-  } = useGetTaskList({
-    search,
-    branchName,
-    state,
-    relatedNodeIds: relatedNode ? [relatedNode] : undefined,
-  });
+  const { data, error, isPending: loading } = useGetTaskList(requestFilters);
 
   if (isPendingCount) {
     return <LoadingIndicator className="h-full p-4" />;
@@ -97,6 +113,10 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
     {
       name: "workflow",
       label: "Workflow",
+    },
+    {
+      name: "workflow_type",
+      label: "Type",
     },
     {
       name: "updated_at",
@@ -161,6 +181,9 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         workflow: {
           display: task.workflow,
         },
+        workflow_type: {
+          display: task.workflow_type ? WORKFLOW_TYPE_LABELS[task.workflow_type] : null,
+        },
         updated_at: {
           display: <DateDisplay date={task.updated_at} />,
         },
@@ -178,6 +201,8 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         <FilterSearchInput placeholder="Filter tasks..." />
         <TaskFilters />
       </Row>
+
+      <TaskRunScopeNotice workflow={workflow} since={expectedStartAfter} onClear={clearRunScope} />
 
       {loading && !rows && <LoadingIndicator className="p-4" />}
 

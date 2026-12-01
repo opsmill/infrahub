@@ -4,6 +4,7 @@ from prefect.client.schemas.filters import (
     FlowFilter,
     FlowFilterName,
     FlowRunFilter,
+    FlowRunFilterExpectedStartTime,
     FlowRunFilterId,
     FlowRunFilterName,
     FlowRunFilterState,
@@ -27,7 +28,12 @@ class FlowRunFilterBuilder:
         return flow_filter
 
     def build_flow_run_filter(self, criteria: FlowRunQueryCriteria) -> FlowRunFilter:
-        filter_tags = [TAG_NAMESPACE]
+        # Internal deployments carry no namespace tag, so a type selection must replace it rather than add to it.
+        type_tags = [
+            WorkflowTag.WORKFLOWTYPE.render(identifier=workflow_type.value)
+            for workflow_type in criteria.workflow_types or []
+        ]
+        filter_tags = [] if type_tags else [TAG_NAMESPACE]
 
         if criteria.tags:
             filter_tags.extend(criteria.tags)
@@ -37,7 +43,12 @@ class FlowRunFilterBuilder:
         if criteria.related_nodes:
             filter_tags.append(WorkflowTag.RELATED_NODE.render(identifier=criteria.related_nodes[0]))
 
-        flow_run_filter = FlowRunFilter(tags=FlowRunFilterTags(all_=filter_tags))
+        flow_run_filter = FlowRunFilter(
+            tags=FlowRunFilterTags(all_=filter_tags or None, any_=type_tags or None),
+        )
+
+        if criteria.expected_start_after:
+            flow_run_filter.expected_start_time = FlowRunFilterExpectedStartTime(after_=criteria.expected_start_after)
 
         if criteria.ids:
             flow_run_filter.id = FlowRunFilterId(any_=[self._to_uuid(id) for id in criteria.ids])

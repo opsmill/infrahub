@@ -1,10 +1,13 @@
 from collections import defaultdict
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from prefect.client.schemas.objects import FlowRun, StateType
 from prefect.client.schemas.objects import Log as PrefectLog
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from infrahub.workflows.constants import WorkflowType
 
 
 class RelatedNodeInfo(BaseModel):
@@ -67,8 +70,17 @@ class FlowRunQueryCriteria(BaseModel):
     workflows: list[str] | None = None
     tags: list[str] | None = None
     branch: str | None = None
+    workflow_types: list[WorkflowType] | None = None
+    expected_start_after: datetime | None = None
     limit: int | None = None
     offset: int | None = None
+
+    @field_validator("expected_start_after")
+    @classmethod
+    def _require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("expected_start_after must include a timezone")
+        return value
 
 
 class FlowRunFetchOptions(BaseModel):
@@ -92,6 +104,7 @@ class EnrichedFlowRun(BaseModel):
     branch: str | None = None
     related_nodes: list[RelatedNodeInfo] = Field(default_factory=list)
     workflow_name: str | None = None
+    workflow_type: WorkflowType | None = None
     progress: float | None = None
     logs: list[PrefectLog] = Field(default_factory=list)
     http: dict[str, Any] | None = None

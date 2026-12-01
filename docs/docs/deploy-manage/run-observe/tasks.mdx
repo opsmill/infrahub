@@ -25,3 +25,29 @@ More logging and oversight are made possible by these enhancements, which increa
 The tasks indicator at the top right of the Infrahub window is a noticeable feature for users. It provides a quick access to examine both in-progress and finished tasks and changes color while a job is active.
 
 ![Tasks list](../../media/tasks_list.png)
+
+## Monitor background flows
+
+Infrahub also runs internal background flows for its own operation. Some run on a schedule, such as the Git repository sync and the deadlock cleanup. Others run in response to an event. By default, the task list does not show the runs of scheduled flows.
+
+### Filter tasks by workflow type
+
+Open the filters of the task list and set **Workflow type**:
+
+* **Core**: operations that are part of Infrahub, such as a branch merge.
+* **User**: operations that run your code, such as Transforms, generators and checks.
+* **Internal**: the background flows that Infrahub runs for its own operation, including scheduled flows.
+
+The workflow type filter combines with the other filters. For example, set **Workflow type** to **Internal** and **State** to **FAILED** to view the background flow runs that failed. The **Type** column shows the workflow type of each run.
+
+### View the scheduled flows
+
+Open the **Scheduled flows** tab of the Tasks page. It shows one row for each scheduled internal flow:
+
+* **Schedule**: the cron expression of the flow. **Paused** means that the schedule does not start new runs.
+* **Latest run** and **Latest run time**: the state and time of the most recent run that was due. **No run yet** means that the flow has not run.
+* **Failed (24h)** and **Cancelled (24h)**: the number of runs that failed, crashed or were cancelled in the last 24 hours.
+
+Some scheduled flows cancel a new run while the previous run is still active. If a run hangs, every later run is cancelled, and the **Cancelled (24h)** count grows by one for each missed run. A growing cancelled count is a sign that the flow is stalled.
+
+Select a row to view the runs of that flow from the last 24 hours. The line above the list names the flow and the start of the period. Select **Clear** to remove these two limits.

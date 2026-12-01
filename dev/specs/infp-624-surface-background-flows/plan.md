@@ -95,11 +95,10 @@ backend/tests/
 └── component/graphql/queries/test_task.py   # extend (real Prefect test server)
 
 frontend/app/src/
-├── app/router.tsx                                   # /tasks layout with tabs; /tasks/scheduled
+├── app/router.tsx                                   # /tasks/scheduled route
 ├── pages/tasks/
-│   ├── layout.tsx                                   # NEW: LinkTab tabs "Tasks" / "Scheduled flows"
-│   ├── index.tsx                                    # unchanged content, now the index tab
-│   └── scheduled.tsx                                # NEW: summary page
+│   ├── index.tsx                                    # adds the TasksTabs tab bar
+│   └── scheduled.tsx                                # NEW: summary page with the TasksTabs tab bar
 └── entities/tasks/
     ├── api/get-task-list-from-api.ts                # workflowType + expectedStartAfter variables
     ├── api/get-task-count-from-api.ts               # same variables
@@ -108,6 +107,8 @@ frontend/app/src/
     ├── ui/tasks-filter-form.tsx                     # "Workflow type" multi-select
     ├── ui/task-items.tsx                            # read workflow_type__value
     ├── ui/queries/get-scheduled-workflows.query.ts  # NEW
+    ├── ui/tasks-tabs.tsx                            # NEW: LinkTab tabs "Tasks" / "Scheduled flows"
+    ├── ui/task-run-scope-notice.tsx                 # NEW: flow and period limits above the list
     └── ui/scheduled-workflows-table.tsx             # NEW, failures shown with getStateBadge colors
 
 schema/schema.graphql                                # regenerated

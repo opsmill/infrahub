@@ -1,12 +1,14 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
 from prefect.client.schemas.objects import StateType
+from pydantic import ValidationError as PydanticValidationError
 
 from infrahub.exceptions import ValidationError
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
 from infrahub.task_manager.flow_run.models import FlowRunQueryCriteria
-from infrahub.workflows.constants import TAG_NAMESPACE
+from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowType
 
 
 class TestBuildFlowFilter:
@@ -81,6 +83,54 @@ class TestBuildFlowRunFilter:
 
         assert flow_run_filter.name is not None
         assert flow_run_filter.name.like_ == "deploy"
+
+    def test_workflow_type_replaces_namespace_with_any_type_tag(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.INTERNAL])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/internal"]
+        assert flow_run_filter.tags.all_ is None
+
+    def test_several_workflow_types_match_any_of_them(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.CORE, WorkflowType.USER])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/core", "infrahub.app/workflow-type/user"]
+        assert flow_run_filter.tags.all_ is None
+
+    def test_workflow_type_keeps_other_tags_required(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.INTERNAL], branch="main", tags=["custom"])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["custom", "infrahub.app/branch/main"]
+        assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/internal"]
+
+    def test_empty_workflow_types_keep_the_namespace_filter(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(workflow_types=[]))
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == [TAG_NAMESPACE]
+        assert flow_run_filter.tags.any_ is None
+
+    def test_expected_start_after_sets_expected_start_time(self) -> None:
+        since = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(expected_start_after=since)
+        )
+
+        assert flow_run_filter.expected_start_time is not None
+        assert flow_run_filter.expected_start_time.after_ == since
+
+    def test_expected_start_after_requires_a_timezone(self) -> None:
+        with pytest.raises(PydanticValidationError, match=r"expected_start_after must include a timezone"):
+            FlowRunQueryCriteria(expected_start_after=datetime(2026, 12, 1, 10, 0))  # noqa: DTZ001
 
     def test_all_criteria_combine(self) -> None:
         node_id = "00000000-0000-0000-0000-000000000003"
