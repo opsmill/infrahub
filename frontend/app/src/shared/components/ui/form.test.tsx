@@ -80,8 +80,28 @@ const getVisibleBottom = (component: RenderedForm) => {
   return scrollArea.getBoundingClientRect().top + scrollArea.clientTop + scrollArea.clientHeight;
 };
 
-const getActionsStyle = (component: RenderedForm) =>
-  getComputedStyle(component.getByTestId("form-actions").element());
+const RESTING_LOOK = {
+  borderTopColor: TRANSPARENT,
+  backgroundColor: TRANSPARENT,
+  paintsShadow: false,
+};
+
+const getActionsLook = (component: RenderedForm) => {
+  const { borderTopColor, backgroundColor, boxShadow } = getComputedStyle(
+    component.getByTestId("form-actions").element()
+  );
+  // A shadow animated back to its resting value computes as a transparent shadow rather than none.
+  const paintsShadow = boxShadow !== "none" && !boxShadow.startsWith(TRANSPARENT);
+  return { borderTopColor, backgroundColor, paintsShadow };
+};
+
+// The separator, the background and the padding cover come from one keyframe, so they apply in the same frame.
+const expectPinned = async (component: RenderedForm) => {
+  await expect.poll(() => getActionsLook(component).borderTopColor).not.toBe(TRANSPARENT);
+  const { backgroundColor, paintsShadow } = getActionsLook(component);
+  expect(backgroundColor).not.toBe(TRANSPARENT);
+  expect(paintsShadow).toBe(true);
+};
 
 const scrollToEnd = (component: RenderedForm) => {
   const scrollArea = component.getByTestId("scroll-area").element();
@@ -89,7 +109,7 @@ const scrollToEnd = (component: RenderedForm) => {
 };
 
 describe("FormActions", () => {
-  it("draws a separator above the buttons while fields are hidden beneath them", async () => {
+  it("draws the bar and its separator while fields are hidden beneath the buttons", async () => {
     // GIVEN
     const fieldsClassName = OVERFLOWING_FIELDS_CLASS;
 
@@ -97,7 +117,7 @@ describe("FormActions", () => {
     const component = await render(<ScrollableForm fieldsClassName={fieldsClassName} />);
 
     // THEN
-    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+    await expectPinned(component);
   });
 
   it("covers the padding of the scroll area beneath the buttons while fields are hidden", async () => {
@@ -113,7 +133,7 @@ describe("FormActions", () => {
     );
 
     // THEN
-    await expect.poll(() => getActionsStyle(component).boxShadow).not.toBe("none");
+    await expectPinned(component);
     const saveBottom = component
       .getByRole("button", { name: "Save" })
       .element()
@@ -134,7 +154,7 @@ describe("FormActions", () => {
     );
 
     // THEN
-    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+    await expectPinned(component);
     const saveBottom = component
       .getByRole("button", { name: "Save" })
       .element()
@@ -142,35 +162,35 @@ describe("FormActions", () => {
     expect(saveBottom).toBeLessThan(getVisibleBottom(component));
   });
 
-  it("drops the separator once the end of the form is scrolled into view", async () => {
+  it("drops the bar and its separator once the end of the form is scrolled into view", async () => {
     // GIVEN
     const component = await render(<ScrollableForm fieldsClassName={OVERFLOWING_FIELDS_CLASS} />);
-    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+    await expectPinned(component);
 
     // WHEN
     scrollToEnd(component);
 
     // THEN
-    await expect.poll(() => getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
+    await expect.poll(() => getActionsLook(component)).toEqual(RESTING_LOOK);
   });
 
-  it("drops the separator at the end of a form whose height is not a whole number of pixels", async () => {
+  it("drops the bar and its separator at the end of a form whose height is not a whole number of pixels", async () => {
     // GIVEN
     const component = await render(
       <ScrollableForm fieldsClassName={OVERFLOWING_FIELDS_CLASS} scrollAreaClassName="p-0">
         <p className="text-sm/snug">Line with a fractional height</p>
       </ScrollableForm>
     );
-    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+    await expectPinned(component);
 
     // WHEN
     scrollToEnd(component);
 
     // THEN
-    await expect.poll(() => getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
+    await expect.poll(() => getActionsLook(component)).toEqual(RESTING_LOOK);
   });
 
-  it("draws the separator when content above the form grows and pushes fields out of view", async () => {
+  it("draws the bar and its separator when content above the form grows and pushes fields out of view", async () => {
     // GIVEN
     const component = await render(<ScrollableForm fieldsClassName={FITTING_FIELDS_CLASS} />);
     await waitForFirstFrames();
@@ -182,7 +202,7 @@ describe("FormActions", () => {
       .classList.replace("h-0", OVERFLOWING_FIELDS_CLASS);
 
     // THEN
-    await expect.poll(() => getActionsStyle(component).borderTopColor).not.toBe(TRANSPARENT);
+    await expectPinned(component);
   });
 
   it("keeps a field scrolled into view at the bottom edge above the buttons", async () => {
@@ -230,7 +250,7 @@ describe("FormActions", () => {
       .toBeCloseTo(list.getBoundingClientRect().top + list.clientTop + list.clientHeight, 0);
   });
 
-  it("draws no separator when every field fits in the scroll area", async () => {
+  it("draws no bar or separator when every field fits in the scroll area", async () => {
     // GIVEN
     const fieldsClassName = FITTING_FIELDS_CLASS;
 
@@ -239,10 +259,10 @@ describe("FormActions", () => {
     await waitForFirstFrames();
 
     // THEN
-    expect(getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
+    expect(getActionsLook(component)).toEqual(RESTING_LOOK);
   });
 
-  it("draws no separator when the form fits and content after it overflows", async () => {
+  it("draws no bar or separator when the form fits and content after it overflows", async () => {
     // GIVEN
     const fieldsClassName = FITTING_FIELDS_CLASS;
 
@@ -256,6 +276,6 @@ describe("FormActions", () => {
     await waitForFirstFrames();
 
     // THEN
-    expect(getActionsStyle(component).borderTopColor).toBe(TRANSPARENT);
+    expect(getActionsLook(component)).toEqual(RESTING_LOOK);
   });
 });
