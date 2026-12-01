@@ -56,6 +56,8 @@ chown -R 1000:0 /opt/infrahub/storage && chmod -R g=u /opt/infrahub/storage
 </TabItem>
 <TabItem value="openshift" label="OpenShift">
 
+These steps cover a new deployment. An existing release keeps Neo4j and PostgreSQL data that belong to the user IDs it ran with, and PostgreSQL refuses to start when its data directory belongs to another user. This page does not describe how to move such a release to these values.
+
 New volumes need no preparation. OpenShift assigns each pod a file system group from the project's range. For volume types that support it, Kubernetes makes the volume writable for that group when the pod starts.
 
 </TabItem>
@@ -193,13 +195,13 @@ prefect-server:
 
 The `global.compatibility.openshift` setting makes the Redis and RabbitMQ charts leave out their fixed user IDs. With the default value, `auto`, they leave them out only when Helm detects OpenShift on the cluster. `force` also leaves them out when Helm renders the chart without a cluster, for example with `helm template`.
 
-Install or upgrade the release:
+Install the release, or upgrade a release that already uses these values:
 
 ```shell
 helm upgrade --install infrahub oci://registry.opsmill.io/opsmill/chart/infrahub -f values.yaml
 ```
 
-At the first start, the Infrahub server and the task manager can restart a few times, with connection errors in their logs, until Neo4j, PostgreSQL and RabbitMQ accept connections. These restarts are not permission errors.
+At the first start of a new deployment, the Infrahub server and the task manager can restart a few times, with connection errors in their logs, until Neo4j, PostgreSQL and RabbitMQ accept connections. These restarts are not permission errors.
 
 </TabItem>
 </Tabs>
