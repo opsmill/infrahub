@@ -62,6 +62,22 @@ const seedBranchInUrl = (branchName: string) =>
 
 const getBranchInUrl = () => new URLSearchParams(window.location.search).get(QSP.BRANCH);
 
+// The state React Query reports while it refetches a list it already holds.
+const refetchingState = { isFetching: true, isRefetching: true, fetchStatus: "fetching" } as const;
+
+// vitest-browser-react enables React's act environment only inside its own calls, so a test that
+// moves the mocked query forward enables it for that step.
+const actOnQuery = async (update: () => void) => {
+  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const previous = scope.IS_REACT_ACT_ENVIRONMENT;
+  scope.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    await act(async () => update());
+  } finally {
+    scope.IS_REACT_ACT_ENVIRONMENT = previous;
+  }
+};
+
 function BranchProbe({ switchTo }: { switchTo?: BranchListItem }) {
   const { currentBranch, setCurrentBranch } = useCurrentBranch();
 
@@ -163,12 +179,33 @@ describe("BranchesProvider", () => {
     expect(component.getByText(/Current branch/).query()).toBeNull();
   });
 
+  test("shows its children, not the loading screen, while the branches are refetched in the background", async () => {
+    // GIVEN
+    mockBranchesQuery({
+      data: [defaultBranch, featureBranch],
+      isPending: false,
+      error: null,
+      ...refetchingState,
+    });
+
+    // WHEN
+    const component = await render(
+      <BranchesProvider>
+        <BranchProbe />
+      </BranchesProvider>
+    );
+
+    // THEN
+    await expect.element(component.getByText("Current branch: primary")).toBeVisible();
+    expect(component.getByText("Loading branches...").query()).toBeNull();
+  });
+
   test("keeps its children mounted while the branches are refetched in the background", async () => {
     // GIVEN children with local state, rendered from a settled branch list
     const refreshedDefaultBranch = { ...defaultBranch, description: "Refreshed description" };
     const { advanceList } = mockBranchesQuery(
       { data: [defaultBranch, featureBranch], isPending: false, isFetching: false, error: null },
-      { data: [defaultBranch, featureBranch], isPending: false, isFetching: true, error: null },
+      { data: [defaultBranch, featureBranch], isPending: false, error: null, ...refetchingState },
       {
         data: [refreshedDefaultBranch, featureBranch],
         isPending: false,
@@ -185,8 +222,8 @@ describe("BranchesProvider", () => {
     await expect.element(component.getByText("Count: 1")).toBeVisible();
 
     // WHEN a background refetch starts, then returns an updated list
-    await act(async () => advanceList());
-    await act(async () => advanceList());
+    await actOnQuery(advanceList);
+    await actOnQuery(advanceList);
 
     // THEN the children show the refreshed data without losing their state
     await expect.element(component.getByText("Description: Refreshed description")).toBeVisible();
