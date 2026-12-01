@@ -1172,7 +1172,6 @@ no-matching-overload = "ignore"
 not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unresolved-reference = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
