@@ -2,7 +2,6 @@ import { Button, Menu, MenuItem, MenuTrigger, Popover, Sheet } from "@infrahub/u
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { EllipsisVerticalIcon, PencilLineIcon } from "lucide-react";
 import React from "react";
-import { Radio, RadioGroup } from "react-aria-components";
 import { toast } from "react-toastify";
 
 import { Col, Row } from "@/shared/components/container";
@@ -14,7 +13,6 @@ import { DataTable } from "@/shared/components/table/data-table";
 import { TableCell } from "@/shared/components/table/table-cell";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
-import { classNames } from "@/shared/utils/common";
 
 import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
@@ -43,7 +41,8 @@ import { RoleManagementTabs } from "@/entities/role-manager/ui/role-management-t
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { APPLIES_TO_OPTIONS, type AppliesTo, type Edition, type VariantProps } from "./shared";
+import { APPLIES_TO_OPTIONS, type AppliesTo, type Edition } from "./shared";
+import { VariantSections } from "./variant-sections";
 
 const columnHelper = createColumnHelper<NodeObject>();
 
@@ -109,11 +108,7 @@ function ProtoPermissionTable({
     header: () => <TableColumnHeaderSimple columnSchema={APPLIES_TO_SCHEMA} />,
     cell: ({ row }) => {
       const value = appliesTo[row.original.id] ?? SAMPLE_APPLIES_TO[row.index] ?? "all";
-      return (
-        <TableCell className={value === "all" ? "text-foreground-muted" : undefined}>
-          {appliesToLabel(value)}
-        </TableCell>
-      );
+      return <TableCell>{appliesToLabel(value)}</TableCell>;
     },
   }) as ColumnDef<NodeObject>;
   const actionsColumn = columnHelper.display({
@@ -154,43 +149,6 @@ function ProtoPermissionTable({
   );
 }
 
-function EditionSwitch({
-  edition,
-  onChange,
-}: {
-  edition: Edition;
-  onChange: (e: Edition) => void;
-}) {
-  return (
-    <RadioGroup
-      aria-label="Edition (prototype only)"
-      orientation="horizontal"
-      value={edition}
-      onChange={(value) => onChange(value as Edition)}
-      className="flex items-center gap-2 text-foreground-muted text-xs"
-    >
-      <span aria-hidden="true">Prototype edition</span>
-      <div className="flex gap-0.5 rounded-lg border border-border-strong bg-input p-0.5">
-        {(["community", "enterprise"] as const).map((value) => (
-          <Radio
-            key={value}
-            value={value}
-            className={({ isSelected, isFocusVisible }) =>
-              classNames(
-                "cursor-pointer rounded-md px-2 py-1 capitalize transition-[background-color,color] duration-150 ease-out",
-                isSelected ? "bg-content-strong text-foreground" : "hover:text-foreground",
-                isFocusVisible && "ring-2 ring-ring-halo"
-              )
-            }
-          >
-            {value}
-          </Radio>
-        ))}
-      </div>
-    </RadioGroup>
-  );
-}
-
 function Toolbar({ end }: { end: React.ReactNode }) {
   const { selectedSchema, filters } = useObjectTableContext();
 
@@ -207,16 +165,9 @@ function Toolbar({ end }: { end: React.ReactNode }) {
   );
 }
 
-/** The Object permissions tab, rebuilt from the same parts, with the form swapped for a variant. */
-export function ObjectPermissionsPage({
-  Variant,
-  width,
-}: {
-  Variant: (props: VariantProps) => React.ReactNode;
-  width?: number;
-}) {
+/** The Object permissions tab, rebuilt from the same parts, with the "Applies to" column and form field. */
+export function ObjectPermissionsPage({ edition }: { edition: Edition }) {
   const { schema } = useSchema(OBJECT_PERMISSION_OBJECT, { throwIfNotFound: true });
-  const [edition, setEdition] = React.useState<Edition>("enterprise");
   const [appliesTo, setAppliesTo] = React.useState<Record<string, AppliesTo>>({});
   const [sheet, setSheet] = React.useState<{
     isOpen: boolean;
@@ -243,30 +194,23 @@ export function ObjectPermissionsPage({
       <ObjectTableProvider schema={schema}>
         <Toolbar
           end={
-            <>
-              <EditionSwitch edition={edition} onChange={setEdition} />
-              <Button size="sm" onPress={() => open(null)}>
-                <Icon icon="mdi:plus" />
-                Add {schema.label}
-              </Button>
-            </>
+            <Button size="sm" onPress={() => open(null)}>
+              <Icon icon="mdi:plus" />
+              Add {schema.label}
+            </Button>
           }
         />
         <ProtoPermissionTable edition={edition} appliesTo={appliesTo} onEdit={open} />
       </ObjectTableProvider>
 
-      <Sheet
-        isOpen={sheet.isOpen}
-        onOpenChange={(isOpen) => !isOpen && close()}
-        style={width ? { width } : undefined}
-      >
+      <Sheet isOpen={sheet.isOpen} onOpenChange={(isOpen) => !isOpen && close()}>
         <SlideOverTitle
           schema={schema}
           currentObjectLabel={editingLabel ?? "New"}
           title={editingLabel ? `Edit ${editingLabel}` : `Create ${schema.label}`}
           subtitle={schema.description}
         />
-        <Variant
+        <VariantSections
           key={`${edition}-${sheet.session}`}
           currentObject={editing ?? undefined}
           appliesTo={sheet.editingAppliesTo}

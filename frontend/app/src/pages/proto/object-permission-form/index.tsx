@@ -2,18 +2,11 @@ import React from "react";
 import { createPortal } from "react-dom";
 
 import { ObjectPermissionsPage } from "./page";
-import { VariantCurrent } from "./variant-current";
-import { VariantSections } from "./variant-sections";
-import { VariantSimple } from "./variant-simple";
+import type { Edition } from "./shared";
 
-const VARIANTS: Array<{
-  name: string;
-  Component: typeof VariantCurrent;
-  width?: number;
-}> = [
-  { name: "Current + field", Component: VariantCurrent },
-  { name: "Sections", Component: VariantSections },
-  { name: "Sections, simplified", Component: VariantSimple },
+const EDITIONS: Array<{ value: Edition; label: string }> = [
+  { value: "community", label: "Community" },
+  { value: "enterprise", label: "Enterprise" },
 ];
 
 const PICKER_CSS = `
@@ -83,8 +76,9 @@ const PICKER_CSS = `
 `;
 
 function initialIndex() {
-  const v = Number.parseInt(new URLSearchParams(window.location.search).get("v") ?? "", 10);
-  return v >= 1 && v <= VARIANTS.length ? v - 1 : 0;
+  const edition = new URLSearchParams(window.location.search).get("edition");
+  const index = EDITIONS.findIndex((e) => e.value === edition);
+  return index === -1 ? 1 : index;
 }
 
 function Picker({ current, onChange }: { current: number; onChange: (i: number) => void }) {
@@ -116,14 +110,14 @@ function Picker({ current, onChange }: { current: number; onChange: (i: number) 
     <nav
       ref={navRef}
       className="proto-picker"
-      aria-label="Prototype variants"
+      aria-label="Prototype edition"
       data-react-aria-top-layer="true"
     >
       <style>{PICKER_CSS}</style>
       <span ref={highlightRef} className="proto-picker-highlight" aria-hidden="true" />
-      {VARIANTS.map((variant, i) => (
+      {EDITIONS.map((edition, i) => (
         <button
-          key={variant.name}
+          key={edition.value}
           type="button"
           ref={(el) => {
             itemRefs.current[i] = el;
@@ -133,7 +127,7 @@ function Picker({ current, onChange }: { current: number; onChange: (i: number) 
           aria-current={i === current ? "true" : undefined}
           onClick={() => onChange(i)}
         >
-          {variant.name}
+          {edition.label}
         </button>
       ))}
     </nav>,
@@ -145,10 +139,11 @@ function ObjectPermissionFormProto() {
   const [current, setCurrent] = React.useState(initialIndex);
 
   const select = (i: number) => {
-    if (i < 0 || i >= VARIANTS.length) return;
+    const edition = EDITIONS[i];
+    if (!edition) return;
     setCurrent(i);
     const url = new URL(window.location.href);
-    url.searchParams.set("v", String(i + 1));
+    url.searchParams.set("edition", edition.value);
     window.history.replaceState(window.history.state, "", url);
   };
 
@@ -165,19 +160,17 @@ function ObjectPermissionFormProto() {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const num = Number.parseInt(e.key, 10);
-      if (num >= 1 && num <= VARIANTS.length) select(num - 1);
-      else if (e.key === "ArrowRight") select((current + 1) % VARIANTS.length);
-      else if (e.key === "ArrowLeft") select((current - 1 + VARIANTS.length) % VARIANTS.length);
+      if (num >= 1 && num <= EDITIONS.length) select(num - 1);
+      else if (e.key === "ArrowRight") select((current + 1) % EDITIONS.length);
+      else if (e.key === "ArrowLeft") select((current - 1 + EDITIONS.length) % EDITIONS.length);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const variant = VARIANTS[current] ?? VARIANTS[0]!;
-
   return (
     <>
-      <ObjectPermissionsPage Variant={variant.Component} width={variant.width} />
+      <ObjectPermissionsPage edition={EDITIONS[current]?.value ?? "enterprise"} />
       <Picker current={current} onChange={select} />
     </>
   );
