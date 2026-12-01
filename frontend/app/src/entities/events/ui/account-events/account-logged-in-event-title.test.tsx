@@ -1,14 +1,10 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { AccountLoggedInEventType } from "@/shared/api/graphql/generated/types";
-
-import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
 
 import { render } from "../../../../../tests/components/render";
 import { generateBranch } from "../../../../../tests/fake/branch";
 import { AccountLoggedInEventTitle } from "./account-logged-in-event-title";
-
-vi.mock("@/entities/nodes/object/api/get-display-label-from-api");
 
 const loginEvent: AccountLoggedInEventType = {
   id: "7dfb5bf2-d0ad-4a06-bfd3-d0916b5b904e",
@@ -52,6 +48,10 @@ const loginEvent: AccountLoggedInEventType = {
 };
 
 describe("AccountLoggedInEventTitle", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   test("renders login with password auth method", async () => {
     // GIVEN
     const component = await render(<AccountLoggedInEventTitle {...loginEvent} />);
@@ -73,15 +73,22 @@ describe("AccountLoggedInEventTitle", () => {
   test("requests the account name from the current branch, not from the event's branch", async () => {
     // GIVEN
     const currentBranchName = generateBranch().name;
+    const fetchSpy = vi.fn((_input: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(JSON.stringify({ data: { CoreAccount: { edges: [] } } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
+    vi.stubGlobal("fetch", fetchSpy);
 
     // WHEN
     await render(<AccountLoggedInEventTitle {...loginEvent} branch="merged-and-deleted" />);
 
     // THEN
-    await vi.waitFor(() =>
-      expect(getNodeLabelFromApi).toHaveBeenCalledWith(
-        expect.objectContaining({ objectId: loginEvent.account_id, branchName: currentBranchName })
-      )
-    );
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const requestedUrls = fetchSpy.mock.calls.map(([input]) => String(input));
+    expect(requestedUrls.every((url) => url.includes(`/graphql/${currentBranchName}`))).toBe(true);
   });
 });
