@@ -798,3 +798,165 @@ def test_manage_object_template_schemas_returns_the_relationship_it_removes(
     schema = _load(nodes=test_case.nodes)
 
     assert schema.manage_object_template_schemas() == test_case.expected
+
+
+def _hierarchy_relationship(*, name: str, peer: str) -> RelationshipSchema:
+    cardinality = RelationshipCardinality.ONE if name == "parent" else RelationshipCardinality.MANY
+    return RelationshipSchema(name=name, peer=peer, kind=RelationshipKind.HIERARCHY, cardinality=cardinality)
+
+
+def _location_relationship(element_name: str, property_name: str | None = None) -> SchemaValueRef:
+    return SchemaValueRef(
+        kind=LOCATION_KIND,
+        path_type=SchemaPathType.RELATIONSHIP,
+        element_name=element_name,
+        property_name=property_name,
+    )
+
+
+def _site_relationship(element_name: str, property_name: str | None = None) -> SchemaValueRef:
+    return SchemaValueRef(
+        kind=SITE_KIND, path_type=SchemaPathType.RELATIONSHIP, element_name=element_name, property_name=property_name
+    )
+
+
+LOCATION_HIERARCHICAL = SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.NODE, property_name="hierarchical")
+
+
+def _location_with_hierarchy_relationships() -> GenericSchema:
+    location = _location(hierarchical=True)
+    location.relationships = [
+        _hierarchy_relationship(name="parent", peer=LOCATION_KIND),
+        _hierarchy_relationship(name="children", peer=LOCATION_KIND),
+    ]
+    return location
+
+
+ADD_HIERARCHY_GENERIC_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
+    StepWithGenericsDerivationsTestCase(
+        name="hierarchical_generic_gets_parent_and_children",
+        generics=[_location(hierarchical=True)],
+        nodes=[],
+        expected=[
+            SchemaDerivation(derived=_location_relationship("parent"), sources=(LOCATION_HIERARCHICAL,)),
+            SchemaDerivation(derived=_location_relationship("children"), sources=(LOCATION_HIERARCHICAL,)),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="hierarchical_generic_with_parent_and_children_is_left_as_it_is",
+        generics=[_location_with_hierarchy_relationships()],
+        nodes=[],
+        expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="generic_that_is_not_hierarchical_is_left_as_it_is",
+        generics=[_location(hierarchical=False)],
+        nodes=[],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in ADD_HIERARCHY_GENERIC_TEST_CASES])
+def test_add_hierarchy_generic_returns_the_relationships_it_adds(
+    test_case: StepWithGenericsDerivationsTestCase,
+) -> None:
+    schema = _load(generics=test_case.generics, nodes=test_case.nodes)
+
+    assert schema.add_hierarchy_generic() == test_case.expected
+
+
+def _site_in_hierarchy(*, parent: str, children: str, relationships: list[RelationshipSchema]) -> NodeSchema:
+    site = _hierarchical_site(inherit_from=[LOCATION_KIND], parent=parent, children=children)
+    site.relationships = relationships
+    return site
+
+
+ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
+    StepWithGenericsDerivationsTestCase(
+        name="node_in_a_hierarchy_gets_parent_and_children",
+        generics=[_location(hierarchical=True)],
+        nodes=[_site_in_hierarchy(parent=LOCATION_KIND, children=SITE_KIND, relationships=[])],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship("parent"), sources=(_site_value("parent"), _site_value("hierarchy"))
+            ),
+            SchemaDerivation(
+                derived=_site_relationship("children"), sources=(_site_value("children"), _site_value("hierarchy"))
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="parent_and_children_of_the_node_become_the_peers_of_its_relationships",
+        generics=[_location(hierarchical=True)],
+        nodes=[
+            _site_in_hierarchy(
+                parent=SITE_KIND,
+                children=SITE_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=LOCATION_KIND),
+                    _hierarchy_relationship(name="children", peer=LOCATION_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship("parent", "peer"), sources=(_site_value("parent"), _site_value("hierarchy"))
+            ),
+            SchemaDerivation(
+                derived=_site_relationship("children", "peer"),
+                sources=(_site_value("children"), _site_value("hierarchy")),
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="empty_children_of_the_node_give_the_hierarchy_as_peer",
+        generics=[_location(hierarchical=True)],
+        nodes=[
+            _site_in_hierarchy(
+                parent=LOCATION_KIND,
+                children="",
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=LOCATION_KIND),
+                    _hierarchy_relationship(name="children", peer=SITE_KIND),
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_relationship("children", "peer"),
+                sources=(_site_value("children"), _site_value("hierarchy")),
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="relationships_that_match_the_node_are_left_as_they_are",
+        generics=[_location(hierarchical=True)],
+        nodes=[
+            _site_in_hierarchy(
+                parent=LOCATION_KIND,
+                children=SITE_KIND,
+                relationships=[
+                    _hierarchy_relationship(name="parent", peer=LOCATION_KIND),
+                    _hierarchy_relationship(name="children", peer=SITE_KIND),
+                ],
+            )
+        ],
+        expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="node_without_parent_or_children_is_left_as_it_is",
+        generics=[_location(hierarchical=True)],
+        nodes=[_site(inherit_from=[LOCATION_KIND])],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in ADD_HIERARCHY_NODE_TEST_CASES])
+def test_add_hierarchy_node_returns_the_relationships_and_the_peers_it_derives(
+    test_case: StepWithGenericsDerivationsTestCase,
+) -> None:
+    schema = _load(generics=test_case.generics, nodes=test_case.nodes)
+
+    assert schema.add_hierarchy_node() == test_case.expected

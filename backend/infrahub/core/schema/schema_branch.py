@@ -142,6 +142,12 @@ def _node_property_value(*, kind: str, property_name: str) -> SchemaValueRef:
     return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name=property_name)
 
 
+def _relationship_value(*, kind: str, relationship_name: str, property_name: str | None = None) -> SchemaValueRef:
+    return SchemaValueRef(
+        kind=kind, path_type=SchemaPathType.RELATIONSHIP, element_name=relationship_name, property_name=property_name
+    )
+
+
 def _inherit_from_value(*, kind: str, generic_kind: str) -> SchemaValueRef:
     return SchemaValueRef(
         kind=kind,
@@ -884,8 +890,8 @@ class SchemaBranch:
         derivations.extend(self.manage_object_template_relationships())
         self.manage_profile_schemas()
         self.manage_profile_relationships()
-        self.add_hierarchy_generic()
-        self.add_hierarchy_node()
+        derivations.extend(self.add_hierarchy_generic())
+        derivations.extend(self.add_hierarchy_node())
 
         # profile and template management can add schemas (such as CoreProfile)
         # leaving some of their attributes unresolved
@@ -2806,7 +2812,9 @@ class SchemaBranch:
             optional=optional,
         )
 
-    def add_hierarchy_generic(self) -> None:
+    def add_hierarchy_generic(self) -> list[SchemaDerivation]:
+        """Add the `parent` and `children` relationships to each hierarchical generic, and return the ones it adds."""
+        derivations: list[SchemaDerivation] = []
         for generic_name in self.generics:
             generic = self.get_generic(name=generic_name, duplicate=False)
 
@@ -2815,6 +2823,7 @@ class SchemaBranch:
 
             generic = generic.duplicate()
             read_only = generic.kind == InfrahubKind.IPPREFIX
+            hierarchical_value = _node_property_value(kind=generic_name, property_name="hierarchical")
 
             if "parent" not in generic.relationship_names:
                 generic.relationships.append(
@@ -2822,14 +2831,33 @@ class SchemaBranch:
                         peer=generic_name, hierarchical=generic_name, read_only=read_only, optional=True
                     )
                 )
+                derivations.append(
+                    SchemaDerivation(
+                        derived=_relationship_value(kind=generic_name, relationship_name="parent"),
+                        sources=(hierarchical_value,),
+                    )
+                )
             if "children" not in generic.relationship_names:
                 generic.relationships.append(
                     self._get_hierarchy_child_rel(peer=generic_name, hierarchical=generic_name, read_only=read_only)
                 )
+                derivations.append(
+                    SchemaDerivation(
+                        derived=_relationship_value(kind=generic_name, relationship_name="children"),
+                        sources=(hierarchical_value,),
+                    )
+                )
 
             self.set(name=generic_name, schema=generic)
+        return derivations
 
-    def add_hierarchy_node(self) -> None:
+    def add_hierarchy_node(self) -> list[SchemaDerivation]:
+        """Add or update the `parent` and `children` relationships of each node in a hierarchy.
+
+        Returns the relationships it adds and the `peer` it changes, from `parent` or `children` and `hierarchy` of the
+        node.
+        """
+        derivations: list[SchemaDerivation] = []
         for node_name in self.nodes:
             node = self.get_node(name=node_name, duplicate=False)
 
@@ -2838,9 +2866,11 @@ class SchemaBranch:
 
             node = node.duplicate()
             read_only = InfrahubKind.IPPREFIX in node.inherit_from
+            hierarchy_value = _node_property_value(kind=node_name, property_name="hierarchy")
 
             parent_peer = node.parent or node.hierarchy
             if parent_peer is not None:
+                parent_sources = (_node_property_value(kind=node_name, property_name="parent"), hierarchy_value)
                 if "parent" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_parent_rel(
@@ -2850,25 +2880,55 @@ class SchemaBranch:
                             optional=parent_peer in [node_name] + self.generic_names,
                         )
                     )
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=_relationship_value(kind=node_name, relationship_name="parent"),
+                            sources=parent_sources,
+                        )
+                    )
                 else:
                     parent_rel = node.get_relationship(name="parent")
                     if parent_rel.peer != parent_peer:
                         parent_rel.peer = parent_peer
+                        derivations.append(
+                            SchemaDerivation(
+                                derived=_relationship_value(
+                                    kind=node_name, relationship_name="parent", property_name="peer"
+                                ),
+                                sources=parent_sources,
+                            )
+                        )
 
             children_peer = node.children or node.hierarchy
             if children_peer is not None:
+                children_sources = (_node_property_value(kind=node_name, property_name="children"), hierarchy_value)
                 if "children" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_child_rel(
                             peer=children_peer, hierarchical=node.hierarchy, read_only=read_only
                         )
                     )
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=_relationship_value(kind=node_name, relationship_name="children"),
+                            sources=children_sources,
+                        )
+                    )
                 else:
                     children_rel = node.get_relationship(name="children")
                     if children_rel.peer != children_peer:
                         children_rel.peer = children_peer
+                        derivations.append(
+                            SchemaDerivation(
+                                derived=_relationship_value(
+                                    kind=node_name, relationship_name="children", property_name="peer"
+                                ),
+                                sources=children_sources,
+                            )
+                        )
 
             self.set(name=node_name, schema=node)
+        return derivations
 
     def add_relationships_to_profile(self, profile: ProfileSchema, node: NodeSchema | GenericSchema) -> None:
         # Remove previous relationships to account for new ones
@@ -3106,10 +3166,8 @@ class SchemaBranch:
                 self.set(name=node_name, schema=node_schema)
                 derivations.append(
                     SchemaDerivation(
-                        derived=SchemaValueRef(
-                            kind=node_name,
-                            path_type=SchemaPathType.RELATIONSHIP,
-                            element_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                        derived=_relationship_value(
+                            kind=node_name, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME
                         ),
                         sources=(_node_property_value(kind=node_name, property_name="generate_template"),),
                     )
@@ -3127,10 +3185,9 @@ class SchemaBranch:
                 if rel_template.peer != template_rel_settings["peer"]:
                     derivations.append(
                         SchemaDerivation(
-                            derived=SchemaValueRef(
+                            derived=_relationship_value(
                                 kind=node_name,
-                                path_type=SchemaPathType.RELATIONSHIP,
-                                element_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                                relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
                                 property_name="peer",
                             ),
                             sources=(
@@ -3489,10 +3546,8 @@ class SchemaBranch:
                         self.set(name=node_name, schema=node)
                         derivations.append(
                             SchemaDerivation(
-                                derived=SchemaValueRef(
-                                    kind=node.kind,
-                                    path_type=SchemaPathType.RELATIONSHIP,
-                                    element_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                                derived=_relationship_value(
+                                    kind=node.kind, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME
                                 ),
                                 sources=self._object_template_removal_sources(node=node),
                             )
