@@ -48,6 +48,11 @@ export const router = createBrowserRouter([
                 index: true,
                 lazy: () => import("@/pages/homepage"),
               },
+              // PROTO metadata-popover: remove with src/pages/proto/metadata-popover
+              {
+                path: "/proto/metadata-popover",
+                lazy: () => import("@/pages/proto/metadata-popover"),
+              },
               // PROTO object-permission-form: remove with src/pages/proto/object-permission-form
               {
                 path: "/proto/object-permission-form",
