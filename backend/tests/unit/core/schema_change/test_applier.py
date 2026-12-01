@@ -2,6 +2,8 @@ from dataclasses import dataclass
 
 import pytest
 
+from infrahub.core.constants import SchemaPathType
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -423,6 +425,136 @@ def test_apply_without_processing_rewrites_the_path_properties_to_the_new_names(
     assert device.local_attribute_names == ["hostname", "manufacturer", "height", "weight", "airflow", "part_number"]
     assert device.default_filter == "hostname__value"
     assert schema_content_hashes(equivalence_base_schema) == hashes_before
+
+
+APPLIANCE_KIND = "TestingAppliance"
+
+
+def _device_name_rename_records(kind: str) -> list[SchemaDerivation]:
+    hostname_renamed = SchemaValueRef(
+        kind=kind, path_type=SchemaPathType.ATTRIBUTE, element_name="hostname", property_name="name"
+    )
+    return [
+        SchemaDerivation(
+            derived=SchemaValueRef(
+                kind=kind,
+                path_type=SchemaPathType.NODE,
+                property_name="uniqueness_constraints",
+                entry="hostname__value",
+            ),
+            sources=(hostname_renamed,),
+        ),
+        SchemaDerivation(
+            derived=SchemaValueRef(
+                kind=kind, path_type=SchemaPathType.NODE, property_name="uniqueness_constraints", entry="name__value"
+            ),
+            sources=(hostname_renamed,),
+        ),
+        SchemaDerivation(
+            derived=SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name="human_friendly_id"),
+            sources=(hostname_renamed,),
+        ),
+        SchemaDerivation(
+            derived=SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name="default_filter"),
+            sources=(hostname_renamed,),
+        ),
+    ]
+
+
+DEVICE_NAME_REMOVED = SchemaValueRef(kind=TestKind.DEVICE, path_type=SchemaPathType.ATTRIBUTE, element_name="name")
+
+
+@dataclass(frozen=True)
+class RewriteRecordsCase:
+    name: str
+    operations: list[SchemaOperation]
+    expected: list[SchemaDerivation]
+
+
+REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
+    RewriteRecordsCase(
+        name="attribute_renamed",
+        operations=[RENAME_DEVICE_NAME],
+        expected=_device_name_rename_records(kind=TestKind.DEVICE),
+    ),
+    RewriteRecordsCase(
+        name="attribute_removed",
+        operations=[
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_REMOVE,
+                kind=TestKind.DEVICE,
+                section=SchemaOperationSection.ATTRIBUTES,
+                element_name="name",
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=SchemaValueRef(
+                    kind=TestKind.DEVICE,
+                    path_type=SchemaPathType.NODE,
+                    property_name="uniqueness_constraints",
+                    entry="name__value",
+                ),
+                sources=(DEVICE_NAME_REMOVED,),
+            ),
+            SchemaDerivation(
+                derived=SchemaValueRef(
+                    kind=TestKind.DEVICE, path_type=SchemaPathType.NODE, property_name="human_friendly_id"
+                ),
+                sources=(DEVICE_NAME_REMOVED,),
+            ),
+            SchemaDerivation(
+                derived=SchemaValueRef(
+                    kind=TestKind.DEVICE, path_type=SchemaPathType.NODE, property_name="default_filter"
+                ),
+                sources=(DEVICE_NAME_REMOVED,),
+            ),
+        ],
+    ),
+    RewriteRecordsCase(
+        name="attribute_renamed_on_a_renamed_kind",
+        operations=[
+            RENAME_DEVICE_NAME,
+            SchemaOperation(
+                operation_type=SchemaOperationType.NODE_RENAME,
+                kind=TestKind.DEVICE,
+                value={"name": "Appliance", "namespace": "Testing"},
+                previous_value={"name": "Device", "namespace": "Testing"},
+            ),
+        ],
+        expected=_device_name_rename_records(kind=APPLIANCE_KIND),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REWRITE_RECORDS_CASES])
+def test_apply_without_processing_returns_the_records_of_the_path_properties_that_it_rewrote(
+    test_case: RewriteRecordsCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    applied = SchemaChangeApplier().apply_without_processing(
+        target_schema=equivalence_base_schema, operations=test_case.operations
+    )
+
+    assert applied.derivations == test_case.expected
+
+
+def test_apply_returns_the_records_of_the_rewrite_before_those_of_processing(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    applier = SchemaChangeApplier()
+    unprocessed = applier.apply_without_processing(
+        target_schema=equivalence_base_schema, operations=[RENAME_DEVICE_NAME]
+    )
+    processing_derivations = unprocessed.schema.process(default_branch_schema=equivalence_base_schema)
+
+    applied = applier.apply(
+        target_schema=equivalence_base_schema,
+        operations=[RENAME_DEVICE_NAME],
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert len(processing_derivations) > 0
+    assert applied.derivations == [*_device_name_rename_records(kind=TestKind.DEVICE), *processing_derivations]
 
 
 def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inherit_from_it(

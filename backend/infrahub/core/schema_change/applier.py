@@ -66,7 +66,8 @@ class SchemaChangeApplier:
     ) -> AppliedSchema:
         """Return an unprocessed copy of `target_schema` with the operations applied in order; `target_schema` is unchanged.
 
-        The path properties of each kind are rewritten to the names after the operations.
+        The path properties of each kind are rewritten to the names after the operations, and the copy holds the
+        records of that rewrite.
 
         Raises:
             SchemaOperationTargetNotFoundError: When an operation names a kind, attribute or relationship that the
@@ -83,14 +84,15 @@ class SchemaChangeApplier:
                 schema=schema, position=position, operation=operation, field_name_changes=field_name_changes
             )
 
+        derivations: list[SchemaDerivation] = []
         for kind, changes in field_name_changes.items():
             if not schema.has(name=kind):
                 continue
             node = schema.get(name=kind)
             self._refuse_a_rename_onto_a_kept_name(node=node, changes=changes)
-            changes.rewrite_paths(node=node)
+            derivations.extend(changes.rewrite_paths(node=node))
             schema.set(name=kind, schema=node)
-        return AppliedSchema(schema=schema, derivations=[])
+        return AppliedSchema(schema=schema, derivations=derivations)
 
     def _apply_operation(
         self,
@@ -135,7 +137,7 @@ class SchemaChangeApplier:
                     node.attributes = [item for item in node.attributes if item is not element]
                 else:
                     node.relationships = [item for item in node.relationships if item is not element]
-                field_name_changes.setdefault(operation.kind, FieldNameChanges()).remove(name=element.name)
+                field_name_changes.setdefault(operation.kind, FieldNameChanges()).remove(element=element)
                 schema.set(name=operation.kind, schema=node)
             case SchemaOperationType.ELEMENT_PROPERTY:
                 node = self._get_kind(schema=schema, position=position, operation=operation)
