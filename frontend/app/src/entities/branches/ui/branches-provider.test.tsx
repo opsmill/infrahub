@@ -1,4 +1,4 @@
-import React from "react";
+import React, { act } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { QSP } from "@/shared/config/qsp";
@@ -78,6 +78,22 @@ function BranchProbe({ switchTo }: { switchTo?: BranchListItem }) {
   );
 }
 
+// Holds local state, which a remount resets, so a test can tell "kept mounted" from "mounted again".
+function StatefulBranchProbe() {
+  const { currentBranch } = useCurrentBranch();
+  const [count, setCount] = React.useState(0);
+
+  return (
+    <>
+      <p>Description: {currentBranch.description}</p>
+      <p>Count: {count}</p>
+      <button type="button" onClick={() => setCount((value) => value + 1)}>
+        Increment
+      </button>
+    </>
+  );
+}
+
 describe("BranchesProvider", () => {
   beforeEach(() => {
     window.history.replaceState(null, "", window.location.pathname);
@@ -148,24 +164,33 @@ describe("BranchesProvider", () => {
   });
 
   test("keeps its children mounted while the branches are refetched in the background", async () => {
-    // GIVEN
-    mockBranchesQuery({
-      data: [defaultBranch, featureBranch],
-      isPending: false,
-      isFetching: true,
-      error: null,
-    });
-
-    // WHEN
+    // GIVEN children with local state, rendered from a settled branch list
+    const refreshedDefaultBranch = { ...defaultBranch, description: "Refreshed description" };
+    const { advanceList } = mockBranchesQuery(
+      { data: [defaultBranch, featureBranch], isPending: false, isFetching: false, error: null },
+      { data: [defaultBranch, featureBranch], isPending: false, isFetching: true, error: null },
+      {
+        data: [refreshedDefaultBranch, featureBranch],
+        isPending: false,
+        isFetching: false,
+        error: null,
+      }
+    );
     const component = await render(
       <BranchesProvider>
-        <BranchProbe />
+        <StatefulBranchProbe />
       </BranchesProvider>
     );
+    await component.getByRole("button", { name: "Increment" }).click();
+    await expect.element(component.getByText("Count: 1")).toBeVisible();
 
-    // THEN
-    await expect.element(component.getByText("Current branch: primary")).toBeVisible();
-    expect(component.getByText("Loading branches...").query()).toBeNull();
+    // WHEN a background refetch starts, then returns an updated list
+    await act(async () => advanceList());
+    await act(async () => advanceList());
+
+    // THEN the children show the refreshed data without losing their state
+    await expect.element(component.getByText("Description: Refreshed description")).toBeVisible();
+    await expect.element(component.getByText("Count: 1")).toBeVisible();
   });
 
   test("shows an error screen when the branches cannot be fetched", async () => {
