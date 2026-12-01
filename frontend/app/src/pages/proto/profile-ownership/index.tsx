@@ -13,15 +13,18 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { PROFILE_KIND, type VariantProps } from "./shared";
 import { VariantCard } from "./variant-card";
-import { VariantUnder } from "./variant-under";
+import { VariantEndSummary, VariantStart } from "./variant-end";
+import { VariantSections } from "./variant-sections";
 
 const VARIANTS: Array<{
   name: string;
   Component: (props: VariantProps) => React.ReactNode;
   width?: number;
 }> = [
-  { name: "Under the input", Component: VariantUnder },
-  { name: "Shaded field", Component: VariantCard },
+  { name: "Current", Component: VariantCard },
+  { name: "End, with summary", Component: VariantEndSummary },
+  { name: "Start of form", Component: VariantStart },
+  { name: "Sections", Component: VariantSections },
 ];
 
 const PICKER_CSS = `

@@ -8,11 +8,12 @@ import {
   ListBoxSection,
   type Selection,
 } from "react-aria-components";
-import { type FieldValues, useForm } from "react-hook-form";
+import { type FieldValues, useForm, useWatch } from "react-hook-form";
 
 import { graphqlClient } from "@/shared/api/graphql/client";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
+import { DynamicField } from "@/shared/components/form/dynamic-form";
 import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { DynamicFieldProps } from "@/shared/components/form/type";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
@@ -51,7 +52,7 @@ export const FIELD_STATES: Record<LineageKind, StateOption[]> = {
   ],
 };
 
-const DEVICE_STATES: Record<LineageKind, StateOption[]> = {
+export const DEVICE_STATES: Record<LineageKind, StateOption[]> = {
   owners: [
     { id: "inherit", label: "Same owner as object" },
     { id: "none", label: "No owner" },
@@ -62,44 +63,8 @@ const DEVICE_STATES: Record<LineageKind, StateOption[]> = {
   ],
 };
 
-const OPERATIONS: LineageNode = {
-  id: "18ebf856-0eeb-25a5-3303-c5129dd65483",
-  label: "Operations Team",
-  kind: "CoreAccountGroup",
-};
-const ENGINEERING: LineageNode = {
-  id: "18ebf856-10ac-3011-3308-c514fb54976f",
-  label: "Engineering Team",
-  kind: "CoreAccountGroup",
-};
-const CRM_SYNC: LineageNode = {
-  id: "18ebf855-cf58-f5aa-330c-c5151c69376b",
-  label: "CRM Synchronization",
-  kind: "CoreAccount",
-};
-const MANAGEMENT_POOL: LineageNode = {
-  id: "18ebf85b-ddf8-ac10-330b-c51513a947ca",
-  label: "Management addresses pool",
-  kind: "CoreIPAddressPool",
-};
-
-const own = (...nodes: LineageNode[]): LineageValue => ({ state: "own", nodes });
-
-export const useProfileOwnershipForm = () =>
-  useForm<FieldValues>({
-    defaultValues: {
-      profile_name: {
-        source: { type: "user" },
-        value: "EMEA leaf switches in the Frankfurt and Amsterdam data centres",
-      },
-      device_owners: own(OPERATIONS, ENGINEERING),
-      device_sources: own(CRM_SYNC),
-      meta: {
-        primary_address: { owners: own(ENGINEERING), sources: own(MANAGEMENT_POOL) },
-        description: { owners: { state: "none", nodes: [] } },
-      },
-    },
-  });
+/** The form starts empty: the person creating the profile sets every value. */
+export const useProfileOwnershipForm = () => useForm<FieldValues>();
 
 export function useProfileFields() {
   const { schema } = useSchema(PROFILE_KIND);
@@ -408,32 +373,40 @@ export function DeviceLevelFields() {
 
 export const fieldMetaName = (fieldName: string, kind: LineageKind) => `meta.${fieldName}.${kind}`;
 
-export const fieldDescription = (label: string | undefined, kind: LineageKind) =>
-  `The ${kind} this profile gives to the ${label} field of its devices. The field does not need a value.`;
-
 const LABEL: Record<LineageKind, string> = { owners: "Owners", sources: "Sources" };
 
-/** A small row: "Owners" or "Sources", then every name; it opens the picker. */
-export function QuietPicker({ field, kind }: { field: DynamicFieldProps; kind: LineageKind }) {
+/** A small row: a short label, then every name; it opens the picker. */
+export function QuietRow({
+  name,
+  kind,
+  label,
+  ariaLabel,
+  stateOptions,
+  labelClassName = "w-14",
+}: {
+  name: string;
+  kind: LineageKind;
+  label: string;
+  ariaLabel: string;
+  stateOptions: StateOption[];
+  labelClassName?: string;
+}) {
   return (
-    <LineageController name={fieldMetaName(field.name, kind)}>
+    <LineageController name={name}>
       {(value, onChange) => (
-        <LineagePicker
-          kind={kind}
-          value={value}
-          onChange={onChange}
-          stateOptions={FIELD_STATES[kind]}
-        >
+        <LineagePicker kind={kind} value={value} onChange={onChange} stateOptions={stateOptions}>
           <AriaButton
-            aria-label={`${field.label} ${kind}`}
+            aria-label={ariaLabel}
             className="-mx-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo"
           >
-            <span className="w-14 shrink-0 text-foreground-muted">{LABEL[kind]}</span>
+            <span className={classNames("shrink-0 text-foreground-muted", labelClassName)}>
+              {label}
+            </span>
             <span className="min-w-0 flex-1">
               <LineageValueText
                 value={value}
-                stateOptions={FIELD_STATES[kind]}
-                placeholder={FIELD_STATES[kind][0]?.label ?? ""}
+                stateOptions={stateOptions}
+                placeholder={stateOptions[0]?.label ?? ""}
               />
             </span>
             <ChevronDownIcon
@@ -445,6 +418,41 @@ export function QuietPicker({ field, kind }: { field: DynamicFieldProps; kind: L
       )}
     </LineageController>
   );
+}
+
+/** The owners or sources a profile gives to one field of its devices. */
+export function QuietPicker({ field, kind }: { field: DynamicFieldProps; kind: LineageKind }) {
+  return (
+    <QuietRow
+      name={fieldMetaName(field.name, kind)}
+      kind={kind}
+      label={LABEL[kind]}
+      ariaLabel={`${field.label} ${kind}`}
+      stateOptions={FIELD_STATES[kind]}
+    />
+  );
+}
+
+/** Name and priority on one row, inputs aligned at the bottom whatever each label holds. */
+export function ProfileSettingsRow({ settings }: { settings: DynamicFieldProps[] }) {
+  const name = settings.find((field) => field.name === "profile_name");
+  const priority = settings.find((field) => field.name === "profile_priority");
+
+  return (
+    <div className="flex items-end gap-3">
+      <div className="min-w-0 flex-1">{name && <DynamicField {...name} />}</div>
+      <div className="w-28 shrink-0">
+        {priority && <DynamicField {...priority} label="Priority" />}
+      </div>
+    </div>
+  );
+}
+
+/** True once the profile gives its devices owners or sources. */
+export function useHasDeviceLineage() {
+  const owners: LineageValue = useWatch({ name: "device_owners" }) ?? INHERIT;
+  const sources: LineageValue = useWatch({ name: "device_sources" }) ?? INHERIT;
+  return owners.state !== "inherit" || sources.state !== "inherit";
 }
 
 export function FormButtons({ onCancel }: { onCancel: () => void }) {
