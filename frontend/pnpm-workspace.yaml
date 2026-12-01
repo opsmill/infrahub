@@ -33,7 +33,7 @@ overrides:
   # Security fixes that the parent packages do not accept yet.
   "@betterer/betterer>simple-git": ^4.0.2
   "monaco-editor>dompurify": ^3.4.17
-  "glob@>=9.0.0 <14.0.2": ^14.0.2
+  "glob@>=9.0.0 <14.0.6": ^14.0.6
   "minimatch@>=7.0.0 <11.0.1": ^11.0.1
 
 peerDependencyRules:
