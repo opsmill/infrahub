@@ -191,13 +191,15 @@ prefect-server:
         enabled: false
 ```
 
-The `global.compatibility.openshift` setting makes the Redis and RabbitMQ charts leave out their fixed user IDs.
+The `global.compatibility.openshift` setting makes the Redis and RabbitMQ charts leave out their fixed user IDs. With the default value, `auto`, they leave them out only when Helm detects OpenShift on the cluster. `force` also leaves them out when Helm renders the chart without a cluster, for example with `helm template`.
 
 Install or upgrade the release:
 
 ```shell
 helm upgrade --install infrahub oci://registry.opsmill.io/opsmill/chart/infrahub -f values.yaml
 ```
+
+At the first start, the Infrahub server and the task manager can restart a few times, with connection errors in their logs, until Neo4j, PostgreSQL and RabbitMQ accept connections. These restarts are not permission errors.
 
 </TabItem>
 </Tabs>
@@ -242,7 +244,15 @@ Each command prints a user ID from the project's range and group ID `0`, for exa
 
 Then check the logs of the task workers for permission errors. At startup, each task worker writes its git configuration and logs `Set git config file to /opt/infrahub/.gitconfig`. A message that starts with `Failed to set git` means that the user cannot write to `/opt/infrahub`.
 
-Finally, create a branch to confirm that the task workers run tasks:
+Finally, create a branch to confirm that the task workers run tasks. [`infrahubctl`]($(base_url)infrahubctl/infrahubctl) reads the address of Infrahub from `INFRAHUB_ADDRESS` and an [API token](../../user-management/managing-api-tokens.mdx) from `INFRAHUB_API_TOKEN`.
+
+On OpenShift, if Infrahub is not reachable from your computer, forward a local port to the Infrahub server and set `INFRAHUB_ADDRESS` to `http://localhost:8000`. The command runs until you stop it, so run `infrahubctl` in another terminal:
+
+```shell
+oc port-forward svc/infrahub-infrahub-server 8000:8000
+```
+
+Create and delete a branch:
 
 ```shell
 infrahubctl branch create non-root-check
