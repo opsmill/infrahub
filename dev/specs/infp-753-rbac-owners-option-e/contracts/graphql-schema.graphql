@@ -74,9 +74,12 @@ type InfrahubFieldOwnership {
 #   A write replaces the own owners of the attribute.
 #   When one attribute input gives `owner` and `owners`, `owners` is written and `owner` is ignored (decision of 2026-11-26).
 # Attribute `is_protected` and its filter: deprecated.
-# `properties { owner }` on relationship links: deprecated, always null. Links have no owners since the upgrade
-#   (D-9, decision of 2026-12-01). A write of a link owner is refused with an error that points to `owners` on
-#   the relationship input.
+
+# ---------- Deprecation that changes behaviour (decision of 2026-12-01) ----------
+#
+# `properties { owner }` on relationship links: deprecated, always null. Links have no owners since the upgrade (D-9).
+# `_relation__owner` stays in `RelatedNodeInput` as a deprecated input. A value other than null is refused with an
+#   error that points to `owners` on the relationship input.
 
 # ---------- Permission report of each node (FR-049) ----------
 
@@ -187,7 +190,9 @@ input NodeMetadataInput {
 #   the reference has neither an id, a kind with an hfid, nor a kind with a name
 #   the reference has a name without a kind
 #   the hfid has the wrong length
-#   a field name in `field_owners` or `target_field_owners` is not an attribute or a relationship of the kind
+#   a name in `target_field_owners` is not an attribute or a relationship of the kind
+# A link owner (`_relation__owner`) in a peer input also refuses the whole mutation, with an error that points to
+# `owners` on the relationship input (D-9, decision of 2026-12-01).
 #
 # A name in `fields` of `target_field_ownership` that is not an attribute or a relationship of the nodes
 # refuses the query, with an error that names the field.

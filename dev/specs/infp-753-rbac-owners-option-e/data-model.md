@@ -1,6 +1,6 @@
 # Data model: Owner and source metadata (Community side), storage option E
 
-The names of labels, edge types and attributes are proposals. The API review and the engineering review fix them ([research.md](research.md), R-22).
+The backend team named the vertex of sets `LineageSet`, with the edges `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`, on 2026-12-01. The other names of labels, edge types and attributes are proposals. The API review and the engineering review fix them ([research.md](research.md), R-22).
 
 ## Graph structure
 
@@ -36,7 +36,7 @@ All edges below carry the branch and time properties of Infrahub edges (`branch`
 | `HAS_OWNER` | `Node` | owner `Node` | new use | Own owners of a node |
 | `HAS_OWNER` | `LineageSet` | owner `Node` | new | Owners of the set |
 | `HAS_OWNER` | `Node`, `Attribute`, `LineageSet` | `NoOwner` | new | The holder is set to "no owner". Decision of 2026-11-27: this was a separate `HAS_NO_OWNER` edge type before |
-| `HAS_LINEAGE_SET` | `Node` | `LineageSet` | new | Owner state of one relationship field |
+| `HAS_LINEAGE_SET` | `Node` | `LineageSet` | new | Owners and sources of one relationship of a node |
 | `HAS_TARGET_LINEAGE_SET` | `Node` (profile or template) | `LineageSet` | new | Owners that it gives |
 | `HAS_OWNER_SOURCE` | `Node`, `Attribute`, `LineageSet` | template `Node` | new | The owners are a copy from this template |
 | `HAS_SOURCE` | `Node` | source `Node` | new use | Sources of a node |
@@ -89,7 +89,8 @@ The numbers are the next free numbers when the work starts.
 | `m085`: hide the attribute owner of the default branch that a branch replaced. It runs before `m086`, so a branch that replaced an account group with a repository reads as inherit | FR-037 |
 | `m086`: close the `HAS_OWNER` edges from attributes to repositories, on every branch, and add a `deleted` edge on each branch that still reads a closed edge of the default branch, and on the global branch for a closed global edge that a branch still reads | FR-036 |
 | `m087`: create the `NoOwner` vertex, so that two first "no owner" writes at the same time cannot each create one | none |
-| `m088`: set `applies_to = all_objects` on every object permission and recompute its human-friendly ID. It runs on the default branch at the upgrade, and on each other branch after the rebase of that branch | FR-047 |
+| `m088`: close the `HAS_OWNER` edges from `Relationship` vertices on every branch, delete nothing and print the number of closed edges (decision of 2026-12-01, T158) | FR-036, D-9 |
+| `m089`: set `applies_to = all_objects` on every object permission and recompute its human-friendly ID. It runs on the default branch at the upgrade, and on each other branch after the rebase of that branch | FR-047 |
 
 The kind migration is not a graph migration, but it must change: it must keep one edge for each edge type between the node and each other vertex, and copy the owner and source edges that start at the node ([research.md](research.md), R-11).
 
@@ -155,6 +156,7 @@ A deleted owner stays in the list with `is_deleted: true` and does not count as 
 | Rule | Requirement |
 |---|---|
 | An owner is an account or an account group | FR-003, D-4 |
+| A link takes no owner: a write of a link owner is refused (decision of 2026-12-01) | FR-015, D-9 |
 | An owner reference has an ID, or a kind with an HFID of the right length | FR-003 |
 | A failed owner check refuses the whole mutation and changes nothing | FR-003 |
 | `target_owners` and `target_field_owners` only on profiles and object templates | FR-012 |
