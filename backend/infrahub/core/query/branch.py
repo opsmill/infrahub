@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES, BranchStatus
 from infrahub.core.branch.filters import BranchListFilters
@@ -11,7 +11,11 @@ from infrahub.core.query.standard_node import StandardNodeGetListQuery
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from infrahub.database import InfrahubDatabase
+
+type TimestampBound = Literal["after", "before"]
 
 
 class DeleteBranchAgnosticRelationshipsQuery(Query):
@@ -340,49 +344,24 @@ class BranchNodeGetListQuery(StandardNodeGetListQuery):
 
     def _build_timestamp_filters(self) -> list[str]:
         """Return the timestamp range conditions for the same WHERE clause the caller assembles."""
+        filters = self.branch_filters
+        bounds: tuple[tuple[str, TimestampBound, datetime | None], ...] = (
+            ("branched_from", "after", filters.branched_from_after),
+            ("branched_from", "before", filters.branched_from_before),
+            ("created_at", "after", filters.created_at_after),
+            ("created_at", "before", filters.created_at_before),
+            ("updated_at", "after", filters.updated_at_after),
+            ("updated_at", "before", filters.updated_at_before),
+        )
         conditions: list[str] = []
-
-        # Branched from (rebase timestamp) filters (with NULL check)
-        if self.branch_filters.branched_from_after:
-            param_name = "filter_branched_from_after"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.branched_from_after.isoformat()
-            ).to_string()
-            conditions.append(f"(n.branched_from IS NOT NULL AND n.branched_from > ${param_name})")
-
-        if self.branch_filters.branched_from_before:
-            param_name = "filter_branched_from_before"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.branched_from_before.isoformat()
-            ).to_string()
-            conditions.append(f"(n.branched_from IS NOT NULL AND n.branched_from < ${param_name})")
-
-        if self.branch_filters.created_at_after:
-            param_name = "filter_created_at_after"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.created_at_after.isoformat()
-            ).to_string()
-            conditions.append(f"(n.created_at IS NOT NULL AND n.created_at > ${param_name})")
-
-        if self.branch_filters.created_at_before:
-            param_name = "filter_created_at_before"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.created_at_before.isoformat()
-            ).to_string()
-            conditions.append(f"(n.created_at IS NOT NULL AND n.created_at < ${param_name})")
-
-        if self.branch_filters.updated_at_after:
-            param_name = "filter_updated_at_after"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.updated_at_after.isoformat()
-            ).to_string()
-            conditions.append(f"(n.updated_at IS NOT NULL AND n.updated_at > ${param_name})")
-
-        if self.branch_filters.updated_at_before:
-            param_name = "filter_updated_at_before"
-            self._branch_filter_params[param_name] = Timestamp(
-                self.branch_filters.updated_at_before.isoformat()
-            ).to_string()
-            conditions.append(f"(n.updated_at IS NOT NULL AND n.updated_at < ${param_name})")
-
+        for property_name, bound, value in bounds:
+            if value is not None:
+                conditions.append(self._add_timestamp_condition(property_name=property_name, bound=bound, value=value))
         return conditions
+
+    def _add_timestamp_condition(self, property_name: str, bound: TimestampBound, value: datetime) -> str:
+        """Store the bound as a query parameter and return the condition that compares the property with it."""
+        param_name = f"filter_{property_name}_{bound}"
+        self._branch_filter_params[param_name] = Timestamp(value.isoformat()).to_string()
+        comparator = ">" if bound == "after" else "<"
+        return f"(n.{property_name} IS NOT NULL AND n.{property_name} {comparator} ${param_name})"
