@@ -6,6 +6,14 @@
 **Input**: User description: "INFP-624"
 **Jira**: [INFP-624](https://opsmill.atlassian.net/browse/INFP-624)
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: Who should be able to view internal flow runs and the scheduled-flow summary? → A: The same accounts that can open the Tasks view today. No new permission.
+- Q: Which time period do the failure count and the recent runs of a scheduled flow cover? → A: The last 24 hours.
+- Q: Where does the operator open the scheduled-flow summary? → A: In a separate tab of the Tasks view. The default tab stays unchanged.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Find a failed or stalled background flow (Priority: P1)
@@ -33,13 +41,13 @@ As an Infrahub operator, I want one summary row for each scheduled flow with its
 
 **Why this priority**: The two flows that run every minute produce about 2,880 runs per day together ([INFP-624](https://opsmill.atlassian.net/browse/INFP-624)). A list of raw runs hides a stalled flow among thousands of rows. A summary shows it at once.
 
-**Independent Test**: Open the scheduled-flow summary on an instance where the Git repository sync has run. Check that its row shows the schedule, the latest run state and time, and a failure count, and that selecting the row shows its recent runs.
+**Independent Test**: Open the scheduled-flow summary on an instance where the Git repository sync has run. Check that its row shows the schedule, the latest run state and time, and a failure count, and that selecting the row shows its runs from the last 24 hours.
 
 **Acceptance Scenarios**:
 
-1. **Given** internal flows that run on a schedule exist, **When** the operator opens the summary, **Then** each scheduled flow appears once with its name, its schedule, the state and time of its latest run, and the number of failed and cancelled runs.
+1. **Given** internal flows that run on a schedule exist, **When** the operator opens the scheduled-flow tab of the Tasks view, **Then** each scheduled flow appears once with its name, its schedule, the state and time of its latest run, and the number of failed and cancelled runs in the last 24 hours.
 2. **Given** a scheduled flow has recent failed or cancelled runs, **When** the operator views the summary, **Then** that flow's row shows the failures more prominently than a row with none.
-3. **Given** a scheduled flow row in the summary, **When** the operator selects it, **Then** the operator sees the recent runs of that flow, including failed and cancelled runs, and can open the logs of each run.
+3. **Given** a scheduled flow row in the summary, **When** the operator selects it, **Then** the operator sees the runs of that flow from the last 24 hours, including failed and cancelled runs, and can open the logs of each run.
 4. **Given** a scheduled flow has not run at all, **When** the operator views the summary, **Then** its row shows that no run has happened, instead of showing a blank state.
 
 ---
@@ -78,11 +86,12 @@ As an existing Infrahub user, I want the default Tasks view to keep showing only
 - **FR-003**: The default Tasks view, with no workflow type selected, MUST list the same runs as it does before this feature and MUST NOT list internal flow runs.
 - **FR-004**: For each run of an internal flow, the view MUST show the flow name, the workflow type, the run state, the time of the run and a link to the logs of the run.
 - **FR-005**: Failed and cancelled runs MUST be visibly different from completed runs in both the list and the summary.
-- **FR-006**: The view MUST provide a summary with one row for each scheduled internal flow, showing the flow name, its schedule, the state and time of its latest run, and the number of failed and cancelled runs.
-- **FR-007**: Operators MUST be able to open, from a summary row, the recent runs of that flow, including failed and cancelled runs.
+- **FR-006**: The Tasks view MUST provide, in a separate tab, a summary with one row for each scheduled internal flow, showing the flow name, its schedule, the state and time of its latest run, and the number of failed and cancelled runs in the last 24 hours.
+- **FR-007**: Operators MUST be able to open, from a summary row, the runs of that flow from the last 24 hours, including failed and cancelled runs.
 - **FR-008**: The workflow type filter MUST be based on the workflow type that each flow already has. It MUST NOT depend on a fixed list of flow names.
 - **FR-009**: The workflow type filter MUST work together with the existing Tasks filters, such as state.
 - **FR-010**: The view MUST NOT offer actions that change a flow, its schedule or its concurrency, and MUST NOT offer an action to start a flow.
+- **FR-011**: Any account that can open the Tasks view MUST be able to view internal flow runs and the scheduled-flow summary. This feature adds no new permission.
 
 ### Key Entities
 
@@ -90,7 +99,7 @@ As an existing Infrahub user, I want the default Tasks view to keep showing only
 - **Internal flow**: A background flow that Infrahub runs for its own operation, either on a schedule or in response to an event. Examples are the Git repository sync and the deadlock cleanup.
 - **Scheduled flow**: An internal flow with a recurring schedule. Its attributes are its name, its schedule, its concurrency behavior when a run is still active, and its runs.
 - **Flow run**: One execution of a flow. Its attributes are the flow name, the workflow type, the state, the start time, and the logs.
-- **Scheduled-flow summary row**: The latest run state and time, and the number of failed and cancelled runs, for one scheduled flow.
+- **Scheduled-flow summary row**: The latest run state and time, and the number of failed and cancelled runs in the last 24 hours, for one scheduled flow.
 
 ## Success Criteria *(mandatory)*
 
@@ -104,11 +113,10 @@ As an existing Infrahub user, I want the default Tasks view to keep showing only
 
 ## Assumptions
 
-- The operator already has access to the Tasks view. Whether access to internal flow runs must be limited to administrators is not decided. The ticket says to "consider gating behind admin perms" ([INFP-624](https://opsmill.atlassian.net/browse/INFP-624)). This question remains open for planning.
+- Access follows the Tasks view (FR-011). The ticket says to "consider gating behind admin perms" ([INFP-624](https://opsmill.atlassian.net/browse/INFP-624)). Internal flow runs show system activity, not infrastructure data, so this spec adds no permission. A permission can be added later if a customer asks for one.
 - The ticket counts 16 hidden internal flows, 4 of them recurring. The workflow catalogue in this repository has more internal flows with a schedule (the Git repository sync, the deadlock cleanup, the anonymous telemetry send, the webhook configuration, the zombie flow run cleanup, the read-only repository reference check and the merge watcher). The spec uses the catalogue as the source and sets no fixed count.
 - Showing the schedule of each flow requires information about the scheduled deployment of that flow. The ticket lists this as "optionally expose the scheduled deployments", and its acceptance criteria require the schedule to be shown. This spec treats the schedule as required.
-- The view shows a recent period of runs for each flow. The length of that period is not known and is decided in planning.
-- A failure count in the summary covers a recent period. The length of that period is not known and is decided in planning.
+- The summary and the runs of each scheduled flow cover the last 24 hours. This period includes at least one run of each daily flow, such as the anonymous telemetry send and the webhook configuration. Older runs stay available in the run list filtered by the internal workflow type.
 - The operator's view of logs reuses the existing way of opening the logs of a task.
 - Out of scope, as stated in the ticket: replacing the Prefect UI, changing schedules or concurrency, and a "trigger now" action, which the ticket lists as a possible follow-up.
 - Related internal work: [INFP-709](https://opsmill.atlassian.net/browse/INFP-709), which the ticket names as the same gap in the systems OpsMill runs itself.

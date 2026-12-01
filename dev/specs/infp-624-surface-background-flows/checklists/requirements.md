@@ -31,7 +31,7 @@
 
 ## Notes
 
-- Open question for planning, not a blocker: whether internal flow runs are limited to administrators. The ticket says "consider". The spec records it under Assumptions.
+- Access decided on 2026-12-01: same as the Tasks view, no new permission (FR-011).
 - The "Prefect API" is named only as the tool operators use today, not as part of the requirements.
 - The ticket's counts (16 internal flows, 4 recurring) differ from the workflow catalogue. The spec sets no fixed count.
-- Periods for recent runs and failure counts are not known. They are decided in planning.
+- Period decided on 2026-12-01: the summary and the runs of each scheduled flow cover the last 24 hours.
