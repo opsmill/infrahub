@@ -59,7 +59,9 @@ chown -R 1000:0 /opt/infrahub/storage && chmod -R g=u /opt/infrahub/storage
 
 These steps cover a new deployment. An existing release keeps Neo4j and PostgreSQL data that belong to the user IDs it ran with, and PostgreSQL refuses to start when its data directory belongs to another user. This page does not describe how to move such a release to these values.
 
-New volumes need no preparation. OpenShift assigns each pod a file system group from the project's range. For volume types that support it, Kubernetes makes the volume writable for that group when the pod starts.
+New volumes need no preparation when their type supports the pod's file system group. OpenShift assigns each pod a file system group from the project's range, and Kubernetes makes the volume writable for that group when the pod starts.
+
+Some volume types, such as NFS, ignore the file system group. Before you deploy, make such a volume writable for the project's group, the first group ID in the project's `openshift.io/sa.scc.supplemental-groups` annotation.
 
 </TabItem>
 </Tabs>
