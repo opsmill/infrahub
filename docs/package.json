@@ -40,7 +40,7 @@
     "baseline-browser-mapping": "^2.11.39",
     "eslint": "^10.15.0",
     "markdownlint-cli2": "^0.24.2",
-    "typescript": "^7.0.2"
+    "typescript": "^6.0.3"
   },
   "browserslist": {
     "production": [
