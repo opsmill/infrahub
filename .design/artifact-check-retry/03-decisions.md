@@ -68,10 +68,58 @@ Left for phase 2:
 
 **Not decided**: whether phase 1 keeps "Run again" on one definition, with the explanation that rev 3 shows in its menu.
 
+## Review of all directions (rev 4 → rev 5)
+
+On 2026-12-01 the user asked for a review of every direction with the full design-jam review: `emil-ui-polish`, `emil-surfaces`, `break-ui`, `emil-ui-review` with the *Usability* list, and `emil-prep-for-prod` without its marketing and SEO checks. The checks ran on the running prototype with every dataset, both retry outcomes, 1024 px and 720 px widths, dark mode and the keyboard. The user kept all four directions and asked for every fix to be applied. The new revisions are:
+
+- rev 5 of "At every level" (phase 1, from rev 4)
+- rev 6 of "At every level" (phase 2, from rev 3)
+- rev 3 of "Failures first" and of "List and detail" (from their rev 2)
+
+| Before | After | Why |
+| --- | --- | --- |
+| The page retry button disappeared on click, and "Run all checks again" moved under the pointer | The button stays in place as a disabled "Retrying…" until the retried checks finish | A second click started the whole pipeline; focus was also lost |
+| While a retry ran, the summary dropped the retried failures; in phase 2 it said that checks being retried "can be retried when their check finishes" | A line "Retrying 37 artifacts in 2 definitions…"; only failures in a check that was already running are listed as waiting | The engineer can tell that the retry runs (the riskiest assumption in the brief) |
+| A data, schema or repository check that runs again kept its old failure badge | No badge while it runs, because its result is computed again | The old count is out of date |
+| At 720 px (1440 px at 200% zoom) the summary text shrank to one word per line | The text keeps at least 18 rem, so the buttons wrap below it | Unreadable at high zoom |
+| Phase 1: "The retry did not run" said "Run the check again", with no such action on the row | The prototype uses #11724's messages ("Run the artifact checks again"), and the notice holds a "Run artifact checks again" button | The message names an action that exists, next to it |
+| Each pie chart added two unnamed keyboard stops | Charts are out of the keyboard order and read as one image with a text equivalent ("Artifact validators: 1 passed, 2 failed, 1 running") | Twelve empty stops came before the summary actions |
+| Counts and badges did not line up across rows | Every row reserves the space of "Retry failed" | Rows scan as a list (*Law of Similarity*) |
+| Row names mixed "Generator Validator: x", "Check: x" and bare names; the meta text mixed "1,000 artifacts", "Data check" and "48 targets" | Bare names; the type and count beside them ("Generator check · 48 targets") | Rows that work the same way look the same |
+| Nothing said what a retry achieved once it ended | "Retried artifacts: 38 passed, 19 failed again." in the summary | A flow ends with its result (*Peak-End Rule*) |
+| No loading state, no state for a list that failed to load | "Loading" and "Failed to load" on the Data knob; the error says what happened and offers "Try again" | Required states |
+| A screen reader read a running row as "Loading... name" | The spinner is hidden from screen readers and the row adds "(running)" | The spinner's built-in text is wrong here |
+| When signed out, the reason was only in tooltips | "Sign in to run checks." in the summary | Feedback is visible without hovering |
+| Card borders used `red-400`, `green-400`, `yellow-400` | Theme colours: `danger`, `success`, `warning` | Theme tokens in both themes |
+
+Found while checking the fixes:
+
+- **Row names collapsed at 720 px** once the type text was added. Row names now keep at least 10 rem (7 rem in the list and detail header), and the type text shortens first.
+
+Accepted without change:
+
+- **Icon buttons of about 24 px** (row menus). This matches the other icon buttons in Infrahub, on a desktop view.
+- **"List and detail" at 1024 px with the sidebar open**: the detail column stays narrow and shortens names and error lines. This is a cost of the direction, recorded in `02-directions.md`.
+- **Screen-reader reading order** was not checked with VoiceOver.
+
+For the implementation, not the prototype:
+
+- The real view needs a client-side record of what the engineer retried, because the mutation returns only `ok` (`useRetryTracker` in `review-parts-v1.tsx`). "Passed on retry" and "Failed again" need the same record.
+- The production `PieChart` needs `accessibilityLayer={false}` on the chart, `rootTabIndex={-1}` on the pie and a text equivalent.
+- The `Spinner` of `@infrahub/ui` always says "Loading..."; it needs a label property.
+
+Not applied, because only the fixes were approved; each is still open:
+
+- **A.** The artifact chart counts definitions, so it shows about three quarters red for 59 failures out of 1,970 artifacts. Counting artifacts would match the summary.
+- **B.** "Retry failed" on rows can read as a status ("the retry failed"). "Retry failures" avoids that.
+- **C.** Phase 2: "Retry failed" on Data Conflict suggests that a retry resolves conflicts; "View conflicts" would match the fix.
+- **D.** Phase 1 explains a hidden control in the summary ("Run them again from the menu under their chart"). A row menu with "Run generator checks again" on failing rows would remove the sentence.
+- **E.** "Run again" on one definition in phase 1: the review recommends leaving it out, as rev 4 and rev 5 do.
+
 ## Values
 
-- **Checks tab badge**: not decided, still a knob. Either the number of validators (today) or the number of failed artifacts.
-- **List width in "List and detail"**: 320 px, still a knob.
+- **Checks tab badge**: the number of validators, as today (decided 2026-12-01 with the review fixes, to keep phase 1 small). The knob keeps "Failed artifacts" for comparison.
+- **List width in "List and detail"**: 320 px (decided 2026-12-01).
 - **Failures shown per definition in "Failures first" rev 1**: fixed at 5. Rev 2 has no use for it.
 - **Check cards per page**: 10, as today.
 

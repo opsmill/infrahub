@@ -8,13 +8,18 @@ import { useTitle } from "@/shared/hooks/useTitle";
 import { DesignHistory, type Knob, type KnobValue, type Variant } from "./design-history-panel";
 import { FailuresFirstRev01 } from "./failures-first/rev-01";
 import { FailuresFirstRev02 } from "./failures-first/rev-02";
+import { FailuresFirstRev03 } from "./failures-first/rev-03";
 import { DATASETS, type DatasetName } from "./fixtures-v1";
 import { InlineRev01 } from "./inline/rev-01";
 import { InlineRev02 } from "./inline/rev-02";
 import { InlineRev03 } from "./inline/rev-03";
 import { InlineRev04 } from "./inline/rev-04";
+import { InlineRev05 } from "./inline/rev-05";
+import { InlineRev06 } from "./inline/rev-06";
+import { LOAD_STATES, type LoadState } from "./review-parts-v1";
 import { SplitRev01 } from "./split/rev-01";
 import { SplitRev02 } from "./split/rev-02";
+import { SplitRev03 } from "./split/rev-03";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
@@ -24,11 +29,19 @@ const REV_1_DATE = "2026-11-27";
 const REV_2_DATE = "2026-11-27";
 const REV_3_DATE = "2026-11-27";
 const REV_4_DATE = "2026-11-27";
+const REVIEW_DATE = "2026-12-01";
 /** Rev 1 of "Failures first" had a knob for this; rev 2 has no use for it, so it is fixed at its default. */
 const FAILURES_PER_DEFINITION = 5;
 
 const SHARED_KNOBS: Knob[] = [
-  { key: "dataset", label: "Data", type: "select", options: [...DATASETS], value: DATASETS[0] },
+  // Revisions before the review of 2026-12-01 show the worst case for the two load states.
+  {
+    key: "dataset",
+    label: "Data",
+    type: "select",
+    options: [...DATASETS, ...LOAD_STATES],
+    value: DATASETS[0],
+  },
   {
     key: "outcome",
     label: "After a retry",
@@ -46,6 +59,7 @@ const SHARED_KNOBS: Knob[] = [
 ];
 
 const dataset = (k: Record<string, KnobValue>) => k.dataset as DatasetName;
+const screen = (k: Record<string, KnobValue>) => k.dataset as DatasetName | LoadState;
 const outcome = (k: Record<string, KnobValue>) => k.outcome as Outcome;
 
 const VARIANTS: Variant[] = [
@@ -86,6 +100,22 @@ const VARIANTS: Variant[] = [
           <InlineRev04 dataset={dataset(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
         ),
       },
+      {
+        rev: 5,
+        note: "Phase 1 after the review: retry button stays in place, retry state and results in the summary, type beside each name, loading and error states",
+        date: REVIEW_DATE,
+        render: (k) => (
+          <InlineRev05 dataset={screen(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
+        ),
+      },
+      {
+        rev: 6,
+        note: "Phase 2 after the review: rev 3 with the fixes of rev 5",
+        date: REVIEW_DATE,
+        render: (k) => (
+          <InlineRev06 dataset={screen(k)} outcome={outcome(k)} tabBadge={k.tabBadge as string} />
+        ),
+      },
     ],
   },
   {
@@ -113,6 +143,18 @@ const VARIANTS: Variant[] = [
         render: (k) => (
           <FailuresFirstRev02
             dataset={dataset(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+          />
+        ),
+      },
+      {
+        rev: 3,
+        note: "Rev 2 with the fixes from the review of the lead direction (rev 5)",
+        date: REVIEW_DATE,
+        render: (k) => (
+          <FailuresFirstRev03
+            dataset={screen(k)}
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}
           />
@@ -156,6 +198,19 @@ const VARIANTS: Variant[] = [
         render: (k) => (
           <SplitRev02
             dataset={dataset(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
+          />
+        ),
+      },
+      {
+        rev: 3,
+        note: "Rev 2 with the fixes from the review of the lead direction (rev 5)",
+        date: REVIEW_DATE,
+        render: (k) => (
+          <SplitRev03
+            dataset={screen(k)}
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}
             listWidth={k.listWidth as number}
