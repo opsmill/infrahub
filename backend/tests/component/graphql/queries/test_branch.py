@@ -1,6 +1,7 @@
 import operator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import pytest
 from infrahub_sdk import InfrahubClient
@@ -31,71 +32,124 @@ class BranchPartialTestCaseData:
 class TimestampFilterCase:
     name: str
     argument: str
+    relative_to: Literal["branched_from", "created_at", "now"]
     offset: timedelta
-    """Distance of the filter value from the branch's branched-from time, or from now for updated-at."""
     expected_listed: bool
 
 
 BRANCHED_FROM = datetime(2020, 6, 1, tzinfo=UTC)
+CREATED_AT = datetime(2020, 3, 1, tzinfo=UTC)
 
 TIMESTAMP_FILTER_CASES: list[TimestampFilterCase] = [
     TimestampFilterCase(
         name="branched-from-after-earlier-listed",
         argument="branched_from__after",
+        relative_to="branched_from",
         offset=timedelta(days=-1),
         expected_listed=True,
     ),
     TimestampFilterCase(
         name="branched-from-after-same-excluded",
         argument="branched_from__after",
+        relative_to="branched_from",
         offset=timedelta(days=0),
         expected_listed=False,
     ),
     TimestampFilterCase(
         name="branched-from-after-later-excluded",
         argument="branched_from__after",
+        relative_to="branched_from",
         offset=timedelta(days=1),
         expected_listed=False,
     ),
     TimestampFilterCase(
         name="branched-from-before-later-listed",
         argument="branched_from__before",
+        relative_to="branched_from",
         offset=timedelta(days=1),
         expected_listed=True,
     ),
     TimestampFilterCase(
         name="branched-from-before-same-excluded",
         argument="branched_from__before",
+        relative_to="branched_from",
         offset=timedelta(days=0),
         expected_listed=False,
     ),
     TimestampFilterCase(
         name="branched-from-before-earlier-excluded",
         argument="branched_from__before",
+        relative_to="branched_from",
+        offset=timedelta(days=-1),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="created-at-after-earlier-listed",
+        argument="node_metadata__created_at__after",
+        relative_to="created_at",
+        offset=timedelta(days=-1),
+        expected_listed=True,
+    ),
+    TimestampFilterCase(
+        name="created-at-after-same-excluded",
+        argument="node_metadata__created_at__after",
+        relative_to="created_at",
+        offset=timedelta(days=0),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="created-at-after-later-excluded",
+        argument="node_metadata__created_at__after",
+        relative_to="created_at",
+        offset=timedelta(days=1),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="created-at-before-later-listed",
+        argument="node_metadata__created_at__before",
+        relative_to="created_at",
+        offset=timedelta(days=1),
+        expected_listed=True,
+    ),
+    TimestampFilterCase(
+        name="created-at-before-same-excluded",
+        argument="node_metadata__created_at__before",
+        relative_to="created_at",
+        offset=timedelta(days=0),
+        expected_listed=False,
+    ),
+    TimestampFilterCase(
+        name="created-at-before-earlier-excluded",
+        argument="node_metadata__created_at__before",
+        relative_to="created_at",
         offset=timedelta(days=-1),
         expected_listed=False,
     ),
     TimestampFilterCase(
         name="updated-at-after-yesterday-listed",
         argument="node_metadata__updated_at__after",
+        relative_to="now",
         offset=timedelta(days=-1),
         expected_listed=True,
     ),
     TimestampFilterCase(
         name="updated-at-after-tomorrow-excluded",
         argument="node_metadata__updated_at__after",
+        relative_to="now",
         offset=timedelta(days=1),
         expected_listed=False,
     ),
     TimestampFilterCase(
         name="updated-at-before-tomorrow-listed",
         argument="node_metadata__updated_at__before",
+        relative_to="now",
         offset=timedelta(days=1),
         expected_listed=True,
     ),
     TimestampFilterCase(
         name="updated-at-before-yesterday-excluded",
         argument="node_metadata__updated_at__before",
+        relative_to="now",
         offset=timedelta(days=-1),
         expected_listed=False,
     ),
@@ -1150,11 +1204,23 @@ class TestBranchQuery(TestInfrahubApp):
         service: InfrahubServices,
         case: TimestampFilterCase,
     ) -> None:
-        """A branch is listed only when its timestamp falls inside the bound."""
+        """A branch is listed only when the filtered timestamp falls strictly inside the bound."""
         branch_name = f"timestamp-filter-{case.name}"
-        branch = Branch(name=branch_name, branched_from=Timestamp(BRANCHED_FROM.isoformat()).to_string())
+        branch = Branch(
+            name=branch_name,
+            branched_from=Timestamp(BRANCHED_FROM.isoformat()).to_string(),
+            created_at=Timestamp(CREATED_AT.isoformat()).to_string(),
+        )
         await branch.save(db=db)
-        reference = BRANCHED_FROM if case.argument.startswith("branched_from") else datetime.now(UTC)
+        # The second save moves updated_at to now, so each of the three properties holds a different time.
+        await branch.save(db=db)
+        match case.relative_to:
+            case "branched_from":
+                reference = BRANCHED_FROM
+            case "created_at":
+                reference = CREATED_AT
+            case "now":
+                reference = datetime.now(UTC)
 
         query = """
         query($name: String, $value: DateTime) {

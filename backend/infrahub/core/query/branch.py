@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
     from infrahub.database import InfrahubDatabase
 
+type TimestampProperty = Literal["branched_from", "created_at", "updated_at"]
 type TimestampBound = Literal["after", "before"]
 
 
@@ -345,7 +346,7 @@ class BranchNodeGetListQuery(StandardNodeGetListQuery):
     def _build_timestamp_filters(self) -> list[str]:
         """Return the timestamp range conditions for the same WHERE clause the caller assembles."""
         filters = self.branch_filters
-        bounds: tuple[tuple[str, TimestampBound, datetime | None], ...] = (
+        bounds: tuple[tuple[TimestampProperty, TimestampBound, datetime | None], ...] = (
             ("branched_from", "after", filters.branched_from_after),
             ("branched_from", "before", filters.branched_from_before),
             ("created_at", "after", filters.created_at_after),
@@ -355,13 +356,10 @@ class BranchNodeGetListQuery(StandardNodeGetListQuery):
         )
         conditions: list[str] = []
         for property_name, bound, value in bounds:
-            if value is not None:
-                conditions.append(self._add_timestamp_condition(property_name=property_name, bound=bound, value=value))
+            if value is None:
+                continue
+            param_name = f"filter_{property_name}_{bound}"
+            self._branch_filter_params[param_name] = Timestamp(value.isoformat()).to_string()
+            comparator = ">" if bound == "after" else "<"
+            conditions.append(f"(n.{property_name} IS NOT NULL AND n.{property_name} {comparator} ${param_name})")
         return conditions
-
-    def _add_timestamp_condition(self, property_name: str, bound: TimestampBound, value: datetime) -> str:
-        """Store the bound as a query parameter and return the condition that compares the property with it."""
-        param_name = f"filter_{property_name}_{bound}"
-        self._branch_filter_params[param_name] = Timestamp(value.isoformat()).to_string()
-        comparator = ">" if bound == "after" else "<"
-        return f"(n.{property_name} IS NOT NULL AND n.{property_name} {comparator} ${param_name})"
