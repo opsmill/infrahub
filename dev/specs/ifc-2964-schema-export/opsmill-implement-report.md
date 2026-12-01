@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -181,6 +181,11 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
   - Both modes leave out the `state` of every node, generic, attribute, relationship and dropdown choice (`exporter.py::INSTANCE_FIELDS`), because a stored element is always `present`.
   - `BRIEF` never writes `default_filter` (`exporter.py::FULL_MODE_ONLY_FIELDS`), and the reduction loop does not compare it. A `BRIEF` export therefore no longer loads to the same schema for this field, and the round-trip tests leave it out of the `BRIEF` comparison. A node that takes `default_filter` from a generic Infrahub defines, such as `IpamIPPrefix`, takes it again on load. Baptiste and Patrick accept this, because processing sets and changes `default_filter`, so the stored value is not always one the schema owner wrote.
   - SDK `7f4a90d7`: `infrahubctl schema export` passes each file through `format_schema_text`, and `infrahubctl schema format` writes `infrahub_version` after `version` and has no line-width limit.
+- Local review of the 2026-12-01 changes (`pr-review-toolkit:code-reviewer`, one review per repository). Fixed:
+  - When processing rejects the `BRIEF` candidate, the export returned the `FULL` document with `default_filter`. The fallback now leaves out `FULL_MODE_ONLY_FIELDS`, and the fallback test sets `default_filter`.
+  - SDK `07b7f64d`: the CLI renders every file before it writes any, so a `FormatError` leaves no partial export; a list that holds no mapping is written inline, because the indentation of `schema format` wrote a nested list as `-   - device`; the long-value tests use values over 4096 characters.
+  - Docs and changelog wording: the `---` marker, the inline lists, SC-002, and two assertions that used `.get()` where the key must be absent.
+  - Not changed: Typer shows the custom `--directory` default in parentheses. Strings such as `1e3` and `0o17` are written without quotes, so a YAML 1.2 loader reads them as numbers; PyYAML, which `infrahubctl schema load` uses, reads them as strings, and the export behaved the same before these changes.
 - The four contract items below go into the Infrahub pull request description for the reviewers to agree.
 
 ## Plan for the findings that are still open
