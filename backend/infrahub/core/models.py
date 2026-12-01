@@ -9,7 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from rich import print as rprint
 
 from infrahub.core.constants import (
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+    SCHEMA_UPDATE_NODE_REMOVE,
     HashableModelState,
+    SchemaOperationCause,
     SchemaPathType,
     UpdateSupport,
     UpdateValidationErrorType,
@@ -142,10 +149,22 @@ class SchemaUpdateValidationError(BaseModel):
         return f"{self.error.value!r}: {self.path.schema_kind} {self.path.field_name} {self.message}"
 
 
+class SchemaItemCause(BaseModel):
+    """One operation of a schema change that caused a migration or a validation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    operation_position: int = Field(ge=0)
+    """The position of the operation in the operations of the schema change, from 0."""
+
+    cause: SchemaOperationCause
+
+
 class SchemaUpdateMigrationInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: SchemaPath
     migration_name: str
+    causes: list[SchemaItemCause] = Field(default_factory=list)
+    """The operations that caused this migration, ordered by position, each once; empty when none is known."""
 
     @property
     def routing_key(self) -> str:
@@ -161,6 +180,9 @@ class SchemaUpdateConstraintInfo(BaseModel):
 
     node_uuids=None indicates that all possible matching objects must be checked
     """
+
+    causes: list[SchemaItemCause] = Field(default_factory=list)
+    """The operations that caused this validation, ordered by position, each once; empty when none is known."""
 
     @property
     def routing_key(self) -> str:
@@ -189,7 +211,7 @@ class SchemaUpdateValidationResult(BaseModel):
             self.migrations.append(
                 SchemaUpdateMigrationInfo(
                     path=SchemaPath(schema_kind=schema_name, path_type=SchemaPathType.NODE),
-                    migration_name="node.remove",
+                    migration_name=SCHEMA_UPDATE_NODE_REMOVE,
                 )
             )
 
@@ -199,7 +221,7 @@ class SchemaUpdateValidationResult(BaseModel):
                 self.migrations.append(
                     SchemaUpdateMigrationInfo(
                         path=SchemaPath(schema_kind=schema_name, path_type=SchemaPathType.NODE),
-                        migration_name="node.inherit_from.update",
+                        migration_name=SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
                     )
                 )
 
@@ -231,22 +253,27 @@ class SchemaUpdateValidationResult(BaseModel):
                 self.migrations.append(
                     SchemaUpdateMigrationInfo(
                         path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
-                        migration_name="node.attribute.add",
+                        migration_name=SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
                     )
                 )
             elif path_type == SchemaPathType.RELATIONSHIP:
                 self.constraints.append(
                     SchemaUpdateConstraintInfo(
                         path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
-                        constraint_name="node.relationship.add",
+                        constraint_name=SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
                     )
                 )
 
+        remove_name = (
+            SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE
+            if path_type == SchemaPathType.ATTRIBUTE
+            else SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE
+        )
         for field_name in node_field_diff.removed:
             self.migrations.append(
                 SchemaUpdateMigrationInfo(
                     path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
-                    migration_name=f"node.{path_type.value}.remove",
+                    migration_name=remove_name,
                 )
             )
 

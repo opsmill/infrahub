@@ -28,7 +28,8 @@ class SchemaValidateMigrationData(BaseModel):
         return {
             "branch": self.branch.model_dump(),
             "schema_branch": self.schema_branch.to_dict_schema_object(),
-            "constraints": [constraint.model_dump() for constraint in self.constraints],
+            # The validation workflow reads no cause, so its payload leaves them out.
+            "constraints": [constraint.model_dump(exclude={"causes"}) for constraint in self.constraints],
             "is_isolated": self.is_isolated,
         }
 
