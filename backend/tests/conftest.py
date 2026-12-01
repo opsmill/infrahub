@@ -255,6 +255,7 @@ async def do_default_branch(db: InfrahubDatabase) -> Branch:
 
 
 @pytest.fixture
+<<<<<<< HEAD
 def query_limit_of_one() -> Generator[None]:
     original_query_size_limit = config.SETTINGS.database.query_size_limit
     config.SETTINGS.database.query_size_limit = 1
@@ -264,6 +265,9 @@ def query_limit_of_one() -> Generator[None]:
 
 @pytest.fixture
 def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None]:
+=======
+def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None, None, None]:
+>>>>>>> origin/stable
     original_neo4j_runtime = db.default_neo4j_runtime
     db.default_neo4j_runtime = Neo4jRuntime.PARALLEL
     yield
