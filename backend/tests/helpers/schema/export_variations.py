@@ -6,10 +6,27 @@ import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from infrahub.schema.export.exporter import FULL_MODE_ONLY_FIELDS
+from infrahub.schema.export.models import SchemaExportMode
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 SCHEMA_FILE_VERSION = "1.0"
+
+
+def comparable_elements(elements: dict[str, dict[str, Any]], mode: SchemaExportMode) -> dict[str, dict[str, Any]]:
+    """Return the elements without the fields that only a `FULL` export writes, for a `BRIEF` export.
+
+    A node can take such a field again on load from a generic that Infrahub defines, so a comparison of a
+    `BRIEF` round trip leaves the field out on both sides.
+    """
+    if mode == SchemaExportMode.FULL:
+        return elements
+    return {
+        kind: {name: value for name, value in element.items() if name not in FULL_MODE_ONLY_FIELDS}
+        for kind, element in elements.items()
+    }
 
 
 @dataclass(frozen=True)

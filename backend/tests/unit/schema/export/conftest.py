@@ -13,7 +13,12 @@ from infrahub.schema.export.exporter import (
     normalize_element_for_comparison,
 )
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
-from tests.helpers.schema.export_variations import VARIATION_SCHEMAS, VariationSchema, merge_variation_schemas
+from tests.helpers.schema.export_variations import (
+    VARIATION_SCHEMAS,
+    VariationSchema,
+    comparable_elements,
+    merge_variation_schemas,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -156,7 +161,9 @@ def schema_round_trip(schema_exporter: SchemaExporter, core_schema_kinds: frozen
         document = schema_exporter.export(schema_branch=source, mode=mode, namespaces=None)
 
         target = load_on_new_baseline(document_without_infrahub_version(document))
-        assert user_defined_elements(target, core_schema_kinds) == user_defined_elements(source, core_schema_kinds)
+        assert comparable_elements(user_defined_elements(target, core_schema_kinds), mode) == comparable_elements(
+            user_defined_elements(source, core_schema_kinds), mode
+        )
 
         second_document = schema_exporter.export(schema_branch=target, mode=mode, namespaces=None)
         assert document_without_infrahub_version(second_document) == document_without_infrahub_version(document)

@@ -46,7 +46,12 @@ ATTRIBUTES_FIELD = "attributes"
 RELATIONSHIPS_FIELD = "relationships"
 PARAMETERS_FIELD = "parameters"
 ID_FIELD = "id"
+CHOICES_FIELD = "choices"
+STATE_FIELD = "state"
 ELEMENT_COLLECTIONS = (ATTRIBUTES_FIELD, RELATIONSHIPS_FIELD)
+
+FULL_MODE_ONLY_FIELDS: frozenset[str] = frozenset({"default_filter"})
+"""Deprecated fields of a node or generic that only a `FULL` export writes, although a load then lacks them."""
 
 GENERATED_RELATIONSHIPS: frozenset[tuple[str, str, str]] = frozenset(
     {
@@ -375,6 +380,10 @@ class SchemaExporter:
         for collection in ELEMENT_COLLECTIONS:
             for item in exported[collection]:
                 item.pop(ID_FIELD, None)
+        # A stored choice is always present, so its state carries no information.
+        for attribute in exported[ATTRIBUTES_FIELD]:
+            for choice in attribute.get(CHOICES_FIELD) or []:
+                choice.pop(STATE_FIELD, None)
         return exported
 
     def _reduce(
@@ -461,6 +470,8 @@ class SchemaExporter:
         model: NodeSchemaWrite | GenericSchemaWrite, element: dict[str, Any], pinned: set[str]
     ) -> None:
         _remove_optional_fields(model=model, element=element, kept={*ELEMENT_COLLECTIONS, *pinned})
+        for field_name in FULL_MODE_ONLY_FIELDS:
+            element.pop(field_name, None)
         for attribute_model, attribute in zip(model.attributes, element.get(ATTRIBUTES_FIELD, []), strict=True):
             _remove_optional_attribute_fields(model=attribute_model, attribute=attribute)
         for relationship_model, relationship in zip(
@@ -509,6 +520,7 @@ class SchemaExporter:
             differences.extend(
                 ExportedField(kind=kind, collection=None, element_name=None, field=field)
                 for field in self._differing_fields(stored=stored, processed=processed_element)
+                if field not in FULL_MODE_ONLY_FIELDS
             )
             for collection in ELEMENT_COLLECTIONS:
                 for item in full_element[collection]:

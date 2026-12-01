@@ -31,6 +31,7 @@ from tests.helpers.schema.export_variations import (
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
     RESTRICTED_NAMESPACE_EXTENSION,
     VARIATION_SCHEMAS,
+    comparable_elements,
     merge_variation_schemas,
 )
 from tests.helpers.schema_cache import install_processed_core_schema_branch
@@ -512,7 +513,7 @@ class SchemaExportRoundTripTests(TestInfrahubApp):
             declared_kinds
         )
         assert declared_kinds <= set(source)
-        assert target == source
+        assert comparable_elements(target, round_trip.mode) == comparable_elements(source, round_trip.mode)
 
     def test_load_of_the_export_gives_only_deprecation_warnings(self, round_trip: SchemaExportRoundTrip) -> None:
         assert _warning_keys(round_trip.target_warnings) == _expected_load_warnings(round_trip.export)

@@ -19,7 +19,7 @@
 
 A schema owner who runs more than one Infrahub instance cannot copy the schema from one instance to another today. `infrahubctl schema export` writes values Infrahub generated and elements the schema owner did not define, so the file does not load without editing. The export rules are written by hand in the SDK and fall behind the schema model.
 
-Infrahub needs to produce the export itself, as one document in the schema file format that loads into an empty instance with no edits and with no warnings other than deprecation warnings for `display_labels` and `default_filter`. `infrahubctl schema export` uses that export and the client-side export logic in the SDK is removed.
+Infrahub needs to produce the export itself, as one document in the schema file format that loads into an empty instance with no edits and with no warnings other than deprecation warnings for `display_labels` and, in `FULL` mode, `default_filter`. `infrahubctl schema export` uses that export and the client-side export logic in the SDK is removed.
 
 Not decided yet:
 
@@ -114,7 +114,8 @@ Cases the export handles in a defined way:
 - A value the schema owner wrote that equals the derived value is left out in `BRIEF` mode. After the load, the value follows the field it is derived from, so renaming an attribute later changes a label that was set explicitly (D3).
 - A derived value can be written in `BRIEF` mode next to the value it is derived from. Example: an attribute with `default_value` gets `optional: true` written, although processing would derive it from the default value. The export loads to the same schema; it can be longer than the files the schema owner wrote (FR-006). A `unique: true` attribute is not in this case: `unique` is always kept, so `BRIEF` leaves out the `human_friendly_id` and `uniqueness_constraints` processing derives from it (agreed by the feature owner on 2026-11-27).
 - A property a node took from its generic, and whose value still equals the generic's, is written on the node. On the target, as on the source, a later change to the generic does not reach that node (D4).
-- A node or generic that has the deprecated `display_labels` or `default_filter` set gives a deprecation warning when the export is loaded (the warnings come from `backend/infrahub/core/schema/__init__.py::SchemaRoot.gather_warnings`). Because of FR-005, the export writes these properties on each node that took them from a generic, so the load gives the warning for each of those nodes as well as for the generic when the generic is in the export. Loading the source files gave it only where the schema owner wrote the property. This includes generics Infrahub defines: `BuiltinIPPrefix` and `BuiltinIPAddress` set `default_filter`, so a load of the export of `models/base/` warns for `IpamIPPrefix` and `IpamIPAddress`, although the schema owner never wrote the property.
+- A `BRIEF` export does not write `default_filter` (FR-006a). On the target, a node or generic that had its own `default_filter`, or took it from an exported generic, has none. A node that takes it from a generic Infrahub defines, such as `IpamIPPrefix` from `BuiltinIPPrefix`, takes it again on load. Infrahub and the SDK still read `default_filter`: the SDK `get` by a value that is not an ID, a plain-string peer of a generic in an object file, and the check of a repository object file, which needs `human_friendly_id` or `default_filter` on the kind.
+- A node or generic that has the deprecated `display_labels`, or in `FULL` mode `default_filter`, set gives a deprecation warning when the export is loaded (the warnings come from `backend/infrahub/core/schema/__init__.py::SchemaRoot.gather_warnings`). Because of FR-005, the export writes these properties on each node that took them from a generic, so the load gives the warning for each of those nodes as well as for the generic when the generic is in the export. Loading the source files gave it only where the schema owner wrote the property. This includes generics Infrahub defines: `BuiltinIPPrefix` and `BuiltinIPAddress` set `default_filter`, so a load of the `FULL` export of `models/base/` warns for `IpamIPPrefix` and `IpamIPAddress`, although the schema owner never wrote the property.
 - Loaded into an instance that already has some of the same nodes, the export is merged into the existing schema and removes nothing, in both modes. Nodes, generics, attributes and relationships that the target has and the source does not stay on the target. A value the source does not set, such as a `description` removed on the source, is not written in the export, so the target keeps its own value.
 - Loaded back into the instance it came from, an export of a NumberPool attribute stored with the deprecated `start_range` and `end_range` updates the schema once, because the export writes them as `ranges` (FR-009). The pool keeps the same ranges. Found when loading a `FULL` export of `models/base/` back into its source instance on 2026-11-30.
 - Loaded into an instance that holds an earlier version of the same schema, the export can give a different result than the schema changes on the source would have given, and the load reports no error. Example: on the source, `name` was renamed to `hostname` and a new `name` was added. The target matches attributes by name, so its existing `name` keeps its values and `hostname` is created empty (D13).
@@ -135,6 +136,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
   - profile and template schemas;
   - generated relationships;
   - IDs and hashes;
+  - the `state` of each dropdown choice, which is always `present` for a stored choice (requested on 2026-12-01);
   - extensions to kinds in restricted namespaces and to the kinds in the second item.
 - **FR-004**: Attributes and relationships marked `inherited` MUST be written only on the generic that defines them, in both modes (D6).
 - **FR-005**: The export MUST write on the node each of these properties that the node took from its generic, when the node's value equals the value of the first generic in `inherit_from` that sets it (D4):
@@ -147,10 +149,12 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
   - `icon`
   - `order_by`
 
-  A property whose value on the node differs from the generic's follows FR-006 in `BRIEF` mode. Example: processing adds a node's own `unique: true` attribute to the `uniqueness_constraints` it took from the generic, and a load produces the same merged value again.
-- **FR-006**: In `BRIEF` mode, the export MUST leave out a value when processing would produce the same value on load, and write it otherwise. This applies to `order_weight` with no special rule (D3). There are two exceptions:
+  A property whose value on the node differs from the generic's follows FR-006 in `BRIEF` mode. Example: processing adds a node's own `unique: true` attribute to the `uniqueness_constraints` it took from the generic, and a load produces the same merged value again. In `BRIEF` mode, `default_filter` follows FR-006a instead.
+- **FR-006**: In `BRIEF` mode, the export MUST leave out a value when processing would produce the same value on load, and write it otherwise. This applies to `order_weight` with no special rule (D3). There are three exceptions:
   - the properties in FR-005;
-  - a derived value MAY be written when the export also writes the value it is derived from, for example `optional: true` next to a `default_value`. The export MUST still load to the same schema (SC-001). This differs from D3 and needs the feature owner's agreement (decided in planning on 2026-11-26).
+  - a derived value MAY be written when the export also writes the value it is derived from, for example `optional: true` next to a `default_value`. The export MUST still load to the same schema (SC-001). This differs from D3 and needs the feature owner's agreement (decided in planning on 2026-11-26);
+  - the fields in FR-006a.
+- **FR-006a**: In `BRIEF` mode, the export MUST NOT write the deprecated `default_filter` of a node or generic, although the target then does not have it. Only `FULL` mode writes it (requested on 2026-12-01).
 - **FR-007**: In `FULL` mode, the export MUST write every value of the user-defined nodes, generics, attributes and relationships, including derived values such as `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute. The exclusions in FR-003 and FR-004 still apply (D6).
 - **FR-008**: The export MUST write validation settings (`regex`, `min_length`, `max_length`) only in `parameters` (D5).
 - **FR-009**: The export MUST write NumberPool ranges only as `ranges`. It MUST convert the deprecated `start_range` and `end_range` into one range with the same bounds, and a bound that was not set stays unset (D5).
@@ -165,6 +169,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
 
 - **FR-013**: `infrahubctl schema export` MUST call the export endpoint and MUST offer a `--mode` option with the same values as the endpoint (D6, D8).
 - **FR-014**: `infrahubctl schema export` MUST write one file per namespace by default, and MUST offer an option that writes one file for all namespaces (D9).
+- **FR-014a**: `infrahubctl schema export` MUST pass each file through the formatting that `infrahubctl schema format` applies with no option, before it writes the file. `infrahubctl schema format` MUST write the Infrahub version field directly after `version` (requested on 2026-12-01).
 - **FR-015**: `infrahubctl schema export --namespaces` MUST pass the selected namespaces to the endpoint.
 - **FR-016**: Against a server without the export endpoint, `infrahubctl schema export` MUST fail with a message that names the server version needed. The client-side export logic in the SDK MUST be removed (D8).
 
@@ -196,7 +201,7 @@ All entities exist already. No entity is added.
 
 ### Measurable Outcomes
 
-- **SC-001**: For 100% of the test schemas (`models/base/` and the variation schemas), loading the export into an empty instance gives the same user-defined schema as the source, ignoring IDs, in both `BRIEF` and `FULL` mode.
+- **SC-001**: For 100% of the test schemas (`models/base/` and the variation schemas), loading the export into an empty instance gives the same user-defined schema as the source, ignoring IDs, in both `BRIEF` and `FULL` mode. In `BRIEF` mode the comparison also ignores `default_filter` (FR-006a).
 - **SC-002**: Loading an export into an empty instance on the same release or a newer one gives zero errors, for every test schema. It gives zero warnings, except deprecation warnings for `display_labels` and `default_filter` on a node or generic where the schema owner set the property or that took it from a generic (Edge Cases).
 - **SC-003**: For every test schema, exporting the target again gives a document identical to the first export, apart from the Infrahub version field.
 - **SC-004**: A field that a schema file can set, added to the node, generic, attribute, relationship or attribute-parameter schema models, fails CI until a test schema uses it or it is marked as not needing a test (D12). Read-only fields are not tracked, because the export never writes them.

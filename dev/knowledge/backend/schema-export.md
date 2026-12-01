@@ -64,6 +64,9 @@ The write models are generated from the schema definitions: a field is in them w
 On top of that, both modes remove:
 
 - `id` on every element.
+- `state` on each dropdown choice. The backend `DropdownChoice` has no `state`, so the write model's default
+  `present` would otherwise be written on every choice of a schema that the instance stores. The `state` of
+  nodes, generics, attributes and relationships stays in `FULL`, and `BRIEF` leaves it out as a default value.
 - Nodes and generics in `RESTRICTED_NAMESPACES`, which also removes profile and template schemas.
 - Nodes and generics whose kind the core schema definitions define (`internal_schema`, `core_models`,
   `deprecated_models`), whatever their namespace: `exporter.py::CORE_SCHEMA_KINDS`. Today this adds
@@ -100,20 +103,30 @@ produces again on load. It does not use a list of derived fields; it asks proces
 
 1. Build a candidate from the `FULL` document with every optional field removed, except the fields a node
    takes from its generic (see the last section), the fields marked `keep_in_export`, and the attribute and
-   relationship lists.
+   relationship lists. The fields in `exporter.py::FULL_MODE_ONLY_FIELDS` are removed in every case.
 2. Load the candidate into a copy of the core-only schema, the schema of an empty instance
    (`copy_core_schema_baseline` in the route), and run `SchemaBranch.process`, as a schema load does. When
    processing raises `ValueError`, `ValidationError`, `SchemaNotFoundError` or `AttributePathParsingError`, the
    export returns the `FULL` document and logs a warning.
 3. Compare every write-visible field of each processed element with the stored element, both normalized
-   by `normalize_element_for_comparison` (IDs dropped, deprecated forms converted).
+   by `normalize_element_for_comparison` (IDs dropped, deprecated forms converted). The fields in
+   `FULL_MODE_ONLY_FIELDS` are not compared, so they are never put back and their absence logs no warning.
 4. Copy each differing field that the candidate does not hold back from the `FULL` document.
 5. Repeat from step 2 while the previous pass copied at least one field back.
+
+`FULL_MODE_ONLY_FIELDS` holds the deprecated node and generic fields that `BRIEF` never writes, today
+`default_filter`. This is the one case where a `BRIEF` export does not load to the same schema: on the target,
+a node has no `default_filter` unless it takes one from a generic that Infrahub defines and does not export,
+such as `BuiltinIPPrefix`. The round-trip tests therefore leave these fields out of the `BRIEF` comparison
+(`tests/helpers/schema/export_variations.py::comparable_elements`).
 
 The candidate is a dict at every step, so the final document's set fields are the keys the loop kept. The
 route serializes with `response_model_exclude_unset=True`; without that, every write-model default would
 come back. `infrahubctl schema export` writes the JSON body it received, not the SDK models, so the files
-also keep a field that a newer server returns and the SDK's write models do not declare.
+also keep a field that a newer server returns and the SDK's write models do not declare. Before it writes a
+file, the CLI passes the YAML through `format_schema_text`, the function of `infrahubctl schema format`, with
+no option set: the file gets the `yaml-language-server` header and the key order of that command, and the
+function raises `FormatError` instead of writing a file whose values changed.
 
 In two cases the loop returns a document instead of failing the request. Any other error the loop raises
 fails the request.
@@ -144,7 +157,7 @@ A value that is absent and not in the debug log is one processing derived to the
 
 Because the loop asks processing, the `BRIEF` output of the same stored schema can change between releases
 with no change to the exporter, for example when processing starts deriving a value it did not derive
-before. The export still loads to the same schema. Do not treat a text difference between two exports made
+before. The export still loads to the same schema, apart from `FULL_MODE_ONLY_FIELDS`. Do not treat a text difference between two exports made
 on different releases as a defect on its own.
 
 ## Fields kept unless they hold their default: `keep_in_export`
@@ -221,5 +234,8 @@ generic's, for example `uniqueness_constraints` that processing extended with th
 goes through the loop like any other field. A property added to the constant is kept with no change to the
 exporter.
 
-Consequence: a load of the export also writes the deprecated `display_labels` and `default_filter` on each
-node that took them from a generic, so the load gives a deprecation warning for each of those nodes.
+`default_filter` is the exception: it is in `FULL_MODE_ONLY_FIELDS`, so `BRIEF` removes it even when it is
+pinned.
+
+Consequence: a load of the export also writes the deprecated `display_labels`, and in `FULL` `default_filter`,
+on each node that took them from a generic, so the load gives a deprecation warning for each of those nodes.

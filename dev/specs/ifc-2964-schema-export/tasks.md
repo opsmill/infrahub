@@ -260,6 +260,17 @@ All tasks in this phase change the SDK repository and use `httpx_mock` for the H
 
 ---
 
+## Phase 8: Changes requested on 2026-12-01
+
+**Purpose**: three changes to the export output, requested after the pull requests were opened.
+
+- [X] T056 In `backend/infrahub/schema/export/exporter.py`, leave out the `state` of each dropdown choice in both modes (spec FR-003). Test it in `backend/tests/unit/schema/export/test_full_mode.py` for both modes
+- [X] T057 In `backend/infrahub/schema/export/exporter.py`, never write `default_filter` in `BRIEF` mode and do not compare it in the reduction loop (spec FR-006a). Leave it out of the `BRIEF` round-trip comparisons in the unit and functional tests. Test that `BRIEF` writes it nowhere and `FULL` writes it on each element that has it
+- [X] T058 In `python_sdk/infrahub_sdk/ctl/schema.py`, pass each exported file through `format_schema_text` before it is written, and in `python_sdk/infrahub_sdk/ctl/schema_format.py` put `infrahub_version` directly after `version` and remove the line-width limit (spec FR-014a). Test both in the SDK unit tests
+- [X] T059 Update `docs/docs/schema/export.mdx`, `dev/knowledge/backend/schema-export.md`, the spec, the quickstart and the changelog fragments of both repositories
+
+---
+
 ## Dependencies and execution order
 
 ### Phase dependencies

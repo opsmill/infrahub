@@ -20,6 +20,7 @@ from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_bas
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
     ATTRIBUTE_SETTINGS,
+    DEPRECATED_DISPLAY_FIELDS,
     DEPRECATED_VALIDATION_FIELDS,
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
     INHERITED_PROPERTIES,
@@ -313,12 +314,24 @@ def test_brief_export_writes_the_properties_a_node_took_from_its_generic(schema_
         "human_friendly_id": ["name__value"],
         "display_label": "name__value",
         "display_labels": ["name__value"],
-        "default_filter": "name__value",
+        "default_filter": None,
         "menu_placement": "PinnedRack",
         "uniqueness_constraints": [["name__value"]],
         "icon": "mdi:router",
         "order_by": ["name__value"],
     }
+
+
+def test_brief_export_writes_no_default_filter(schema_exporter: SchemaExporter) -> None:
+    with capture_logs() as records:
+        elements = _brief_export(schema_exporter, DEPRECATED_DISPLAY_FIELDS)
+
+    assert {kind: element.get("default_filter") for kind, element in elements.items()} == {
+        "OldstyleAsset": None,
+        "OldstyleServer": None,
+        "OldstylePrinter": None,
+    }
+    assert _exporter_warnings(records) == []
 
 
 def test_brief_export_leaves_out_a_label_equal_to_the_derived_label(schema_exporter: SchemaExporter) -> None:

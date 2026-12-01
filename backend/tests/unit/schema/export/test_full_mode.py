@@ -15,6 +15,8 @@ from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline, is_generated_relationship
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
+    ATTRIBUTE_SETTINGS,
+    DEPRECATED_DISPLAY_FIELDS,
     DEPRECATED_VALIDATION_FIELDS,
     NUMBER_POOL_RANGES,
 )
@@ -54,6 +56,10 @@ def _valued_fields(model: type[BaseModel], stored: dict[str, Any], skipped: set[
     return {name: written[name] for name, value in valued.items() if value is not None}
 
 
+def _without_state(choice: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in choice.items() if name != "state"}
+
+
 def _missing_values(exported: dict[str, Any], expected: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in expected.items() if exported.get(name) != value}
 
@@ -84,6 +90,8 @@ def _values_missing_from_export(stored_element: NodeSchema | GenericSchema, expo
         exported_attribute = exported_attributes.get(attribute["name"], {})
         attribute_model, parameters_model = _attribute_models(attribute)
         expected = _valued_fields(attribute_model, attribute, skipped=NOT_EXPORTED_FIELDS | DEPRECATED_ATTRIBUTE_FIELDS)
+        if "choices" in expected:
+            expected["choices"] = [_without_state(choice) for choice in expected["choices"]]
         missing.update(
             {
                 f"attributes.{attribute['name']}.{name}": value
@@ -174,6 +182,33 @@ def test_full_export_writes_the_state_of_each_element(
     )
     assert len(states) > len(elements)
     assert set(states.values()) == {PRESENT_STATE}
+
+
+def test_full_export_writes_the_default_filter(schema_exporter: SchemaExporter) -> None:
+    elements = _full_export(schema_exporter, load_on_new_baseline(DEPRECATED_DISPLAY_FIELDS.payload()))
+
+    assert {kind: element.get("default_filter") for kind, element in elements.items()} == {
+        "OldstyleAsset": "name__value",
+        "OldstyleServer": "name__value",
+        "OldstylePrinter": "name__value",
+    }
+
+
+@pytest.mark.parametrize("mode", [pytest.param(mode, id=mode.value) for mode in SchemaExportMode])
+def test_export_writes_no_state_on_a_dropdown_choice(schema_exporter: SchemaExporter, mode: SchemaExportMode) -> None:
+    source = load_on_new_baseline(ATTRIBUTE_SETTINGS.payload())
+
+    document = schema_exporter.export(schema_branch=source, mode=mode, namespaces=None)
+
+    category = next(
+        attribute
+        for attribute in _exported_elements(document.model_dump(exclude_unset=True))["DetailItem"]["attributes"]
+        if attribute["name"] == "category"
+    )
+    assert category["choices"] == [
+        {"name": "small", "label": "Small", "description": "Fits in one rack unit", "color": "#00ff00"},
+        {"name": "large", "label": "Large", "description": "", "color": "#ed6a5a"},
+    ]
 
 
 def test_full_export_never_builds_a_baseline() -> None:

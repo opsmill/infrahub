@@ -61,9 +61,11 @@ A release earlier than 1.13.0 does not have the endpoint. It answers `GET /api/s
   </TabItem>
 </Tabs>
 
-An export holds the schema file format version, the Infrahub version of the instance that produced it, then the generics and the nodes. The example below is the `BRIEF` export of a `Network` namespace with one generic and two nodes:
+An export holds the schema file format version, the Infrahub version of the instance that produced it, then the generics and the nodes. `infrahubctl schema export` writes each file in the layout that `infrahubctl schema format` gives a schema file: the file starts with the `yaml-language-server` comment that links the schema file format, and the keys of each node, generic, attribute, relationship and dropdown choice are in the order that `infrahubctl schema format` uses. The example below is the `BRIEF` export of a `Network` namespace with one generic and two nodes:
 
 ```yaml
+---
+# yaml-language-server: $schema=https://schema.infrahub.app/infrahub/schema/latest.json
 version: '1.0'
 infrahub_version: <version of the source instance>
 generics:
@@ -82,9 +84,9 @@ generics:
       - name: device
         peer: NetworkDevice
         kind: Parent
-        identifier: networkdevice__networkinterface
         cardinality: one
         optional: false
+        identifier: networkdevice__networkinterface
 nodes:
   - name: Device
     namespace: Network
@@ -136,11 +138,13 @@ The schema an instance stores holds two kinds of values: the values you wrote in
 
 `BRIEF`, the default, leaves out every value that Infrahub derives again when the export is loaded. To find these values, Infrahub loads the export into a copy of the schema of an empty instance, and writes back each value that would otherwise differ from the stored value. The result is close to the files you wrote, and the target gets the same values as the source. In the example above, the `Device` node has no `label`, no `order_weight` and no `human_friendly_id`, because Infrahub derives them from the name of the node, the order of the attributes and the `unique: true` attribute.
 
-`FULL` writes every value of the nodes, generics, attributes and relationships you defined, including the derived ones, such as `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute.
+`BRIEF` also leaves out the deprecated `default_filter` of each node and generic, although the target then does not have it. A node that takes `default_filter` from a generic Infrahub defines, such as `IpamIPPrefix` from `BuiltinIPPrefix`, takes it again on the target.
+
+`FULL` writes every value of the nodes, generics, attributes and relationships you defined, including the derived ones, such as `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute, and including `default_filter`.
 
 Choose the mode by the instance you load the export into:
 
-- An empty instance: use `BRIEF`. Both modes give the same schema on the target, and the `BRIEF` file is shorter to review.
+- An empty instance: use `BRIEF`. Both modes give the same schema on the target, except for `default_filter`, and the `BRIEF` file is shorter to review. Use `FULL` when the target needs `default_filter`.
 - An instance that already has an earlier version of the same nodes: use `FULL`. A value that `BRIEF` leaves out does not replace a different value on the target. For example, when you set a `label` back to the derived value on the source, a `BRIEF` export leaves it out and the target keeps its own label.
 
 ## What an export leaves out
@@ -152,6 +156,7 @@ Both modes leave out:
 - Profile and template schemas, which Infrahub generates for your nodes.
 - Relationships that Infrahub adds to your nodes, such as `member_of_groups`, `subscriber_of_groups`, `profiles`, `object_template`, `parent` and `children`.
 - IDs, which match nothing on another instance.
+- The `state` of a dropdown choice. A choice that the schema stores is always `present`.
 - An attribute or a relationship that a node takes from its generic. It is written only on the generic.
 - Extensions to a node in a reserved namespace or to `IpamNamespace`. An attribute or a relationship you added with an extension to one of your own nodes is written on that node, not in an `extensions` section.
 
@@ -171,7 +176,13 @@ A load of the export gives the same validation settings and pool ranges on the t
 - **The first load of an export into the instance it came from updates the schema when a `NumberPool` attribute was written with `start_range` and `end_range`.** The export writes these settings as `ranges`, so the load stores them in that form, and the schema load reports a change instead of "already up to date". The pool keeps the same ranges and the numbers it allocated. A second load of the same export makes no change.
 - **Each API worker of the Infrahub server runs at most two exports at the same time.** A further export request waits until one of them ends.
 - **Properties that a node takes from its generic are written on the node.** These are the [node-level properties](./generics-and-inheritance#inherited-properties), such as `human_friendly_id`, `display_label`, `uniqueness_constraints`, `icon` and `order_by`. On the target, as on the source, Infrahub does not apply a later change of the property on the generic to that node.
-- **The load gives a deprecation warning for each node that takes `display_labels` or `default_filter` from a generic.** The export writes these properties on each of those nodes, so the load gives the warning for each node as well as for the generic. This includes generics Infrahub defines: `IpamIPPrefix` and `IpamIPAddress` in `models/base/` take `default_filter` from `BuiltinIPPrefix` and `BuiltinIPAddress`, so the load warns for them although you never wrote the property.
+- **The load gives a deprecation warning for each node that takes `display_labels` from a generic, and in `FULL` for each node that takes `default_filter` from a generic.** The export writes these properties on each of those nodes, so the load gives the warning for each node as well as for the generic. In `FULL` this includes generics Infrahub defines: `IpamIPPrefix` and `IpamIPAddress` in `models/base/` take `default_filter` from `BuiltinIPPrefix` and `BuiltinIPAddress`, so the load warns for them although you never wrote the property.
+- **A `BRIEF` export does not keep `default_filter`.** On the target, a node or generic that had its own `default_filter`, or took it from a generic you defined, has none. Infrahub uses `default_filter` in these cases:
+  - An SDK `get` by a value that is not an ID searches the node by its `default_filter`.
+  - A peer written as a plain string in an object file is looked up by the `default_filter` of a peer generic.
+  - Infrahub loads the objects of a repository only for a node that has a `human_friendly_id` or a `default_filter`.
+
+  Set a `human_friendly_id` on these nodes, or export in `FULL`.
 
 ## Load an export into an instance that has some of the same nodes
 
