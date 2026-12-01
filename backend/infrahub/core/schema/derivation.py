@@ -8,6 +8,10 @@ from infrahub.core.constants import SchemaPathType
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+# The only list properties of a kind whose entries a reference can name one by one.
+UNIQUENESS_CONSTRAINTS_PROPERTY = "uniqueness_constraints"
+INHERIT_FROM_PROPERTY = "inherit_from"
+
 
 @dataclass(frozen=True)
 class SchemaValueRef:
