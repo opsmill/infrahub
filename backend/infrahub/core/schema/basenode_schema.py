@@ -38,7 +38,6 @@ NODE_METADATA_ATTRIBUTES = ["_source", "_owner"]
 NODE_PROPERTY_ATTRIBUTES = [DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME]
 INHERITED = "INHERITED"
 
-<<<<<<< HEAD
 SCHEMA_PATH_PROPERTIES = (
     "uniqueness_constraints",
     "human_friendly_id",
@@ -48,16 +47,6 @@ SCHEMA_PATH_PROPERTIES = (
 )
 """The properties of a kind whose values are paths that start with the name of an attribute or a relationship."""
 
-OPTIONAL_TEXT_FIELDS = [
-    "default_filter",
-    "description",
-    "label",
-    "menu_placement",
-    "documentation",
-    "parent",
-    "children",
-]
-=======
 
 class EmptyTextUpdate(Enum):
     """What an empty string does to an optional text field when a schema update is merged."""
@@ -75,7 +64,6 @@ OPTIONAL_TEXT_FIELDS: dict[str, EmptyTextUpdate] = {
     "parent": EmptyTextUpdate.IS_A_VALUE,
     "children": EmptyTextUpdate.IS_A_VALUE,
 }
->>>>>>> origin/stable
 
 
 def _json_schema_extra(schema: JsonDict) -> None:

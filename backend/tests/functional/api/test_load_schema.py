@@ -579,13 +579,8 @@ class TestLoadSchemaAPI(TestInfrahubApp):
         }
         assert expected_after_empty_string.keys() == OPTIONAL_TEXT_FIELDS.keys()
 
-<<<<<<< HEAD
-        country_schema_node = schema_dict["nodes"][1]
-        assert country_schema_node["name"] == "Country"  # type: ignore[index]
-=======
         country_schema_node: dict[str, Any] = schema_dict["nodes"][1]
         assert country_schema_node["name"] == "Country"
->>>>>>> origin/stable
         for field_name in OPTIONAL_TEXT_FIELDS:
             assert field_name in country_schema_node
 
@@ -603,20 +598,10 @@ class TestLoadSchemaAPI(TestInfrahubApp):
         assert schema.parent == "TestContinent"
         assert schema.children == "TestContinent"
 
-<<<<<<< HEAD
-        country_schema_node["default_filter"] = ""  # type: ignore[index]
-        country_schema_node["description"] = ""  # type: ignore[index]
-        country_schema_node["label"] = ""  # type: ignore[index]
-        country_schema_node["menu_placement"] = ""  # type: ignore[index]
-        country_schema_node["documentation"] = ""  # type: ignore[index]
-        country_schema_node["parent"] = ""  # type: ignore[index]
-        country_schema_node["children"] = ""  # type: ignore[index]
-=======
         for field_name in OPTIONAL_TEXT_FIELDS:
             country_schema_node[field_name] = ""
         # A kind outside a hierarchy accepts an empty parent, which restricts nothing.
         schema_dict["nodes"][2]["parent"] = ""
->>>>>>> origin/stable
 
         creation = await client.schema.load(schemas=[schema_dict])
         assert creation.schema_updated
