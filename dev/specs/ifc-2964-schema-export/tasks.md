@@ -260,9 +260,9 @@ All tasks in this phase change the SDK repository and use `httpx_mock` for the H
 
 ---
 
-## Phase 8: Changes requested on 2026-12-01
+## Phase 8: Changes from the pull request review on 2026-12-01
 
-**Purpose**: three changes to the export output, requested after the pull requests were opened.
+**Purpose**: three changes to the export output, decided by Baptiste and Patrick in the review of the pull requests on 2026-12-01.
 
 - [X] T056 In `backend/infrahub/schema/export/exporter.py`, leave out the `state` of every node, generic, attribute, relationship and dropdown choice in both modes (spec FR-003). Test it in `backend/tests/unit/schema/export/test_full_mode.py` for both modes
 - [X] T057 In `backend/infrahub/schema/export/exporter.py`, never write `default_filter` in `BRIEF` mode and do not compare it in the reduction loop (spec FR-006a). Leave it out of the `BRIEF` round-trip comparisons in the unit and functional tests. Test that `BRIEF` writes it nowhere and `FULL` writes it on each element that has it
