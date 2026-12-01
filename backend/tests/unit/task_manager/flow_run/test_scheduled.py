@@ -162,6 +162,7 @@ class TestScheduledWorkflowSummaryService:
         assert summaries[0].failed_count == 3
         assert summaries[0].cancelled_count == 57
         assert summaries[0].window_start == NOW - timedelta(hours=24)
+        assert summaries[0].window_end == NOW
         assert len(counter.calls) == 2
         for flow_run_filter in counter.calls:
             assert flow_run_filter.expected_start_time is not None

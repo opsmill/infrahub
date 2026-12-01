@@ -12,6 +12,7 @@ export const GET_SCHEDULED_WORKFLOWS = graphql(`
         failed_count
         cancelled_count
         window_start
+        window_end
         latest_run {
           id
           state

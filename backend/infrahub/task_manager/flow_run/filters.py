@@ -47,8 +47,10 @@ class FlowRunFilterBuilder:
             tags=FlowRunFilterTags(all_=filter_tags or None, any_=type_tags or None),
         )
 
-        if criteria.expected_start_after:
-            flow_run_filter.expected_start_time = FlowRunFilterExpectedStartTime(after_=criteria.expected_start_after)
+        if criteria.expected_start_after or criteria.expected_start_before:
+            flow_run_filter.expected_start_time = FlowRunFilterExpectedStartTime(
+                after_=criteria.expected_start_after, before_=criteria.expected_start_before
+            )
 
         if criteria.ids:
             flow_run_filter.id = FlowRunFilterId(any_=[self._to_uuid(id) for id in criteria.ids])

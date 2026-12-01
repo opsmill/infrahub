@@ -1080,6 +1080,19 @@ query TaskQuery($workflow_type: [WorkflowType], $state: [StateType], $since: Dat
 }
 """
 
+QUERY_TASK_BY_PERIOD = """
+query TaskQuery($since: DateTime, $until: DateTime) {
+  InfrahubTask(workflow_type: [INTERNAL], expected_start_after: $since, expected_start_before: $until) {
+    count
+    edges {
+      node {
+        title
+      }
+    }
+  }
+}
+"""
+
 QUERY_TASK_BY_ID = """
 query TaskQuery($ids: [String]) {
   InfrahubTask(ids: $ids) {
@@ -1247,6 +1260,42 @@ class TestTaskQueryWorkflowType:
             branch=default_branch,
             query=QUERY_TASK_BY_WORKFLOW_TYPE,
             variables={"workflow_type": ["INTERNAL"], "since": (NOW - timedelta(days=1)).isoformat()},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert sorted(edge["node"]["title"] for edge in result.data["InfrahubTask"]["edges"]) == [
+            "internal-cancelled-before-start",
+            "internal-completed",
+            "internal-failed",
+            "internal-tagged-at-run-time",
+        ]
+        assert result.data["InfrahubTask"]["count"] == 4
+
+    async def test_expected_start_before_leaves_out_runs_planned_later(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+        prefect_client: PrefectClient,
+    ) -> None:
+        await prefect_client.create_flow_run(
+            flow=dummy_flow,
+            name="internal-planned-later",
+            tags=[INTERNAL_TAG],
+            state=Scheduled(scheduled_time=NOW + timedelta(hours=1)),
+        )
+
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query=QUERY_TASK_BY_PERIOD,
+            variables={
+                "since": (NOW - timedelta(days=1)).isoformat(),
+                "until": (NOW + timedelta(minutes=1)).isoformat(),
+            },
         )
 
         assert result.errors is None

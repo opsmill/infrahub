@@ -52,6 +52,7 @@ class ScheduledWorkflowSummary(BaseModel):
     failed_count: int
     cancelled_count: int
     window_start: datetime
+    window_end: datetime
 
 
 class ScheduledWorkflowSummaryService:
@@ -130,6 +131,7 @@ class ScheduledWorkflowSummaryService:
             failed_count=failed_count,
             cancelled_count=cancelled_count,
             window_start=window_start,
+            window_end=now,
         )
 
     async def _count(self, deployment_id: UUID, states: list[StateType], start: datetime, end: datetime) -> int:

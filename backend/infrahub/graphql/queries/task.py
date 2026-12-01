@@ -116,6 +116,7 @@ class Tasks(ObjectType):
         workflow: list[str] | None = None,
         workflow_type: list[WorkflowType] | None = None,
         expected_start_after: datetime | None = None,
+        expected_start_before: datetime | None = None,
         related_node__ids: list | None = None,
         q: str | None = None,
         log_limit: int | None = None,
@@ -134,6 +135,7 @@ class Tasks(ObjectType):
             workflows=workflow,
             workflow_types=workflow_type,
             expected_start_after=expected_start_after,
+            expected_start_before=expected_start_before,
             related_nodes=related_nodes,
             log_limit=log_limit,
             log_offset=log_offset,
@@ -161,6 +163,7 @@ class Tasks(ObjectType):
         workflows: list[str] | None = None,
         workflow_types: list[WorkflowType] | None = None,
         expected_start_after: datetime | None = None,
+        expected_start_before: datetime | None = None,
         tags: list[str] | None = None,
         branch: str | None = None,
         limit: int | None = None,
@@ -179,6 +182,7 @@ class Tasks(ObjectType):
             workflows=workflows,
             workflow_types=workflow_types,
             expected_start_after=expected_start_after,
+            expected_start_before=expected_start_before,
             tags=tags,
             branch=branch,
             limit=limit,
@@ -203,6 +207,9 @@ Task = Field(
     workflow_type=List(TaskWorkflowType),
     expected_start_after=DateTime(
         required=False, description="Return only the runs expected to start at or after this time"
+    ),
+    expected_start_before=DateTime(
+        required=False, description="Return only the runs expected to start at or before this time"
     ),
     ids=List(String),
     q=String(required=False),

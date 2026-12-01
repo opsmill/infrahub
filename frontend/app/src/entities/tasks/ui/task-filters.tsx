@@ -8,7 +8,11 @@ import usePagination from "@/shared/hooks/usePagination";
 import { SEARCH_FILTERS } from "@/entities/nodes/filters/domain/model/filter";
 import { getFiltersFromFormData } from "@/entities/nodes/filters/domain/rules/getFiltersFromFormData";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
-import { RUN_SCOPE_FILTERS } from "@/entities/tasks/domain/model/task";
+import {
+  RUN_SCOPE_FILTERS,
+  WORKFLOW_TYPE_FILTER,
+  WORKFLOW_TYPE_INTERNAL,
+} from "@/entities/tasks/domain/model/task";
 import { TasksFilterForm } from "@/entities/tasks/ui/tasks-filter-form";
 
 export const TaskFilters = () => {
@@ -28,8 +32,15 @@ export const TaskFilters = () => {
   };
 
   const handleSubmit = (formData: Record<string, FormFieldValue>) => {
-    const runScopeFilters = filters.filter((filter) => RUN_SCOPE_FILTERS.includes(filter.name));
-    const newFilters = [...getFiltersFromFormData(formData), ...runScopeFilters];
+    const formFilters = getFiltersFromFormData(formData);
+    // Scheduled flows are internal, so their limits would leave any other type with an empty list.
+    const keepsInternalType = formFilters.some(
+      (filter) => filter.name === WORKFLOW_TYPE_FILTER && filter.value === WORKFLOW_TYPE_INTERNAL
+    );
+    const runScopeFilters = keepsInternalType
+      ? filters.filter((filter) => RUN_SCOPE_FILTERS.includes(filter.name))
+      : [];
+    const newFilters = [...formFilters, ...runScopeFilters];
 
     setPagination({
       ...pagination,

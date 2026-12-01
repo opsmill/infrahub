@@ -244,6 +244,7 @@ Task: "T023 Component test for InfrahubTaskScheduledWorkflows in backend/tests/c
 ### Implementation differences from this plan
 
 - T008: `Tasks.resolve` needs a GraphQL context, so the argument mapping is covered by the component tests in T009, not by a unit test. The unit test covers the serializer only.
+- T029 to T031: the drill-down link also sets an end limit, the summary's `window_end`, through the new `InfrahubTask` argument `expected_start_before`. Without it, the runs that Prefect plans in advance filled the first pages. Applying the filter form with a type other than Internal drops the flow and period limits, because they only match internal runs.
 - T018: "Workflow type" is a single-select `DropdownField`, like the existing "State" filter. The GraphQL argument still accepts a list.
 - T030/T033: the line above the list is the component `TaskRunScopeNotice` (`frontend/app/src/entities/tasks/ui/task-run-scope-notice.tsx`), tested in `task-run-scope-notice.test.tsx`.
 - T031/T032: no `pages/tasks/layout.tsx`. Each Tasks page renders `TasksTabs` (`frontend/app/src/entities/tasks/ui/tasks-tabs.tsx`) inside its own card, because the list page keeps its own title, count badge and loading states. `/tasks/scheduled` is a sibling route of `:taskId`.

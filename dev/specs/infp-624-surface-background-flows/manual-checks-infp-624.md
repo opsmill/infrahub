@@ -31,6 +31,13 @@ Decided by Daniel on 2026-12-01: "fix in this session all those things that can 
 | O1 | `InfrahubTask(limit: 300)` fails with a server error | Fixed in this branch (not caused by it) | Fixed: `limit` above 200 returns "limit cannot be greater than 200"; changelog `+task-list-limit-error.fixed.md` |
 | O2 | "Task Overview" badge ignores the filters | Fixed in this branch (not caused by it) | Fixed: the badge counts with the list filters (`use-task-list-filters.ts`); changelog `+task-overview-count-filters.fixed.md` |
 
+PR review findings fixed later (opsmill/infrahub#11823, 2026-12-01):
+
+| # | Finding | State |
+|---|---|---|
+| R1 | The drill-down list opened on future `Scheduled` runs (part of Q1) | Fixed: the summary returns `window_end` and the link sets `expected_start_before`, so the list covers the same period as the counts. The plain "Internal" list still shows future runs first, so Q1 stays open for that list. |
+| R2 | Applying a type other than Internal kept the drill-down limits and emptied the list | Fixed: `task-filters.tsx` keeps the limits only while the type is Internal; test fails without the fix |
+
 Automated checks after the fixes: backend 134 unit and 24 component tests pass; ruff, ty and mypy clean; biome clean on the changed files; knip clean; betterer 167 issues, unchanged; frontend 91 of 92 tests pass, the failure is the flaky `branch-tasks-card.test.tsx` that also fails without this branch's frontend changes.
 
 ## Recheck after the fixes

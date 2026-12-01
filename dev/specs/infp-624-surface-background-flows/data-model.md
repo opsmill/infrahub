@@ -13,12 +13,13 @@ Existing enum `infrahub/workflows/constants.py::WorkflowType`: `INTERNAL`, `CORE
 
 ## Flow run query criteria (changed)
 
-`infrahub/task_manager/flow_run/models.py::FlowRunQueryCriteria` gets two optional fields:
+`infrahub/task_manager/flow_run/models.py::FlowRunQueryCriteria` gets three optional fields:
 
 | Field | Type | Rule |
 |---|---|---|
 | `workflow_types` | `list[WorkflowType] \| None` | `None` or empty: current filter, with `TAG_NAMESPACE` required. Not empty: `tags.any_` = the workflow-type tag of each type, and no `TAG_NAMESPACE` (research R1, R3). |
 | `expected_start_after` | `datetime \| None` | Must be timezone-aware. Maps to `expected_start_time.after_` (research R9). |
+| `expected_start_before` | `datetime \| None` | Must be timezone-aware. Maps to `expected_start_time.before_`, so that the drill-down leaves out the runs Prefect plans in advance. |
 
 ## Enriched flow run (changed)
 
@@ -38,6 +39,7 @@ One item for each catalogue workflow of type `INTERNAL` that has a `cron` and a 
 | `failed_count` | `int` | Runs in state `FAILED` or `CRASHED` in the window (research R5) |
 | `cancelled_count` | `int` | Runs in state `CANCELLED` in the window |
 | `window_start` | `datetime` | Now − 24 hours, UTC. Returned so that the drill-down uses the same window. |
+| `window_end` | `datetime` | Now, UTC: the end of the window. The drill-down uses it as its end limit. |
 
 ### Scheduled workflow run
 

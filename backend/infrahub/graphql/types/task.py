@@ -140,6 +140,7 @@ class ScheduledWorkflow(ObjectType):
     failed_count = Int(required=True, description="Failed or crashed runs expected to start in the window")
     cancelled_count = Int(required=True, description="Cancelled runs expected to start in the window")
     window_start = DateTime(required=True, description="Start of the period the counts cover")
+    window_end = DateTime(required=True, description="End of the period the counts cover")
 
 
 class ScheduledWorkflows(ObjectType):

@@ -16,6 +16,7 @@ export const getScheduledWorkflows = async (): Promise<ScheduledWorkflow[]> => {
     failedCount: edge.failed_count,
     cancelledCount: edge.cancelled_count,
     windowStart: toDateTime(edge.window_start),
+    windowEnd: toDateTime(edge.window_end),
     latestRun: edge.latest_run
       ? {
           id: edge.latest_run.id,

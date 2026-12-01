@@ -50,4 +50,4 @@ Open the **Scheduled flows** tab of the Tasks page. It shows one row for each sc
 
 Some scheduled flows cancel a new run while the previous run is still active. If a run hangs, every later run is cancelled, and the **Cancelled (24h)** count grows by one for each missed run. A growing cancelled count is a sign that the flow is stalled.
 
-Select a row to view the runs of that flow from the last 24 hours. The line above the list names the flow and the start of the period. Select **Clear** to remove these two limits.
+Select a row to view the runs of that flow from the last 24 hours. The list ends at the time the summary was read, so it leaves out the runs that are planned but not due yet. The line above the list names the flow and the start of the period. Select **Clear** to remove these limits. If you change the workflow type to a type other than **Internal**, the list also drops these limits.

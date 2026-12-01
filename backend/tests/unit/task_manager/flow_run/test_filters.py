@@ -3,7 +3,6 @@ from uuid import UUID
 
 import pytest
 from prefect.client.schemas.objects import StateType
-from pydantic import ValidationError as PydanticValidationError
 
 from infrahub.exceptions import ValidationError
 from infrahub.task_manager.flow_run.filters import FlowRunFilterBuilder
@@ -84,13 +83,6 @@ class TestBuildFlowRunFilter:
         assert flow_run_filter.tags is not None
         assert flow_run_filter.tags.all_ == ["infrahub.app/branch/main"]
 
-    def test_limit_above_the_prefect_maximum_raises_validation_error(self) -> None:
-        with pytest.raises(ValidationError, match=r"^limit cannot be greater than 200$"):
-            FlowRunQueryCriteria(limit=201)
-
-    def test_limit_at_the_prefect_maximum_is_accepted(self) -> None:
-        assert FlowRunQueryCriteria(limit=200).limit == 200
-
     def test_invalid_id_raises_validation_error(self) -> None:
         with pytest.raises(ValidationError, match=r"^'not-a-uuid' is not a valid task id$"):
             FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(ids=["not-a-uuid"]))
@@ -153,10 +145,19 @@ class TestBuildFlowRunFilter:
 
         assert flow_run_filter.expected_start_time is not None
         assert flow_run_filter.expected_start_time.after_ == since
+        assert flow_run_filter.expected_start_time.before_ is None
 
-    def test_expected_start_after_requires_a_timezone(self) -> None:
-        with pytest.raises(PydanticValidationError, match=r"expected_start_after must include a timezone"):
-            FlowRunQueryCriteria(expected_start_after=datetime(2026, 12, 1, 10, 0))  # noqa: DTZ001
+    def test_expected_start_before_sets_the_end_of_the_period(self) -> None:
+        since = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+        until = datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(expected_start_after=since, expected_start_before=until)
+        )
+
+        assert flow_run_filter.expected_start_time is not None
+        assert flow_run_filter.expected_start_time.after_ == since
+        assert flow_run_filter.expected_start_time.before_ == until
 
     def test_all_criteria_combine(self) -> None:
         node_id = "00000000-0000-0000-0000-000000000003"

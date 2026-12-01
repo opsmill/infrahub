@@ -24,7 +24,7 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
     const latestRunTime = workflow.latestRun?.startTime ?? workflow.latestRun?.expectedStartTime;
 
     return {
-      link: getScheduledWorkflowRunsUrl(workflow.name, workflow.windowStart),
+      link: getScheduledWorkflowRunsUrl(workflow.name, workflow.windowStart, workflow.windowEnd),
       values: {
         name: {
           value: workflow.name,

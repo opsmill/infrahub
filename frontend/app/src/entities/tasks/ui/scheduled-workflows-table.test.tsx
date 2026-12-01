@@ -6,6 +6,7 @@ import { ScheduledWorkflowsTable } from "@/entities/tasks/ui/scheduled-workflows
 import { render } from "../../../../tests/components/render";
 
 const WINDOW_START = "2026-11-30T12:00:00+00:00";
+const WINDOW_END = "2026-12-01T12:00:00+00:00";
 
 const generateWorkflow = (overrides: Partial<ScheduledWorkflow> = {}): ScheduledWorkflow => ({
   name: "clean-up-deadlocks",
@@ -14,6 +15,7 @@ const generateWorkflow = (overrides: Partial<ScheduledWorkflow> = {}): Scheduled
   failedCount: 0,
   cancelledCount: 0,
   windowStart: WINDOW_START,
+  windowEnd: WINDOW_END,
   latestRun: {
     id: "run-1",
     state: "COMPLETED",
@@ -63,6 +65,7 @@ describe("ScheduledWorkflowsTable", () => {
     expect(href).toContain('{"name":"workflow__value","value":"clean-up-deadlocks"}');
     expect(href).toContain('{"name":"workflow_type__value","value":"INTERNAL"}');
     expect(href).toContain(`{"name":"expected_start_after__value","value":"${WINDOW_START}"}`);
+    expect(href).toContain(`{"name":"expected_start_before__value","value":"${WINDOW_END}"}`);
   });
 
   test("marks a paused schedule", async () => {

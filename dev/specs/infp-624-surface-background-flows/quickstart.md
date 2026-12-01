@@ -77,4 +77,4 @@ Only `git_repositories_sync`, `git-read-only-repositories-check-refs` and `merge
 
 ## Scenario 5: GraphQL contract
 
-Run the example query from [contracts/graphql.md](contracts/graphql.md) in the GraphQL sandbox (`/graphql`), with `$name` = `clean-up-deadlocks` and `$since` = the `window_start` value from `InfrahubTaskScheduledWorkflows`. Expected: `count` > 0, and every node has `workflow_type: INTERNAL`.
+Run the example query from [contracts/graphql.md](contracts/graphql.md) in the GraphQL sandbox (`/graphql`), with `$name` = `clean-up-deadlocks` `$since` = the `window_start` value and `$until` = the `window_end` value from `InfrahubTaskScheduledWorkflows`. Expected: `count` > 0, and every node has `workflow_type: INTERNAL`.

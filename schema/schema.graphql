@@ -27100,6 +27100,8 @@ type Query {
     branch: String
     """Return only the runs expected to start at or after this time"""
     expected_start_after: DateTime
+    """Return only the runs expected to start at or before this time"""
+    expected_start_before: DateTime
     ids: [String]
     limit: Int
     log_limit: Int
@@ -28351,6 +28353,8 @@ type ScheduledWorkflow {
   paused: Boolean!
   """Cron expressions of the active schedules"""
   schedules: [String!]!
+  """End of the period the counts cover"""
+  window_end: DateTime!
   """Start of the period the counts cover"""
   window_start: DateTime!
   workflow_type: WorkflowType!

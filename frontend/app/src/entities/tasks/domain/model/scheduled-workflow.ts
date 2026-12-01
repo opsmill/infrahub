@@ -14,5 +14,6 @@ export type ScheduledWorkflow = {
   failedCount: number;
   cancelledCount: number;
   windowStart: string;
+  windowEnd: string;
   latestRun: ScheduledWorkflowRun | null;
 };

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from prefect.client.schemas.objects import FlowRun, StateType
 from prefect.client.schemas.objects import Log as PrefectLog
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from infrahub.exceptions import ValidationError
 from infrahub.workflows.constants import WorkflowType
@@ -75,14 +75,15 @@ class FlowRunQueryCriteria(BaseModel):
     branch: str | None = None
     workflow_types: list[WorkflowType] | None = None
     expected_start_after: datetime | None = None
+    expected_start_before: datetime | None = None
     limit: int | None = None
     offset: int | None = None
 
-    @field_validator("expected_start_after")
+    @field_validator("expected_start_after", "expected_start_before")
     @classmethod
-    def _require_timezone(cls, value: datetime | None) -> datetime | None:
+    def _require_timezone(cls, value: datetime | None, info: ValidationInfo) -> datetime | None:
         if value is not None and value.tzinfo is None:
-            raise ValueError("expected_start_after must include a timezone")
+            raise ValueError(f"{info.field_name} must include a timezone")
         return value
 
     @field_validator("limit")

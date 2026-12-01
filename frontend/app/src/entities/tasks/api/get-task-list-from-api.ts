@@ -11,6 +11,7 @@ export const GET_TASK_LIST = graphql(`
     $workflowType: [WorkflowType]
     $workflow: [String]
     $expectedStartAfter: DateTime
+    $expectedStartBefore: DateTime
   ) {
     InfrahubTask(
       offset: $offset
@@ -22,6 +23,7 @@ export const GET_TASK_LIST = graphql(`
       workflow_type: $workflowType
       workflow: $workflow
       expected_start_after: $expectedStartAfter
+      expected_start_before: $expectedStartBefore
     ) {
       count
       edges {

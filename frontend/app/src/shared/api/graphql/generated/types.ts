@@ -39108,6 +39108,7 @@ export type QueryInfrahubSearchAnywhereArgs = {
 export type QueryInfrahubTaskArgs = {
   branch?: InputMaybe<Scalars['String']['input']>;
   expected_start_after?: InputMaybe<Scalars['DateTime']['input']>;
+  expected_start_before?: InputMaybe<Scalars['DateTime']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   log_limit?: InputMaybe<Scalars['Int']['input']>;
@@ -40296,6 +40297,8 @@ export type ScheduledWorkflow = {
   paused: Scalars['Boolean']['output'];
   /** Cron expressions of the active schedules */
   schedules: Array<Scalars['String']['output']>;
+  /** End of the period the counts cover */
+  window_end: Scalars['DateTime']['output'];
   /** Start of the period the counts cover */
   window_start: Scalars['DateTime']['output'];
   workflow_type: WorkflowType;

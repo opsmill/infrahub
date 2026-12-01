@@ -2,6 +2,7 @@ import { SEARCH_ANY_FILTER } from "@/entities/nodes/filters/domain/model/filter"
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import {
   EXPECTED_START_AFTER_FILTER,
+  EXPECTED_START_BEFORE_FILTER,
   WORKFLOW_FILTER,
   WORKFLOW_TYPE_FILTER,
 } from "@/entities/tasks/domain/model/task";
@@ -27,6 +28,7 @@ export function useTaskListFilters(relatedNodeId?: string) {
       workflowType: workflowType ? [workflowType] : undefined,
       workflow: workflow ? [workflow] : undefined,
       expectedStartAfter,
+      expectedStartBefore: findValue(EXPECTED_START_BEFORE_FILTER),
     },
   };
 }

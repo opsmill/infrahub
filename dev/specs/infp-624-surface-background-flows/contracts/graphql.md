@@ -16,7 +16,7 @@ enum WorkflowType {
 
 ## `InfrahubTask` (changed)
 
-Two new optional arguments:
+Three new optional arguments:
 
 ```graphql
 InfrahubTask(
@@ -26,6 +26,7 @@ InfrahubTask(
   # new:
   workflow_type: [WorkflowType]
   expected_start_after: DateTime
+  expected_start_before: DateTime
 ): Tasks!
 ```
 
@@ -33,6 +34,7 @@ InfrahubTask(
 |---|---|---|
 | `workflow_type` | Same runs as today (the `infrahub.app` tag is required). | Runs whose workflow-type tag is one of the values. The `infrahub.app` tag is not required. Combines with every other argument using AND. |
 | `expected_start_after` | No time limit. | Runs whose expected start time is at or after the value. Includes runs cancelled before they started. |
+| `expected_start_before` | No time limit. | Runs whose expected start time is at or before the value. Leaves out the runs that Prefect plans in advance. |
 
 `count` uses the same filter as `edges`.
 
@@ -63,6 +65,7 @@ type ScheduledWorkflow {
   failed_count: Int!            # FAILED + CRASHED in the window
   cancelled_count: Int!         # CANCELLED in the window
   window_start: DateTime!       # start of the 24-hour window, UTC
+  window_end: DateTime!         # end of the window: the time of the summary, UTC
 }
 
 type ScheduledWorkflows {
@@ -83,11 +86,12 @@ type Query {
 ## Example: drill-down from a summary row
 
 ```graphql
-query ScheduledFlowRuns($name: String!, $since: DateTime!, $limit: Int, $offset: Int) {
+query ScheduledFlowRuns($name: String!, $since: DateTime!, $until: DateTime!, $limit: Int, $offset: Int) {
   InfrahubTask(
     workflow: [$name]
     workflow_type: [INTERNAL]
     expected_start_after: $since
+    expected_start_before: $until
     limit: $limit
     offset: $offset
   ) {
@@ -97,4 +101,4 @@ query ScheduledFlowRuns($name: String!, $since: DateTime!, $limit: Int, $offset:
 }
 ```
 
-`$since` is the `window_start` value from the summary.
+`$since` and `$until` are the `window_start` and `window_end` values from the summary, so the list covers the same period as the counts.
