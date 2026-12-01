@@ -1099,6 +1099,43 @@ async def test_create_commit_worktree_keeps_a_worktree_that_already_exists(
     assert (worktree.directory / "slow.txt").read_text(encoding="utf-8") == "slow\n"
 
 
+class _FirstListingMissesRepository(InfrahubRepository):
+    """An InfrahubRepository whose first worktree listing is empty, as when another process adds one right after it."""
+
+    listings: int = 0
+
+    def get_worktrees(self, timeout_seconds: float | None = None) -> list[Worktree]:
+        self.listings += 1
+        if self.listings == 1:
+            return []
+        return super().get_worktrees(timeout_seconds=timeout_seconds)
+
+
+async def test_get_commit_worktree_returns_a_worktree_another_process_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A commit worktree added after the listing and before the creation is returned, not False."""
+    repository, commit = await clone_with_a_slow_checkout(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    existing = repository.create_commit_worktree(commit=commit)
+    assert isinstance(existing, Worktree)
+    racing_repository = _FirstListingMissesRepository(
+        id=repository.id,
+        name=repository.name,
+        location=repository.location,
+        default_branch="main",
+        has_origin=True,
+        internal_status=RepositoryInternalStatus.ACTIVE,
+        infrahub_branch_name="main",
+        client=repository.client,
+    )
+
+    worktree = racing_repository.get_commit_worktree(commit=commit)
+
+    assert isinstance(worktree, Worktree)
+    assert worktree.directory == existing.directory
+    assert worktree.commit == commit
+
+
 TIME_LIMIT_SECONDS = 7.0
 
 

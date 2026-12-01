@@ -1,0 +1,1 @@
+Fixed a rare failure of repository tasks, such as generators, checks and artifact generation, that stopped with `AttributeError: 'bool' object has no attribute 'directory'` when two tasks on the same worker prepared the files of the same commit at the same time.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import math
+import os
 import re
 import shutil
 from abc import ABC, abstractmethod
@@ -583,7 +584,12 @@ class InfrahubRepositoryBase(BaseModel, ABC):
 
         # if not worktree exist for this commit already
         # We'll try to create one
-        return self.create_commit_worktree(commit=commit)
+        created = self.create_commit_worktree(commit=commit)
+        if isinstance(created, Worktree):
+            return created
+
+        # Another process created the worktree after the listing above.
+        return self.get_worktree(identifier=commit)
 
     def get_worktrees(self, timeout_seconds: float | None = None) -> list[Worktree]:
         """Return the list of worktrees configured for this repository."""
@@ -935,17 +941,17 @@ class InfrahubRepositoryBase(BaseModel, ABC):
         commit_to_compare = git_repo.commit(second_commit)
         commit_in_branch = git_repo.commit(first_commit)
 
-        changed_files = []
-        removed_files = []
-        added_files = []
+        changed_files: list[str] = []
+        removed_files: list[str] = []
+        added_files: list[str] = []
 
         for x in commit_in_branch.diff(commit_to_compare, create_patch=True):
             if x.a_blob and not x.b_blob and x.a_blob.path not in removed_files:
-                removed_files.append(x.a_blob.path)
+                removed_files.append(os.fspath(x.a_blob.path))
             elif x.a_blob and x.b_blob and x.a_blob.path not in changed_files:
-                changed_files.append(x.a_blob.path)
+                changed_files.append(os.fspath(x.a_blob.path))
             elif not x.a_blob and x.b_blob and x.b_blob.path not in added_files:
-                added_files.append(x.b_blob.path)
+                added_files.append(os.fspath(x.b_blob.path))
 
         return changed_files, added_files, removed_files
 
