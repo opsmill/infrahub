@@ -4,7 +4,8 @@ export type LineageKind =
   | "repository"
   | "number-pool"
   | "ip-pool"
-  | "profile";
+  | "profile"
+  | "template";
 
 export type LineageNode = { id: string; label: string; kind: LineageKind };
 
@@ -16,16 +17,6 @@ export const KIND_SINGULAR: Record<LineageKind, string> = {
   "ip-pool": "IP pool",
   profile: "Profile",
   template: "Template",
-};
-
-export const KIND_LABEL: Record<LineageKind, string> = {
-  account: "Accounts",
-  group: "Account groups",
-  repository: "Repositories",
-  "number-pool": "Number pools",
-  "ip-pool": "IP pools",
-  profile: "Profiles",
-  template: "Object templates",
 };
 
 const REPO_EDGE: LineageNode = {
@@ -202,14 +193,7 @@ DEVICES[17].description = "";
 
 export type LineageKey = "owner" | "source";
 
-/** The node level is named after the object kind of the page, as a person reads it. */
-export const OBJECT_LABEL = "Device";
-
-export type LineageScope =
-  | { type: "node" }
-  | { type: "any-attribute" }
-  | { type: "any-relationship" }
-  | { type: "field"; field: LineageField };
+export type LineageScope = { type: "node" } | { type: "field"; field: LineageField };
 
 export type LineageFilter = { key: LineageKey; scope: LineageScope; value: string };
 
@@ -225,7 +209,7 @@ export const EMPTY_FILTERS: ProtoFilters = { search: "", text: {}, lineage: [] }
 
 export const NODE_SCOPE: LineageScope = { type: "node" };
 
-export function scopeId(scope: LineageScope) {
+function scopeId(scope: LineageScope) {
   return scope.type === "field" ? scope.field : scope.type;
 }
 
@@ -247,10 +231,6 @@ function lineageValues(device: Device, key: LineageKey, scope: LineageScope) {
   switch (scope.type) {
     case "node":
       return [device.node[key]];
-    case "any-attribute":
-      return ATTRIBUTE_FIELDS.map((f) => device.fields[f.name][key]);
-    case "any-relationship":
-      return RELATIONSHIP_FIELDS.map((f) => device.fields[f.name][key]);
     case "field":
       return [device.fields[scope.field][key]];
   }
@@ -304,34 +284,6 @@ export function keyLabel(key: LineageKey) {
   return key === "owner" ? "Owner" : "Source";
 }
 
-export function scopeLabel(scope: LineageScope) {
-  switch (scope.type) {
-    case "node":
-      return OBJECT_LABEL;
-    case "any-attribute":
-      return "Any attribute";
-    case "any-relationship":
-      return "Any relationship";
-    case "field":
-      return fieldLabel(scope.field);
-  }
-}
-
-/** Tag label, for example "Node owner" or "Owner of Name". */
-export function lineageFilterLabel(filter: Pick<LineageFilter, "key" | "scope">) {
-  const key = keyLabel(filter.key);
-  switch (filter.scope.type) {
-    case "node":
-      return `${OBJECT_LABEL} ${key.toLowerCase()}`;
-    case "any-attribute":
-      return `${key} of any attribute`;
-    case "any-relationship":
-      return `${key} of any relationship`;
-    case "field":
-      return `${key} of ${fieldLabel(filter.scope.field)}`;
-  }
-}
-
 export type ApiFilter = { name: string; existsToday: boolean; note?: string };
 
 export function toApiFilter(filter: Pick<LineageFilter, "key" | "scope">): ApiFilter {
@@ -343,10 +295,6 @@ export function toApiFilter(filter: Pick<LineageFilter, "key" | "scope">): ApiFi
         existsToday: false,
         note: "Nodes have no owner or source field in the API",
       };
-    case "any-attribute":
-      return { name: `any__${key}__id`, existsToday: true };
-    case "any-relationship":
-      return { name: `relationship__${key}__id`, existsToday: false };
     case "field":
       if (isRelationshipField(scope.field)) {
         return {

@@ -2,7 +2,6 @@ import { Autocomplete, Button, ListBox, ListBoxItem, Popover, PopoverTrigger } f
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowUpDownIcon,
-  CheckIcon,
   ChevronRightIcon,
   Columns3Icon,
   FolderGit2Icon,
@@ -14,11 +13,11 @@ import {
   UsersIcon,
 } from "lucide-react";
 import React from "react";
-import { Header, type Key, ListBoxSection, TagGroup, TagList } from "react-aria-components";
+import { type Key, TagGroup, TagList } from "react-aria-components";
 import { createPortal } from "react-dom";
 
-import { CountBadge } from "@/shared/components/buttons/count-badge";
 import { Col, Row } from "@/shared/components/container";
+import { CountBadge } from "@/shared/components/display/count-badge";
 import { Icon } from "@/shared/components/display/icon";
 import { SearchInput } from "@/shared/components/inputs/search-input";
 import Content from "@/shared/components/layout/content";
@@ -38,7 +37,6 @@ import {
   type Device,
   IS_EMPTY,
   IS_NOT_EMPTY,
-  KIND_LABEL,
   KIND_SINGULAR,
   type LineageKind,
   type LineageNode,
@@ -526,56 +524,41 @@ function TextFilterForm({
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-// Owners or sources to pick from; picking one applies the filter, as today's filters take one ID
+// Owners or sources to pick from; one value, as today's filters take one ID
 
 interface LineageListProps {
   nodes: LineageNode[];
   selected: string | null;
-  onPick: (id: string) => void;
+  onSelect: (id: string) => void;
   noun: "owners" | "sources";
-  /** Without group headings, each row names its kind instead. */
-  flat?: boolean;
 }
 
-export function LineageList({ nodes, selected, onPick, noun, flat }: LineageListProps) {
-  const groups = (Object.keys(KIND_LABEL) as LineageKind[])
-    .map((kind) => ({ kind, nodes: nodes.filter((n) => n.kind === kind) }))
-    .filter((g) => g.nodes.length > 0);
-
-  const item = (node: LineageNode) => (
-    <ListBoxItem key={node.id} id={node.id} textValue={node.label}>
-      <KindIcon kind={node.kind} />
-      <span className="min-w-0 flex-1 truncate" title={node.label}>
-        {node.label}
-      </span>
-      {flat && (
-        <span className="shrink-0 text-subtle-muted text-xs">{KIND_SINGULAR[node.kind]}</span>
-      )}
-      {node.id === selected && (
-        <CheckIcon aria-label="Current value" className="size-3.5 shrink-0" />
-      )}
-    </ListBoxItem>
-  );
-
+export function LineageList({ nodes, selected, onSelect, noun }: LineageListProps) {
   return (
     <div className="overflow-hidden rounded-md border border-border-strong bg-input">
-      <Autocomplete placeholder={`Search ${noun}`}>
+      <Autocomplete>
         <ListBox
           aria-label={`Pick from ${noun}`}
-          onAction={(key) => onPick(String(key))}
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={selected ? [selected] : []}
+          onSelectionChange={(keys) => {
+            if (keys === "all") return;
+            const id = [...keys][0];
+            if (id) onSelect(String(id));
+          }}
           emptyMessage={`No ${noun} match`}
           className="max-h-72"
         >
-          {flat && nodes.map(item)}
-          {!flat &&
-            groups.map((group) => (
-              <ListBoxSection key={group.kind}>
-                <Header className="px-2 pt-2 pb-1 font-medium text-subtle-muted text-xs">
-                  {KIND_LABEL[group.kind]}
-                </Header>
-                {group.nodes.map(item)}
-              </ListBoxSection>
-            ))}
+          {nodes.map((node) => (
+            <ListBoxItem key={node.id} id={node.id} textValue={node.label}>
+              <KindIcon kind={node.kind} />
+              <span className="min-w-0 flex-1 truncate" title={node.label}>
+                {node.label}
+              </span>
+              <span className="shrink-0 text-subtle-muted text-xs">{KIND_SINGULAR[node.kind]}</span>
+            </ListBoxItem>
+          ))}
         </ListBox>
       </Autocomplete>
     </div>

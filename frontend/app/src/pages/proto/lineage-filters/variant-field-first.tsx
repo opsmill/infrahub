@@ -15,12 +15,10 @@ import {
   OWNERS,
   type ProtoFilters,
   SOURCES,
-  scopeId,
   upsertLineage,
 } from "./data";
 import { InlineSelectTrigger, SentenceForm } from "./form-parts";
 import { type FieldFormProps, type LineageFormProps, LineagePage } from "./lineage-page";
-import { BROAD_SCOPES, scopeFromId } from "./scope-options";
 import { LineageList } from "./shared";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -43,20 +41,33 @@ function initialCondition(field: string, filters: ProtoFilters) {
   return "contains";
 }
 
+function ApplyButton({ isDisabled, onPress }: { isDisabled?: boolean; onPress: () => void }) {
+  return (
+    <div className="flex justify-end">
+      <Button size="sm" isDisabled={isDisabled} onPress={onPress}>
+        Apply
+      </Button>
+    </div>
+  );
+}
+
 function FieldFirstForm({ field, filters, onApply }: FieldFormProps) {
+  const scope: LineageScope = { type: "field", field: field.id as LineageField };
+  const currentValue = (key: LineageKey) =>
+    filters.lineage.find((f) => lineageFilterId(f) === lineageFilterId({ key, scope }))?.value ??
+    null;
+
   const [condition, setCondition] = React.useState(() => initialCondition(field.id, filters));
+  const [picked, setPicked] = React.useState({
+    owner: currentValue("owner"),
+    source: currentValue("source"),
+  });
   const currentText = filters.text[field.id];
   const [text, setText] = React.useState(
     currentText && currentText !== IS_EMPTY && currentText !== IS_NOT_EMPTY ? currentText : ""
   );
-  const scope: LineageScope = { type: "field", field: field.id as LineageField };
   const lineageKey: LineageKey | null =
     condition === "owner" || condition === "source" ? condition : null;
-  const current = lineageKey
-    ? filters.lineage.find(
-        (f) => lineageFilterId(f) === lineageFilterId({ key: lineageKey, scope })
-      )
-    : undefined;
 
   const applyText = (value: string) =>
     onApply({ ...filters, text: { ...filters.text, [field.id]: value } });
@@ -80,13 +91,22 @@ function FieldFirstForm({ field, filters, onApply }: FieldFormProps) {
       }
     >
       {lineageKey && (
-        <LineageList
-          flat
-          nodes={lineageKey === "owner" ? OWNERS : SOURCES}
-          noun={lineageKey === "owner" ? "owners" : "sources"}
-          selected={current?.value ?? null}
-          onPick={(value) => onApply(upsertLineage(filters, { key: lineageKey, scope, value }))}
-        />
+        <>
+          <LineageList
+            key={lineageKey}
+            nodes={lineageKey === "owner" ? OWNERS : SOURCES}
+            noun={lineageKey === "owner" ? "owners" : "sources"}
+            selected={picked[lineageKey]}
+            onSelect={(value) => setPicked({ ...picked, [lineageKey]: value })}
+          />
+          <ApplyButton
+            isDisabled={!picked[lineageKey]}
+            onPress={() => {
+              const value = picked[lineageKey];
+              if (value) onApply(upsertLineage(filters, { key: lineageKey, scope, value }));
+            }}
+          />
+        </>
       )}
 
       {condition === "contains" && (
@@ -111,56 +131,41 @@ function FieldFirstForm({ field, filters, onApply }: FieldFormProps) {
       )}
 
       {(condition === "empty" || condition === "not-empty") && (
-        <div className="flex justify-end">
-          <Button
-            size="sm"
-            autoFocus
-            onPress={() => applyText(condition === "empty" ? IS_EMPTY : IS_NOT_EMPTY)}
-          >
-            Apply
-          </Button>
-        </div>
+        <ApplyButton onPress={() => applyText(condition === "empty" ? IS_EMPTY : IS_NOT_EMPTY)} />
       )}
     </SentenceForm>
   );
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-// Owner and Source entries keep the levels a single field can't express
+// Owner and Source entries filter on the node itself
 
-function BroadLineageForm({ lineageKey, initial, onApply }: LineageFormProps) {
-  const [scope, setScope] = React.useState(initial?.scope ?? NODE_SCOPE);
+function NodeLineageForm({ lineageKey, initial, onApply }: LineageFormProps) {
+  const [value, setValue] = React.useState(initial?.value ?? null);
 
   return (
     <SentenceForm
       sentence={
-        <>
-          <span className="font-medium">{keyLabel(lineageKey)} of</span>
-          <Select
-            aria-label="Level"
-            selectedKey={scopeId(scope)}
-            onSelectionChange={(key) => setScope(scopeFromId(String(key)))}
-          >
-            <InlineSelectTrigger />
-            <SelectList items={BROAD_SCOPES} width="content">
-              {(item) => <SelectItem>{item.label}</SelectItem>}
-            </SelectList>
-          </Select>
+        <span>
+          <span className="font-medium">{keyLabel(lineageKey)}</span>{" "}
           <span className="text-subtle-muted">is</span>
-        </>
+        </span>
       }
     >
       <LineageList
-        flat
         nodes={lineageKey === "owner" ? OWNERS : SOURCES}
         noun={lineageKey === "owner" ? "owners" : "sources"}
-        selected={initial?.value ?? null}
-        onPick={(value) => onApply({ key: lineageKey, scope, value })}
+        selected={value}
+        onSelect={setValue}
+      />
+      <ApplyButton
+        isDisabled={!value}
+        onPress={() => value && onApply({ key: lineageKey, scope: NODE_SCOPE, value })}
       />
     </SentenceForm>
   );
 }
 
 export function VariantFieldFirst() {
-  return <LineagePage Form={BroadLineageForm} FieldForm={FieldFirstForm} />;
+  return <LineagePage Form={NodeLineageForm} FieldForm={FieldFirstForm} />;
 }

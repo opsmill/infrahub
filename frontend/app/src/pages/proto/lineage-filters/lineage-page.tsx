@@ -7,11 +7,11 @@ import { Icon } from "@/shared/components/display/icon";
 import {
   EMPTY_FILTERS,
   fieldLabel,
+  keyLabel,
   type LineageField,
   type LineageFilter,
   type LineageKey,
   lineageFilterId,
-  lineageFilterLabel,
   NODE_BY_ID,
   type ProtoFilters,
   removeLineage,
@@ -44,17 +44,15 @@ export type FieldFormProps = {
   onApply: (filters: ProtoFilters) => void;
 };
 
-function lineageTags(filters: ProtoFilters, fieldFirst: boolean): TagItem[] {
+function lineageTags(filters: ProtoFilters): TagItem[] {
   return filters.lineage.map((filter) => {
     const value = NODE_BY_ID[filter.value]?.label ?? filter.value;
     const id = `lineage:${lineageFilterId(filter)}`;
-    if (fieldFirst && filter.scope.type === "field") {
-      const label = fieldLabel(filter.scope.field);
-      const condition = `${filter.key} is`;
-      return { id, label, condition, value, textValue: `${label} ${condition} ${value}` };
-    }
-    const label = lineageFilterLabel(filter);
-    return { id, label, condition: "is", value, textValue: `${label} is ${value}` };
+    const [label, condition] =
+      filter.scope.type === "field"
+        ? [fieldLabel(filter.scope.field), `${filter.key} is`]
+        : [keyLabel(filter.key), "is"];
+    return { id, label, condition, value, textValue: `${label} ${condition} ${value}` };
   });
 }
 
@@ -65,22 +63,20 @@ export function LineagePage({
   FieldForm,
 }: {
   Form: (props: LineageFormProps) => React.ReactNode;
-  /** When set, attribute and relationship entries open this form, with owner and source as conditions. */
-  FieldForm?: (props: FieldFormProps) => React.ReactNode;
+  /** Attribute and relationship entries open this form, with owner and source as conditions. */
+  FieldForm: (props: FieldFormProps) => React.ReactNode;
 }) {
   const [filters, setFilters] = React.useState<ProtoFilters>(EMPTY_FILTERS);
   const [editing, setEditing] = React.useState<Editing | null>(null);
   const editRef = React.useRef<Element | null>(null);
 
-  const tags = [...textTags(filters), ...lineageTags(filters, !!FieldForm)];
+  const tags = [...textTags(filters), ...lineageTags(filters)];
 
   const menuItem = (key: LineageKey) => ({
     id: key,
     label: key === "owner" ? "Owner" : "Source",
     icon: <Icon icon={key === "owner" ? "mdi:account-key-outline" : "mdi:import"} />,
-    isActive: filters.lineage.some(
-      (f) => f.key === key && (!FieldForm || f.scope.type !== "field")
-    ),
+    isActive: filters.lineage.some((f) => f.key === key && f.scope.type === "node"),
     renderForm: (close: () => void) => (
       <Form
         lineageKey={key}
@@ -92,27 +88,26 @@ export function LineagePage({
     ),
   });
 
-  const fieldForm = (field: { id: string; label: string }, close: () => void) =>
-    FieldForm ? (
-      <FieldForm
-        field={field}
-        filters={filters}
-        onApply={(next) => {
-          setFilters(next);
-          close();
-        }}
-      />
-    ) : null;
+  const fieldForm = (field: { id: string; label: string }, close: () => void) => (
+    <FieldForm
+      field={field}
+      filters={filters}
+      onApply={(next) => {
+        setFilters(next);
+        close();
+      }}
+    />
+  );
 
   const startEdit = (id: string, el: Element) => {
     editRef.current = el;
-    if (FieldForm && id.startsWith("text:")) {
+    if (id.startsWith("text:")) {
       setEditing({ type: "field", field: id.replace("text:", "") as LineageField });
       return;
     }
     const filter = filters.lineage.find((f) => `lineage:${lineageFilterId(f)}` === id);
     if (!filter) return;
-    if (FieldForm && filter.scope.type === "field") {
+    if (filter.scope.type === "field") {
       setEditing({ type: "field", field: filter.scope.field });
     } else {
       setEditing({ type: "lineage", filter });
@@ -133,7 +128,7 @@ export function LineagePage({
               setFilters={setFilters}
               activeCount={tags.length}
               extraItems={[menuItem("owner"), menuItem("source")]}
-              renderFieldForm={FieldForm ? fieldForm : undefined}
+              renderFieldForm={fieldForm}
               isFieldActive={(id) =>
                 filters.lineage.some((f) => f.scope.type === "field" && f.scope.field === id)
               }

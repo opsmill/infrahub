@@ -3,7 +3,7 @@ import type React from "react";
 
 import { classNames } from "@/shared/utils/common";
 
-/** A filter form reads as one sentence on top ("Owner of Device is"), with the choices below it. */
+/** A filter form reads as one sentence on top ("Name owner is"), with the choices below it. */
 export function SentenceForm({
   sentence,
   children,
