@@ -1,7 +1,10 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+
 import pytest
 
-from infrahub.core.constants import RelationshipDeleteBehavior, RelationshipKind
-from infrahub.core.schema import SchemaRoot
+from infrahub.core.constants import HashableModelState, RelationshipDeleteBehavior, RelationshipKind
+from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot, internal_schema
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters
 from infrahub.core.schema.attribute_schema import NumberAttributeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -26,6 +29,8 @@ from tests.unit.core.schema_change.helpers import (
 )
 
 INTERFACES_IDENTIFIER = "interfaceholder__interfaces"
+EXAMPLE_NAMESPACE = "Example"
+EXAMPLE_EQUIPMENT_KIND = f"{EXAMPLE_NAMESPACE}Equipment"
 
 
 def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaLoadResult:
@@ -202,3 +207,74 @@ def test_a_relationship_rename_on_a_generic_alone_reaches_the_inheriting_kinds(
         ]
         for kind in (TestKind.INTERFACE_HOLDER, TestKind.DEVICE)
     } == {TestKind.INTERFACE_HOLDER: ["ports"], TestKind.DEVICE: ["ports"]}
+
+
+def _equipment_generic(*, name_state: HashableModelState, human_friendly_id: list[str]) -> GenericSchema:
+    return GenericSchema(
+        name="Equipment",
+        namespace=EXAMPLE_NAMESPACE,
+        human_friendly_id=human_friendly_id,
+        attributes=[
+            AttributeSchema(name="name", kind="Text", unique=True, state=name_state),
+            AttributeSchema(name="serial", kind="Text"),
+        ],
+    )
+
+
+def _device_node(*, inherit_from: list[str]) -> NodeSchema:
+    return NodeSchema(name="Device", namespace=EXAMPLE_NAMESPACE, inherit_from=inherit_from)
+
+
+def _equipment_base_schema() -> SchemaBranch:
+    """Return the processed internal schema with a generic whose human friendly ID names its unique attribute."""
+    schema = SchemaBranch(cache={}, name="main")
+    for schema_root in (
+        SchemaRoot(**internal_schema),
+        SchemaRoot(
+            generics=[_equipment_generic(name_state=HashableModelState.PRESENT, human_friendly_id=["name__value"])],
+            nodes=[_device_node(inherit_from=[EXAMPLE_EQUIPMENT_KIND])],
+        ),
+    ):
+        schema_root.generate_uuid()
+        schema.load_schema(schema=schema_root)
+    schema.process()
+    return schema
+
+
+@dataclass(frozen=True)
+class InheritedAttributeDroppedTestCase:
+    name: str
+    schema_file: Callable[[], SchemaRoot]
+
+
+INHERITED_ATTRIBUTE_DROPPED_TEST_CASES: list[InheritedAttributeDroppedTestCase] = [
+    InheritedAttributeDroppedTestCase(
+        name="attribute_removed_from_the_generic",
+        schema_file=lambda: SchemaRoot(
+            generics=[_equipment_generic(name_state=HashableModelState.ABSENT, human_friendly_id=[])]
+        ),
+    ),
+    InheritedAttributeDroppedTestCase(
+        name="generic_removed_from_inherit_from",
+        schema_file=lambda: SchemaRoot(nodes=[_device_node(inherit_from=[])]),
+    ),
+]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason=(
+        "processing calculates the human friendly ID and the uniqueness constraint of the node again from the "
+        "inherited attribute that the load marked absent, so the next processing run, which drops that attribute, "
+        "refuses the constraint"
+    ),
+)
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INHERITED_ATTRIBUTE_DROPPED_TEST_CASES])
+def test_a_node_that_stops_inheriting_the_attribute_of_its_human_friendly_id_can_be_processed_again(
+    test_case: InheritedAttributeDroppedTestCase,
+) -> None:
+    base_schema = _equipment_base_schema()
+    result = _load_through_operations(branch_schema=base_schema, schema_root=test_case.schema_file())
+
+    result.schema.duplicate().process()
