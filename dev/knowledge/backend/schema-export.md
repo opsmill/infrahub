@@ -13,7 +13,7 @@ The endpoint is `backend/infrahub/api/schema.py::export_schema`. The work is in
 
 ## The route runs the export in a thread
 
-A `BRIEF` export processes the schema twice or more, which took 1.1 to 1.4 seconds for `models/base/` in local
+A `BRIEF` export processes the schema once or more, which took 1.1 to 1.4 seconds for `models/base/` in local
 runs once the processed core schema was built. The
 route runs it with `asyncio.to_thread`, so the API worker keeps answering other requests. The thread reads
 `SchemaBranch.duplicate_with_own_cache()` of the registry's branch schema, taken on the event loop. A copy made

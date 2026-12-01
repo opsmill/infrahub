@@ -535,6 +535,12 @@ class SchemaExportRoundTripTests(TestInfrahubApp):
         built = _records(round_trip.export_logs, EXPORT_BUILT_EVENT)
 
         assert [record["mode"] for record in built] == [round_trip.mode.value]
+        assert isinstance(built[0]["duration_seconds"], float)
+        assert built[0]["duration_seconds"] >= 0
+        if round_trip.mode == SchemaExportMode.FULL:
+            assert built[0]["passes"] == 0
+        else:
+            assert built[0]["passes"] >= 1
         print(
             f"{request.cls.__name__} {round_trip.mode.value}: schema export in {built[0]['duration_seconds']} s, "
             f"{built[0]['passes']} passes"
