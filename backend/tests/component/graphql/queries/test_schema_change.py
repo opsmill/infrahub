@@ -5,13 +5,17 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.initialization import create_branch
+from infrahub.core.models import SchemaItemCause
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeMigrationStatus,
     SchemaChangeStatus,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
+from infrahub.core.schema_change.history_reader import SchemaOperationMigrationPageQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
@@ -41,6 +45,8 @@ MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
 NBR_OPERATIONS = 3
 MAIN_SUMMARY = "testcar_color_update_and_2_more"
 BRANCH_SUMMARY = "testcar_color_update"
+NBR_BRANCH_MIGRATIONS = SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT + 1
+"""The migration records of each schema change of the branch, all caused by its only operation."""
 
 SCHEMA_CHANGES_QUERY = """
 query($limit: Int, $offset: Int, $status: [SchemaChangeStatus!]) {
@@ -143,6 +149,51 @@ query(
 }
 """
 
+OPERATION_MIGRATIONS_QUERY = """
+query($limit: Int, $operations_limit: Int, $migrations_limit: Int, $migrations_offset: Int) {
+  InfrahubSchemaChange(limit: $limit, offset: 0) {
+    edges {
+      node {
+        id
+        operations(limit: $operations_limit) {
+          edges {
+            node {
+              position
+              migrations(limit: $migrations_limit, offset: $migrations_offset) {
+                count
+                edges {
+                  cause
+                  node {
+                    id
+                    position
+                    migration_name
+                    path
+                    path_type
+                    schema_kind
+                    field_name
+                    property_name
+                    status
+                    errors
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+OPERATION_MIGRATION_COUNT_QUERY = """
+query {
+  InfrahubSchemaChange(offset: 0) {
+    edges { node { id operations { edges { node { position migrations { count } } } } } }
+  }
+}
+"""
+
 NESTED_FIELDS_QUERY = """
 query($limit: Int) {
   InfrahubSchemaChange(limit: $limit, offset: 0) {
@@ -241,6 +292,43 @@ REFUSED_PAGE_CASES: list[RefusedPageCase] = [
         variables={"limit": 1, "applications_limit": 1, "migrations_offset": -1},
         expected_error="offset must be >= 0",
     ),
+    RefusedPageCase(
+        name="operation_migrations_limit_below_1",
+        query=OPERATION_MIGRATIONS_QUERY,
+        variables={"limit": 1, "operations_limit": 1, "migrations_limit": 0},
+        expected_error="limit must be >= 1",
+    ),
+    RefusedPageCase(
+        name="operation_migrations_limit_above_maximum",
+        query=OPERATION_MIGRATIONS_QUERY,
+        variables={"limit": 1, "operations_limit": 1, "migrations_limit": 501},
+        expected_error="limit must be <= 500",
+    ),
+    RefusedPageCase(
+        name="operation_migrations_offset_below_0",
+        query=OPERATION_MIGRATIONS_QUERY,
+        variables={"limit": 1, "operations_limit": 1, "migrations_offset": -1},
+        expected_error="offset must be >= 0",
+    ),
+]
+
+
+@dataclass(frozen=True)
+class OperationMigrationPageCase:
+    name: str
+    variables: dict[str, Any]
+    expected_positions: list[int]
+    """The positions of the migration records on the page of the only operation of the schema change."""
+
+
+OPERATION_MIGRATION_PAGE_CASES: list[OperationMigrationPageCase] = [
+    OperationMigrationPageCase(name="default_limit", variables={}, expected_positions=list(range(50))),
+    OperationMigrationPageCase(
+        name="page_after_the_first", variables={"migrations_offset": 50}, expected_positions=[50]
+    ),
+    OperationMigrationPageCase(
+        name="limit_and_offset", variables={"migrations_limit": 3, "migrations_offset": 2}, expected_positions=[2, 3, 4]
+    ),
 ]
 
 
@@ -285,6 +373,14 @@ NESTED_PAGE_CASES: list[NestedPageCase] = [
 ]
 
 
+def _stated_by(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
+
+
+def _derived_from(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
+
+
 @dataclass(frozen=True)
 class LaterApplication:
     id: str
@@ -319,12 +415,16 @@ async def seeded_query_history(
                 nbr_operations=NBR_OPERATIONS,
                 migrations=[
                     MigrationSeed(
-                        migration=attribute_migration(),
+                        migration=attribute_migration(causes=[_stated_by(0)]),
                         status=SchemaChangeMigrationStatus.APPLIED,
                         nbr_migrations_executed=0,
                     ),
                     MigrationSeed(
-                        migration=attribute_migration(migration_name="attribute.kind.update", field_name="name"),
+                        migration=attribute_migration(
+                            migration_name="attribute.kind.update",
+                            field_name="name",
+                            causes=[_derived_from(0), _stated_by(1)],
+                        ),
                         status=SchemaChangeMigrationStatus.FAILED,
                         nbr_migrations_executed=1,
                         errors=(MIGRATION_ERROR,),
@@ -341,6 +441,10 @@ async def seeded_query_history(
                 changes=[SchemaChangeStatus.APPLIED, SchemaChangeStatus.APPLIED],
                 first_version=3,
                 first_parent_id=main_history.applied_on_branch(default_branch_scope_class.name)[-1].id,
+                migrations=[
+                    MigrationSeed(migration=attribute_migration(field_name=f"field_{index}", causes=[_stated_by(0)]))
+                    for index in range(NBR_BRANCH_MIGRATIONS)
+                ],
             )
         ],
     )
@@ -856,3 +960,155 @@ class TestSchemaChangeHistoryQuery:
         assert (nbr_edges_small_page, nbr_edges_full_page) == (1, 3)
         assert nbr_queries_small_page > 0
         assert nbr_queries_full_page == nbr_queries_small_page
+
+    async def test_migrations_of_each_operation_have_the_cause_on_the_edge_and_the_values_of_the_contract(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+    ) -> None:
+        applied_1, failed, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
+
+        data = await self._query_data(
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY,
+        )
+
+        def describe(operations: dict[str, Any]) -> dict[int, dict[str, Any]]:
+            return {
+                operation["node"]["position"]: {
+                    "count": operation["node"]["migrations"]["count"],
+                    "edges": [
+                        {
+                            "cause": edge["cause"],
+                            "node": {key: value for key, value in edge["node"].items() if key != "id"},
+                        }
+                        for edge in operation["node"]["migrations"]["edges"]
+                    ],
+                }
+                for operation in operations["edges"]
+            }
+
+        def color_addition(status: str) -> dict[str, Any]:
+            return {
+                "position": 0,
+                "migration_name": "node.attribute.add",
+                "path": "schema/TestCar/color",
+                "path_type": "ATTRIBUTE",
+                "schema_kind": "TestCar",
+                "field_name": "color",
+                "property_name": None,
+                "status": status,
+                "errors": [],
+            }
+
+        name_kind_update = {
+            "position": 1,
+            "migration_name": "attribute.kind.update",
+            "path": "schema/TestCar/name",
+            "path_type": "ATTRIBUTE",
+            "schema_kind": "TestCar",
+            "field_name": "name",
+            "property_name": None,
+            "status": "FAILED",
+            "errors": [MIGRATION_ERROR],
+        }
+
+        def operations(color_addition_status: str) -> dict[int, dict[str, Any]]:
+            return {
+                0: {
+                    "count": 2,
+                    "edges": [
+                        {"cause": "STATED", "node": color_addition(status=color_addition_status)},
+                        {"cause": "DERIVED", "node": name_kind_update},
+                    ],
+                },
+                1: {"count": 1, "edges": [{"cause": "STATED", "node": name_kind_update}]},
+                2: {"count": 0, "edges": []},
+            }
+
+        assert {edge["node"]["id"]: describe(operations=edge["node"]["operations"]) for edge in data["edges"]} == {
+            applied_1.id: operations(color_addition_status="APPLIED"),
+            failed.id: operations(color_addition_status="ROLLED_BACK"),
+            applied_2.id: operations(color_addition_status="APPLIED"),
+        }
+        for edge in data["edges"]:
+            first_operation, second_operation, _ = edge["node"]["operations"]["edges"]
+            assert (
+                first_operation["node"]["migrations"]["edges"][1]["node"]["id"]
+                == second_operation["node"]["migrations"]["edges"][0]["node"]["id"]
+            )
+
+    @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in OPERATION_MIGRATION_PAGE_CASES])
+    async def test_migrations_of_an_operation_come_in_pages_with_their_count(
+        self,
+        db: InfrahubDatabase,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+        test_case: OperationMigrationPageCase,
+    ) -> None:
+        latest_branch_change = seeded_query_history.history.on_branch(BRANCH_WITH_CHANGES)[-1]
+
+        data = await self._query_data(
+            db=db,
+            branch=seeded_query_history.branches[BRANCH_WITH_CHANGES],
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY,
+            variables={"limit": 1, **test_case.variables},
+        )
+
+        (edge,) = data["edges"]
+        (operation,) = edge["node"]["operations"]["edges"]
+        migrations = operation["node"]["migrations"]
+        assert (edge["node"]["id"], operation["node"]["position"]) == (latest_branch_change.id, 0)
+        assert (
+            migrations["count"],
+            [(migration["cause"], migration["node"]["position"]) for migration in migrations["edges"]],
+        ) == (51, [("STATED", position) for position in test_case.expected_positions])
+
+    async def test_the_migrations_of_every_operation_of_a_page_come_from_one_query_whatever_the_fields_selected(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+    ) -> None:
+        applied_1, failed, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+        edges_data = await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_QUERY,
+        )
+        nbr_page_queries_with_edges = counting_db.count_for(name=SchemaOperationMigrationPageQuery.name)
+        counting_db.reset_counts()
+        count_data = await self._query_data(
+            db=counting_db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATION_COUNT_QUERY,
+        )
+        nbr_page_queries_with_count_only = counting_db.count_for(name=SchemaOperationMigrationPageQuery.name)
+
+        def counts(data: dict[str, Any]) -> dict[str, dict[int, int]]:
+            return {
+                edge["node"]["id"]: {
+                    operation["node"]["position"]: operation["node"]["migrations"]["count"]
+                    for operation in edge["node"]["operations"]["edges"]
+                }
+                for edge in data["edges"]
+            }
+
+        expected_counts = {0: 2, 1: 1, 2: 0}
+        assert counts(data=edges_data) == {
+            applied_1.id: expected_counts,
+            failed.id: expected_counts,
+            applied_2.id: expected_counts,
+        }
+        assert counts(data=count_data) == counts(data=edges_data)
+        assert (nbr_page_queries_with_edges, nbr_page_queries_with_count_only) == (1, 1)

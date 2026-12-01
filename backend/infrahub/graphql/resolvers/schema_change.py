@@ -1,4 +1,4 @@
-"""Resolvers of the fields of a schema change and of its applications that read through the loaders of its request."""
+"""Resolvers of the fields of a schema change, an operation and an application that read through the request loaders."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
 )
+from infrahub.core.schema_change.history_reader import SchemaOperationKey
 from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import ValidationError
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from graphql import GraphQLResolveInfo
+    from pydantic import JsonValue
 
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry, StoredSchemaOperation
     from infrahub.core.schema_change.models import SchemaChange, SchemaChangeApplication, SchemaChangeMigration
@@ -107,19 +109,40 @@ def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaCha
     )
 
 
-def _operation_to_graphql(stored: StoredSchemaOperation) -> dict[str, Any]:
+@dataclass(frozen=True)
+class SchemaChangeOperationNodeValue:
+    """An operation as its GraphQL node reads it, with the ID of its schema change and the loaders of its request."""
+
+    schema_change_id: str
+    position: int
+    operation_type: str
+    kind: str
+    node_type: str | None
+    section: str | None
+    element_name: str | None
+    property_name: str | None
+    value: JsonValue
+    previous_value: JsonValue
+    loaders: SchemaChangeLoaders
+
+
+def _operation_to_graphql(
+    stored: StoredSchemaOperation, schema_change_id: str, loaders: SchemaChangeLoaders
+) -> SchemaChangeOperationNodeValue:
     operation = stored.operation
-    return {
-        "position": stored.position,
-        "operation_type": operation.operation_type.value,
-        "kind": operation.kind,
-        "node_type": operation.node_type.value if operation.node_type is not None else None,
-        "section": operation.section.value if operation.section is not None else None,
-        "element_name": operation.element_name,
-        "property_name": operation.property_name,
-        "value": operation.value,
-        "previous_value": operation.previous_value,
-    }
+    return SchemaChangeOperationNodeValue(
+        schema_change_id=schema_change_id,
+        position=stored.position,
+        operation_type=operation.operation_type.value,
+        kind=operation.kind,
+        node_type=operation.node_type.value if operation.node_type is not None else None,
+        section=operation.section.value if operation.section is not None else None,
+        element_name=operation.element_name,
+        property_name=operation.property_name,
+        value=operation.value,
+        previous_value=operation.previous_value,
+        loaders=loaders,
+    )
 
 
 def _migration_to_graphql(migration: SchemaChangeMigration) -> dict[str, Any]:
@@ -194,7 +217,10 @@ async def schema_change_operations_resolver(
     operation_page = await parent.loaders.operations(limit=page.limit, offset=page.offset).load(parent.id)
     return {
         "count": operation_page.count,
-        "edges": [{"node": _operation_to_graphql(stored=stored)} for stored in operation_page.operations],
+        "edges": [
+            {"node": _operation_to_graphql(stored=stored, schema_change_id=parent.id, loaders=parent.loaders)}
+            for stored in operation_page.operations
+        ],
     }
 
 
@@ -248,4 +274,34 @@ async def schema_change_migrations_resolver(
     return {
         "count": migration_page.count,
         "edges": [{"node": _migration_to_graphql(migration=migration)} for migration in migration_page.migrations],
+    }
+
+
+async def schema_change_operation_migrations_resolver(
+    parent: SchemaChangeOperationNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the migration records that an operation of a schema change caused, with the cause of each.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
+    )
+    link_page = await parent.loaders.operation_migrations(limit=page.limit, offset=page.offset).load(
+        SchemaOperationKey(schema_change_id=parent.schema_change_id, position=parent.position)
+    )
+    return {
+        "count": link_page.count,
+        "edges": [
+            {"cause": link.cause.value, "node": _migration_to_graphql(migration=link.migration)}
+            for link in link_page.links
+        ],
     }
