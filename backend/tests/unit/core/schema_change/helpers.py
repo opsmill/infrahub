@@ -921,6 +921,23 @@ class RecordingApplicationRecorder(ApplicationRecorder):
         return self.running
 
 
+class FailingStartApplicationRecorder(RecordingApplicationRecorder):
+    """An application recorder that records each call, and raises a database error from `start`."""
+
+    @override
+    async def start(
+        self,
+        *,
+        branch: Branch,
+        operations: Sequence[SchemaOperation],
+        at: Timestamp,
+        user_id: str,
+        source: SchemaChangeSource,
+    ) -> SchemaChangeRecording:
+        await super().start(branch=branch, operations=operations, at=at, user_id=user_id, source=source)
+        raise DatabaseError(message=FAILING_STORE_ERROR)
+
+
 class FailingApplicationRecorder(RecordingApplicationRecorder):
     """An application recorder that records each call, and raises a database error from `fail`."""
 
