@@ -19,6 +19,8 @@ import pytest
 import yaml
 from infrahub_sdk.branch import BranchStatus
 from infrahub_sdk.exceptions import GraphQLError
+from infrahub_sdk.protocols import CoreReadOnlyRepository as SdkCoreReadOnlyRepository
+from infrahub_sdk.protocols import CoreRepository as SdkCoreRepository
 from infrahub_sdk.task.models import TaskFilter, TaskState
 from prefect.client.schemas.objects import StateType
 
@@ -301,24 +303,37 @@ async def _sync_new_branch(
     repo_name: str,
     repository_id: str,
     branch_name: str,
+    import_branch: bool = True,
 ) -> str:
-    """Create a branch that syncs with Git and adds a file that main lacks, and return the commit the branch records."""
+    """Create a branch that syncs with Git and adds a file that main lacks, and return the head of its remote branch.
+
+    Args:
+        import_branch: Record the head of the remote branch on the branch. Otherwise the branch keeps the commit of main.
+
+    """
     await client.branch.create(branch_name=branch_name, sync_with_git=True)
     source_commit = commit_to_remote_branch(
         container, repo_name, branch=branch_name, files={f"{branch_name}.txt": f"{branch_name}\n"}
     )
+    if not import_branch:
+        return source_commit
 
+    await _import_branch(client=client, repo_name=repo_name, repository_id=repository_id, branch_name=branch_name)
+    on_branch: CoreRepository = await NodeManager.get_one(
+        db=db, id=repository_id, kind=InfrahubKind.REPOSITORY, branch=branch_name, raise_on_error=True
+    )
+    assert on_branch.commit.value == source_commit, "the branch does not record the commit of its file"
+    return source_commit
+
+
+async def _import_branch(*, client: InfrahubClient, repo_name: str, repository_id: str, branch_name: str) -> None:
+    """Pull the head of the remote branch into Infrahub for this repository only."""
     # A synchronisation visits every repository of the stack, so only this repository pulls the branch.
     repo = await InfrahubRepository.init(
         id=repository_id, name=repo_name, client=client, infrahub_branch_name=registry.default_branch
     )
     await repo.fetch()
     await repo.pull(branch_name=branch_name)
-    on_branch: CoreRepository = await NodeManager.get_one(
-        db=db, id=repository_id, kind=InfrahubKind.REPOSITORY, branch=branch_name, raise_on_error=True
-    )
-    assert on_branch.commit.value == source_commit, "the branch does not record the commit of its file"
-    return source_commit
 
 
 async def _retry_states(client: InfrahubClient, repository_id: str) -> list[TaskState]:
@@ -434,7 +449,7 @@ class SyncedBranchRepository:
     trunk_commit: str
     """The head of the default branch of the remote, which Infrahub records."""
     source_commit: str
-    """The head of the branch, which Infrahub records on the branch."""
+    """The head of the branch on the remote, which Infrahub records on the branch unless the import was skipped."""
 
 
 class TestRepositoryRemoteOperations(TestInfrahubApp):
@@ -493,9 +508,7 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
         return {"repo_name": repo_name, "node_id": node.id}
 
     @pytest.fixture
-    def reject_pushes_to_main(
-        self, gogs_server: GogsServer
-    ) -> Generator[Callable[[str], Callable[[], None]], None, None]:
+    def reject_pushes_to_main(self, gogs_server: GogsServer) -> Generator[Callable[[str], Callable[[], None]]]:
         """Yield a callable that makes a remote reject pushes to main, and returns a callable that lifts the rejection."""
         rejected: list[str] = []
 
@@ -527,10 +540,13 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
         """Return a factory for a repository whose branch adds a file that the default branch does not have.
 
         Each test gets a remote and a repository of its own, so a queued merge of one test never reaches another.
-        The files of `trunk_files` are on the default branch before the repository and its branch exist.
+        The files of `trunk_files` are on the default branch before the repository and its branch exist. With
+        `import_branch` off, the branch keeps the commit of main, as before a synchronisation imports its new commit.
         """
 
-        async def create(branch_name: str, trunk_files: dict[str, str] | None = None) -> SyncedBranchRepository:
+        async def create(
+            branch_name: str, trunk_files: dict[str, str] | None = None, import_branch: bool = True
+        ) -> SyncedBranchRepository:
             repo_name = f"{branch_name}-repo"
             location = create_gogs_repo(gogs_server.base_url, gogs_server.token, repo_name, gogs_server.container)
             if trunk_files:
@@ -544,6 +560,7 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
                 repo_name=repo_name,
                 repository_id=node.id,
                 branch_name=branch_name,
+                import_branch=import_branch,
             )
             return SyncedBranchRepository(
                 name=repo_name,
@@ -556,7 +573,7 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
         return create
 
     @pytest.fixture
-    def block_commit_worktree(self) -> Generator[Callable[[Path], Callable[[], None]], None, None]:
+    def block_commit_worktree(self) -> Generator[Callable[[Path], Callable[[], None]]]:
         """Yield a callable that occupies a commit worktree directory, returning a callable that releases it."""
         blocked: list[Path] = []
 
@@ -1124,6 +1141,50 @@ class TestRepositoryRemoteOperations(TestInfrahubApp):
             for message in bus_simulator.messages[sent_before:]
             if isinstance(message, RefreshGitFetch) and message.repository_id == repository.node_id
         ] == [(main.name, main.id, repository.source_commit)]
+
+    async def test_a_merge_waits_for_the_sync_to_import_the_new_commit_of_its_branch(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        gogs_server: GogsServer,
+        fast_forward_merges: None,
+        synced_branch_repository: Callable[..., Awaitable[SyncedBranchRepository]],
+    ) -> None:
+        """The branch records the commit of main, so only its remote head shows the commit that the merge would lose."""
+        repository = await synced_branch_repository("unimported-commit", import_branch=False)
+        on_branch: CoreRepository = await NodeManager.get_one(
+            db=db,
+            id=repository.node_id,
+            kind=InfrahubKind.REPOSITORY,
+            branch=repository.branch_name,
+            raise_on_error=True,
+        )
+        assert on_branch.commit.value == repository.trunk_commit
+
+        with pytest.raises(GraphQLError) as exc:
+            await client.branch.merge(branch_name=repository.branch_name)
+
+        assert [error["message"] for error in exc.value.errors] == [
+            f"Unable to merge branch {repository.branch_name}, because Infrahub has not recorded the latest commit "
+            f"of branch {repository.branch_name} of repository {repository.name} ({repository.source_commit} on the "
+            f"remote, {repository.trunk_commit} in Infrahub). Merge again after Infrahub records the latest commit "
+            "of that branch."
+        ]
+        assert (await client.branch.get(branch_name=repository.branch_name)).status == BranchStatus.OPEN
+        assert await _recorded_commit(db=db, repository_id=repository.node_id) == repository.trunk_commit
+        assert gogs_repo_branch_commit(gogs_server.container, repository.name, "main") == repository.trunk_commit
+
+        await _import_branch(
+            client=client,
+            repo_name=repository.name,
+            repository_id=repository.node_id,
+            branch_name=repository.branch_name,
+        )
+        await client.branch.merge(branch_name=repository.branch_name)
+
+        assert (await client.branch.get(branch_name=repository.branch_name)).status == BranchStatus.MERGED
+        assert await _recorded_commit(db=db, repository_id=repository.node_id) == repository.source_commit
+        assert gogs_repo_branch_commit(gogs_server.container, repository.name, "main") == repository.source_commit
 
     async def test_a_merge_whose_source_commit_the_remote_discarded_is_refused(
         self,
@@ -1947,7 +2008,7 @@ def _tracked_reconciliation_messages(caplog: pytest.LogCaptureFixture, tracked: 
 
 
 @contextmanager
-def repositories_directory(directory: Path) -> Generator[None, None, None]:
+def repositories_directory(directory: Path) -> Generator[None]:
     """Run the block as a worker whose clones live in ``directory``."""
     original = config.SETTINGS.git.repositories_directory
     config.SETTINGS.git.repositories_directory = str(directory)
@@ -2530,7 +2591,7 @@ class TestReadOnlyRepositoryMerge(TestInfrahubApp):
         """
         tracked = await tracked_branch_repository("retargeted-repo", "retargeted-branch")
         await _advance_and_import_the_trunk(gogs_server.container, tracked)
-        repository = await client.get(kind=InfrahubKind.REPOSITORY, id=tracked.node_id)
+        repository = await client.get(kind=SdkCoreRepository, id=tracked.node_id)
         repository.default_branch.value = tracked.branch_name
         await repository.save()
 
@@ -2627,9 +2688,7 @@ class TestReadOnlyRepositoryLineage(TestInfrahubAppHoldingWorkflows):
         main_head = commit_to_remote_branch(
             gogs_server.container, repo_name, branch="main", files={"main.txt": "main v2\n"}
         )
-        repository = await client.create(
-            kind=InfrahubKind.READONLYREPOSITORY, name=repo_name, location=location, ref="main"
-        )
+        repository = await client.create(kind=SdkCoreReadOnlyRepository, name=repo_name, location=location, ref="main")
         await repository.save()
         assert (await _read_only_repository(db=db, repository_id=repository.id)).commit.value == main_head
 

@@ -116,11 +116,11 @@ async def create_damaged_node(
     template instances, and pool-backed kinds whose creation would allocate a value.
     """
     node_uuid = str(uuid4())
-    query = """
+    query = f"""
     MATCH (root:Root)
-    CREATE (n:Node:%(labels)s { uuid: $uuid, kind: $kind, branch_support: "aware" })
-    CREATE (n)-[:IS_PART_OF { branch: $branch, branch_level: $branch_level, from: $from_time, status: "active" }]->(root)
-    """ % {"labels": labels}
+    CREATE (n:Node:{labels} {{ uuid: $uuid, kind: $kind, branch_support: "aware" }})
+    CREATE (n)-[:IS_PART_OF {{ branch: $branch, branch_level: $branch_level, from: $from_time, status: "active" }}]->(root)
+    """
     await db.execute_query(
         query=query,
         params={
@@ -175,7 +175,7 @@ async def get_active_attribute_edge_details(
 async def count_branch_level_attribute_edges(db: InfrahubDatabase, branch_name: str) -> int:
     """Count every attribute-row edge carried by the given branch."""
     query = """
-    MATCH ()-[r:HAS_ATTRIBUTE|HAS_VALUE|IS_PROTECTED|IS_VISIBLE { branch: $branch_name }]->()
+    MATCH ()-[r:HAS_ATTRIBUTE|HAS_VALUE|IS_PROTECTED { branch: $branch_name }]->()
     RETURN count(r) AS edge_count
     """
     results = await db.execute_query(query=query, params={"branch_name": branch_name})

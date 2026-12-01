@@ -368,7 +368,7 @@ class Migration062(MigrationRequiringRebase):
         if not core_global_permission.display_label:
             return
 
-        query = await GetGlobalPermissionAttributesQuery.init(db=db, branch_agnostic=True)
+        query = await GetGlobalPermissionAttributesQuery.init(db=db)
         await query.execute(db=db)
         results = query.get_permission_results()
 
@@ -422,7 +422,7 @@ class Migration062(MigrationRequiringRebase):
         await obj_count_query.execute(db=db)
         obj_permission_count = len(obj_count_query.get_permission_results())
 
-        global_count_query = await GetGlobalPermissionAttributesQuery.init(db=db, branch_agnostic=True)
+        global_count_query = await GetGlobalPermissionAttributesQuery.init(db=db)
         await global_count_query.execute(db=db)
         global_permission_count = len(global_count_query.get_permission_results())
 
@@ -453,7 +453,7 @@ class Migration062(MigrationRequiringRebase):
 
         # Migration contract: failures become MigrationResult errors; the runner reports them and halts
         except Exception as exc:  # noqa: BLE001
-            error_msg = str(exc) or f"{type(exc).__name__}: {repr(exc)}"
+            error_msg = str(exc) or f"{type(exc).__name__}: {exc!r}"
             return MigrationResult(errors=[error_msg])
 
         return MigrationResult()
@@ -473,7 +473,7 @@ class Migration062(MigrationRequiringRebase):
             )
         # Migration contract: failures become MigrationResult errors; the runner reports them and halts
         except Exception as exc:  # noqa: BLE001
-            error_msg = str(exc) or f"{type(exc).__name__}: {repr(exc)}"
+            error_msg = str(exc) or f"{type(exc).__name__}: {exc!r}"
             return MigrationResult(errors=[error_msg])
 
         return MigrationResult()

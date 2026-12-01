@@ -1,10 +1,10 @@
 import logging
 import os
 import time
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
-from typing import AsyncGenerator, Awaitable, Callable
 
 from asgi_correlation_id import CorrelationIdMiddleware
 from asgi_correlation_id.context import correlation_id
@@ -28,6 +28,7 @@ from infrahub.api.admission.observers import (
     SustainedLoadMetricsObserver,
 )
 from infrahub.api.exception_handlers import generic_api_exception_handler, log_forwarding_exception_handler
+from infrahub.api.request_priority import RequestPriorityMiddleware
 from infrahub.components import ComponentType
 from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.core.initialization import initialization
@@ -115,7 +116,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
     )
     await log_forwarding.start()
     initialize_lock(service=service)
-    # We must initialize DB after initialize lock and initialize lock depends on cache initialization
+    # We must initialize DB after initialize lock
     async with application.state.db.start_session() as db:
         is_initial_setup = await initialization(db=db, add_database_indexes=True)
         # Detect a failed merge, best effort to not block startup
@@ -238,6 +239,9 @@ app.add_middleware(
         "/api/schema",
     ),
 )
+
+# Registered before (so inside) the gate, so a request the gate sheds never reaches it.
+app.add_middleware(RequestPriorityMiddleware)
 
 # The gate: load is shed before any downstream work runs, and only CORS is registered after (so
 # outside) it. Its controller and kill-switch are built during startup and read from app.state per

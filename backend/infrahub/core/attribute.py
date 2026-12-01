@@ -13,6 +13,7 @@ from infrahub_sdk.uuidt import UUIDT
 from pydantic import BaseModel, Field
 
 from infrahub import config
+from infrahub.constants.database import MAX_SUPPORTED_INTEGER, MIN_SUPPORTED_INTEGER
 from infrahub.core import registry
 from infrahub.core.changelog.models import AttributeChangelog
 from infrahub.core.constants import (
@@ -25,6 +26,7 @@ from infrahub.core.constants import (
     MetadataOptions,
     PoolRecordProvenance,
 )
+from infrahub.core.graph.schema import get_attribute_value_key
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.property import FlagPropertyMixin, NodePropertyData, NodePropertyMixin
@@ -384,6 +386,9 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 validate_string_length(serialized_value)
             data["value"] = serialized_value
 
+        if AttributeDBNodeType.INDEXED not in self.get_db_node_type():
+            data["value_key"] = get_attribute_value_key(data["value"])
+
         return data
 
     def load_from_db(self, data: AttributeFromDB) -> None:
@@ -537,7 +542,10 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         branch = self.get_branch_based_on_support_type()
 
         # ---------- Update the Value ----------
-        if current_attr_data.content != self.to_db():
+        # The upgrade keys the stored values only on Neo4j, so on Memgraph a value stored before it has no key.
+        stored_content = {key: value for key, value in current_attr_data.content.items() if key != "value_key"}
+        new_content = {key: value for key, value in self.to_db().items() if key != "value_key"}
+        if stored_content != new_content:
             # Create the new AttributeValue and update the existing relationship
             query = await AttributeUpdateValueQuery.init(db=db, branch=branch, attr=self, user_id=user_id, at=update_at)
             await query.execute(db=db)
@@ -689,7 +697,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         return None
 
     def _filter_sensitive(self, value: str, filter_sensitive: bool) -> str:
-        if filter_sensitive and self.schema.kind in ["HashedPassword", "Password"]:
+        if filter_sensitive and self.schema.kind in {"HashedPassword", "Password"}:
             return "***"
 
         return value
@@ -849,6 +857,26 @@ class Integer(BaseAttribute):
         # Note that we might want to do this check directly in parent function.
         if value_to_check.__class__ != cls.type:
             raise ValidationError({name: f"{value} is not a valid {schema.kind}"})
+
+    @classmethod
+    def validate_content(cls, value: Any, name: str, schema: AttributeSchema) -> None:
+        """Refuse a number the database cannot store, then apply the checks shared by every attribute.
+
+        Raises:
+            ValidationError: When the value is outside the supported range of numbers, or fails a shared check.
+
+        """
+        value_to_check = value.value if schema.enum and isinstance(value, Enum) else value
+        if not MIN_SUPPORTED_INTEGER <= value_to_check <= MAX_SUPPORTED_INTEGER:
+            raise ValidationError(
+                {
+                    name: (
+                        f"{value} is outside the supported range of numbers "
+                        f"({MIN_SUPPORTED_INTEGER} to {MAX_SUPPORTED_INTEGER})"
+                    )
+                }
+            )
+        super().validate_content(value=value, name=name, schema=schema)
 
 
 class IntegerOptional(Integer):
@@ -1126,7 +1154,7 @@ class IPHost(BaseAttribute):
 
     @property
     def obj(self) -> ipaddress.IPv4Interface | ipaddress.IPv6Interface:
-        """Return the ip adress without a prefix or subnet mask.
+        """Return the ip address without a prefix or subnet mask.
 
         Raises:
             ValueError: When the IP host value has not been defined.
@@ -1138,7 +1166,7 @@ class IPHost(BaseAttribute):
 
     @property
     def ip(self) -> str | None:
-        """Return the ip adress without a prefix or subnet mask."""
+        """Return the ip address without a prefix or subnet mask."""
         if not self.value:
             return None
         return str(self.obj.ip)
@@ -1337,7 +1365,7 @@ class MacAddress(BaseAttribute):
 
     @property
     def obj(self) -> netaddr.EUI:
-        """Return the MAC adress.
+        """Return the MAC address.
 
         Raises:
             ValueError: When the MAC address value has not been defined.

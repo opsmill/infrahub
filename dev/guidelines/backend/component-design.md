@@ -22,6 +22,21 @@ Construct components as close to the application entry point as possible. Use a 
 
 Prefect `@flow` functions are application entry points: resolve singleton getters (`get_database()`, `get_workflow()`, …) at the top of the flow only — never inside helpers or component internals — then build the component and delegate to it. The flow body stays a thin composition root; the business logic lives in the component.
 
+A REST endpoint is an entry point too. When an endpoint needs a component, the `Depends()` function that provides it only builds and returns it; the endpoint calls it. A value that needs no injection is a plain call, not a dependency.
+
+```python
+# ✅ Good - the dependency builds, the endpoint calls (placeholder names)
+async def build_identity_resolver(db: InfrahubDatabase = Depends(get_db)) -> IdentityResolver:
+    return IdentityResolver(repository=PreferenceRepository(db=db), defaults=load_defaults())
+
+@router.get("/identity")
+async def get_identity(resolver: IdentityResolver = Depends(build_identity_resolver)) -> Identity:
+    return await resolver.resolve()
+
+# ❌ Bad - the dependency reads the database and applies the fallback itself
+async def read_identity(db: InfrahubDatabase = Depends(get_db)) -> Identity: ...
+```
+
 Anything that comes from outside the component's own domain — loaded settings, an external service client, a telemetry sink — is resolved at that entry point, never inside the component:
 
 - **Settings resolve in the factory, not the component.** A component takes plain values (`window_seconds: float`, `max_retries: int`), never a `Settings` object and never a module-global read. The factory is then the only place that knows a value came from configuration, which is also what makes the component directly testable with hand-picked values.
@@ -37,6 +52,7 @@ A component should generally expose a single entry point method (occasionally mo
 
 - `db` is always injected to the constructor.
 - `branch` is usually injected to the constructor, but not always — inject it when the component's lifetime is tied to a single branch; pass it per-call when the component is reused across branches.
+- Connection-like collaborators (a Prefect or HTTP client, a cache handle) are injected to the constructor, never passed to each method. Key a per-client cache on the client when one component instance must serve several clients.
 - Entities being examined or updated (nodes, schemas, diffs, request payloads) are passed to the entry method, not stored on the instance.
 
 The boundary is: long-lived collaborators go in the constructor; transient work items go in the method.
@@ -99,7 +115,7 @@ class InfrahubLock:
         self.backend = backend
 ```
 
-The cache and message-bus adapters already have this shape: an ABC in `services/adapters/<kind>/__init__.py`, one module per backend, and the driver setting resolved once where the service is built (`build_cache()` in `workers/dependencies.py`). `backend/infrahub/lock.py` still has the attached shape; do not copy it. If adding the interface is more than the change at hand can take, raise that before changing the union (see [Existing code](#existing-code)).
+The cache and message-bus adapters already have this shape: an ABC in `services/adapters/<kind>/__init__.py`, one module per backend, and the driver setting resolved once where the service is built (`build_cache()` in `workers/dependencies.py`). If adding the interface is more than the change at hand can take, raise that before changing the union (see [Existing code](#existing-code)).
 
 ## Interfaces to keep an out-of-domain dependency out
 

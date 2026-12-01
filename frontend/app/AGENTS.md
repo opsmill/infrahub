@@ -4,6 +4,13 @@
 
 React TypeScript frontend built with Vite, using Tailwind CSS for styling.
 
+## Component reuse
+
+Before adding or modifying UI, read the [component patterns](../../dev/guidelines/frontend/component-patterns.md)
+and [reuse inventory](../../dev/knowledge/frontend/shared-components.md). When the same UI responsibility
+is repeated across callers, extract it in the same PR without waiting for a user or review request.
+Follow the guidelines for extraction boundaries, component placement, and preserving caller behavior.
+
 ## Commands
 
 ```bash
@@ -47,7 +54,7 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 
 - `dev/knowledge/frontend/react.md` - React 19, React Compiler, and effect/retry patterns — load before writing a `useEffect` that drives a fetch or redirect
 - `dev/knowledge/frontend/architecture.md` - Project organization
-- `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, backend authority
+- `dev/knowledge/frontend/entities-structure.md` - Entity layer pattern (api/domain/ui), GraphQL fetching, variables-not-inlined-values rule, backend authority
 - `dev/knowledge/frontend/shared-components.md` - **Reuse-first inventory** — look here before building anything generic
 - `dev/knowledge/frontend/design-system.md` - `@infrahub/ui` package (Button, Card, Modal, Spinner)
 - `dev/knowledge/frontend/theming.md` - **Read before touching colours** — theme tokens, the dark class, how to change a colour in one theme only
@@ -57,6 +64,7 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 - `dev/knowledge/frontend/column-visibility.md` - Show/hide columns on schema-driven tables: the `hide_columns`/`show_columns` URL contract, `ColumnSurface`, and which surfaces can reveal a hidden field
 - `dev/knowledge/frontend/date-rendering.md` - Preference-aware dates (`DateDisplay`, `useFormatDate`) — load before rendering a user-facing date or time
 - `dev/knowledge/frontend/object-file-entity.md` - The `object-file` entity as a worked example of the api/domain/ui layers — load before fetching or displaying a stored file, or when copying an entity's layer boundaries
+- `dev/knowledge/frontend/repository-commits.md` - The repository Commits tab: its api/domain/ui chain, the capped retry while no worker holds a clone, why a failed refresh keeps the loaded rows, and where `fetched_at`/`checked_at` render; load before changing the tab or its query
 
 ### Guides (How to do X)
 

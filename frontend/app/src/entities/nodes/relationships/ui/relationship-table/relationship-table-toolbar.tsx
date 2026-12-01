@@ -12,7 +12,8 @@ export interface RelationshipTableToolbarProps {
 }
 
 /**
- * The relationship tab's own toolbar row, hosting the column checklist and the host's actions.
+ * The relationship tab's own toolbar row: the column checklist on the left and the host's actions
+ * on the right, matching the object list toolbar.
  *
  * The schema arrives as a prop rather than from `useObjectTableContext()` because two of
  * `RelationshipTable`'s three hosts (`ipam-details-relationship-page.tsx`,

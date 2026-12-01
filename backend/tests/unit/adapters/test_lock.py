@@ -8,7 +8,6 @@ from infrahub.lock import (
     GLOBAL_INIT_LOCK,
     GLOBAL_SCHEMA_LOCK,
     GLOBAL_TASKMGR_INIT_LOCK,
-    LOCAL_SCHEMA_LOCK,
 )
 from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
 
@@ -105,11 +104,31 @@ async def test_reentrant_acquire_records_single_boundary(recording_lock_timeline
     recording_lock_timeline.assert_held_at_checkpoint("repository.repo-a", "nested")
 
 
+async def test_an_exclusive_acquire_nested_under_a_shared_one_records_a_single_exclusive_boundary(
+    recording_lock_timeline: LockTimeline,
+) -> None:
+    pool_lock = lock.registry.get_shared(name="pool-1", namespace="resource_pool")
+    async with pool_lock.exclusive(), pool_lock.shared(), pool_lock.exclusive():
+        pass
+
+    assert [(event.name, event.action) for event in recording_lock_timeline.events] == [
+        ("resource_pool.pool-1:exclusive", LockAction.WAIT),
+        ("resource_pool.pool-1", LockAction.WAIT),
+        ("resource_pool.pool-1", LockAction.ACQUIRE),
+        ("resource_pool.pool-1:exclusive", LockAction.ACQUIRE),
+        ("resource_pool.pool-1:shared", LockAction.WAIT),
+        ("resource_pool.pool-1:shared", LockAction.ACQUIRE),
+        ("resource_pool.pool-1:shared", LockAction.RELEASE),
+        ("resource_pool.pool-1", LockAction.RELEASE),
+        ("resource_pool.pool-1:exclusive", LockAction.RELEASE),
+    ]
+
+
 async def test_multi_lock_records_each_member(recording_lock_timeline: LockTimeline) -> None:
     async with lock.registry.global_graph_lock():
         held = recording_lock_timeline.currently_held()
 
-    assert held == {LOCAL_SCHEMA_LOCK, GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK}
+    assert held == {GLOBAL_GRAPH_LOCK, GLOBAL_SCHEMA_LOCK}
     assert recording_lock_timeline.currently_held() == set()
 
 

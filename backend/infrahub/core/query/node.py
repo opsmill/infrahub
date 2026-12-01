@@ -4,9 +4,7 @@ import contextlib
 from collections import defaultdict
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from datetime import datetime
-from enum import Enum
-from typing import TYPE_CHECKING, Any, AsyncIterator, Generator
+from typing import TYPE_CHECKING, Any
 
 import ujson
 
@@ -18,8 +16,6 @@ from infrahub.core.constants import (
     GLOBAL_BRANCH_NAME,
     HFID_ATTRIBUTE_NAME,
     NULL_VALUE,
-    PROFILE_NODE_RELATIONSHIP_IDENTIFIER,
-    PROFILE_TEMPLATE_RELATIONSHIP_IDENTIFIER,
     AttributeDBNodeType,
     InfrahubKind,
     MetadataOptions,
@@ -39,8 +35,19 @@ from infrahub.core.order import (
     OrderModel,
 )
 from infrahub.core.query import Query, QueryResult, QueryType
+from infrahub.core.query.node_get_list_filters import (
+    NODE_METADATA_PREFIX,
+    FieldAttributeRequirement,
+    FieldAttributeRequirementType,
+    get_filter_requirements,
+)
 from infrahub.core.query.resource_manager import TrackingPool
-from infrahub.core.query.subquery import build_subquery_filter, build_subquery_order, build_subquery_order_metadata
+from infrahub.core.query.subquery import (
+    build_subquery_filter,
+    build_subquery_order,
+    build_subquery_order_metadata,
+    ranks_latest_value,
+)
 from infrahub.core.query.utils import find_node_schema
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 from infrahub.core.schema.attribute_schema import AttributeSchema
@@ -59,17 +66,17 @@ from infrahub.core.utils import build_regex_attrs, extract_field_filters
 from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import AsyncIterator, Generator, Iterable
 
     from neo4j.graph import Node as Neo4jNode
 
     from infrahub.core.attribute import AttributeCreateData, BaseAttribute
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
+    from infrahub.core.query.index_start import IndexStart
     from infrahub.core.relationship import RelationshipCreateData, RelationshipManager
-    from infrahub.core.schema import GenericSchema, NodeSchema
+    from infrahub.core.schema import GenericSchema, MainSchemaTypes, NodeSchema
     from infrahub.core.schema.profile_schema import ProfileSchema
-    from infrahub.core.schema.relationship_schema import RelationshipSchema
     from infrahub.core.schema.template_schema import TemplateSchema
     from infrahub.database import InfrahubDatabase
 
@@ -77,7 +84,6 @@ if TYPE_CHECKING:
 # Grouped constants for validation/iteration
 METADATA_CREATED_FIELDS = (METADATA_CREATED_AT, METADATA_CREATED_BY)
 METADATA_UPDATED_FIELDS = (METADATA_UPDATED_AT, METADATA_UPDATED_BY)
-NODE_METADATA_PREFIX = f"{_NODE_METADATA_PREFIX}__"
 
 
 @dataclass
@@ -298,11 +304,15 @@ class NodeCreateAllQuery(NodeQuery):
             "{ branch: rel.branch, branch_level: rel.branch_level, "
             "status: rel.status, hierarchy: rel.hierarchical, from: $at, from_user_id: $user_id }"
         )
+        stamp_pool, stamp_params = stamp_vertex_metadata("pool", at=at, operation_ats=self.operation_ats)
+        self.params.update(stamp_params)
         pool_reservation_subquery = """
             WITH *
             CALL (a, attr) {
                 UNWIND attr.pool_prop AS prop
-                MATCH (pool:%(number_pool)s { uuid: prop.peer_id })
+                // Without the hint, Neo4j can plan a read of the whole uuid index instead of a seek
+                MATCH (pool:Node:%(number_pool)s { uuid: prop.peer_id })
+                USING INDEX SEEK pool:Node(uuid)
                 // -------------------
                 // Lock the NumberPool vertex, so concurrent writes do not deadlock adding IS_RESERVED
                 // -------------------
@@ -311,7 +321,7 @@ class NodeCreateAllQuery(NodeQuery):
                 CREATE (pool)-[reserved:IS_RESERVED $pool_rel_prop]->(a)
                 SET reserved.allocated_values = CASE WHEN prop.allocated_value IS NULL THEN [] ELSE [prop.allocated_value] END
                 %(stamp_pool)s
-            }""" % {"number_pool": InfrahubKind.NUMBERPOOL, "stamp_pool": stamp_vertex_metadata("pool")}
+            }""" % {"number_pool": InfrahubKind.NUMBERPOOL, "stamp_pool": stamp_pool}
 
         rel_vertex_prop_str = "{ uuid: rel.uuid, name: rel.name, branch_support: rel.branch_support"
         if self.branch.is_default or self.branch.is_global:
@@ -339,22 +349,11 @@ class NodeCreateAllQuery(NodeQuery):
         attrs_nonindexed_query = """
         WITH DISTINCT n
         UNWIND $attrs AS attr
-        // Try to find a matching vertex
+        // One seek of the key index per value, as two seeks in one query can fail on Neo4j 2026.05 enterprise
         CALL (attr) {
-            OPTIONAL MATCH (existing_av:AttributeValue {value: attr.content.value, is_default: attr.content.is_default})
-            WHERE NOT existing_av:AttributeValueIndexed
-            RETURN existing_av
-            LIMIT 1
-        }
-        CALL (attr, existing_av) {
-            // If none found, create a new one
-            WITH existing_av
-            WHERE existing_av IS NULL
-            CREATE (:AttributeValue {value: attr.content.value, is_default: attr.content.is_default})
-        }
-        CALL (attr) {
-            MATCH (av:AttributeValue {value: attr.content.value, is_default: attr.content.is_default})
-            WHERE NOT av:AttributeValueIndexed
+            MERGE (av:AttributeValue {
+                value_key: attr.content.value_key, value: attr.content.value, is_default: attr.content.is_default
+            })
             RETURN av
             LIMIT 1
         }
@@ -591,9 +590,10 @@ class NodeCreateAllQuery(NodeQuery):
             "dest_node_subquery": dest_node_subquery,
         }
 
+        labels = ":".join(self.node.get_labels())
         query = f"""
         MATCH (root:Root)
-        CREATE (n:Node:%(labels)s $node_prop )
+        CREATE (n:Node:{labels} $node_prop )
         CREATE (n)-[r:IS_PART_OF $node_branch_prop ]->(root)
         {attrs_nonindexed_query if self.params["attrs"] else ""}
         {attrs_indexed_query if self.params["attrs_indexed"] else ""}
@@ -604,9 +604,7 @@ class NodeCreateAllQuery(NodeQuery):
         {rels_in_query if self.params["rels_in"] else ""}
         WITH distinct n
         MATCH (n)-[:HAS_ATTRIBUTE|IS_RELATED]-(rn)-[:HAS_VALUE|IS_RELATED]-(rv)
-        """ % {
-            "labels": ":".join(self.node.get_labels()),
-        }
+        """
 
         self.params["at"] = at.to_string()
 
@@ -615,7 +613,7 @@ class NodeCreateAllQuery(NodeQuery):
 
     def get_self_ids(self) -> tuple[str, str]:
         result = self.get_result()
-        node = result.get("n")
+        node = result.get_optional_node("n") if result else None
 
         if node is None:
             rendered = self.render()
@@ -626,9 +624,9 @@ class NodeCreateAllQuery(NodeQuery):
     def get_ids(self) -> dict[str, tuple[str, str]]:
         data = {}
         for result in self.get_results():
-            node = result.get("rn")
+            node = result.get_node("rn")
             if "Relationship" in node.labels:
-                peer = result.get("rv")
+                peer = result.get_node("rv")
                 name = f"{node.get('name')}::{peer.get('uuid')}"
             elif "Attribute" in node.labels:
                 name = node.get("name")
@@ -931,8 +929,6 @@ CALL (a) {
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params["ids"] = self.ids
-        self.params["profile_node_relationship_name"] = PROFILE_NODE_RELATIONSHIP_IDENTIFIER
-        self.params["profile_template_relationship_name"] = PROFILE_TEMPLATE_RELATIONSHIP_IDENTIFIER
         self.params["field_names"] = list(self.fields.keys()) if self.fields else []
 
         branch_filter, branch_params = self.branch.get_query_filter_path(
@@ -942,13 +938,9 @@ CALL (a) {
 
         query = """
         MATCH (n:Node) WHERE n.uuid IN $ids
-        WITH n, (
-            exists((n)-[:IS_RELATED]-(:Relationship {name: $profile_node_relationship_name})) OR
-            exists((n)-[:IS_RELATED]-(:Relationship {name: $profile_template_relationship_name}))
-        ) AS might_use_profile
         MATCH (n)-[:HAS_ATTRIBUTE]-(a:Attribute)
         WHERE (a.name IN $field_names OR size($field_names) = 0)
-        WITH DISTINCT n, a, might_use_profile
+        WITH DISTINCT n, a
         """
         self.add_to_query(query)
 
@@ -960,12 +952,13 @@ CALL (n, a) {
     ORDER BY r.branch_level DESC, r.from DESC
     LIMIT 1
 }
-WITH n, r1, a, might_use_profile
+WITH n, r1, a
 WHERE r1.status = "active"
-WITH n, r1, a, might_use_profile
-CALL (a, might_use_profile) {
+WITH n, r1, a
+// The profile source is read per attribute, so the cost does not grow with the relationships of the node
+CALL (a) {
     OPTIONAL MATCH (a)-[r:HAS_SOURCE]->(:CoreProfile)
-    WHERE might_use_profile = TRUE AND %(branch_filter)s
+    WHERE %(branch_filter)s
     RETURN r.status = "active" AS has_active_profile
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     LIMIT 1
@@ -1046,7 +1039,7 @@ CALL (a) {
             content=attr_value._properties,
             branch=self.branch.name,
             flag_properties={
-                "is_protected": result.get("isp").get("value"),
+                "is_protected": result.get_node("isp").get("value"),
             },
         )
 
@@ -1392,29 +1385,29 @@ CALL (rel) {
     def get_peers_group_by_node(self) -> GroupedPeerNodes:
         gpn = GroupedPeerNodes()
         for result in self.get_results():
-            node_id = result.get("n_uuid")
-            rel_name = result.get("rel_name")
-            peer_id = result.get("peer_uuid")
+            node_id = result.get_as_type("n_uuid", return_type=str)
+            rel_name = result.get_as_type("rel_name", return_type=str)
+            peer_id = result.get_as_type("peer_uuid", return_type=str)
             peer_kind = result.get_as_type("peer_kind", return_type=str)
             direction = str(result.get("direction"))
 
             created_at = None
             if self.include_metadata & MetadataOptions.CREATED_AT:
-                created_at_str = result.get("created_at")
+                created_at_str = result.get_as_optional_type("created_at", return_type=str)
                 created_at = Timestamp(created_at_str) if created_at_str else None
 
             created_by_str = None
             if self.include_metadata & MetadataOptions.CREATED_BY:
-                created_by_str = result.get("created_by")
+                created_by_str = result.get_as_optional_type("created_by", return_type=str)
 
             updated_at = None
             if self.include_metadata & MetadataOptions.UPDATED_AT:
-                updated_at_str = result.get("updated_at")
+                updated_at_str = result.get_as_optional_type("updated_at", return_type=str)
                 updated_at = Timestamp(updated_at_str) if updated_at_str else None
 
             updated_by_str = None
             if self.include_metadata & MetadataOptions.UPDATED_BY:
-                updated_by_str = result.get("updated_by")
+                updated_by_str = result.get_as_optional_type("updated_by", return_type=str)
 
             is_protected: bool | None = None
             if self.include_metadata & MetadataOptions.IS_PROTECTED:
@@ -1818,6 +1811,25 @@ class NodeGetByHFIDQuery(Query):
         }
         WITH n, attr, av
         WHERE r.status = "active"
+        """
+        if ranks_latest_value(branch=self.branch, branch_agnostic=self.branch_agnostic):
+            query += """
+        // --------------------------
+        // Keep the HFID only if it is the latest value of the attribute:
+        // on a branch, the default branch's edge to a replaced value stays open
+        // --------------------------
+        CALL (attr) {
+            MATCH (attr)-[r:HAS_VALUE]->(latest_av:AttributeValue)
+            WHERE %(branch_filter)s
+            RETURN r, latest_av
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            LIMIT 1
+        }
+        WITH n, av, r, latest_av
+        WHERE r.status = "active" AND latest_av.value = av.value
+        """
+        else:
+            query += """
         // --------------------------
         // Filter HAS_VALUE edges to resolve the active value
         // on the correct branch at the requested point in time
@@ -1831,7 +1843,8 @@ class NodeGetByHFIDQuery(Query):
         }
         WITH n, av, r
         WHERE r.status = "active"
-        """ % {
+        """
+        query %= {
             "branch_filter": branch_filter,
             "node_kind": self.node_kind,
         }
@@ -1844,82 +1857,39 @@ class NodeGetByHFIDQuery(Query):
         return [result.get_as_type(label="node_uuid", return_type=str) for result in self.get_results()]
 
 
-class FieldAttributeRequirementType(Enum):
-    FILTER = "filter"
-    ORDER = "order"
-
-
-@dataclass
-class FieldAttributeRequirement:
-    field_name: str
-    field: AttributeSchema | RelationshipSchema | None
-    field_attr_name: str
-    field_attr_value: Any
-    index: int
-    types: list[FieldAttributeRequirementType] = dataclass_field(default_factory=list)
-    order_direction: OrderDirection | None = None
-    # created_at, updated_at, created_by, updated_by
-    is_metadata: bool = False
-    schema_order_position: int | None = None
-
-    @property
-    def is_attribute_value(self) -> bool:
-        return bool(self.field and self.field.is_attribute and self.field_attr_name in ("value", "values", "isnull"))
-
-    @property
-    def is_filter(self) -> bool:
-        return FieldAttributeRequirementType.FILTER in self.types
-
-    @property
-    def is_order(self) -> bool:
-        return FieldAttributeRequirementType.ORDER in self.types
-
-    @property
-    def is_metadata_order(self) -> bool:
-        return self.is_metadata and FieldAttributeRequirementType.ORDER in self.types
-
-    @property
-    def is_metadata_filter(self) -> bool:
-        return self.is_metadata and FieldAttributeRequirementType.FILTER in self.types
-
-    @property
-    def node_value_query_variable(self) -> str:
-        return f"attr{self.index}_node_value"
-
-    @property
-    def comparison_operator(self) -> str:
-        if self.field_attr_name == "isnull":
-            return "=" if self.field_attr_value is True else "<>"
-        if self.field_attr_name in ("values", "ids"):
-            return "IN"
-        if self.field_attr_name == "before":
-            return "<"
-        if self.field_attr_name == "after":
-            return ">"
-        return "="
-
-    @property
-    def field_attr_comparison_value(self) -> Any:
-        if self.field_attr_name == "isnull":
-            return "NULL"
-        return self.field_attr_value
-
-
 class NodeGetListQuery(Query):
     name = "node_get_list"
     type = QueryType.READ
 
     def __init__(
         self,
-        schema: NodeSchema,
+        schema: MainSchemaTypes,
         filters: dict | None = None,
         partial_match: bool = False,
         order: OrderModel | None = None,
+        index_start: IndexStart | None = None,
         **kwargs: Any,
     ) -> None:
+        """Prepare the list query of a kind.
+
+        Args:
+            schema: The kind to list.
+            filters: The filters of the read.
+            partial_match: Match attribute values as substrings.
+            order: The order of the result.
+            index_start: The filter to enter the query from. Without one the query reads every node of the kind.
+            **kwargs: Passed to the base query.
+
+        Raises:
+            ValueError: When an index start comes with a filter on node ids.
+
+        """
         self.schema = schema
         self.filters = filters
         self.partial_match = partial_match
+        if index_start and filters and ("id" in filters or "ids" in filters):
+            raise ValueError("A list query filtered on node ids cannot start from an index")
+        self.index_start = index_start
         self._variables_to_track = ["n", "rb"]
         self._validate_filters()
 
@@ -2109,6 +2079,7 @@ WITH %(tracked_vars)s,
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.order_by = []
+        index_start = self.index_start
 
         self.return_labels = ["n.uuid", "rb.branch", f"{db.get_id_function_name()}(rb) as rb_id"]
 
@@ -2117,12 +2088,24 @@ WITH %(tracked_vars)s,
         )
         self.params.update(branch_params)
 
+        node_labels = self.schema.kind
+        node_ids_where = ""
+        if self.filters and ("id" in self.filters or "ids" in self.filters):
+            self.params["node_ids"] = [self.filters["id"]] if self.has_filter_by_id else self.filters["ids"]
+            # Of a node vertex's labels only Node carries the uuid index, and the uuid check has to be in the
+            # first MATCH for Neo4j to use that index instead of reading every node of the kind.
+            node_labels = f"Node:{self.schema.kind}"
+            node_ids_where = "n.uuid IN $node_ids"
+
         # The initial subquery is used to filter out deleted nodes because we can have multiple valid results per branch
         #   and we need to filter out the one that have been deleted in the branch.
         # If we are on the default branch, the subquery is not required because only one valid result is expected at a given time
-        if not self.branch.is_default:
+        if index_start:
+            self._add_index_start_query(index_start=index_start, branch_filter=branch_filter)
+        elif not self.branch.is_default:
             topquery = """
-            MATCH (n:%(node_kind)s)
+            MATCH (n:%(node_labels)s)
+            %(node_ids_where)s
             CALL (n) {
                 MATCH (root:Root)<-[r:IS_PART_OF]-(n)
                 WHERE %(branch_filter)s
@@ -2132,20 +2115,25 @@ WITH %(tracked_vars)s,
             }
             WITH n, r as rb
             WHERE rb.status = "active"
-            """ % {"branch_filter": branch_filter, "node_kind": self.schema.kind}
+            """ % {
+                "branch_filter": branch_filter,
+                "node_labels": node_labels,
+                "node_ids_where": f"WHERE {node_ids_where}" if node_ids_where else "",
+            }
             self.add_to_query(topquery)
         else:
             topquery = """
-            MATCH (root:Root)<-[r:IS_PART_OF]-(n:%(node_kind)s)
-            WHERE %(branch_filter)s
+            MATCH (root:Root)<-[r:IS_PART_OF]-(n:%(node_labels)s)
+            WHERE %(where)s
             WITH n, r as rb
             WHERE rb.status = "active"
-            """ % {"branch_filter": branch_filter, "node_kind": self.schema.kind}
+            """ % {
+                "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
+                "node_labels": node_labels,
+            }
             self.add_to_query(topquery)
 
-        if self.has_filter_by_id and self.filters:
-            self.params["uuid"] = self.filters["id"]
-            self.add_to_query(" AND n.uuid = $uuid")
+        if self.has_filter_by_id:
             return
 
         # Determine ordering behavior
@@ -2167,10 +2155,6 @@ WITH %(tracked_vars)s,
             # Always order by uuid to guarantee pagination, see https://github.com/opsmill/infrahub/pull/4704.
             self.order_by = ["n.uuid"]
             return
-
-        if self.filters and "ids" in self.filters:
-            self.add_to_query("AND n.uuid IN $node_ids")
-            self.params["node_ids"] = self.filters["ids"]
 
         # Get unified field requirements for filtering and ordering
         field_attribute_requirements = self._get_field_requirements(disable_order=disable_order)
@@ -2201,6 +2185,50 @@ WITH %(tracked_vars)s,
         # Always order by uuid to guarantee pagination, see https://github.com/opsmill/infrahub/pull/4704.
         self.order_by.append("n.uuid")
 
+    def _add_index_start_query(self, index_start: IndexStart, branch_filter: str) -> None:
+        """Match the nodes of the kind that the index start reaches.
+
+        They are a superset of the nodes the filters keep, so the filter subqueries that follow still decide
+        the result.
+        """
+        self.params.update(index_start.params)
+
+        # Collecting the indexed vertices first makes Neo4j expand from them instead of from the kind label.
+        query = """
+        %(indexed_vertex_match)s
+        WITH collect(%(indexed_vertex)s) AS index_start_vertices
+        UNWIND index_start_vertices AS %(indexed_vertex)s
+        MATCH (n:%(node_kind)s)%(path_to_indexed_vertex)s(%(indexed_vertex)s)
+        WITH DISTINCT n
+        """ % {
+            "indexed_vertex_match": index_start.indexed_vertex_match,
+            "indexed_vertex": index_start.indexed_vertex.name,
+            "node_kind": self.schema.kind,
+            "path_to_indexed_vertex": index_start.path_to_indexed_vertex,
+        }
+        self.add_to_query(query)
+
+        if self.branch.is_default:
+            query = """
+            MATCH (root:Root)<-[r:IS_PART_OF]-(n)
+            WHERE %(branch_filter)s
+            WITH n, r as rb
+            WHERE rb.status = "active"
+            """ % {"branch_filter": branch_filter}
+        else:
+            query = """
+            CALL (n) {
+                MATCH (root:Root)<-[r:IS_PART_OF]-(n)
+                WHERE %(branch_filter)s
+                RETURN r
+                ORDER BY r.branch_level DESC, r.from DESC
+                LIMIT 1
+            }
+            WITH n, r as rb
+            WHERE rb.status = "active"
+            """ % {"branch_filter": branch_filter}
+        self.add_to_query(query)
+
     async def _add_node_filter_attributes(
         self,
         db: InfrahubDatabase,
@@ -2230,6 +2258,7 @@ WITH %(tracked_vars)s,
                 subquery_idx=far.index,
                 partial_match=self.partial_match,
                 extra_tail_properties=extra_tail_properties,
+                branch_agnostic=self.branch_agnostic,
             )
             for query_var in extra_tail_properties:
                 self._track_variable(query_var)
@@ -2241,10 +2270,7 @@ WITH %(tracked_vars)s,
             )
 
             filter_params.update(subquery_params)
-            filter_query.append("CALL (n) {")
-            filter_query.append(subquery)
-            filter_query.append("}")
-            filter_query.append(f"WITH {with_str}")
+            filter_query.extend(("CALL (n) {", subquery, "}", f"WITH {with_str}"))
 
             # Add WHERE clause immediately after the filter subquery for better performance
             where_clause = self._build_filter_where_clause(far)
@@ -2329,121 +2355,6 @@ WITH %(tracked_vars)s,
             return f"WHERE toString({far.node_value_query_variable}) =~ ${var_name}"
 
         return f"WHERE {far.node_value_query_variable} {far.comparison_operator} ${var_name}"
-
-    def _get_metadata_field_details(self, filter_key: str) -> tuple[str, str] | None:
-        """Parse a metadata filter key into field name and operator.
-
-        Args:
-            filter_key: Filter key like "node_metadata__created_at__before"
-
-        Returns:
-            Tuple of (field_name, operator) like ("created_at", "before"), or None if not a metadata filter.
-
-        """
-        if not filter_key.startswith(NODE_METADATA_PREFIX):
-            return None
-        parts = filter_key.split("__")
-        metadata_field_name = parts[1]  # created_at, updated_at, created_by, updated_by
-        metadata_operator = parts[2] if len(parts) > 2 else "value"  # value, before, after, ids
-        return metadata_field_name, metadata_operator
-
-    def _build_metadata_filter_requirement(
-        self,
-        field_name: str,
-        operator: str,
-        value: Any,
-        index: int,
-    ) -> FieldAttributeRequirement:
-        """Build a FieldAttributeRequirement for a metadata filter."""
-        if isinstance(value, datetime):
-            value = Timestamp(value.isoformat()).to_string()
-        return FieldAttributeRequirement(
-            field_name=field_name,
-            field=None,
-            field_attr_name=operator,
-            field_attr_value=value,
-            index=index,
-            types=[FieldAttributeRequirementType.FILTER],
-            is_metadata=True,
-        )
-
-    def _build_attribute_filter_requirement(
-        self,
-        field_name: str,
-        field: AttributeSchema | RelationshipSchema | None,
-        attr_name: str,
-        attr_value: Any,
-        index: int,
-    ) -> FieldAttributeRequirement:
-        """Build a FieldAttributeRequirement for an attribute/relationship filter."""
-        return FieldAttributeRequirement(
-            field_name=field_name,
-            field=field,
-            field_attr_name=attr_name,
-            field_attr_value=attr_value.value if isinstance(attr_value, Enum) else attr_value,
-            index=index,
-            types=[FieldAttributeRequirementType.FILTER],
-        )
-
-    def _get_filter_requirements(self, start_index: int) -> list[FieldAttributeRequirement]:
-        """Build filter requirements from self.filters.
-
-        Processes both metadata and attribute/relationship filters in a single pass.
-        Returns list of FieldAttributeRequirement objects.
-        """
-        if not self.filters:
-            return []
-
-        requirements: list[FieldAttributeRequirement] = []
-        internal_filters = ["any", "attribute", "relationship"]
-        processed_fields: set[str] = set()
-        index = start_index
-
-        for filter_key in self.filters:
-            # Check if this is a metadata filter
-            metadata_details = self._get_metadata_field_details(filter_key)
-            if metadata_details:
-                field_name, operator = metadata_details
-                requirements.append(
-                    self._build_metadata_filter_requirement(
-                        field_name=field_name,
-                        operator=operator,
-                        value=self.filters[filter_key],
-                        index=index,
-                    )
-                )
-                index += 1
-                continue
-
-            # Handle attribute/relationship filter
-            # "height__value" -> "height"
-            field_name = filter_key.split("__", maxsplit=1)[0]
-            if field_name not in self.schema.valid_input_names + internal_filters:
-                continue
-
-            # Skip if we've already processed this field (extract_field_filters handles all attrs for a field)
-            if field_name in processed_fields:
-                continue
-            processed_fields.add(field_name)
-
-            attr_filters = extract_field_filters(field_name=field_name, filters=self.filters)
-            if not attr_filters:
-                continue
-
-            field = self.schema.get_field(field_name, raise_on_error=False)
-            for attr_name, attr_value in attr_filters.items():
-                requirements.append(
-                    self._build_attribute_filter_requirement(
-                        field_name=field_name,
-                        field=field,
-                        attr_name=attr_name,
-                        attr_value=attr_value,
-                        index=index,
-                    )
-                )
-                index += 1
-
-        return requirements
 
     def _upsert_metadata_order_requirement(
         self,
@@ -2562,7 +2473,9 @@ WITH %(tracked_vars)s,
 
     def _get_field_requirements(self, disable_order: bool = False) -> list[FieldAttributeRequirement]:
         """Build unified list of field requirements for filtering and ordering."""
-        filter_requirements = self._get_filter_requirements(start_index=1)
+        filter_requirements = get_filter_requirements(
+            schema=self.schema, filters=self.filters, partial_match=self.partial_match
+        )
         if disable_order:
             return filter_requirements
         return filter_requirements + self._get_order_requirements(filter_requirements)
@@ -2580,117 +2493,139 @@ class NodeGetListByAttributeValueQueryResult:
 
 
 class NodeGetListByAttributeValueQuery(Query):
-    """Query to find nodes by searching attribute values.
+    """Find the nodes whose indexed attribute values match a search text, best match first.
 
-    This query is optimized for search operations by starting from the AttributeValueIndexed
-    nodes and using a TEXT index for efficient CONTAINS searches. This approach is more
-    efficient than the standard NodeGetListQuery when searching for values across all nodes.
+    Matches are ranked and sorted before the branch and time checks, so the checks run only on
+    the rows read until the limit is filled, and the first row of a node that passes them is its
+    best match.
     """
 
     name = "node_get_list_by_attribute_value"
     type = QueryType.READ
+    insert_return = False
 
     def __init__(
         self,
         search_value: str,
         kinds: list[str] | None = None,
         partial_match: bool = True,
+        case_sensitive: bool = False,
         **kwargs: Any,
     ) -> None:
         self.search_value = search_value
         self.kinds = kinds
         self.partial_match = partial_match
+        self.case_sensitive = case_sensitive
 
         super().__init__(**kwargs)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        self.order_by = ["n.uuid"]
-        self.return_labels = ["DISTINCT n.uuid as uuid", "n.kind as kind"]
+        self.return_labels = ["uuid", "kind"]
 
         branch_filter, branch_params = self.branch.get_query_filter_path(
             at=self.at, branch_agnostic=self.branch_agnostic
         )
         self.params.update(branch_params)
+        self.params["search_value"] = self.search_value
+        self.params["null_value"] = NULL_VALUE
+        self.params["label_attribute_name"] = DISPLAY_LABEL_ATTRIBUTE_NAME
 
-        # Build search values for case-insensitive matching without using toLower/toString
-        # which would disable index lookup. We search for four case variations:
-        # 1. Original (as provided), 2. lowercase, 3. UPPERCASE, 4. Title Case (first char upper, rest lower)
-        search_original = self.search_value
-        search_lower = self.search_value.lower()
-        search_upper = self.search_value.upper()
-        search_title = self.search_value.capitalize()
-
-        # Build the search predicate based on partial_match
-        # We avoid toLower/toString to allow TEXT index usage
-        if self.partial_match:
-            # Use CONTAINS with multiple case variations to leverage TEXT index
-            search_predicate = (
-                "(av.value CONTAINS $search_original OR av.value CONTAINS $search_lower "
-                "OR av.value CONTAINS $search_upper OR av.value CONTAINS $search_title)"
+        # A value stored as a list, such as a schema attribute's default value, converts to null and never matches.
+        value = "toLower(toStringOrNull(av.value))"
+        search = "toLower($search_value)"
+        operator = "CONTAINS" if self.partial_match else "="
+        if self.case_sensitive:
+            # Comparing the stored value to four spellings, rather than lowercasing it, keeps the value indexes usable.
+            match_predicate = (
+                f"(av.value {operator} $search_original OR av.value {operator} $search_lower "
+                f"OR av.value {operator} $search_upper OR av.value {operator} $search_title)"
             )
+            self.params["search_original"] = self.search_value
+            self.params["search_lower"] = self.search_value.lower()
+            self.params["search_upper"] = self.search_value.upper()
+            self.params["search_title"] = self.search_value.capitalize()
         else:
-            # Exact match with case variations
-            search_predicate = (
-                "(av.value = $search_original OR av.value = $search_lower "
-                "OR av.value = $search_upper OR av.value = $search_title)"
-            )
+            match_predicate = f"{value} {operator} {search}"
 
-        self.params["search_original"] = search_original
-        self.params["search_lower"] = search_lower
-        self.params["search_upper"] = search_upper
-        self.params["search_title"] = search_title
-
-        # Build kind filter if specified
         kind_filter = ""
         if self.kinds:
             kind_filter = "AND any(l IN labels(n) WHERE l in $kinds)"
             self.params["kinds"] = self.kinds
 
-        # The query starts from AttributeValueIndexed nodes to leverage the TEXT index
-        # This approach is more efficient for search operations as it:
-        # 1. Starts from AttributeValueIndexed nodes (smaller set when filtered)
-        # 2. Traverses from matching values back to their owning nodes
-        # 3. Filters nodes by branch and status
         query = """
         // --------------------------
-        // start with all possible Node-Attribute-AttributeValue combinations
+        // start with every attribute holding a matching value
         // --------------------------
-        MATCH (av:AttributeValueIndexed)<-[:HAS_VALUE]-(attr:Attribute)<-[:HAS_ATTRIBUTE]-(n)
-        WHERE %(search_predicate)s %(kind_filter)s
-        WITH DISTINCT n, attr, av
+        MATCH (av:AttributeValueIndexed)<-[:HAS_VALUE]-(attr)
+        WHERE av.value <> $null_value
+        AND %(match_predicate)s
         // --------------------------
-        // filter HAS_VALUE edges
+        // rank each match, best first
         // --------------------------
-        CALL (av, attr) {
-            MATCH (av)<-[r:HAS_VALUE]-(attr)
-            WHERE %(branch_filter)s
-            RETURN r
-            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-            LIMIT 1
-        }
-        WITH n, attr
-        WHERE r.status = "active"
+        WITH attr, av, attr.name = $label_attribute_name AS is_label, %(value)s AS value, %(search)s AS search
+        WITH attr, av, CASE
+            WHEN is_label AND value = search THEN 6
+            WHEN is_label AND value STARTS WITH search THEN 5
+            WHEN is_label THEN 4
+            WHEN value = search THEN 3
+            WHEN value STARTS WITH search THEN 2
+            ELSE 1
+        END AS match_quality, size(value) AS value_length
+        // Ties break on the attribute's uuid, not the node's, so that a node is read only when its row is checked.
+        ORDER BY match_quality DESC, value_length ASC, attr.uuid
         // --------------------------
-        // filter HAS_ATTRIBUTE edges
+        // find the node that owns the attribute, of a searched kind
         // --------------------------
-        CALL (n, attr) {
+        CALL (attr) {
             MATCH (attr)<-[r:HAS_ATTRIBUTE]-(n)
             WHERE %(branch_filter)s
+            RETURN r, n
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            LIMIT 1
+        }
+        WITH n, attr, av, match_quality, value_length
+        WHERE r.status = "active"
+        %(kind_filter)s
+        // --------------------------
+        // keep the matches that are the attribute's current value
+        // --------------------------
+        // Only the attribute's latest HAS_VALUE edge counts, as a value changed on a branch leaves the old value's edge active on the parent branch.
+        CALL (attr) {
+            MATCH (attr)-[r:HAS_VALUE]->(current_value)
+            WHERE %(branch_filter)s
+            RETURN r, current_value
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+            LIMIT 1
+        }
+        WITH n, attr, match_quality, value_length
+        WHERE r.status = "active" AND current_value = av
+        // --------------------------
+        // keep the nodes that exist on the branch at the searched time
+        // --------------------------
+        CALL (n) {
+            MATCH (n)-[r:IS_PART_OF]->(:Root)
+            WHERE %(branch_filter)s
             RETURN r
             ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
         }
-        WITH n, attr, r
+        WITH n, attr, match_quality, value_length
         WHERE r.status = "active"
+        // An ORDER BY holds only for the clause right after it, so the ranking is applied again before the results.
+        WITH n
+        ORDER BY match_quality DESC, value_length ASC, attr.uuid
+        RETURN DISTINCT n.uuid AS uuid, n.kind AS kind
         """ % {
-            "search_predicate": search_predicate,
+            "match_predicate": match_predicate,
+            "value": value,
+            "search": search,
             "kind_filter": kind_filter,
             "branch_filter": branch_filter,
         }
 
         self.add_to_query(query)
 
-    def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult, None, None]:
+    def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult]:
         """Yield results as typed dataclass instances."""
         for result in self.get_results():
             yield NodeGetListByAttributeValueQueryResult(
@@ -2902,14 +2837,13 @@ class NodeGetHierarchyQuery(Query):
             self.params.update(subquery_params)
             self.add_subquery(subquery=subquery, node_alias="peer")
 
-    def get_peer_ids(self) -> Generator[str, None, None]:
+    def get_peer_ids(self) -> Generator[str]:
         for result in self.get_results_group_by(("peer", "uuid")):
-            data = result.get("peer").get("uuid")
-            yield data
+            yield result.get_node("peer").get("uuid")
 
-    def get_relatives(self) -> Generator[PeerInfo, None, None]:
+    def get_relatives(self) -> Generator[PeerInfo]:
         for result in self.get_results_group_by(("peer", "uuid")):
-            peer_node = result.get("peer")
+            peer_node = result.get_node("peer")
             yield PeerInfo(
                 uuid=peer_node.get("uuid"),
                 kind=peer_node.get("kind"),

@@ -163,7 +163,7 @@ query TaskQuery {
 
 
 @pytest.fixture(autouse=True)
-def cache_singleton_with_redis_settings(redis: dict[int, int] | None) -> Generator[None, None, None]:
+def cache_singleton_with_redis_settings(redis: dict[int, int] | None) -> Generator[None]:
     """The task queries read flow-run counts through the process-wide cache singleton.
 
     Depending on which modules ran earlier in this process, that singleton may have been
@@ -193,7 +193,7 @@ async def tag_red(db: InfrahubDatabase, default_branch: Branch) -> Node:
 
 
 @pytest.fixture
-async def prefect_client(prefect_test_fixture: Generator[None, None, None]) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 

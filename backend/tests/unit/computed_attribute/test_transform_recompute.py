@@ -54,7 +54,7 @@ class _FetcherReturning:
         raise_when_missing: bool,
     ) -> CoreTransformPython | None:
         self.requested_ids.append(id)
-        return self._transform  # type: ignore[return-value]  # ty: ignore[invalid-return-type]
+        return self._transform  # ty: ignore[invalid-return-type]
 
 
 def _computed_attribute(name: str, transform: str) -> AttributeSchema:
@@ -67,7 +67,7 @@ def _computed_attribute(name: str, transform: str) -> AttributeSchema:
 
 
 @pytest.fixture
-def schema_branch_with_transform() -> Generator[None, None, None]:
+def schema_branch_with_transform() -> Generator[None]:
     """Register a schema branch whose Car.description is fed by ``transform_a``.
 
     The registry schema is swapped for a fresh manager so the test never leaks state.

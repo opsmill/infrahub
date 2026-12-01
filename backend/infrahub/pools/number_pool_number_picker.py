@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub.exceptions import PoolExhaustedError
+from infrahub.exceptions import DivisionExhaustedError, PoolExhaustedError
 from infrahub.pools.number_pool_space import attribute_domain
 from infrahub.pools.number_ranges import EffectiveSpace
+from infrahub.pools.scope import AllocationScope
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -16,11 +17,9 @@ if TYPE_CHECKING:
 
 
 class NumberPoolNumberReader(Protocol):
-    """Reads a pool's ranges, the values its target attribute already holds and the next free number in a span."""
+    """Reads a pool's ranges and the next number its records leave free in a span."""
 
     async def get_pool_ranges(self, pool_id: str, at: Timestamp | None = None) -> list[PoolRange]: ...
-
-    async def get_taken(self, pool: CoreNumberPool, branch: Branch, space: EffectiveSpace) -> set[int]: ...
 
     async def get_free(
         self,
@@ -47,7 +46,13 @@ class NumberPoolNumberPicker:
         lowest start first, each from its lowest free number.
 
         Raises:
-            PoolExhaustedError: If the attribute accepts no number of the ranges, or none of them is free.
+            PoolExhaustedError: If the attribute accepts no number of the ranges, or, without `division`, none of them
+                is free.
+            DivisionExhaustedError: If `division` is given and none of the numbers the attribute accepts is free in it.
+            ValidationError: If `division` is given, has no free number, and the pool's stored allocation scope is
+                malformed.
+            ValueError: If `division` is given, has no free number, and does not hold one value per element of the
+                pool's allocation scope.
 
         """
         space = EffectiveSpace(
@@ -55,28 +60,27 @@ class NumberPoolNumberPicker:
             domain=attribute_domain(attribute=attribute),
         )
         if space.is_empty:
-            raise PoolExhaustedError(f"Pool {_label(pool)} has no number the attribute accepts in its ranges.")
-        # Only a globally unique attribute rejects a duplicate, so skip existing values only then.
-        taken = await self.number_reader.get_taken(pool=pool, branch=branch, space=space) if attribute.unique else set()
+            raise PoolExhaustedError(
+                f"Pool {number_pool_label(pool=pool)} has no number the attribute accepts in its ranges."
+            )
 
         for segment in space.segments:
-            cursor = segment.start
-            while cursor <= segment.end:
-                # A run of taken values is stepped over in memory so it costs no round trip per value.
-                if cursor in taken:
-                    cursor += 1
-                    continue
-                candidate = await self.number_reader.get_free(
-                    pool=pool, branch=branch, min_value=cursor, max_value=segment.end, division=division
-                )
-                if candidate is None:
-                    break
-                if candidate not in taken:
-                    return candidate
-                cursor = candidate + 1
+            candidate = await self.number_reader.get_free(
+                pool=pool, branch=branch, min_value=segment.start, max_value=segment.end, division=division
+            )
+            if candidate is not None:
+                return candidate
 
-        raise PoolExhaustedError(f"Pool {_label(pool)} has no free number left in its ranges.")
+        if division is None:
+            raise PoolExhaustedError(f"Pool {number_pool_label(pool=pool)} has no free number left in its ranges.")
+        scope = AllocationScope.from_stored(value=pool.get_attribute("allocation_scope").value, pool=pool.get_id())
+        raise DivisionExhaustedError(
+            f"Pool {number_pool_label(pool=pool)} has no free number left in its ranges for {scope.describe(division=division)}.",
+            division=division,
+            space_size=space.size,
+        )
 
 
-def _label(pool: CoreNumberPool) -> str:
+def number_pool_label(pool: CoreNumberPool) -> str:
+    """Return the pool's name followed by its id in parentheses, as the pool's errors write it."""
     return f"{pool.get_attribute('name').value} ({pool.get_id()})"

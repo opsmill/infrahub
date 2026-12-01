@@ -298,9 +298,8 @@ async def test_ipaddress_attribute_filters(
         assert result.data
         return sorted(item["node"]["name"]["value"] for item in result.data["TestAllAttributeTypes"]["edges"])
 
-    # the compressed form matches, the expanded input form does not
     assert await names_for('bare_address__value: "2001:db8::1"') == ["obj1"]
-    assert await names_for('bare_address__value: "2001:0DB8::0001"') == []
+    assert await names_for('bare_address__value: "2001:0DB8::0001"') == ["obj1"]
     assert await names_for('bare_address__values: ["2001:db8::1", "10.0.0.2"]') == ["obj1", "obj2"]
     assert await names_for("bare_address__isnull: true") == []
     assert await names_for("bare_address__is_protected: false") == ["obj1", "obj2"]
@@ -639,7 +638,7 @@ async def test_query_filter_local_attrs(
     assert len(result.data["TestCriticality"]["edges"]) == 1
 
 
-@pytest.mark.parametrize("graphql_enums_on,enum_value", [(True, "MANUAL"), (False, '"manual"')])
+@pytest.mark.parametrize(("graphql_enums_on", "enum_value"), [(True, "MANUAL"), (False, '"manual"')])
 async def test_query_filter_on_enum(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -1153,7 +1152,7 @@ async def test_query_filter_relationship_id(
 
 
 @pytest.mark.parametrize(
-    "graphql_filter,expected_results",
+    ("graphql_filter", "expected_results"),
     [
         ('mylist__value: "tree"', ["obj1", "obj2"]),
         ("mylist__value: 2", ["obj2", "obj3", "obj5"]),

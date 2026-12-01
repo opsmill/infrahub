@@ -11,6 +11,7 @@ from infrahub.core.schema import (
     internal_schema,
 )
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from tests.helpers.merge_recompute.dataset import PROFILE_NODE_KIND, build_profile_schema
 
 
@@ -406,3 +407,77 @@ def test_hfid_constraint_matches_existing_constraint_by_field_set(
     schema_branch.process()
 
     assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == expected
+
+
+def test_rejects_malformed_existing_constraint_with_corrected_hfid(car_person_schema_root: SchemaRoot) -> None:
+    schema_branch = _load_processed_branch(schema_root=car_person_schema_root)
+    node = schema_branch.get(name="TestCar", duplicate=False)
+    node.human_friendly_id = ["name__value", "color__value"]
+    node.uniqueness_constraints = [["name__value__color__value"]]
+
+    with pytest.raises(
+        ValueError,
+        match=r"^TestCar: Requested unique constraint not found within node\. \(`name__value__color__value`\)$",
+    ):
+        schema_branch.process()
+
+
+def test_malformed_hfid_is_not_propagated_to_constraints(car_person_schema_root: SchemaRoot) -> None:
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=car_person_schema_root)
+    node = schema_branch.get(name="TestCar", duplicate=False)
+    node.human_friendly_id = ["name__value__color__value"]
+    node.uniqueness_constraints = []
+
+    schema_branch.process_human_friendly_id(raise_parsing_errors=False)
+
+    assert schema_branch.get(name="TestCar").uniqueness_constraints == []
+    with pytest.raises(
+        ValueError,
+        match=r"^TestCar\.human_friendly_id: name__value__color__value has too many segments on schema TestCar$",
+    ):
+        schema_branch.validate_human_friendly_id()
+
+
+class TestGetSchemaElementIds:
+    def test_lists_ids_of_nodes_generics_and_their_own_fields(self) -> None:
+        schema_branch = SchemaBranch(cache={}, name="test")
+        schema_branch.load_schema(
+            schema=SchemaRoot(
+                generics=[
+                    GenericSchema(
+                        id="g1",
+                        name="Thing",
+                        namespace="Testing",
+                        attributes=[AttributeSchema(id="g1a", name="label", kind="Text")],
+                    )
+                ],
+                nodes=[
+                    NodeSchema(
+                        id="n1",
+                        name="Widget",
+                        namespace="Testing",
+                        inherit_from=["TestingThing"],
+                        attributes=[AttributeSchema(id="n1a", name="serial", kind="Text")],
+                        relationships=[
+                            RelationshipSchema(id="n1r", name="parts", peer="TestingWidget", cardinality="many")
+                        ],
+                    )
+                ],
+            )
+        )
+        schema_branch.process()
+
+        assert schema_branch.get_schema_element_ids() == {
+            "g1": StoredSchemaElement(element_type=SchemaElementType.GENERIC, kind="TestingThing"),
+            "g1a": StoredSchemaElement(
+                element_type=SchemaElementType.ATTRIBUTE, kind="TestingThing", field_name="label"
+            ),
+            "n1": StoredSchemaElement(element_type=SchemaElementType.NODE, kind="TestingWidget"),
+            "n1a": StoredSchemaElement(
+                element_type=SchemaElementType.ATTRIBUTE, kind="TestingWidget", field_name="serial"
+            ),
+            "n1r": StoredSchemaElement(
+                element_type=SchemaElementType.RELATIONSHIP, kind="TestingWidget", field_name="parts"
+            ),
+        }

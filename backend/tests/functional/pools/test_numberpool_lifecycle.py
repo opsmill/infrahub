@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from infrahub_sdk.graphql import Query
+from infrahub_sdk.protocols import CoreNumberPool as SdkCoreNumberPool
+from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.constants import HashableModelState
 from infrahub.core.manager import NodeManager
@@ -14,6 +16,7 @@ from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
 from infrahub.exceptions import NodeNotFoundError
 from infrahub.graphql.registry import registry as graphql_registry
+from infrahub.pools.number_pool_locker import NumberPoolLock
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.registration import get_branches_with_schema_number_pool
 from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynchronizer
@@ -92,6 +95,7 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
         snps = SchemaNumberPoolSynchronizer(
             db=db,
             scope_reader=ScopedNumberPoolReader(db=db),
+            pool_locker=NumberPoolLock(db=db),
             schema_manager=registry.schema,
             upserter=upserter,
             range_store_factory=NumberPoolRepository,
@@ -231,7 +235,7 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
             await incident.new(db=db, title=f"Incident #{idx}")
             await incident.save(db=db)
 
-        pools_before = await client.all(kind="CoreNumberPool", branch=default_branch.name)
+        pools_before = await client.all(kind=SdkCoreNumberPool, branch=default_branch.name)
         assert len(pools_before) == 1
         expected_pool_names = {("SnowTask", "number")}
         number_pool_details = {(pool.node.value, pool.node_attribute.value) for pool in pools_before}
@@ -255,7 +259,7 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
         await self._post_schema_load_updates(db)
 
         # Validate that the new pool has been created
-        pools_after = await client.all(kind="CoreNumberPool", branch=default_branch.name)
+        pools_after = await client.all(kind=SdkCoreNumberPool, branch=default_branch.name)
         assert len(pools_after) == 2
         expected_pool_names.add(("SnowIncident", "new_number"))
         number_pool_details = {(pool.node.value, pool.node_attribute.value) for pool in pools_after}
@@ -269,13 +273,13 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
         await incident10.save()
 
         # Ensure the calculated allocation is correct for both pools
-        number_pool = [pool for pool in pools_after if pool.node_attribute.value == "number"][0]
+        number_pool = next(pool for pool in pools_after if pool.node_attribute.value == "number")
         number_allocation = await client.execute_graphql(
             query=number_pool_allocation_query.render(), variables={"pool_id": number_pool.id}
         )
         assert number_allocation["InfrahubResourcePoolAllocated"]["count"] == 6
 
-        new_number_pool = [pool for pool in pools_after if pool.node_attribute.value == "new_number"][0]
+        new_number_pool = next(pool for pool in pools_after if pool.node_attribute.value == "new_number")
         new_number_allocation = await client.execute_graphql(
             query=number_pool_allocation_query.render(), variables={"pool_id": new_number_pool.id}
         )
@@ -376,3 +380,75 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
             query=number_pool_allocation_query.render(), variables={"pool_id": pool_id}
         )
         return allocation["InfrahubResourcePoolAllocated"]["count"]
+
+    @staticmethod
+    def _imported_ticket_schema(number_pool_id: str) -> dict[str, Any]:
+        return {
+            "version": "1.0",
+            "nodes": [
+                {
+                    "name": "ImportedTicket",
+                    "namespace": "Test",
+                    "attributes": [
+                        {"name": "name", "kind": "Text", "unique": True},
+                        {
+                            "name": "number",
+                            "kind": "NumberPool",
+                            "read_only": True,
+                            "parameters": {"ranges": [{"start": 100, "end": 110}], "number_pool_id": number_pool_id},
+                        },
+                    ],
+                }
+            ],
+        }
+
+    @staticmethod
+    def _imported_ticket_pool_id() -> str | None:
+        attribute = registry.schema.get_node_schema(name="TestImportedTicket").get_attribute(name="number")
+        assert isinstance(attribute.parameters, NumberPoolParameters)
+        return attribute.parameters.number_pool_id
+
+    async def test_schema_load_ignores_number_pool_id_of_new_attribute(
+        self, db: InfrahubDatabase, initial_dataset: None, client: InfrahubClient, default_branch: Branch
+    ) -> None:
+        """A pool id copied from another instance is ignored, so the attribute still gets its own pool."""
+        copied_pool_id = str(UUIDT())
+
+        schema_load_response = await client.schema.load(
+            schemas=[self._imported_ticket_schema(number_pool_id=copied_pool_id)], wait_until_converged=True
+        )
+        assert not schema_load_response.errors
+        assert [warning.message for warning in schema_load_response.warnings] == [
+            "'parameters.number_pool_id' is a read-only field, the submitted value is ignored"
+        ]
+        await self._post_schema_load_updates(db)
+
+        pool_id = self._imported_ticket_pool_id()
+        assert pool_id is not None
+        assert pool_id != copied_pool_id
+        pool = await NodeManager.get_one(db=db, id=pool_id, kind=CoreNumberPool, raise_on_error=True)
+        assert pool.node.value == "TestImportedTicket"
+        assert pool.node_attribute.value == "number"
+
+        ticket = await client.create(kind="TestImportedTicket", name="first", branch=default_branch.name)
+        await ticket.save()
+        stored_ticket = await client.get(kind="TestImportedTicket", id=ticket.id, branch=default_branch.name)
+        assert stored_ticket.number.value == 100
+
+    async def test_schema_load_keeps_pool_of_existing_attribute(
+        self, db: InfrahubDatabase, initial_dataset: None, client: InfrahubClient
+    ) -> None:
+        """Loading another pool id for an attribute that already has a pool is accepted and keeps the stored pool."""
+        stored_pool_id = self._imported_ticket_pool_id()
+        assert stored_pool_id is not None
+
+        schema_load_response = await client.schema.load(
+            schemas=[self._imported_ticket_schema(number_pool_id=str(UUIDT()))], wait_until_converged=True
+        )
+        assert not schema_load_response.errors
+        assert [warning.message for warning in schema_load_response.warnings] == [
+            "'parameters.number_pool_id' is a read-only field, the submitted value is ignored"
+        ]
+        await self._post_schema_load_updates(db)
+
+        assert self._imported_ticket_pool_id() == stored_pool_id

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 class DatabaseType(StrEnum):
     NEO4J = "neo4j"
+    MEMGRAPH = "memgraph"
 
 
 class Namespace(StrEnum):
@@ -30,29 +31,23 @@ class Namespace(StrEnum):
 
 INVOKE_SUDO = os.getenv("INVOKE_SUDO", None)
 INVOKE_PTY = os.getenv("INVOKE_PTY", None)
-DEBUG = os.environ.get("DEBUG", "").lower() in ("true", "1", "yes")
+DEBUG = os.environ.get("DEBUG", "").lower() in {"true", "1", "yes"}
 INFRAHUB_DATABASE = os.getenv("INFRAHUB_DB_TYPE", DatabaseType.NEO4J.value)
 INFRAHUB_ADDRESS = os.getenv("INFRAHUB_ADDRESS", "http://localhost:8000")
 
 INFRAHUB_DEBUG: bool = str_to_bool(value=os.getenv("INFRAHUB_DEBUG", "false"))
 INFRAHUB_DEBUG_TRACE: bool = str_to_bool(value=os.getenv("INFRAHUB_DEBUG_TRACE", "false"))
-INFRAHUB_USE_NATS: bool = str_to_bool(os.getenv("INFRAHUB_USE_NATS", "false"))
 
 DATABASE_DOCKER_IMAGE = os.getenv("DATABASE_DOCKER_IMAGE", None)
-NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", "neo4j:2026.05.0-enterprise")
-MESSAGE_QUEUE_DOCKER_IMAGE = os.getenv(
-    "MESSAGE_QUEUE_DOCKER_IMAGE",
-    "rabbitmq:4.2.1-management" if not INFRAHUB_USE_NATS else "nats:2.10.14-alpine",
-)
-CACHE_DOCKER_IMAGE = os.getenv(
-    "CACHE_DOCKER_IMAGE",
-    "redis:8.4.0" if not INFRAHUB_USE_NATS else "nats:2.10.14-alpine",
-)
+MEMGRAPH_DOCKER_IMAGE = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
+NEO4J_DOCKER_IMAGE = os.getenv("NEO4J_DOCKER_IMAGE", "neo4j:2026.10.1-enterprise")
+MESSAGE_QUEUE_DOCKER_IMAGE = os.getenv("MESSAGE_QUEUE_DOCKER_IMAGE", "rabbitmq:4.2.1-management")
+CACHE_DOCKER_IMAGE = os.getenv("CACHE_DOCKER_IMAGE", "redis:8.4.0")
 
 here = Path(__file__).parent.resolve()
 TOP_DIRECTORY_NAME = here.parent.name
 BUILD_NAME = os.getenv("INFRAHUB_BUILD_NAME", re.sub(r"[^a-zA-Z0-9_/.]", "", str(TOP_DIRECTORY_NAME)))
-PYTHON_VER = os.getenv("PYTHON_VER", "3.14.7")
+PYTHON_VER = os.getenv("PYTHON_VER", "3.14.10")
 
 PWD = Path.cwd()
 
@@ -72,12 +67,9 @@ AVAILABLE_SERVICES = [
     "cache",
 ]
 
-SUPPORTED_DATABASES = [DatabaseType.NEO4J.value]
+SUPPORTED_DATABASES = [DatabaseType.MEMGRAPH.value, DatabaseType.NEO4J.value]
 
-COMPOSE_FILES_DEPS = {
-    False: Path("development/docker-compose-deps.yml"),
-    True: Path("development/docker-compose-deps-nats.yml"),
-}
+COMPOSE_FILE_DEPS = Path("development/docker-compose-deps.yml")
 
 IMAGE_NAME = os.getenv("INFRAHUB_IMAGE_NAME", "registry.opsmill.io/opsmill/infrahub")
 REQUESTED_IMAGE_VER = os.getenv("INFRAHUB_IMAGE_VER")
@@ -87,15 +79,24 @@ OVERRIDE_FILE = Path("development/docker-compose.override.yml")
 DEFAULT_FILE = Path("development/docker-compose.default.yml")
 LOCAL_FILE = Path("development/docker-compose.local-build.yml")
 LOCAL_FILE_DEPS = Path("development/docker-compose.local-build-deps.yml")
+COMPOSE_FILES_MEMGRAPH = [
+    COMPOSE_FILE_DEPS,
+    Path("development/docker-compose-database-memgraph.yml"),
+    Path("development/docker-compose.yml"),
+]
 COMPOSE_FILES_NEO4J = [
-    COMPOSE_FILES_DEPS[INFRAHUB_USE_NATS],
+    COMPOSE_FILE_DEPS,
     Path("development/docker-compose-database-neo4j.yml"),
     Path("development/docker-compose-observability.yml"),
     Path("development/docker-compose.yml"),
 ]
 
+DEV_COMPOSE_FILES_MEMGRAPH = [
+    COMPOSE_FILE_DEPS,
+    Path("development/docker-compose-database-memgraph.yml"),
+]
 DEV_COMPOSE_FILES_NEO4J = [
-    COMPOSE_FILES_DEPS[INFRAHUB_USE_NATS],
+    COMPOSE_FILE_DEPS,
     Path("development/docker-compose-database-neo4j.yml"),
     Path("development/docker-compose-observability.yml"),
 ]
@@ -237,6 +238,8 @@ def get_env_vars(context: Context, namespace: Namespace = Namespace.DEFAULT) -> 
         ENV_VARS_DICT["DATABASE_DOCKER_IMAGE"] = DATABASE_DOCKER_IMAGE
     elif DatabaseType.NEO4J.value == INFRAHUB_DATABASE:
         ENV_VARS_DICT["DATABASE_DOCKER_IMAGE"] = NEO4J_DOCKER_IMAGE
+    elif DatabaseType.MEMGRAPH.value == INFRAHUB_DATABASE:
+        ENV_VARS_DICT["DATABASE_DOCKER_IMAGE"] = MEMGRAPH_DOCKER_IMAGE
     return " ".join([f"{key}={value}" for key, value in ENV_VARS_DICT.items()])
 
 
@@ -244,7 +247,10 @@ def build_compose_files_cmd(database: str, namespace: Namespace = Namespace.DEFA
     if database not in SUPPORTED_DATABASES:
         sys.exit(f"{database} is not a valid database ({SUPPORTED_DATABASES})")
 
-    COMPOSE_FILES = COMPOSE_FILES_NEO4J.copy()
+    if database == DatabaseType.MEMGRAPH.value:
+        COMPOSE_FILES = COMPOSE_FILES_MEMGRAPH.copy()
+    elif database == DatabaseType.NEO4J.value:
+        COMPOSE_FILES = COMPOSE_FILES_NEO4J.copy()
 
     if OVERRIDE_FILE.exists():
         print("!! Found an override file for docker-compose !!")
@@ -266,7 +272,10 @@ def build_dev_compose_files_cmd(database: str) -> str:
     if database not in SUPPORTED_DATABASES:
         sys.exit(f"{database} is not a valid database ({SUPPORTED_DATABASES})")
 
-    DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_NEO4J.copy()
+    if database == DatabaseType.MEMGRAPH.value:
+        DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_MEMGRAPH.copy()
+    elif database == DatabaseType.NEO4J.value:
+        DEV_COMPOSE_FILES = DEV_COMPOSE_FILES_NEO4J.copy()
 
     if DEV_OVERRIDE_FILE.exists():
         print("!! Found a dev override file for docker-compose !!")

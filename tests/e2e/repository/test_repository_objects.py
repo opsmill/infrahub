@@ -44,7 +44,7 @@ REPO_NAME = "test repository"
 @pytest.mark.usefixtures("demo_edge_repo")
 class TestRepositoryCreationAndObjectsView:
     @pytest.fixture(scope="class")
-    async def branch(self, infrahub_client: InfrahubClient) -> AsyncGenerator[str, None]:
+    async def branch(self, infrahub_client: InfrahubClient) -> AsyncGenerator[str]:
         name = generate_random_branch_name("repository-branch")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

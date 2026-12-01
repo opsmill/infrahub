@@ -392,15 +392,16 @@ where nothing else has moved the numbers.
       inferring it from the source the record produces. Cover both entry points in the same test so
       the uuid path cannot stand in for the name path.
 
-### 1f. Migration `m081` (planned as `m079`)
+### 1f. Migration `m082` (planned as `m079`)
 
 - [X] T025 [US1] Create the package
       `core/migrations/graph/m079_reanchor_number_pool_reservations/` (`__init__.py`, `migration.py`,
       `queries.py`) exporting `Migration079`, an `ArbitraryMigration` with `minimum_version = 78`.
       Model on `m078_retire_agnostic_property_edges/`. Registration is filename-driven — **no registry
       list to edit**.
-      *(Landed as `m081_reanchor_number_pool_reservations` / `Migration081`, `minimum_version =
-      80`: `m079` was taken by `m079_range_diff_indexes` and `m080` by `m080_number_pool_ranges`.)*
+      *(Landed as `m082_reanchor_number_pool_reservations` / `Migration082`, `minimum_version =
+      81`: `m079` was taken by `m079_range_diff_indexes`, `m080` by `m080_delete_generator_capture_diffs`
+      and `m081` by `m081_number_pool_ranges`.)*
 - [X] T026 [US1] Behaviour 1 — re-anchor every record. Resolve `identifier` to the **active** `Node`
       vertex using the `graph_traversal/_cypher.py::_SOURCE_MATCH` idiom (latest `IS_PART_OF` without
       pre-filtering status, keep only if active, then `ORDER BY branch_level DESC, from DESC LIMIT 1`);
@@ -444,7 +445,7 @@ where nothing else has moved the numbers.
       `backend/tests/component/core/migrations/graph/m079_reanchor_number_pool_reservations/`: one per
       behaviour, the duplicate-uuid node case, idempotency, and the console counts (assert the logged
       string, as `m078`'s tests do).
-      *(Under `…/m081_reanchor_number_pool_reservations/`: one shared dataset run twice, plus
+      *(Under `…/m082_reanchor_number_pool_reservations/`: one shared dataset run twice, plus
       `test_resume.py` for failures in each step.)*
 - [X] T035 [US1] Component tests for the source sweep: two pools with live records on one attribute,
       both carrying legacy pool source edges — after migration the attribute reports the surviving
@@ -698,8 +699,8 @@ These need someone outside the development team.
       nothing displayed while the pool tracks the field. Covered by SC-019 and T023.
       *(Critique E13, risks R2/R14.)*
 - [x] **OQ2 — RESOLVED 2026-09-16: out of scope.** Operators manually name the values they want a
-      pool to track. P1 deletes the hand-set-value scan outright per its FR-011, unchanged, and this
-      slice adds no enumeration surface. The tasks that carried it are removed; FR-011a and SC-023 are gone
+      pool to track. This slice adds no enumeration surface. *(Amended 2026-10-31: P1 kept the
+      hand-set-value scan, so this slice deletes it; see spec.md FR-011.)* The tasks that carried it are removed; FR-011a and SC-023 are gone
       from the spec; the ergonomic cost on the brownfield path is accepted knowingly and recorded in
       *Out of Scope*. A migration tool may be added later if adoption shows it is needed.
 

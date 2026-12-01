@@ -25,6 +25,7 @@ Before beginning your production deployment, ensure you have:
 - Decided between Community or Enterprise edition based on your support and feature needs
 - Access to your organization's identity provider (for SSO configuration)
 - A backup strategy and storage location
+- Redis 6.0 or later, or a Redis-compatible service that supports the `HELLO` command. Infrahub opens each Redis connection with `HELLO`, which Redis 5.0 and earlier reject.
 
 ## Step 1: Create a hardened configuration file
 
@@ -59,6 +60,8 @@ Never use default passwords or tokens in production. Generate strong unique valu
 :::
 
 If your infrastructure uses a private certificate authority, mount its bundle into the containers, then set `INFRAHUB_TLS_CA_BUNDLE` to the mounted path. A component can override the bundle with its own `*_TLS_CA_FILE` or `*_TLS_CA_BUNDLE` setting. See [Trust a private CA](./private-ca.mdx) for the mount and verification steps.
+
+If your security policy does not allow containers that run as root, run the Infrahub containers as the non-root `infrahub` user. See [Run Infrahub as a non-root user](./non-root.mdx).
 
 <ReferenceLink title="Complete configuration reference" url="/reference/configuration" />
 
@@ -128,7 +131,19 @@ CREATE USER infrahub IF NOT EXISTS SET PLAINTEXT PASSWORD '<strong-database-pass
 GRANT ROLE infrahub TO infrahub;
 ```
 
-Replace `neo4j` with the database name you set in `INFRAHUB_DB_DATABASE` if you use a dedicated database. Infrahub creates that database on first start if it does not exist, which requires the `CREATE DATABASE` privilege, so pre-create it as an administrator to keep the application user restricted. If you collect telemetry, also `GRANT SHOW SERVERS ON DBMS` and `GRANT EXECUTE PROCEDURE dbms.queryJmx ON DBMS`, otherwise telemetry logs a harmless permission error.
+Replace `neo4j` with the database name you set in `INFRAHUB_DB_DATABASE` if you use a dedicated database. Infrahub creates that database on first start if it does not exist, which requires the `CREATE DATABASE` privilege, so pre-create it as an administrator to keep the application user restricted.
+
+Infrahub records a daily [telemetry snapshot](../../run-observe/telemetry.mdx) in the database, including when you opt out of sending telemetry. For the snapshot to describe the Neo4j servers, also grant these privileges:
+
+```cypher
+GRANT SHOW SERVERS ON DBMS TO infrahub;
+GRANT EXECUTE PROCEDURE dbms.queryJmx ON DBMS TO infrahub;
+GRANT SHOW SETTING server.cypher.parallel.worker_limit, server.memory.heap.max_size, server.memory.pagecache.size ON DBMS TO infrahub;
+```
+
+- `SHOW SERVERS` reads the version of each Neo4j server. Without it, the snapshot reports the database as Neo4j Community and lists no servers.
+- `EXECUTE PROCEDURE dbms.queryJmx` reads the number of CPU cores and the memory of the database host. The built-in `PUBLIC` role grants it unless an administrator has revoked that default. Without it, the snapshot has neither the host values nor the setting values below, and Infrahub logs a warning.
+- `SHOW SETTING` reads the worker limit of the parallel runtime and the heap and page cache sizes from the Neo4j configuration. Without it, the snapshot leaves these three values empty and Infrahub logs no error.
 
 ### Redis
 
@@ -190,6 +205,8 @@ The task manager connects to Redis and PostgreSQL with its own settings, so set 
 
 If a password contains special characters, percent-encode them where the password appears inside a URL, for example `@` as `%40` and `/` as `%2F`.
 
+If you connect to Redis through `INFRAHUB_CACHE_URL`, for example to reach a Redis Sentinel deployment, put the cache username and password in that URL instead. Once the URL is set, the Infrahub server, the task workers and the task manager ignore `INFRAHUB_CACHE_USERNAME` and `INFRAHUB_CACHE_PASSWORD`. See [Connecting to a Redis Sentinel that requires a password](./high-availability.mdx#connecting-to-a-redis-sentinel-that-requires-a-password) for the URL format and an example that keeps the URL in a Kubernetes Secret.
+
 <Tabs groupId="installation-method" queryString>
 <TabItem value="docker-compose" label="Docker Compose" default>
 
@@ -228,6 +245,8 @@ kubectl create secret generic infrahub-task-manager-cache \
   --from-literal=INFRAHUB_CACHE_USERNAME=infrahub \
   --from-literal=INFRAHUB_CACHE_PASSWORD='<strong-cache-password>'
 ```
+
+If you set `INFRAHUB_CACHE_URL`, store the URL, with the credentials in it, in this Secret instead of the username and password.
 
 Then reference the Secret and set the Prefect credentials in your values file:
 

@@ -35,11 +35,15 @@ When a read must reflect what a branch itself defines (a branch that removed a k
 
 ### Initialization
 
+Build the text of a new query in `__init__` and create the query with its constructor:
+
 ```python
-query = await MyQuery.init(db=db, branch=branch, **kwargs)
+query = MyQuery(branch=branch, node_id=node_id)
 ```
 
-The `init()` classmethod calls `query_init()` for async initialization (schema lookups, etc.).
+Older queries build their text in `query_init()` and are created with `await MyQuery.init(db=db, branch=branch, **kwargs)`, which calls the constructor and then `query_init()`. Do not write `query_init()` in a new query: the base method raises `NotImplementedError`, so `init()` fails on a query that builds its text in `__init__`.
+
+Neither `__init__` nor `query_init()` sends a query to the database. When the text depends on a lookup, see [Queries Whose Shape Depends on a Lookup](query-shape-from-data.md).
 
 ### Building
 
@@ -78,7 +82,7 @@ for item in query.get_data():
 Useful for debugging:
 
 ```python
-query = await MyQuery.init(db=db, branch=branch, node_id="abc123")
+query = MyQuery(branch=branch, node_id="abc123")
 print(query.get_query())  # Preview generated Cypher
 print(query.get_query(var=True, inline=True))  # With variables substituted
 await query.execute(db=db)  # Execute when ready
@@ -86,7 +90,9 @@ await query.execute(db=db)  # Execute when ready
 
 ## Reads must not write
 
-Neo4j routing is selected by the **database session**, not by `QueryType`: `db.start_session(read_only=True)` opens a session with `READ_ACCESS` (which a clustered deployment can route to any replica), while a normal session uses `WRITE_ACCESS` (the primary). `QueryType.READ` / `QueryType.WRITE` drives Query execution behavior and metrics, not server selection.
+Neo4j routing is selected by the **database session**, not by `QueryType`: `db.start_session(read_only=True)` opens a session with `READ_ACCESS` (which a clustered deployment can route to any replica), while a normal session uses `WRITE_ACCESS` (the primary). `QueryType.READ` / `QueryType.WRITE` drives Query execution behavior and metrics, not server selection. A read session of some request or workflow priorities can run on the writer instead: see [Database Routing by Request Priority](database-priority-routing.md).
+
+The sessions share no bookmark, so a read-only session has no causal link to a commit made in another session or process. When a read decides to skip work after such a commit, for example a flow that runs after a merge, use a normal session so that the read goes to the primary. The profile refresh after a merge or a rebase is an example ([merge-recompute.md](merge-recompute.md#profile-refresh-after-a-merge-or-a-rebase)).
 
 Because a read-shaped operation may run inside a read-only session, it must never write. This is a separate invariant that holds at every layer: a method named `get_*` (or any read-shaped accessor) must not create or mutate as a side effect — e.g. a `get_global()` that lazily materializes a missing row. Return a "not set" sentinel or `None`, and let the dedicated write path (a mutation, a `Repository.save`) be the only thing that creates.
 
@@ -109,10 +115,10 @@ All user input must be parameterized to prevent Cypher injection and enable quer
 ```python
 # Good: Parameterized
 self.params["uuid"] = user_provided_id
-self.add_to_query("MATCH (n { uuid: $uuid })")
+self.add_to_query("MATCH (n:Node { uuid: $uuid })")
 
 # Bad: String interpolation (security risk)
-self.add_to_query(f"MATCH (n {{ uuid: '{user_provided_id}' }})")
+self.add_to_query(f"MATCH (n:Node {{ uuid: '{user_provided_id}' }})")
 ```
 
 ### Keep Cypher readable inline
@@ -120,6 +126,8 @@ self.add_to_query(f"MATCH (n {{ uuid: '{user_provided_id}' }})")
 Readability of the raw query outranks deduplication. Do not extract repeated Cypher blocks into shared Python string-building helpers or fragment formatters just to avoid duplication — a query assembled from indirected fragments is much harder to read, review, and paste into a Neo4j console. Duplicating a few similar Cypher blocks inline is the accepted trade-off.
 
 The bar for a shared fragment constant is a substantial body with several consumers: a predicate of dozens of lines composed into three or four queries earns a named constant, while a few-line `MATCH` used twice is pasted into both call sites — especially when the copies are not quite identical anyway.
+
+A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py` and used by every query that answers across live branches (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
 
 ### Return Labels
 
@@ -194,8 +202,6 @@ class PagedNodeFieldsQuery(Query):
     def __init__(self, limit: int, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.limit = limit
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
         self.params = {"page_offset": self.offset or 0, "page_limit": self.limit}
         self.add_to_query("""
         MATCH (n:Node)
@@ -246,7 +252,18 @@ WITH n, attr, r
 WHERE r.status = "active"
 ```
 
-The ordering prefers the most specific, most recent, active edge; `LIMIT 1` elects the winner, and the outer `WHERE` excludes soft-deleted edges. Get `branch_filter` via `self.branch.get_query_filter_path(at=self.at)`; pass `variable_name="r_custom"` to bind the filter to a specific edge variable. `NodeGetByHFIDQuery` chains three such subqueries (`IS_PART_OF`, `HAS_ATTRIBUTE`, `HAS_VALUE`) to resolve the active attribute value.
+The ordering prefers the most specific, most recent, active edge; `LIMIT 1` elects the winner, and the outer `WHERE` excludes soft-deleted edges. Get `branch_filter` via `self.branch.get_query_filter_path(at=self.at)`; pass `variable_name="r_custom"` to bind the filter to a specific edge variable. `NodeGetByHFIDQuery` chains three such subqueries (`IS_PART_OF`, `HAS_ATTRIBUTE`, `HAS_VALUE`) to resolve the active attribute value; `NodeGetListByAttributeValueQuery` chains two (`HAS_VALUE`, then `HAS_ATTRIBUTE`).
+
+On a branch other than the default branch, rank every edge of the field, then compare the winner's target with the value you filter on. A branch that changes a value adds its own edge and leaves the default branch's edge to the old value open, so a subquery that only matches edges leading to the filter value elects that old edge on the branch. Keep the value-first form for a branch-agnostic read: its branch filter does not scope by branch, so ranking every edge would elect another branch's value. `ranks_latest_value` in `backend/infrahub/core/query/subquery.py` holds this condition.
+
+```cypher
+// ❌ on a branch: ranks only the edges to the matched value vertex
+CALL (av, attr) { MATCH (av)<-[r:HAS_VALUE]-(attr) ... LIMIT 1 }
+// ✅ on a branch: ranks every value edge of the attribute, then compares
+CALL (attr) { MATCH (attr)-[r:HAS_VALUE]->(latest_av) ... RETURN r, latest_av ... LIMIT 1 }
+WITH n, av, r, latest_av
+WHERE r.status = "active" AND latest_av.value = av.value
+```
 
 The outer `MATCH` returns one row per matching edge, and the graph keeps one `HAS_ATTRIBUTE` edge per branch that touched the attribute — so an attribute edited on three branches yields three rows, and the `CALL` subquery then runs three times to elect the same winning edge. Add `WITH DISTINCT <keys>` before the `CALL` and group at the natural cardinality: an Attribute has exactly one active AttributeValue per branch/time, so group by `(n, attr)` and re-apply value predicates after the subquery. Keep the outer edge anonymous (`-[:HAS_ATTRIBUTE]->`) while you are there — binding a variable you never read does not change the row count, but it does collide with the subquery's own edge variable (see below). See [Database Schema — Key Points](database-schema.md#key-points).
 
@@ -293,13 +310,32 @@ A trap worth knowing when reasoning about what a branch "should" see: for a node
 Two earlier queries hold halves of this shape, and are the ones to read alongside a new instance:
 
 - `_check_duplicate_attributes` (`infrahub/database/validation.py`) - the per-branch election with the `branched_from` window and the `branch_level DESC, from DESC, status ASC / LIMIT 1` subquery. It derives its branch set from the graph instead of taking one as a parameter, and its default-branch arm uses a strict `from <`.
-- `DiffCountChanges` (`infrahub/core/query/diff.py`) - the grouped read over a `branch_names` list in one statement, and the Python-side backfill: `get_num_changes_by_branch` walks `self.branch_names` and fills `0` for every branch the statement returned no row for.
+- `DiffCountChanges` (`backend/infrahub/core/query/diff.py`) - the grouped read over a `branch_names` list in one statement, and the Python-side backfill: `get_num_changes_by_branch` walks `self.branch_names` and fills `0` for every branch the statement returned no row for.
+
+### Answer across every live branch: use `branch_windows.py`
+
+When a query asks whether *any* live branch still holds something (an allocated value, a branch-agnostic field), build its branch windows with `backend/infrahub/core/query/branch_windows.py` instead of collecting the branches inline. The module holds the one definition of a live branch and its window, so every such query agrees on it, and its predicates return false, never NULL, for the default branch's window, so they stay correct inside `none()` and `NOT`. Group the result per node by `uuid`, not by vertex: a kind migration leaves several vertices for one node (see [Schema Migration](database-schema.md#schema-migration-namenamespaceinheritance)).
+
+```python
+# ✅ one shared window definition
+windows_query, windows_params = build_branch_windows_query(at=self.at, enabled=True)
+visible = render_window_filter(edge="r")  # use inside any(window IN branch_windows WHERE ...)
+# ❌ an inline MATCH (b:Branch) ... collect(...) that redefines which branches count
+```
+
+Read `_build_allocated_values_in_windows_query` in `backend/infrahub/core/query/ipam.py` for a complete query built this way.
 
 ### Query performance
 
 `AttributeValueIndexed` values are stored natively typed (a number attribute's `av.value` is an integer). Compare `av.value` directly in `WHERE` predicates — wrapping the property in a function (`toInteger(av.value) >= $x`) prevents Neo4j from using the index, so the query scans every row of the kind instead of seeking the matching range.
 
 The `uuid` and `kind` indexes of a node vertex are declared on the `Node` label (`node_uuid`, `node_kind` in `backend/infrahub/core/graph/index.py`), not on its kind label. A `MATCH` anchored on a kind label alone — `MATCH (pool:%(kind)s { uuid: $pool_id })` — cannot use them and scans every vertex of that kind. Include the `Node` label too: `MATCH (pool:Node:%(kind)s { uuid: $pool_id })`, and check the plan with `EXPLAIN` when in doubt.
+
+Every attribute with the same value and the same `is_default` flag links to one shared value vertex (see [Database Schema — AttributeValue](database-schema.md#attributevalue--attributevalueindexed)). Once a query has bound the nodes it checks, match their attributes from those nodes. A `MATCH` that names an `AttributeValueIndexed` vertex with its value lets the planner start from an index seek on that vertex and expand every attribute in the database that holds the value, even when the node in the same pattern is already bound. The cost then grows with the number of nodes sharing the value, not with the nodes being checked. Only `AttributeValueIndexed` has an index on `value`: values of the `TextArea`, `JSON`, and `List` kinds have only the `AttributeValue` label and no index. `UniquenessValidationQuery` (`core/validators/uniqueness/query/validation.py`) starts only its first subquery from the value or the peer; later subqueries check the attribute or relationship from the nodes the first one found.
+
+When writing or modifying a query that selects vertices or edges by a property, follow [Database Indexes](database-indexes.md): check the existing indexes for each label or edge type and property, and declare only the missing indexes in the same change. Adding an index needs no migration. For selective reads across several labels, edge types, or properties, use separate hinted reads and verify their execution plans.
+
+A read that can start from every node of a kind or from the indexed vertex of a filter chooses between them with a count: see [Start a filtered read from the filter only when a count shows it reads less](query-shape-from-data.md#start-a-filtered-read-from-the-filter-only-when-a-count-shows-it-reads-less).
 
 ### Cypher Variable Shadowing (Neo4j 5+)
 
@@ -324,7 +360,7 @@ CALL (attr) {
 
 ### Batched writes: server-side or driver-side
 
-Use `CALL { ... } IN TRANSACTIONS` when the rows to write come from the graph: a `MATCH` streams the candidates and each batch commits on its own, so the transaction memory a run needs is bounded by the batch size and the fan-out of its rows, not by the dataset; a row that reaches many edges or attributes, such as `DETACH DELETE` on a high-degree vertex, still holds all of them in its batch. The branch-agnostic retirement, the rollback and the `delete_all_nodes` helper are written this way. Neo4j accepts it only in an auto-commit transaction, so a query that may run inside a caller's transaction needs a plain fallback when `db.is_transaction` is set.
+Use `CALL { ... } IN TRANSACTIONS` when the rows to write come from the graph: a `MATCH` streams the candidates and each batch commits on its own, so the transaction memory a run needs is bounded by the batch size and the fan-out of its rows, not by the dataset; a row that reaches many edges or attributes, such as `DETACH DELETE` on a high-degree vertex, still holds all of them in its batch. The branch-agnostic retirement, the rollback and the `delete_all_nodes` helper are written this way. Neo4j accepts it only in an auto-commit transaction, so a query that may run inside a caller's transaction needs a plain fallback when `db.is_transaction` is set, and Memgraph does not support it at all.
 
 The `MATCH` that produces the rows stays outside the subquery — transform the input first, then `CALL` only the write operations:
 
@@ -392,9 +428,17 @@ shape and let it do the typing, rather than indexing the raw record and casting:
 |---|---|
 | A scalar | `get_as_type("uuid", str)` |
 | A scalar that may be absent | `get_as_optional_type("description", str)` |
-| A string (shorthand, returns `str` or `None`) | `get_as_str("node_uuid")` |
+| A string (shorthand, returns `str | None`) | `get_as_str("node_uuid")` |
 | A `collect(...)` list | `get_as_list_of_type("related_uuids", str)` |
-| A whole node or relationship | `get("n")` |
+| A list whose elements the caller checks one by one | `get_list("attributes")` |
+| A whole node | `get_node("n")` |
+| A node that may be null, such as one from an `OPTIONAL MATCH` | `get_optional_node("owner")` |
+| A relationship | `get_rel("r")` |
+| A `collect(...)` of nodes or of relationships | `get_node_collection("peers")`, `get_rel_collection("rels")` |
+
+The node, relationship and list accessors raise `ValueError` when the column holds another shape.
+`get("n")` returns the column unchecked, typed as `CypherValue` (every type the driver can return), so
+the type checker rejects any use that assumes one shape: use it only to pass a value on unchanged.
 
 ```python
 @dataclass(frozen=True)
@@ -411,6 +455,7 @@ def get_data(self) -> Generator[NodeWithPeers, None, None]:
             peer_uuids=tuple(result.get_as_list_of_type("peer_uuids", str)),
         )
 ```
+
 
 For a query expected to yield at most one row, return `MyQueryResult | None` from a
 `self.get_result()` check instead of a generator.
@@ -468,8 +513,8 @@ Wraps Neo4j records and provides typed access methods:
 Helper dataclasses for building Cypher patterns:
 
 ```python
-# Node pattern: (n:Label { uuid: $uuid })
-QueryNode(name="n", labels=["Label"], params={"uuid": "$uuid"})
+# Node pattern: (n:Node:Label { uuid: $uuid })
+QueryNode(name="n", labels=["Node", "Label"], params={"uuid": "$uuid"})
 
 # Relationship pattern with direction: -[r:IS_PART_OF]->
 QueryRel(name="r", labels=["IS_PART_OF"], direction=QueryRelDirection.OUTBOUND)
@@ -496,7 +541,7 @@ Specialized base classes for different domains:
 
 ### Design Decisions
 
-**Database Object in Initialization:** The `InfrahubDatabase` object is passed during initialization for:
+**Database Object in Initialization:** The `InfrahubDatabase` object is passed to `query_init()` for the two reasons below, not to run queries:
 
 1. **Schema access via database proxy:** Enables temporal queries using previous schema versions — see [Accessing schema: inject `SchemaManager`, else `db.schema`, never `registry`](#accessing-schema-inject-schemamanager-else-dbschema-never-registry).
 
@@ -516,6 +561,7 @@ Specialized base classes for different domains:
 | Attribute queries | `backend/infrahub/core/query/attribute.py` |
 | Diff queries | `backend/infrahub/core/query/diff.py` |
 | Subquery filters | `backend/infrahub/core/query/subquery.py` |
+| Live branch windows | `backend/infrahub/core/query/branch_windows.py` |
 | IPAM queries | `backend/infrahub/core/query/ipam.py` |
 | Branch queries | `backend/infrahub/core/query/branch.py` |
 | Standard node queries | `backend/infrahub/core/query/standard_node.py` |
@@ -523,6 +569,7 @@ Specialized base classes for different domains:
 ## See Also
 
 - [Database Schema](database-schema.md) - Neo4j vertex/edge structure and temporal branching rules
+- [Database Indexes](database-indexes.md) - When a query needs an index, how to add one, and the read shape that uses it
 - [Backend Architecture](architecture.md) - Overall backend structure
 - [Testing](testing.md) - Query testing patterns
 - [Python Coding Standards](../../guidelines/backend/python.md) - Dataclass conventions

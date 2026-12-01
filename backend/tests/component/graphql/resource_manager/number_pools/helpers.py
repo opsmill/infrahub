@@ -215,6 +215,16 @@ INVALID_RANGES_CASES: list[InvalidRangesCase] = [
         ranges=[{"start": 30, "end": 20}],
         expected_error="Range end (20) cannot be lower than start (30)",
     ),
+    InvalidRangesCase(
+        name="outside_the_supported_numbers",
+        ranges=[{"start": 700, "end": 9223372036854775808, "allocation_weight": 9223372036854775808}],
+        expected_error=(
+            "Range 700 - 9223372036854775808 has end 9223372036854775808 "
+            "outside the supported numbers (-9223372036854775807 to 9223372036854775807); "
+            "Range 700 - 9223372036854775808 has allocation_weight 9223372036854775808 "
+            "outside the supported numbers (-9223372036854775807 to 9223372036854775807)"
+        ),
+    ),
 ]
 
 
@@ -259,6 +269,14 @@ async def execute(
         root_value=None,
         variable_values=variables,
     )
+
+
+async def execute_in_own_session(
+    db: InfrahubDatabase, branch: Branch, source: str, variables: dict[str, Any]
+) -> ExecutionResult:
+    """Run the query on a session of its own, so it can race other queries of the same test."""
+    async with db.start_session() as session_db:
+        return await execute(db=session_db, branch=branch, source=source, variables=variables)
 
 
 async def create_pool(db: InfrahubDatabase, branch: Branch, name: str, bounds: dict[str, Any]) -> str:

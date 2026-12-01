@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from unittest.mock import ANY, call, patch
 from uuid import uuid4
@@ -7,6 +8,7 @@ from fast_depends import Provider
 from infrahub_sdk import InfrahubClient
 from prefect.client.orchestration import get_client
 
+from infrahub import lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.components import ComponentType
@@ -24,10 +26,12 @@ from infrahub.core.constants import (
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.node.lock_utils import build_object_lock_name
 from infrahub.core.protocols import CoreProposedChange, CoreRepository
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
+from infrahub.lock import InfrahubLockRegistry
 from infrahub.permissions import AssignedPermissions, PermissionBackend
 from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.proposed_change.models import RequestProposedChangePipeline
@@ -309,6 +313,61 @@ async def test_cannot_approve_own_created_proposed_change(
     )
     assert approve_proposed_change.errors
     assert "You cannot review your own proposed changes" in str(approve_proposed_change.errors)
+
+
+async def test_review_holds_the_lock_of_the_proposed_change_without_redis(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(lock, "registry", InfrahubLockRegistry(local_only=True))
+    registry.permission_backends = [DummyReviewProposedChangeAllow()]
+    source_branch = Branch(name=str(uuid4().hex))
+    await source_branch.save(db=db)
+
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="user", password="password")
+    await account.save(db=db)
+
+    gql_params = await prepare_graphql_params(
+        db=db,
+        branch=default_branch,
+        account_session=AccountSession(authenticated=False, account_id=account.get_id(), auth_type=AuthType.NONE),
+    )
+    open_proposed_change = await graphql(
+        schema=gql_params.schema,
+        source=CREATE_PROPOSED_CHANGE,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={
+            "source": source_branch.name,
+            "destination": "main",
+            "name": "sample proposed change",
+            "state": "open",
+        },
+    )
+    assert not open_proposed_change.errors
+    proposed_change_id = open_proposed_change.data["CoreProposedChangeCreate"]["object"]["id"]
+
+    review_lock = lock.registry.get(name=build_object_lock_name(proposed_change_id))
+    review = asyncio.create_task(
+        graphql(
+            schema=gql_params.schema,
+            source=PROPOSED_CHANGE_REVIEW,
+            context_value=gql_params.context,
+            root_value=None,
+            variable_values={"proposed_change_id": proposed_change_id, "decision": "APPROVE"},
+        )
+    )
+    held_during_review = False
+    while not review.done():
+        held_during_review = held_during_review or await review_lock.locked()
+        await asyncio.sleep(0)
+
+    assert held_during_review
+    assert not await review_lock.locked()
+    assert "You cannot review your own proposed changes" in str(review.result().errors)
 
 
 async def test_duplicate_open_proposed_change_validation(
@@ -725,9 +784,20 @@ class TestMergeProposedChangeHeldByGit(TestInfrahubApp):
     BRANCH_COMMIT = "b" * 40
 
     async def open_proposed_change(
-        self, db: InfrahubDatabase, branch_name: str, repository_name: str, location: str, trunk_commit: str
+        self,
+        db: InfrahubDatabase,
+        branch_name: str,
+        repository_name: str,
+        location: str,
+        trunk_commit: str,
+        records_trunk_commit: bool = False,
     ) -> Node:
-        """Open a proposed change on a branch that changed one repository, as the sync records them."""
+        """Open a proposed change on a branch that changed one repository, as the sync records them.
+
+        Args:
+            records_trunk_commit: Leave the branch on the commit of main, as before the sync imports a commit of it.
+
+        """
         repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
         await repository.new(
             db=db,
@@ -740,11 +810,12 @@ class TestMergeProposedChangeHeldByGit(TestInfrahubApp):
         branch = await create_branch(branch_name=branch_name, db=db)
         branch.sync_with_git = True
         await branch.save(db=db)
-        on_branch = await NodeManager.get_one(
-            db=db, id=repository.id, kind=CoreRepository, branch=branch, raise_on_error=True
-        )
-        on_branch.commit.value = self.BRANCH_COMMIT
-        await on_branch.save(db=db)
+        if not records_trunk_commit:
+            on_branch = await NodeManager.get_one(
+                db=db, id=repository.id, kind=CoreRepository, branch=branch, raise_on_error=True
+            )
+            on_branch.commit.value = self.BRANCH_COMMIT
+            await on_branch.save(db=db)
         proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
         await proposed_change.new(
             db=db, name=f"pc-{branch_name}", destination_branch="main", source_branch=branch_name, state="open"
@@ -826,6 +897,45 @@ class TestMergeProposedChangeHeldByGit(TestInfrahubApp):
         assert errors == [
             f"Unable to merge branch {branch_name}, because Infrahub has not recorded the latest commit of branch "
             f"{branch_name} of repository held-repo ({remote_head} on the remote, {self.BRANCH_COMMIT} in Infrahub). "
+            "Merge again after Infrahub records the latest commit of that branch."
+        ]
+        await self.assert_still_open(db=db, proposed_change=proposed_change, branch_name=branch_name)
+
+    async def test_a_new_commit_of_a_branch_that_records_the_trunk_commit_fails_the_merge_with_the_refusal(
+        self,
+        db: InfrahubDatabase,
+        default_permission_backend: None,
+        register_core_models_schema: None,
+        session_admin: AccountSession,
+        client: InfrahubClient,
+        dependency_provider: Provider,
+        tmp_path: Path,
+    ) -> None:
+        """The branch has nothing to merge in the graph, so only its remote head shows the commit that the merge would lose."""
+        branch_name = "held-by-a-new-commit"
+        remote = LocalRemote.create(directory=tmp_path / "remote", trunk="main", branches=[])
+        trunk_commit = str(remote.repo.commit("main"))
+        remote_head = remote.commit(branch_name=branch_name, files={"transform.j2": "{{ data }}\n"})
+        proposed_change = await self.open_proposed_change(
+            db=db,
+            branch_name=branch_name,
+            repository_name="new-commit-repo",
+            location=str(remote.directory),
+            trunk_commit=trunk_commit,
+            records_trunk_commit=True,
+        )
+
+        errors = await self.merge(
+            db=db,
+            client=client,
+            session_admin=session_admin,
+            dependency_provider=dependency_provider,
+            proposed_change=proposed_change,
+        )
+
+        assert errors == [
+            f"Unable to merge branch {branch_name}, because Infrahub has not recorded the latest commit of branch "
+            f"{branch_name} of repository new-commit-repo ({remote_head} on the remote, {trunk_commit} in Infrahub). "
             "Merge again after Infrahub records the latest commit of that branch."
         ]
         await self.assert_still_open(db=db, proposed_change=proposed_change, branch_name=branch_name)

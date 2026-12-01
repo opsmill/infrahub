@@ -16,6 +16,7 @@ from prefect.context import AsyncClientContext
 from prefect.flow_engine import run_flow_async
 from prefect.logging.handlers import APILogHandler
 from prefect.workers.base import BaseJobConfiguration, BaseVariables, BaseWorker, BaseWorkerResult
+from prefect_redis import RedisDatabase
 from prometheus_client import start_http_server
 
 from infrahub import __version__ as infrahub_version
@@ -26,11 +27,13 @@ from infrahub.core.initialization import initialization
 from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import InitializationError
+from infrahub.execution_priority import bind_execution_priority
 from infrahub.git import initialize_repositories_directory
 from infrahub.git.global_config import apply_git_tls_config, set_git_global_setting
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.priority import priority_of_work_queue
 from infrahub.trace import configure_trace
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import (
@@ -46,7 +49,7 @@ from infrahub.workers.dependencies import (
 )
 from infrahub.workers.metrics import observe_start_delay, track_flow_run
 from infrahub.workers.reservations import CacheFlowRunReservations
-from infrahub.workers.submission import SubmissionWindow
+from infrahub.workers.submission import SUBMISSION_WINDOW_CAPACITY, SubmissionWindow
 from infrahub.workers.utils import get_parameter_name, load_flow_function
 from infrahub.workflows.models import TASK_RESULT_STORAGE_NAME
 
@@ -54,12 +57,8 @@ if TYPE_CHECKING:
     from prefect.client.schemas.responses import WorkerFlowRunResponse
 
 WORKER_QUERY_SECONDS = "2"
-WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"redisstoragecontainer/{TASK_RESULT_STORAGE_NAME}"
+WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{TASK_RESULT_STORAGE_NAME}"
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
-# Half of the Prefect client's connection pool, so that polls and state proposals never queue behind submissions.
-# Prefect 3.8.6 fixes that pool at 16 connections, with no setting to change it:
-# https://github.com/PrefectHQ/prefect/blob/3.8.6/src/prefect/client/orchestration/__init__.py#L388-L399
-SUBMISSION_WINDOW_CAPACITY = 8
 
 
 def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: InfrahubServices) -> None:
@@ -169,17 +168,19 @@ class InfrahubWorkerAsync(BaseWorker):
             self._logger.info(f"Starting metric endpoint on port {metric_port}")
             start_http_server(metric_port)
 
-        await super().setup(**kwargs)
-
+        # Entered before the base setup so that the polling client it creates also skips the CSRF token request,
+        # which the task manager refuses since it runs without CSRF protection.
         self._exit_stack.enter_context(
             prefect_settings.temporary_settings(
                 updates={
                     prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
                     prefect_settings.PREFECT_RESULTS_PERSIST_BY_DEFAULT: True,
                     prefect_settings.PREFECT_DEFAULT_RESULT_STORAGE_BLOCK: WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
-                }
+                },
+                set_defaults={prefect_settings.PREFECT_CLIENT_CSRF_SUPPORT_ENABLED: False},
             )
         )
+        await super().setup(**kwargs)
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -231,7 +232,10 @@ class InfrahubWorkerAsync(BaseWorker):
             expected_start_time=flow_run.expected_start_time,
             started_at=datetime.now(UTC),
         )
-        with track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name):
+        with (
+            track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
+            bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+        ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client
                 await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")

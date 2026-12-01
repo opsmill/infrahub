@@ -6,7 +6,15 @@ import yaml
 from fast_depends import dependency_provider
 from infrahub_sdk import Config, InfrahubClient
 from infrahub_sdk.exceptions import NodeNotFoundError
-from infrahub_sdk.protocols import CoreCheckDefinition, CoreGraphQLQuery, CoreTransformJinja2, CoreTransformPython
+from infrahub_sdk.protocols import (
+    CoreCheckDefinition,
+    CoreGeneratorAction,
+    CoreGeneratorDefinition,
+    CoreGraphQLQuery,
+    CoreNodeTriggerRule,
+    CoreTransformJinja2,
+    CoreTransformPython,
+)
 
 from infrahub import config
 from infrahub.core import registry
@@ -40,7 +48,7 @@ async def load_infrastructure_schema(db: InfrahubDatabase) -> None:
     for file_name in base_dir.iterdir():
         file_path = base_dir / file_name
 
-        if file_path.suffix in (".yml", ".yaml"):
+        if file_path.suffix in {".yml", ".yaml"}:
             schema_txt = file_path.read_text(encoding="utf-8")
             loaded_schema = yaml.safe_load(schema_txt)
             tmp_schema.load_schema(schema=SchemaRoot(**loaded_schema))
@@ -57,7 +65,7 @@ def git_repo_same_repo_trigger_rule(git_sources_dir: Path) -> FileRepo:
 
 class TestInfrahubClient:
     @pytest.fixture(scope="class")
-    async def workflow_local(self, prefect_test_fixture: None) -> AsyncGenerator[WorkflowLocalExecution, None]:
+    async def workflow_local(self, prefect_test_fixture: None) -> AsyncGenerator[WorkflowLocalExecution]:
         original = config.OVERRIDE.workflow
         workflow = WorkflowLocalExecution()
         await setup_task_manager_once()
@@ -66,9 +74,7 @@ class TestInfrahubClient:
         config.OVERRIDE.workflow = original
 
     @pytest.fixture(scope="class")
-    async def base_dataset(
-        self, db: InfrahubDatabase, redis: dict[int, int] | None, nats: dict[int, int] | None
-    ) -> None:
+    async def base_dataset(self, db: InfrahubDatabase, redis: dict[int, int] | None) -> None:
         await delete_all_nodes(db=db)
         await first_time_initialization(db=db)
         await load_infrastructure_schema(db=db)
@@ -80,7 +86,7 @@ class TestInfrahubClient:
         base_dataset: None,
         workflow_local: WorkflowLocalExecution,
         db_class: InfrahubDatabase,
-    ) -> AsyncGenerator[InfrahubTestClient, None]:
+    ) -> AsyncGenerator[InfrahubTestClient]:
         async def _db(singleton: bool = True) -> InfrahubDatabase:
             return db_class
 
@@ -415,11 +421,11 @@ class TestInfrahubClient:
         """
         await repo_trigger_rule.import_objects_from_files(infrahub_branch_name="main")  # type: ignore[call-overload]
 
-        generator_definition = await client.get(kind="CoreGeneratorDefinition", name__value="tags_generator")
-        action = await client.get(kind="CoreGeneratorAction", name__value="run-tags-generator")
+        generator_definition = await client.get(kind=CoreGeneratorDefinition, name__value="tags_generator")
+        action = await client.get(kind=CoreGeneratorAction, name__value="run-tags-generator")
         assert action.generator.id == generator_definition.id
 
-        trigger = await client.get(kind="CoreNodeTriggerRule", name__value="trigger-tags-generator-update")
+        trigger = await client.get(kind=CoreNodeTriggerRule, name__value="trigger-tags-generator-update")
         assert trigger.action.id == action.id
 
 

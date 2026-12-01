@@ -1300,7 +1300,7 @@ def main_branch(monkeypatch: pytest.MonkeyPatch) -> Branch:
 
 
 @pytest.fixture
-def event_recorder(dependency_provider: Provider) -> Generator[MemoryInfrahubEvent, None, None]:
+def event_recorder(dependency_provider: Provider) -> Generator[MemoryInfrahubEvent]:
     recorder = MemoryInfrahubEvent()
     with override_dependency(build_event_service, lambda: recorder, dependency_provider=dependency_provider):
         yield recorder

@@ -33,7 +33,7 @@ class TestObjectGroupsUpdate:
         self,
         branch_api: BranchAPI,
         data_topology: TopologyHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("object-groups")
         await branch_api.create(name)
         yield name

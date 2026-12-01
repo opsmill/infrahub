@@ -41,7 +41,7 @@ mutation InfrahubReadOnlyRepositoryImportLastCommit($id: String!) {
 
 class TestImportLatestCommitReachesThePool(TestInfrahubApp):
     @pytest.fixture
-    def api_workflow(self, service: InfrahubServices) -> Generator[WorkflowRecorder, None, None]:
+    def api_workflow(self, service: InfrahubServices) -> Generator[WorkflowRecorder]:
         """Record what the API submits instead of running it, so each submission runs as its own worker would."""
         original = service._workflow
         recorder = WorkflowRecorder()

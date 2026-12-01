@@ -24,6 +24,7 @@ backfills
 backpressure
 bcrypt
 Biome
+Bitnami
 bool
 boolean
 booleans
@@ -108,6 +109,7 @@ hardcoding
 hfid
 HFIDs
 hostname
+hostnames
 Http
 human_friendly_id
 id_token
@@ -164,7 +166,6 @@ modeline
 modularization
 namespace
 namespaces
-nats
 netmask
 Nautobot
 Neo4j
@@ -198,6 +199,7 @@ performant
 plaintext
 pluggable
 pnpm
+Podman
 post-mortem
 pre
 prebuilt
@@ -235,6 +237,7 @@ reusability
 ROADM
 ROADMs
 rollout
+Ryuk
 Schema
 schema_mapping
 stdin

@@ -17,6 +17,7 @@ from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.database.validation import verify_graph
 from tests.constants import TestKind
+from tests.helpers.db_validation import count_branch_edges_at
 from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
 
@@ -30,14 +31,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
     from tests.adapters.message_bus import BusSimulator
-
-
-async def _count_branch_edges_at(db: InfrahubDatabase, branch_name: str, at: str) -> int:
-    result = await db.execute_query(
-        query="MATCH ()-[r {from: $at, branch: $branch}]->() RETURN count(r) AS c",
-        params={"at": at, "branch": branch_name},
-    )
-    return result[0].get("c")
 
 
 async def _get_node_metadata(db: InfrahubDatabase, node_uuid: str) -> dict[str, str | None]:
@@ -67,7 +60,7 @@ class BrokenGraphMerger:
     def __init__(self, *args, **kwargs) -> None:
         self.real_merger = GraphMerger(*args, **kwargs)
         self.real_merge_graph = self.real_merger.diff_merger.merge_graph
-        self.real_merger.diff_merger.merge_graph = self.merge_graph  # type: ignore
+        self.real_merger.diff_merger.merge_graph = self.merge_graph
 
     async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
         await self.real_merger.merge(at=at, user_id=user_id)
@@ -82,7 +75,7 @@ class MidMergeFailureGraphMerger:
 
     def __init__(self, *args, **kwargs) -> None:
         self.real_merger = GraphMerger(*args, **kwargs)
-        self.real_merger.diff_merger._bulk_merge_relationship_property_edges = self._fail_bulk_merge  # type: ignore
+        self.real_merger.diff_merger._bulk_merge_relationship_property_edges = self._fail_bulk_merge
 
     async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
         await self.real_merger.merge(at=at, user_id=user_id)
@@ -107,7 +100,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
-        type(self).edge_count_before_rollback = await _count_branch_edges_at(
+        type(self).edge_count_before_rollback = await count_branch_edges_at(
             db=self.db, branch_name=self.destination_branch.name, at=merge_started_at.to_string()
         )
         return await super().rollback(
@@ -119,7 +112,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
 
 class TestBranchMergeRollback(TestInfrahubApp):
     @pytest.fixture(autouse=True)
-    async def clear_merge_protection(self, service: InfrahubServices) -> AsyncGenerator[None, None]:
+    async def clear_merge_protection(self, service: InfrahubServices) -> AsyncGenerator[None]:
         """Clear the merge-protection key around this test.
 
         This test deliberately fails a merge, and the merge flow holds the shared merge:protected key
@@ -285,7 +278,7 @@ class TestBranchMergeRollback(TestInfrahubApp):
         reloaded_branch = await Branch.get_by_name(db=db, name=branch1.name)
         assert reloaded_branch.merge_started_at is not None
 
-        edges_after = await _count_branch_edges_at(
+        edges_after = await count_branch_edges_at(
             db=db, branch_name=registry.default_branch, at=reloaded_branch.merge_started_at
         )
         assert edges_after == 0, "The rollback must remove every edge committed by the partial merge"

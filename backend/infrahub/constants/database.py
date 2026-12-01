@@ -1,8 +1,12 @@
 from enum import StrEnum
 
+MIN_SUPPORTED_INTEGER = -9223372036854775807
+MAX_SUPPORTED_INTEGER = 9223372036854775807
+
 
 class DatabaseType(StrEnum):
     NEO4J = "neo4j"
+    MEMGRAPH = "memgraph"
 
 
 class Neo4jRuntime(StrEnum):
@@ -18,6 +22,7 @@ class IndexType(StrEnum):
     TEXT = "text"
     RANGE = "range"
     LOOKUP = "lookup"
+    NOT_APPLICABLE = "not_applicable"
 
 
 class EntityType(StrEnum):

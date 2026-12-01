@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, AsyncGenerator
+from typing import TYPE_CHECKING
 
 from fastapi import Depends, Query, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
@@ -19,6 +19,8 @@ from infrahub.exceptions import AuthorizationError
 from infrahub.permissions import PermissionManager
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
     from infrahub.models import RefreshTokenData
 
 jwt_scheme = HTTPBearer(auto_error=False)
@@ -36,7 +38,7 @@ class BranchParams(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase, None]:
+async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase]:
     async with request.app.state.db.start_session() as db:
         yield db
 
@@ -121,7 +123,7 @@ async def get_current_user(
     if (
         account_session.authenticated
         or request.url.path.startswith("/graphql")
-        or (config.SETTINGS.main.allow_anonymous_access and request.method.lower() in ["get", "options"])
+        or (config.SETTINGS.main.allow_anonymous_access and request.method.lower() in {"get", "options"})
     ):
         request.state.account_session = account_session
         return account_session

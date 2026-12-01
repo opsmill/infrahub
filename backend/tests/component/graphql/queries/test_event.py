@@ -466,7 +466,7 @@ def filter_outofscope_events(result_data: dict, in_scope_ids: list[str]) -> dict
 
 
 @pytest.fixture(scope="module")
-async def prefect_client(prefect_test_fixture: Generator[None, None, None]) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 
@@ -556,12 +556,12 @@ async def test_event_query_prefect(
     clean_result = filter_outofscope_events(mutated_nodes.data, event_ids_inscope)
 
     assert len(clean_result["InfrahubEvent"]["edges"]) == 2
-    created = [
+    created = next(
         entry for entry in clean_result["InfrahubEvent"]["edges"] if entry["node"]["event"] == "infrahub.node.created"
-    ][0]
-    updated = [
+    )
+    updated = next(
         entry for entry in clean_result["InfrahubEvent"]["edges"] if entry["node"]["event"] == "infrahub.node.updated"
-    ][0]
+    )
 
     assert created["node"]["attributes"] == [
         {"action": "ADDED", "kind": "List", "name": "human_friendly_id", "value": "['red']", "value_previous": None},

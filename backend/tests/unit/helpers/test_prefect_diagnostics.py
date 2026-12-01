@@ -26,14 +26,14 @@ STARTUP_POLL_SECONDS = 0.05
 
 
 @pytest.fixture(autouse=True)
-def registered_servers() -> Generator[None, None, None]:
+def registered_servers() -> Generator[None]:
     clear_prefect_test_servers()
     yield
     clear_prefect_test_servers()
 
 
 @pytest.fixture
-def idle_server(tmp_path: Path) -> Generator[tuple[subprocess.Popen[bytes], Path], None, None]:
+def idle_server(tmp_path: Path) -> Generator[tuple[subprocess.Popen[bytes], Path]]:
     """A process standing in for a Prefect test server: it answers SIGUSR1 and nothing else."""
     log_path = tmp_path / "server.log"
     script_path = tmp_path / "idle_server.py"
