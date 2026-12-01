@@ -17,8 +17,8 @@ export interface ProposedChangeTabsProps {
 
 export function ProposedChangeTabs({ sourceBranch, proposedChangeId }: ProposedChangeTabsProps) {
   return (
-    <ScrollArea scrollX scrollY={false} scrollBarClassName="hidden" className="shrink-0 border-b">
-      <nav aria-label="Tabs">
+    <ScrollArea type="auto" scrollX scrollY={false} className="shrink-0 border-b">
+      <nav aria-label="Tabs" className="pb-1">
         <Row className="items-end gap-4 px-4">
           <OverviewTab proposedChangeId={proposedChangeId} />
           <DataTab sourceBranch={sourceBranch} proposedChangeId={proposedChangeId} />
