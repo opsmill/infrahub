@@ -75,7 +75,7 @@ The step numbers are the numbers of the engineering design. The plan and the tas
 - Q: Is the work split between the storage of owners and the enforcement? → A: Yes. Phase 1 stores and applies owners. Phase 2 enforces changes.
 - Q: Are inherited owners copied to each node? → A: No. Infrahub reads them (D-1).
 - Q: Do the proposed change diff and the activity log show owner names? → A: Yes. A readable field name, and the owners added and removed by display label. Event payloads keep the UUIDs.
-- Q: Does the upgrade close repository owners on relationship links? → A: No. It closes them on attributes only. Infrahub refuses repositories as owners everywhere from the upgrade.
+- Q: Does the upgrade close repository owners on relationship links? → A: No. It closes them on attributes only. Infrahub refuses repositories as owners everywhere from the upgrade. Replaced on 2026-12-01: the upgrade also closes all owners of links (D-9).
 - Q: Does the owner metadata go to Community or to Enterprise? → A: Community. The design decided the editions on 2026-10-22.
 - Q: Where does the check of Infrahub Enterprise run? → A: Inside the mutation, through a Community "change guard", which this spec names the change check, with an implementation that allows everything. Infrahub Enterprise supplies the implementation that checks.
 - Q: Where does "applies to" live? → A: Community defines it. Community refuses to save an Enterprise value, and gives no right to a permission that has one.
@@ -230,7 +230,7 @@ Teams that load data from other systems record the system that each node comes f
 
 ### User Story 5 - Existing data, clients and speed stay the same after the upgrade (Priority: P1)
 
-Before the upgrade, an administrator runs a report that lists the data whose meaning changes. After the upgrade, existing queries return the same results for existing data. A customer who does not use owners views no change in behaviour or speed.
+Before the upgrade, an administrator runs a report that lists the data whose meaning changes. After the upgrade, existing queries return the same results for existing data, except `properties { owner }` on links, which gives `null` (D-9). A customer who does not use owners views no change in behaviour or speed.
 
 **Why this priority**: every customer upgrades, including the customers who do not use owners. Story 1 cannot be released without this story.
 
@@ -473,7 +473,7 @@ The names of fields, filters and object file keys in this section follow the [en
 
 ### Storage constraint: option E
 
-This section is a constraint for the plan. It comes from the request to write one spec for each storage option of the [engineering design, section 6][eng]. The grilling session of 2026-11-04 worked out how option E stores each case. The team did not choose option E, and the names in this section are proposals.
+This section is a constraint for the plan. It comes from the request to write one spec for each storage option of the [engineering design, section 6][eng]. The grilling session of 2026-11-04 worked out how option E stores each case. The team chose option E on 2026-11-16. The backend team named the vertex of sets `LineageSet` on 2026-12-01.
 
 #### How option E stores owners
 
@@ -550,6 +550,7 @@ The engineering design lists these points for option E:
 - What the `owner` field of today returns when its owner node is deleted.
 - The form of the diff query, and whether an index on the branch of `HAS_NO_OWNER` brings the diff query to the cost of option B. Decision of 2026-11-27: "no owner" is a `HAS_OWNER` edge to `NoOwner`, so the diff query reads it through `owner_branch`, and the index on `HAS_NO_OWNER(branch)` is removed. Nobody measured the diff query after this change.
 - The names of the labels and of the edge types.
+  - Answer of 2026-12-01 for the vertex of sets: `LineageSet`, with `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET`. No decision names the other labels and edge types. Pull request 1 uses `NoOwner` and `HAS_OWNER_SOURCE`.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -561,7 +562,7 @@ The engineering design lists these points for option E:
 - Node source (new): a list. A source can be an account, an account group, a repository, a resource pool, a profile or an object template.
 - Field source (new on 2026-11-30): a list on each attribute and each relationship field, with the same kinds as a node source, and no state. The list is the plural of the single `source` of an attribute (session of 2026-12-01).
 - Profile and object template (existing): each gives owners to nodes and to the fields of nodes, and keeps its own owners.
-- Link owner (existing): the owner of one relationship link. It stays unchanged, and no check reads it.
+- Link owner (existing before the upgrade): the owner of one relationship link. The upgrade closes it, and links have no owners after the upgrade (D-9).
 - Change check (new): the place in a mutation where Infrahub Enterprise decides if the change is allowed. In Community, it allows what is allowed today.
 - "Applies to" setting (new): a setting on an object permission. In Community, only "all nodes" is valid.
 

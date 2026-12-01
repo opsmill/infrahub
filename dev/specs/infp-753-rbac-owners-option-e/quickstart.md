@@ -107,6 +107,10 @@ Run each scenario as an administrator in the GraphQL sandbox, unless the step na
 2. Run `infrahub upgrade`.
 3. Read `owner` on an attribute that an account group owned.
    - Expected: the same account group, and `ownership { state }` is `OWNERS`.
+4. Read `properties { owner }` on a link that had an owner before the upgrade.
+   - Expected: `null`. During the upgrade, `m088` printed the number of link owner edges that it closed.
+5. Write a link owner (`_relation__owner`) on a peer.
+   - Expected: an error that points to `owners` on the relationship input.
 
 ### 7. Change check and "applies to" (user story 6)
 

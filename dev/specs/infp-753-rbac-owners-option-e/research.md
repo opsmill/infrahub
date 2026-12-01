@@ -66,7 +66,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 ## R-5: Write contract
 
 - Decision: no new mutation. The create, update and upsert mutations get new inputs (FR-013):
-  - `node_metadata { owners field_owners target_owners target_field_owners sources }`
+  - `node_metadata { owners target_owners target_field_owners sources }`. `field_owners` was removed on 2026-11-30: the owners and the sources of an attribute or a relationship are set on its own input, and each relationship input is an object with `peer` or `peers`, `owners` and `sources`.
   - `owners` next to `value` on an attribute input, in `graphql/mutations/attribute.py`
   - An owner is `{id}` or `{hfid, kind}`.
   - A key left out changes nothing. `null` gives inherit. `[]` gives no owner. A list gives own owners (D-5).
@@ -116,7 +116,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 - GraphQL (proposal of this plan): `node_metadata { sources { id kind display_label hfid is_deleted } }`, the input `node_metadata { sources }`, and the filter `node_metadata__sources__ids`.
   - The sources that this plan read give no GraphQL shape for sources. The API review confirms it.
 - The diff, the merge and the activity log handle source edges with the owner path of R-9, with the reserved name `node_metadata__sources`.
-- The sources of attributes and relationships do not change (FR-035).
+- The sources of attributes and relationships do not change (FR-035). Replaced on 2026-11-30 and 2026-12-01: see R-23.
 - The prototype does not hold node sources.
 
 ## R-9: Diff, merge, rebase and conflicts
@@ -140,17 +140,17 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 
 ## R-10: Upgrade
 
-- Decision: three graph migrations (`m085` to `m087`), and `GRAPH_VERSION = 87` in `core/graph/__init__.py`. Steps 1 and 2 below are `m086` and `m085`: the hide step runs first. `m087` creates the `NoOwner` vertex. The first start of a new database creates it too.
+- Decision: three graph migrations (`m085` to `m087`), and `GRAPH_VERSION = 87` in `core/graph/__init__.py`, in the build of pull request 1. Since 2026-12-01, a fourth migration (`m088`, step 3) closes the owners of links, and `GRAPH_VERSION` becomes 88. Steps 1 and 2 below are `m086` and `m085`: the hide step runs first. `m087` creates the `NoOwner` vertex. The first start of a new database creates it too.
   1. Close the `HAS_OWNER` edges from attributes to repositories. Delete nothing, so a query at an earlier time still returns them (FR-036). Owners on links stay in this step: step 3 closes them.
   2. Hide the attribute owner of the default branch that a branch replaced before the upgrade (FR-037). The prototype has this step (`m084_hide_replaced_branch_attribute_owners`).
-  3. Decision of 2026-12-01 (D-9): close the `HAS_OWNER` edges from `Relationship` vertices on every branch. Delete nothing, and print the counts, as `m086` does. This is a new graph migration after `m087`.
+  3. Decision of 2026-12-01 (D-9): close the `HAS_OWNER` edges from `Relationship` vertices on every branch. Delete nothing, and print the counts, as `m086` does. This is `m088`.
 - An attribute that has an owner today is already in the own state, so its state needs no migration.
-- From the upgrade, the writer accepts only accounts and account groups as owners, on attributes and on links (D-4).
+- From the upgrade, the writer accepts only accounts and account groups as owners, on attributes and, before the decision of 2026-12-01, on links (D-4).
   - The check is `core/ownership/input.py::check_owner_kinds`. It refuses an owner that is not found, and an owner of another kind.
-  - Three writes call it: the create of a node in `core/node/__init__.py`, the update of the owner of an attribute in `core/attribute.py`, and the create or the owner update of a link in `core/relationship/model.py`.
-  - A write that does not change the owner runs no check. So a link keeps the owner that it had before the upgrade, also when the owner is a repository.
+  - Three writes call it: the create of a node in `core/node/__init__.py`, the update of the owner of an attribute in `core/attribute.py`, and the create or the owner update of a link in `core/relationship/model.py` (replaced on 2026-12-01: T159 removes this call).
+  - A write that does not change the owner runs no check. Before the decision of 2026-12-01, a link kept the owner that it had before the upgrade, also when the owner was a repository. Since then, the upgrade closes all link owners (D-9).
   - A write without an owner runs no query.
-  - A save that replaces the peer of a relationship removes the old link before it writes the new link. The refusal of the new link needs the transaction of the mutation to keep the old link.
+  - A save that replaces the peer of a relationship removes the old link before it writes the new link. The refusal of the new link needs the transaction of the mutation to keep the old link (replaced on 2026-12-01: a link takes no owner, D-9).
 - Decision of 2026-12-01 (D-9): links have no owners. The write of a link in `core/relationship/model.py` writes no owner. The lines above about the owner of a link describe the build before this decision.
 - Report (FR-038): a command `infrahub db ownership-report` in `cli/db.py`, with its queries in `core/ownership/report.py`. It lists the repository owners, the relationships whose links have owners, and the values with `is_protected` set. It runs before the upgrade, so it must not need the new graph version. Since 2026-12-01, the upgrade closes the link owners that it lists (D-9).
   - The command prints its lines from `cli/db_commands/ownership_report.py`.
@@ -300,6 +300,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 
 - The names of the labels, edge types, fields, filters and object file keys (API review).
   - Decision of 2026-11-16 (PD-6), for the fields, the filters and the object file keys: the names of the two contract files, plus the field `name` on `MetadataNodeInput`.
+  - Decision of 2026-12-01, for the vertex of sets: `LineageSet`, with `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET` (R-23).
 - The edition of the owner and source filters, and of the detailed refusals (Q-23). The plan assumes Community for the filters.
   - Decision of 2026-11-16 (PD-7): the filters are in Community.
 - Whether one change in the history of a profile is enough for audits (D-6).

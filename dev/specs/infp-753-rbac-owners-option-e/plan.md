@@ -54,7 +54,7 @@ Technical approach (see [research.md](research.md)):
 | Principle | Status | Notes |
 |---|---|---|
 | I. Schema-Driven Integrity | PASS with note | "Applies to", the action for changing owners and the global permission are in the core schema and the enums. Owner edges are graph metadata, like `HAS_OWNER` and `IS_PROTECTED` today. They are declared in `core/graph/schema.py`. See Complexity Tracking. |
-| II. Branch-Safe by Default | OPEN | All owner edges carry branch and time data. Each merge and rebase case of FR-030 gets a test. `LineageSet` and `NoOwner` vertices have no branch data. Two points are not decided, and a decision task blocks Phase 3 for each: the design for two branches that create the same `LineageSet` (R-21), and the rule for conflicts between owner changes (R-9). |
+| II. Branch-Safe by Default | PASS | All owner edges carry branch and time data. Each merge and rebase case of FR-030 gets a test. `LineageSet` and `NoOwner` vertices have no branch data. The two points that were open are decided: the rule for conflicts between owner changes (PD-1, R-9) and the design for two branches that create the same `LineageSet` (PD-5, R-21). |
 | III. Type Safety & Explicit Contracts | PASS | Contracts in [contracts/](contracts/). Query results through frozen dataclasses. The change check is a typed interface. |
 | IV. Test Discipline | FAIL, accepted | Unit, component and functional tests for each requirement. An integration Docker test for the schema migrations. No E2E test: the constitution asks for pytest-playwright tests in `tests/e2e/`, and this plan has no frontend change. The maintainer accepted this on 2026-11-27: the E2E tests come with the frontend work ([IFC-3638](https://opsmill.atlassian.net/browse/IFC-3638)), which is not part of these specs ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-27: E2E tests come with the frontend"). |
 | V. Query Performance & Efficiency | PASS with measurement | One batch read for each request. No owner read without a request. Each new query gets `EXPLAIN` and `PROFILE` checks and a query benchmark. SC-003 is not met with the database filter (R-6). |
@@ -76,7 +76,7 @@ Approval of 2026-11-16: the maintainer approved each governance gate of this lis
 
 - The two open points of principle II have a decision: the conflict rule (PD-1) and the design for two branches that create the same `LineageSet` (PD-5).
 - The depth limit of the walk to the parents is not decided (PD-3). Task T003 stays open for it.
-- The branches are still not pushed and open no pull request.
+- On 2026-11-16, the branches were not pushed and opened no pull request. Since then, pull request 1 (#11620) and pull request 2 (#11754) are open.
 
 ## Project Structure
 
@@ -249,6 +249,7 @@ What this split costs:
 - Pull request 1 is the largest pull request, because it holds three layers.
 - Pull request 1 has changes that users notice before the API exists:
   - The save of an attribute refuses an owner that is not an account or an account group, and the save of a link writes no owner. The graph migration `m086` ends the ownership of attributes by repositories on every branch, and deletes nothing. Since 2026-12-01, a second graph migration ends the owners of links in the same way (D-9).
+  - Since 2026-12-01: in pull request 1 the save of a link writes no owner, and the refusal of a link owner in the API comes with pull request 2 (T161). Between the two, the API accepts a link owner and stores nothing. Only the feature branch has this state.
   - The diff gives the owner of an attribute as a JSON list of the sorted owner IDs, for example `["<id>"]`. Before, the diff gave the owner ID alone.
   - A rebase stops on a conflict of an owner list or a source list until both branches hold the same list.
   - The new command `infrahub db ownership-report`.
@@ -258,7 +259,7 @@ Not decided: the base branch of the pull requests (`develop` or a feature branch
 
 ## Changes of 2026-11-30 and 2026-12-01
 
-Product reviewed the GraphQL shape on 2026-11-30, and the maintainer decided the storage and the split on 2026-12-01 (spec, "Session 2026-11-30" and "Session 2026-12-01"). The backend team chose the vertex for the sources of a relationship on 2026-12-01, and the maintainer decided the removal of link owners the same day. Both pull requests are open, so each change adds commits to an open pull request.
+Product reviewed the GraphQL shape on 2026-11-30, and the maintainer decided the storage and the split on 2026-12-01 (spec, "Session 2026-11-30" and "Session 2026-12-01"). The backend team chose the vertex for the sources of a relationship on 2026-12-01, and the maintainer decided the removal of link owners the same day. Pull request 1 (#11620) and pull request 2 (#11754) are open, so each change adds commits to an open pull request.
 
 | Change | Layer | Pull request |
 |---|---|---|

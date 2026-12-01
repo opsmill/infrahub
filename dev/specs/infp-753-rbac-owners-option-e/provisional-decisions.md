@@ -113,7 +113,7 @@ Reasons. The evidence is in the scratch files of the review of 2026-11-20 (`revi
   - On Neo4j 2026.10.1, the create of an edge does not wait for a `SET` on either end vertex. So only the `SET` on the node vertex orders two writes of one node. `Node.delete` reads its time after this lock (`backend/infrahub/core/node/__init__.py:1473-1475`), so it also closes the owner edges of a write that commits while the delete waits.
 - The writers that do not run through a mutation cannot take an application lock before they write. So the database lock in the owner queries must stay in all cases.
   - The IPAM reconciler runs inside the transaction of the create mutation, after `create_node` wrote, and gets its nodes from a read (`backend/infrahub/graphql/mutations/ipam.py:157-173`, `backend/infrahub/core/ipam/reconciler.py:89-148`).
-  - The migrations write with Cypher over all the nodes of a kind (`backend/infrahub/core/migrations/query/lineage_set_attribute.py:119` takes the node lock inside the Cypher).
+  - The migrations write with Cypher over all the nodes of a kind (`backend/infrahub/core/migrations/query/owner_set_attribute.py:119` takes the node lock inside the Cypher).
   - The merge deletes nodes with Cypher.
 - A Redis lock waits with no limit. `RedisLock.acquire` loops until it gets the key (`backend/infrahub/lock.py:188-209` on `origin/develop`), and a lock that is not an init lock gets no time to live (`lock.py:612-627` on `origin/develop`). The lock modes of pull request 11410 do not change this. Two writers that take two node locks in the reverse order wait without end. Neo4j finds a deadlock of database locks, and the mutation retries it (`retry_db_transaction`).
 
