@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 
 from infrahub.core import registry
@@ -16,6 +18,7 @@ from infrahub.database import InfrahubDatabase
 from tests.db_snapshot import DbSnapshotter
 from tests.helpers.db_validation import assert_attribute_path_status
 from tests.helpers.edge_timestamps import assert_edge_timestamps
+from tests.helpers.nodes import create_node
 
 
 def _make_schema_path(schema_kind: str) -> SchemaPath:
@@ -228,3 +231,59 @@ async def test_migration_edge_timestamps(
     assert not execution_result.errors
     after_snapshot = await snapshotter.snapshot()
     assert_edge_timestamps(before_snapshot, after_snapshot, at.to_string())
+
+
+async def test_migration_unique_node_copy_of_an_inherited_attribute_leaves_the_profiles(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    car_person_schema_generics: SchemaRoot,
+) -> None:
+    """A node's own unique copy of an inherited attribute removes the attribute from the node's profiles.
+
+    The copy has an ID that the inherited attribute never had, so its previous version is found by name.
+    """
+    await create_node(
+        db=db, branch=default_branch, kind="ProfileTestElectricCar", profile_name="electric-profile1", color="#111111"
+    )
+    await assert_attribute_path_status(
+        db=db,
+        node_label="ProfileTestElectricCar",
+        attr_name="color",
+        branch_name=default_branch.name,
+        expected_status="active",
+    )
+
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    prev_electric_car_schema = schema.get(name="TestElectricCar")
+    prev_attr = prev_electric_car_schema.get_attribute(name="color")
+    assert (prev_attr.inherited, prev_attr.id) == (True, None)
+
+    candidate_schema = schema.duplicate()
+    new_electric_car_schema = candidate_schema.get(name="TestElectricCar")
+    new_attr = new_electric_car_schema.get_attribute(name="color")
+    new_attr.inherited = False
+    new_attr.id = str(uuid.uuid4())
+    new_attr.source_attribute_id = None
+    new_attr.unique = True
+    new_electric_car_schema.uniqueness_constraints = [
+        *(prev_electric_car_schema.uniqueness_constraints or []),
+        ["color__value"],
+    ]
+
+    migration = NodeUniquenessConstraintsUpdateMigration(
+        previous_node_schema=prev_electric_car_schema,
+        new_node_schema=new_electric_car_schema,
+        schema_path=_make_schema_path("TestElectricCar"),
+    )
+
+    execution_result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
+
+    assert not execution_result.errors
+    assert execution_result.nbr_migrations_executed > 0
+    await assert_attribute_path_status(
+        db=db,
+        node_label="ProfileTestElectricCar",
+        attr_name="color",
+        branch_name=default_branch.name,
+        expected_status="deleted",
+    )
