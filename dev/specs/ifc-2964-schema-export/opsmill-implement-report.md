@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes, `b969aa34` after the local cubic review
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7`, `3dd712bf` and `0a5fd179` after the changes of 2026-12-01, `07b7f64d` after the local review of those changes, `b969aa34` after the local cubic review, `ee79914d` after the cubic review of the SDK pull request
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -164,7 +164,7 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
 - Infrahub: a changelog fragment names the seven OpenAPI components split into `-Input` and `-Output`.
 - Infrahub: the knowledge document lists the four errors that send `BRIEF` to the `FULL` fallback, and no longer says the loop never fails the request.
 - SDK `32c3902c`: `split_by_namespace` accepts the `SchemaExportDocument` that `export` returns again, as well as a dict. The export response body is parsed once. The sync `_export_payload` is tested. The generated `contract.py` docstring describes `KEEP_IN_EXPORT_FIELDS`.
-- SDK `9cb60d54`: `infrahubctl schema export` writes each value on one line. PyYAML split values longer than 80 characters, such as a Jinja2 template, over several lines; the files loaded to the same values but were hard to read.
+- SDK `9cb60d54`: `infrahubctl schema export` writes a value without a line break on one line, however long it is. PyYAML split values longer than 80 characters, such as a Jinja2 template, over several lines; the files loaded to the same values but were hard to read.
 - Not changed: `GENERATED_RELATIONSHIPS` keeps its literal names and identifiers, because schema processing has no constants for them to import; adding them would change processing code.
 
 ## Decisions made after the run
@@ -191,6 +191,10 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
   - The timing functional test checks `passes` and `duration_seconds`, and the knowledge doc says a `BRIEF` export processes the schema once or more.
   - SDK `b969aa34`: tests for a 200 response whose body is not JSON, for both clients and the CLI.
   - Not changed: the SDK export has no integration test against a running server, because no published Infrahub image has the endpoint yet.
+- Cubic review of the [SDK pull request](https://github.com/opsmill/infrahub-sdk-python/pull/1554) on 2026-12-01. Fixed in SDK `ee79914d`:
+  - `split_by_namespace` went through generics before nodes whatever the order of the input, so its docstring was wrong for an input that lists nodes first. It now goes through the sections in the order of the input; a unit test lists nodes first. The files that `infrahubctl schema export` writes do not change, because the CLI sorts the namespaces.
+  - The SDK changelog said every value is written on one line. A value that holds a line break still takes several lines, so the changelog now says this of a value without a line break.
+  - Not changed: the two comments that ask for a test against a running server. Patrick replied on the pull request that the test waits for a follow-up issue, because the integration tests run against a published Infrahub image.
 - The four contract items below go into the Infrahub pull request description for the reviewers to agree.
 
 ## Plan for the findings that are still open
@@ -200,6 +204,7 @@ Planned as follow-up tickets:
 - Record whether processing added a relationship, attribute or field, so the exporter no longer needs a list kept by hand.
 - Tell the client when a BRIEF export falls back to FULL. Today only the server log shows it.
 - Log each deprecation warning once per export. Today each pass of the BRIEF loop logs it again.
+- After an Infrahub release includes the export endpoint: an SDK integration test that runs `infrahubctl schema export` against that release and loads the files again.
 - Optional: stop an export when its client disconnects, and let the admission middleware shed exports when the server is overloaded.
 
 Open questions for the pull request descriptions, because `backend/AGENTS.md` asks for agreement first or the design document says otherwise:
