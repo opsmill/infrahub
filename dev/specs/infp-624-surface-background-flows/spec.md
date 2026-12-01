@@ -13,6 +13,7 @@
 - Q: Who should be able to view internal flow runs and the scheduled-flow summary? → A: The same accounts that can open the Tasks view today. No new permission.
 - Q: Which time period do the failure count and the recent runs of a scheduled flow cover? → A: The last 24 hours.
 - Q: Where does the operator open the scheduled-flow summary? → A: In a separate tab of the Tasks view. The default tab stays unchanged.
+- Q: The default list already shows some event-driven internal flow runs today. Does it keep them? → A: Yes. The default list stays exactly as it is, and it never shows scheduled flow runs (found during planning; see research.md R2).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -26,7 +27,7 @@ As an Infrahub operator, I want to list Infrahub's internal and scheduled backgr
 
 **Acceptance Scenarios**:
 
-1. **Given** the Tasks view is open with its default filters, **When** the operator does not change any filter, **Then** the list shows the same runs as before this feature and no internal flow runs.
+1. **Given** the Tasks view is open with its default filters, **When** the operator does not change any filter, **Then** the list shows the same runs as before this feature and no runs of scheduled flows.
 2. **Given** the Tasks view is open, **When** the operator filters by the internal workflow type, **Then** the list shows runs of internal flows, including the Git repository sync and the deadlock cleanup.
 3. **Given** an internal flow run is in the list, **When** the operator views it, **Then** the operator sees the flow name, its workflow type, the run state and the time of the run.
 4. **Given** an internal flow run is in the list, **When** the operator selects it, **Then** the operator can open the logs of that run.
@@ -39,7 +40,7 @@ As an Infrahub operator, I want to list Infrahub's internal and scheduled backgr
 
 As an Infrahub operator, I want one summary row for each scheduled flow with its schedule, the state and time of its latest run, and its number of failures, so that I can judge the health of a recurring flow without reading its individual runs.
 
-**Why this priority**: The two flows that run every minute produce about 2,880 runs per day together ([INFP-624](https://opsmill.atlassian.net/browse/INFP-624)). A list of raw runs hides a stalled flow among thousands of rows. A summary shows it at once.
+**Why this priority**: The ticket counts about 2,880 runs per day from two flows that run every minute ([INFP-624](https://opsmill.atlassian.net/browse/INFP-624)). The workflow catalogue has four such flows, so about 5,760 runs per day. A list of raw runs hides a stalled flow among thousands of rows. A summary shows it at once.
 
 **Independent Test**: Open the scheduled-flow summary on an instance where the Git repository sync has run. Check that its row shows the schedule, the latest run state and time, and a failure count, and that selecting the row shows its runs from the last 24 hours.
 
@@ -54,15 +55,15 @@ As an Infrahub operator, I want one summary row for each scheduled flow with its
 
 ### User Story 3 - Keep the default Tasks view unchanged (Priority: P2)
 
-As an existing Infrahub user, I want the default Tasks view to keep showing only the runs it shows today, so that internal flow runs do not fill the list I already use.
+As an existing Infrahub user, I want the default Tasks view to keep showing only the runs it shows today, so that scheduled flow runs do not fill the list I already use.
 
-**Why this priority**: The ticket requires that internal flows stay hidden by default. Without this, the 2,880 runs per day from the every-minute flows would bury user-triggered runs.
+**Why this priority**: The ticket requires that internal flows stay hidden by default. Today, the default list already shows the runs of some event-driven internal flows, such as the proposed-change checks, because these flows add the tag that the default list filters on while they run. Those runs stay in the default list. All other internal flow runs, including every scheduled flow run, stay hidden. Without this, about 5,760 runs per day from the every-minute flows would bury user-triggered runs.
 
 **Independent Test**: Open the Tasks view with no filter selected before and after the feature is available. Check that the list, its columns and its filters give the same result for user-triggered and core workflows.
 
 **Acceptance Scenarios**:
 
-1. **Given** the Tasks view is opened with no filter, **When** the list loads, **Then** it contains no internal flow runs.
+1. **Given** the Tasks view is opened with no filter, **When** the list loads, **Then** it contains no runs of scheduled flows, and the same runs as before this feature.
 2. **Given** a user opens a Tasks view link saved before this feature, **When** the page loads, **Then** it shows the same runs as before.
 3. **Given** the operator selects the internal workflow type, **When** the operator clears that selection, **Then** the list returns to its default content.
 
@@ -83,7 +84,7 @@ As an existing Infrahub user, I want the default Tasks view to keep showing only
 
 - **FR-001**: Operators MUST be able to filter the Tasks view by workflow type, with at least the types for user-triggered, core and internal workflows.
 - **FR-002**: When the operator selects the internal workflow type, the Tasks view MUST list runs of internal flows, including recurring flows and event-driven flows.
-- **FR-003**: The default Tasks view, with no workflow type selected, MUST list the same runs as it does before this feature and MUST NOT list internal flow runs.
+- **FR-003**: The default Tasks view, with no workflow type selected, MUST list the same runs as it does before this feature. It MUST NOT list runs of scheduled flows, or runs of internal flows that it does not list today.
 - **FR-004**: For each run of an internal flow, the view MUST show the flow name, the workflow type, the run state, the time of the run and a link to the logs of the run.
 - **FR-005**: Failed and cancelled runs MUST be visibly different from completed runs in both the list and the summary.
 - **FR-006**: The Tasks view MUST provide, in a separate tab, a summary with one row for each scheduled internal flow, showing the flow name, its schedule, the state and time of its latest run, and the number of failed and cancelled runs in the last 24 hours.
@@ -107,9 +108,9 @@ As an existing Infrahub user, I want the default Tasks view to keep showing only
 
 - **SC-001**: An operator can find out whether the Git repository sync and the deadlock cleanup are running, and the state of their latest run, in the Tasks view in under 1 minute, without using the Prefect API or the database.
 - **SC-002**: After a scheduled flow fails or is cancelled, its failure is visible in the summary on the next time the operator opens or refreshes the view.
-- **SC-003**: With no filter selected, the Tasks view shows 0 internal flow runs and shows the same runs as before this feature.
+- **SC-003**: With no filter selected, the Tasks view shows 0 runs of scheduled flows and shows the same runs as before this feature.
 - **SC-004**: 100% of the internal flows in the workflow catalogue appear under the internal workflow type, with no flow name listed in the filter definition.
-- **SC-005**: On an instance with the two every-minute flows running for 24 hours, the summary shows one row for each of these flows, not about 2,880 runs together.
+- **SC-005**: On an instance where the four every-minute flows have run for 24 hours, the summary shows one row for each of these flows, not about 5,760 runs.
 
 ## Assumptions
 
