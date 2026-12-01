@@ -1,0 +1,238 @@
+---
+description: "Task list for viewing internal and scheduled background flows in the Tasks view"
+---
+
+# Tasks: View Internal and Scheduled Background Flows in the Tasks View
+
+**Input**: Design documents from `dev/specs/infp-624-surface-background-flows/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/graphql.md](contracts/graphql.md), [quickstart.md](quickstart.md)
+
+**Tests**: Included. `AGENTS.md` requires tests for new functionality, and the plan's Constitution Check (IV) lists them. Write each test task before the implementation task it covers, and confirm that it fails first.
+
+**Organization**: Tasks are grouped by user story, so each story can be implemented and tested on its own.
+
+**Rules that apply to every task**:
+- Load `dev/guidelines/backend/python.md`, `dev/guidelines/backend/testing.md` and `dev/guidelines/code-doc-style.md` before backend work, and `frontend/app/AGENTS.md` before frontend work.
+- Do not put Jira keys, spec IDs (FR-xxx, US1) or spec vocabulary in code, comments or test names.
+- Do not edit generated files by hand: `schema/schema.graphql` and `frontend/app/src/shared/api/graphql/generated/`.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Can run in parallel (different files, no dependency on an unfinished task)
+- **[Story]**: The user story the task belongs to (US1, US2, US3)
+
+## Path Conventions
+
+- Backend: `backend/infrahub/`, tests in `backend/tests/unit/` and `backend/tests/component/` (mirror the source path)
+- Frontend: `frontend/app/src/`, Vitest tests next to the code as `*.test.ts(x)`
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: Confirm the starting point. No new project, dependency or tool is needed.
+
+- [ ] T001 Run `uv run pytest backend/tests/unit/task_manager/flow_run/ backend/tests/unit/graphql/queries/test_task.py` and `cd frontend/app && pnpm test -- src/entities/tasks` on the unchanged branch, and record that they pass, as the baseline for the regression checks in Phase 5
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: The workflow type in the backend models and in GraphQL. US1 and US2 both depend on it.
+
+**⚠️ CRITICAL**: No user story work can start until this phase is complete.
+
+- [ ] T002 [P] Add unit tests for a new method `WorkflowTagDecoder.workflow_type(flow: FlowRun) -> WorkflowType | None` in `backend/tests/unit/task_manager/flow_run/test_tags.py`: returns `WorkflowType.INTERNAL` for a run with the tag `infrahub.app/workflow-type/internal`; returns `None` for a run without a workflow-type tag (a child flow run, research R12); returns `None` for an unknown value such as `infrahub.app/workflow-type/other`
+- [ ] T003 Implement `WorkflowTagDecoder.workflow_type` in `backend/infrahub/task_manager/flow_run/tags.py`, building the prefix with `WorkflowTag.WORKFLOWTYPE.render(identifier="")` in the same way as `branch_name`
+- [ ] T004 Add `workflow_types: list[WorkflowType] | None = None` and `expected_start_after: datetime | None = None` to `FlowRunQueryCriteria`, and `workflow_type: WorkflowType | None = None` to `EnrichedFlowRun`, in `backend/infrahub/task_manager/flow_run/models.py`. `expected_start_after` "must be timezone-aware": reject a naive datetime with a Pydantic validator that raises `ValueError` (data-model.md)
+- [ ] T005 Add the GraphQL enum `WorkflowType` (values `INTERNAL`, `CORE`, `USER`) in `backend/infrahub/graphql/types/task.py`, built with `graphene.Enum.from_enum(WorkflowType)` like the existing `TaskState`, and export it from the module
+
+**Checkpoint**: The decoder is tested, and the models and the enum exist. User stories can start.
+
+---
+
+## Phase 3: User Story 1 - Find a failed or stalled background flow (Priority: P1) 🎯 MVP
+
+**Goal**: The operator filters the Tasks view by workflow type and finds runs of internal flows, including `git_repositories_sync` and `clean-up-deadlocks`, with their name, type, state, time and logs.
+
+**Independent Test**: quickstart.md Scenario 2. Open `/tasks`, set "Workflow type" to "Internal", and check that runs of `git_repositories_sync` and `clean-up-deadlocks` appear with their state, start time and type. Open one and check that its logs are shown.
+
+### Tests for User Story 1
+
+- [ ] T006 [P] [US1] Add unit tests to `TestBuildFlowRunFilter` in `backend/tests/unit/task_manager/flow_run/test_filters.py`:
+  - `workflow_types=[WorkflowType.INTERNAL]` sets `tags.any_ == ["infrahub.app/workflow-type/internal"]` and leaves `tags.all_` unset (no `TAG_NAMESPACE`);
+  - `workflow_types=[CORE, USER]` puts both tags in `any_`;
+  - `workflow_types` combined with `branch` puts the branch tag in `all_` and the type tags in `any_`;
+  - an empty list `workflow_types=[]` gives the same filter as `None` (`all_ == [TAG_NAMESPACE]`);
+  - `expected_start_after` sets `expected_start_time.after_`.
+- [ ] T007 [P] [US1] Add a unit test to `backend/tests/unit/task_manager/flow_run/test_service.py` checking that `PrefectTaskService.query` sets `EnrichedFlowRun.workflow_type` from the run's tags
+- [ ] T008 [P] [US1] Add unit tests to `backend/tests/unit/graphql/queries/test_task.py` checking that `Tasks.resolve` passes `workflow_type` and `expected_start_after` into `FlowRunQueryCriteria.workflow_types` and `FlowRunQueryCriteria.expected_start_after`, and that `FlowRunConnectionSerializer._serialize_node` returns `workflow_type` (the enum value, or `None`)
+- [ ] T009 [P] [US1] Add component tests to `backend/tests/component/graphql/queries/test_task.py`, reusing the `flow_runs_data` and `prefect_client` fixtures and adding runs tagged `infrahub.app/workflow-type/internal` without `infrahub.app`:
+  - `InfrahubTask(workflow_type: [INTERNAL])` returns the internal runs, and `count` matches `edges`;
+  - `InfrahubTask(workflow_type: [INTERNAL], state: [FAILED])` returns only failed internal runs;
+  - `InfrahubTask(workflow: [<name>], workflow_type: [INTERNAL], expected_start_after: <time>)` returns only runs at or after that time, including a `CANCELLED` run with no `start_time`;
+  - each node has `workflow_type`.
+
+### Implementation for User Story 1
+
+- [ ] T010 [US1] In `FlowRunFilterBuilder.build_flow_run_filter` in `backend/infrahub/task_manager/flow_run/filters.py`: when `criteria.workflow_types` is not empty, put `WorkflowTag.WORKFLOWTYPE.render(identifier=t.value)` for each type in `FlowRunFilterTags.any_`, do not add `TAG_NAMESPACE`, and keep branch, related-node and extra tags in `all_` (leave `all_` unset when empty). Keep the current behavior when it is `None` or empty. When `criteria.expected_start_after` is set, add `FlowRunFilterExpectedStartTime(after_=...)` (research R3, R9)
+- [ ] T011 [US1] In `PrefectTaskService.query` in `backend/infrahub/task_manager/flow_run/service.py`, set `workflow_type=self.tag_decoder.workflow_type(flow)` on each `EnrichedFlowRun`
+- [ ] T012 [US1] In `backend/infrahub/graphql/queries/task.py`:
+  - add `workflow_type=List(WorkflowType)` and `expected_start_after=DateTime(required=False)` to the `Task` field;
+  - add the matching parameters to `Tasks.resolve` and `Tasks.query`, and pass them into `FlowRunQueryCriteria`;
+  - add `"workflow_type"` to the dict returned by `FlowRunConnectionSerializer._serialize_node`.
+- [ ] T013 [US1] Add the nullable field `workflow_type = Field(WorkflowType, required=False)` to `TaskNodeInterface` in `backend/infrahub/graphql/types/task.py`, so that every concrete task node type has it
+- [ ] T014 [US1] Run `uv run invoke schema.generate-graphqlschema` to regenerate `schema/schema.graphql`, then `cd frontend/app && pnpm codegen && npm run codegen:graphql` to regenerate the frontend GraphQL types; commit the generated files
+- [ ] T015 [P] [US1] Add the workflow type options in `frontend/app/src/entities/tasks/domain/model/task.ts`: a `WORKFLOW_TYPES` constant (`INTERNAL`, `CORE`, `USER`) with labels "Internal", "Core", "User", next to `TASK_STATES`
+- [ ] T016 [US1] Add a `workflowType` variable (`[WorkflowType!]`, sent as `workflow_type`) and select `workflow_type` on the node in `GET_TASK_LIST` in `frontend/app/src/entities/tasks/api/get-task-list-from-api.ts`, extend `GetTaskListFromApiParams`, and add the same variable to the count query in `frontend/app/src/entities/tasks/api/get-task-count-from-api.ts`; update `toTaskListPage` in `frontend/app/src/entities/tasks/api/task-list.mappers.ts` and the `TaskListPage` item model in `frontend/app/src/entities/tasks/domain/model/task-list-item.ts` to carry `workflowType`
+- [ ] T017 [US1] Pass `workflowType` through `getTaskList` in `frontend/app/src/entities/tasks/domain/use-cases/get-task-list.ts`, `useGetTaskList` in `frontend/app/src/entities/tasks/ui/queries/get-task-list.query.ts` and `useGetTaskCount` in `frontend/app/src/entities/tasks/ui/queries/get-task-count.query.ts`, and include it in the `tasksQueryKeys` entries in `frontend/app/src/entities/tasks/ui/queries/tasks.query-keys.ts`, so that each filter value has its own cache entry
+- [ ] T018 [US1] Add a "Workflow type" multi-select `DropdownField` named `workflow_type`, with the options from `WORKFLOW_TYPES`, to `TasksFilterForm` in `frontend/app/src/entities/tasks/ui/tasks-filter-form.tsx`, with no default value
+- [ ] T019 [US1] Read `workflow_type__value` from the filters in `TaskItems` in `frontend/app/src/entities/tasks/ui/task-items.tsx` and pass it to `useGetTaskList` and `useGetTaskCount`
+- [ ] T020 [US1] Show the workflow type of each run in the task list row (`frontend/app/src/entities/tasks/ui/tasks-table/tasks-table.tsx`) and on the details page (`TaskItemDetails` in `frontend/app/src/entities/tasks/ui/task-item-details.tsx`). Show an empty value, not an error, when it is `null`. Check that `FAILED`, `CRASHED` and `CANCELLED` runs keep their `getStateBadge` colors
+- [ ] T021 [P] [US1] Add Vitest tests:
+  - `frontend/app/src/entities/tasks/api/get-task-list-from-api.test.ts`: the `workflow_type` variable is sent only when a type is selected;
+  - new `frontend/app/src/entities/tasks/ui/tasks-filter-form.test.tsx`: selecting "Internal" writes `workflow_type` into the filters, and clearing it removes the value.
+
+**Checkpoint**: User Story 1 works through the API and the UI (quickstart.md Scenarios 2 and 5).
+
+---
+
+## Phase 4: User Story 2 - Review each scheduled flow in one summary (Priority: P1)
+
+**Goal**: A "Scheduled flows" tab shows one row for each scheduled flow, with its schedule, latest run, and failed and cancelled counts for the last 24 hours, and links to that flow's runs.
+
+**Independent Test**: quickstart.md Scenarios 3 and 4. Open `/tasks/scheduled`, check one row for each scheduled flow, and select `clean-up-deadlocks` to view its runs from the last 24 hours.
+
+**Depends on**: Phase 2, and T010 + T012 (the drill-down uses `workflow_type` and `expected_start_after`).
+
+### Tests for User Story 2
+
+- [ ] T022 [P] [US2] Create `backend/tests/unit/task_manager/flow_run/test_scheduled.py` with unit tests for `ScheduledWorkflowSummaryService`, using fake implementations of the Prefect adapter protocol and of `FlowRunCounterProtocol`:
+  - only catalogue workflows with `cron` set are returned, sorted by name;
+  - `schedules` come from the deployment's active schedules, not from the catalogue `cron` (research R4);
+  - a catalogue workflow with no deployment is left out and a warning is logged;
+  - `failed_count` counts `FAILED` and `CRASHED`, and `cancelled_count` counts `CANCELLED`, both filtered on `expected_start_time` between `window_start` and now (research R5);
+  - `latest_run` is `None` when no due run exists, and excludes `SCHEDULED` and `PENDING` runs (research R6);
+  - `window_start` is now minus the 24-hour window constant.
+- [ ] T023 [US2] Add a component test to `backend/tests/component/graphql/queries/test_task.py` that creates a scheduled deployment and flow runs in the Prefect test server (one `COMPLETED`, one `FAILED`, one `CANCELLED` with no `start_time`, one run older than 24 hours), runs `InfrahubTaskScheduledWorkflows`, and checks `schedules`, `latest_run`, `failed_count == 1` and `cancelled_count == 1`
+
+### Implementation for User Story 2
+
+- [ ] T024 [US2] Add `read_deployments(self, deployment_filter: DeploymentFilter) -> list[DeploymentResponse]` to a new protocol `DeploymentReading` and to `PrefectClientAdapter` in `backend/infrahub/task_manager/flow_run/prefect_client.py`, delegating to `PrefectClient.read_deployments`
+- [ ] T025 [US2] Create `backend/infrahub/task_manager/flow_run/scheduled.py` with:
+  - a named constant for the 24-hour window (`timedelta(hours=24)`; see `dev/guidelines/constants.md`);
+  - Pydantic models `ScheduledWorkflowRun` (`id`, `state`, `expected_start_time`, `start_time`) and `ScheduledWorkflowSummary` (`name`, `workflow_type`, `schedules`, `paused`, `latest_run`, `failed_count`, `cancelled_count`, `window_start`) exactly as in data-model.md;
+  - class `ScheduledWorkflowSummaryService` with `async def summarize(self, workflows: list[WorkflowDefinition], now: datetime) -> list[ScheduledWorkflowSummary]`.
+
+  The method reads the deployments of the workflows that have `cron` with one `DeploymentFilter(name=DeploymentFilterName(any_=...))`. For each deployment, it runs one latest-run read (`limit=1`, sort `EXPECTED_START_TIME_DESC`, `expected_start_time.before_=now`, states other than `SCHEDULED` and `PENDING`) and two counts through `FlowRunCounter`, filtered on the deployment ID and on `expected_start_time` within the window. The three calls run concurrently with `asyncio.gather`. Add a `build_scheduled_workflow_summary_service(client: PrefectClient)` factory next to `build_prefect_task_service`.
+- [ ] T026 [US2] Add the GraphQL types `ScheduledWorkflowRun`, `ScheduledWorkflow` and `ScheduledWorkflows` (`edges`, `count`) to `backend/infrahub/graphql/types/task.py`, with the fields and nullability in contracts/graphql.md
+- [ ] T027 [US2] Add the field `TaskScheduledWorkflows` and its resolver to `backend/infrahub/graphql/queries/task.py`. The resolver opens `get_client(sync_client=False)`, calls `ScheduledWorkflowSummaryService.summarize(workflows=get_workflows(), now=<UTC now>)` and serializes the result. Use the description from contracts/graphql.md, and register the field as `InfrahubTaskScheduledWorkflows` next to `InfrahubTask` in `backend/infrahub/graphql/schema.py`
+- [ ] T028 [US2] Regenerate `schema/schema.graphql` and the frontend GraphQL types as in T014
+- [ ] T029 [P] [US2] Create `frontend/app/src/entities/tasks/api/get-scheduled-workflows-from-api.ts` (query `InfrahubTaskScheduledWorkflows`, all fields from contracts/graphql.md) and `frontend/app/src/entities/tasks/ui/queries/get-scheduled-workflows.query.ts` (`useGetScheduledWorkflows`, with a new key in `tasksQueryKeys`)
+- [ ] T030 [US2] Create `frontend/app/src/entities/tasks/ui/scheduled-workflows-table.tsx`. It shows one row for each item, with name, schedule (cron text, plus "Paused" when `paused` is true), latest run state through `getStateBadge` and its time, failed count and cancelled count. Use the words "No run yet" when `latest_run` is null, and show `0`, not an empty cell, for zero counts. Make rows with `failed_count + cancelled_count > 0` visibly different, for example with the red badge style used for `FAILED`. Each row links, through `getTasksPageUrl` in `frontend/app/src/entities/tasks/ui/routing/task-urls.ts`, to the task list filtered on `workflow` = the name, `workflow_type` = `INTERNAL` and the window start. Add `expectedStartAfter` support to the list query and `TaskItems` for this link (variable `expected_start_after`)
+- [ ] T031 [US2] Create the tabs layout `frontend/app/src/pages/tasks/layout.tsx`, with `LinkTab` tabs "Tasks" (`/tasks`) and "Scheduled flows" (`/tasks/scheduled`), following `frontend/app/src/pages/role-management/layout.tsx`. Create `frontend/app/src/pages/tasks/scheduled.tsx`, which renders `ScheduledWorkflowsTable` in a `Content.Card`, with loading, error and empty states
+- [ ] T032 [US2] In `frontend/app/src/app/router.tsx`, put the `/tasks` index route and the new `scheduled` child route under the `pages/tasks/layout` layout. Keep `/tasks/:taskId` outside the layout and working as before, and check that `/tasks/scheduled` does not resolve to `:taskId`
+- [ ] T033 [P] [US2] Add Vitest tests in `frontend/app/src/entities/tasks/ui/scheduled-workflows-table.test.tsx`:
+  - "No run yet" is shown for a null `latest_run`;
+  - zero counts show `0`;
+  - a row with failures has the failure style;
+  - the row link contains the workflow name, the internal type and the window start.
+
+**Checkpoint**: User Stories 1 and 2 work on their own (quickstart.md Scenarios 3 and 4).
+
+---
+
+## Phase 5: User Story 3 - Keep the default Tasks view unchanged (Priority: P2)
+
+**Goal**: With no filter, the Tasks view returns exactly the same runs as before, and no scheduled flow runs.
+
+**Independent Test**: quickstart.md Scenario 1. Compare `InfrahubTask { count }` with no arguments before and after the change on the same data.
+
+- [ ] T034 [US3] Add a component test to `backend/tests/component/graphql/queries/test_task.py`. Create runs of each kind: core and user runs with `infrahub.app`; an internal run with `infrahub.app` added at run time (research R2); and a scheduled internal run without `infrahub.app`. Check that `InfrahubTask` with no arguments returns the first three and not the scheduled run, and that `count` matches
+- [ ] T035 [P] [US3] Keep the existing test `test_empty_criteria_only_scopes_to_namespace` in `backend/tests/unit/task_manager/flow_run/test_filters.py` unchanged, and confirm that it still passes
+- [ ] T036 [US3] Add a Vitest test in `frontend/app/src/entities/tasks/api/get-task-list-from-api.test.ts` checking that, with no filters, the request variables are the same as before the change (no `workflow_type` and no `expected_start_after` key). Re-run the Phase 1 baseline command and compare
+
+**Checkpoint**: All three user stories work.
+
+---
+
+## Phase 6: Polish & Cross-Cutting Concerns
+
+- [ ] T037 [P] Check the `parameters` of every internal flow in `backend/infrahub/workflows/catalogue.py` (the models they take) for secrets such as passwords or tokens, because the task list returns `parameters` (research R10). If one contains a secret, stop and report it before release
+- [ ] T038 [P] Update `docs/docs/deploy-manage/run-observe/tasks.mdx`: the workflow type filter, the "Scheduled flows" tab, the 24-hour window, and the meaning of failed and cancelled counts (use the `opsmill-product:writing-infrahub-docs` skill), then run `uv run invoke docs.lint`
+- [ ] T039 [P] Update `dev/knowledge/backend/async-tasks.md`:
+  - *INTERNAL Workflows*: internal runs can now be viewed with the workflow type filter;
+  - *Tagging System*: the default task query still requires `infrahub.app`, and `add_tags` adds it at run time (research R2);
+  - child flow runs have no workflow-type tag (research R12).
+- [ ] T040 [P] Add the towncrier fragment `changelog/+background-flows-tasks-view.added.md` with the `creating-changelog-entries` skill. Describe the workflow type filter and the "Scheduled flows" tab in the Tasks view
+- [ ] T041 Run `uv run invoke format`, `uv run invoke lint`, `cd frontend && pnpm biome:fix` and `uv run invoke docs.validate`, and fix any finding
+- [ ] T042 Run quickstart.md Scenarios 1 to 5 on a local stack (`uv run invoke dev.start`), and record the result of each scenario
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (Phase 1)**: none.
+- **Foundational (Phase 2)**: after Phase 1. Blocks all user stories.
+- **US1 (Phase 3)**: after Phase 2.
+- **US2 (Phase 4)**: after Phase 2. Its backend part (T022–T028) is independent of US1. Its drill-down link (T030) needs T010 and T012 from US1.
+- **US3 (Phase 5)**: after T010 and T016, because it tests the default behavior of the changed filter and the changed request.
+- **Polish (Phase 6)**: after the stories that are delivered.
+
+### Within Each Story
+
+- Tests first (T006–T009, T022–T023), confirmed failing, then implementation.
+- Backend model → filter → service → GraphQL → schema regeneration → frontend API → frontend UI.
+- T014 and T028 both regenerate the same files. Run T028 after T027, and commit the result once if both stories are delivered together.
+
+### Parallel Opportunities
+
+- Phase 2: T002 can run in parallel with T004 and T005 (different files).
+- US1 tests T006–T009 run in parallel. T015 runs in parallel with backend work. T021 runs after T018 and T016.
+- US2: T022 and T023 run in parallel with US1 implementation. T029 runs in parallel with T030 once T028 is done.
+- Polish: T037–T040 run in parallel.
+
+### Parallel Example: User Story 1
+
+```text
+Task: "T006 Unit tests for workflow type filter in backend/tests/unit/task_manager/flow_run/test_filters.py"
+Task: "T007 Unit test for workflow_type enrichment in backend/tests/unit/task_manager/flow_run/test_service.py"
+Task: "T008 Unit tests for argument mapping in backend/tests/unit/graphql/queries/test_task.py"
+Task: "T009 Component tests for workflow_type in backend/tests/component/graphql/queries/test_task.py"
+```
+
+### Parallel Example: User Story 2
+
+```text
+Task: "T022 Unit tests for ScheduledWorkflowSummaryService in backend/tests/unit/task_manager/flow_run/test_scheduled.py"
+Task: "T023 Component test for InfrahubTaskScheduledWorkflows in backend/tests/component/graphql/queries/test_task.py"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First (User Story 1 Only)
+
+1. Phase 1 and Phase 2.
+2. Phase 3 (US1). Operators can then find the runs of any internal flow, including a stalled `clean-up-deadlocks`, from the Tasks view.
+3. Run T034–T036 (US3) with it, so that the MVP proves the default list is unchanged.
+4. Stop and validate with quickstart.md Scenarios 1, 2 and 5.
+
+### Incremental Delivery
+
+1. Backend filter (T002–T014) can be released alone. It gives API access (plan.md *Delivery order*, step 1).
+2. Frontend filter (T015–T021) completes US1 in the UI.
+3. US2 backend (T022–T028), then US2 frontend (T029–T033).
+4. Polish (T037–T042) before the pull request.
+
+---
+
+## Notes
+
+- [P] tasks touch different files and do not depend on an unfinished task.
+- Commit after each task or logical group.
+- T009, T023 and T034 all add tests to `backend/tests/component/graphql/queries/test_task.py`. Do them in sequence if one person works on them, or merge them carefully.
