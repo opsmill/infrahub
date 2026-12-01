@@ -813,6 +813,14 @@ NO_INHERITED_GENERIC_REASON = "the node of this context inherits from no generic
 HIERARCHY_INHERITED_AGAIN_REASON = (
     "the `hierarchy` of the node adds its generic back to `inherit_from`, so the file changes nothing"
 )
+INHERITED_KIND_KEPT_REASON = (
+    "processing refuses the load, because the node's inherited copy of the attribute keeps the kind it had before "
+    "the load"
+)
+INHERITED_RELATIONSHIP_NAME_KEPT_REASON = (
+    "processing refuses the load, because the node keeps its inherited copy of the relationship under the name it "
+    "had before the load, beside a copy under the new name with the same identifier"
+)
 
 LEFT_OUT_PAIRS: list[LeftOutPair] = [
     LeftOutPair(case="node_parent", context=NODE_CONTEXT.name, reason=NO_HIERARCHY_REASON),
@@ -845,6 +853,9 @@ LEFT_OUT_PAIRS: list[LeftOutPair] = [
     LeftOutPair(
         case="node_inherit_from_entry_removed", context=HIERARCHY_CONTEXT.name, reason=HIERARCHY_INHERITED_AGAIN_REASON
     ),
+    LeftOutPair(case="attribute_kind", context=GENERIC_CONTEXT.name, reason=INHERITED_KIND_KEPT_REASON),
+    LeftOutPair(case="attribute_parameters", context=GENERIC_CONTEXT.name, reason=INHERITED_KIND_KEPT_REASON),
+    LeftOutPair(case="relationship_name", context=GENERIC_CONTEXT.name, reason=INHERITED_RELATIONSHIP_NAME_KEPT_REASON),
 ]
 
 

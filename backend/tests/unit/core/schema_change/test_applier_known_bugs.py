@@ -2,6 +2,8 @@ import pytest
 
 from infrahub.core.constants import RelationshipDeleteBehavior, RelationshipKind
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.attribute_parameters import NumberAttributeParameters
+from infrahub.core.schema.attribute_schema import NumberAttributeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -17,9 +19,13 @@ from tests.unit.core.schema_change.helpers import (
     CombinedLoad,
     SchemaLoadResult,
     base_generic_definition,
+    build_direct_load_result,
+    schema_element_id,
     summarize_load_result,
     validate_candidate_schema,
 )
+
+INTERFACES_IDENTIFIER = "interfaceholder__interfaces"
 
 
 def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaLoadResult:
@@ -129,3 +135,70 @@ def test_an_attribute_kind_change_on_a_generic_alone_reaches_the_inheriting_kind
         TestKind.PHYSICAL_INTERFACE: "TextArea",
         TestKind.VIRTUAL_INTERFACE: "TextArea",
     }
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason=(
+        "the inheritance check compares the generic's new kind with the old kind of the copy on each "
+        "inheriting kind, so a kind change that also changes the class of the parameters, written on the generic "
+        "alone, is refused"
+    ),
+)
+def test_an_attribute_kind_change_with_other_parameters_on_a_generic_alone_reaches_the_inheriting_kinds(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    interface = base_generic_definition(TestKind.INTERFACE)
+    interface.attributes = [
+        NumberAttributeSchema(name="name", kind="Number") if attribute.name == "name" else attribute
+        for attribute in interface.attributes
+    ]
+
+    result = build_direct_load_result(
+        branch_schema=equivalence_base_schema,
+        schema_root=SchemaRoot(generics=[interface]),
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    name_attributes = {
+        kind: result.schema.get(name=kind, duplicate=False).get_attribute(name="name")
+        for kind in (TestKind.INTERFACE, TestKind.PHYSICAL_INTERFACE, TestKind.VIRTUAL_INTERFACE)
+    }
+    assert {kind: (attribute.kind, type(attribute.parameters)) for kind, attribute in name_attributes.items()} == {
+        TestKind.INTERFACE: ("Number", NumberAttributeParameters),
+        TestKind.PHYSICAL_INTERFACE: ("Number", NumberAttributeParameters),
+        TestKind.VIRTUAL_INTERFACE: ("Number", NumberAttributeParameters),
+    }
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason=(
+        "an inheriting kind finds its copy of a generic's relationship by name, so a rename written on the generic "
+        "alone keeps the copy under the old name beside a new copy with the same identifier, which is refused"
+    ),
+)
+def test_a_relationship_rename_on_a_generic_alone_reaches_the_inheriting_kinds(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    interface_holder = base_generic_definition(TestKind.INTERFACE_HOLDER)
+    interfaces = interface_holder.get_relationship(name="interfaces")
+    interfaces.id = schema_element_id(equivalence_base_schema, TestKind.INTERFACE_HOLDER, "interfaces")
+    interfaces.name = "ports"
+
+    result = build_direct_load_result(
+        branch_schema=equivalence_base_schema,
+        schema_root=SchemaRoot(generics=[interface_holder]),
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert {
+        kind: [
+            relationship.name
+            for relationship in result.schema.get(name=kind, duplicate=False).relationships
+            if relationship.identifier == INTERFACES_IDENTIFIER
+        ]
+        for kind in (TestKind.INTERFACE_HOLDER, TestKind.DEVICE)
+    } == {TestKind.INTERFACE_HOLDER: ["ports"], TestKind.DEVICE: ["ports"]}
