@@ -132,11 +132,34 @@ The branch was created before a schema change on main. Each figure is the median
 
 The ancestor load is about 84% of the check whenever the hashes of the two schemas differ.
 
-Command: `env -u PREFECT_API_URL -u PREFECT_API_DATABASE_CONNECTION_URL PREFECT_HOME=<scratch>/prefect INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest backend/tests/functional/proposed_change/test_zz_t044_bench_tmp.py -q -n 0 -s -p no:randomly`. The harness was copied into the repository only for the run; it is kept in the session scratchpad. The condition is unchanged: narrowing it is the user's decision.
+Command: `env -u PREFECT_API_URL -u PREFECT_API_DATABASE_CONNECTION_URL PREFECT_HOME=<scratch>/prefect INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest backend/tests/functional/proposed_change/test_zz_t044_bench_tmp.py -q -n 0 -s -p no:randomly`. The harness was copied into the repository only for the run; it is kept in the session scratchpad. The condition is unchanged.
+
+### Where the time of the past-schema load goes
+
+Measured on 2026-12-01 with the same schema, each figure the median of 7 runs:
+
+| Step | Past schema (at `branched_from`) | Current schema |
+|------|----------------------------------|----------------|
+| Database read of `SchemaGeneric` and `SchemaNode` with their attributes and relationships | 1.763 s | 1.738 s |
+| Conversion to schema objects | 0.038 s | 0.039 s |
+| `process()` | 0.243 s | 0.242 s |
+| Total | 2.046 s | 2.020 s |
+
+The database read is about 86% of the load, and reading at `branched_from` costs the same as reading the current schema on this test database. The database is fresh and holds few schema versions, so the effect of a long schema history was not measured. Neither was a larger schema.
+
+### Decision: keep the condition
+
+The user accepted the cost on 2026-12-01, for these reasons:
+
+- Merge and rebase already loaded the past schema for their constraint checks before this change (`MergeSchemaAnalyzer.calculate_validations` and `calculate_source_validations`, and the migration baseline in `core/branch/tasks.py`), and the candidate schema reuses that load. Only the proposed-change schema check pays a new cost.
+- [IFC-3623](https://opsmill.atlassian.net/browse/IFC-3623) (project F2 of [INFP-719](https://app.notion.com/p/opsmill/INFP-719-Make-schema-migrations-visible-402228b830258193b43ed097d965f633)) builds the candidate schema of merge, rebase and the proposed-change check by applying the branch's stored schema changes in order. A stored `null` operation then carries the clear to the destination, so `ClearedValueResolver` and the past-schema load in the proposed-change check can be removed (`research.md`). When F2 lands is not known.
+
+The pull request description states the cost and the plan to remove it with F2.
 
 ## Suggested next steps
 
 1. Review and push the SDK branch `ifc-3676-schema-null-clears`, open its pull request against `infrahub-develop`, then do T005.
 2. Free disk space, then run T033 and walk quickstart Scenarios 1 to 7 (T042).
-3. Decide on the `graphql_enums` case (T032), the profile test cases, the exception list and the T044 condition.
-4. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
+3. Decide on the `graphql_enums` case (T032), the profile test cases and the exception list. The T044 condition is decided (keep it).
+4. Post the comment on IFC-3623 that asks F2 to remove `ClearedValueResolver` and the past-schema load.
+5. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
