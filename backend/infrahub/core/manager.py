@@ -290,22 +290,19 @@ class NodeManager:
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
 
-        counts: dict[str, int] = {}
-        for ids_batch in chunked(ids, config.SETTINGS.database.query_size_limit):
-            query = await RelationshipGetPeerCountsQuery.init(
-                db=db,
-                branch=branch,
-                source_ids=ids_batch,
-                source_kind=source_kind,
-                schema=schema,
-                filters=filters,
-                rel=Relationship,
-                at=at,
-                branch_agnostic=branch_agnostic,
-            )
-            await query.execute(db=db)
-            counts.update(query.get_counts())
-        return counts
+        query = await RelationshipGetPeerCountsQuery.init(
+            db=db,
+            branch=branch,
+            source_ids=ids,
+            source_kind=source_kind,
+            schema=schema,
+            filters=filters,
+            rel=Relationship,
+            at=at,
+            branch_agnostic=branch_agnostic,
+        )
+        await query.execute(db=db)
+        return query.get_counts()
 
     @classmethod
     async def query_peers(

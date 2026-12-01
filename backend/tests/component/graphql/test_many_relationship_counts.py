@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Any
 
@@ -6,6 +7,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.types import Message
 
+from infrahub import config
 from infrahub.auth.session import AccountSession
 from infrahub.core.account import ObjectPermission
 from infrahub.core.branch import Branch
@@ -18,10 +20,110 @@ from infrahub.core.schema import AttributeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
-from infrahub.exceptions import PermissionDeniedError
+from infrahub.exceptions import PermissionDeniedError, QueryTimeoutError
 from infrahub.graphql.api.dependencies import build_graphql_app
 from tests.helpers.graphql import graphql_query
 from tests.helpers.permissions import define_permissions
+
+
+async def test_failed_count_does_not_null_other_parents(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    person_john_main: Node,
+    person_jane_main: Node,
+    person_luffy_main: Node,
+    car_accord_main: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 2)
+    execute_query = InfrahubDatabase.execute_query
+
+    async def fail_jane_count(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
+        if (
+            kwargs.get("name") == "relationship_get_peer_count"
+            and person_jane_main.id in kwargs["params"]["source_ids"]
+        ):
+            raise QueryTimeoutError(message="Synthetic nested count timeout")
+        return await execute_query(self, *args, **kwargs)
+
+    monkeypatch.setattr(InfrahubDatabase, "execute_query", fail_jane_count)
+    result = await graphql_query(
+        query="""
+        query($ids: [ID!]!) {
+            TestPerson(ids: $ids) { edges { node { id cars { count } } } }
+        }
+        """,
+        db=db,
+        branch=default_branch,
+        variables={"ids": [person_john_main.id, person_jane_main.id, person_luffy_main.id]},
+    )
+    assert result.data is not None
+    nodes = [edge["node"] for edge in result.data["TestPerson"]["edges"]]
+    assert nodes.count(None) == 1
+    assert {node["id"]: node["cars"]["count"] for node in nodes if node is not None} == {
+        person_john_main.id: 1,
+        person_luffy_main.id: 0,
+    }
+    assert result.errors is not None
+    assert [error.message for error in result.errors] == ["Synthetic nested count timeout"]
+
+
+async def test_cancelled_request_cancels_count_query(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    person_john_main: Node,
+    person_jane_main: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 1)
+    execute_query = InfrahubDatabase.execute_query
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+    release = asyncio.Event()
+    calls = 0
+    count_task: asyncio.Task[Any] | None = None
+
+    async def block_first_count(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
+        nonlocal calls, count_task
+        if kwargs.get("name") == "relationship_get_peer_count":
+            calls += 1
+            if calls == 1:
+                count_task = asyncio.current_task()
+                started.set()
+                try:
+                    await release.wait()
+                except asyncio.CancelledError:
+                    cancelled.set()
+                    raise
+        return await execute_query(self, *args, **kwargs)
+
+    monkeypatch.setattr(InfrahubDatabase, "execute_query", block_first_count)
+    request = asyncio.create_task(
+        graphql_query(
+            query="""
+            query($ids: [ID!]!) {
+                TestPerson(ids: $ids) { edges { node { id cars { count } } } }
+            }
+            """,
+            db=db,
+            branch=default_branch,
+            variables={"ids": [person_john_main.id, person_jane_main.id]},
+        )
+    )
+    try:
+        await asyncio.wait_for(started.wait(), timeout=10)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        assert cancelled.is_set()
+        assert calls == 1
+    finally:
+        release.set()
+        if not request.done():
+            request.cancel()
+        await asyncio.gather(request, return_exceptions=True)
+        if count_task is not None:
+            await asyncio.gather(count_task, return_exceptions=True)
 
 
 async def _graphql_data(

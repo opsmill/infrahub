@@ -86,8 +86,22 @@ class ManyRelationshipResolver:
             )
             loader = PeerCountDataLoader(db=db, query_params=query_params)
             self._count_loaders[key] = loader
-        counts = await loader.load_many(list(dict.fromkeys(ids)))
-        return sum(counts)
+        count = await loader.load_count(list(dict.fromkeys(ids)))
+        if count is not None:
+            return count
+
+        # Keep count failures local to the field when a grouped read fails.
+        async with db.start_session(read_only=True) as dbs:
+            return await NodeManager.count_peers(
+                db=dbs,
+                ids=ids,
+                source_kind=source_kind,
+                schema=rel_schema,
+                filters=filters,
+                at=at,
+                branch=branch,
+                branch_agnostic=rel_schema.branch is BranchSupportType.AGNOSTIC,
+            )
 
     def _build_relationship_meta_response(
         self, relationship: Relationship, metadata_fields: dict[str, Any]
