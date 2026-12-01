@@ -1695,7 +1695,6 @@ include = ["backend/tests/functional/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
 no-matching-overload = "ignore"
 not-iterable = "ignore"
 unresolved-attribute = "ignore"
