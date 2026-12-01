@@ -763,6 +763,64 @@ class FixedDerivationsApplier(SchemaChangeApplier):
         return AppliedSchema(schema=applied.schema, derivations=self.derivations)
 
 
+@dataclass(frozen=True)
+class ProcessingRun:
+    unprocessed_schema: SchemaBranch
+    """A copy of the schema with the operations applied, before processing."""
+
+    processed_schema: SchemaBranch
+    derivations: list[SchemaDerivation]
+    """The records of the processing run, without those of the rewrite of path properties."""
+
+
+class ProcessingRunRecordingApplier(SchemaChangeApplier):
+    """An applier that keeps, for each call, the schema before and after processing and the records of processing."""
+
+    def __init__(self) -> None:
+        self.processing_runs: list[ProcessingRun] = []
+        self._unprocessed: list[AppliedSchema] = []
+
+    @override
+    def apply_without_processing(
+        self, *, target_schema: SchemaBranch, operations: Sequence[SchemaOperation]
+    ) -> AppliedSchema:
+        applied = super().apply_without_processing(target_schema=target_schema, operations=operations)
+        self._unprocessed.append(
+            AppliedSchema(schema=applied.schema.duplicate(), derivations=list(applied.derivations))
+        )
+        return applied
+
+    @override
+    def apply(
+        self,
+        *,
+        target_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+        default_branch_schema: SchemaBranch,
+    ) -> AppliedSchema:
+        """Apply and process the operations, and keep the processing run.
+
+        Raises:
+            ValueError: When the records of the processed copy do not start with those of the rewrite.
+
+        """
+        applied = super().apply(
+            target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
+        )
+        unprocessed = self._unprocessed.pop()
+        rewrite_count = len(unprocessed.derivations)
+        if applied.derivations[:rewrite_count] != unprocessed.derivations:
+            raise ValueError("the records of the processed copy do not start with those of the rewrite")
+        self.processing_runs.append(
+            ProcessingRun(
+                unprocessed_schema=unprocessed.schema,
+                processed_schema=applied.schema,
+                derivations=applied.derivations[rewrite_count:],
+            )
+        )
+        return applied
+
+
 class FixedOperationsBuilder(SchemaOperationBuilder):
     """An operation builder that lays the schema file over the branch schema, then returns the given operations."""
 
