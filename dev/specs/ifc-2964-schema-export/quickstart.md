@@ -27,7 +27,7 @@ Expected:
 1. Start an instance: `uv run invoke dev.start`
 2. Load the base schema: `infrahubctl schema load models/base`
 3. Export: `infrahubctl schema export --directory /tmp/export-brief`
-4. Check the files: no `id`, no `inherited` attributes, no `member_of_groups`, `profiles` or `object_template` relationships, no `Core` namespace file, no `IpamNamespace` node, no `default_filter`, no `state` on a dropdown choice. `infrahubctl schema format --check /tmp/export-brief` reports every file as unchanged.
+4. Check the files: no `id`, no `inherited` attributes, no `member_of_groups`, `profiles` or `object_template` relationships, no `Core` namespace file, no `IpamNamespace` node, no `default_filter`, no `state`. `infrahubctl schema format --check /tmp/export-brief` reports every file as unchanged.
 5. Destroy and start an empty instance: `uv run invoke dev.destroy dev.start`
 6. Load the export: `infrahubctl schema load /tmp/export-brief`
 

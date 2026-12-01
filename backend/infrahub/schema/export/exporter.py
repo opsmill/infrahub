@@ -50,6 +50,9 @@ CHOICES_FIELD = "choices"
 STATE_FIELD = "state"
 ELEMENT_COLLECTIONS = (ATTRIBUTES_FIELD, RELATIONSHIPS_FIELD)
 
+INSTANCE_FIELDS = (ID_FIELD, STATE_FIELD)
+"""Fields that no export writes: an ID matches nothing on another instance, and a stored element is always present."""
+
 FULL_MODE_ONLY_FIELDS: frozenset[str] = frozenset({"default_filter"})
 """Deprecated fields of a node or generic that only a `FULL` export writes, although a load then lacks them."""
 
@@ -183,6 +186,11 @@ class ExportedField:
 
     def describe(self) -> dict[str, str | None]:
         return {"kind": self.kind, "element": self.element_name, "field": self.field}
+
+
+def _remove_instance_fields(item: dict[str, Any]) -> None:
+    for field_name in INSTANCE_FIELDS:
+        item.pop(field_name, None)
 
 
 def _element_kind(element: Mapping[str, Any]) -> str:
@@ -376,14 +384,13 @@ class SchemaExporter:
             key=_display_order,
         )
         exported = write_model.model_validate(dump).model_dump(exclude_none=True)
-        exported.pop(ID_FIELD, None)
+        _remove_instance_fields(exported)
         for collection in ELEMENT_COLLECTIONS:
             for item in exported[collection]:
-                item.pop(ID_FIELD, None)
-        # A stored choice is always present, so its state carries no information.
+                _remove_instance_fields(item)
         for attribute in exported[ATTRIBUTES_FIELD]:
             for choice in attribute.get(CHOICES_FIELD) or []:
-                choice.pop(STATE_FIELD, None)
+                _remove_instance_fields(choice)
         return exported
 
     def _reduce(

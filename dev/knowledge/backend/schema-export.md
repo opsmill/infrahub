@@ -63,10 +63,10 @@ The write models are generated from the schema definitions: a field is in them w
 
 On top of that, both modes remove:
 
-- `id` on every element.
-- `state` on each dropdown choice. The backend `DropdownChoice` has no `state`, so the write model's default
-  `present` would otherwise be written on every choice of a schema that the instance stores. The `state` of
-  nodes, generics, attributes and relationships stays in `FULL`, and `BRIEF` leaves it out as a default value.
+- `id` and `state` on every node, generic, attribute, relationship and dropdown choice
+  (`exporter.py::INSTANCE_FIELDS`). A stored element is always `present`, so `state` gives no information.
+  The backend `DropdownChoice` has no `state` at all, so without this rule the write model's default would be
+  written on every choice.
 - Nodes and generics in `RESTRICTED_NAMESPACES`, which also removes profile and template schemas.
 - Nodes and generics whose kind the core schema definitions define (`internal_schema`, `core_models`,
   `deprecated_models`), whatever their namespace: `exporter.py::CORE_SCHEMA_KINDS`. Today this adds
@@ -115,7 +115,9 @@ produces again on load. It does not use a list of derived fields; it asks proces
 5. Repeat from step 2 while the previous pass copied at least one field back.
 
 `FULL_MODE_ONLY_FIELDS` holds the deprecated node and generic fields that `BRIEF` never writes, today
-`default_filter`. This is the one case where a `BRIEF` export does not load to the same schema: on the target,
+`default_filter`. Processing sets and changes `default_filter`: a node takes it from its generic
+(`NodeInheritanceHandler.inherit_from_interface`), and a renamed attribute renames it, so the stored value is
+not always one the schema owner wrote. This is the one case where a `BRIEF` export does not load to the same schema: on the target,
 a node has no `default_filter` unless it takes one from a generic that Infrahub defines and does not export,
 such as `BuiltinIPPrefix`. The round-trip tests therefore leave these fields out of the `BRIEF` comparison
 (`tests/helpers/schema/export_variations.py::comparable_elements`).

@@ -24,7 +24,7 @@ infrahubctl schema export --directory schemas/
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `--directory` | `infrahub-schema-export-<timestamp>` | Directory the files are written to |
+| `--directory` | `./infrahub-schema-export-<YYYYMMDD-HHMMSS>` | Directory the files are written to. The command creates it if it does not exist, and overwrites a file with the same name |
 | `--branch` | The default branch | Branch whose schema is exported |
 | `--namespaces` | Every namespace you defined | Namespace to export. Repeat the option to export several namespaces |
 | `--mode` | `BRIEF` | `BRIEF` or `FULL`, see [Choose between `BRIEF` and `FULL`](#choose-between-brief-and-full) |
@@ -138,7 +138,7 @@ The schema an instance stores holds two kinds of values: the values you wrote in
 
 `BRIEF`, the default, leaves out every value that Infrahub derives again when the export is loaded. To find these values, Infrahub loads the export into a copy of the schema of an empty instance, and writes back each value that would otherwise differ from the stored value. The result is close to the files you wrote, and the target gets the same values as the source. In the example above, the `Device` node has no `label`, no `order_weight` and no `human_friendly_id`, because Infrahub derives them from the name of the node, the order of the attributes and the `unique: true` attribute.
 
-`BRIEF` also leaves out the deprecated `default_filter` of each node and generic, although the target then does not have it. A node that takes `default_filter` from a generic Infrahub defines, such as `IpamIPPrefix` from `BuiltinIPPrefix`, takes it again on the target.
+`BRIEF` also leaves out the deprecated `default_filter` of each node and generic, although the target then does not have it. Infrahub sets and changes `default_filter` while it processes a schema, for example when a node takes it from a generic, so the stored value is not always one you wrote. A node that takes `default_filter` from a generic Infrahub defines, such as `IpamIPPrefix` from `BuiltinIPPrefix`, takes it again on the target.
 
 `FULL` writes every value of the nodes, generics, attributes and relationships you defined, including the derived ones, such as `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute, and including `default_filter`.
 
@@ -156,7 +156,7 @@ Both modes leave out:
 - Profile and template schemas, which Infrahub generates for your nodes.
 - Relationships that Infrahub adds to your nodes, such as `member_of_groups`, `subscriber_of_groups`, `profiles`, `object_template`, `parent` and `children`.
 - IDs, which match nothing on another instance.
-- The `state` of a dropdown choice. A choice that the schema stores is always `present`.
+- The `state` of nodes, generics, attributes, relationships and dropdown choices. An element that the schema stores is always `present`.
 - An attribute or a relationship that a node takes from its generic. It is written only on the generic.
 - Extensions to a node in a reserved namespace or to `IpamNamespace`. An attribute or a relationship you added with an extension to one of your own nodes is written on that node, not in an `extensions` section.
 

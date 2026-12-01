@@ -34,14 +34,12 @@ from .conftest import (
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
 
-NOT_EXPORTED_FIELDS = {"id", "attributes", "relationships", "parameters"}
+NOT_EXPORTED_FIELDS = {"id", "state", "attributes", "relationships", "parameters"}
 DEPRECATED_ATTRIBUTE_FIELDS = {"regex", "min_length", "max_length"}
 """Top-level attribute fields that a schema file holds in `parameters` instead."""
 
 DEPRECATED_PARAMETER_FIELDS = {"start_range", "end_range"}
 """NumberPool parameters that a schema file holds as one entry of `ranges` instead."""
-
-PRESENT_STATE = "present"
 
 LabelledSchema = dict[str, Any]
 
@@ -164,24 +162,29 @@ def test_full_export_holds_every_value_of_the_stored_elements(
     assert {kind: values for kind, values in missing.items() if values} == {}
 
 
-def test_full_export_writes_the_state_of_each_element(
-    all_variation_schemas: dict[str, Any], schema_exporter: SchemaExporter
-) -> None:
-    elements = _full_export(schema_exporter, load_on_new_baseline(all_variation_schemas))
+def _paths_with_state(value: Any, path: str = "") -> list[str]:
+    """Return the path of each mapping, at any depth of `value`, that holds a `state` key."""
+    if isinstance(value, dict):
+        found = [path] if "state" in value else []
+        for key, item in value.items():
+            found.extend(_paths_with_state(item, f"{path}.{key}"))
+        return found
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in _paths_with_state(item, f"{path}[{index}]")]
+    return []
 
-    states: dict[tuple[str, str | None, str | None], Any] = {
-        (kind, None, None): element["state"] for kind, element in elements.items()
-    }
-    states.update(
-        {
-            (kind, collection, item["name"]): item["state"]
-            for kind, element in elements.items()
-            for collection in ("attributes", "relationships")
-            for item in element[collection]
-        }
-    )
-    assert len(states) > len(elements)
-    assert set(states.values()) == {PRESENT_STATE}
+
+@pytest.mark.parametrize("mode", [pytest.param(mode, id=mode.value) for mode in SchemaExportMode])
+def test_export_writes_no_state(
+    all_variation_schemas: dict[str, Any], schema_exporter: SchemaExporter, mode: SchemaExportMode
+) -> None:
+    source = load_on_new_baseline(all_variation_schemas)
+
+    document = schema_exporter.export(schema_branch=source, mode=mode, namespaces=None)
+
+    exported = document.model_dump(exclude_unset=True)
+    assert len(exported["nodes"]) + len(exported["generics"]) > 0
+    assert _paths_with_state(exported) == []
 
 
 def test_full_export_writes_the_default_filter(schema_exporter: SchemaExporter) -> None:
@@ -195,7 +198,9 @@ def test_full_export_writes_the_default_filter(schema_exporter: SchemaExporter) 
 
 
 @pytest.mark.parametrize("mode", [pytest.param(mode, id=mode.value) for mode in SchemaExportMode])
-def test_export_writes_no_state_on_a_dropdown_choice(schema_exporter: SchemaExporter, mode: SchemaExportMode) -> None:
+def test_export_writes_each_dropdown_choice_without_state(
+    schema_exporter: SchemaExporter, mode: SchemaExportMode
+) -> None:
     source = load_on_new_baseline(ATTRIBUTE_SETTINGS.payload())
 
     document = schema_exporter.export(schema_branch=source, mode=mode, namespaces=None)

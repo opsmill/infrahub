@@ -136,7 +136,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
   - profile and template schemas;
   - generated relationships;
   - IDs and hashes;
-  - the `state` of each dropdown choice, which is always `present` for a stored choice (requested on 2026-12-01);
+  - the `state` of nodes, generics, attributes, relationships and dropdown choices, which is always `present` for a stored element (requested on 2026-12-01);
   - extensions to kinds in restricted namespaces and to the kinds in the second item.
 - **FR-004**: Attributes and relationships marked `inherited` MUST be written only on the generic that defines them, in both modes (D6).
 - **FR-005**: The export MUST write on the node each of these properties that the node took from its generic, when the node's value equals the value of the first generic in `inherit_from` that sets it (D4):
@@ -154,7 +154,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
   - the properties in FR-005;
   - a derived value MAY be written when the export also writes the value it is derived from, for example `optional: true` next to a `default_value`. The export MUST still load to the same schema (SC-001). This differs from D3 and needs the feature owner's agreement (decided in planning on 2026-11-26);
   - the fields in FR-006a.
-- **FR-006a**: In `BRIEF` mode, the export MUST NOT write the deprecated `default_filter` of a node or generic, although the target then does not have it. Only `FULL` mode writes it (requested on 2026-12-01).
+- **FR-006a**: In `BRIEF` mode, the export MUST NOT write the deprecated `default_filter` of a node or generic, although the target then does not have it. Only `FULL` mode writes it (requested on 2026-12-01). The product team accepts that the target lacks it: processing sets and changes `default_filter`, for example when a node takes it from its generic, so the stored value is not always one the schema owner wrote.
 - **FR-007**: In `FULL` mode, the export MUST write every value of the user-defined nodes, generics, attributes and relationships, including derived values such as `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute. The exclusions in FR-003 and FR-004 still apply (D6).
 - **FR-008**: The export MUST write validation settings (`regex`, `min_length`, `max_length`) only in `parameters` (D5).
 - **FR-009**: The export MUST write NumberPool ranges only as `ranges`. It MUST convert the deprecated `start_range` and `end_range` into one range with the same bounds, and a bound that was not set stays unset (D5).

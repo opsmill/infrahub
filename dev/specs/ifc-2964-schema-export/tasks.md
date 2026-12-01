@@ -153,7 +153,7 @@ Write these first and check that they fail before the implementation tasks.
 
 ### Tests for User Story 2
 
-- [X] T029 [P] [US2] In `backend/tests/unit/schema/export/test_full_mode.py`, add one round-trip test per variation schema from T013 in `FULL` mode (SC-001, SC-003; changed on 2026-11-30 to one round trip of all variation schemas merged, as T014), and the check that reads the exported document alone and finds every write-visible field that has a value on the stored element, except the ones FR-003 and FR-004 remove and the deprecated forms T022 converts (SC-005). This includes `state`, which every write model has, so a `FULL` export writes `state: present` on each element
+- [X] T029 [P] [US2] In `backend/tests/unit/schema/export/test_full_mode.py`, add one round-trip test per variation schema from T013 in `FULL` mode (SC-001, SC-003; changed on 2026-11-30 to one round trip of all variation schemas merged, as T014), and the check that reads the exported document alone and finds every write-visible field that has a value on the stored element, except the ones FR-003 and FR-004 remove and the deprecated forms T022 converts (SC-005). This included `state`, which every write model has, so a `FULL` export wrote `state: present` on each element, until T056 removed `state` from both modes
 - [X] T030 [P] [US2] In `backend/tests/unit/schema/export/test_full_mode.py`, add the label scenario (User Story 2): two in-memory schemas with the same nodes and different labels; the `FULL` export of the first holds its labels, and the `BRIEF` export of the first leaves out a label derived from the attribute name. Also assert that `FULL` writes `label`, `branch`, `order_weight` and a `human_friendly_id` taken from a unique attribute (FR-007)
 - [X] T031 [P] [US2] In `backend/tests/functional/api/test_schema_export.py`, run both test classes from T020 in `FULL` mode as well as `BRIEF`, so each class resets the database once per mode (research R8). Add a test that `mode=OTHER` returns 422 with FastAPI's request validation error
 
@@ -264,7 +264,7 @@ All tasks in this phase change the SDK repository and use `httpx_mock` for the H
 
 **Purpose**: three changes to the export output, requested after the pull requests were opened.
 
-- [X] T056 In `backend/infrahub/schema/export/exporter.py`, leave out the `state` of each dropdown choice in both modes (spec FR-003). Test it in `backend/tests/unit/schema/export/test_full_mode.py` for both modes
+- [X] T056 In `backend/infrahub/schema/export/exporter.py`, leave out the `state` of every node, generic, attribute, relationship and dropdown choice in both modes (spec FR-003). Test it in `backend/tests/unit/schema/export/test_full_mode.py` for both modes
 - [X] T057 In `backend/infrahub/schema/export/exporter.py`, never write `default_filter` in `BRIEF` mode and do not compare it in the reduction loop (spec FR-006a). Leave it out of the `BRIEF` round-trip comparisons in the unit and functional tests. Test that `BRIEF` writes it nowhere and `FULL` writes it on each element that has it
 - [X] T058 In `python_sdk/infrahub_sdk/ctl/schema.py`, pass each exported file through `format_schema_text` before it is written, and in `python_sdk/infrahub_sdk/ctl/schema_format.py` put `infrahub_version` directly after `version` and remove the line-width limit (spec FR-014a). Test both in the SDK unit tests
 - [X] T059 Update `docs/docs/schema/export.mdx`, `dev/knowledge/backend/schema-export.md`, the spec, the quickstart and the changelog fragments of both repositories

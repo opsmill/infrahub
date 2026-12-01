@@ -419,18 +419,18 @@ def _assert_brief_export_leaves_out_derived_labels_and_unneeded_default_values(
     assert sorted(_exported_default_values(round_trip.export) - put_back, key=str) == []
 
 
-def _assert_full_export_writes_the_label_and_state_of_each_item(round_trip: SchemaExportRoundTrip) -> None:
+def _assert_full_export_writes_the_label_and_no_state_of_each_item(round_trip: SchemaExportRoundTrip) -> None:
     items = _exported_items(round_trip.export)
 
     assert len(items) > len(round_trip.export["nodes"] + round_trip.export["generics"])
     assert [(kind, name) for kind, name, item in items if "label" not in item] == []
-    assert {item["state"] for _, _, item in items} == {"present"}
+    assert [(kind, name) for kind, name, item in items if "state" in item] == []
     assert _records(round_trip.export_logs, VALUE_PUT_BACK_EVENT) == []
 
 
 MODE_ASSERTIONS = {
     SchemaExportMode.BRIEF: _assert_brief_export_leaves_out_derived_labels_and_unneeded_default_values,
-    SchemaExportMode.FULL: _assert_full_export_writes_the_label_and_state_of_each_item,
+    SchemaExportMode.FULL: _assert_full_export_writes_the_label_and_no_state_of_each_item,
 }
 
 
