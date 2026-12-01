@@ -3,7 +3,7 @@
 - Feature: export the running schema (`GET /api/schema/export` and `infrahubctl schema export`)
 - Spec directory: `dev/specs/ifc-2964-schema-export`
 - Infrahub repository, branch `po-ifc-3670-schema-export-endpoint`: base `91568a343a`, head `c2cb0e4242` at the end of the run, `80c4f0001a` after the fixes made after the run (before this update of the report)
-- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix
+- SDK submodule, branch `po-ifc-3669-schema-export-cli`: base `338fbdc188` (`origin/infrahub-develop`), head `e59fd9c8` at the end of the run, `efeebb71` after the fixes made after the run, `32c3902c` after the pull request reviews, `9cb60d54` after the line-width fix, `7f4a90d7` after the changes of 2026-12-01
 - Wall-clock time: about 3 hours
 - Status: DONE. T052, T053 and T055 were out of scope for this run and are still open.
 
@@ -177,6 +177,10 @@ The `reviewing-pull-requests` review of opsmill/infrahub#11772 and a `code-revie
 - T014 (2026-11-27): the feature owner accepts that BRIEF writes `unique: true` and leaves out the `human_friendly_id` and `uniqueness_constraints` derived from it. The test now asserts that both are left out; it fails when the `unique` mark is removed. The spec documents were updated to match.
 - SDK release constant (2026-11-27): the schema export ships with Infrahub 1.13.0, so `SCHEMA_EXPORT_MIN_INFRAHUB_VERSION = "1.13.0"` stays.
 - SDK public API (2026-11-27): the feature owner accepts the removed names and the new return type of `export`. The `removed` changelog fragment lists the removed names for the SDK release notes.
+- Changes requested on 2026-12-01 (tasks T056 to T059):
+  - The export leaves out the `state` of each dropdown choice in both modes. The `state` of nodes, generics, attributes and relationships is unchanged: `FULL` writes it and `BRIEF` leaves it out as a default value.
+  - `BRIEF` never writes `default_filter` (`exporter.py::FULL_MODE_ONLY_FIELDS`), and the reduction loop does not compare it. A `BRIEF` export therefore no longer loads to the same schema for this field, and the round-trip tests leave it out of the `BRIEF` comparison. A node that takes `default_filter` from a generic Infrahub defines, such as `IpamIPPrefix`, takes it again on load.
+  - SDK `7f4a90d7`: `infrahubctl schema export` passes each file through `format_schema_text`, and `infrahubctl schema format` writes `infrahub_version` after `version` and has no line-width limit.
 - The four contract items below go into the Infrahub pull request description for the reviewers to agree.
 
 ## Plan for the findings that are still open
