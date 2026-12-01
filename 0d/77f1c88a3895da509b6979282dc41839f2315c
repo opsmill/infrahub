@@ -1,0 +1,25 @@
+frontend/app/src/entities/events/ui/node-details-events.tsx
+  s_8733bdbbf55aae::t_44b1c58c46ef30 32
+  s_8733bdbbf55aae::t_6605975b9c9339 73-85
+  s_8733bdbbf55aae::t_2924470639ed71 1
+frontend/app/src/entities/events/ui/node-details-events.test.tsx
+  s_8733bdbbf55aae::t_18539fcd69ba2d 3,14-23,41-102
+changelog/+activities-sub-activities-load-more.added.md
+  s_8733bdbbf55aae::t_d9fa2bb6bd19ae 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d77f1c88a3895da509b6979282dc41839f2315c",
+  "prompts": {},
+  "sessions": {
+    "s_8733bdbbf55aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "764803fa-c8c4-4255-91c8-e39bba56c1a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "opsmill-bot <github-bot@opsmill.com>"
+    }
+  }
+}
