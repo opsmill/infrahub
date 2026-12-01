@@ -229,14 +229,18 @@ export INFRAHUB_TELEMETRY_OPTOUT=true
 The following information is included in telemetry:
 
 - Infrahub version, deployment type, and platform (Python / OS / architecture)
-- Anonymous counters about the graph, schema, and features in use
+- Anonymous counters about the graph, schema, and features in use, including the number of artifact, check, and Generator definitions
+- Counts of objects on the default branch: the objects that can have an artifact, the objects that have an artifact, the objects that have an artifact with stored content, the artifacts with stored content, and the objects that a Generator ran for
 - Adoption counts: active accounts, account groups, and open branches
 - Database, worker, and infrastructure statistics, including the type and version of the task manager database
 - CPU cores and memory that the database, API server, and workers can use, plus:
   - For the API server and workers, the CPU limit set on their container, once one is set
   - For the database, the number of cores it can use for parallel queries, once that number is configured
   - For the database, the heap and page cache sizes it is configured with, once they are set
-- Daily activity over the previous day: logins, validation checks, artifact generation, branch operations, and webhook deliveries
+- Daily activity over the previous day:
+  - Logins, branch operations, and webhook deliveries
+  - Validation checks, and the number of validators that started per validator kind
+  - Runs of Generators, artifact generations, checks, Transformations rendered through the API, and proposed change pipelines: the number of runs and the time they ran, for each end state (completed, failed, crashed, or cancelled)
 
 This information is used as aggregated analysis to better understand what and how to improve the project. All information collected is anonymous and the implementation is open source on GitHub.
 
