@@ -9,5 +9,6 @@ CYPHER_NAMES = {
     "has_application": SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value,
     "has_parent": SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value,
     "has_migration": SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value,
+    "caused_migration": SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value,
 }
 """The labels and edge types that the schema change queries write into their text; none of them comes from user input."""

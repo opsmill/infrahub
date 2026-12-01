@@ -31,6 +31,7 @@ from infrahub.core.timestamp import Timestamp
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.repository import SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
@@ -66,11 +67,16 @@ def build_seeded_operations(nbr_operations: int) -> list[SchemaOperation]:
 
 
 def attribute_migration(
-    *, migration_name: str = "node.attribute.add", kind: str = "TestCar", field_name: str = "color"
+    *,
+    migration_name: str = "node.attribute.add",
+    kind: str = "TestCar",
+    field_name: str = "color",
+    causes: Sequence[SchemaItemCause] = (),
 ) -> SchemaUpdateMigrationInfo:
     return SchemaUpdateMigrationInfo(
         migration_name=migration_name,
         path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=field_name),
+        causes=list(causes),
     )
 
 
@@ -296,6 +302,9 @@ class StoredSchemaChangeRecord:
     edges: tuple[tuple[str, str], ...]
     """Each edge that leaves the record, as its type and the `uuid` of its end, sorted."""
 
+    links: tuple[tuple[str, str], ...]
+    """Each migration record that an operation caused, as its `uuid` and the cause, sorted; empty for other records."""
+
 
 async def read_branch_schema_change_records(
     *, db: InfrahubDatabase, branch: str
@@ -311,7 +320,9 @@ async def read_branch_schema_change_records(
         WITH DISTINCT record
         WHERE record IS NOT NULL
         RETURN record.uuid AS uuid, labels(record) AS labels, properties(record) AS properties,
-            [(record)-[edge]->(peer) | [type(edge), peer.uuid]] AS edges
+            [(record)-[edge]->(peer) | [type(edge), peer.uuid]] AS edges,
+            [(record)-[link:{SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value}]->(caused)
+                | [caused.uuid, link.cause]] AS links
         """,
         params={"branch": branch},
         name="test_schema_change_records_of_branch",
@@ -321,9 +332,22 @@ async def read_branch_schema_change_records(
             labels=tuple(sorted(str(label) for label in result.get("labels"))),
             properties=dict(result.get("properties")),
             edges=tuple(sorted((str(edge_type), str(peer_id)) for edge_type, peer_id in result.get("edges"))),
+            links=tuple(sorted((str(migration_id), str(cause)) for migration_id, cause in result.get("links"))),
         )
         for result in results
     }
+
+
+async def count_schema_operation_migration_links(*, db: InfrahubDatabase) -> int:
+    """Count the edges from an operation to a migration record that it caused, on every branch."""
+    results = await db.execute_query(
+        query=f"""
+        MATCH ()-[link:{SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value}]->()
+        RETURN count(link) AS nbr_links
+        """,
+        name="test_count_schema_operation_migration_links",
+    )
+    return int(results[0].get("nbr_links"))
 
 
 async def count_schema_change_records(*, db: InfrahubDatabase, uuids: Sequence[str] | None = None) -> int:

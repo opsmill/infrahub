@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.branch.data_deleter import BranchDataDeleter
+from infrahub.core.constants import SchemaOperationCause
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema_change.enums import (
     SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
@@ -23,6 +25,7 @@ from tests.helpers.schema_change import (
     attribute_migration,
     count_schema_change_record_edges_to_root,
     count_schema_change_records,
+    count_schema_operation_migration_links,
     read_branch_schema_change_records,
     seed_schema_change_history,
 )
@@ -43,10 +46,24 @@ FAILED_POSITION = 2
 NBR_OPERATIONS = 3
 MIGRATIONS = (
     MigrationSeed(
-        migration=attribute_migration(), status=SchemaChangeMigrationStatus.APPLIED, nbr_migrations_executed=1
+        migration=attribute_migration(
+            causes=[
+                SchemaItemCause(operation_position=0, cause=SchemaOperationCause.STATED),
+                SchemaItemCause(operation_position=2, cause=SchemaOperationCause.DERIVED),
+            ]
+        ),
+        status=SchemaChangeMigrationStatus.APPLIED,
+        nbr_migrations_executed=1,
     ),
-    MigrationSeed(migration=attribute_migration(migration_name="attribute.kind.update", field_name="name")),
+    MigrationSeed(
+        migration=attribute_migration(
+            migration_name="attribute.kind.update",
+            field_name="name",
+            causes=[SchemaItemCause(operation_position=1, cause=SchemaOperationCause.STATED)],
+        )
+    ),
 )
+NBR_LINKS_OF_A_SCHEMA_CHANGE = 3
 
 
 @dataclass(frozen=True)
@@ -159,6 +176,9 @@ class TestDeleteSchemaChangesByBranch:
             if edge[0] == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value
         ] == [(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, context.main_parent_id)]
         assert await count_schema_change_record_edges_to_root(db=db) == 0
+        assert await count_schema_operation_migration_links(db=db) == NBR_LINKS_OF_A_SCHEMA_CHANGE * (
+            2 + NBR_DELETED_BRANCH_CHANGES + 2
+        )
 
     async def test_deletion_removes_every_record_of_the_branch(
         self, db: InfrahubDatabase, context: DeletionContext
@@ -172,6 +192,7 @@ class TestDeleteSchemaChangesByBranch:
         assert await count_schema_change_records(db=db) == len(context.records_before[MAIN]) + len(
             context.records_before[OTHER_BRANCH]
         )
+        assert await count_schema_operation_migration_links(db=db) == NBR_LINKS_OF_A_SCHEMA_CHANGE * (2 + 2)
 
     async def test_records_of_main_and_of_the_other_branch_are_unchanged(
         self, db: InfrahubDatabase, context: DeletionContext

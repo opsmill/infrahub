@@ -64,3 +64,5 @@ class SchemaChangeEdgeType(InfrahubStringEnum):
     SCHEMA_CHANGE_HAS_APPLICATION = "SCHEMA_CHANGE_HAS_APPLICATION"
     SCHEMA_CHANGE_HAS_PARENT = "SCHEMA_CHANGE_HAS_PARENT"
     SCHEMA_APPLICATION_HAS_MIGRATION = "SCHEMA_APPLICATION_HAS_MIGRATION"
+    SCHEMA_OPERATION_CAUSED_MIGRATION = "SCHEMA_OPERATION_CAUSED_MIGRATION"
+    """From an operation to a migration record of the same schema change; its `cause` property is `stated` or `derived`."""
