@@ -342,6 +342,11 @@ class TestCoreSchemaUpdate:
         ] == [("node.attribute.add", TAG_KIND, ADDED_ATTRIBUTE, "applied")], (
             "the branch support of a kind has no migration, so only the added attribute gets one"
         )
+        [attribute_add_migration] = applied_migrations
+        assert [record.links for record in applied_operations] == [
+            (),
+            ((attribute_add_migration.properties["uuid"], "stated"),),
+        ]
         tag = await _stored_tag(db=db, branch=default_branch_scope_class)
         assert (ADDED_ATTRIBUTE in tag.attribute_names, tag.branch) == (True, BranchSupportType.AWARE)
 
