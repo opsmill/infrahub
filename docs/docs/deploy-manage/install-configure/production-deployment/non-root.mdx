@@ -25,6 +25,7 @@ By following this guide, you'll learn how to:
 Before starting, ensure you have:
 
 - A running Infrahub instance deployed with Docker Compose or Helm, or a new deployment
+- Infrahub 1.12.2 or later. In earlier images, the directories Infrahub writes to belong to root and group `0` cannot write to them. With Helm or OpenShift, check that your values file does not pin an earlier version in `global.infrahubTag`.
 - Command-line access to the host or cluster running Infrahub
 - For production deployments, a maintenance window, as the containers restart
 
