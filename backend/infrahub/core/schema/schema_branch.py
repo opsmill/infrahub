@@ -64,9 +64,11 @@ from infrahub.core.schema.attribute_parameters import (
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
 from infrahub.core.schema.definitions.core import core_profile_schema_definition
 from infrahub.core.schema.derivation import (
+    INHERIT_FROM_PROPERTY,
     UNIQUENESS_CONSTRAINTS_PROPERTY,
     SchemaDerivation,
     SchemaValueRef,
+    inherit_from_entry,
     uniqueness_constraint_entry,
 )
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
@@ -134,6 +136,19 @@ def _attribute_unique_value(*, kind: str, attribute_name: str) -> SchemaValueRef
 
 def _human_friendly_id_value(kind: str) -> SchemaValueRef:
     return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name="human_friendly_id")
+
+
+def _node_property_value(*, kind: str, property_name: str) -> SchemaValueRef:
+    return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name=property_name)
+
+
+def _inherit_from_value(*, kind: str, generic_kind: str) -> SchemaValueRef:
+    return SchemaValueRef(
+        kind=kind,
+        path_type=SchemaPathType.NODE,
+        property_name=INHERIT_FROM_PROPERTY,
+        entry=inherit_from_entry(generic_kind=generic_kind),
+    )
 
 
 def _uniqueness_constraint_value(*, kind: str, paths: list[str]) -> SchemaValueRef:
@@ -852,8 +867,8 @@ class SchemaBranch:
         derivations.extend(self.process_human_friendly_id(kinds=generic_kinds, raise_parsing_errors=False))
         derivations.extend(self.sync_uniqueness_constraints_and_unique_attributes(kinds=generic_kinds))
 
-        self.process_inheritance()
-        self.process_hierarchy()
+        derivations.extend(self.process_inheritance())
+        derivations.extend(self.process_hierarchy())
         self.process_branch_support()
 
         # Re-run on nodes (and generics, no-op) now that they have inherited
@@ -2108,7 +2123,14 @@ class SchemaBranch:
                         kind=node_schema.kind, schema_path=schema_path, hfid=node_schema.human_friendly_id
                     )
 
-    def process_hierarchy(self) -> None:
+    def process_hierarchy(self) -> list[SchemaDerivation]:
+        """Set the generic of the hierarchy of each node in its `inherit_from` and as its default parent and children.
+
+        Raises:
+            ValueError: When a node states a parent or children without a hierarchy, or names a kind that does not exist.
+
+        """
+        derivations: list[SchemaDerivation] = []
         for name in self.nodes:
             node = self.get_node(name=name, duplicate=False)
 
@@ -2123,26 +2145,45 @@ class SchemaBranch:
                 raise ValueError(f"{node.kind} Unable to find the generic {node.hierarchy!r} provided in 'hierarchy'.")
 
             node = node.duplicate()
+            hierarchy_value = _node_property_value(kind=node.kind, property_name="hierarchy")
             changed = False
 
             if node.hierarchy and node.hierarchy not in node.inherit_from:
                 node.inherit_from.append(node.hierarchy)
                 changed = True
+                derivations.append(
+                    SchemaDerivation(
+                        derived=_inherit_from_value(kind=node.kind, generic_kind=node.hierarchy),
+                        sources=(hierarchy_value,),
+                    )
+                )
 
             if node.parent is None:
                 node.parent = node.hierarchy
                 changed = True
+                derivations.append(
+                    SchemaDerivation(
+                        derived=_node_property_value(kind=node.kind, property_name="parent"), sources=(hierarchy_value,)
+                    )
+                )
             elif node.parent and node.parent not in list(self.nodes.keys()) + list(self.generics.keys()):
                 raise ValueError(f"{node.kind} Unable to find the node {node.parent!r} provided in 'parent'.")
 
             if node.children is None:
                 node.children = node.hierarchy
                 changed = True
+                derivations.append(
+                    SchemaDerivation(
+                        derived=_node_property_value(kind=node.kind, property_name="children"),
+                        sources=(hierarchy_value,),
+                    )
+                )
             elif node.children and node.children not in list(self.nodes.keys()) + list(self.generics.keys()):
                 raise ValueError(f"{node.kind} Unable to find the node {node.children!r} provided in 'children'.")
 
             if changed:
                 self.set(name=name, schema=node)
+        return derivations
 
     def _get_generic_fields_map(
         self, node_schema: MainSchemaTypes
@@ -2161,15 +2202,16 @@ class SchemaBranch:
                         continue
         return generic_fields_map
 
-    def process_inheritance(self) -> None:
+    def process_inheritance(self) -> list[SchemaDerivation]:
         """Extend all the nodes with the attributes and relationships.
 
-        from the Interface objects defined in inherited_from.
+        from the Interface objects defined in inherited_from, and return the values of the nodes that changed.
 
         Raises:
             ValueError: When a node inherits from incompatible generics or references a generic that does not exist.
 
         """
+        derivations: list[SchemaDerivation] = []
         generics_used_by = defaultdict(list)
         node_inheritance_handler = NodeInheritanceHandler()
 
@@ -2206,14 +2248,26 @@ class SchemaBranch:
                 # Store the list of node referencing a specific generics
                 if node.namespace != "Internal":
                     generics_used_by[generic_kind].append(node.kind)
-                node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
+                derivations.extend(
+                    node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
+                )
 
             if len(generic_with_hierarchical_support) > 1:
                 raise ValueError(
                     f"{node.kind} Only one generic with hierarchical support is allowed per node {generic_with_hierarchical_support}"
                 )
             if len(generic_with_hierarchical_support) == 1 and node.hierarchy is None:
-                node.hierarchy = generic_with_hierarchical_support[0]
+                hierarchical_generic_kind = generic_with_hierarchical_support[0]
+                node.hierarchy = hierarchical_generic_kind
+                derivations.append(
+                    SchemaDerivation(
+                        derived=_node_property_value(kind=node.kind, property_name="hierarchy"),
+                        sources=(
+                            _node_property_value(kind=hierarchical_generic_kind, property_name="hierarchical"),
+                            _inherit_from_value(kind=node.kind, generic_kind=hierarchical_generic_kind),
+                        ),
+                    )
+                )
 
             self.set(name=name, schema=node)
 
@@ -2227,6 +2281,7 @@ class SchemaBranch:
                 generic.used_by = []
 
             self.set(name=generic_name, schema=generic)
+        return derivations
 
     def process_branch_support(self) -> None:
         """Set branch support flag on all attributes and relationships if not already defined.

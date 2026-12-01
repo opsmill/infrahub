@@ -66,3 +66,30 @@ def uniqueness_constraint_entry(paths: Iterable[str]) -> str:
 def inherit_from_entry(generic_kind: str) -> str:
     """Return the entry text of one generic in the list of generics that a kind inherits from."""
     return generic_kind
+
+
+def uniqueness_constraints_derivations(
+    *,
+    kind: str,
+    before: list[list[str]] | None,
+    after: list[list[str]] | None,
+    sources: tuple[SchemaValueRef, ...],
+) -> list[SchemaDerivation]:
+    """Return one record for each uniqueness constraint of a kind that is in only one of the two lists.
+
+    A change that keeps the same constraints, such as a removed duplicate, gives one record for the whole list.
+    """
+    if (before or []) == (after or []):
+        return []
+    entries_before = {uniqueness_constraint_entry(paths=paths) for paths in before or []}
+    entries_after = {uniqueness_constraint_entry(paths=paths) for paths in after or []}
+    changed_entries: list[str | None] = [*sorted(entries_before ^ entries_after)] or [None]
+    return [
+        SchemaDerivation(
+            derived=SchemaValueRef(
+                kind=kind, path_type=SchemaPathType.NODE, property_name=UNIQUENESS_CONSTRAINTS_PROPERTY, entry=entry
+            ),
+            sources=sources,
+        )
+        for entry in changed_entries
+    ]

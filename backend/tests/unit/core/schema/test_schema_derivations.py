@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.constants import RelationshipCardinality, SchemaPathType
-from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.derivation import (
     SchemaDerivation,
     SchemaValueRef,
@@ -128,9 +128,9 @@ def test_derivation_refuses_no_source() -> None:
         SchemaDerivation(derived=derived, sources=())
 
 
-def _load(*, nodes: list[NodeSchema]) -> SchemaBranch:
+def _load(*, nodes: list[NodeSchema], generics: list[GenericSchema] | None = None) -> SchemaBranch:
     schema = SchemaBranch(cache={}, name="main")
-    schema.load_schema(schema=SchemaRoot(nodes=nodes))
+    schema.load_schema(schema=SchemaRoot(generics=generics or [], nodes=nodes))
     return schema
 
 
@@ -516,3 +516,137 @@ def test_sync_uniqueness_constraints_and_unique_attributes_returns_the_values_it
     schema = _load(nodes=test_case.nodes)
 
     assert schema.sync_uniqueness_constraints_and_unique_attributes(kinds=[CAR_KIND]) == test_case.expected
+
+
+LOCATION_KIND = "TestingLocation"
+SITE_KIND = "TestingSite"
+
+
+def _site_value(property_name: str, entry: str | None = None) -> SchemaValueRef:
+    return SchemaValueRef(kind=SITE_KIND, path_type=SchemaPathType.NODE, property_name=property_name, entry=entry)
+
+
+def _location(*, hierarchical: bool, attributes: list[AttributeSchema] | None = None) -> GenericSchema:
+    return GenericSchema(name="Location", namespace="Testing", hierarchical=hierarchical, attributes=attributes or [])
+
+
+def _site(*, inherit_from: list[str], hierarchy: str | None = None) -> NodeSchema:
+    return NodeSchema(
+        name="Site",
+        namespace="Testing",
+        inherit_from=inherit_from,
+        hierarchy=hierarchy,
+        attributes=[AttributeSchema(name="name", kind="Text")],
+    )
+
+
+@dataclass
+class StepWithGenericsDerivationsTestCase:
+    name: str
+    generics: list[GenericSchema]
+    nodes: list[NodeSchema]
+    expected: list[SchemaDerivation]
+
+
+PROCESS_INHERITANCE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
+    StepWithGenericsDerivationsTestCase(
+        name="node_takes_the_hierarchy_of_its_hierarchical_generic",
+        generics=[_location(hierarchical=True)],
+        nodes=[_site(inherit_from=[LOCATION_KIND])],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("hierarchy"),
+                sources=(
+                    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.NODE, property_name="hierarchical"),
+                    _site_value("inherit_from", entry=LOCATION_KIND),
+                ),
+            )
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="node_with_a_hierarchy_keeps_it",
+        generics=[_location(hierarchical=True)],
+        nodes=[_site(inherit_from=[LOCATION_KIND], hierarchy=LOCATION_KIND)],
+        expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="attribute_of_the_generic_added_to_the_node",
+        generics=[_location(hierarchical=False, attributes=[AttributeSchema(name="shortname", kind="Text")])],
+        nodes=[_site(inherit_from=[LOCATION_KIND])],
+        expected=[
+            SchemaDerivation(
+                derived=SchemaValueRef(kind=SITE_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="shortname"),
+                sources=(
+                    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="shortname"),
+                    _site_value("inherit_from", entry=LOCATION_KIND),
+                ),
+            )
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="node_that_inherits_from_no_generic_is_left_as_it_is",
+        generics=[_location(hierarchical=True)],
+        nodes=[_site(inherit_from=[])],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PROCESS_INHERITANCE_TEST_CASES])
+def test_process_inheritance_returns_the_values_it_changes_on_the_nodes(
+    test_case: StepWithGenericsDerivationsTestCase,
+) -> None:
+    schema = _load(generics=test_case.generics, nodes=test_case.nodes)
+
+    assert schema.process_inheritance() == test_case.expected
+
+
+def _hierarchical_site(
+    *, inherit_from: list[str], parent: str | None = None, children: str | None = None
+) -> NodeSchema:
+    return NodeSchema(
+        name="Site",
+        namespace="Testing",
+        inherit_from=inherit_from,
+        hierarchy=LOCATION_KIND,
+        parent=parent,
+        children=children,
+        attributes=[AttributeSchema(name="name", kind="Text")],
+    )
+
+
+PROCESS_HIERARCHY_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
+    StepWithGenericsDerivationsTestCase(
+        name="hierarchy_gives_its_generic_to_inherit_from_and_becomes_parent_and_children",
+        generics=[_location(hierarchical=True)],
+        nodes=[_hierarchical_site(inherit_from=[])],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("inherit_from", entry=LOCATION_KIND), sources=(_site_value("hierarchy"),)
+            ),
+            SchemaDerivation(derived=_site_value("parent"), sources=(_site_value("hierarchy"),)),
+            SchemaDerivation(derived=_site_value("children"), sources=(_site_value("hierarchy"),)),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="parent_and_children_that_the_node_states_are_kept",
+        generics=[_location(hierarchical=True)],
+        nodes=[_hierarchical_site(inherit_from=[LOCATION_KIND], parent="", children=SITE_KIND)],
+        expected=[],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="node_without_a_hierarchy_is_left_as_it_is",
+        generics=[_location(hierarchical=True)],
+        nodes=[_site(inherit_from=[LOCATION_KIND])],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PROCESS_HIERARCHY_TEST_CASES])
+def test_process_hierarchy_returns_the_values_it_derives_from_the_hierarchy(
+    test_case: StepWithGenericsDerivationsTestCase,
+) -> None:
+    schema = _load(generics=test_case.generics, nodes=test_case.nodes)
+
+    assert schema.process_hierarchy() == test_case.expected
