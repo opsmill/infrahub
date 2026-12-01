@@ -28,11 +28,15 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
+from infrahub.core.validators.model import SchemaViolation
+from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 from tests.unit.core.schema_change.cause_matrix_cases import (
     CAUSE_MATRIX_PAIRS,
     DEVICE_KIND,
     EQUIPMENT_KIND,
     GENERIC_CONTEXT,
+    LEGACY_CODE_ATTRIBUTE,
     MATRIX_CONTEXTS,
     MATRIX_NAMESPACE,
     NAME_ATTRIBUTE,
@@ -50,10 +54,11 @@ from tests.unit.core.schema_change.helpers import FixedDerivationsApplier, Proce
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from infrahub.core.models import SchemaDiff
+    from infrahub.core.models import SchemaDiff, SchemaUpdateConstraintInfo
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.applier import SchemaChangeApplier
     from infrahub.core.schema_change.candidate import SchemaCandidate
+    from infrahub.core.schema_change.operations import SchemaOperation
     from tests.unit.core.schema_change.helpers import ProcessingRun
 
 
@@ -229,6 +234,81 @@ def test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record
         )
         == []
     )
+
+
+FAILING_NODE_MESSAGE = "Node sw1 is not compliant."
+CAUSES_PREFIXES = ("Cause: ", "Causes: ")
+
+
+@dataclass(frozen=True)
+class RefusalLine:
+    name: str
+    schema_path: str
+    line: str
+
+    @property
+    def causes_text(self) -> str:
+        """The part of the line after the validation and its target."""
+        return self.line.partition(" failed. ")[2]
+
+
+def _refusal_line(candidate: SchemaCandidate, constraint: SchemaUpdateConstraintInfo) -> RefusalLine:
+    refusal = ValidationRefusalRenderer().render(
+        responses=[
+            SchemaValidatorPathResponseData(
+                constraint_name=constraint.constraint_name,
+                schema_path=constraint.path,
+                violations=[
+                    SchemaViolation(
+                        node_id="sw1",
+                        node_kind=constraint.path.schema_kind,
+                        display_label="sw1",
+                        full_display_label="sw1",
+                        message=FAILING_NODE_MESSAGE,
+                    )
+                ],
+            )
+        ],
+        constraints=candidate.validation.constraints,
+        operations=candidate.operations,
+    )
+    assert refusal is not None
+    return RefusalLine(
+        name=constraint.constraint_name,
+        schema_path=constraint.path.get_path(),
+        line=refusal.removesuffix(f"\n{FAILING_NODE_MESSAGE}"),
+    )
+
+
+def refusal_lines(candidate: SchemaCandidate) -> list[RefusalLine]:
+    """Return the line that a refusal starts each validation of a candidate with, when the validation fails."""
+    return [
+        _refusal_line(candidate=candidate, constraint=constraint) for constraint in candidate.validation.constraints
+    ]
+
+
+def _names_the_operation(text: str, operation: SchemaOperation) -> bool:
+    names = [operation.kind, *(f"'{name}'" for name in (operation.element_name, operation.property_name) if name)]
+    return all(name in text for name in names)
+
+
+def find_refusal_lines_without_their_operations(candidate: SchemaCandidate) -> list[RefusalLine]:
+    """Return the refusal lines of the validations of a candidate that do not name each operation that caused them."""
+    lines: list[RefusalLine] = []
+    for constraint in candidate.validation.constraints:
+        line = _refusal_line(candidate=candidate, constraint=constraint)
+        operations = [candidate.operations[cause.operation_position] for cause in constraint.causes]
+        if not line.causes_text.startswith(CAUSES_PREFIXES) or not all(
+            _names_the_operation(text=line.causes_text, operation=operation) for operation in operations
+        ):
+            lines.append(line)
+    return lines
+
+
+def test_the_refusal_line_of_every_validation_of_a_schema_change_names_an_operation_of_the_load(
+    matrix_run: MatrixRun,
+) -> None:
+    assert find_refusal_lines_without_their_operations(matrix_run.candidate) == []
 
 
 ASSET_TAG_ATTRIBUTE = "asset_tag"
@@ -717,3 +797,33 @@ def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
             causes=[],
         )
     )
+
+
+def test_the_refusal_line_of_a_regex_stated_outside_parameters_names_the_change_of_parameters_regex(
+    cause_matrix_base_schemas: dict[str, SchemaBranch],
+) -> None:
+    pair = next(pair for pair in CAUSE_MATRIX_PAIRS if pair.name == f"attribute_regex-{NODE_CONTEXT.name}")
+    base_schema = cause_matrix_base_schemas[pair.context.name]
+
+    candidate = build_schema_candidate_builder().from_schema_root(
+        branch_schema=base_schema, schema_root=pair.schema_file(), default_branch_schema=base_schema
+    )
+
+    assert _operation_targets(candidate) == [
+        OperationTarget(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=DEVICE_KIND,
+            element_name=LEGACY_CODE_ATTRIBUTE,
+            property_name="parameters.regex",
+        ),
+        OperationTarget(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=DEVICE_KIND,
+            element_name=LEGACY_CODE_ATTRIBUTE,
+            property_name="regex",
+        ),
+    ]
+    assert [line.line for line in refusal_lines(candidate)] == [
+        "attribute.parameters.regex.update on MatrixDevice.legacy_code failed. "
+        "Cause: the change of 'parameters.regex' on the attribute 'legacy_code' of MatrixDevice."
+    ]
