@@ -17,8 +17,8 @@ One of the core features of Infrahub is that we can define `metadata` on all dat
 The current supported metadata are:
 
 - **Source**: Where is the data coming from. (By default, it can be an `Account` or a `Repository`)
-- **Owner**: Who is the owner of this data (By default, it be a `Group`, an `Account` or a `Repository`)
-- **Is Protected**: Flag that marks a value as protected. Infrahub does not enforce it (see [Protected fields](#protected-fields))
+- **Owner**: Who is the owner of this data (By default, it can be a `Group`, an `Account` or a `Repository`)
+- **Is Protected**: Flag that marks a value as one that others should not change. Infrahub records and shows the flag but does not enforce it (see [Protected fields](#protected-fields))
 
 :::info
 
@@ -28,13 +28,13 @@ Currently the list of metadata available is fixed, but in the future it will be 
 
 ## Protected fields
 
-Infrahub stores the protected flag with the value and shows it in the metadata panel, but no server-side check reads it. An account that has the update permission for a kind can change a protected attribute of that kind through the GraphQL API, the Python SDK or the web interface, whoever the owner is.
+Infrahub stores the protected flag with an attribute or relationship value, but no server-side check reads it. An account that has the update permission for a kind can change a protected value of that kind through the GraphQL API, the Python SDK or the web interface, whoever the owner is.
 
-The edit form in the web interface uses the flag in one case. When the form has no update permission decision for an attribute, it disables a protected attribute that has an owner for every account other than that owner. When a permission decision exists, that decision alone sets whether the attribute can be edited. The edit form does not use the flag on relationships.
+The web interface shows a lock icon next to a protected value and shows the flag in the metadata panel. Neither stops a change: the edit form decides whether a field can be edited from the account's update permission for the kind, not from the protected flag.
 
 :::info
 
-Whether Infrahub should enforce the protected flag is tracked in [issue #3550](https://github.com/opsmill/infrahub/issues/3550). Until then, use [object permissions](../deploy-manage/user-management/permissions-roles/overview#object-permissions) to control who can change data.
+Whether Infrahub should enforce the protected flag is discussed in [issue #3550](https://github.com/opsmill/infrahub/issues/3550). Until that is decided, use [object permissions](../deploy-manage/user-management/permissions-roles/overview#object-permissions) to control who can change data.
 
 :::
 
