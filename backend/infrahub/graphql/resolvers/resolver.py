@@ -281,6 +281,7 @@ async def default_paginated_list_resolver(
                 offset=offset,
                 partial_match=partial_match,
                 order=order_model,
+                group_attribute_values=True,
             )
 
         if "count" in fields:

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 from infrahub_sdk.utils import is_valid_uuid
 
 from infrahub import config
+from infrahub.constants.database import DatabaseType
 from infrahub.core.constants import (
     POOL_TRACKED_ATTRIBUTE_KINDS,
     SYSTEM_USER_ID,
@@ -109,6 +110,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
+        group_attribute_values: bool = ...,
     ) -> list[Node]: ...
 
     @overload
@@ -128,6 +130,7 @@ class NodeManager:
         partial_match: bool = ...,
         branch_agnostic: bool = ...,
         order: OrderModel | None = ...,
+        group_attribute_values: bool = ...,
     ) -> list[SchemaProtocol]: ...
 
     @classmethod
@@ -146,6 +149,7 @@ class NodeManager:
         partial_match: bool = False,
         branch_agnostic: bool = False,
         order: OrderModel | None = None,
+        group_attribute_values: bool = False,
     ) -> list[Node] | list[SchemaProtocol]:
         """Query one or multiple nodes of a given type based on filter arguments.
 
@@ -204,6 +208,7 @@ class NodeManager:
             db=db,
             prefetch_relationships=prefetch_relationships,
             branch_agnostic=branch_agnostic,
+            group_attribute_values=group_attribute_values,
         )
 
         return list(response.values()) if node_ids else []
@@ -292,6 +297,7 @@ class NodeManager:
         fetch_peers: bool = False,
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         order: OrderModel | None = None,
+        group_attribute_values: bool = False,
     ) -> list[Relationship]:
         branch = await registry.get_branch(branch=branch, db=db)
         at = Timestamp(at)
@@ -332,6 +338,7 @@ class NodeManager:
                 branch=branch,
                 branch_agnostic=branch_agnostic,
                 include_metadata=include_metadata,
+                group_attribute_values=group_attribute_values,
             )
 
         results = []
@@ -1112,6 +1119,28 @@ class NodeManager:
             names &= set(fields.keys())
         return frozenset(names)
 
+    @staticmethod
+    def _is_value_only_selection(fields: dict | None, nodes: Iterable[NodeToProcess]) -> bool:
+        selected_fields = [
+            (name, selection) for name, selection in (fields or {}).items() if name not in {"id", "__typename"}
+        ]
+        if not selected_fields:
+            return False
+
+        nodes = tuple(nodes)
+        selected_names = {name for name, _ in selected_fields}
+        return (
+            bool(nodes)
+            and all(
+                isinstance(selection, dict)
+                and bool(selection)
+                and selection.keys() <= {"value", "is_default"}
+                and all(value is None for value in selection.values())
+                for _, selection in selected_fields
+            )
+            and all(node.schema is not None and selected_names <= set(node.schema.attribute_names) for node in nodes)
+        )
+
     @classmethod
     async def get_many(
         cls,
@@ -1123,6 +1152,7 @@ class NodeManager:
         include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.NONE,
         prefetch_relationships: bool = False,
         branch_agnostic: bool = False,
+        group_attribute_values: bool = False,
     ) -> dict[str, Node]:
         """Return a list of nodes based on their IDs.
 
@@ -1160,18 +1190,36 @@ class NodeManager:
             tracking_pool_attribute_names = cls._pool_tracked_attribute_names(
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
-        query = await NodeListGetAttributeQuery.init(
-            db=db,
-            ids=list(nodes_info_by_id.keys()),
-            fields=fields,
-            branch=branch,
-            include_metadata=attribute_metadata_options,
-            tracking_pool_attribute_names=tracking_pool_attribute_names,
-            at=at,
-            branch_agnostic=branch_agnostic,
+        attribute_query_args: dict[str, Any] = {
+            "db": db,
+            "ids": list(nodes_info_by_id.keys()),
+            "fields": fields,
+            "branch": branch,
+            "include_metadata": attribute_metadata_options,
+            "tracking_pool_attribute_names": tracking_pool_attribute_names,
+            "at": at,
+            "branch_agnostic": branch_agnostic,
+        }
+        metadata_is_empty = (
+            include_metadata == MetadataQueryOptions()
+            if isinstance(include_metadata, MetadataQueryOptions)
+            else include_metadata == MetadataOptions.NONE
         )
+        use_grouped_attributes = (
+            group_attribute_values
+            and db.db_type == DatabaseType.NEO4J
+            and metadata_is_empty
+            and cls._is_value_only_selection(fields=fields, nodes=nodes_info_by_id.values())
+        )
+
+        query = await NodeListGetAttributeQuery.init(**attribute_query_args, group_values=use_grouped_attributes)
         await query.execute(db=db)
-        node_attributes = query.get_attributes_group_by_node()
+        node_attributes = query.get_grouped_attribute_values() if query.group_values else None
+        if node_attributes is None:
+            if query.group_values:
+                query = await NodeListGetAttributeQuery.init(**attribute_query_args)
+                await query.execute(db=db)
+            node_attributes = {node_id: node.attrs for node_id, node in query.get_attributes_group_by_node().items()}
 
         nodes: dict[str, Node] = {}
 
@@ -1196,7 +1244,7 @@ class NodeManager:
             # Attributes
             # --------------------------------------------------------
             if node_id in node_attributes:
-                new_node_data.update(node_attributes[node_id].attrs)
+                new_node_data.update(node_attributes[node_id])
 
             node_class = identify_node_class(node=node)
             node_branch = await registry.get_branch(db=db, branch=node.branch)
