@@ -30,6 +30,11 @@ export interface NumberPoolFormProps {
   isUpdate?: boolean;
 }
 
+// The buttons stay in view while the end of the form may not be, so a refusal from the backend scrolls into view where the user can read it.
+const revealServerError = (element: HTMLDivElement | null) => {
+  element?.scrollIntoView({ block: "nearest" });
+};
+
 export function NumberPoolForm({ form, onSubmit, onCancel, isUpdate }: NumberPoolFormProps) {
   const { errors } = useFormState({ control: form.control });
   const serverError = errors.root?.server?.message;
@@ -65,8 +70,9 @@ export function NumberPoolForm({ form, onSubmit, onCancel, isUpdate }: NumberPoo
 
       {serverError && (
         <Row
+          ref={revealServerError}
           role="alert"
-          className="items-start rounded-lg border border-danger bg-danger-surface px-2.5 py-2 text-danger text-sm"
+          className="scroll-mb-24 items-start rounded-lg border border-danger bg-danger-surface px-2.5 py-2 text-danger text-sm"
         >
           <CircleXIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span className="text-pretty">{serverError}</span>
