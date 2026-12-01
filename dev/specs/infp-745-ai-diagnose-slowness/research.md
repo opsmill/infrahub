@@ -350,9 +350,10 @@ the operator is the main user.
 Found in the manual test of 2026-12-01 ([infrahub-skills#256](https://github.com/opsmill/infrahub-skills/pull/256)):
 
 - Tempo search results drop the leading zeros of a trace ID, while Infrahub writes 32 characters in
-  the `trace_id` of its log lines, so a Loki search with the ID from Tempo can find nothing. Checked
-  on one trace: 0 lines with the 31-character ID, 4 lines with the ID padded to 32. The skill pads
-  the ID.
+  the `trace_id` of its log lines. Checked on Tempo 2.5.0 with one trace whose ID starts with 0
+  (second manual test, 2026-12-01): TraceQL `trace:id` finds the trace only with Tempo's form; the
+  Loki filter `|= "trace_id=<id>"` finds the lines only with the padded form; the filter
+  `|= "<id>"` finds them with both. The skill keeps Tempo's form for Tempo and pads the ID for Loki.
 - The API server does not write a log line for each GraphQL request, so the trace of a GraphQL query
   can have no Infrahub log line.
 - On the Helm chart, `get_tempo_trace` fails with HTTP 404 (task T074).
