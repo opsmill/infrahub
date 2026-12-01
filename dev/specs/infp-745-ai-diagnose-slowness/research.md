@@ -306,13 +306,33 @@ stack pulls no new image; a unit test checks that the two tags are equal. Helm u
 The release of story 4 adds a rule `ask-before-contributing` (sends nothing to GitHub without the
 user's yes, FR-018).
 
-The fixtures are recorded `mcp-grafana` responses from a local stack with a known slow query (design
-document, test for D8).
+The fixtures are example reports that a check accepts or rejects. The eval tasks give the agent
+recorded `mcp-grafana` responses from a local stack with a known slow query (design document, test
+for D8; decision of T068 below).
 
 **Rationale.** It is the repository's own format and test rule.
 
 **Alternatives considered.** The private `opsmill/opsmill-skills` repository: rejected in D8, because
 the operator is the main user.
+
+**Results** (2026-12-01, [infrahub-skills#256](https://github.com/opsmill/infrahub-skills/pull/256)):
+
+- T068, decided by Daniel: each eval task copies a folder of recorded responses into the agent's
+  working directory with the `context:` key of skillgrade, and its instruction names the folder. The
+  recordings are in `infrahub-skills: graders/diagnosing-performance/recordings/` (`full`,
+  `old-version`, `no-tempo`), with a README on their source and edits. They come from the Helm stack
+  of the manual test, not from Compose. A test in `tests/test_eval_wiring.py` fails a task whose
+  `context:` source does not exist, because skillgrade skips it without an error.
+- Five eval tasks cover the six rules. Mean scores of the last 3-trial run (threshold 0.8):
+  version-stop 1.00, missing-tempo 1.00, slow-query 0.89, missing-panel 0.89, query-help 0.89.
+  With no skill installed (1 trial each): 0.00, 0.50, 0.00, 0.67, 0.00.
+- skillgrade installs every skill of the repository in its sandbox, so a run without the `Read the
+  skill at` line still loads the skill; the baseline above comes from a sandbox with no skill.
+- In the slow-query and missing-tempo tasks, the agent without the skill found the right answer but
+  not the report sections, so these two tasks test mostly the report format.
+- The manual test (quickstart checks 7 and 8 on Helm) found three defects in the skill text, fixed in
+  the same pull request: the version query needs the data source list first (see the contract), and
+  the skill did not trigger for a question on a dashboard panel or on PromQL.
 
 ## R7. What the skill reads
 
@@ -326,6 +346,16 @@ the operator is the main user.
 | Is the API rejecting requests | `infrahub_admission_*` | same |
 | Which code is slow | Spans `execute_graphql`, `Query.execute`, `execute_db_query_with_metadata` and the flow run spans | [`observability.md`](../../knowledge/backend/observability.md) |
 | What happened in that trace | Loki lines with `trace_id` | same, "Logs" |
+
+Found in the manual test of 2026-12-01 ([infrahub-skills#256](https://github.com/opsmill/infrahub-skills/pull/256)):
+
+- Tempo search results drop the leading zeros of a trace ID, while Infrahub writes 32 characters in
+  the `trace_id` of its log lines, so a Loki search with the ID from Tempo can find nothing. Checked
+  on one trace: 0 lines with the 31-character ID, 4 lines with the ID padded to 32. The skill pads
+  the ID.
+- The API server does not write a log line for each GraphQL request, so the trace of a GraphQL query
+  can have no Infrahub log line.
+- On the Helm chart, `get_tempo_trace` fails with HTTP 404 (task T074).
 
 The shipped data source UIDs are `localprometheus`, `localloki` and `localtempo`
 (`development/grafana/provisioning/datasources/datasource.yml`), but the skill finds data sources by

@@ -33,12 +33,16 @@ The skill `infrahub-diagnosing-performance` writes this report at the end of eac
 
 | Step | Reads | Stops the run when |
 |------|-------|--------------------|
-| 1. Version | `infrahub_info{version}` | The version is before 1.13 |
-| 2. Data sources | Data source list, by type | No Prometheus data source |
+| 1. Data sources | Data source list, by type | No Prometheus data source |
+| 2. Version | `infrahub_info{version}`, on the Prometheus data source of step 1 | The version is before 1.13 |
 | 3. Durations | Request, GraphQL and flow run durations | Never |
 | 4. Component | Database, lock, connection pool, task worker and admission metrics | Never |
 | 5. Trace | A slow trace in Tempo for the component found | Never; "Not checked" when no trace is found |
 | 6. Logs | Loki lines with that `trace_id` | Never; "Not checked" when no line is found |
+
+The data source list comes before the version, because the version query needs the UID of the
+Prometheus data source. The first order, version first, was found impossible in the manual test of
+2026-12-01 ([infrahub-skills#256](https://github.com/opsmill/infrahub-skills/pull/256)).
 
 ## Contribution of a dashboard (later release of story 4)
 
