@@ -107,8 +107,8 @@ The Technical Context of the plan has no open clarification.
   - The data integrity validator (`CoreDataValidator`) and the schema integrity validator (`CoreSchemaValidator`) are created by `core/integrity/object_conflict/conflict_recorder.py::ObjectConflictValidatorRecorder`, which sends no event. The event log of the deployment held no started, passed or failed event for the two kinds.
   - So the keys `CoreDataValidator` and `CoreSchemaValidator` are `0` in every report, and `checks_started`, `checks_passed` and `checks_failed` do not count the two kinds either. This was so for the three older counts before the change.
   - The pipeline starts the data integrity check when the branch changes a node, and the schema integrity check when the branch changes a node or the schema (`proposed_change/tasks.py::run_proposed_change_pipeline`). The report has no count of either.
-  - **Decision in this change**: none. The contract and the knowledge doc state the limit.
-  - **Options for the owner of the telemetry code** [CLAUDE RECOMMENDED – based on the facts above]:
+  - **Decision in this change**: keep the two keys. On 2026-12-01 the reviewer of the pull request stated that sending the started event for the two kinds is not part of this change, and that the two keys are `0` until Infrahub sends it. The contract and the knowledge doc state the limit.
+  - **Options that were open before that decision** [CLAUDE RECOMMENDED – based on the facts above]:
     - Keep the two keys and state that they are `0`. A later Infrahub release that sends the event for the two kinds is then counted with no change to telemetry. This is what the change does now.
     - Leave the two kinds out of the map. This needs a fixed list of kinds in the code, which R8 avoided.
     - Send the started event for the two kinds. This changes the events that Infrahub sends and the value of `checks_started`, and is not a telemetry-only change.
@@ -221,7 +221,7 @@ The Technical Context of the plan has no open clarification.
 
 - `dev/knowledge/backend/telemetry.md`: the new values, the two ways of counting in `features` and `database.node_count`, the day a run belongs to, and the exception to the `null` rule for run rows.
 - `docs/docs/deploy-manage/run-observe/telemetry.mdx`: the size of a daily report, "approximately 4-8 KB" in place of "approximately 3-5 KB".
-- `docs/docs/faq/faq.mdx`: the entry about what telemetry Infrahub sends lists generator runs, transformations rendered through the API and proposed change pipeline runs. It needs no line about names, because the report sends none.
+- `docs/docs/faq/faq.mdx`: the entry about what telemetry Infrahub sends lists generator runs, transformations rendered through the API and proposed change pipeline runs. It needs no line about names, because the report sends none. After the review of 2026-12-01 the entry also lists the started validators per kind, the three definition counts and the five totals on the default branch.
 - `changelog/+telemetry-usage-counts.added.md`: one fragment of type `added`.
 - Not changed: the spec files of the earlier telemetry storage feature in `dev/specs/infp-471-local-telemetry-storage/` still state "3-5 KB". They are the record of that feature.
 
@@ -303,7 +303,7 @@ The review left three findings open. The owner of the telemetry code decided to 
 - The public FAQ entry about what telemetry Infrahub sends says: "This information is used as aggregated analysis to better understand what and how to improve the project." Does the sentence still describe how the new counts are used? FR-031 covers the list of values and not this sentence.
 - Does Infrahub Enterprise call `task_manager.py::gather_activity_24h`, build its own activity gatherer, or run generators, artifact generations or checks through a flow with another name? `gather_activity_24h` gains a required parameter, and so does `utils.py::safe_metric` (R18). No checkout of the Enterprise repository was available to check.
 - Which of the two check figures does the analyst use: one run of `git-repository-run-user-check`, or one started `CoreUserValidator`? The report sends both.
-- `validators_started` is `0` for `CoreDataValidator` and `CoreSchemaValidator` in every report, because Infrahub sends no started event for the two kinds (R7). Do the two keys stay with this limit stated, or does the analyst need a count of the two kinds?
+- Answered on 2026-12-01: `validators_started` is `0` for `CoreDataValidator` and `CoreSchemaValidator` in every report, because Infrahub sends no started event for the two kinds. The two keys stay with this limit stated (R7).
 
 ## Open items that block nothing in this change
 

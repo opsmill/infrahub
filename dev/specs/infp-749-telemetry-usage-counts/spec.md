@@ -221,7 +221,7 @@ An analyst reads how many artifact definitions, check definitions and generator 
 #### Documentation
 
 - **FR-030**: The internal telemetry knowledge doc MUST describe the new values, the two kinds of count in `features`, and the exception to the `null` rule for run rows.
-- **FR-031**: The public telemetry page MUST state the size of a daily report with the new values, and the public FAQ entry about what telemetry Infrahub sends MUST list the new run counts.
+- **FR-031**: The public telemetry page MUST state the size of a daily report with the new values, and the public FAQ entry about what telemetry Infrahub sends MUST list the new values: the run counts, the started validators per kind, the three definition counts and the five totals on the default branch. The list was extended from the run counts to every new value on 2026-12-01, after the review of the pull request.
 - **FR-032**: The change MUST have a changelog fragment.
 - **FR-033**: Each new read of the task manager (the 8 run history reads and the count per validator kind) MUST be given up after 60 seconds and reported as a failed read. Decided on 2026-11-27.
 - **FR-034**: For the event counts of `activity_24h`, a response of the task manager that is not a list of buckets with a count MUST be a failed read, reported as `null`. The `prefect.events` totals keep counting such a response as no event, because they have no `null` value. Decided on 2026-11-27.

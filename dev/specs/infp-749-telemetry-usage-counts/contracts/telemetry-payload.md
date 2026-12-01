@@ -21,10 +21,10 @@ Existing keys are left out of this example. The values are made up.
   "activity_24h": {
     "validators_started": {
       "CoreArtifactValidator": 4,
-      "CoreDataValidator": 6,
+      "CoreDataValidator": 0,
       "CoreGeneratorValidator": 2,
       "CoreRepositoryValidator": 6,
-      "CoreSchemaValidator": 6,
+      "CoreSchemaValidator": 0,
       "CoreUserValidator": 3
     },
     "workflow_runs": [

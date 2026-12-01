@@ -219,6 +219,13 @@ Single backend project. Source under `backend/infrahub/telemetry/`, tests under 
 
 ---
 
+## Phase 13: The review of the pull request on 2026-12-01
+
+- [x] T060 List every new value in the entry "What telemetry does Infrahub send?" of `docs/docs/faq/faq.mdx` (FR-031): the started validators per kind, the three definition counts, the five totals on the default branch, and the number and run time of the runs per end state
+- [x] T061 Record that `CoreDataValidator` and `CoreSchemaValidator` stay as keys that are `0` until Infrahub sends their started event ([research R7](research.md)), and set the two keys to `0` in the example of [contracts/telemetry-payload.md](contracts/telemetry-payload.md)
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -274,12 +281,12 @@ Phases 1 to 6 are built in the working tree: the four groups of values, their te
 7. T037 on 2026-11-30: the stored report for the day of the run was read. Its run rows and its validator counts equal the rows and the started events of the task manager. Two validator kinds are always `0`; the contract, the specification and the knowledge doc now say so.
 8. T039 on 2026-11-30: the stored report of 2026-11-29 was sent once to the production endpoint, which answered with status 200.
 9. T057 to T059 on 2026-11-30: the deployment run of T037 is now a docker integration test, and the statement about the targets inside a proposed change is corrected.
+10. T060 and T061 on 2026-12-01: the FAQ entry lists every new value, and `CoreDataValidator` and `CoreSchemaValidator` stay as keys that are `0`. The graph query timeout was approved on the same day (FR-036).
 
 ### What is open
 
 1. T040: the design doc page. The owner of the telemetry code set this task aside on 2026-11-29.
-2. One decision of the owner of the telemetry code, listed under "Questions for the owner" in [research.md](research.md): whether `CoreDataValidator` and `CoreSchemaValidator` stay as keys that are always `0`. The graph query timeout was approved on 2026-12-01 (FR-036).
-3. The profile of the three graph reads (T038) and the check of the telemetry endpoint (T039) are not tests. [CLAUDE RECOMMENDED – based on the suites under `backend/tests/` and on the code of the receiving service] The profile fits `backend/tests/query_benchmark/`, which is run by hand and not in CI. The endpoint check fits the tests of the receiving service, which is another repository.
+2. The profile of the three graph reads (T038) and the check of the telemetry endpoint (T039) are not tests. [CLAUDE RECOMMENDED – based on the suites under `backend/tests/` and on the code of the receiving service] The profile fits `backend/tests/query_benchmark/`, which is run by hand and not in CI. The endpoint check fits the tests of the receiving service, which is another repository.
 
 ### Suggested order
 
