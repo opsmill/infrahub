@@ -7,7 +7,10 @@ from prefect.client.schemas.objects import FlowRun, StateType
 from prefect.client.schemas.objects import Log as PrefectLog
 from pydantic import BaseModel, Field, field_validator
 
+from infrahub.exceptions import ValidationError
 from infrahub.workflows.constants import WorkflowType
+
+from .constants import PREFECT_MAX_FLOW_RUNS_PER_CALL
 
 
 class RelatedNodeInfo(BaseModel):
@@ -80,6 +83,19 @@ class FlowRunQueryCriteria(BaseModel):
     def _require_timezone(cls, value: datetime | None) -> datetime | None:
         if value is not None and value.tzinfo is None:
             raise ValueError("expected_start_after must include a timezone")
+        return value
+
+    @field_validator("limit")
+    @classmethod
+    def _cap_limit(cls, value: int | None) -> int | None:
+        """Reject a limit that Prefect would refuse.
+
+        Raises:
+            ValidationError: When the limit is greater than the number of flow runs Prefect returns in one call.
+
+        """
+        if value is not None and value > PREFECT_MAX_FLOW_RUNS_PER_CALL:
+            raise ValidationError(input_value=f"limit cannot be greater than {PREFECT_MAX_FLOW_RUNS_PER_CALL}")
         return value
 
 

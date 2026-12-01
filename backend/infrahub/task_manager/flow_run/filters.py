@@ -28,12 +28,12 @@ class FlowRunFilterBuilder:
         return flow_filter
 
     def build_flow_run_filter(self, criteria: FlowRunQueryCriteria) -> FlowRunFilter:
-        # Internal deployments carry no namespace tag, so a type selection must replace it rather than add to it.
+        # Internal deployments carry no namespace tag, so a type selection or a lookup by id must not require it.
         type_tags = [
             WorkflowTag.WORKFLOWTYPE.render(identifier=workflow_type.value)
             for workflow_type in criteria.workflow_types or []
         ]
-        filter_tags = [] if type_tags else [TAG_NAMESPACE]
+        filter_tags = [] if type_tags or criteria.ids else [TAG_NAMESPACE]
 
         if criteria.tags:
             filter_tags.extend(criteria.tags)

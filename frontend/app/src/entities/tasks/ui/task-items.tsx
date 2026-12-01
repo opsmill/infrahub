@@ -13,16 +13,9 @@ import { Link } from "@/shared/components/ui/link";
 import { Pagination } from "@/shared/components/ui/pagination";
 import { QSP } from "@/shared/config/qsp";
 
-import { SEARCH_ANY_FILTER } from "@/entities/nodes/filters/domain/model/filter";
-import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { FilterSearchInput } from "@/entities/nodes/object/ui/filters/filter-search-input";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import {
-  EXPECTED_START_AFTER_FILTER,
-  WORKFLOW_FILTER,
-  WORKFLOW_TYPE_FILTER,
-  WORKFLOW_TYPE_LABELS,
-} from "@/entities/tasks/domain/model/task";
+import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
 import { useGetTaskCount } from "@/entities/tasks/ui/queries/get-task-count.query";
 import { useGetTaskList } from "@/entities/tasks/ui/queries/get-task-list.query";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
@@ -30,6 +23,8 @@ import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 import { TaskFilters } from "@/entities/tasks/ui/task-filters";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 import { TaskRunScopeNotice } from "@/entities/tasks/ui/task-run-scope-notice";
+import { useClearTaskRunScope } from "@/entities/tasks/ui/use-clear-task-run-scope";
+import { useTaskListFilters } from "@/entities/tasks/ui/use-task-list-filters";
 
 const REFRESHED_QUERY_KEYS = [tasksQueryKeys.all];
 
@@ -39,39 +34,11 @@ interface TaskItemsProps {
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const location = useLocation();
-  const [filters, setFilters] = useFilters();
-
-  const search = filters.find((filter) => filter.name === SEARCH_ANY_FILTER)?.value;
-  const branchName = filters.find((filter) => filter.name === "branch__value")?.value;
-  const state = filters.find((filter) => filter.name === "state__value")?.value;
-  const node = filters.find((filter) => filter.name === "node__value")?.value;
-  const workflowType = filters.find((filter) => filter.name === WORKFLOW_TYPE_FILTER)?.value;
-  const workflow = filters.find((filter) => filter.name === WORKFLOW_FILTER)?.value;
-  const expectedStartAfter = filters.find(
-    (filter) => filter.name === EXPECTED_START_AFTER_FILTER
-  )?.value;
+  const { workflow, expectedStartAfter, requestFilters } = useTaskListFilters(relatedNodeId);
 
   const { pathname } = location;
 
-  const relatedNode = relatedNodeId || node;
-
-  const requestFilters = {
-    search,
-    branchName,
-    state,
-    relatedNodeIds: relatedNode ? [relatedNode] : undefined,
-    workflowType: workflowType ? [workflowType] : undefined,
-    workflow: workflow ? [workflow] : undefined,
-    expectedStartAfter,
-  };
-
-  const clearRunScope = () => {
-    setFilters(
-      filters.filter(
-        (filter) => filter.name !== WORKFLOW_FILTER && filter.name !== EXPECTED_START_AFTER_FILTER
-      )
-    );
-  };
+  const clearRunScope = useClearTaskRunScope();
 
   const {
     data: count,

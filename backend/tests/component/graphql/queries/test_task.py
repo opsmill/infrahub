@@ -1080,6 +1080,19 @@ query TaskQuery($workflow_type: [WorkflowType], $state: [StateType], $since: Dat
 }
 """
 
+QUERY_TASK_BY_ID = """
+query TaskQuery($ids: [String]) {
+  InfrahubTask(ids: $ids) {
+    count
+    edges {
+      node {
+        title
+      }
+    }
+  }
+}
+"""
+
 INTERNAL_TAG = WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.INTERNAL.value)
 CORE_TAG = WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.CORE.value)
 NOW = datetime.now(tz=UTC)
@@ -1159,6 +1172,47 @@ class TestTaskQueryWorkflowType:
         ]
         assert {node["workflow_type"] for node in nodes} == {"INTERNAL"}
         assert result.data["InfrahubTask"]["count"] == 5
+
+    async def test_internal_run_is_found_by_id_without_a_type(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        prefect_client: PrefectClient,
+    ) -> None:
+        internal_run = await prefect_client.create_flow_run(
+            flow=dummy_flow, name="internal-opened-by-id", tags=[INTERNAL_TAG], state=State(type="COMPLETED")
+        )
+
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query=QUERY_TASK_BY_ID,
+            variables={"ids": [str(internal_run.id)]},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert [edge["node"]["title"] for edge in result.data["InfrahubTask"]["edges"]] == ["internal-opened-by-id"]
+        assert result.data["InfrahubTask"]["count"] == 1
+
+    async def test_limit_above_the_prefect_maximum_is_rejected(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+    ) -> None:
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query="query { InfrahubTask(limit: 201) { count } }",
+            variables={},
+        )
+
+        assert result.errors is not None
+        assert [error.message for error in result.errors] == ["limit cannot be greater than 200"]
 
     async def test_internal_type_combines_with_state(
         self,

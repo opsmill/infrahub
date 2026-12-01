@@ -48,7 +48,7 @@ All facts below were read from the code on branch `dp-20261201-surface-backgroun
 
 ## R5. How to count failures and cancellations in the last 24 hours
 
-**Finding**: `git_repositories_sync` and `clean-up-deadlocks` use `concurrency_limit=1` with the `CANCEL_NEW` strategy. A run that is cancelled this way never starts, so its `start_time` is empty. The existing counter (`infrahub/task_manager/flow_run/count.py::FlowRunCounter`) counts with a flow-run filter body and caches large counts for one minute.
+**Finding**: `git_repositories_sync`, `git-read-only-repositories-check-refs` and `merge-watcher` use `concurrency_limit=1` with the `CANCEL_NEW` strategy. `clean-up-deadlocks` has no concurrency limit, so a hanging run of it lets later runs start and overlap instead of cancelling them. A run that is cancelled this way never starts, so its `start_time` is empty. The existing counter (`infrahub/task_manager/flow_run/count.py::FlowRunCounter`) counts with a flow-run filter body and caches large counts for one minute.
 
 **Decision**: Select the window with `expected_start_time` (`after_` = now − 24 hours, `before_` = now), not `start_time`. Count two groups for each scheduled deployment:
 - failed: state types `FAILED` and `CRASHED`;

@@ -8,6 +8,7 @@ import usePagination from "@/shared/hooks/usePagination";
 import { SEARCH_FILTERS } from "@/entities/nodes/filters/domain/model/filter";
 import { getFiltersFromFormData } from "@/entities/nodes/filters/domain/rules/getFiltersFromFormData";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
+import { RUN_SCOPE_FILTERS } from "@/entities/tasks/domain/model/task";
 import { TasksFilterForm } from "@/entities/tasks/ui/tasks-filter-form";
 
 export const TaskFilters = () => {
@@ -27,7 +28,8 @@ export const TaskFilters = () => {
   };
 
   const handleSubmit = (formData: Record<string, FormFieldValue>) => {
-    const newFilters = getFiltersFromFormData(formData);
+    const runScopeFilters = filters.filter((filter) => RUN_SCOPE_FILTERS.includes(filter.name));
+    const newFilters = [...getFiltersFromFormData(formData), ...runScopeFilters];
 
     setPagination({
       ...pagination,

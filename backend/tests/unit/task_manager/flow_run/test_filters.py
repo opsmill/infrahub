@@ -65,6 +65,32 @@ class TestBuildFlowRunFilter:
         assert flow_run_filter.id is not None
         assert flow_run_filter.id.any_ == [UUID(id_a), UUID(id_b)]
 
+    def test_ids_do_not_require_the_namespace_tag(self) -> None:
+        run_id = "00000000-0000-0000-0000-000000000001"
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(ids=[run_id]))
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ is None
+        assert flow_run_filter.tags.any_ is None
+
+    def test_ids_keep_the_branch_tag_required(self) -> None:
+        run_id = "00000000-0000-0000-0000-000000000001"
+
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(ids=[run_id], branch="main")
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["infrahub.app/branch/main"]
+
+    def test_limit_above_the_prefect_maximum_raises_validation_error(self) -> None:
+        with pytest.raises(ValidationError, match=r"^limit cannot be greater than 200$"):
+            FlowRunQueryCriteria(limit=201)
+
+    def test_limit_at_the_prefect_maximum_is_accepted(self) -> None:
+        assert FlowRunQueryCriteria(limit=200).limit == 200
+
     def test_invalid_id_raises_validation_error(self) -> None:
         with pytest.raises(ValidationError, match=r"^'not-a-uuid' is not a valid task id$"):
             FlowRunFilterBuilder().build_flow_run_filter(criteria=FlowRunQueryCriteria(ids=["not-a-uuid"]))
@@ -147,7 +173,6 @@ class TestBuildFlowRunFilter:
 
         assert flow_run_filter.tags is not None
         assert flow_run_filter.tags.all_ == [
-            TAG_NAMESPACE,
             "custom",
             "infrahub.app/branch/main",
             "infrahub.app/node/rel-1",
