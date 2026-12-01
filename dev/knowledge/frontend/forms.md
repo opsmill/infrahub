@@ -16,7 +16,8 @@ validation, and profiles are in [Form Guidelines](../../guidelines/frontend/obje
 
 `DynamicForm` renders one field component per entry of `fields`, picked from the entry's `type`, then
 the button bar: a Cancel button when `onCancel` is set, and a submit button labeled `submitLabel`, or
-"Save" by default. Every form that `ObjectForm` picks renders a `Form`, directly or through
+"Save" by default. The template selection screen and the generic kind selector that `ObjectForm` can
+show first render no `Form`; the form shown after the user's choice renders one, directly or through
 `DynamicForm`.
 
 ### `ObjectForm` picks a form from the kind
