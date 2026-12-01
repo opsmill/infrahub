@@ -26,7 +26,7 @@ Existing enum `infrahub/workflows/constants.py::WorkflowType`: `INTERNAL`, `CORE
 
 ## Scheduled workflow summary (new)
 
-One item for each catalogue workflow that has a `cron` and a matching Prefect deployment.
+One item for each catalogue workflow of type `INTERNAL` that has a `cron` and a matching Prefect deployment. A scheduled workflow of another type is not included (spec FR-006).
 
 | Field | Type | Source |
 |---|---|---|

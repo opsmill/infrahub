@@ -40,7 +40,7 @@ All facts below were read from the code on branch `dp-20261201-surface-backgroun
 
 **Finding**: In `infrahub/workflows/catalogue.py`, two crons are random at import time (`ANONYMOUS_TELEMETRY_SEND` and `WEBHOOK_CONFIGURE` use `random.randint(0, 59)`). Each process that imports the catalogue computes a different minute. The value that Prefect actually uses is the one stored on the deployment when it was registered (`WorkflowDefinition.to_deployment`, `schedules`). `PrefectClient.read_deployments` accepts a `DeploymentFilter` with `name`, and `DeploymentResponse` has `name`, `paused`, `schedules` and `tags`.
 
-**Decision**: Use the catalogue (`get_workflows()`) only to choose which flows are scheduled (`cron` is set). Read the schedule, the paused flag and the deployment ID from Prefect deployments, filtered by those names.
+**Decision**: Use the catalogue (`get_workflows()`) only to choose which flows to summarize: type `INTERNAL` and `cron` set. Read the schedule, the paused flag and the deployment ID from Prefect deployments, filtered by those names.
 
 **Rationale**: The schedule shown must be the one that runs. The catalogue value would be wrong for two flows.
 

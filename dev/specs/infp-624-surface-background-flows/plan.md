@@ -9,7 +9,7 @@
 Operators cannot view Infrahub's internal and scheduled background flows, such as the Git repository sync and the deadlock cleanup, because the task query always requires the `infrahub.app` tag, which internal deployments do not have. The plan adds three things:
 
 - **Workflow type filter**: `InfrahubTask` gets a `workflow_type` argument that filters on the `workflow-type` tag that every deployment already has. The default filter does not change.
-- **Scheduled-flow summary**: a new query, `InfrahubTaskScheduledWorkflows`, returns one item for each scheduled catalogue workflow. Each item has the schedule from its Prefect deployment, its latest due run, and its failed and cancelled counts for the last 24 hours.
+- **Scheduled-flow summary**: a new query, `InfrahubTaskScheduledWorkflows`, returns one item for each scheduled internal workflow in the catalogue. Each item has the schedule from its Prefect deployment, its latest due run, and its failed and cancelled counts for the last 24 hours.
 - **Frontend**: a "Workflow type" filter in the Tasks filter form, and a "Scheduled flows" tab at `/tasks/scheduled`. Each summary row links to the filtered run list.
 
 Research is in [research.md](research.md). The decisions that change the design are R2 (the default list already shows 8 event-driven internal flows), R4 (schedules are read from the deployments, because two catalogue crons are random) and R5 (counts use the expected start time, because cancelled runs never start).
