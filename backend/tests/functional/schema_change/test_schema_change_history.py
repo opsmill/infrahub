@@ -20,7 +20,11 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
-from tests.helpers.schema_change import count_schema_change_records, read_branch_schema_change_records
+from tests.helpers.schema_change import (
+    count_schema_change_records,
+    read_branch_schema_change_records,
+    refusal_blocks_with_sorted_messages,
+)
 
 from .shared import (
     CARD_KIND,
@@ -422,36 +426,31 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
 
         response = await client.schema.load(schemas=[schema_card_unique_name], branch=schema_change_dataset.branch_name)
 
-        card_ids = sorted(schema_change_dataset.card_ids)
-        assert response.errors == {
-            "data": None,
-            "errors": [
-                {
-                    "message": "\n".join(
-                        [
-                            f"attribute.unique.update on {CARD_KIND}.name failed. "
-                            f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND}.",
-                            ",\n".join(
-                                f"Attribute-level 'unique' constraint violation on schema '{CARD_KIND}'. "
-                                f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
-                                f"The error relates to field name='{SHARED_CARD_NAME}'."
-                                for card_id in card_ids
-                            ),
-                            f"node.uniqueness_constraints.update on {CARD_KIND} failed. "
-                            f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND} "
-                            "(derived by schema processing).",
-                            ",\n".join(
-                                f"Node-level 'uniqueness_constraints' constraint violation on schema '{CARD_KIND}'. "
-                                f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
-                                f"The error relates to field name.value='{SHARED_CARD_NAME}'."
-                                for card_id in card_ids
-                            ),
-                        ]
-                    ),
-                    "extensions": {"code": 422},
-                }
-            ],
-        }
+        [error] = response.errors["errors"]
+        assert response.errors == {"data": None, "errors": [{"message": error["message"], "extensions": {"code": 422}}]}
+        assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == [
+            (
+                f"attribute.unique.update on {CARD_KIND}.name failed. "
+                f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND}.",
+                sorted(
+                    f"Attribute-level 'unique' constraint violation on schema '{CARD_KIND}'. "
+                    f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
+                    f"The error relates to field name='{SHARED_CARD_NAME}'."
+                    for card_id in schema_change_dataset.card_ids
+                ),
+            ),
+            (
+                f"node.uniqueness_constraints.update on {CARD_KIND} failed. "
+                f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND} "
+                "(derived by schema processing).",
+                sorted(
+                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{CARD_KIND}'. "
+                    f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
+                    f"The error relates to field name.value='{SHARED_CARD_NAME}'."
+                    for card_id in schema_change_dataset.card_ids
+                ),
+            ),
+        ]
         assert await read_schema_change_history(db=db, branch=schema_change_dataset.branch_name) == history_before
         assert history_before.page.count == 2
 

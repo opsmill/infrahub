@@ -380,3 +380,17 @@ async def count_schema_change_record_edges_to_root(*, db: InfrahubDatabase) -> i
         name="test_count_schema_change_record_edges_to_root",
     )
     return int(results[0].get("nbr_edges"))
+
+
+def refusal_blocks_with_sorted_messages(refusal: str) -> list[tuple[str, list[str]]]:
+    """Return the line and the sorted messages of each block of a schema refusal.
+
+    The messages are sorted because the nodes that share a refused value come back from the database in no order.
+    """
+    blocks: list[tuple[str, list[str]]] = []
+    for line in refusal.split("\n"):
+        if " failed. " in line:
+            blocks.append((line, []))
+        else:
+            blocks[-1][1].append(line)
+    return [(line, sorted("\n".join(message_lines).split(",\n"))) for line, message_lines in blocks]

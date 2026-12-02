@@ -21,6 +21,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.conftest import BusRPCMock, TestHelper
+from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
 
 
 async def test_schema_read_endpoint_default_branch(
@@ -642,6 +643,10 @@ async def test_schema_check_and_load_refusal_names_the_change_that_caused_each_f
 ) -> None:
     schema = registry.schema.get_schema_branch(name=default_branch.name)
     await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+    default_branch.update_schema_hash()
+    await default_branch.save(db=db)
+    stored_hash_before = (await Branch.get_by_name(db=db, name=default_branch.name)).active_schema_hash
+    assert stored_hash_before.main == schema.get_hash()
     person_schema = {
         "name": "Person",
         "namespace": "Test",
@@ -667,26 +672,34 @@ async def test_schema_check_and_load_refusal_names_the_change_that_caused_each_f
             json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
         )
 
-    refusal = (
-        "attribute.unique.update on TestPerson.height failed."
-        " Cause: the change of 'unique' on the attribute 'height' of TestPerson.\n"
-        "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
-        " Node (John) is not compliant. The error relates to field height='180'.,\n"
-        "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
-        " Node (Jane) is not compliant. The error relates to field height='180'.\n"
-        "node.uniqueness_constraints.update on TestPerson failed."
-        " Cause: the change of 'unique' on the attribute 'height' of TestPerson (derived by schema processing).\n"
-        "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
-        " Node (John) is not compliant. The error relates to field height.value='180'.,\n"
-        "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
-        " Node (Jane) is not compliant. The error relates to field height.value='180'."
-    )
-    expected_body = {"data": None, "errors": [{"extensions": {"code": 422}, "message": refusal}]}
-    assert check_response.json() == expected_body
-    assert check_response.status_code == 422
-    assert load_response.json() == expected_body
-    assert load_response.status_code == 422
+    expected_blocks = [
+        (
+            "attribute.unique.update on TestPerson.height failed."
+            " Cause: the change of 'unique' on the attribute 'height' of TestPerson.",
+            sorted(
+                "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
+                f" Node ({person}) is not compliant. The error relates to field height='180'."
+                for person in ("John", "Jane")
+            ),
+        ),
+        (
+            "node.uniqueness_constraints.update on TestPerson failed."
+            " Cause: the change of 'unique' on the attribute 'height' of TestPerson (derived by schema processing).",
+            sorted(
+                "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
+                f" Node ({person}) is not compliant. The error relates to field height.value='180'."
+                for person in ("John", "Jane")
+            ),
+        ),
+    ]
+    for response in (check_response, load_response):
+        assert response.status_code == 422
+        [error] = response.json()["errors"]
+        assert response.json() == {"data": None, "errors": [{"extensions": {"code": 422}, "message": error["message"]}]}
+        assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == expected_blocks
     assert registry.schema.get(name="TestPerson", branch=default_branch).get_attribute("height").unique is False
+    stored_branch = await Branch.get_by_name(db=db, name=default_branch.name)
+    assert stored_branch.active_schema_hash == stored_hash_before
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
