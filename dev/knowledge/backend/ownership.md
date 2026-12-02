@@ -394,7 +394,7 @@ The reserved names of the holders that are not attributes are in `core/ownership
 
 | Migration | What it does |
 |---|---|
-| `m085` | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner |
+| `m085` | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner. It does the same for the `HAS_SOURCE` edges of attributes, because an attribute held one source in the release before. A repository that is a source gets a `deleted` edge too |
 | `m086` | Closes the `HAS_OWNER` edges from attributes to repositories, on every branch, for the attributes that `ownership-report` lists: those with an open `HAS_ATTRIBUTE` edge. The edges of a deleted node or of a vertex that a kind migration replaced stay open, and no read shows them. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch, as a write of owners on the global branch does. It deletes nothing, and prints the number of closed edges for each repository |
 | `m087` | Creates the `NoOwner` vertex |
 | `m088` | Closes the `HAS_OWNER` edges from `Relationship` vertices (the owners of links), on every branch, also for a link that a delete closed. The `HAS_SOURCE` edges of links stay. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch. It deletes nothing, and prints the number of closed edges for each relationship identifier and branch |
@@ -425,7 +425,7 @@ the row of that branch, and a peer that another branch added shows in it too.
   the default branch at that time. So a read on the branch at a time between the write and the clear gives two
   owners. It also skips an attribute whose branch wrote another owner and then the owner of the default branch
   again, because the branch has an open edge to that owner. A read on the branch at a time between the two writes
-  gives both owners. A read at the current time gives one owner.
+  gives both owners. A read at the current time gives one owner. The same holds for the sources of an attribute.
 - `m085` skips a repository that a branch replaced, because `m086` hides the repository on that branch. `m086`
   adds its `deleted` edge at the time of the upgrade, so a read on the branch at a time between the branch write and
   the upgrade gives both the new owner and the repository. The release before gave the new owner only. A read at
@@ -437,10 +437,10 @@ the row of that branch, and a peer that another branch added shows in it too.
   the rename, and a second run changes no owner. The rename query writes these edges as the release before does.
 - The object conversion writes the owners of the new node at a later time than the node, in the same transaction.
   A read at a time between the two gives the new node without owners.
-- A branch made before the upgrade can read two owners on a branch-agnostic attribute when the release before
-  changed its owner on the global branch after the start of the branch. That release gave the old global edge a
-  `to` time and no `deleted` edge. `m085` reads only the owner edges of a branch, and `m086` only the edges to
-  repositories.
+- A branch made before the upgrade can read two owners or two sources on a branch-agnostic attribute when the
+  release before changed its owner or its source on the global branch after the start of the branch. That release
+  gave the old global edge a `to` time and no `deleted` edge. `m085` reads only the owner and source edges of a
+  branch, and `m086` only the owner edges to repositories.
 - The object conversion does not copy the sources of an attribute or of a relationship to the new node.
 - When a branch gives a branch-agnostic source to an attribute and the source is then deleted, the attribute on that
   branch keeps the source, and the diff shows it. The merge does not copy this edge, so the default branch reads the
