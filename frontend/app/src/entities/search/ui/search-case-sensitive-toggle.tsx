@@ -21,9 +21,9 @@ export function SearchCaseSensitiveToggle({
         aria-pressed={isSelected}
         variant={isSelected ? "primary" : "ghost"}
         size="xs"
-        shape="circle"
+        shape="square"
         onPress={() => onChange(!isSelected)}
-        className={classNames("size-8 rounded", !isSelected && "text-subtle-muted", className)}
+        className={classNames(!isSelected && "text-subtle-muted", className)}
       >
         <CaseSensitiveIcon className="size-5" />
       </Button>

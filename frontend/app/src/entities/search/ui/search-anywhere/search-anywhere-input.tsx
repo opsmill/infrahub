@@ -32,7 +32,7 @@ export function SearchAnywhereInput({
       <SearchCaseSensitiveToggle
         isSelected={caseSensitive}
         onChange={setCaseSensitive}
-        className="absolute top-1 right-1"
+        className="absolute top-1.5 right-1.5"
       />
     </div>
   );
