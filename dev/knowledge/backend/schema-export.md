@@ -6,32 +6,45 @@
 How `GET /api/schema/export` builds a schema file from the stored schema of a branch, and why its output
 looks the way it does. The user documentation is `docs/docs/schema/export.mdx`.
 
-The endpoint is `backend/infrahub/api/schema.py::export_schema`. The work is in
-`backend/infrahub/schema/export/exporter.py::SchemaExporter`, and the response model is
+The endpoint is `backend/infrahub/api/schema.py::export_schema`. It hands the request to
+`backend/infrahub/schema/export/runner.py::SchemaExportRunner`, which runs
+`backend/infrahub/schema/export/exporter.py::SchemaExporter` in a thread. The response model is
 `backend/infrahub/schema/export/models.py::SchemaExportDocument`, a subclass of the SDK
 `InfrahubSchemaWrite`, so a document that validates as a response also validates as a load payload.
 
-## The route runs the export in a thread
+## The runner runs the export in a thread pool of its own
 
-A `BRIEF` export processes the schema once or more, which took 1.1 to 1.4 seconds for `models/base/` in local
-runs once the processed core schema was built. The
-route runs it with `asyncio.to_thread`, so the API worker keeps answering other requests. The thread reads
-`SchemaBranch.duplicate_with_own_cache()` of the registry's branch schema, taken on the event loop. A copy made
-with `duplicate()` would share the registry's cache dict, and `SchemaManager.purge_inactive_branches` deletes
-the hashes no active branch uses from that dict when a schema change reaches this worker, so a running export
-could no longer read a kind it started with.
+A `BRIEF` export processes the schema once or more, which took 1.1 to 1.6 seconds for `models/base/` in local
+runs once the processed core schema was built. A `FULL` export processes it once, plus once more after each
+pass that adds generated relationships (see below), which took about 0.5 seconds for `models/base/`.
 
-Each API worker runs at most `SCHEMA_EXPORT_MAX_CONCURRENT` (2) exports at the same time, through the
-semaphore `api/schema.py::get_schema_export_slots` returns; further requests wait on the event loop for a free
-slot. The limit exists because nothing else bounds the exports: `asyncio.to_thread` uses the default thread
-pool, which other work on the worker shares, and the admission middleware does not shed `/api/schema` paths
-(`EXCLUDED_PATHS` in `api/admission/middleware.py`). An export that has started runs to the end when the client
-disconnects, because `asyncio.to_thread` cannot stop its thread. The route therefore runs the export as a task
-that gives its slot back only when the thread ends (`api/schema.py::_end_export`), and awaits it through
-`asyncio.shield`: a cancelled request still counts against the limit until its export ends.
+`server.py::app_initialization` builds one `SchemaExportRunner` per API worker with
+`runner.py::build_schema_export_runner` and stores it on `app.state`; the route reads it through
+`api/schema.py::get_schema_export_runner`, and `server.py::shutdown` stops its pool. The runner takes the
+registry, not its `SchemaManager`, because migrations and test fixtures replace the manager after startup.
 
-A `BRIEF` export of a branch with no user-defined nodes or generics returns the empty document without
-processing the core schema.
+The runner runs each export in a `ThreadPoolExecutor` of `SCHEMA_EXPORT_MAX_CONCURRENT` (2) threads that only
+exports use, so the API worker keeps answering other requests and at most two exports run at the same time.
+Further requests wait in the pool's queue. The limit exists because nothing else bounds the exports: the
+admission middleware does not shed `/api/schema` paths (`EXCLUDED_PATHS` in `api/admission/middleware.py`).
+An export that has started runs to the end when its request is cancelled, because the pool cannot stop a
+running thread, so a cancelled request keeps its thread until its export ends. An export whose request is
+cancelled while it waits in the queue never runs. The runner runs the export in a copy of the request's
+`contextvars`, so the thread logs with the request's log context, as `asyncio.to_thread` would.
+
+The export still slows down the other requests of the worker while it runs, because the thread holds the
+interpreter lock while it runs Python code. Measured with `BRIEF` exports of `models/base/` and the test
+variation schemas on Python 3.12: with no export running, an `asyncio` timer that wakes every 1 ms waited
+0.06 ms per `await` (median); with one export running, 5.1 ms (median) and up to 200 ms; with two, 5.1 ms
+(median) and up to 244 ms. The design stays because few export requests are expected.
+
+The thread reads `SchemaBranch.duplicate_with_own_cache()` of the registry's branch schema, taken on the event
+loop. A copy made with `duplicate()` would share the registry's cache dict, and
+`SchemaManager.purge_inactive_branches` deletes the hashes no active branch uses from that dict when a schema
+change reaches this worker, so a running export could no longer read a kind it started with.
+
+An export of a branch with no user-defined nodes or generics returns the empty document without processing
+the core schema.
 
 The processed core schema is built once per process (`exporter.py::copy_core_schema_baseline`), and each pass
 loads into `SchemaBranch.duplicate_with_own_cache()` of it, which takes about 1 ms instead of about 0.6 s for
@@ -76,11 +89,12 @@ On top of that, both modes remove:
   kind Infrahub adds later in an unrestricted namespace is left out too. A change or an extension the
   schema owner made to one of these kinds is not exported, with no warning.
 - Attributes and relationships with `inherited: true` on a node. They are written on the generic only.
-- The six relationships processing adds, identified by kind, name and identifier:
-  `exporter.py::GENERATED_RELATIONSHIPS`. A relationship the schema owner defined with kind `Group`,
-  `Profile`, `Hierarchy` or `Template` but another name or identifier is exported. A unit test fails when
-  processing adds a relationship of these kinds that the set does not hold. The schema does not record
-  whether processing added a relationship, so the set is kept by hand.
+- The six relationships processing adds, identified by kind, name and identifier
+  (`exporter.py::GENERATED_RELATIONSHIPS`), unless processing does not give them again as stored (see the next
+  section). A relationship the schema owner defined with kind `Group`, `Profile`, `Hierarchy` or `Template`
+  but another name or identifier is always exported. A unit test fails when processing adds a relationship of
+  these kinds that the set does not hold. The schema does not record whether processing added a relationship,
+  so the set is kept by hand.
 
 Deprecated forms are converted, not removed, by `exporter.py::convert_deprecated_attribute_fields`: top-level
 `regex`, `min_length` and `max_length` move under `parameters` when the parameters model of the kind has the
@@ -97,6 +111,35 @@ both forms load to the same stored values.
 Attributes and relationships are written sorted by `order_weight`, then by name, because a schema read back
 from the database does not keep the order in which they were loaded. Nodes and generics are sorted by kind.
 
+## A generated relationship is written when processing gives it other values
+
+A schema owner can write a relationship with the kind, name and identifier of a generated one, for example
+`parent` with `optional: true` and a label of their own. A load keeps those values: processing adds `parent`,
+`children`, `member_of_groups` and `subscriber_of_groups` only when the element has no relationship with that
+name, and otherwise changes only the peer of `parent`. On `profiles` and `object_template`, processing sets
+the fields it generates and keeps the others. The stored schema does not record who wrote the relationship,
+so the exporter compares instead:
+
+- `SchemaExporter._build_full_document` keeps the stored relationships that match a generated one aside, out
+  of the document.
+- After processing (each `BRIEF` or `FULL` pass), `_changed_generated_relationships` compares each of
+  them with the relationship of the same name in the processed schema. One that differs, or that processing
+  does not add at all, is added to the document.
+- A relationship whose `order_weight` alone differs is added only when no other relationship differs, because
+  processing gives a generated relationship the next free order weight. Without this rule, a missing `parent`
+  would shift the order weight of `children` and the export would write `children` too.
+- In `BRIEF`, the relationship is added to the candidate without its optional fields, except `direction`,
+  which `parent` and `children` need because they share an identifier. The next passes put back each field
+  that still differs. Generated relationships are compared only on a pass that put back no other field,
+  because their derived values, such as `order_weight`, depend on the rest of the candidate.
+- In `FULL`, the relationship is added with every field, and the pass repeats until it adds none. When the
+  `FULL` document fails to load, the export returns it without these relationships and logs a warning.
+
+Every stored field is compared. On an instance created by an earlier Infrahub release, a stored generated
+relationship can hold a value that processing no longer gives, for example the `optional` and `min_count`
+that release 1.1.6 changed on `parent`. The export then writes that relationship, which keeps the behavior of the
+source instance on the target.
+
 ## How `BRIEF` decides which values to leave out
 
 `FULL` is the document described above. `BRIEF` starts from it and leaves out every value that processing
@@ -109,12 +152,15 @@ produces again on load. It does not use a list of derived fields; it asks proces
 2. Load the candidate into a copy of the core-only schema, the schema of an empty instance
    (`copy_core_schema_baseline` in the route), and run `SchemaBranch.process`, as a schema load does. When
    processing raises `ValueError`, `ValidationError`, `SchemaNotFoundError` or `AttributePathParsingError`, the
-   export returns the `FULL` document without the fields in `FULL_MODE_ONLY_FIELDS`, and logs a warning.
+   export logs a warning and returns what a `FULL` export returns, generated relationships included, without
+   the fields in `FULL_MODE_ONLY_FIELDS`.
 3. Compare every write-visible field of each processed element with the stored element, both normalized
    by `normalize_element_for_comparison` (IDs dropped, deprecated forms converted). The fields in
    `FULL_MODE_ONLY_FIELDS` are not compared, so they are never put back and their absence logs no warning.
 4. Copy each differing field that the candidate does not hold back from the `FULL` document.
-5. Repeat from step 2 while the previous pass copied at least one field back.
+5. When step 4 copied no field, add each generated relationship that processing gives other values (see the
+   previous section).
+6. Repeat from step 2 while the previous pass copied a field or added a relationship.
 
 `FULL_MODE_ONLY_FIELDS` holds the deprecated node and generic fields that `BRIEF` never writes, today
 `default_filter`. Processing sets and changes `default_filter`: a node takes it from its generic

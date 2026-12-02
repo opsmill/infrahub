@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 from infrahub_sdk.schema.generated.write import GenericSchemaWrite, NodeSchemaWrite
 
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.schema.export.exporter import (
     SchemaExporter,
     copy_core_schema_baseline,
@@ -19,9 +20,6 @@ from tests.helpers.schema.export_variations import (
     comparable_elements,
     merge_variation_schemas,
 )
-
-if TYPE_CHECKING:
-    from infrahub.core.schema.schema_branch import SchemaBranch
 
 ROUND_TRIP_BRANCH_NAME = "main"
 
@@ -49,6 +47,17 @@ def variation_schema(request: pytest.FixtureRequest) -> VariationSchema:
 def all_variation_schemas() -> dict[str, Any]:
     """One schema file that holds every variation schema."""
     return merge_variation_schemas(VARIATION_SCHEMAS)
+
+
+class ProcessingFailsSchemaBranch(SchemaBranch):
+    """A baseline whose processing raises the given error, as processing an exported document can."""
+
+    def __init__(self, name: str, error: Exception) -> None:
+        super().__init__(cache={}, name=name)
+        self._error = error
+
+    def process(self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None) -> None:
+        raise self._error
 
 
 def load_on_new_baseline(schema: Mapping[str, Any]) -> SchemaBranch:

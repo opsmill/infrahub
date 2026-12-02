@@ -423,6 +423,68 @@ USER_RELATIONSHIP_OF_A_GENERATED_KIND = VariationSchema(
 )
 """A node with a relationship of kind Group that the schema owner defined, next to the ones processing adds."""
 
+OWNER_DEFINED_GENERATED_RELATIONSHIPS = VariationSchema(
+    name="owner_defined_generated_relationships",
+    schema={
+        "version": SCHEMA_FILE_VERSION,
+        "generics": [
+            {
+                "name": "Place",
+                "namespace": "Owned",
+                "hierarchical": True,
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+            }
+        ],
+        "nodes": [
+            {
+                "name": "Region",
+                "namespace": "Owned",
+                "inherit_from": ["OwnedPlace"],
+                "parent": "",
+                "children": "OwnedSite",
+            },
+            {
+                "name": "Site",
+                "namespace": "Owned",
+                "inherit_from": ["OwnedPlace"],
+                "parent": "OwnedRegion",
+                "children": "",
+                "relationships": [
+                    {
+                        "name": "parent",
+                        "peer": "OwnedRegion",
+                        "kind": "Hierarchy",
+                        "identifier": "parent__child",
+                        "cardinality": "one",
+                        "optional": True,
+                        "direction": "outbound",
+                        "label": "Owning region",
+                    },
+                    {
+                        "name": "neighbors",
+                        "peer": "OwnedSite",
+                        "identifier": "owned_site__neighbors",
+                        "cardinality": "many",
+                        "optional": True,
+                    },
+                    {
+                        "name": "member_of_groups",
+                        "peer": "CoreGroup",
+                        "kind": "Group",
+                        "identifier": "group_member",
+                        "cardinality": "many",
+                        "label": "Site groups",
+                    },
+                ],
+            },
+        ],
+    },
+)
+"""A node whose schema owner wrote `parent` and `member_of_groups` with values other than the ones processing gives.
+
+A relationship of the owner's own sits between them, so an export that writes them in the wrong order shows.
+"""
+
 ATTRIBUTE_SETTINGS = VariationSchema(
     name="attribute_settings",
     schema={
@@ -616,6 +678,7 @@ VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     HIERARCHY,
     PROFILE_AND_TEMPLATE,
     USER_RELATIONSHIP_OF_A_GENERATED_KIND,
+    OWNER_DEFINED_GENERATED_RELATIONSHIPS,
     ATTRIBUTE_SETTINGS,
     RELATIONSHIP_SETTINGS,
 )

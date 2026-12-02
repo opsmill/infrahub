@@ -14,7 +14,6 @@ from infrahub.core.schema.basenode_schema import AttributePathParsingError
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.node_inheritance_handler import PROPERTIES_INHERITED_FROM_GENERIC
-from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.exceptions import SchemaNotFoundError
 from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline, is_generated_relationship
 from infrahub.schema.export.models import SchemaExportMode
@@ -25,6 +24,7 @@ from tests.helpers.schema.export_variations import (
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
     INHERITED_PROPERTIES,
     NUMBER_POOL_RANGES,
+    OWNER_DEFINED_GENERATED_RELATIONSHIPS,
     VariationSchema,
 )
 
@@ -33,6 +33,7 @@ from .conftest import (
     ROUND_TRIP_BRANCH_NAME,
     SELECTED_NAMESPACE,
     NamespaceFilterExports,
+    ProcessingFailsSchemaBranch,
     RoundTrip,
     elements_in_namespace,
     load_on_new_baseline,
@@ -40,6 +41,8 @@ from .conftest import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, MutableMapping
+
+    from infrahub.core.schema.schema_branch import SchemaBranch
 
 WARNING_LOG_LEVEL = "warning"
 REPEATED_EXPORTS = 3
@@ -65,8 +68,26 @@ def _device_schema(**node_fields: Any) -> dict[str, Any]:
     }
 
 
+CANDIDATE_FAILED_EVENT = "A schema export candidate failed validation, the export holds every value instead"
+GENERATED_COMPARISON_FAILED_EVENT = (
+    "A schema export could not compare the generated relationships, the export leaves them out"
+)
+
+
 def _warnings(records: list[MutableMapping[str, Any]]) -> list[MutableMapping[str, Any]]:
     return [record for record in records if record["log_level"] == WARNING_LOG_LEVEL]
+
+
+def _error_warnings(records: list[MutableMapping[str, Any]]) -> list[tuple[str, str, str]]:
+    return [(warning["event"], warning["branch"], warning["error"]) for warning in _warnings(records)]
+
+
+def _warnings_of_a_failed_fallback(error: str) -> list[tuple[str, str, str]]:
+    """The warnings of a `BRIEF` export whose candidate and `FULL` document both fail to process."""
+    return [
+        (CANDIDATE_FAILED_EVENT, ROUND_TRIP_BRANCH_NAME, error),
+        (GENERATED_COMPARISON_FAILED_EVENT, ROUND_TRIP_BRANCH_NAME, error),
+    ]
 
 
 def test_export_ends_and_logs_the_differences_processing_cannot_remove(schema_exporter: SchemaExporter) -> None:
@@ -126,12 +147,9 @@ def test_export_returns_the_full_document_without_default_filter_when_processing
     )
     assert expected["nodes"][0].pop("default_filter") == "name__value"
     assert document.model_dump(exclude_unset=True) == expected
-    assert [(warning["branch"], warning["error"]) for warning in _warnings(records)] == [
-        (
-            ROUND_TRIP_BRANCH_NAME,
-            "TestingDevice already exist in the schema as a Generic. Either rename it or delete the existing one.",
-        )
-    ]
+    assert _error_warnings(records) == _warnings_of_a_failed_fallback(
+        "TestingDevice already exist in the schema as a Generic. Either rename it or delete the existing one."
+    )
 
 
 def test_export_returns_the_full_document_when_the_stored_schema_fails_validation(
@@ -146,9 +164,9 @@ def test_export_returns_the_full_document_when_the_stored_schema_fails_validatio
 
     full_document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=None)
     assert document.model_dump(exclude_unset=True) == full_document.model_dump(exclude_unset=True)
-    assert [(warning["branch"], warning["error"]) for warning in _warnings(records)] == [
-        (ROUND_TRIP_BRANCH_NAME, "TestingDevice.display_label: missing__value is invalid on schema TestingDevice")
-    ]
+    assert _error_warnings(records) == _warnings_of_a_failed_fallback(
+        "TestingDevice.display_label: missing__value is invalid on schema TestingDevice"
+    )
 
 
 @dataclass
@@ -168,24 +186,13 @@ PROCESSING_ERROR_CASES = [
 ]
 
 
-class _ProcessingFailsSchemaBranch(SchemaBranch):
-    """A baseline whose processing raises the given error, as processing a reduced candidate can."""
-
-    def __init__(self, name: str, error: Exception) -> None:
-        super().__init__(cache={}, name=name)
-        self._error = error
-
-    def process(self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None) -> None:
-        raise self._error
-
-
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in PROCESSING_ERROR_CASES])
 def test_export_returns_the_full_document_when_processing_the_candidate_raises(
     schema_exporter: SchemaExporter, case: ProcessingErrorCase
 ) -> None:
     source = load_on_new_baseline(_device_schema())
     failing_exporter = SchemaExporter(
-        baseline_factory=lambda name: _ProcessingFailsSchemaBranch(name=name, error=case.error)
+        baseline_factory=lambda name: ProcessingFailsSchemaBranch(name=name, error=case.error)
     )
 
     with capture_logs() as records:
@@ -193,9 +200,36 @@ def test_export_returns_the_full_document_when_processing_the_candidate_raises(
 
     full_document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=None)
     assert document.model_dump(exclude_unset=True) == full_document.model_dump(exclude_unset=True)
-    assert [(warning["branch"], warning["error"]) for warning in _warnings(records)] == [
-        (ROUND_TRIP_BRANCH_NAME, case.message)
+    assert _error_warnings(records) == _warnings_of_a_failed_fallback(case.message)
+
+
+def test_fallback_writes_the_generated_relationships_the_schema_owner_changed(
+    schema_exporter: SchemaExporter,
+) -> None:
+    source = load_on_new_baseline(OWNER_DEFINED_GENERATED_RELATIONSHIPS.schema)
+    built_baselines: list[str] = []
+
+    def build_baseline(branch_name: str) -> SchemaBranch:
+        built_baselines.append(branch_name)
+        if len(built_baselines) == 1:
+            return ProcessingFailsSchemaBranch(name=branch_name, error=AttributePathParsingError("bad path"))
+        return copy_core_schema_baseline(branch_name)
+
+    with capture_logs() as records:
+        document = SchemaExporter(baseline_factory=build_baseline).export(
+            schema_branch=source, mode=SchemaExportMode.BRIEF, namespaces=None
+        )
+
+    exported = document.model_dump(exclude_unset=True)
+    full_document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=None)
+    assert exported == full_document.model_dump(exclude_unset=True)
+    site = next(node for node in exported["nodes"] if node["name"] == "Site")
+    assert [relationship["name"] for relationship in site["relationships"]] == [
+        "parent",
+        "neighbors",
+        "member_of_groups",
     ]
+    assert _error_warnings(records) == [(CANDIDATE_FAILED_EVENT, ROUND_TRIP_BRANCH_NAME, "bad path")]
 
 
 @pytest.fixture
@@ -293,6 +327,7 @@ def test_brief_export_loads_to_the_same_schema_without_the_fallback(
     assert set(elements) == _declared_kinds(all_variation_schemas)
     assert InfrahubKind.IPNAMESPACE not in elements
     assert [kind for kind, element in elements.items() if element["namespace"] in RESTRICTED_NAMESPACES] == []
+    generated_by_kind: dict[str, list[str]] = {}
     for kind, element in elements.items():
         stored = source.get(name=kind, duplicate=False)
         stored_attributes = [
@@ -303,11 +338,14 @@ def test_brief_export_loads_to_the_same_schema_without_the_fallback(
         ]
         assert [attribute.name for attribute in stored_attributes if attribute.inherited] == []
         assert [relationship.name for relationship in stored_relationships if relationship.inherited] == []
-        assert [
+        written_generated = [
             relationship.name
             for relationship in stored_relationships
             if is_generated_relationship(relationship.model_dump())
-        ] == []
+        ]
+        if written_generated:
+            generated_by_kind[kind] = written_generated
+    assert generated_by_kind == {"OwnedSite": ["parent", "member_of_groups"]}
 
 
 def test_brief_export_writes_the_properties_a_node_took_from_its_generic(schema_exporter: SchemaExporter) -> None:

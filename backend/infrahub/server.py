@@ -30,6 +30,7 @@ from infrahub.api.admission.observers import (
 from infrahub.api.exception_handlers import generic_api_exception_handler, log_forwarding_exception_handler
 from infrahub.components import ComponentType
 from infrahub.constants.environment import INSTALLATION_TYPE
+from infrahub.core import registry
 from infrahub.core.initialization import initialization
 from infrahub.core.merge.failure_identifier import scan_for_failed_merges
 from infrahub.database.graph import validate_graph_version
@@ -39,6 +40,7 @@ from infrahub.graphql.api.endpoints import router as graphql_router
 from infrahub.lock import initialize_lock
 from infrahub.log import clear_log_context, get_logger, set_log_data
 from infrahub.middleware import ConditionalGZipMiddleware, InfrahubCORSMiddleware
+from infrahub.schema.export.runner import build_schema_export_runner
 from infrahub.services import InfrahubServices
 from infrahub.trace import add_span_exception, configure_trace, get_traceid, mask_recording_span_attributes
 from infrahub.worker import WORKER_IDENTITY
@@ -74,6 +76,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
         retry_policy_observers=[SustainedLoadMetricsObserver()],
     )
     application.state.admission_enabled = config.SETTINGS.api.backpressure_enabled
+    application.state.schema_export_runner = build_schema_export_runner(schema_registry=registry)
 
     # Initialize trace
     if config.SETTINGS.trace.enable:
@@ -137,6 +140,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
 
 
 async def shutdown(application: FastAPI) -> None:
+    application.state.schema_export_runner.shutdown()
     await application.state.service.shutdown()
     await application.state.db.close()
 

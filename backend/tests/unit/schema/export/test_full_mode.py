@@ -10,8 +10,10 @@ from infrahub_sdk.schema.generated.write import (
     RelationshipSchemaWrite,
 )
 from pydantic import BaseModel, TypeAdapter
+from structlog.testing import capture_logs
 
 from infrahub.core.schema import GenericSchema, NodeSchema
+from infrahub.core.schema.basenode_schema import AttributePathParsingError
 from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline, is_generated_relationship
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
@@ -19,6 +21,7 @@ from tests.helpers.schema.export_variations import (
     DEPRECATED_DISPLAY_FIELDS,
     DEPRECATED_VALIDATION_FIELDS,
     NUMBER_POOL_RANGES,
+    OWNER_DEFINED_GENERATED_RELATIONSHIPS,
 )
 
 from .conftest import (
@@ -26,6 +29,7 @@ from .conftest import (
     ROUND_TRIP_BRANCH_NAME,
     SELECTED_NAMESPACE,
     NamespaceFilterExports,
+    ProcessingFailsSchemaBranch,
     RoundTrip,
     elements_in_namespace,
     load_on_new_baseline,
@@ -216,7 +220,8 @@ def test_export_writes_each_dropdown_choice_without_state(
     ]
 
 
-def test_full_export_never_builds_a_baseline() -> None:
+def test_full_export_processes_once_to_compare_the_generated_relationships() -> None:
+    """Counts the baselines on purpose, as a guard on how often an export processes the schema."""
     built_baselines: list[str] = []
 
     def build_baseline(branch_name: str) -> SchemaBranch:
@@ -227,11 +232,35 @@ def test_full_export_never_builds_a_baseline() -> None:
     source = load_on_new_baseline(_device_schema(device_label="Network device", name_label="Hostname"))
 
     full_elements = _full_export(exporter, source)
-    assert built_baselines == []
+    assert built_baselines == [ROUND_TRIP_BRANCH_NAME]
 
     exporter.export(schema_branch=source, mode=SchemaExportMode.BRIEF, namespaces=None)
     assert set(full_elements) == {"TestingDevice"}
-    assert built_baselines == [ROUND_TRIP_BRANCH_NAME, ROUND_TRIP_BRANCH_NAME]
+    assert built_baselines == [ROUND_TRIP_BRANCH_NAME] * 3
+
+
+def test_full_export_leaves_out_the_generated_relationships_when_processing_the_document_raises() -> None:
+    source = load_on_new_baseline(OWNER_DEFINED_GENERATED_RELATIONSHIPS.schema)
+    exporter = SchemaExporter(
+        baseline_factory=lambda name: ProcessingFailsSchemaBranch(
+            name=name, error=AttributePathParsingError("bad path")
+        )
+    )
+
+    with capture_logs() as records:
+        document = exporter.export(schema_branch=source, mode=SchemaExportMode.FULL, namespaces=None)
+
+    site = _exported_elements(document.model_dump(exclude_unset=True))["OwnedSite"]
+    assert [relationship["name"] for relationship in site["relationships"]] == ["neighbors"]
+    assert [
+        (record["event"], record["branch"], record["error"]) for record in records if record["log_level"] == "warning"
+    ] == [
+        (
+            "A schema export could not compare the generated relationships, the export leaves them out",
+            ROUND_TRIP_BRANCH_NAME,
+            "bad path",
+        )
+    ]
 
 
 def test_full_export_writes_validation_settings_only_under_parameters(schema_exporter: SchemaExporter) -> None:

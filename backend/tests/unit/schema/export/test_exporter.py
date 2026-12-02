@@ -22,6 +22,7 @@ from infrahub.schema.export.exporter import (
 from infrahub.schema.export.models import SchemaExportMode
 from tests.helpers.schema.export_variations import (
     HIERARCHY,
+    OWNER_DEFINED_GENERATED_RELATIONSHIPS,
     PROFILE_AND_TEMPLATE,
     USER_RELATIONSHIP_OF_A_GENERATED_KIND,
     merge_variation_schemas,
@@ -115,6 +116,149 @@ def test_export_writes_a_user_relationship_of_a_kind_processing_also_adds(
         (relationship["name"], relationship["kind"], relationship["identifier"])
         for relationship in switch["relationships"]
     ] == [("switch_groups", "Group", "grouped_switch__groups")]
+
+
+def _exported_relationships(
+    schema_exporter: SchemaExporter, schema: dict[str, Any], mode: SchemaExportMode
+) -> dict[str, list[dict[str, Any]]]:
+    source = load_on_new_baseline(schema)
+    document = schema_exporter.export(schema_branch=source, mode=mode, namespaces=None).model_dump(
+        mode="json", exclude_unset=True
+    )
+    return {
+        f"{element['namespace']}{element['name']}": element.get("relationships", [])
+        for element in document["generics"] + document["nodes"]
+    }
+
+
+def test_brief_export_writes_the_fields_of_a_generated_relationship_that_the_schema_owner_changed(
+    schema_exporter: SchemaExporter,
+) -> None:
+    relationships = _exported_relationships(
+        schema_exporter, OWNER_DEFINED_GENERATED_RELATIONSHIPS.schema, SchemaExportMode.BRIEF
+    )
+
+    assert relationships == {
+        "OwnedPlace": [],
+        "OwnedRegion": [],
+        "OwnedSite": [
+            {
+                "name": "parent",
+                "peer": "OwnedRegion",
+                "kind": "Hierarchy",
+                "label": "Owning region",
+                "identifier": "parent__child",
+                "cardinality": "one",
+                "direction": "outbound",
+            },
+            {"name": "neighbors", "peer": "OwnedSite", "identifier": "owned_site__neighbors", "order_weight": 3000},
+            {
+                "name": "member_of_groups",
+                "peer": "CoreGroup",
+                "kind": "Group",
+                "label": "Site groups",
+                "identifier": "group_member",
+            },
+        ],
+    }
+
+
+def test_full_export_writes_a_generated_relationship_that_the_schema_owner_changed(
+    schema_exporter: SchemaExporter,
+) -> None:
+    relationships = _exported_relationships(
+        schema_exporter, OWNER_DEFINED_GENERATED_RELATIONSHIPS.schema, SchemaExportMode.FULL
+    )
+
+    assert {
+        kind: [(item["name"], item["label"], item["optional"], item["order_weight"]) for item in items]
+        for kind, items in relationships.items()
+    } == {
+        "OwnedPlace": [],
+        "OwnedRegion": [],
+        "OwnedSite": [
+            ("parent", "Owning region", True, 2000),
+            ("neighbors", "Neighbors", True, 3000),
+            ("member_of_groups", "Site groups", True, 4000),
+        ],
+    }
+
+
+def _switch_schema_with_member_of_groups(**relationship_fields: Any) -> dict[str, Any]:
+    schema = copy.deepcopy(USER_RELATIONSHIP_OF_A_GENERATED_KIND.schema)
+    schema["nodes"][0]["relationships"] = [
+        {
+            "name": "member_of_groups",
+            "peer": "CoreGroup",
+            "kind": "Group",
+            "identifier": "group_member",
+            "cardinality": "many",
+            **relationship_fields,
+        }
+    ]
+    return schema
+
+
+@dataclass
+class OrderWeightCase:
+    name: str
+    mode: SchemaExportMode
+    expected: dict[str, Any]
+
+
+ORDER_WEIGHT_CASES = [
+    OrderWeightCase(
+        name="BRIEF",
+        mode=SchemaExportMode.BRIEF,
+        expected={
+            "name": "member_of_groups",
+            "peer": "CoreGroup",
+            "kind": "Group",
+            "identifier": "group_member",
+            "order_weight": 500,
+        },
+    ),
+    OrderWeightCase(
+        name="FULL",
+        mode=SchemaExportMode.FULL,
+        expected={
+            "name": "member_of_groups",
+            "peer": "CoreGroup",
+            "kind": "Group",
+            "label": "Member Of Groups",
+            "identifier": "group_member",
+            "cardinality": "many",
+            "min_count": 0,
+            "max_count": 0,
+            "optional": True,
+            "branch": "aware",
+            "direction": "bidirectional",
+            "on_delete": "no-action",
+            "allow_override": "any",
+            "read_only": False,
+            "display": "default",
+            "order_weight": 500,
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in ORDER_WEIGHT_CASES])
+def test_export_writes_a_generated_relationship_whose_owner_changed_only_its_order_weight(
+    schema_exporter: SchemaExporter, case: OrderWeightCase
+) -> None:
+    schema = _switch_schema_with_member_of_groups(order_weight=500)
+
+    assert _exported_relationships(schema_exporter, schema, case.mode) == {"GroupedSwitch": [case.expected]}
+
+
+@pytest.mark.parametrize("mode", [SchemaExportMode.BRIEF, SchemaExportMode.FULL])
+def test_export_leaves_out_a_generated_relationship_written_as_processing_gives_it(
+    schema_exporter: SchemaExporter, mode: SchemaExportMode
+) -> None:
+    schema = _switch_schema_with_member_of_groups(order_weight=3000)
+
+    assert _exported_relationships(schema_exporter, schema, mode) == {"GroupedSwitch": []}
 
 
 def test_baseline_holds_the_processed_core_schema() -> None:

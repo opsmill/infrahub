@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.schema.generated.contract import KEEP_IN_EXPORT_FIELDS
-from infrahub_sdk.schema.generated.write import GenericSchemaWrite, NodeSchemaWrite
+from infrahub_sdk.schema.generated.write import GenericSchemaWrite, NodeSchemaWrite, RelationshipSchemaWrite
 
 from infrahub import __version__
 from infrahub.core.constants import (
@@ -69,13 +69,31 @@ GENERATED_RELATIONSHIPS: frozenset[tuple[str, str, str]] = frozenset(
 """Kind, name and identifier of each relationship that processing adds to nodes and generics.
 
 A relationship the schema owner defined with one of these kinds, but another name or identifier, is exported.
+A stored relationship with one of these keys is exported only when processing does not give it again as stored.
 """
+
+CANDIDATE_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    ValueError,
+    ValidationError,
+    SchemaNotFoundError,
+    AttributePathParsingError,
+)
+"""Errors that loading and processing an exported document raises when the document cannot be loaded."""
 
 
 def is_generated_relationship(relationship: Mapping[str, Any]) -> bool:
-    """Return whether a dumped relationship is one that processing adds, so a schema file does not hold it."""
+    """Return whether a dumped relationship has the kind, name and identifier of one that processing adds."""
     key = (RelationshipKind(relationship["kind"]).value, relationship["name"], relationship["identifier"])
     return key in GENERATED_RELATIONSHIPS
+
+
+GeneratedRelationships = dict[str, list[dict[str, Any]]]
+"""The exported relationships that match a generated one, by the kind of the node or generic that holds them."""
+
+GENERATED_RELATIONSHIP_KEPT_FIELDS = frozenset({"direction"})
+"""Optional fields a written generated relationship keeps, because `parent` and `children` share an identifier."""
+
+ORDER_WEIGHT_FIELD = "order_weight"
 
 
 CORE_SCHEMA_DEFINITIONS = (internal_schema, core_models, deprecated_models)
@@ -222,6 +240,13 @@ def _find_item(element: Mapping[str, Any], collection: str, name: str) -> dict[s
     return None
 
 
+def _insert_relationship(element: dict[str, Any], relationship: dict[str, Any], order: list[str]) -> None:
+    """Add a relationship to a dumped element, in the position its name has in `order`."""
+    relationships = element.setdefault(RELATIONSHIPS_FIELD, [])
+    relationships.append(relationship)
+    relationships.sort(key=lambda item: order.index(item["name"]))
+
+
 def _removable_fields(model: BaseModel, element: Mapping[str, Any], kept: Iterable[str]) -> set[str]:
     """Return the optional fields of a dumped element that a schema export may leave out.
 
@@ -276,11 +301,19 @@ class SchemaExporter:
         if namespaces:
             self._check_namespaces(schema_branch=schema_branch, namespaces=namespaces)
         started = time.monotonic()
-        full_document = self._build_full_document(schema_branch=schema_branch)
-        document = full_document
-        passes = 0
+        full_document, generated_relationships = self._build_full_document(schema_branch=schema_branch)
         if mode == SchemaExportMode.BRIEF:
-            document, passes = self._reduce(schema_branch=schema_branch, full_document=full_document)
+            document, passes = self._reduce(
+                schema_branch=schema_branch,
+                full_document=full_document,
+                generated_relationships=generated_relationships,
+            )
+        else:
+            document, passes = self._add_changed_generated_relationships(
+                schema_branch=schema_branch,
+                full_document=full_document,
+                generated_relationships=generated_relationships,
+            )
         if namespaces:
             document = self._select_namespaces(document=document, namespaces=namespaces)
 
@@ -326,7 +359,8 @@ class SchemaExporter:
             }
         )
 
-    def _build_full_document(self, schema_branch: SchemaBranch) -> SchemaExportDocument:
+    def _build_full_document(self, schema_branch: SchemaBranch) -> tuple[SchemaExportDocument, GeneratedRelationships]:
+        """Return the `FULL` document without the relationships that match a generated one, and those relationships."""
         generics = [
             self._export_element(element=element, write_model=GenericSchemaWrite)
             for element in self._user_elements(schema_branch=schema_branch, kinds=schema_branch.generics)
@@ -335,7 +369,15 @@ class SchemaExporter:
             self._export_element(element=element, write_model=NodeSchemaWrite)
             for element in self._user_elements(schema_branch=schema_branch, kinds=schema_branch.nodes)
         ]
-        return SchemaExportDocument.model_validate(
+        generated_relationships: GeneratedRelationships = {}
+        for element in generics + nodes:
+            generated = [item for item in element[RELATIONSHIPS_FIELD] if is_generated_relationship(item)]
+            if generated:
+                generated_relationships[_element_kind(element)] = generated
+                element[RELATIONSHIPS_FIELD] = [
+                    item for item in element[RELATIONSHIPS_FIELD] if not is_generated_relationship(item)
+                ]
+        document = SchemaExportDocument.model_validate(
             {
                 "version": SCHEMA_FILE_FORMAT_VERSION,
                 "infrahub_version": __version__,
@@ -343,6 +385,7 @@ class SchemaExporter:
                 "nodes": nodes,
             }
         )
+        return document, generated_relationships
 
     @staticmethod
     def _user_elements(schema_branch: SchemaBranch, kinds: Iterable[str]) -> list[NodeSchema | GenericSchema]:
@@ -376,11 +419,7 @@ class SchemaExporter:
             key=_display_order,
         )
         dump[RELATIONSHIPS_FIELD] = sorted(
-            (
-                relationship
-                for relationship in dump[RELATIONSHIPS_FIELD]
-                if not (is_node and relationship["inherited"]) and not is_generated_relationship(relationship)
-            ),
+            (relationship for relationship in dump[RELATIONSHIPS_FIELD] if not (is_node and relationship["inherited"])),
             key=_display_order,
         )
         exported = write_model.model_validate(dump).model_dump(exclude_none=True)
@@ -393,8 +432,103 @@ class SchemaExporter:
                 _remove_instance_fields(choice)
         return exported
 
+    def _add_changed_generated_relationships(
+        self,
+        schema_branch: SchemaBranch,
+        full_document: SchemaExportDocument,
+        generated_relationships: GeneratedRelationships,
+    ) -> tuple[SchemaExportDocument, int]:
+        """Return the `FULL` document with each generated relationship that processing does not give again as stored.
+
+        Also returns the number of passes, which is 0 when no stored element holds a generated relationship.
+        """
+        if not generated_relationships:
+            return full_document, 0
+        full_data = full_document.model_dump(exclude_unset=True)
+        full_elements = {_element_kind(element): element for element in full_data["nodes"] + full_data["generics"]}
+        stored_elements = {kind: self._normalize(schema_branch=schema_branch, kind=kind) for kind in full_elements}
+
+        passes = 0
+        while True:
+            passes += 1
+            baseline = self._baseline_factory(schema_branch.name)
+            try:
+                self._load_candidate(baseline=baseline, candidate=full_data)
+            except CANDIDATE_LOAD_ERRORS as exc:
+                log.warning(
+                    "A schema export could not compare the generated relationships, the export leaves them out",
+                    branch=schema_branch.name,
+                    error=str(exc),
+                )
+                return full_document, passes
+
+            changed = self._changed_generated_relationships(
+                generated_relationships=generated_relationships,
+                stored_elements=stored_elements,
+                processed_elements={kind: self._normalize(schema_branch=baseline, kind=kind) for kind in full_elements},
+                full_elements=full_elements,
+            )
+            if not changed:
+                return SchemaExportDocument.model_validate(full_data), passes
+            for kind, relationship in changed:
+                self._add_relationship(
+                    kind=kind, relationship=relationship, full_elements=full_elements, generated=generated_relationships
+                )
+
+    @staticmethod
+    def _changed_generated_relationships(
+        generated_relationships: GeneratedRelationships,
+        stored_elements: Mapping[str, Mapping[str, Any]],
+        processed_elements: Mapping[str, Mapping[str, Any]],
+        full_elements: Mapping[str, Mapping[str, Any]],
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Return each generated relationship, not yet in the export, whose processed value differs from the stored one.
+
+        A relationship whose order weight alone differs is returned only when no other relationship differs, because
+        processing gives a generated relationship the order weight that follows the relationships the export holds.
+        """
+        changed: list[tuple[str, dict[str, Any]]] = []
+        reordered: list[tuple[str, dict[str, Any]]] = []
+        for kind, relationships in generated_relationships.items():
+            for relationship in relationships:
+                name = relationship["name"]
+                if _find_item(full_elements[kind], RELATIONSHIPS_FIELD, name) is not None:
+                    continue
+                stored = _field_values(_find_item(stored_elements[kind], RELATIONSHIPS_FIELD, name) or {})
+                processed = _field_values(_find_item(processed_elements[kind], RELATIONSHIPS_FIELD, name) or {})
+                if stored == processed:
+                    continue
+                stored.pop(ORDER_WEIGHT_FIELD, None)
+                processed.pop(ORDER_WEIGHT_FIELD, None)
+                if stored == processed:
+                    reordered.append((kind, relationship))
+                else:
+                    changed.append((kind, relationship))
+        return changed or reordered
+
+    @staticmethod
+    def _add_relationship(
+        kind: str,
+        relationship: Mapping[str, Any],
+        full_elements: Mapping[str, dict[str, Any]],
+        generated: GeneratedRelationships,
+    ) -> None:
+        """Add a generated relationship to the `FULL` element, in display order among its other relationships."""
+        full_element = full_elements[kind]
+        order = [
+            item["name"]
+            for item in sorted(
+                [*full_element.get(RELATIONSHIPS_FIELD, []), *generated[kind]],
+                key=_display_order,
+            )
+        ]
+        _insert_relationship(element=full_element, relationship=copy.deepcopy(dict(relationship)), order=order)
+
     def _reduce(
-        self, schema_branch: SchemaBranch, full_document: SchemaExportDocument
+        self,
+        schema_branch: SchemaBranch,
+        full_document: SchemaExportDocument,
+        generated_relationships: GeneratedRelationships,
     ) -> tuple[SchemaExportDocument, int]:
         """Return the document that leaves out every value processing produces again, and the number of passes."""
         if not full_document.nodes and not full_document.generics:
@@ -419,16 +553,24 @@ class SchemaExporter:
             baseline = self._baseline_factory(schema_branch.name)
             try:
                 self._load_candidate(baseline=baseline, candidate=candidate)
-            except (ValueError, ValidationError, SchemaNotFoundError, AttributePathParsingError) as exc:
+            except CANDIDATE_LOAD_ERRORS as exc:
                 log.warning(
                     "A schema export candidate failed validation, the export holds every value instead",
                     branch=schema_branch.name,
                     error=str(exc),
                 )
-                return self._without_full_mode_only_fields(full_data), passes
+                fallback, full_passes = self._add_changed_generated_relationships(
+                    schema_branch=schema_branch,
+                    full_document=full_document,
+                    generated_relationships=generated_relationships,
+                )
+                return self._without_full_mode_only_fields(
+                    fallback.model_dump(exclude_unset=True)
+                ), passes + full_passes
 
+            processed_elements = {kind: self._normalize(schema_branch=baseline, kind=kind) for kind in full_elements}
             differences = self._find_differences(
-                stored_elements=stored_elements, processed=baseline, full_elements=full_elements
+                stored_elements=stored_elements, processed_elements=processed_elements, full_elements=full_elements
             )
             restored = [
                 difference
@@ -443,7 +585,31 @@ class SchemaExporter:
                     branch=schema_branch.name,
                     **difference.describe(),
                 )
-            if not restored:
+            if restored:
+                continue
+            # A generated relationship takes values such as its order weight from the other fields, so it is
+            # compared only once a pass puts back no other field.
+            changed_relationships = self._changed_generated_relationships(
+                generated_relationships=generated_relationships,
+                stored_elements=stored_elements,
+                processed_elements=processed_elements,
+                full_elements=full_elements,
+            )
+            for kind, relationship in changed_relationships:
+                self._put_back_relationship(
+                    kind=kind,
+                    relationship=relationship,
+                    candidate_elements=candidate_elements,
+                    full_elements=full_elements,
+                    generated=generated_relationships,
+                )
+                log.debug(
+                    "Schema export put back a generated relationship that processing gives other values",
+                    branch=schema_branch.name,
+                    kind=kind,
+                    relationship=relationship["name"],
+                )
+            if not changed_relationships:
                 break
 
         if differences:
@@ -456,7 +622,7 @@ class SchemaExporter:
 
     @staticmethod
     def _without_full_mode_only_fields(full_data: Mapping[str, Any]) -> SchemaExportDocument:
-        """Return the `FULL` document as a `BRIEF` export that writes every value it is allowed to write."""
+        """Return a `FULL` document as a `BRIEF` export that writes every value it is allowed to write."""
         data = copy.deepcopy(dict(full_data))
         for element in data["nodes"] + data["generics"]:
             for field_name in FULL_MODE_ONLY_FIELDS:
@@ -525,14 +691,14 @@ class SchemaExporter:
     def _find_differences(
         self,
         stored_elements: Mapping[str, Mapping[str, Any]],
-        processed: SchemaBranch,
+        processed_elements: Mapping[str, Mapping[str, Any]],
         full_elements: Mapping[str, Mapping[str, Any]],
     ) -> list[ExportedField]:
         """Return each write-visible field of an exported element whose processed value differs from the stored one."""
         differences: list[ExportedField] = []
         for kind, full_element in full_elements.items():
             stored = stored_elements[kind]
-            processed_element = self._normalize(schema_branch=processed, kind=kind)
+            processed_element = processed_elements[kind]
             differences.extend(
                 ExportedField(kind=kind, collection=None, element_name=None, field=field)
                 for field in self._differing_fields(stored=stored, processed=processed_element)
@@ -559,6 +725,29 @@ class SchemaExporter:
             for field in sorted(stored_values.keys() | processed_values.keys())
             if stored_values.get(field) != processed_values.get(field)
         ]
+
+    @classmethod
+    def _put_back_relationship(
+        cls,
+        kind: str,
+        relationship: Mapping[str, Any],
+        candidate_elements: Mapping[str, dict[str, Any]],
+        full_elements: Mapping[str, dict[str, Any]],
+        generated: GeneratedRelationships,
+    ) -> None:
+        """Add a generated relationship to the `FULL` element, and to the candidate without its optional fields.
+
+        The next pass puts back each optional field whose processed value still differs.
+        """
+        cls._add_relationship(kind=kind, relationship=relationship, full_elements=full_elements, generated=generated)
+        candidate_relationship = copy.deepcopy(dict(relationship))
+        _remove_optional_fields(
+            model=RelationshipSchemaWrite.model_validate(relationship),
+            element=candidate_relationship,
+            kept=GENERATED_RELATIONSHIP_KEPT_FIELDS,
+        )
+        order = [item["name"] for item in full_elements[kind][RELATIONSHIPS_FIELD]]
+        _insert_relationship(element=candidate_elements[kind], relationship=candidate_relationship, order=order)
 
     @staticmethod
     def _put_back(

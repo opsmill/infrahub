@@ -137,7 +137,7 @@ Confirmed by test on 2026-11-20 (in memory, through `POST /api/schema/load`, and
   - the restricted namespaces;
   - nodes and generics whose kind Infrahub defines in an unrestricted namespace, today only `IpamNamespace` (decided in planning on 2026-11-26, extends D2, amendment A2, settled on 2026-12-01);
   - profile and template schemas;
-  - generated relationships;
+  - generated relationships, unless processing does not give one again with its stored values, for example a `parent` the schema owner wrote with `optional: true` (decided by Patrick in the review of the pull requests on 2026-12-02, after Aaron found that such a relationship was left out with no warning). `FULL` mode processes the schema to compare them;
   - IDs and hashes;
   - the `state` of nodes, generics, attributes, relationships and dropdown choices, which is always `present` for a stored element (decided by Baptiste and Patrick in the review of the pull requests on 2026-12-01);
   - extensions to kinds in restricted namespaces and to the kinds in the second item.

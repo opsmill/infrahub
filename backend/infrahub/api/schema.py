@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -66,8 +64,8 @@ from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elem
 from infrahub.exceptions import BranchStatusError, ValidationError
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
-from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
+from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
 from infrahub.schema.read_schema import build_read_schema
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
 from infrahub.worker import WORKER_IDENTITY
@@ -291,54 +289,20 @@ async def get_schema_summary(
     return schema_branch.get_hash_full()
 
 
-SCHEMA_EXPORT_MAX_CONCURRENT = 2
-"""Schema exports one API worker runs at the same time; further requests wait for a free slot."""
-
-_schema_export_slots = asyncio.Semaphore(SCHEMA_EXPORT_MAX_CONCURRENT)
-
-
-_running_exports: set[asyncio.Task[SchemaExportDocument]] = set()
-"""Exports whose request may have been cancelled, kept referenced until their thread ends."""
-
-
-def _end_export(export: asyncio.Task[SchemaExportDocument], export_slots: asyncio.Semaphore) -> None:
-    _running_exports.discard(export)
-    export_slots.release()
-
-
-def get_schema_exporter() -> SchemaExporter:
-    return SchemaExporter(baseline_factory=copy_core_schema_baseline)
-
-
-def get_schema_export_slots() -> asyncio.Semaphore:
-    return _schema_export_slots
+def get_schema_export_runner(request: Request) -> SchemaExportRunner:
+    return request.app.state.schema_export_runner
 
 
 @router.get("/export", response_model_exclude_unset=True)
 async def export_schema(
     branch: Branch = Depends(get_branch_dep),
-    exporter: SchemaExporter = Depends(get_schema_exporter),
-    export_slots: asyncio.Semaphore = Depends(get_schema_export_slots),
+    runner: SchemaExportRunner = Depends(get_schema_export_runner),
     mode: SchemaExportMode = SchemaExportMode.BRIEF,
     namespaces: list[str] | None = Query(default=None),
     _: AccountSession = Depends(get_current_user),
 ) -> SchemaExportDocument:
     log.debug("schema_export_request", branch=branch.name, mode=mode.value, namespaces=namespaces)
-    # A BRIEF export holds a thread of the shared pool for about a second, and load shedding does not cover it.
-    await export_slots.acquire()
-    try:
-        # The export runs in a thread for seconds, so it reads a copy whose cache a schema refresh cannot purge.
-        schema_branch = registry.schema.get_schema_branch(name=branch.name).duplicate_with_own_cache(name=branch.name)
-        export = asyncio.create_task(
-            asyncio.to_thread(exporter.export, schema_branch=schema_branch, mode=mode, namespaces=namespaces)
-        )
-    except BaseException:
-        export_slots.release()
-        raise
-    _running_exports.add(export)
-    export.add_done_callback(partial(_end_export, export_slots=export_slots))
-    # A cancelled request cannot stop the thread, so the slot stays taken until the export itself ends.
-    return await asyncio.shield(export)
+    return await runner.export(branch_name=branch.name, mode=mode, namespaces=namespaces)
 
 
 @router.get("/{schema_kind}")

@@ -1,24 +1,24 @@
 from __future__ import annotations
 
-import asyncio
-import threading
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING, Any
 
-import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from infrahub import __version__
 from infrahub.api.dependencies import get_branch_dep, get_current_user
-from infrahub.api.schema import get_schema_export_slots, get_schema_exporter, router
+from infrahub.api.schema import get_schema_export_runner, router
 from infrahub.core.branch import Branch
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
-from infrahub.core.schema.schema_branch import SchemaBranch  # noqa: TC001
 from infrahub.schema.export.exporter import SchemaExporter, copy_core_schema_baseline
-from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
+from infrahub.schema.export.runner import SchemaExportRunner
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 BRANCH_NAME = "main"
 DEVICE_SCHEMA: dict[str, Any] = {
@@ -37,7 +37,7 @@ DEVICE_SCHEMA: dict[str, Any] = {
 
 
 @pytest.fixture
-def schema_api_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def schema_api_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     schema_branch = copy_core_schema_baseline(BRANCH_NAME)
     schema_branch.load_schema(schema=SchemaRoot(**DEVICE_SCHEMA))
     schema_branch.process()
@@ -45,11 +45,19 @@ def schema_api_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     manager.set_schema_branch(name=BRANCH_NAME, schema=schema_branch)
     monkeypatch.setattr(registry, "_schema", manager)
 
+    executor = ThreadPoolExecutor(max_workers=1)
+    runner = SchemaExportRunner(
+        exporter=SchemaExporter(baseline_factory=copy_core_schema_baseline),
+        schema_registry=registry,
+        executor=executor,
+    )
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.dependency_overrides[get_branch_dep] = lambda: Branch(name=BRANCH_NAME)
     app.dependency_overrides[get_current_user] = lambda: None
-    return TestClient(app)
+    app.dependency_overrides[get_schema_export_runner] = lambda: runner
+    yield TestClient(app)
+    executor.shutdown(wait=True)
 
 
 def test_export_route_returns_only_the_keys_the_export_kept(schema_api_client: TestClient) -> None:
@@ -106,83 +114,6 @@ def test_export_route_rejects_an_unknown_mode(schema_api_client: TestClient) -> 
             }
         ]
     }
-
-
-class RecordingSchemaExporter(SchemaExporter):
-    def __init__(self) -> None:
-        super().__init__(baseline_factory=copy_core_schema_baseline)
-        self.started: list[SchemaExportMode] = []
-
-    def export(
-        self, schema_branch: SchemaBranch, mode: SchemaExportMode, namespaces: list[str] | None
-    ) -> SchemaExportDocument:
-        self.started.append(mode)
-        return super().export(schema_branch=schema_branch, mode=mode, namespaces=namespaces)
-
-
-async def test_export_route_waits_for_a_free_export_slot(schema_api_client: TestClient) -> None:
-    export_slots = asyncio.Semaphore(1)
-    exporter = RecordingSchemaExporter()
-    app = schema_api_client.app
-    assert isinstance(app, FastAPI)
-    app.dependency_overrides[get_schema_export_slots] = lambda: export_slots
-    app.dependency_overrides[get_schema_exporter] = lambda: exporter
-
-    await export_slots.acquire()
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        request = asyncio.create_task(client.get("/api/schema/export", params={"mode": "FULL"}))
-        done, _ = await asyncio.wait({request}, timeout=0.2)
-        assert (done, exporter.started) == (set(), [])
-
-        export_slots.release()
-        response = await request
-
-    assert (response.status_code, exporter.started) == (200, [SchemaExportMode.FULL])
-    assert [node["name"] for node in response.json()["nodes"]] == ["Device"]
-
-
-THREAD_WAIT_SECONDS = 10
-"""Bound on each wait for the export thread, so a regression fails the test instead of hanging it."""
-
-
-class BlockingSchemaExporter(SchemaExporter):
-    """An exporter whose export waits in its thread until the test lets it finish."""
-
-    def __init__(self) -> None:
-        super().__init__(baseline_factory=copy_core_schema_baseline)
-        self.started = threading.Event()
-        self.finish = threading.Event()
-
-    def export(
-        self, schema_branch: SchemaBranch, mode: SchemaExportMode, namespaces: list[str] | None
-    ) -> SchemaExportDocument:
-        self.started.set()
-        self.finish.wait(timeout=THREAD_WAIT_SECONDS)
-        return super().export(schema_branch=schema_branch, mode=mode, namespaces=namespaces)
-
-
-async def test_export_route_keeps_the_slot_until_the_export_of_a_cancelled_request_ends(
-    schema_api_client: TestClient,
-) -> None:
-    export_slots = asyncio.Semaphore(1)
-    exporter = BlockingSchemaExporter()
-    app = schema_api_client.app
-    assert isinstance(app, FastAPI)
-    app.dependency_overrides[get_schema_export_slots] = lambda: export_slots
-    app.dependency_overrides[get_schema_exporter] = lambda: exporter
-
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        request = asyncio.create_task(client.get("/api/schema/export", params={"mode": "FULL"}))
-        assert await asyncio.to_thread(exporter.started.wait, THREAD_WAIT_SECONDS)
-        request.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await request
-
-        assert export_slots.locked()
-
-        exporter.finish.set()
-        await asyncio.wait_for(export_slots.acquire(), timeout=THREAD_WAIT_SECONDS)
-    export_slots.release()
 
 
 def test_schema_kind_route_still_serves_a_kind(schema_api_client: TestClient) -> None:

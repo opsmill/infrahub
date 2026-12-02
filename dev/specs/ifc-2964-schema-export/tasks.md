@@ -271,6 +271,16 @@ All tasks in this phase change the SDK repository and use `httpx_mock` for the H
 
 ---
 
+## Phase 9: Changes from the pull request review on 2026-12-02
+
+**Purpose**: two changes from Aaron's review of the Infrahub pull request on 2026-12-02, which Patrick accepted.
+
+- [X] T060 In `backend/infrahub/schema/export/exporter.py`, write a relationship with the kind, name and identifier of a generated one when processing does not give it again with its stored values, in both modes (spec FR-003). Add the variation schema `OWNER_DEFINED_GENERATED_RELATIONSHIPS`, and test that both modes write the changed relationships and leave out one written as processing gives it
+- [X] T061 Move the export into `backend/infrahub/schema/export/runner.py::SchemaExportRunner`, which runs it in a thread pool of its own with `SCHEMA_EXPORT_MAX_CONCURRENT` threads, built in `server.py::app_initialization`. Test the queue, a cancelled running export, a cancelled queued export, the error of the export and the log context in `backend/tests/unit/schema/export/test_runner.py`
+- [X] T062 Update `docs/docs/schema/export.mdx`, `dev/knowledge/backend/schema-export.md`, the spec documents, the changelog fragments of both repositories and the implementation report
+
+---
+
 ## Dependencies and execution order
 
 ### Phase dependencies
