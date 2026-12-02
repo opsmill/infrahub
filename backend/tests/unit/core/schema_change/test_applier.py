@@ -548,23 +548,39 @@ def test_apply_returns_the_records_of_the_path_properties_that_it_rewrote_before
     assert processing_run.rewrite_derivations == test_case.expected
 
 
+def _template_pool_relationship_max_count_record(relationship_name: str) -> SchemaDerivation:
+    def relationship_value(property_name: str) -> SchemaValueRef:
+        return SchemaValueRef(
+            kind="TemplateTestingDevice",
+            path_type=SchemaPathType.RELATIONSHIP,
+            element_name=relationship_name,
+            property_name=property_name,
+        )
+
+    return SchemaDerivation(
+        derived=relationship_value(property_name="max_count"),
+        sources=(relationship_value(property_name="cardinality"), relationship_value(property_name="optional")),
+    )
+
+
 def test_apply_returns_the_records_of_the_rewrite_before_those_of_processing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = ProcessingRunRecordingApplier()
-
-    applied = applier.apply(
+    applied = SchemaChangeApplier().apply(
         target_schema=equivalence_base_schema,
         operations=[RENAME_DEVICE_NAME],
         default_branch_schema=equivalence_base_schema,
     )
 
-    [processing_run] = applier.processing_runs
-    processing_derivations = processing_run.unprocessed_schema.duplicate().process(
-        default_branch_schema=equivalence_base_schema
-    )
-    assert len(processing_derivations) > 0
-    assert applied.derivations == [*_device_name_rename_records(kind=TestKind.DEVICE), *processing_derivations]
+    assert applied.derivations == [
+        *_device_name_rename_records(kind=TestKind.DEVICE),
+        _template_pool_relationship_max_count_record(relationship_name="height_from_resource_pool"),
+        _template_pool_relationship_max_count_record(relationship_name="weight_from_resource_pool"),
+    ]
+
+
+BEFORE_PROCESSING = "before_processing"
+AFTER_PROCESSING = "after_processing"
 
 
 def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inherit_from_it(
@@ -579,11 +595,17 @@ def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inh
     )
 
     [processing_run] = applier.processing_runs
-    assert [
-        INTERFACE_MTU_ATTRIBUTE in schema.get(name=kind, duplicate=False).attribute_names
-        for schema in (processing_run.unprocessed_schema, processing_run.processed_schema)
+    schemas = {BEFORE_PROCESSING: processing_run.unprocessed_schema, AFTER_PROCESSING: processing_run.processed_schema}
+    assert {
+        (step, kind): INTERFACE_MTU_ATTRIBUTE in schema.get(name=kind, duplicate=False).attribute_names
+        for step, schema in schemas.items()
         for kind in (TestKind.INTERFACE, TestKind.PHYSICAL_INTERFACE)
-    ] == [True, False, True, True]
+    } == {
+        (BEFORE_PROCESSING, TestKind.INTERFACE): True,
+        (BEFORE_PROCESSING, TestKind.PHYSICAL_INTERFACE): False,
+        (AFTER_PROCESSING, TestKind.INTERFACE): True,
+        (AFTER_PROCESSING, TestKind.PHYSICAL_INTERFACE): True,
+    }
     assert processing_run.rewrite_derivations == []
 
 
