@@ -10,7 +10,9 @@ from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
+    SchemaChangeRecordLabel,
     SchemaChangeStatus,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
@@ -506,3 +508,34 @@ class TestSchemaChangeHistoryReader:
             third_operation_of_failed: (1, [("name", "attribute.kind.update", 1, "failed", "stated")]),
         }
         assert pages[first_operation].links[1].migration.uuid == pages[third_operation].links[0].migration.uuid
+
+    async def test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        """Change the seeded data, so this test comes after every other test of the class."""
+        failed = seeded_history.on_branch(MAIN)[1]
+        key = SchemaOperationKey(schema_change_id=failed.id, position=0)
+        await db.execute_query(
+            query=f"""
+            MATCH (:{SchemaChangeRecordLabel.APPLICATION.value} {{uuid: $application_id}})
+                -[edge:{SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value}]->
+                (:{SchemaChangeRecordLabel.MIGRATION.value} {{position: 0}})
+            DELETE edge
+            """,
+            params={"application_id": failed.application_id},
+            name="test_detach_migration_record_from_application",
+        )
+
+        pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
+            operations=[key], limit=10, offset=0
+        )
+
+        assert {page_key: _describe_links(page) for page_key, page in pages.items()} == {
+            key: (
+                2,
+                [
+                    ("name", "attribute.kind.update", 1, "failed", "derived"),
+                    ("description", "node.attribute.add", 2, "cancelled", "stated"),
+                ],
+            )
+        }

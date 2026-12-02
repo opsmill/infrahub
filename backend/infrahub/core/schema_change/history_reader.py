@@ -260,8 +260,9 @@ def _stored_link(value: CypherValue) -> StoredMigrationLink:
 class SchemaOperationMigrationPageQuery(Query):
     """Return one page of the migration records that each operation of a set caused, with the number of them.
 
-    The operations are given as the positions of each schema change. A page is in the order of the `at` of the
-    application of each record, then the `uuid` of the application, then the position of the record.
+    The operations are given as the positions of each schema change. The page and the count read only the records
+    that hang from an application, because a page is in the order of the `at` of the application of each record,
+    then the `uuid` of the application, then the position of the record.
     """
 
     name = "schema-operation-migration-page"
@@ -284,7 +285,11 @@ class SchemaOperationMigrationPageQuery(Query):
         MATCH (schema_change:%(schema_change_label)s {uuid: requested.schema_change_id})
             -[:%(has_operation)s]->(stored_operation:%(operation_label)s)
         WHERE stored_operation.position IN requested.positions
-        WITH schema_change, stored_operation, COUNT { (stored_operation)-[:%(caused_migration)s]->() } AS count
+        CALL (stored_operation) {
+            MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
+                <-[:%(has_migration)s]-(:%(application_label)s)
+            RETURN count(counted) AS count
+        }
         CALL (stored_operation) {
             MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
                 <-[:%(has_migration)s]-(application:%(application_label)s)
