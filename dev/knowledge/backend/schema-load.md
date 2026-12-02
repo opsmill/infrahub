@@ -113,8 +113,9 @@ Each caller decides whether the schemas differ:
 | Rebase (`core/branch/tasks.py::rebase_branch`) | `Branch.schema_differs_from_default_branch` |
 | Proposed change (`run_proposed_change_schema_integrity_check`) | The source and destination schema hashes differ |
 
-When the common-ancestor schema cannot be loaded (`ValueError`, `ValidationError`,
-`SchemaNotFoundError`, `DatabaseError` or `QueryTimeoutError`), `get_candidate_schema` logs a warning
-naming the source branch and returns the candidate without the resolver. The proposed-change check
-continues with the destination's values. A merge or a rebase still stops with the error, because its
-three-way schema diff (`get_3ways_diff_schema`) loads the same schema without catching it.
+When the common-ancestor schema cannot be loaded, `get_candidate_schema` raises the error, so a
+merge or a rebase stops before it checks or writes anything. It does not continue without the
+resolver after a transient error, which would drop the branch's clear. The proposed-change check
+calls `get_candidate_schema_for_check` instead: it catches `ValueError`, `ValidationError`,
+`SchemaNotFoundError`, `DatabaseError` and `QueryTimeoutError`, logs a warning naming the source
+branch, and continues with the destination's values, because a check changes nothing.

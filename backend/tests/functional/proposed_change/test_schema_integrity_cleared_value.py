@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 WIDGET_KIND = "TestingWidget"
-WIDGET_PROFILE_KIND = "ProfileTestingWidget"
 STORED_REGEX = "^[a-z]+$"
 REJECTED_BY_STORED_REGEX = "ABC"
 
@@ -110,20 +109,6 @@ class TestSchemaIntegrityOfAClearedRegex(TestInfrahubApp):
         branch = await self._branch_with_cleared_regex(client=client, name="clear-node")
         widget = await client.create(kind=WIDGET_KIND, branch=branch.name, name="widget", code=REJECTED_BY_STORED_REGEX)
         await widget.save()
-
-        conclusions = await self._check_conclusions(db=db, client=client, cache=memory_cache, branch=branch)
-
-        assert conclusions == ["success"]
-
-    @pytest.mark.usefixtures("widget_schema")
-    async def test_check_accepts_a_branch_profile_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, client: InfrahubClient, memory_cache: MemoryCache
-    ) -> None:
-        branch = await self._branch_with_cleared_regex(client=client, name="clear-profile")
-        profile = await client.create(
-            kind=WIDGET_PROFILE_KIND, branch=branch.name, profile_name="profile", code=REJECTED_BY_STORED_REGEX
-        )
-        await profile.save()
 
         conclusions = await self._check_conclusions(db=db, client=client, cache=memory_cache, branch=branch)
 

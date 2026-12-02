@@ -1,6 +1,6 @@
 # Implementation report: clear a schema value by loading an explicit null
 
-**Status: INCOMPLETE.** T032, T033, T034 and T042 are blocked (see *Tasks not completed*). T005 waits for the SDK pull request.
+**Status: INCOMPLETE.** T042 (the quickstart walk) is open, and T005 waits for the SDK pull request (see *Tasks not completed*). T032, T033 and T034 were closed after the run (see *Decisions after the run*).
 
 - Spec directory: `dev/specs/ifc-3337-schema-null-clears`
 - Branch: `ifc-3677-schema-null-clears`
@@ -28,15 +28,6 @@
 ## Tasks not completed
 
 - **T005.** Waits for the SDK pull request to merge. After that, the `python_sdk` pointer moves to the merged commit.
-- **T032 (one case).** The `graphql_enums` case cannot run. With `experimental_features.graphql_enums` on, the server does not start, because `backend/infrahub/graphql/enums.py` cannot build the GraphQL enum for the core Number enum `CoreGlobalPermission.decision`:
-  - first error: "The description of the enum value must be a string";
-  - next error: "Names must start with [_a-zA-Z] but '1' does not".
-
-  The bug exists without this change. A decision is needed: fix Number enums separately, or commit the case as a strict xfail. The draft test is in the session scratchpad (`graphql_enums_case.py`). The other T032 cases, SC-005 included, pass.
-- **T033.** `TestComputedAttributes::test_a_null_computed_attribute_stops_the_recompute` is written and lints clean, but it has not run. Building the image needs disk space, and only 3.3 GB is free. Docker images that no container uses take 14.6 GB; they were not removed. Command once there is space:
-  - `INFRAHUB_IMAGE_NAME=opsmill/infrahub INFRAHUB_IMAGE_VER=local-x uv run invoke dev.build`
-  - then `INFRAHUB_TESTING_DOCKER_IMAGE=opsmill/infrahub INFRAHUB_TESTING_IMAGE_VER=local-x uv run pytest backend/tests/integration_docker/test_computed_attributes.py -m shard_b`
-- **T034.** Depends on T032 and T033.
 - **T042.** All changed tests pass. The walk of quickstart Scenarios 1 to 7 against a development instance did not run, for the same disk reason. Component tests cover each scenario, but not the `infrahubctl` console output of Scenarios 3, 5 and 7.
 
 ## Local-pass evidence
@@ -48,11 +39,11 @@ These are the final runs. Earlier per-chunk runs are in each subagent report.
 | `backend/tests/unit/core/schema/test_cleared_fields.py` (38), `test_cleared_fields_clearer.py` (35), `backend/tests/unit/core/merge/test_cleared_value_resolver.py` (14), `backend/tests/unit/core/schema_change/` (all, including the new `test_operation_builder.py`, `test_candidate.py` and `test_applier.py` cases), `backend/tests/unit/git/test_integrator.py::test_schema_load_warning_line_names_the_kinds_only_when_the_warning_has_some[with-kinds,without-kinds]` | unit | `uv run pytest <files> -q` | 2026-11-30T18:58:36Z | n/a | `369 passed, 4 xfailed` |
 | `backend/tests/component/api/test_schema_load_null_clears.py` (26 tests from T019, T020 and T032) | component | `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest … -n 0` | 2026-11-30T18:12:15Z | testcontainers | `59 passed, 2 warnings in 607.41s`, a run that also included the next three rows |
 | `backend/tests/component/cli/test_core_schema_update.py`, `backend/tests/component/core/diff/test_coordinator_lock.py`, `backend/tests/component/core/test_branch_merge.py` | component | same run | 2026-11-30T18:12:15Z | testcontainers | same run |
-| `backend/tests/component/core/merge/test_cleared_schema_values.py` (13) | component | `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest … -q -n 0` | 2026-11-30T18:42:43Z | testcontainers | `13 passed` |
+| `backend/tests/component/core/merge/test_cleared_schema_values.py` (13, after the decisions of 2026-12-02: profile case removed, `test_an_unavailable_past_schema_stops_the_candidate_schema` added, the merge and rebase cases use an adapter that fails only the first past-schema load) | component | `env -u PREFECT_API_URL -u PREFECT_API_DATABASE_CONNECTION_URL PREFECT_HOME=<scratch> INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest … -q -n 0` | 2026-12-02T12:13Z | testcontainers | `16 passed, 1 warning in 425.24s`, one run with the next row. Against the previous `schema_analyzer.py`, `test_merge_stops_when_the_first_load_of_the_past_schema_fails` and `test_rebase_stops_when_the_first_load_of_the_past_schema_fails` fail with `DID NOT RAISE <class 'infrahub.exceptions.DatabaseError'>` |
 | `backend/tests/component/git/test_import_schema_warnings.py` (3) | component | `INFRAHUB_USE_TEST_CONTAINERS=true INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES='[]' UV_PROJECT_ENVIRONMENT=<scratch venv314> uv run --frozen pytest … -q -n 0` | 2026-11-30T18:57:29Z | Python 3.14 scratch environment (the git conftest does not import under the worktree's 3.12 `.venv`) | `3 passed` |
-| `backend/tests/functional/proposed_change/test_schema_integrity_cleared_value.py` (4) | functional | `env -u PREFECT_API_URL -u PREFECT_API_DATABASE_CONNECTION_URL PREFECT_HOME=<scratch> INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest … -q -n 0` | 2026-11-30T18:55:37Z | testcontainers | `4 passed` |
+| `backend/tests/functional/proposed_change/test_schema_integrity_cleared_value.py` (3, profile case removed) | functional | same run as the previous row | 2026-12-02T12:13Z | testcontainers | same run |
 | `backend/tests/integration/schema_lifecycle/test_schema_rebase.py` | integration | same Prefect-scratch command | 2026-11-30T18:22:32Z | testcontainers | `5 passed, 1 warning in 122.52s`, together with the functional file before its new case |
-| `backend/tests/integration_docker/test_computed_attributes.py::TestComputedAttributes::test_a_null_computed_attribute_stops_the_recompute` | integration (Docker) | see T033 above | deferred: the disk is full and the image cannot be built | needs a locally built image | none |
+| `backend/tests/integration_docker/test_computed_attributes.py::TestComputedAttributes::test_a_null_computed_attribute_stops_the_recompute` | integration (Docker) | `INFRAHUB_IMAGE_NAME=opsmill/infrahub INFRAHUB_IMAGE_VER=local-x uv run invoke dev.build`, then `INFRAHUB_TESTING_DOCKER_IMAGE=opsmill/infrahub INFRAHUB_TESTING_IMAGE_VER=local-x uv run pytest <test id> -q -n 0` | 2026-12-02T12:17Z | image `opsmill/infrahub:local-x` built from this branch | `1 passed, 1 warning in 118.99s` |
 | `python_sdk` `tests/unit` (including `test_schema_load_response_parses_ignored_and_kept_value_warnings`, `test_export_writes_optional_on_every_attribute` and the changed `test_strip_defaults_removes_only_default_values`) | unit (SDK) | `uv run pytest tests/unit -q` in `python_sdk/` | 2026-11-30T15:51Z | SDK `.venv` | `3155 passed, 2 skipped, 1 xfailed` |
 
 ## Review findings
@@ -80,9 +71,9 @@ The five agents ran in parallel, then `code-simplifier`; its edits were recorded
 
 | Severity | File | Summary | Reason |
 |----------|------|---------|--------|
-| medium | `schema_analyzer.py` | When the past-schema load fails during a merge or rebase, `get_candidate_schema` logs that it keeps the destination's value. A later load is then tried again: it stops the merge, or, after a transient error, continues without the resolver step. | T026 prescribes this design ("keep both properties"). Changing it is a spec decision. |
+| medium (fixed after the run, see *Decisions after the run*) | `schema_analyzer.py` | When the past-schema load fails during a merge or rebase, `get_candidate_schema` logs that it keeps the destination's value. A later load is then tried again: it stops the merge, or, after a transient error, continues without the resolver step. | T026 prescribes this design ("keep both properties"). Changing it is a spec decision. |
 | medium | `proposed_change/tasks.py` | The analyzer's `DiffRepository` is built outside a session and the check does not use it. | T029 says to build the analyzer as `build_branch_merge_orchestrator` does, at the top of the flow. |
-| medium | `cleared_fields.py` | When one file holds both `parameters: null` and the deprecated top-level `regex: "x"`, the clear removes the value and no warning is reported. | The spec does not cover this case. |
+| medium | `cleared_fields.py` | When one file holds both `parameters: null` and the deprecated top-level `regex: "x"`, the clear removes the value and no warning is reported. | The spec does not cover this case. Accepted on 2026-12-02; to be listed in the pull request description. |
 | medium | `cleared_fields.py` | `optional_keys` is a positional triple, not a named type. | Design nit; the type matches the T012 signature. |
 | medium | `cleared_fields.py`, `candidate.py`, `operation_builder.py` | Frozen dataclasses hold `warnings` as a `list`. | Consistent with `SchemaCandidate.operations`; the T013 and T015 signatures state `list`. |
 | medium | `test_cleared_schema_values.py` | No test loads the clearing file again on main after a merge, and none asserts the deprecated top-level `regex` that the candidate keeps. | Left for the pull request review. The checks read `parameters.regex`, as chunk 6 and the code reviewer confirmed. |
@@ -98,17 +89,28 @@ The five agents ran in parallel, then `code-simplifier`; its edits were recorded
 | low (simplifier) | `cleared_fields.py` `_kept_value_warnings` | Remove the parentheses around the `message=` f-string. | Discarded. |
 | low (simplifier) | `operation_builder.py` `_collect_element_operations` | Name the stated condition `is_stated`. | Discarded. |
 
+## Decisions after the run
+
+Made by the user on 2026-12-01 and 2026-12-02:
+
+- **Merge and rebase stop when the past schema cannot be loaded.** `get_candidate_schema` now raises the load error. Only the proposed-change check falls back to the destination's value, through `get_candidate_schema_for_check`, because a check changes nothing. Before, a merge or rebase continued without the branch's clear when a transient error failed the first load and the later load succeeded. T022, T026, `research.md` and `dev/knowledge/backend/schema-load.md` are updated.
+- **Profile test cases removed** from T022 and T023: they passed without the resolver.
+- **The five exception types stay**, as a known trade-off to state in the pull request description.
+- **`parameters: null` with the deprecated top-level `regex` in one file** is accepted as it is.
+- **The `graphql_enums` case of T032** moved to a separate bug: with the feature on, the GraphQL schema cannot be built from the core Number enums `CoreObjectPermission.decision` and `CoreGlobalPermission.decision` (`backend/infrahub/graphql/enums.py`). The error appears when the GraphQL schema is built, not at server start as this report first said. T032 is ticked.
+- **T044**: the cost is accepted (see *T044 measurements*).
+- **`python_sdk` pointer**: kept at the SDK branch's head during development. At the final stage, the SDK pull request merges first, then the pointer moves to the head of `infrahub-develop` (T005).
+
 ## Autonomous decisions
 
-- **T025 and T026 exceptions.** `get_candidate_schema` catches these five types by name:
+- **T025 and T026 exceptions.** `get_candidate_schema_for_check` (first `get_candidate_schema`) catches these five types by name:
   - `ValueError`, which also covers `pydantic.ValidationError`
   - `infrahub.exceptions.ValidationError`
   - `SchemaNotFoundError`
   - `DatabaseError`
   - `QueryTimeoutError`
 
-  The choice follows the instruction "name the exceptions by reading the code, catch them by name". `ValueError` is broad in practice: `SchemaBranch.process` raises it from about 65 sites. Raw neo4j driver errors are not caught. Narrow the list if this is too wide.
-- **Profile cases in T022 and T023.** Both tests are kept, but they pass with or without the resolver, because profile values are only checked against the node kind's regex. Decide whether to keep, remove or rewrite them.
+  The choice follows the instruction "name the exceptions by reading the code, catch them by name". `ValueError` is broad in practice: `SchemaBranch.process` raises it from about 65 sites. Raw neo4j driver errors are not caught. The user kept the list on 2026-12-02.
 - **T007 command.** `pnpm codegen:openapi` was used, because `pnpm codegen` does not generate the REST types.
 - **T036.** `read_only_field_warnings` moved to `infrahub.core.schema.read_only_fields`. The sync builds those warnings from its own validation and skips the response warnings that match them by type and message.
 - **Review fixes.** Medium findings were fixed when they were wrong customer-facing statements or small fixes within the spec. Findings that need a spec decision are left for the user.

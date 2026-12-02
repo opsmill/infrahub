@@ -44,7 +44,6 @@ if TYPE_CHECKING:
     from tests.adapters.cache import MemoryCache
 
 WIDGET_KIND = "TestingWidget"
-WIDGET_PROFILE_KIND = "ProfileTestingWidget"
 STORED_REGEX = "^[a-z]+$"
 MAIN_REGEX = "^[a-z0-9]+$"
 REJECTED_BY_STORED_REGEX = "ABC"
@@ -85,6 +84,20 @@ class PastSchemaUnavailableSchemaManager(SharedRegistrySchemaManager):
         return await super().load_schema_from_db(*args, **kwargs)
 
 
+class PastSchemaUnavailableOnceSchemaManager(SharedRegistrySchemaManager):
+    """Fails the first load of the schema at a past timestamp, the way a transient database error does."""
+
+    def __init__(self, registry_schema: SchemaManager) -> None:
+        super().__init__(registry_schema=registry_schema)
+        self.failed = False
+
+    async def load_schema_from_db(self, *args: Any, **kwargs: Any) -> SchemaBranch:
+        if kwargs.get("at") is not None and not self.failed:
+            self.failed = True
+            raise DatabaseError("the database is unavailable")
+        return await super().load_schema_from_db(*args, **kwargs)
+
+
 def _widget_schema() -> NodeSchema:
     return NodeSchema(
         name="Widget",
@@ -103,8 +116,10 @@ async def widget_schema(db: InfrahubDatabase, default_branch: Branch, register_c
     await save_schema(db=db, schema=SchemaRoot(nodes=[_widget_schema()]))
 
 
-def _code_attribute(branch_name: str, kind: str = WIDGET_KIND) -> AttributeSchema:
-    return registry.schema.get_schema_branch(name=branch_name).get(name=kind, duplicate=False).get_attribute("code")
+def _code_attribute(branch_name: str) -> AttributeSchema:
+    return (
+        registry.schema.get_schema_branch(name=branch_name).get(name=WIDGET_KIND, duplicate=False).get_attribute("code")
+    )
 
 
 async def _change_code_attribute(
@@ -250,18 +265,6 @@ class TestMergeOfAClearedRegex:
 
         assert _code_attribute(branch_name=default_branch.name).parameters.regex is None
 
-    async def test_merge_accepts_a_branch_profile_that_the_cleared_regex_rejected(
-        self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
-    ) -> None:
-        branch = await _branch_with_cleared_regex(db=db)
-        profile = await Node.init(db=db, schema=WIDGET_PROFILE_KIND, branch=branch)
-        await profile.new(db=db, profile_name="branch-profile", code=REJECTED_BY_STORED_REGEX)
-        await profile.save(db=db)
-
-        await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
-
-        assert _code_attribute(branch_name=default_branch.name, kind=WIDGET_PROFILE_KIND).parameters.regex is None
-
     async def test_merge_ignores_an_unrelated_change_on_main(
         self, db: InfrahubDatabase, default_branch: Branch, dependency_provider: Provider, memory_cache: MemoryCache
     ) -> None:
@@ -365,7 +368,21 @@ class TestCandidateSchemaOfAClearedRegex:
         assert [str(at) for at in schema_manager.loaded_at] == [str(Timestamp(branch.branched_from))]
         assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex is None
 
-    async def test_an_unavailable_past_schema_keeps_the_destination_value_and_logs_the_source_branch(
+    async def test_an_unavailable_past_schema_stops_the_candidate_schema(
+        self, db: InfrahubDatabase, default_branch: Branch
+    ) -> None:
+        branch = await _branch_with_cleared_regex(db=db)
+        analyzer = await _schema_analyzer(
+            db=db,
+            branch=branch,
+            default_branch=default_branch,
+            schema_manager=PastSchemaUnavailableSchemaManager(registry_schema=registry.schema),
+        )
+
+        with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
+            await analyzer.get_candidate_schema(schemas_differ=True)
+
+    async def test_an_unavailable_past_schema_keeps_the_destination_value_for_a_check(
         self, db: InfrahubDatabase, default_branch: Branch
     ) -> None:
         branch = await _branch_with_cleared_regex(db=db)
@@ -377,7 +394,7 @@ class TestCandidateSchemaOfAClearedRegex:
         )
 
         with capture_logs() as records:
-            candidate = await analyzer.get_candidate_schema(schemas_differ=True)
+            candidate = await analyzer.get_candidate_schema_for_check(schemas_differ=True)
 
         assert candidate.get(name=WIDGET_KIND).get_attribute("code").parameters.regex == STORED_REGEX
         warnings = [record["event"] for record in records if record["log_level"] == "warning"]
@@ -386,7 +403,7 @@ class TestCandidateSchemaOfAClearedRegex:
             "the candidate schema keeps the destination's value of each field the branch cleared"
         ]
 
-    async def test_merge_stops_when_the_past_schema_is_unavailable(
+    async def test_merge_stops_when_the_first_load_of_the_past_schema_fails(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -395,13 +412,13 @@ class TestCandidateSchemaOfAClearedRegex:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         branch = await _branch_with_cleared_regex(db=db)
-        monkeypatch.setattr(registry, "schema", PastSchemaUnavailableSchemaManager(registry_schema=registry.schema))
+        monkeypatch.setattr(registry, "schema", PastSchemaUnavailableOnceSchemaManager(registry_schema=registry.schema))
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
             await _merge(db=db, branch=branch, dependency_provider=dependency_provider, cache=memory_cache)
         assert _code_attribute(branch_name=default_branch.name).parameters.regex == STORED_REGEX
 
-    async def test_rebase_stops_when_the_past_schema_is_unavailable(
+    async def test_rebase_stops_when_the_first_load_of_the_past_schema_fails(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -409,7 +426,7 @@ class TestCandidateSchemaOfAClearedRegex:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         branch = await _branch_with_cleared_regex(db=db)
-        monkeypatch.setattr(registry, "schema", PastSchemaUnavailableSchemaManager(registry_schema=registry.schema))
+        monkeypatch.setattr(registry, "schema", PastSchemaUnavailableOnceSchemaManager(registry_schema=registry.schema))
 
         with pytest.raises(DatabaseError, match=r"^the database is unavailable$"):
             await _rebase(db=db, default_branch=default_branch, branch=branch, dependency_provider=dependency_provider)

@@ -560,7 +560,7 @@ async def run_proposed_change_schema_integrity_check(model: RequestProposedChang
     )
 
     dest_schema = schema_analyzer.destination_schema
-    candidate_schema = await schema_analyzer.get_candidate_schema(
+    candidate_schema = await schema_analyzer.get_candidate_schema_for_check(
         schemas_differ=schema_analyzer.source_schema.get_hash() != dest_schema.get_hash()
     )
 

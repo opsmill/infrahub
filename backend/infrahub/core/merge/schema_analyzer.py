@@ -102,19 +102,31 @@ class MergeSchemaAnalyzer:
     async def get_candidate_schema(self, *, schemas_differ: bool) -> SchemaBranch:
         """Return the destination schema updated with the source schema, with the values the source branch cleared.
 
-        When the schemas differ and the schema at the creation of the source branch cannot be loaded, the candidate
-        keeps the destination's value of each cleared field.
+        Raises:
+            ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError: When the schemas differ
+                and the schema at the creation of the source branch cannot be loaded.
+
         """
-        # For now, we retrieve the latest schema for each branch from the registry
-        # In the future it would be good to generate the object SchemaUpdateValidationResult from message.branch_diff
-        current_schema = self.source_schema.duplicate()
-        candidate_schema = self.destination_schema.duplicate()
-        candidate_schema.update(schema=current_schema)
+        candidate_schema = self._get_overlaid_schema()
         if not schemas_differ:
             return candidate_schema
 
+        common_ancestor_schema = await self.get_common_ancestor_schema()
+        self.cleared_value_resolver.resolve(
+            candidate=candidate_schema,
+            source=self.source_schema,
+            destination=self.destination_schema,
+            common_ancestor=common_ancestor_schema,
+        )
+        return candidate_schema
+
+    async def get_candidate_schema_for_check(self, *, schemas_differ: bool) -> SchemaBranch:
+        """Return the candidate schema, keeping the destination's value of each cleared field when the past schema cannot be loaded.
+
+        A check reports on the branch without changing it, so it falls back to today's result instead of failing.
+        """
         try:
-            common_ancestor_schema = await self.get_common_ancestor_schema()
+            return await self.get_candidate_schema(schemas_differ=schemas_differ)
         except (ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError):
             log.warning(
                 f"Unable to load the schema of '{self.destination_branch.name}' at the creation of branch "
@@ -122,14 +134,13 @@ class MergeSchemaAnalyzer:
                 branch=self.source_branch.name,
                 exc_info=True,
             )
-            return candidate_schema
+            return self._get_overlaid_schema()
 
-        self.cleared_value_resolver.resolve(
-            candidate=candidate_schema,
-            source=current_schema,
-            destination=self.destination_schema,
-            common_ancestor=common_ancestor_schema,
-        )
+    def _get_overlaid_schema(self) -> SchemaBranch:
+        # For now, we retrieve the latest schema for each branch from the registry
+        # In the future it would be good to generate the object SchemaUpdateValidationResult from message.branch_diff
+        candidate_schema = self.destination_schema.duplicate()
+        candidate_schema.update(schema=self.source_schema.duplicate())
         return candidate_schema
 
     async def get_3ways_diff_schema(self) -> SchemaDiff:
