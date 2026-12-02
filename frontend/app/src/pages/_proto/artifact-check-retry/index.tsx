@@ -23,6 +23,7 @@ import { SplitRev02 } from "./split/rev-02";
 import { SplitRev03 } from "./split/rev-03";
 import { ROW_ACTIONS, type RowActions, SplitRev04 } from "./split/rev-04";
 import { SplitRev05 } from "./split/rev-05";
+import { SplitRev06 } from "./split/rev-06";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
@@ -249,6 +250,19 @@ const VARIANTS: Variant[] = [
         date: SPLIT_REV_4_DATE,
         render: (k) => (
           <SplitRev05
+            dataset={screen(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
+          />
+        ),
+      },
+      {
+        rev: 6,
+        note: "Rev 5 with a Retry button on each failed check of the detail panel again; Run again on a passed check on hover",
+        date: SPLIT_REV_4_DATE,
+        render: (k) => (
+          <SplitRev06
             dataset={screen(k)}
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}

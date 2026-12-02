@@ -43,6 +43,25 @@ What the new view needs:
 - Backend, only if a proposed change can have hundreds of validators: a `kinds` filter on `CoreValidator`, so each category can be paged and counted on its own.
 - Backend for phase 2: as listed in "What the backend supports for each action".
 
+## Split rev 6: a "Retry" button on each failed check again (2026-12-02)
+
+The user's note on rev 5: put individual retry actions back on the items of the main list. Rev 6 reads "the main list" as the list of checks in the detail panel, because the user calls the list on the left "the left menu". Rev 6 is in `frontend/app/src/pages/_proto/artifact-check-retry/split/rev-06.tsx`.
+
+| Check | Rev 5 | Rev 6 |
+| --- | --- | --- |
+| Failed | ⋮ menu with one item, "Retry", on hover | "Retry" button, always visible, as in split rev 3 |
+| Passed | ⋮ menu with one item, "Run again", on hover | Icon button "Run again", on hover, with a tooltip |
+| Running | Nothing | Nothing |
+
+- When the user is signed out, or the check is still running, "Retry" stays visible but is disabled. Its tooltip gives the reason.
+- Data, schema, repository and user-defined checks without targets still have no button per check, because the backend runs them as a whole.
+- Everything else is the same as rev 5: the ⋮ menus on categories, rows and the detail header, and the summary buttons.
+
+Decisions someone could disagree with:
+
+- **"Run again" on a passed check stays on hover.** With an always-visible button on every passed check, a page of passed checks would show ten buttons that are rarely used.
+- **"Retry" on a failed check is always visible**, so the action the engineer needs most on that page takes one click, not a hover and a menu.
+
 ## Split rev 5: one menu for "Run all" and "Retry failed" (2026-12-02)
 
 The user's note on rev 4: put "Run all" and "Retry failed" in one menu, next to the section titles of the list, on hover on each row of the list, and next to the title of the detail panel, as before. Rev 5 is in `frontend/app/src/pages/_proto/artifact-check-retry/split/rev-05.tsx`.
