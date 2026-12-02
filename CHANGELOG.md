@@ -11,6 +11,12 @@ This project uses [*towncrier*](https://towncrier.readthedocs.io/) and the chang
 
 <!-- towncrier release notes start -->
 
+## [Infrahub - v1.11.15](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.15) - 2026-12-03
+
+### Added
+
+- Added usage counts to the anonymous telemetry report: daily runs of Generators, artifact generations, checks, Transformations rendered through the API and proposed change pipelines, the number of started validators per kind, the number of artifact, check and Generator definitions, and five totals on the default branch: the nodes that can have an artifact, the nodes that have an artifact, the nodes that have an artifact with stored content, the artifacts with stored content, and the nodes that have a Generator instance. The report still contains no name defined in a customer's schema.
+
 ## [Infrahub - v1.11.14](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.14) - 2026-11-27
 
 ### Security
