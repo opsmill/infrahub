@@ -147,7 +147,7 @@ REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
         validation=constraint(
             name=UNIQUE_ATTRIBUTE,
             path=attribute_path(kind=DEVICE, name="serial", property_name="unique"),
-            causes=[stated(0)],
+            causes=[stated(position=0)],
         ),
         expected_line=(
             "attribute.unique.update on InfraDevice.serial failed. "
@@ -160,7 +160,7 @@ REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
         validation=constraint(
             name=UNIQUENESS_CONSTRAINTS,
             path=node_path(kind=DEVICE, property_name="uniqueness_constraints"),
-            causes=[derived(0)],
+            causes=[derived(position=0)],
         ),
         expected_line=(
             "node.uniqueness_constraints.update on InfraDevice failed. "
@@ -192,16 +192,15 @@ REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
         ),
     ),
     RefusalLineTestCase(
-        name="target_of_a_kind_whose_path_names_no_field",
-        operations=[node_property(kind=DEVICE, property_name="human_friendly_id", value=["serial__value"])],
+        name="inherit_from_target_whose_path_names_only_the_kind",
+        operations=[node_property(kind=DEVICE, property_name="inherit_from", value=["InfraGeneric"])],
         validation=constraint(
-            name=UNIQUENESS_CONSTRAINTS,
+            name="node.inherit_from.update",
             path=SchemaPath(schema_kind=DEVICE, path_type=SchemaPathType.NODE),
-            causes=[derived(0)],
+            causes=[stated(position=0)],
         ),
         expected_line=(
-            "node.uniqueness_constraints.update on InfraDevice failed. "
-            "Cause: the change of 'human_friendly_id' on InfraDevice (derived by schema processing)."
+            "node.inherit_from.update on InfraDevice failed. Cause: the change of 'inherit_from' on InfraDevice."
         ),
     ),
     RefusalLineTestCase(
@@ -214,7 +213,7 @@ REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
         validation=constraint(
             name="relationship.optional.update",
             path=relationship_path(kind=DEVICE, name="site", property_name="optional"),
-            causes=[stated(0)],
+            causes=[stated(position=0)],
         ),
         expected_line=(
             "relationship.optional.update on InfraDevice.site failed. "
@@ -429,7 +428,7 @@ def test_the_line_names_each_type_of_operation_by_its_phrase(test_case: Operatio
         validation=constraint(
             name=UNIQUENESS_CONSTRAINTS,
             path=node_path(kind=DEVICE, property_name="uniqueness_constraints"),
-            causes=[stated(0)],
+            causes=[stated(position=0)],
         ),
     )
 
@@ -462,13 +461,13 @@ BLOCK_OPERATIONS = [
 """A load that removes `serial` and adds an attribute with the same name, which gives two validations one path."""
 
 BLOCK_CONSTRAINTS = [
-    constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(0)]),
-    constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(0)]),
+    constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(position=0)]),
+    constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(position=0)]),
     constraint(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, causes=[]),
-    constraint(name=LENGTH_VALIDATION, path=CODE_MIN_LENGTH_PATH, causes=[stated(1)]),
-    constraint(name=LENGTH_VALIDATION, path=CODE_MAX_LENGTH_PATH, causes=[stated(2)]),
-    constraint(name=ATTRIBUTE_REMOVE, path=SERIAL_PATH, causes=[stated(3)]),
-    constraint(name=ATTRIBUTE_ADD, path=SERIAL_PATH, causes=[stated(4)]),
+    constraint(name=LENGTH_VALIDATION, path=CODE_MIN_LENGTH_PATH, causes=[stated(position=1)]),
+    constraint(name=LENGTH_VALIDATION, path=CODE_MAX_LENGTH_PATH, causes=[stated(position=2)]),
+    constraint(name=ATTRIBUTE_REMOVE, path=SERIAL_PATH, causes=[stated(position=3)]),
+    constraint(name=ATTRIBUTE_ADD, path=SERIAL_PATH, causes=[stated(position=4)]),
 ]
 
 
@@ -585,9 +584,9 @@ def test_a_response_takes_the_causes_of_the_validation_with_its_name_and_its_sch
     refusal = ValidationRefusalRenderer().render(
         responses=[response(name=UNIQUE_ATTRIBUTE, path=role_unique_path, messages=[FIRST_MESSAGE])],
         constraints=[
-            constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(0)]),
-            constraint(name="attribute.optional.update", path=serial_optional_path, causes=[stated(2)]),
-            constraint(name=UNIQUE_ATTRIBUTE, path=role_unique_path, causes=[stated(1)]),
+            constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(position=0)]),
+            constraint(name="attribute.optional.update", path=serial_optional_path, causes=[stated(position=2)]),
+            constraint(name=UNIQUE_ATTRIBUTE, path=role_unique_path, causes=[stated(position=1)]),
         ],
         operations=[SERIAL_UNIQUE, ROLE_UNIQUE, serial_optional],
     )
