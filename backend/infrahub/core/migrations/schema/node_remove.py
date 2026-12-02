@@ -80,7 +80,6 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     Inbound edge types from another Node/Attribute/Relationship/LineageSet to our active_node:
       - HAS_SOURCE        (Relationship -> Node)               : peer is the link with the source
-      - HAS_OWNER         (Relationship -> Node)               : peer is the link with the owner
       - HAS_OWNER_SOURCE  (Attribute|Node|LineageSet -> Node)    : peer is the vertex with the owners
       - IS_RELATED        (Node <-> Relationship, either dir)  : peer is the Relationship
 
@@ -91,10 +90,10 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     For inbound IS_RELATED, the peer is a Relationship vertex that connects active_node
     and another Node — when active_node is removed, the Relationship is torn down entirely.
-    We close its other sub-edges (IS_PROTECTED, HAS_SOURCE, HAS_OWNER, far-side IS_RELATED)
+    We close its other sub-edges (IS_PROTECTED, HAS_SOURCE, far-side IS_RELATED)
     on the same branch.
 
-    For the other closed edges (HAS_SOURCE and HAS_OWNER from a Relationship, HAS_OWNER_SOURCE),
+    For the other closed edges (HAS_SOURCE from a Relationship, HAS_OWNER_SOURCE),
     the peer belongs to a different Node, so its sub-edges are left alone; only the inbound
     pointer itself is closed.
     """
@@ -118,9 +117,9 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     // ----------------------------------------------------------
     // For each inbound edge to active_node, find the latest active edge on the branch
     // ----------------------------------------------------------
-    MATCH (active_node)<-[r:IS_RELATED|HAS_SOURCE|HAS_OWNER|HAS_OWNER_SOURCE]-(peer:Attribute|Relationship|Node|LineageSet)
-    // The owner and source edges to a removed node stay open, as after the delete of the node.
-    WHERE NOT (type(r) IN ["HAS_OWNER", "HAS_SOURCE"] AND NOT peer:Relationship)
+    MATCH (active_node)<-[r:IS_RELATED|HAS_SOURCE|HAS_OWNER_SOURCE]-(peer:Attribute|Relationship|Node|LineageSet)
+    // The source edges to a removed node stay open, as after the delete of the node.
+    WHERE NOT (type(r) = "HAS_SOURCE" AND NOT peer:Relationship)
     WITH DISTINCT active_node, type(r) AS edge_type, peer
     CALL (active_node, edge_type, peer) {
         MATCH (active_node)<-[r:$(edge_type)]-(peer)
@@ -169,8 +168,8 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // For inbound IS_RELATED, the Relationship vertex (peer_node) is being torn down.
-    // Close its other sub-edges (IS_PROTECTED, HAS_SOURCE, HAS_OWNER, far-side IS_RELATED)
-    // on the same branch. HAS_SOURCE/HAS_OWNER/HAS_OWNER_SOURCE inbound do NOT need this — their peer
+    // Close its other sub-edges (IS_PROTECTED, HAS_SOURCE, far-side IS_RELATED)
+    // on the same branch. HAS_SOURCE/HAS_OWNER_SOURCE inbound do NOT need this — their peer
     // is or belongs to another Node and stays active.
     // ----------------------------------------------------------
     WITH DISTINCT active_node, peer_node, rel_inbound

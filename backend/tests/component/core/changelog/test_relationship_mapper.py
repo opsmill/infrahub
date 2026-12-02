@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 async def test_add_peer_from_one_cardinality_relationship_records_the_edge_metadata(
     db: InfrahubDatabase, default_branch: Branch, animal_person_schema: SchemaBranch
 ) -> None:
-    """Adding a one-cardinality peer records the edge's source, owner and is_protected metadata."""
+    """Adding a one-cardinality peer records the edge's source and is_protected metadata."""
     person_schema = animal_person_schema.get(name="TestPerson")
     dog_schema = animal_person_schema.get(name="TestDog")
 
@@ -26,9 +26,6 @@ async def test_add_peer_from_one_cardinality_relationship_records_the_edge_metad
     edge_source = await Node.init(db=db, schema=person_schema, branch=default_branch)
     await edge_source.new(db=db, name="Source")
     await edge_source.save(db=db)
-    edge_owner = await Node.init(db=db, schema=person_schema, branch=default_branch)
-    await edge_owner.new(db=db, name="Owner")
-    await edge_owner.save(db=db)
     dog = await Node.init(db=db, schema=dog_schema, branch=default_branch)
     await dog.new(db=db, name="Rocky", breed="Labrador", owner=owner)
     await dog.save(db=db)
@@ -40,7 +37,6 @@ async def test_add_peer_from_one_cardinality_relationship_records_the_edge_metad
         data={
             "id": owner.id,
             "_relation__source": edge_source.id,
-            "_relation__owner": edge_owner.id,
             "_relation__is_protected": True,
         },
     )
@@ -52,5 +48,4 @@ async def test_add_peer_from_one_cardinality_relationship_records_the_edge_metad
     assert isinstance(changelog, RelationshipCardinalityOneChangelog)
     assert changelog.peer_id == owner.id
     assert changelog.properties["source"].value == edge_source.id
-    assert changelog.properties["owner"].value == edge_owner.id
     assert changelog.properties["is_protected"].value is True

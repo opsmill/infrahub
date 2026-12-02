@@ -56,26 +56,27 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
 - The read gives the owner state of a `LineageSet` from its `HAS_OWNER` edges only. A set that holds only
   `HAS_SOURCE` edges gives no owner state, so the relationship inherits its owners
   (`OwnershipRepository.read`).
-- The `HAS_OWNER` and `HAS_SOURCE` edges of a `Relationship` vertex (the properties of one link) keep one target
-  and are not part of this model. The upgrade closes the `HAS_OWNER` edges of links on every branch (`m088`), and
-  keeps their `HAS_SOURCE` edges.
-  The merge of a branch that deletes a node closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship`
-  vertex to that node, and the `HAS_SOURCE` edges from an `Attribute` vertex. The `HAS_OWNER` edges from a `Node`,
-  `Attribute` or `LineageSet` vertex and the `HAS_SOURCE` edges from a `Node` or `LineageSet` vertex stay, so that a
-  list shows a deleted owner or a deleted source.
+- A link has no owner. The save of a link writes no `HAS_OWNER` edge from its `Relationship` vertex, and an
+  `owner` given to a link (`_relation__owner`) has no effect. The queries that read, diff, merge or delete a link do
+  not read the `HAS_OWNER` edges of a `Relationship` vertex. The upgrade closes these edges on every branch (`m088`).
+- The `HAS_SOURCE` edge of a `Relationship` vertex (the source of one link) keeps one target and is not part of this
+  model. The upgrade keeps it.
+  The merge of a branch that deletes a node closes the `HAS_SOURCE` edges from a `Relationship` or an `Attribute`
+  vertex to that node. The `HAS_OWNER` edges from a `Node`, `Attribute` or `LineageSet` vertex and the `HAS_SOURCE`
+  edges from a `Node` or `LineageSet` vertex stay, so that a list shows a deleted owner or a deleted source.
   The merge of a branch that deletes a node closes the owner edges and the source edges of its sets on the default
   branch (`BulkMergeNodeExistenceQuery`).
 - A read applies one of two rules to the `HAS_OWNER` and `HAS_SOURCE` edges of a vertex:
   - From a `Node`, `Attribute` or `LineageSet` vertex, the read takes the latest edge for each peer, so several
     owners can be active together (`NodeOwnerStateReadQuery`, and the `owner` and `source` properties in
     `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of these vertices use this rule too.
-  - From a `Relationship` vertex, the read takes the latest edge for each edge type, so the link has one owner and
-    one source at most (`core/query/relationship.py`).
+  - From a `Relationship` vertex, the read takes the latest `HAS_SOURCE` edge, so the link has one source at most
+    (`core/query/relationship.py`).
 - The merge copies an owner edge or a source edge of the branch also when its owner or source is deleted, so the
   default branch reads the same list as the branch and the diff. Only the `HAS_OWNER_SOURCE` mark needs a live
   template.
 - The changelog of a merge records no change for an owner list or a source list that the default branch held just
-  before the merge (`DiffChangelogCollector`). An attribute value and the owner of one link have no such check: the
+  before the merge (`DiffChangelogCollector`). An attribute value and the source of one link have no such check: the
   changelog records them also when the default branch holds the same value.
 - The diff reads the default branch changes of each node whose owners or sources changed on the branch
   (`DiffCalculator`). So a delete of the node on the default branch gives a node conflict that cannot be resolved.
@@ -253,13 +254,12 @@ branches and at all times, so a closed edge also makes the query read the holder
 
 - An owner is an account or an account group (`OWNER_KINDS` in `core/ownership/input.py`). A repository is refused.
 - No code checks the kind of a source.
-- The create and the update of a node check the `owner` property of each attribute and of each link before the first
-  write (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The
-  update checks only an owner that the database does not hold yet, so an owner that was deleted later does not stop
-  the update. To compare a link with the database, the update first resolves the peers of each relationship that has
-  a link with an owner. So a resource pool gives the peer before the check, as in the GraphQL mutations, which
-  resolve all peers before the save. An owner of another kind, or an owner that does not exist, raises `ValidationError` with the path of
-  the field, for example `color.owner`. The save of one attribute or of one link checks its own new owner too.
+- The create and the update of a node check the `owner` property of each attribute before the first write
+  (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The update
+  checks only an owner that the database does not hold yet, so an owner that was deleted later does not stop the
+  update. An owner of another kind, or an owner that does not exist, raises `ValidationError` with the path of the
+  attribute, for example `color.owner`. The save of one attribute checks its own new owner too.
+- A link has no owner, so no write checks an `owner` given to a link.
 
 ## Resolution
 
@@ -372,7 +372,7 @@ The reserved names of the holders that are not attributes are in `core/ownership
   start at each node of the kind, at its attributes and at its `LineageSet` vertices. For the edges that end at a node
   of the kind, it does what a delete of the node does: it closes each `HAS_OWNER_SOURCE` edge, and the `HAS_OWNER`
   and `HAS_SOURCE` edges from a node, an attribute or a `LineageSet` stay, so a removed owner or source stays in the
-  list. It closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship` vertex.
+  list. It closes the `HAS_SOURCE` edges from a `Relationship` vertex.
 - The attribute rename (`AttributeRenameQuery`) copies each edge type between the attribute and each other vertex,
   so an attribute keeps a source and an owner that are the same node.
 - The attribute removal (`AttributeRemoveQuery`) ends each edge type between the attribute and each other vertex,
@@ -413,9 +413,6 @@ the row of that branch, and a peer that another branch added shows in it too.
 
 - The diff and the merge of owners read branch-aware nodes, and the branch-aware attributes of all nodes. The owners
   of a relationship field (`FIELD_SET`) follow the branch support of the node, not of the relationship.
-- Outside a transaction, a pool allocation for the peer of a link with an owner stays when the owner kind check
-  then refuses the owner. The update resolves the peers of a relationship before the check, to compare each link
-  with the database.
 - Of the attribute owners, the upgrade ends only the repositories (`m086`). An attribute owner of another kind that
   is not an account or an account group stays readable. `infrahub db ownership-report` lists them, by kind, before
   the upgrade. The upgrade ends the owners of all links (`m088`).
@@ -458,14 +455,6 @@ the row of that branch, and a peer that another branch added shows in it too.
   edges of the branch, not the values of the diff, so the merge result does not change.
 - An event stores the owners of an attribute as the `owner` or the `owners` property of the attribute, in its payload
   only.
-- The owner of one link (the `HAS_OWNER` edge of a `Relationship` vertex) keeps the behavior before owner lists at a merge.
-  Three tests in `test_ownership_scenarios.py` mark these cases as expected failures:
-  - The changelog of the merge records the owner of a link also when the default branch already holds the same
-    owner, for example after the same change on both branches.
-  - The changelog of the merge records the branch value of a link owner when the conflict selects the default
-    branch.
-  - The merge does not copy the `HAS_OWNER` edge of a link to a deleted owner. The default branch then reads no
-    owner on the link, and the branch reads the deleted owner.
 - The global edges of a `LineageSet` that a schema change hides never close. The retirement of branch-agnostic data
   (`core/query/agnostic_retention.py`) reads only `Attribute` and `Relationship` vertices.
 - A `HAS_OWNER_SOURCE` edge of the global branch stays open after the delete of a branch-aware object template.

@@ -48,7 +48,7 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
 
     For every node of the given kinds, every ``Relationship`` vertex carrying one of the given
     identifiers is torn down: both ``IS_RELATED`` edges and the vertex's ``IS_PROTECTED`` /
-    ``HAS_SOURCE`` / ``HAS_OWNER`` sub-edges. A vertex is skipped when either of its endpoint nodes is
+    ``HAS_SOURCE`` sub-edges. A vertex is skipped when either of its endpoint nodes is
     one of ``kinds_to_skip`` (a kind that still declares the identifier, e.g. a surviving inverse side
     or an inheriting kind that overrides the relationship). Because the data is only closed once no
     schema references the identifier, edge direction does not need to be considered.

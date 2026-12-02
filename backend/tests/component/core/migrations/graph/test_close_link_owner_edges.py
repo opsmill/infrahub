@@ -18,6 +18,16 @@ MATCH (:Node {uuid: $node_id})-[:IS_RELATED]-(:Relationship)-[r:HAS_OWNER]->(:No
 WHERE r.branch = $branch AND r.status = "active" AND r.to IS NULL
 SET r.to = $at
 """
+# The read of a link owner of the release before the upgrade, which the current release does not run.
+READ_LINK_OWNER = """
+MATCH (link:Relationship {uuid: $link_id})
+OPTIONAL MATCH (link)-[r:HAS_OWNER]->(owner:Node)
+WHERE %(branch_filter)s
+WITH r, owner
+ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+LIMIT 1
+RETURN CASE WHEN r.status = "active" THEN owner.uuid ELSE NULL END AS owner_id
+"""
 EDGES = """
 MATCH (holder)-[r:HAS_OWNER|HAS_SOURCE]->(peer)
 RETURN labels(holder) AS holder_labels, type(r) AS edge_type, peer.uuid AS peer_id, r.branch AS branch,
@@ -47,14 +57,17 @@ async def _link(
         branch=branch,
         id=node_id,
         at=at,
-        include_metadata=MetadataOptions.OWNER | MetadataOptions.SOURCE,
+        include_metadata=MetadataOptions.SOURCE,
         raise_on_error=True,
     )
     links = await node.get_relationship(name=field_name).get_relationships(db=db)
     assert len(links) == 1
-    owner_id = None if links[0].owner_id is None else str(links[0].owner_id)
+    branch_filter, params = branch.get_query_filter_path(at=Timestamp(at))
+    result = await db.execute_query(
+        query=READ_LINK_OWNER % {"branch_filter": branch_filter}, params={**params, "link_id": links[0].id}
+    )
     source_id = None if links[0].source_id is None else str(links[0].source_id)
-    return owner_id, source_id
+    return result[0]["owner_id"], source_id
 
 
 async def _close_link_owner(db: InfrahubDatabase, branch: Branch, node_id: str, owner_id: str) -> None:

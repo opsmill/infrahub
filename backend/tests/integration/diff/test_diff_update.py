@@ -140,12 +140,12 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         people = await Node.init(schema=InfrahubKind.STANDARDGROUP, db=db)
         await people.new(db=db, name="people", members=[john])
         await people.save(db=db)
-        main_owner = await Node.init(schema=InfrahubKind.ACCOUNT, db=db)
-        await main_owner.new(db=db, name="main-owner", password="MainOwnerPassword123")
-        await main_owner.save(db=db)
-        branch_owner = await Node.init(schema=InfrahubKind.ACCOUNT, db=db)
-        await branch_owner.new(db=db, name="branch-owner", password="BranchOwnerPassword123")
-        await branch_owner.save(db=db)
+        main_source = await Node.init(schema=InfrahubKind.ACCOUNT, db=db)
+        await main_source.new(db=db, name="main-source", password="MainSourcePassword123")
+        await main_source.save(db=db)
+        branch_source = await Node.init(schema=InfrahubKind.ACCOUNT, db=db)
+        await branch_source.new(db=db, name="branch-source", password="BranchSourcePassword123")
+        await branch_source.save(db=db)
 
         jesko = await Node.init(schema=TestKind.CAR, db=db)
         await jesko.new(
@@ -186,8 +186,8 @@ class TestDiffUpdateConflict(TestInfrahubApp):
             "omnicorp": omnicorp,
             "cyberdyne": cyberdyne,
             "people": people,
-            "main_owner": main_owner,
-            "branch_owner": branch_owner,
+            "main_source": main_source,
+            "branch_source": branch_source,
             "jesko": jesko,
             "t_800": t_800,
             "ed_209": ed_209,
@@ -547,17 +547,17 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         john_id = initial_dataset["john"].get_id()
         john_node = await NodeManager.get_one(db=db, id=john_id)
         john_label = await john_node.get_display_label(db=db)
-        main_owner_id = initial_dataset["main_owner"].get_id()
-        main_owner_node = await NodeManager.get_one(db=db, id=main_owner_id)
-        main_owner_label = await main_owner_node.get_display_label(db=db)
-        branch_owner_id = initial_dataset["branch_owner"].get_id()
-        branch_owner_node = await NodeManager.get_one(db=db, id=branch_owner_id)
-        branch_owner_label = await branch_owner_node.get_display_label(db=db)
+        main_source_id = initial_dataset["main_source"].get_id()
+        main_source_node = await NodeManager.get_one(db=db, id=main_source_id)
+        main_source_label = await main_source_node.get_display_label(db=db)
+        branch_source_id = initial_dataset["branch_source"].get_id()
+        branch_source_node = await NodeManager.get_one(db=db, id=branch_source_id)
+        branch_source_label = await branch_source_node.get_display_label(db=db)
         t_800_main = await NodeManager.get_one(db=db, branch=default_branch, id=t_800_id)
-        await t_800_main.owner.update(db=db, data={"id": john_id, "_relation__owner": main_owner_id})
+        await t_800_main.owner.update(db=db, data={"id": john_id, "_relation__source": main_source_id})
         await t_800_main.save(db=db)
         t_800_branch = await NodeManager.get_one(db=db, branch=diff_branch, id=t_800_id)
-        await t_800_branch.owner.update(db=db, data={"id": john_id, "_relation__owner": branch_owner_id})
+        await t_800_branch.owner.update(db=db, data={"id": john_id, "_relation__source": branch_source_id})
         await t_800_branch.save(db=db)
         t_800_label = await t_800_main.get_display_label(db=db)
         changes_done_time = Timestamp()
@@ -587,7 +587,7 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         assert owner_element.contains_conflict
         assert owner_element.peer_label == john_label
         properties_by_type = {p.property_type: p for p in owner_element.properties}
-        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.IS_RELATED}
+        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_SOURCE, DatabaseEdgeType.IS_RELATED}
         is_related_property = properties_by_type[DatabaseEdgeType.IS_RELATED]
         assert is_related_property.action is DiffAction.UNCHANGED
         assert is_related_property.conflict is None
@@ -595,26 +595,26 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         assert is_related_property.new_value == john_id
         assert is_related_property.previous_label == john_label
         assert is_related_property.new_label == john_label
-        owner_property = properties_by_type[DatabaseEdgeType.HAS_OWNER]
-        assert owner_property.action is DiffAction.ADDED
-        assert owner_property.previous_value is None
-        assert owner_property.new_value == branch_owner_id
-        assert owner_property.new_label == branch_owner_label
-        assert owner_property.conflict
-        assert owner_property.conflict.base_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.base_branch_value == main_owner_id
-        assert owner_property.conflict.base_branch_label == main_owner_label
-        assert owner_property.conflict.diff_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.diff_branch_value == branch_owner_id
-        assert owner_property.conflict.diff_branch_label == branch_owner_label
-        assert owner_property.conflict.selected_branch is None
+        source_property = properties_by_type[DatabaseEdgeType.HAS_SOURCE]
+        assert source_property.action is DiffAction.ADDED
+        assert source_property.previous_value is None
+        assert source_property.new_value == branch_source_id
+        assert source_property.new_label == branch_source_label
+        assert source_property.conflict
+        assert source_property.conflict.base_branch_action is DiffAction.ADDED
+        assert source_property.conflict.base_branch_value == main_source_id
+        assert source_property.conflict.base_branch_label == main_source_label
+        assert source_property.conflict.diff_branch_action is DiffAction.ADDED
+        assert source_property.conflict.diff_branch_value == branch_source_id
+        assert source_property.conflict.diff_branch_label == branch_source_label
+        assert source_property.conflict.selected_branch is None
         self.track_item(
             "cardinality_one_property_conflict_a",
             TrackedConflict(
-                conflict_id=owner_property.conflict.uuid,
+                conflict_id=source_property.conflict.uuid,
                 keep_branch=BranchConflictKeep.SOURCE,
                 conflict_selection=ConflictSelection.DIFF_BRANCH,
-                expected_value=branch_owner_id,
+                expected_value=branch_source_id,
                 node_id=t_800_id,
             ),
         )
@@ -632,7 +632,7 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         assert car_element.contains_conflict
         assert car_element.peer_label == t_800_label
         properties_by_type = {p.property_type: p for p in car_element.properties}
-        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.IS_RELATED}
+        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_SOURCE, DatabaseEdgeType.IS_RELATED}
         is_related_property = properties_by_type[DatabaseEdgeType.IS_RELATED]
         assert is_related_property.action is DiffAction.UNCHANGED
         assert is_related_property.conflict is None
@@ -640,25 +640,25 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         assert is_related_property.new_value == t_800_id
         assert is_related_property.previous_label == t_800_label
         assert is_related_property.new_label == t_800_label
-        owner_property = properties_by_type[DatabaseEdgeType.HAS_OWNER]
-        assert owner_property.action is DiffAction.ADDED
-        assert owner_property.previous_value is None
-        assert owner_property.new_value == branch_owner_id
-        assert owner_property.conflict
-        assert owner_property.conflict.base_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.base_branch_value == main_owner_id
-        assert owner_property.conflict.base_branch_label == main_owner_label
-        assert owner_property.conflict.diff_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.diff_branch_value == branch_owner_id
-        assert owner_property.conflict.diff_branch_label == branch_owner_label
-        assert owner_property.conflict.selected_branch is None
+        source_property = properties_by_type[DatabaseEdgeType.HAS_SOURCE]
+        assert source_property.action is DiffAction.ADDED
+        assert source_property.previous_value is None
+        assert source_property.new_value == branch_source_id
+        assert source_property.conflict
+        assert source_property.conflict.base_branch_action is DiffAction.ADDED
+        assert source_property.conflict.base_branch_value == main_source_id
+        assert source_property.conflict.base_branch_label == main_source_label
+        assert source_property.conflict.diff_branch_action is DiffAction.ADDED
+        assert source_property.conflict.diff_branch_value == branch_source_id
+        assert source_property.conflict.diff_branch_label == branch_source_label
+        assert source_property.conflict.selected_branch is None
         self.track_item(
             "cardinality_one_property_conflict_b",
             TrackedConflict(
-                conflict_id=owner_property.conflict.uuid,
+                conflict_id=source_property.conflict.uuid,
                 keep_branch=BranchConflictKeep.SOURCE,
                 conflict_selection=ConflictSelection.DIFF_BRANCH,
-                expected_value=branch_owner_id,
+                expected_value=branch_source_id,
                 node_id=john_id,
             ),
         )
@@ -669,14 +669,14 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         diff_branch = registry.get_branch_from_registry(branch=BRANCH_NAME)
         omnicorp_id = initial_dataset["omnicorp"].get_id()
         murphy_id = initial_dataset["murphy"].get_id()
-        main_owner_id = initial_dataset["main_owner"].get_id()
-        branch_owner_id = initial_dataset["branch_owner"].get_id()
+        main_source_id = initial_dataset["main_source"].get_id()
+        branch_source_id = initial_dataset["branch_source"].get_id()
 
         omnicorp_main = await NodeManager.get_one(db=db, branch=default_branch, id=omnicorp_id)
-        await omnicorp_main.customers.update(db=db, data={"id": murphy_id, "_relation__owner": main_owner_id})
+        await omnicorp_main.customers.update(db=db, data={"id": murphy_id, "_relation__source": main_source_id})
         await omnicorp_main.save(db=db)
         omnicorp_branch = await NodeManager.get_one(db=db, branch=diff_branch, id=omnicorp_id)
-        await omnicorp_branch.customers.update(db=db, data={"id": murphy_id, "_relation__owner": branch_owner_id})
+        await omnicorp_branch.customers.update(db=db, data={"id": murphy_id, "_relation__source": branch_source_id})
         await omnicorp_branch.save(db=db)
         changes_done_time = Timestamp()
 
@@ -706,29 +706,29 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         customer_element = elements_by_peer_id[murphy_id]
         assert customer_element.contains_conflict
         properties_by_type = {p.property_type: p for p in customer_element.properties}
-        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.IS_RELATED}
+        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_SOURCE, DatabaseEdgeType.IS_RELATED}
         is_related_property = properties_by_type[DatabaseEdgeType.IS_RELATED]
         assert is_related_property.action is DiffAction.UNCHANGED
         assert is_related_property.conflict is None
         assert is_related_property.previous_value == murphy_id
         assert is_related_property.new_value == murphy_id
-        owner_property = properties_by_type[DatabaseEdgeType.HAS_OWNER]
-        assert owner_property.action is DiffAction.ADDED
-        assert owner_property.previous_value is None
-        assert owner_property.new_value == branch_owner_id
-        assert owner_property.conflict
-        assert owner_property.conflict.base_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.base_branch_value == main_owner_id
-        assert owner_property.conflict.diff_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.diff_branch_value == branch_owner_id
-        assert owner_property.conflict.selected_branch is None
+        source_property = properties_by_type[DatabaseEdgeType.HAS_SOURCE]
+        assert source_property.action is DiffAction.ADDED
+        assert source_property.previous_value is None
+        assert source_property.new_value == branch_source_id
+        assert source_property.conflict
+        assert source_property.conflict.base_branch_action is DiffAction.ADDED
+        assert source_property.conflict.base_branch_value == main_source_id
+        assert source_property.conflict.diff_branch_action is DiffAction.ADDED
+        assert source_property.conflict.diff_branch_value == branch_source_id
+        assert source_property.conflict.selected_branch is None
         self.track_item(
             "cardinality_many_property_conflict",
             TrackedConflict(
-                conflict_id=owner_property.conflict.uuid,
+                conflict_id=source_property.conflict.uuid,
                 keep_branch=BranchConflictKeep.SOURCE,
                 conflict_selection=ConflictSelection.DIFF_BRANCH,
-                expected_value=branch_owner_id,
+                expected_value=branch_source_id,
                 node_id=omnicorp_id,
             ),
         )
@@ -938,8 +938,8 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         diff_branch = registry.get_branch_from_registry(branch=BRANCH_NAME)
         t_800_id = initial_dataset["t_800"].get_id()
         john_id = initial_dataset["john"].get_id()
-        branch_owner_id = initial_dataset["branch_owner"].get_id()
-        main_owner_id = initial_dataset["main_owner"].get_id()
+        branch_source_id = initial_dataset["branch_source"].get_id()
+        main_source_id = initial_dataset["main_source"].get_id()
         diff = await self.get_branch_diff(db=db, branch=diff_branch)
 
         # check EnrichedDiff
@@ -957,18 +957,18 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         elements_by_peer_id = {e.peer_id: e for e in manufacturer_rel.relationships}
         manufacturer_element = elements_by_peer_id[john_id]
         properties_by_type = {p.property_type: p for p in manufacturer_element.properties}
-        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.IS_RELATED}
-        owner_property = properties_by_type[DatabaseEdgeType.HAS_OWNER]
-        assert owner_property.action is DiffAction.ADDED
-        assert owner_property.previous_value is None
-        assert owner_property.new_value == branch_owner_id
-        assert owner_property.conflict
-        assert owner_property.conflict.uuid == cardinality_one_property_conflict_a.conflict_id
-        assert owner_property.conflict.base_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.base_branch_value == main_owner_id
-        assert owner_property.conflict.diff_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.diff_branch_value == branch_owner_id
-        assert owner_property.conflict.selected_branch is cardinality_one_property_conflict_a.conflict_selection
+        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_SOURCE, DatabaseEdgeType.IS_RELATED}
+        source_property = properties_by_type[DatabaseEdgeType.HAS_SOURCE]
+        assert source_property.action is DiffAction.ADDED
+        assert source_property.previous_value is None
+        assert source_property.new_value == branch_source_id
+        assert source_property.conflict
+        assert source_property.conflict.uuid == cardinality_one_property_conflict_a.conflict_id
+        assert source_property.conflict.base_branch_action is DiffAction.ADDED
+        assert source_property.conflict.base_branch_value == main_source_id
+        assert source_property.conflict.diff_branch_action is DiffAction.ADDED
+        assert source_property.conflict.diff_branch_value == branch_source_id
+        assert source_property.conflict.selected_branch is cardinality_one_property_conflict_a.conflict_selection
         # person-side
         john_node = nodes_by_id[john_id]
         assert john_node.action is DiffAction.UPDATED
@@ -980,23 +980,23 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         elements_by_peer_id = {e.peer_id: e for e in cars_rel.relationships}
         car_element = elements_by_peer_id[t_800_id]
         properties_by_type = {p.property_type: p for p in car_element.properties}
-        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.IS_RELATED}
+        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_SOURCE, DatabaseEdgeType.IS_RELATED}
         is_related_property = properties_by_type[DatabaseEdgeType.IS_RELATED]
         assert is_related_property.action is DiffAction.UNCHANGED
         assert is_related_property.conflict is None
         assert is_related_property.previous_value == t_800_id
         assert is_related_property.new_value == t_800_id
-        owner_property = properties_by_type[DatabaseEdgeType.HAS_OWNER]
-        assert owner_property.action is DiffAction.ADDED
-        assert owner_property.previous_value is None
-        assert owner_property.new_value == branch_owner_id
-        assert owner_property.conflict
-        assert owner_property.conflict.uuid == cardinality_one_property_conflict_b.conflict_id
-        assert owner_property.conflict.base_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.base_branch_value == main_owner_id
-        assert owner_property.conflict.diff_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.diff_branch_value == branch_owner_id
-        assert owner_property.conflict.selected_branch is cardinality_one_property_conflict_b.conflict_selection
+        source_property = properties_by_type[DatabaseEdgeType.HAS_SOURCE]
+        assert source_property.action is DiffAction.ADDED
+        assert source_property.previous_value is None
+        assert source_property.new_value == branch_source_id
+        assert source_property.conflict
+        assert source_property.conflict.uuid == cardinality_one_property_conflict_b.conflict_id
+        assert source_property.conflict.base_branch_action is DiffAction.ADDED
+        assert source_property.conflict.base_branch_value == main_source_id
+        assert source_property.conflict.diff_branch_action is DiffAction.ADDED
+        assert source_property.conflict.diff_branch_value == branch_source_id
+        assert source_property.conflict.selected_branch is cardinality_one_property_conflict_b.conflict_selection
 
         # check CoreDataChecks
         _, data_validator = await self._get_proposed_change_and_data_validator(db=db)
@@ -1025,8 +1025,8 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         diff_branch = registry.get_branch_from_registry(branch=BRANCH_NAME)
         omnicorp_id = initial_dataset["omnicorp"].get_id()
         murphy_id = initial_dataset["murphy"].get_id()
-        main_owner_id = initial_dataset["main_owner"].get_id()
-        branch_owner_id = initial_dataset["branch_owner"].get_id()
+        main_source_id = initial_dataset["main_source"].get_id()
+        branch_source_id = initial_dataset["branch_source"].get_id()
         diff = await self.get_branch_diff(db=db, branch=diff_branch)
 
         # check EnrichedDiff
@@ -1044,23 +1044,23 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         customers_element = elements_by_peer_id[murphy_id]
         assert customers_element.action is DiffAction.UPDATED
         properties_by_type = {p.property_type: p for p in customers_element.properties}
-        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.IS_RELATED}
+        assert set(properties_by_type.keys()) == {DatabaseEdgeType.HAS_SOURCE, DatabaseEdgeType.IS_RELATED}
         is_related_property = properties_by_type[DatabaseEdgeType.IS_RELATED]
         assert is_related_property.action is DiffAction.UNCHANGED
         assert is_related_property.conflict is None
         assert is_related_property.previous_value == murphy_id
         assert is_related_property.new_value == murphy_id
-        owner_property = properties_by_type[DatabaseEdgeType.HAS_OWNER]
-        assert owner_property.action is DiffAction.ADDED
-        assert owner_property.previous_value is None
-        assert owner_property.new_value == branch_owner_id
-        assert owner_property.conflict
-        assert owner_property.conflict.uuid == cardinality_many_property_conflict.conflict_id
-        assert owner_property.conflict.base_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.base_branch_value == main_owner_id
-        assert owner_property.conflict.diff_branch_action is DiffAction.ADDED
-        assert owner_property.conflict.diff_branch_value == branch_owner_id
-        assert owner_property.conflict.selected_branch is cardinality_many_property_conflict.conflict_selection
+        source_property = properties_by_type[DatabaseEdgeType.HAS_SOURCE]
+        assert source_property.action is DiffAction.ADDED
+        assert source_property.previous_value is None
+        assert source_property.new_value == branch_source_id
+        assert source_property.conflict
+        assert source_property.conflict.uuid == cardinality_many_property_conflict.conflict_id
+        assert source_property.conflict.base_branch_action is DiffAction.ADDED
+        assert source_property.conflict.base_branch_value == main_source_id
+        assert source_property.conflict.diff_branch_action is DiffAction.ADDED
+        assert source_property.conflict.diff_branch_value == branch_source_id
+        assert source_property.conflict.selected_branch is cardinality_many_property_conflict.conflict_selection
         # check CoreDataChecks
         _, data_validator = await self._get_proposed_change_and_data_validator(db=db)
         core_data_checks = await data_validator.checks.get_peers(db=db)
@@ -1214,12 +1214,12 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         t_800_id = initial_dataset["t_800"].get_id()
         t_800_main = await NodeManager.get_one(db=db, branch=default_branch, id=t_800_id)
         owner_rel = await t_800_main.owner.get(db=db)
-        owner_of_property = await owner_rel.get_owner(db=db)
-        assert owner_of_property.get_id() == cardinality_one_property_conflict_a.expected_value
+        source_of_property = await owner_rel.get_source(db=db)
+        assert source_of_property.get_id() == cardinality_one_property_conflict_a.expected_value
         cardinality_one_property_conflict_b = self.retrieve_item("cardinality_one_property_conflict_b")
         car_element = john_car_rels_by_peer_id[t_800_id]
-        owner_of_property = await car_element.get_owner(db=db)
-        assert owner_of_property.get_id() == cardinality_one_property_conflict_b.expected_value
+        source_of_property = await car_element.get_source(db=db)
+        assert source_of_property.get_id() == cardinality_one_property_conflict_b.expected_value
 
         # cardinality many property conflict
         murphy_id = initial_dataset["murphy"].get_id()
@@ -1227,8 +1227,8 @@ class TestDiffUpdateConflict(TestInfrahubApp):
         omnicorp_customers_rels = await omnicorp_main.customers.get(db=db)
         omnicorp_customers_rels_by_peer_id = {c.get_peer_id(): c for c in omnicorp_customers_rels}
         murphy_customer_rel = omnicorp_customers_rels_by_peer_id[murphy_id]
-        owner_of_property = await murphy_customer_rel.get_owner(db=db)
-        assert owner_of_property.get_id() == cardinality_many_property_conflict.expected_value
+        source_of_property = await murphy_customer_rel.get_source(db=db)
+        assert source_of_property.get_id() == cardinality_many_property_conflict.expected_value
 
         # validate diff not updated for deleted branch
         fresh_deleted_branch_diff = await self.get_branch_diff(db=db, branch=deleted_branch)

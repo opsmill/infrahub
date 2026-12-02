@@ -1311,7 +1311,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
         return node_changelog
 
     async def _check_property_owner_kinds(self, db: InfrahubDatabase) -> None:
-        """Refuse the create when an attribute or a link has an owner that is not an account or an account group.
+        """Refuse the create when an attribute has an owner that is not an account or an account group.
 
         Raises:
             ValidationError: When an owner is not found, or is not an account or an account group.
@@ -1322,26 +1322,18 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             for name in self._attributes
             if (attr := self.get_attribute(name=name)).owner_id
         }
-        for name in self._relationships:
-            if link_owner_ids := [
-                str(rel.owner_id) for rel in self.get_relationship(name=name)._relationships if rel.owner_id
-            ]:
-                owner_ids[_owner_path(name)] = link_owner_ids
         await check_field_owner_kinds(
             lookup=OwnershipRepository(db=db, branch=self._branch, at=None), owner_ids=owner_ids
         )
 
-    async def _check_changed_owner_kinds(
-        self, db: InfrahubDatabase, at: Timestamp, fields: list[str] | None, user_id: str
-    ) -> None:
-        """Refuse the update before any write when it gives an attribute or a link an owner of another kind.
+    async def _check_changed_owner_kinds(self, db: InfrahubDatabase, at: Timestamp, fields: list[str] | None) -> None:
+        """Refuse the update before any write when it gives an attribute an owner of another kind.
 
         An owner that the database already holds is not checked again, so an owner that was deleted later does not
         stop the update.
 
         Raises:
             ValidationError: When a new owner is not found, or is not an account or an account group.
-            NodeNotFoundError: When the peer of a link with an owner, given by HFID or by pool, is not found.
 
         """
         owner_ids: dict[str, list[str]] = {}
@@ -1365,23 +1357,6 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
                 stored_owner = stored_attr.node_properties.get(NodeProperty.OWNER.value)
                 if stored_owner is None or stored_owner.uuid != str(attr.owner_id):
                     owner_ids[_owner_path(attr.name)] = [str(attr.owner_id)]
-        for name in self._relationships:
-            manager = self.get_relationship(name=name)
-            links = [rel for rel in manager._relationships if rel.owner_id]
-            if (fields and name not in fields) or not links:
-                continue
-            # The comparison with the database needs the ID of each peer, also of a peer given by HFID or by pool.
-            await manager.resolve(db=db, user_id=user_id)
-            details = await manager.refresh_update_details(
-                db=db, branch_agnostic=manager.schema.branch is BranchSupportType.AGNOSTIC
-            )
-            if link_owner_ids := [
-                str(rel.owner_id)
-                for rel in links
-                if (stored_link := details.peers_database.get(str(rel.peer_id))) is None
-                or NodeProperty.OWNER.value in rel.compare_properties_with_data(data=stored_link)
-            ]:
-                owner_ids[_owner_path(name)] = link_owner_ids
         await check_field_owner_kinds(
             lookup=OwnershipRepository(db=db, branch=self._branch, at=None), owner_ids=owner_ids
         )
@@ -1412,7 +1387,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             raise NodeNotFoundError(node_type=self.get_kind(), identifier=self.get_id(), branch_name=self._branch.name)
         update_at = Timestamp(at)
         node_changelog = NodeChangelog(node_id=self.get_id(), node_kind=self.get_kind(), display_label="")
-        await self._check_changed_owner_kinds(db=db, at=update_at, fields=fields, user_id=user_id)
+        await self._check_changed_owner_kinds(db=db, at=update_at, fields=fields)
 
         # Go over the list of Attribute and update them one by one
         for name in self._attributes:
