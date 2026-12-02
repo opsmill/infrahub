@@ -75,9 +75,13 @@ inherited element on the generic only (`SchemaUpdateValidationResult._process_at
 The rewrite of the path properties of a kind to the names after the operations runs before
 processing. `FieldNameChanges.rewrite_paths` returns one record for each path property it changes,
 whose sources are `name` of each renamed attribute or relationship that the value before named, and
-each removed one that it named. `SchemaChangeApplier._apply_without_processing` collects them, and
-`SchemaChangeApplier.apply` returns an `AppliedSchema` whose `derivations` hold the records of the
-rewrite, then those of processing.
+each removed one that it named. `SchemaChangeApplier.apply` then processes its copy of the schema
+through the processor it is built with, typed by the `SchemaProcessor` protocol of `applier.py`. The
+factory builds the applier with `schema_processor.py::SchemaBranchProcessor`, which calls
+`SchemaBranch.process` on that copy. `apply` returns an `AppliedSchema`, whose schema is always
+processed: the records of the rewrite are in `rewrite_derivations` and those of processing in
+`processing_derivations`. Its property `derivations` joins the two lists, the records of the rewrite
+first, and the candidate builder passes it to the linker.
 
 Three rewrites of the path properties of a kind build their records with one function,
 `path_property_derivations` of `core/schema/derivation.py`: the rewrite of the applier
@@ -186,10 +190,11 @@ still holds it.
   `test_each_item_of_a_schema_change_has_its_exact_causes` and the tests beside it assert the exact
   causes of each item of a load.
 - `test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record`, in the same module,
-  diffs the schema before processing, which `ProcessingRunRecordingApplier` keeps, with the processed
-  schema and fails for a migration or validation of that diff whose value, at its `target_path`, no
-  record of the processing run derives. It also catches a missing derived cause beside a stated one.
-  It leaves out the kinds that the load adds or removes.
+  builds the applier with `RecordingSchemaProcessor` of `helpers.py`, which keeps a copy of the schema
+  it receives, after the rewrite of path properties and before processing. The test diffs that copy
+  with the processed schema and fails for a migration or validation of that diff whose value, at its
+  `target_path`, no record of the processing run derives. It also catches a missing derived cause
+  beside a stated one. It leaves out the kinds that the load adds or removes.
 - `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py` reads the three
   phase methods with `ast` and fails for a step they call, a method of the schema or a call that
   receives it, that does not return `list[SchemaDerivation]` and is not in
