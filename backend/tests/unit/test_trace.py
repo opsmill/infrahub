@@ -308,6 +308,54 @@ def test_tracer_provider_masks_spans_before_the_exporter(monkeypatch: pytest.Mon
         provider.shutdown()
 
 
+@dataclass
+class ResourceAttributesTestCase:
+    name: str
+    variable: str
+    expected: dict[str, str]
+
+
+RESOURCE_ATTRIBUTES_TEST_CASES: list[ResourceAttributesTestCase] = [
+    ResourceAttributesTestCase(
+        name="one_separator_per_entry", variable="team=net,env=prod", expected={"team": "net", "env": "prod"}
+    ),
+    ResourceAttributesTestCase(
+        name="value_contains_the_separator",
+        variable="team=net,token=abc==",
+        expected={"team": "net", "token": "abc=="},
+    ),
+    ResourceAttributesTestCase(name="trailing_comma", variable="team=net,", expected={"team": "net"}),
+    ResourceAttributesTestCase(
+        name="blank_entry", variable="team=net, ,env=prod", expected={"team": "net", "env": "prod"}
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in RESOURCE_ATTRIBUTES_TEST_CASES])
+def test_tracer_provider_resource_holds_the_attributes_set_in_the_environment(
+    monkeypatch: pytest.MonkeyPatch, test_case: ResourceAttributesTestCase
+) -> None:
+    monkeypatch.setattr(infrahub_trace, "_process_sampler", None)
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", test_case.variable)
+
+    provider = create_tracer_provider(service="infrahub-test", version="1.0", exporter_type="console", sample_ratio=1.0)
+    try:
+        attributes = dict(provider.resource.attributes)
+    finally:
+        provider.shutdown()
+
+    assert attributes.pop("worker.id")
+    assert attributes == {"service.name": "infrahub-test", "service.version": "1.0", **test_case.expected}
+
+
+def test_resource_attribute_entry_without_a_separator_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(infrahub_trace, "_process_sampler", None)
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", "team=net,prod")
+
+    with pytest.raises(ValueError, match=r"^Entry 2 of OTEL_RESOURCE_ATTRIBUTES has no '=' between a key and a value$"):
+        create_tracer_provider(service="infrahub-test", version="1.0", exporter_type="console", sample_ratio=1.0)
+
+
 RATIO = 0.5
 RATIO_LIMIT = int(RATIO * 2**64)
 TRACE_ID_BELOW_LIMIT = (0xABCDEF << 64) | (RATIO_LIMIT - 1)

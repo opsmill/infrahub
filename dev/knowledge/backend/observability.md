@@ -27,7 +27,9 @@ switch, the exporter (console, or OTLP over gRPC or HTTP), the TLS options of th
 (`backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync.setup`) both call
 `backend/infrahub/trace.py::configure_trace` when the switch is on. Each process builds its own
 tracer provider, with the resource attributes `service.name`, `service.version` and `worker.id` (the
-random identity of the process, also used as a metric label).
+random identity of the process, also used as a metric label). It adds the `key=value` entries of the
+standard `OTEL_RESOURCE_ATTRIBUTES` variable, split at the first `=` of each entry. A blank entry is
+skipped, and an entry with no `=` raises a `ValueError` that stops the process at startup.
 
 The Compose file of the observability stack, `development/docker-compose-observability-standalone.yml`,
 turns tracing on for `infrahub-server` and `task-worker`. These settings come from

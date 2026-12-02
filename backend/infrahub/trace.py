@@ -15,6 +15,7 @@ from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
     OTLPSpanExporter as HTTPSpanExporter,
 )
+from opentelemetry.sdk.environment_variables import OTEL_RESOURCE_ATTRIBUTES
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace import Span as SDKSpan
@@ -302,6 +303,26 @@ def create_span_exporter(
     raise ValueError("Exporter protocol unsupported by Infrahub")
 
 
+def _resource_attributes_from_environment() -> dict[str, str]:
+    """Return the `key=value` entries of the comma-separated `OTEL_RESOURCE_ATTRIBUTES` variable.
+
+    A value keeps every `=` after the first one, and a blank entry is skipped.
+
+    Raises:
+        ValueError: If an entry that is not blank has no `=`.
+
+    """
+    attributes: dict[str, str] = {}
+    for position, entry in enumerate(os.getenv(OTEL_RESOURCE_ATTRIBUTES, "").split(","), start=1):
+        if not entry.strip():
+            continue
+        key, separator, value = entry.partition("=")
+        if not separator:
+            raise ValueError(f"Entry {position} of {OTEL_RESOURCE_ATTRIBUTES} has no '=' between a key and a value")
+        attributes[key] = value
+    return attributes
+
+
 def create_tracer_provider(
     service: str,
     version: str,
@@ -322,9 +343,7 @@ def create_tracer_provider(
         tls_ca_bundle=tls_ca_bundle,
     )
 
-    extra_attributes = {}
-    if os.getenv("OTEL_RESOURCE_ATTRIBUTES"):
-        extra_attributes = dict(attr.split("=") for attr in os.getenv("OTEL_RESOURCE_ATTRIBUTES", "").split(","))
+    extra_attributes = _resource_attributes_from_environment()
 
     # Resource can be required for some backends, e.g. Jaeger
     resource = Resource(
