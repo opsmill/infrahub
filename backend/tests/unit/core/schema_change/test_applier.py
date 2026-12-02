@@ -5,7 +5,7 @@ import pytest
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.applier import AppliedSchema, SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
@@ -337,14 +337,30 @@ def test_an_add_of_an_existing_target_is_refused(
     assert schema_content_hashes(equivalence_base_schema) == hashes_before
 
 
-def test_apply_leaves_the_target_schema_unchanged(equivalence_base_schema: SchemaBranch) -> None:
-    hashes_before = schema_content_hashes(equivalence_base_schema)
+@dataclass(frozen=True)
+class SharedApplication:
+    hashes_before: dict[str, str]
+    """The content hashes of the target schema just before the operations were applied."""
 
+    applied: AppliedSchema
+
+
+@pytest.fixture(scope="module")
+def changes_to_the_base_schema_applied(equivalence_base_schema: SchemaBranch) -> SharedApplication:
+    """`CHANGES_TO_THE_BASE_SCHEMA` applied once for the module, so no test may change the result."""
+    hashes_before = schema_content_hashes(equivalence_base_schema)
     applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=equivalence_base_schema,
         operations=CHANGES_TO_THE_BASE_SCHEMA,
         default_branch_schema=equivalence_base_schema,
     )
+    return SharedApplication(hashes_before=hashes_before, applied=applied)
+
+
+def test_apply_leaves_the_target_schema_unchanged(
+    changes_to_the_base_schema_applied: SharedApplication, equivalence_base_schema: SchemaBranch
+) -> None:
+    applied = changes_to_the_base_schema_applied.applied
 
     assert applied.schema.get(name=TestKind.TAG, duplicate=False).label == "Label"
     assert equivalence_base_schema.get(name=TestKind.TAG, duplicate=False).label == "Tag"
@@ -356,7 +372,7 @@ def test_apply_leaves_the_target_schema_unchanged(equivalence_base_schema: Schem
         "airflow",
         "part_number",
     ]
-    assert schema_content_hashes(equivalence_base_schema) == hashes_before
+    assert schema_content_hashes(equivalence_base_schema) == changes_to_the_base_schema_applied.hashes_before
 
 
 def test_properties_that_no_operation_names_keep_their_value(equivalence_base_schema: SchemaBranch) -> None:
@@ -395,15 +411,12 @@ def test_properties_that_no_operation_names_keep_their_value(equivalence_base_sc
     }
 
 
-def test_the_same_target_and_operations_give_the_same_hash(equivalence_base_schema: SchemaBranch) -> None:
-    applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
+def test_the_same_target_and_operations_give_the_same_hash(
+    changes_to_the_base_schema_applied: SharedApplication, equivalence_base_schema: SchemaBranch
+) -> None:
+    first = changes_to_the_base_schema_applied.applied
 
-    first = applier.apply(
-        target_schema=equivalence_base_schema,
-        operations=CHANGES_TO_THE_BASE_SCHEMA,
-        default_branch_schema=equivalence_base_schema,
-    )
-    second = applier.apply(
+    second = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=equivalence_base_schema,
         operations=CHANGES_TO_THE_BASE_SCHEMA,
         default_branch_schema=equivalence_base_schema,
