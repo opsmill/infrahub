@@ -63,6 +63,7 @@ class TestVerifyMultiSelectBehaviour:
 
         # The tag created from the multi-select is offered again once it is deselected
         await admin_page.get_by_text("new tag×").get_by_label("Remove").click()
+        await expect(admin_page.get_by_text("new tag×")).not_to_be_visible()
         if not await admin_page.get_by_role("button", name="+ Add new Tag").is_visible():
             await admin_page.get_by_label("Tags").click()
         await expect(admin_page.get_by_role("option", name="new tag")).to_be_visible()

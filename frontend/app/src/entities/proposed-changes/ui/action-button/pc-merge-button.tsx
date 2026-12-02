@@ -12,6 +12,7 @@ import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model
 import { MERGE_STATE } from "@/entities/proposed-changes/domain/model/proposed-change-state";
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 import { usePcActionsContext } from "@/entities/proposed-changes/ui/pc-actions-permissions-context";
+import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 
 import type { ProposedChangeActionButtonProps } from "./types";
 
@@ -25,7 +26,7 @@ export const MergeButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
   const { mutate, isPending } = useUpdateObjectMutation({
     onSuccess: async () => {
       // A merge can change any query read from the destination branch, and it closes the source branch.
-      queryClient.invalidateQueries();
+      invalidateQueriesExceptSchemaLoad(queryClient);
       const deleteBranchAfterMerge = config.main.delete_branch_after_merge;
       const sourceBranch = proposedChangesDetails.source_branch?.value;
 

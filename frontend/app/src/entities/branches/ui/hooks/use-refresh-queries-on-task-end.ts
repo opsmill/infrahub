@@ -2,6 +2,7 @@ import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 import { isTaskFinishedQueryOptions } from "@/entities/tasks/ui/queries/is-task-finished.query";
 
 // invalidation-at-callsite: the end of a merge or rebase task, not a mutation, makes every query read from the branch stale.
@@ -14,9 +15,10 @@ export function useRefreshQueriesOnTaskEnd(taskId: string | null) {
   React.useEffect(() => {
     if (!isFinished) return;
     // The finished check is left out so that the refresh does not check the task again.
-    queryClient.invalidateQueries({
-      predicate: (query) => query.queryHash !== taskFinishedQueryHash,
-    });
+    invalidateQueriesExceptSchemaLoad(
+      queryClient,
+      (query) => query.queryHash === taskFinishedQueryHash
+    );
   }, [isFinished, queryClient, taskFinishedQueryHash]);
 }
 

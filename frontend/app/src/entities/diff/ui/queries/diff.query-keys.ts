@@ -1,3 +1,5 @@
+import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+
 type TreeQueryKeyParams = {
   branchName: string;
   filters?: unknown;
@@ -65,7 +67,7 @@ type DiffCommentsKeyParams = {
 };
 
 export const diffCommentsKeys = {
-  all: ["diff-comments"] as const,
+  all: [...objectQueryKeys.all, "diff-comments"] as const,
   detail: (params: DiffCommentsKeyParams) => [...diffCommentsKeys.all, "detail", params] as const,
 };
 
@@ -75,7 +77,7 @@ type DiffThreadKeyParams = {
 };
 
 export const diffThreadKeys = {
-  all: ["diff-thread"] as const,
+  all: [...objectQueryKeys.all, "diff-thread"] as const,
   detail: (params: DiffThreadKeyParams) => [...diffThreadKeys.all, "detail", params] as const,
 };
 
@@ -84,7 +86,7 @@ type ArtifactContentDiffKeyParams = {
 };
 
 export const artifactContentDiffKeys = {
-  all: ["artifact-content-diff"] as const,
+  all: [...objectQueryKeys.all, "artifact-content-diff"] as const,
   detail: (params: ArtifactContentDiffKeyParams) =>
     [...artifactContentDiffKeys.all, "detail", params] as const,
 };
@@ -94,7 +96,7 @@ type FileContentDiffKeyParams = {
 };
 
 export const fileContentDiffKeys = {
-  all: ["file-content-diff"] as const,
+  all: [...objectQueryKeys.all, "file-content-diff"] as const,
   detail: (params: FileContentDiffKeyParams) =>
     [...fileContentDiffKeys.all, "detail", params] as const,
 };

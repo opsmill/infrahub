@@ -11,6 +11,7 @@ describe("getArtifactContentDiffQueryOptions", () => {
     const opts = getArtifactContentDiffQueryOptions({ proposedChangeId: "pc-789" });
 
     expect(opts.queryKey).toEqual([
+      "objects",
       "artifact-content-diff",
       "detail",
       { proposedChangeId: "pc-789" },

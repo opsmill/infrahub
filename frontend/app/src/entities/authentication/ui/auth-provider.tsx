@@ -10,6 +10,7 @@ import {
   saveTokensInLocalStorage,
 } from "@/entities/authentication/api/token-storage";
 import type { User, UserToken } from "@/entities/authentication/domain/model/user";
+import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 
 export type AuthContextType = {
   accessToken: string;
@@ -75,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const current = getAccessToken() ?? "";
       // A token refreshed in another tab keeps the account, so only an account change makes the cached queries stale.
       if (event.key === null || getUserId(event.oldValue) !== getUserId(current)) {
-        queryClient.invalidateQueries();
+        invalidateQueriesExceptSchemaLoad(queryClient);
       }
       setAccessTokenState(current);
     }
