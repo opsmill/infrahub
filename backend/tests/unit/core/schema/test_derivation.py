@@ -5,11 +5,9 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.schema import AttributeSchema, NodeSchema
 from infrahub.core.schema.derivation import (
     SchemaDerivation,
     SchemaValueRef,
-    path_property_derivations,
     uniqueness_constraint_entry,
 )
 from infrahub.exceptions import SchemaDerivationError
@@ -143,30 +141,3 @@ def test_derivation_refuses_no_source() -> None:
         match=r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\.$",
     ):
         SchemaDerivation(derived=derived, sources=())
-
-
-def _car(uniqueness_constraints: list[list[str]]) -> NodeSchema:
-    return NodeSchema(
-        name="Car",
-        namespace="Testing",
-        uniqueness_constraints=uniqueness_constraints,
-        attributes=[AttributeSchema(name="name", kind="Text"), AttributeSchema(name="serial", kind="Text")],
-    )
-
-
-def test_path_property_derivations_refuses_rewritten_paths_that_do_not_match_the_constraints_before() -> None:
-    with pytest.raises(
-        SchemaDerivationError,
-        match=(
-            r"^The rewrite of the uniqueness constraints of TestingCar counts 1 constraints before it, not 2\. This is "
-            r"an error in Infrahub, not in the schema\.$"
-        ),
-    ):
-        path_property_derivations(
-            before=_car(uniqueness_constraints=[["name__value"], ["serial__value"]]),
-            after=_car(uniqueness_constraints=[["name__value"]]),
-            rewritten_constraints=[["name__value"]],
-            sources=lambda paths: (
-                SchemaValueRef(kind="TestingCar", path_type=SchemaPathType.ATTRIBUTE, element_name=paths[0]),
-            ),
-        )

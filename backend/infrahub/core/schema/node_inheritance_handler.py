@@ -3,6 +3,13 @@ from functools import partial
 from infrahub.core.constants import OBJECT_TEMPLATE_RELATIONSHIP_NAME, PROFILES_RELATIONSHIP_NAME, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, UNIQUENESS_CONSTRAINTS_PROPERTY
 
+from .basenode_schema import (
+    DefaultFilterChange,
+    RewrittenUniquenessConstraint,
+    SchemaPathListChange,
+    SchemaPathRewrite,
+    UniquenessConstraintsChange,
+)
 from .derivation import (
     SchemaDerivation,
     SchemaValueRef,
@@ -126,31 +133,28 @@ class NodeInheritanceHandler:
                 node.relationships[item_idx].update_from_generic(other=new_relationship)
 
         if renamed_attrs:
+            rewrite = self._rewrite_paths_for_renamed_attributes(node=node, renamed_attrs=renamed_attrs)
+            node.set_rewritten_paths(rewrite=rewrite)
             derivations.extend(
-                self._update_path_properties_for_renamed_attributes(
-                    node=node, interface=interface, renamed_attrs=renamed_attrs
+                path_property_derivations(
+                    rewrite=rewrite,
+                    sources=partial(
+                        self._renamed_attribute_sources, node=node, interface=interface, renamed_attrs=renamed_attrs
+                    ),
                 )
             )
         return derivations
 
-    def _update_path_properties_for_renamed_attributes(
-        self, node: NodeSchema, interface: GenericSchema, renamed_attrs: dict[str, str]
-    ) -> list[SchemaDerivation]:
-        node_before = node.duplicate()
-        rewritten_constraints = self._update_uniqueness_constraints_for_renamed_attributes(
-            node=node, renamed_attrs=renamed_attrs
-        )
-        self._update_hfid_for_renamed_attributes(node=node, renamed_attrs=renamed_attrs)
-        self._update_order_by_for_renamed_attributes(node=node, renamed_attrs=renamed_attrs)
-        self._update_default_filters_for_renamed_attributes(node=node, renamed_attrs=renamed_attrs)
-        self._update_display_labels_for_renamed_attributes(node=node, renamed_attrs=renamed_attrs)
-        return path_property_derivations(
-            before=node_before,
-            after=node,
-            rewritten_constraints=rewritten_constraints,
-            sources=partial(
-                self._renamed_attribute_sources, node=node, interface=interface, renamed_attrs=renamed_attrs
-            ),
+    def _rewrite_paths_for_renamed_attributes(
+        self, node: NodeSchema, renamed_attrs: dict[str, str]
+    ) -> SchemaPathRewrite:
+        return SchemaPathRewrite(
+            kind=node.kind,
+            uniqueness_constraints=self._renamed_uniqueness_constraints(node=node, renamed_attrs=renamed_attrs),
+            human_friendly_id=self._renamed_path_list(paths=node.human_friendly_id, renamed_attrs=renamed_attrs),
+            display_labels=self._renamed_path_list(paths=node.display_labels, renamed_attrs=renamed_attrs),
+            order_by=self._renamed_path_list(paths=node.order_by, renamed_attrs=renamed_attrs),
+            default_filter=self._renamed_default_filter(node=node, renamed_attrs=renamed_attrs),
         )
 
     def _added_element_derivation(
@@ -215,44 +219,37 @@ class NodeInheritanceHandler:
             inherit_from_value(kind=node.kind, generic_kind=interface.kind),
         )
 
-    def _update_default_filters_for_renamed_attributes(self, node: NodeSchema, renamed_attrs: dict[str, str]) -> None:
+    def _renamed_default_filter(self, node: NodeSchema, renamed_attrs: dict[str, str]) -> DefaultFilterChange | None:
         if not node.default_filter:
-            return
+            return None
         for old_name, new_name in renamed_attrs.items():
             if node.default_filter == old_name or node.default_filter.startswith(f"{old_name}__"):
-                node.default_filter = new_name + node.default_filter[len(old_name) :]
-                break
+                return DefaultFilterChange(
+                    before=node.default_filter, after=new_name + node.default_filter[len(old_name) :]
+                )
+        return None
 
-    def _update_order_by_for_renamed_attributes(self, node: NodeSchema, renamed_attrs: dict[str, str]) -> None:
-        if not node.order_by:
-            return
-        node.order_by = self._get_updated_renamed_attrs_data(attr_data=node.order_by, renamed_attrs=renamed_attrs)
+    def _renamed_path_list(self, paths: list[str] | None, renamed_attrs: dict[str, str]) -> SchemaPathListChange | None:
+        if not paths:
+            return None
+        after = self._get_updated_renamed_attrs_data(attr_data=paths, renamed_attrs=renamed_attrs)
+        return None if after == paths else SchemaPathListChange(before=paths, after=after)
 
-    def _update_hfid_for_renamed_attributes(self, node: NodeSchema, renamed_attrs: dict[str, str]) -> None:
-        if not node.human_friendly_id:
-            return
-        node.human_friendly_id = self._get_updated_renamed_attrs_data(
-            attr_data=node.human_friendly_id, renamed_attrs=renamed_attrs
-        )
-
-    def _update_display_labels_for_renamed_attributes(self, node: NodeSchema, renamed_attrs: dict[str, str]) -> None:
-        if not node.display_labels:
-            return
-        node.display_labels = self._get_updated_renamed_attrs_data(
-            attr_data=node.display_labels, renamed_attrs=renamed_attrs
-        )
-
-    def _update_uniqueness_constraints_for_renamed_attributes(
+    def _renamed_uniqueness_constraints(
         self, node: NodeSchema, renamed_attrs: dict[str, str]
-    ) -> list[list[str]]:
+    ) -> UniquenessConstraintsChange | None:
         if not node.uniqueness_constraints:
-            return []
-        updated_constraints = [
-            self._get_updated_renamed_attrs_data(attr_data=constraint_paths, renamed_attrs=renamed_attrs)
+            return None
+        rewritten = [
+            RewrittenUniquenessConstraint(
+                paths=self._get_updated_renamed_attrs_data(attr_data=constraint_paths, renamed_attrs=renamed_attrs),
+                made_from=[constraint_paths],
+            )
             for constraint_paths in node.uniqueness_constraints
         ]
-        node.uniqueness_constraints = updated_constraints
-        return updated_constraints
+        if [constraint.paths for constraint in rewritten] == node.uniqueness_constraints:
+            return None
+        return UniquenessConstraintsChange(before=node.uniqueness_constraints, rewritten=rewritten)
 
     def _names_attribute(self, path: str, attribute_name: str) -> bool:
         if is_metadata_order_by_entry(path):

@@ -6,12 +6,15 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.constants.schema import (
+    DEFAULT_FILTER_PROPERTY,
+    DISPLAY_LABELS_PROPERTY,
     HUMAN_FRIENDLY_ID_PROPERTY,
     INHERIT_FROM_PROPERTY,
+    ORDER_BY_PROPERTY,
     UNIQUE_PROPERTY,
     UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
-from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_path_field_name
+from infrahub.core.schema.basenode_schema import schema_path_field_name
 from infrahub.exceptions import SchemaDerivationError
 
 if TYPE_CHECKING:
@@ -19,7 +22,7 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
-    from infrahub.core.schema.basenode_schema import BaseNodeSchema
+    from infrahub.core.schema.basenode_schema import SchemaPathRewrite, UniquenessConstraintsChange
 
 
 @dataclass(frozen=True)
@@ -190,45 +193,42 @@ def element_property_derivation(
 
 
 def path_property_derivations(
-    *,
-    before: BaseNodeSchema,
-    after: BaseNodeSchema,
-    rewritten_constraints: list[list[str]],
-    sources: Callable[[list[str]], tuple[SchemaValueRef, ...]],
+    *, rewrite: SchemaPathRewrite, sources: Callable[[list[str]], tuple[SchemaValueRef, ...]]
 ) -> list[SchemaDerivation]:
-    """Return the records of the path properties that a rewrite of the paths of a kind changed, in the order of the properties.
+    """Return the records of the path properties that a rewrite of attribute and relationship names changed, in the order of the properties.
 
-    `after` holds the paths of `before` rewritten to new attribute and relationship names, and `rewritten_constraints`
-    the paths that the rewrite made of each uniqueness constraint of `before`, in the same order. A record takes the
-    sources that `sources` gives for the paths of its property in `before`. The uniqueness constraints give one record
-    for each constraint that is in only one version, from the paths of the constraints that it comes from.
-
-    Raises:
-        SchemaDerivationError: When `rewritten_constraints` does not hold one item for each uniqueness constraint of
-            `before`.
-
+    A record takes the sources that `sources` gives for the paths of its property before the rewrite. The uniqueness
+    constraints give one record for each constraint that is in only one of the lists before and after, whose sources are
+    those of the paths of the constraint itself when it is only in the list before, and of the constraints before that
+    the rewrite turned into it when it is only in the list after. A change that keeps the same constraints, such as a
+    removed duplicate, gives one record for the whole list, with the sources of every path before.
     """
     derivations: list[SchemaDerivation] = []
-    for property_name in SCHEMA_PATH_PROPERTIES:
-        if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY:
-            derivations.extend(
-                _uniqueness_constraints_derivations(
-                    kind=after.kind,
-                    before=before.uniqueness_constraints,
-                    rewritten=rewritten_constraints,
-                    after=after.uniqueness_constraints,
-                    sources=sources,
-                )
+    if rewrite.uniqueness_constraints is not None:
+        derivations.extend(
+            _uniqueness_constraints_derivations(
+                kind=rewrite.kind, change=rewrite.uniqueness_constraints, sources=sources
             )
-            continue
-        value_before = getattr(before, property_name)
-        if value_before != getattr(after, property_name):
+        )
+    for property_name, change in (
+        (HUMAN_FRIENDLY_ID_PROPERTY, rewrite.human_friendly_id),
+        (DISPLAY_LABELS_PROPERTY, rewrite.display_labels),
+        (ORDER_BY_PROPERTY, rewrite.order_by),
+    ):
+        if change is not None:
             derivations.append(
                 SchemaDerivation(
-                    derived=node_property_value(kind=after.kind, property_name=property_name),
-                    sources=sources(_schema_paths(value=value_before)),
+                    derived=node_property_value(kind=rewrite.kind, property_name=property_name),
+                    sources=sources(change.before),
                 )
             )
+    if rewrite.default_filter is not None:
+        derivations.append(
+            SchemaDerivation(
+                derived=node_property_value(kind=rewrite.kind, property_name=DEFAULT_FILTER_PROPERTY),
+                sources=sources([rewrite.default_filter.before]),
+            )
+        )
     return derivations
 
 
@@ -246,46 +246,24 @@ def changed_fields_named_by(paths: Iterable[str], changed_field_names: Iterable[
 def _uniqueness_constraints_derivations(
     *,
     kind: str,
-    before: list[list[str]] | None,
-    rewritten: list[list[str]],
-    after: list[list[str]] | None,
+    change: UniquenessConstraintsChange,
     sources: Callable[[list[str]], tuple[SchemaValueRef, ...]],
 ) -> list[SchemaDerivation]:
-    """Return one record for each uniqueness constraint that a rewrite of the paths put in only one of the two lists.
-
-    `rewritten` holds the paths that the rewrite made of each constraint before, in the same order, and an empty list
-    for a constraint that lost every path. A record takes the sources that `sources` gives for the paths of the
-    constraints it comes from: the constraint itself when it is only in the list before, and each constraint that the
-    rewrite turned into it when it is only in the list after. A change that keeps the same constraints, such as a
-    removed duplicate, gives one record for the whole list, with the sources of every path before.
-
-    Raises:
-        SchemaDerivationError: When `rewritten` does not hold one item for each constraint before.
-
-    """
-    if (before or []) == (after or []):
-        return []
-    if len(rewritten) != len(before or []):
-        raise SchemaDerivationError(
-            rule=(
-                f"The rewrite of the uniqueness constraints of {kind} counts {len(rewritten)} constraints before it, "
-                f"not {len(before or [])}"
-            )
-        )
+    entries_before = {uniqueness_constraint_entry(paths=paths) for paths in change.before}
+    entries_after = {uniqueness_constraint_entry(paths=constraint.paths) for constraint in change.rewritten}
+    if not (changed_entries := sorted(entries_before ^ entries_after)):
+        every_path_before = [path for paths in change.before for path in paths]
+        return [_uniqueness_constraints_derivation(kind=kind, entry=None, sources=sources(every_path_before))]
     paths_by_entry: defaultdict[str, list[str]] = defaultdict(list)
-    for constraint_paths, rewritten_paths in zip(before or [], rewritten, strict=True):
-        paths_by_entry[uniqueness_constraint_entry(paths=constraint_paths)].extend(constraint_paths)
-        if rewritten_paths:
-            paths_by_entry[uniqueness_constraint_entry(paths=rewritten_paths)].extend(constraint_paths)
-    entries_before = {uniqueness_constraint_entry(paths=paths) for paths in before or []}
-    entries_after = {uniqueness_constraint_entry(paths=paths) for paths in after or []}
-    if changed_entries := sorted(entries_before ^ entries_after):
-        return [
-            _uniqueness_constraints_derivation(kind=kind, entry=entry, sources=sources(paths_by_entry[entry]))
-            for entry in changed_entries
-        ]
-    every_path_before = [path for paths in before or [] for path in paths]
-    return [_uniqueness_constraints_derivation(kind=kind, entry=None, sources=sources(every_path_before))]
+    for paths in change.before:
+        paths_by_entry[uniqueness_constraint_entry(paths=paths)].extend(paths)
+    for constraint in change.rewritten:
+        for made_from in constraint.made_from:
+            paths_by_entry[uniqueness_constraint_entry(paths=constraint.paths)].extend(made_from)
+    return [
+        _uniqueness_constraints_derivation(kind=kind, entry=entry, sources=sources(paths_by_entry[entry]))
+        for entry in changed_entries
+    ]
 
 
 def _uniqueness_constraints_derivation(
@@ -297,11 +275,3 @@ def _uniqueness_constraints_derivation(
         ),
         sources=sources,
     )
-
-
-def _schema_paths(value: list[str] | str | None) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [value]
-    return value

@@ -67,27 +67,14 @@ class FieldNameChanges:
             self.set_path_properties.add(property_name)
 
     def rewrite_paths(self, node: MainSchemaTypes) -> list[SchemaDerivation]:
-        """Rewrite the path properties of the kind to the names after the operations, except the ones an operation set.
-
-        Returns one record for each path property that the rewrite changed, and one for each uniqueness constraint
-        that is in only one of the lists before and after. The sources of a record are `name` of each renamed element
-        and each removed element that the value before named; the value of a uniqueness constraint is the constraints
-        before that it comes from.
-        """
-        if not self.removed and not self.renamed:
-            return []
-        node_before = node.duplicate()
-        rewritten_constraints = node.apply_schema_path_updates(
+        """Rewrite the path properties that no operation set to the names after the operations, and return the records of the values it changed."""
+        rewrite = node.rewrite_schema_paths(
             deleted_field_names=self.removed,
             renamed_field_name_map=self.renamed,
             kept_properties=self.set_path_properties,
         )
-        return path_property_derivations(
-            before=node_before,
-            after=node,
-            rewritten_constraints=rewritten_constraints,
-            sources=partial(self._sources, kind=node.kind),
-        )
+        node.set_rewritten_paths(rewrite=rewrite)
+        return path_property_derivations(rewrite=rewrite, sources=partial(self._sources, kind=node.kind))
 
     def _sources(self, paths: list[str], kind: str) -> tuple[SchemaValueRef, ...]:
         named = changed_fields_named_by(paths=paths, changed_field_names=[*self.renamed, *self.removed])

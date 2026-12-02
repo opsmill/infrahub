@@ -2717,14 +2717,13 @@ class SchemaBranch:
                     rel.state = HashableModelState.ABSENT
                 # Expects that field renames are handled elsewhere
                 deleted_field_names = set(attributes_to_delete) | set(relationships_to_delete)
-                rewritten_constraints = node_copy.apply_schema_path_updates(
+                rewrite = node_copy.rewrite_schema_paths(
                     deleted_field_names=deleted_field_names, renamed_field_name_map={}
                 )
+                node_copy.set_rewritten_paths(rewrite=rewrite)
                 derivations.extend(
                     path_property_derivations(
-                        before=node,
-                        after=node_copy,
-                        rewritten_constraints=rewritten_constraints,
+                        rewrite=rewrite,
                         sources=partial(
                             _removed_inherited_element_sources,
                             node=node,
