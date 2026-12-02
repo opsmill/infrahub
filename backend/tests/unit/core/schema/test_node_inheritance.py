@@ -150,6 +150,23 @@ def _note_with_local_name() -> NodeSchema:
     return NodeSchema(name="Note", namespace="Testing", attributes=[AttributeSchema(name="name", kind="Text")])
 
 
+def _generic_with_one_constraint_twice_in_two_orders() -> GenericSchema:
+    return GenericSchema(
+        name="Item",
+        namespace="Testing",
+        uniqueness_constraints=[["name__value", "serial__value"], ["serial__value", "name__value"]],
+        attributes=[AttributeSchema(name="name", kind="Text"), AttributeSchema(name="serial", kind="Text")],
+    )
+
+
+def _note_with_local_name_and_serial() -> NodeSchema:
+    return NodeSchema(
+        name="Note",
+        namespace="Testing",
+        attributes=[AttributeSchema(name="name", kind="Text"), AttributeSchema(name="serial", kind="Text")],
+    )
+
+
 def _generic_with_renamed_title() -> GenericSchema:
     interface, _ = _build_inheritance_setup(
         interface_attr_name="title", interface_attr_id="attr-title", node_inherited_attr_name="name"
@@ -279,6 +296,24 @@ INHERIT_FROM_INTERFACE_TEST_CASES: list[InheritFromInterfaceTestCase] = [
             SchemaDerivation(
                 derived=_node_value(kind=NODE_KIND, property_name="icon"),
                 sources=(_node_value(kind=GENERIC_KIND, property_name="icon"), INHERIT_FROM_GENERIC),
+            ),
+        ],
+    ),
+    InheritFromInterfaceTestCase(
+        name="constraint_that_the_generic_holds_twice_in_two_orders_copied_with_one_record",
+        interface=_generic_with_one_constraint_twice_in_two_orders,
+        node=_note_with_local_name_and_serial,
+        expected=[
+            SchemaDerivation(
+                derived=_node_value(
+                    kind=NODE_KIND, property_name="uniqueness_constraints", entry="name__value,serial__value"
+                ),
+                sources=(
+                    _node_value(
+                        kind=GENERIC_KIND, property_name="uniqueness_constraints", entry="name__value,serial__value"
+                    ),
+                    INHERIT_FROM_GENERIC,
+                ),
             ),
         ],
     ),

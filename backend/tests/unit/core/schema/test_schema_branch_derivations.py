@@ -21,6 +21,8 @@ if TYPE_CHECKING:
 
 CAR_KIND = "TestingCar"
 PERSON_KIND = "TestingPerson"
+RESTRICTED_NAMESPACE = "Builtin"
+RESTRICTED_CAR_KIND = f"{RESTRICTED_NAMESPACE}Car"
 
 
 def _load(*, nodes: list[NodeSchema], generics: list[GenericSchema] | None = None) -> SchemaBranch:
@@ -365,6 +367,41 @@ def test_process_human_friendly_id_returns_the_human_friendly_id_and_the_constra
     assert schema.process_human_friendly_id(kinds=[CAR_KIND]) == test_case.expected
 
 
+PROCESS_HUMAN_FRIENDLY_ID_WITHOUT_RAISING_TEST_CASES: list[StepDerivationsTestCase] = [
+    StepDerivationsTestCase(
+        name="constraint_path_that_cannot_be_parsed_gives_no_human_friendly_id",
+        nodes=lambda: [_car(uniqueness_constraints=[["missing__value"]])],
+        expected=[],
+    ),
+    StepDerivationsTestCase(
+        name="human_friendly_id_path_that_cannot_be_parsed_gives_no_constraint",
+        nodes=lambda: [_car(human_friendly_id=["missing__value"])],
+        expected=[],
+    ),
+    StepDerivationsTestCase(
+        name="constraint_path_that_cannot_be_parsed_is_skipped_for_the_next_constraint",
+        nodes=lambda: [_car(uniqueness_constraints=[["missing__value"], ["serial__value"]])],
+        expected=[
+            SchemaDerivation(
+                derived=_node_value(property_name="human_friendly_id"),
+                sources=(_node_value(property_name="uniqueness_constraints", entry="serial__value"),),
+            ),
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "test_case", [pytest.param(tc, id=tc.name) for tc in PROCESS_HUMAN_FRIENDLY_ID_WITHOUT_RAISING_TEST_CASES]
+)
+def test_process_human_friendly_id_without_raising_returns_no_record_for_a_path_it_cannot_parse(
+    test_case: StepDerivationsTestCase,
+) -> None:
+    schema = _load(nodes=test_case.nodes())
+
+    assert schema.process_human_friendly_id(kinds=[CAR_KIND], raise_parsing_errors=False) == test_case.expected
+
+
 def _car_with_inherited_name(*, unique: bool) -> NodeSchema:
     return NodeSchema(
         name="Car",
@@ -603,10 +640,11 @@ def _car_with_template(
     generate_template: bool,
     template_relationship: RelationshipSchema | None = None,
     state: HashableModelState = HashableModelState.PRESENT,
+    namespace: str = "Testing",
 ) -> NodeSchema:
     return NodeSchema(
         name="Car",
-        namespace="Testing",
+        namespace=namespace,
         generate_template=generate_template,
         state=state,
         attributes=[AttributeSchema(name="name", kind="Text")],
@@ -708,6 +746,45 @@ MANAGE_OBJECT_TEMPLATE_SCHEMAS_TEST_CASES: list[StepDerivationsTestCase] = [
             SchemaDerivation(
                 derived=OBJECT_TEMPLATE_RELATIONSHIP,
                 sources=(SchemaValueRef(kind=CAR_KIND, path_type=SchemaPathType.NODE),),
+            ),
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="relationship_of_a_node_in_a_restricted_namespace_is_removed",
+        nodes=lambda: [
+            _car_with_template(
+                generate_template=True,
+                template_relationship=_car_template_relationship(peer=f"Template{RESTRICTED_CAR_KIND}"),
+                namespace=RESTRICTED_NAMESPACE,
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=SchemaValueRef(
+                    kind=RESTRICTED_CAR_KIND, path_type=SchemaPathType.RELATIONSHIP, element_name="object_template"
+                ),
+                sources=(
+                    SchemaValueRef(kind=RESTRICTED_CAR_KIND, path_type=SchemaPathType.NODE, property_name="namespace"),
+                ),
+            ),
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="relationship_removed_for_two_reasons_takes_both_as_sources",
+        nodes=lambda: [
+            _car_with_template(
+                generate_template=False,
+                template_relationship=_car_template_relationship(peer="TemplateTestingCar"),
+                state=HashableModelState.ABSENT,
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=OBJECT_TEMPLATE_RELATIONSHIP,
+                sources=(
+                    _node_value(property_name="generate_template"),
+                    SchemaValueRef(kind=CAR_KIND, path_type=SchemaPathType.NODE),
+                ),
             ),
         ],
     ),
@@ -898,14 +975,14 @@ def test_add_hierarchy_node_returns_the_relationships_and_the_peers_it_derives(
 SITE_INHERIT_FROM = _site_value(property_name="inherit_from")
 
 
-def _location_without(*, attribute: str | None = None, relationship: str | None = None) -> GenericSchema:
+def _location_without(*, attributes: tuple[str, ...] = (), relationship: str | None = None) -> GenericSchema:
     location = _location(
         hierarchical=False,
         attributes=[
             AttributeSchema(
                 name=attribute_name,
                 kind="Text",
-                state=HashableModelState.ABSENT if attribute_name == attribute else HashableModelState.PRESENT,
+                state=HashableModelState.ABSENT if attribute_name in attributes else HashableModelState.PRESENT,
             )
             for attribute_name in ("name", "shortname")
         ],
@@ -1002,7 +1079,7 @@ NAME_REMOVED_ON_EVERY_GENERIC = (
 CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
     StepWithGenericsDerivationsTestCase(
         name="path_properties_lose_an_attribute_removed_from_the_generic",
-        generics=lambda: [_location_without(attribute="name")],
+        generics=lambda: [_location_without(attributes=("name",))],
         nodes=lambda: [_site_with_every_path_property_on_name()],
         expected=[
             SchemaDerivation(
@@ -1021,6 +1098,25 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
             SchemaDerivation(derived=_site_value(property_name="display_labels"), sources=NAME_REMOVED_ON_LOCATION),
             SchemaDerivation(derived=_site_value(property_name="order_by"), sources=NAME_REMOVED_ON_LOCATION),
             SchemaDerivation(derived=_site_value(property_name="default_filter"), sources=NAME_REMOVED_ON_LOCATION),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="constraint_that_names_two_removed_attributes_takes_them_in_the_order_of_their_names",
+        generics=lambda: [_location_without(attributes=("name", "shortname"))],
+        nodes=lambda: [
+            _site_with_inherited_elements(
+                inherit_from=[LOCATION_KIND], uniqueness_constraints=[["shortname__value", "name__value"]]
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value(property_name="uniqueness_constraints", entry="name__value,shortname__value"),
+                sources=(
+                    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="name"),
+                    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="shortname"),
+                    SITE_INHERIT_FROM,
+                ),
+            ),
         ],
     ),
     StepWithGenericsDerivationsTestCase(
@@ -1054,7 +1150,7 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
     ),
     StepWithGenericsDerivationsTestCase(
         name="each_path_property_and_constraint_takes_the_removed_elements_that_it_named",
-        generics=lambda: [_location_without(attribute="name", relationship="owner")],
+        generics=lambda: [_location_without(attributes=("name",), relationship="owner")],
         nodes=lambda: [_site_with_path_properties_on_name_and_on_owner()],
         expected=[
             SchemaDerivation(
@@ -1086,7 +1182,7 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
     ),
     StepWithGenericsDerivationsTestCase(
         name="path_properties_that_name_no_removed_element_are_left_as_they_are",
-        generics=lambda: [_location_without(attribute="name")],
+        generics=lambda: [_location_without(attributes=("name",))],
         nodes=lambda: [
             _site_with_inherited_elements(
                 inherit_from=[LOCATION_KIND],
