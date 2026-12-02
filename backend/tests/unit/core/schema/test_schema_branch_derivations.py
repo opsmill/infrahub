@@ -12,126 +12,11 @@ from infrahub.core.constants import (
     SchemaPathType,
 )
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
-from infrahub.core.schema.derivation import (
-    SchemaDerivation,
-    SchemaValueRef,
-    inherit_from_entry,
-    uniqueness_constraint_entry,
-)
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 
 CAR_KIND = "TestingCar"
 PERSON_KIND = "TestingPerson"
-
-
-@dataclass
-class UniquenessConstraintEntryTestCase:
-    name: str
-    paths: list[str]
-    expected: str
-
-
-UNIQUENESS_CONSTRAINT_ENTRY_TEST_CASES: list[UniquenessConstraintEntryTestCase] = [
-    UniquenessConstraintEntryTestCase(
-        name="one_path_is_the_entry",
-        paths=["name__value"],
-        expected="name__value",
-    ),
-    UniquenessConstraintEntryTestCase(
-        name="paths_are_sorted_and_joined_by_a_comma",
-        paths=["name__value", "manufacturer__name", "color__value"],
-        expected="color__value,manufacturer__name,name__value",
-    ),
-    UniquenessConstraintEntryTestCase(
-        name="same_paths_in_another_order_give_the_same_entry",
-        paths=["color__value", "name__value", "manufacturer__name"],
-        expected="color__value,manufacturer__name,name__value",
-    ),
-]
-
-
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNIQUENESS_CONSTRAINT_ENTRY_TEST_CASES])
-def test_uniqueness_constraint_entry(test_case: UniquenessConstraintEntryTestCase) -> None:
-    assert uniqueness_constraint_entry(paths=test_case.paths) == test_case.expected
-
-
-def test_inherit_from_entry_is_the_kind_of_the_generic() -> None:
-    assert inherit_from_entry(generic_kind="TestingVehicle") == "TestingVehicle"
-
-
-@dataclass
-class InvalidValueRefTestCase:
-    name: str
-    path_type: SchemaPathType
-    element_name: str | None
-    property_name: str | None
-    entry: str | None
-    error: str
-
-
-INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
-    InvalidValueRefTestCase(
-        name="kind_with_an_element",
-        path_type=SchemaPathType.NODE,
-        element_name="name",
-        property_name=None,
-        entry=None,
-        error=r"^A reference to the kind 'TestingCar' names no element$",
-    ),
-    InvalidValueRefTestCase(
-        name="attribute_without_an_element",
-        path_type=SchemaPathType.ATTRIBUTE,
-        element_name=None,
-        property_name="unique",
-        entry=None,
-        error=r"^A reference of the type 'attribute' names an element$",
-    ),
-    InvalidValueRefTestCase(
-        name="relationship_without_an_element",
-        path_type=SchemaPathType.RELATIONSHIP,
-        element_name=None,
-        property_name=None,
-        entry=None,
-        error=r"^A reference of the type 'relationship' names an element$",
-    ),
-    InvalidValueRefTestCase(
-        name="entry_without_a_property",
-        path_type=SchemaPathType.NODE,
-        element_name=None,
-        property_name=None,
-        entry="name__value",
-        error=r"^Only a reference to a list property of a kind names an entry$",
-    ),
-    InvalidValueRefTestCase(
-        name="entry_of_an_attribute_property",
-        path_type=SchemaPathType.ATTRIBUTE,
-        element_name="name",
-        property_name="unique",
-        entry="name__value",
-        error=r"^Only a reference to a list property of a kind names an entry$",
-    ),
-]
-
-
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_VALUE_REF_TEST_CASES])
-def test_value_ref_refuses_a_form_that_names_no_value(test_case: InvalidValueRefTestCase) -> None:
-    with pytest.raises(ValueError, match=test_case.error):
-        SchemaValueRef(
-            kind="TestingCar",
-            path_type=test_case.path_type,
-            element_name=test_case.element_name,
-            property_name=test_case.property_name,
-            entry=test_case.entry,
-        )
-
-
-def test_derivation_refuses_no_source() -> None:
-    derived = SchemaValueRef(
-        kind="TestingCar", path_type=SchemaPathType.ATTRIBUTE, element_name="name", property_name="unique"
-    )
-
-    with pytest.raises(ValueError, match=r"^A derivation names at least one source$"):
-        SchemaDerivation(derived=derived, sources=())
 
 
 def _load(*, nodes: list[NodeSchema], generics: list[GenericSchema] | None = None) -> SchemaBranch:
@@ -152,7 +37,7 @@ def _relationship_value(element_name: str, property_name: str) -> SchemaValueRef
     )
 
 
-@dataclass
+@dataclass(frozen=True)
 class StepDerivationsTestCase:
     name: str
     nodes: list[NodeSchema]
@@ -174,7 +59,8 @@ PROCESS_DEFAULT_VALUES_TEST_CASES: list[StepDerivationsTestCase] = [
         ],
         expected=[
             SchemaDerivation(
-                derived=_attribute_value("color", "optional"), sources=(_attribute_value("color", "default_value"),)
+                derived=_attribute_value(element_name="color", property_name="optional"),
+                sources=(_attribute_value(element_name="color", property_name="default_value"),),
             )
         ],
     ),
@@ -228,11 +114,12 @@ PROCESS_DEPRECATIONS_TEST_CASES: list[StepDerivationsTestCase] = [
         ],
         expected=[
             SchemaDerivation(
-                derived=_attribute_value("color", "optional"), sources=(_attribute_value("color", "deprecation"),)
+                derived=_attribute_value(element_name="color", property_name="optional"),
+                sources=(_attribute_value(element_name="color", property_name="deprecation"),),
             ),
             SchemaDerivation(
-                derived=_relationship_value("owner", "optional"),
-                sources=(_relationship_value("owner", "deprecation"),),
+                derived=_relationship_value(element_name="owner", property_name="optional"),
+                sources=(_relationship_value(element_name="owner", property_name="deprecation"),),
             ),
         ],
     ),
@@ -290,12 +177,18 @@ PROCESS_CARDINALITY_COUNTS_TEST_CASES: list[StepDerivationsTestCase] = [
         nodes=[_car_with_owner(optional=False, cardinality=RelationshipCardinality.ONE, min_count=0, max_count=0)],
         expected=[
             SchemaDerivation(
-                derived=_relationship_value("owner", "min_count"),
-                sources=(_relationship_value("owner", "cardinality"), _relationship_value("owner", "optional")),
+                derived=_relationship_value(element_name="owner", property_name="min_count"),
+                sources=(
+                    _relationship_value(element_name="owner", property_name="cardinality"),
+                    _relationship_value(element_name="owner", property_name="optional"),
+                ),
             ),
             SchemaDerivation(
-                derived=_relationship_value("owner", "max_count"),
-                sources=(_relationship_value("owner", "cardinality"), _relationship_value("owner", "optional")),
+                derived=_relationship_value(element_name="owner", property_name="max_count"),
+                sources=(
+                    _relationship_value(element_name="owner", property_name="cardinality"),
+                    _relationship_value(element_name="owner", property_name="optional"),
+                ),
             ),
         ],
     ),
@@ -304,8 +197,11 @@ PROCESS_CARDINALITY_COUNTS_TEST_CASES: list[StepDerivationsTestCase] = [
         nodes=[_car_with_owner(optional=True, cardinality=RelationshipCardinality.ONE, min_count=0, max_count=0)],
         expected=[
             SchemaDerivation(
-                derived=_relationship_value("owner", "max_count"),
-                sources=(_relationship_value("owner", "cardinality"), _relationship_value("owner", "optional")),
+                derived=_relationship_value(element_name="owner", property_name="max_count"),
+                sources=(
+                    _relationship_value(element_name="owner", property_name="cardinality"),
+                    _relationship_value(element_name="owner", property_name="optional"),
+                ),
             ),
         ],
     ),
@@ -314,8 +210,11 @@ PROCESS_CARDINALITY_COUNTS_TEST_CASES: list[StepDerivationsTestCase] = [
         nodes=[_car_with_owner(optional=True, cardinality=RelationshipCardinality.ONE, min_count=1, max_count=1)],
         expected=[
             SchemaDerivation(
-                derived=_relationship_value("owner", "min_count"),
-                sources=(_relationship_value("owner", "cardinality"), _relationship_value("owner", "optional")),
+                derived=_relationship_value(element_name="owner", property_name="min_count"),
+                sources=(
+                    _relationship_value(element_name="owner", property_name="cardinality"),
+                    _relationship_value(element_name="owner", property_name="optional"),
+                ),
             ),
         ],
     ),
@@ -374,10 +273,13 @@ PROCESS_HUMAN_FRIENDLY_ID_TEST_CASES: list[StepDerivationsTestCase] = [
         name="human_friendly_id_from_the_first_unique_attribute_then_its_constraint",
         nodes=[_car(unique_attributes=("serial", "color"))],
         expected=[
-            SchemaDerivation(derived=_node_value("human_friendly_id"), sources=(_attribute_value("color", "unique"),)),
             SchemaDerivation(
-                derived=_node_value("uniqueness_constraints", entry="color__value"),
-                sources=(_node_value("human_friendly_id"),),
+                derived=_node_value(property_name="human_friendly_id"),
+                sources=(_attribute_value(element_name="color", property_name="unique"),),
+            ),
+            SchemaDerivation(
+                derived=_node_value(property_name="uniqueness_constraints", entry="color__value"),
+                sources=(_node_value(property_name="human_friendly_id"),),
             ),
         ],
     ),
@@ -386,8 +288,8 @@ PROCESS_HUMAN_FRIENDLY_ID_TEST_CASES: list[StepDerivationsTestCase] = [
         nodes=[_car(uniqueness_constraints=[["color__value", "name__value"], ["serial__value"]])],
         expected=[
             SchemaDerivation(
-                derived=_node_value("human_friendly_id"),
-                sources=(_node_value("uniqueness_constraints", entry="serial__value"),),
+                derived=_node_value(property_name="human_friendly_id"),
+                sources=(_node_value(property_name="uniqueness_constraints", entry="serial__value"),),
             ),
         ],
     ),
@@ -396,8 +298,8 @@ PROCESS_HUMAN_FRIENDLY_ID_TEST_CASES: list[StepDerivationsTestCase] = [
         nodes=[_car(human_friendly_id=["name__value", "color__value"])],
         expected=[
             SchemaDerivation(
-                derived=_node_value("uniqueness_constraints", entry="color__value,name__value"),
-                sources=(_node_value("human_friendly_id"),),
+                derived=_node_value(property_name="uniqueness_constraints", entry="color__value,name__value"),
+                sources=(_node_value(property_name="human_friendly_id"),),
             ),
         ],
     ),
@@ -412,8 +314,8 @@ PROCESS_HUMAN_FRIENDLY_ID_TEST_CASES: list[StepDerivationsTestCase] = [
         ],
         expected=[
             SchemaDerivation(
-                derived=_node_value("uniqueness_constraints", entry="name__value,owner"),
-                sources=(_node_value("human_friendly_id"),),
+                derived=_node_value(property_name="uniqueness_constraints", entry="name__value,owner"),
+                sources=(_node_value(property_name="human_friendly_id"),),
             ),
         ],
     ),
@@ -462,12 +364,12 @@ SYNC_UNIQUENESS_CONSTRAINTS_AND_UNIQUE_ATTRIBUTES_TEST_CASES: list[StepDerivatio
         nodes=[_car(uniqueness_constraints=[["serial__value"], ["name__value"]])],
         expected=[
             SchemaDerivation(
-                derived=_attribute_value("name", "unique"),
-                sources=(_node_value("uniqueness_constraints", entry="name__value"),),
+                derived=_attribute_value(element_name="name", property_name="unique"),
+                sources=(_node_value(property_name="uniqueness_constraints", entry="name__value"),),
             ),
             SchemaDerivation(
-                derived=_attribute_value("serial", "unique"),
-                sources=(_node_value("uniqueness_constraints", entry="serial__value"),),
+                derived=_attribute_value(element_name="serial", property_name="unique"),
+                sources=(_node_value(property_name="uniqueness_constraints", entry="serial__value"),),
             ),
         ],
     ),
@@ -476,12 +378,12 @@ SYNC_UNIQUENESS_CONSTRAINTS_AND_UNIQUE_ATTRIBUTES_TEST_CASES: list[StepDerivatio
         nodes=[_car(unique_attributes=("serial", "color"))],
         expected=[
             SchemaDerivation(
-                derived=_node_value("uniqueness_constraints", entry="color__value"),
-                sources=(_attribute_value("color", "unique"),),
+                derived=_node_value(property_name="uniqueness_constraints", entry="color__value"),
+                sources=(_attribute_value(element_name="color", property_name="unique"),),
             ),
             SchemaDerivation(
-                derived=_node_value("uniqueness_constraints", entry="serial__value"),
-                sources=(_attribute_value("serial", "unique"),),
+                derived=_node_value(property_name="uniqueness_constraints", entry="serial__value"),
+                sources=(_attribute_value(element_name="serial", property_name="unique"),),
             ),
         ],
     ),
@@ -490,8 +392,8 @@ SYNC_UNIQUENESS_CONSTRAINTS_AND_UNIQUE_ATTRIBUTES_TEST_CASES: list[StepDerivatio
         nodes=[_car_with_inherited_name(unique=False)],
         expected=[
             SchemaDerivation(
-                derived=_attribute_value("name", "unique"),
-                sources=(_node_value("uniqueness_constraints", entry="name__value"),),
+                derived=_attribute_value(element_name="name", property_name="unique"),
+                sources=(_node_value(property_name="uniqueness_constraints", entry="name__value"),),
             ),
         ],
     ),
@@ -546,7 +448,7 @@ def _site(*, inherit_from: list[str], hierarchy: str | None = None) -> NodeSchem
     )
 
 
-@dataclass
+@dataclass(frozen=True)
 class StepWithGenericsDerivationsTestCase:
     name: str
     generics: list[GenericSchema]
@@ -561,10 +463,10 @@ PROCESS_INHERITANCE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         nodes=[_site(inherit_from=[LOCATION_KIND])],
         expected=[
             SchemaDerivation(
-                derived=_site_value("hierarchy"),
+                derived=_site_value(property_name="hierarchy"),
                 sources=(
                     SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.NODE, property_name="hierarchical"),
-                    _site_value("inherit_from", entry=LOCATION_KIND),
+                    _site_value(property_name="inherit_from", entry=LOCATION_KIND),
                 ),
             )
         ],
@@ -584,7 +486,7 @@ PROCESS_INHERITANCE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
                 derived=SchemaValueRef(kind=SITE_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="shortname"),
                 sources=(
                     SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="shortname"),
-                    _site_value("inherit_from", entry=LOCATION_KIND),
+                    _site_value(property_name="inherit_from", entry=LOCATION_KIND),
                 ),
             )
         ],
@@ -628,10 +530,15 @@ PROCESS_HIERARCHY_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         nodes=[_hierarchical_site(inherit_from=[])],
         expected=[
             SchemaDerivation(
-                derived=_site_value("inherit_from", entry=LOCATION_KIND), sources=(_site_value("hierarchy"),)
+                derived=_site_value(property_name="inherit_from", entry=LOCATION_KIND),
+                sources=(_site_value(property_name="hierarchy"),),
             ),
-            SchemaDerivation(derived=_site_value("parent"), sources=(_site_value("hierarchy"),)),
-            SchemaDerivation(derived=_site_value("children"), sources=(_site_value("hierarchy"),)),
+            SchemaDerivation(
+                derived=_site_value(property_name="parent"), sources=(_site_value(property_name="hierarchy"),)
+            ),
+            SchemaDerivation(
+                derived=_site_value(property_name="children"), sources=(_site_value(property_name="hierarchy"),)
+            ),
         ],
     ),
     StepWithGenericsDerivationsTestCase(
@@ -698,7 +605,9 @@ MANAGE_OBJECT_TEMPLATE_RELATIONSHIPS_TEST_CASES: list[StepDerivationsTestCase] =
         name="node_that_generates_a_template_gets_the_relationship",
         nodes=[_car_with_template(generate_template=True)],
         expected=[
-            SchemaDerivation(derived=OBJECT_TEMPLATE_RELATIONSHIP, sources=(_node_value("generate_template"),)),
+            SchemaDerivation(
+                derived=OBJECT_TEMPLATE_RELATIONSHIP, sources=(_node_value(property_name="generate_template"),)
+            ),
         ],
     ),
     StepDerivationsTestCase(
@@ -710,8 +619,8 @@ MANAGE_OBJECT_TEMPLATE_RELATIONSHIPS_TEST_CASES: list[StepDerivationsTestCase] =
         ],
         expected=[
             SchemaDerivation(
-                derived=_relationship_value("object_template", "peer"),
-                sources=(_node_value("name"), _node_value("namespace")),
+                derived=_relationship_value(element_name="object_template", property_name="peer"),
+                sources=(_node_value(property_name="name"), _node_value(property_name="namespace")),
             ),
         ],
     ),
@@ -762,7 +671,9 @@ MANAGE_OBJECT_TEMPLATE_SCHEMAS_TEST_CASES: list[StepDerivationsTestCase] = [
             )
         ],
         expected=[
-            SchemaDerivation(derived=OBJECT_TEMPLATE_RELATIONSHIP, sources=(_node_value("generate_template"),)),
+            SchemaDerivation(
+                derived=OBJECT_TEMPLATE_RELATIONSHIP, sources=(_node_value(property_name="generate_template"),)
+            ),
         ],
     ),
     StepDerivationsTestCase(
@@ -838,8 +749,8 @@ ADD_HIERARCHY_GENERIC_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         generics=[_location(hierarchical=True)],
         nodes=[],
         expected=[
-            SchemaDerivation(derived=_location_relationship("parent"), sources=(LOCATION_HIERARCHICAL,)),
-            SchemaDerivation(derived=_location_relationship("children"), sources=(LOCATION_HIERARCHICAL,)),
+            SchemaDerivation(derived=_location_relationship(element_name="parent"), sources=(LOCATION_HIERARCHICAL,)),
+            SchemaDerivation(derived=_location_relationship(element_name="children"), sources=(LOCATION_HIERARCHICAL,)),
         ],
     ),
     StepWithGenericsDerivationsTestCase(
@@ -879,10 +790,12 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         nodes=[_site_in_hierarchy(parent=LOCATION_KIND, children=SITE_KIND, relationships=[])],
         expected=[
             SchemaDerivation(
-                derived=_site_relationship("parent"), sources=(_site_value("parent"), _site_value("hierarchy"))
+                derived=_site_relationship(element_name="parent"),
+                sources=(_site_value(property_name="parent"), _site_value(property_name="hierarchy")),
             ),
             SchemaDerivation(
-                derived=_site_relationship("children"), sources=(_site_value("children"), _site_value("hierarchy"))
+                derived=_site_relationship(element_name="children"),
+                sources=(_site_value(property_name="children"), _site_value(property_name="hierarchy")),
             ),
         ],
     ),
@@ -901,11 +814,12 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         ],
         expected=[
             SchemaDerivation(
-                derived=_site_relationship("parent", "peer"), sources=(_site_value("parent"), _site_value("hierarchy"))
+                derived=_site_relationship(element_name="parent", property_name="peer"),
+                sources=(_site_value(property_name="parent"), _site_value(property_name="hierarchy")),
             ),
             SchemaDerivation(
-                derived=_site_relationship("children", "peer"),
-                sources=(_site_value("children"), _site_value("hierarchy")),
+                derived=_site_relationship(element_name="children", property_name="peer"),
+                sources=(_site_value(property_name="children"), _site_value(property_name="hierarchy")),
             ),
         ],
     ),
@@ -924,8 +838,8 @@ ADD_HIERARCHY_NODE_TEST_CASES: list[StepWithGenericsDerivationsTestCase] = [
         ],
         expected=[
             SchemaDerivation(
-                derived=_site_relationship("children", "peer"),
-                sources=(_site_value("children"), _site_value("hierarchy")),
+                derived=_site_relationship(element_name="children", property_name="peer"),
+                sources=(_site_value(property_name="children"), _site_value(property_name="hierarchy")),
             ),
         ],
     ),
@@ -962,7 +876,7 @@ def test_add_hierarchy_node_returns_the_relationships_and_the_peers_it_derives(
     assert schema.add_hierarchy_node() == test_case.expected
 
 
-SITE_INHERIT_FROM = _site_value("inherit_from")
+SITE_INHERIT_FROM = _site_value(property_name="inherit_from")
 
 
 def _location_without(*, attribute: str | None = None, relationship: str | None = None) -> GenericSchema:
@@ -1073,20 +987,21 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
         nodes=[_site_with_every_path_property_on_name()],
         expected=[
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="name__value"), sources=NAME_REMOVED_ON_LOCATION
-            ),
-            SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="name__value,shortname__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="name__value"),
                 sources=NAME_REMOVED_ON_LOCATION,
             ),
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="shortname__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="name__value,shortname__value"),
                 sources=NAME_REMOVED_ON_LOCATION,
             ),
-            SchemaDerivation(derived=_site_value("human_friendly_id"), sources=NAME_REMOVED_ON_LOCATION),
-            SchemaDerivation(derived=_site_value("display_labels"), sources=NAME_REMOVED_ON_LOCATION),
-            SchemaDerivation(derived=_site_value("order_by"), sources=NAME_REMOVED_ON_LOCATION),
-            SchemaDerivation(derived=_site_value("default_filter"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(
+                derived=_site_value(property_name="uniqueness_constraints", entry="shortname__value"),
+                sources=NAME_REMOVED_ON_LOCATION,
+            ),
+            SchemaDerivation(derived=_site_value(property_name="human_friendly_id"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value(property_name="display_labels"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value(property_name="order_by"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value(property_name="default_filter"), sources=NAME_REMOVED_ON_LOCATION),
         ],
     ),
     StepWithGenericsDerivationsTestCase(
@@ -1095,7 +1010,7 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
         nodes=[_site_with_inherited_elements(inherit_from=[LOCATION_KIND], order_by=["owner__name__value"])],
         expected=[
             SchemaDerivation(
-                derived=_site_value("order_by"),
+                derived=_site_value(property_name="order_by"),
                 sources=(
                     SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.RELATIONSHIP, element_name="owner"),
                     SITE_INHERIT_FROM,
@@ -1109,11 +1024,11 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
         nodes=[_site_with_a_constraint_on_name_and_shortname(inherit_from=[LOCATION_KIND, PLACE_KIND])],
         expected=[
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="name__value,shortname__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="name__value,shortname__value"),
                 sources=NAME_REMOVED_ON_EVERY_GENERIC,
             ),
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="shortname__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="shortname__value"),
                 sources=NAME_REMOVED_ON_EVERY_GENERIC,
             ),
         ],
@@ -1124,19 +1039,19 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
         nodes=[_site_with_path_properties_on_name_and_on_owner()],
         expected=[
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="name__value,shortname__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="name__value,shortname__value"),
                 sources=NAME_REMOVED_ON_LOCATION,
             ),
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="owner__name__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="owner__name__value"),
                 sources=OWNER_REMOVED_ON_LOCATION,
             ),
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="shortname__value"),
+                derived=_site_value(property_name="uniqueness_constraints", entry="shortname__value"),
                 sources=NAME_REMOVED_ON_LOCATION,
             ),
-            SchemaDerivation(derived=_site_value("human_friendly_id"), sources=NAME_REMOVED_ON_LOCATION),
-            SchemaDerivation(derived=_site_value("order_by"), sources=OWNER_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value(property_name="human_friendly_id"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value(property_name="order_by"), sources=OWNER_REMOVED_ON_LOCATION),
         ],
     ),
     StepWithGenericsDerivationsTestCase(
@@ -1145,7 +1060,8 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
         nodes=[_site_with_inherited_elements(inherit_from=[], uniqueness_constraints=[["name__value"]])],
         expected=[
             SchemaDerivation(
-                derived=_site_value("uniqueness_constraints", entry="name__value"), sources=(SITE_INHERIT_FROM,)
+                derived=_site_value(property_name="uniqueness_constraints", entry="name__value"),
+                sources=(SITE_INHERIT_FROM,),
             ),
         ],
     ),

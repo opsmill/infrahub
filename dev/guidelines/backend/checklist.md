@@ -37,7 +37,7 @@ the operation of the load that caused it (see
 - Add a case to `backend/tests/unit/core/schema_change/cause_matrix_cases.py` for the property the
   step reads
 - Name a step that derives nothing in `STEPS_THAT_DERIVE_NOTHING` of
-  `backend/tests/unit/core/schema_change/test_processing_step_guard.py`
+  `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py`
 
 ### How will this feature maintain graph integrity?
 

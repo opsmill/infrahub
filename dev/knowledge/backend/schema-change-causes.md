@@ -46,7 +46,7 @@ operation states it.
 - Return `list[SchemaDerivation]`, add the result to the list that the phase returns, and add a case
   to `backend/tests/unit/core/schema_change/cause_matrix_cases.py` for the property that the step
   reads. A step that never derives keeps `None` and goes into `STEPS_THAT_DERIVE_NOTHING` of
-  `backend/tests/unit/core/schema_change/test_processing_step_guard.py`.
+  `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py`.
 
 ```python
 # ✅ A uniqueness constraint that names the attribute made it unique
@@ -183,10 +183,10 @@ still holds it.
   schema and fails for a migration or validation of that diff whose value no record of the processing
   run derives. It also catches a missing derived cause beside a stated one. It leaves out the kinds
   that the load adds or removes.
-- `test_processing_step_guard.py` reads the three phase methods with `ast` and fails for a step they
-  call, a method of the schema or a call that receives it, that does not return
-  `list[SchemaDerivation]` and is not in `STEPS_THAT_DERIVE_NOTHING`, and for a listed step that no
-  phase calls or that returns records.
+- `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py` reads the three
+  phase methods with `ast` and fails for a step they call, a method of the schema or a call that
+  receives it, that does not return `list[SchemaDerivation]` and is not in
+  `STEPS_THAT_DERIVE_NOTHING`, and for a listed step that no phase calls or that returns records.
 
 None of them catches a missing record for a value that no matrix case makes the step write, so a
 changed step adds a case for the property it reads. The step guard reads only the return annotation
