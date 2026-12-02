@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, Protocol, assert_never
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -28,17 +28,33 @@ if TYPE_CHECKING:
 ATTRIBUTE_KIND_KEY = "kind"
 
 
+class SchemaProcessor(Protocol):
+    """Processes a schema in place and returns the derivation records of the run."""
+
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]: ...
+
+
 @dataclass(frozen=True)
 class AppliedSchema:
-    """A copy of a schema with schema operations applied, and the values derived while building it."""
+    """A processed copy of a schema with schema operations applied, and the values derived while building it."""
 
     schema: SchemaBranch
-    derivations: list[SchemaDerivation]
-    """The records of the rewrite of path properties, then those of the processing run when the copy was processed."""
+    rewrite_derivations: list[SchemaDerivation]
+    """The records of the rewrite of path properties to the names after the operations, made before processing."""
+
+    processing_derivations: list[SchemaDerivation]
+
+    @property
+    def derivations(self) -> list[SchemaDerivation]:
+        """The records of the rewrite of path properties, then those of processing."""
+        return [*self.rewrite_derivations, *self.processing_derivations]
 
 
 class SchemaChangeApplier:
     """Applies schema operations to a copy of a schema and processes the result."""
+
+    def __init__(self, processor: SchemaProcessor) -> None:
+        self.processor = processor
 
     def apply(
         self,
@@ -57,25 +73,27 @@ class SchemaChangeApplier:
                 attributes or relationships of a kind with the same name after the last operation.
 
         """
-        applied = self._apply_without_processing(target_schema=target_schema, operations=operations)
-        processing_derivations = applied.schema.process(default_branch_schema=default_branch_schema)
-        return AppliedSchema(schema=applied.schema, derivations=[*applied.derivations, *processing_derivations])
-
-    def _apply_without_processing(
-        self, *, target_schema: SchemaBranch, operations: Sequence[SchemaOperation]
-    ) -> AppliedSchema:
-        """Return an unprocessed copy of `target_schema` with the operations applied and the paths rewritten.
-
-        The path properties of each kind are rewritten to the names after the operations, and the copy holds the
-        records of that rewrite.
-        """
         schema = target_schema.duplicate()
+        field_name_changes = self._apply_operations(schema=schema, operations=operations)
+        rewrite_derivations = self._rewrite_path_properties(schema=schema, field_name_changes=field_name_changes)
+        processing_derivations = self.processor.process(schema=schema, default_branch_schema=default_branch_schema)
+        return AppliedSchema(
+            schema=schema, rewrite_derivations=rewrite_derivations, processing_derivations=processing_derivations
+        )
+
+    def _apply_operations(
+        self, schema: SchemaBranch, operations: Sequence[SchemaOperation]
+    ) -> dict[str, FieldNameChanges]:
         field_name_changes: dict[str, FieldNameChanges] = {}
         for position, operation in enumerate(operations):
             self._apply_operation(
                 schema=schema, position=position, operation=operation, field_name_changes=field_name_changes
             )
+        return field_name_changes
 
+    def _rewrite_path_properties(
+        self, schema: SchemaBranch, field_name_changes: dict[str, FieldNameChanges]
+    ) -> list[SchemaDerivation]:
         derivations: list[SchemaDerivation] = []
         for kind, changes in field_name_changes.items():
             if not schema.has(name=kind):
@@ -84,7 +102,7 @@ class SchemaChangeApplier:
             self._refuse_a_rename_onto_a_kept_name(node=node, changes=changes)
             derivations.extend(changes.rewrite_paths(node=node))
             schema.set(name=kind, schema=node)
-        return AppliedSchema(schema=schema, derivations=derivations)
+        return derivations
 
     def _apply_operation(
         self,

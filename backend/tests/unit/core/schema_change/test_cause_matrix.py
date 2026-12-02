@@ -11,6 +11,7 @@ from infrahub.core.schema import GenericSchema, SchemaRoot, core_models, interna
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
 from infrahub.core.schema.derivation import SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
@@ -46,10 +47,10 @@ from tests.unit.core.schema_change.cause_matrix_cases import (
     rename_attribute_named_by_path_properties,
 )
 from tests.unit.core.schema_change.helpers import (
-    FixedDerivationsApplier,
+    FixedDerivationsProcessor,
     ItemCauses,
     ItemType,
-    ProcessingRunRecordingApplier,
+    RecordingSchemaProcessor,
     causes_by_item,
     derived,
     item_causes,
@@ -61,7 +62,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.models import SchemaDiff, SchemaItemCause, SchemaUpdateConstraintInfo
     from infrahub.core.path import SchemaPath
-    from infrahub.core.schema_change.applier import SchemaChangeApplier
+    from infrahub.core.schema_change.applier import SchemaProcessor
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from tests.unit.core.schema_change.helpers import ProcessingRun
 
@@ -203,10 +204,10 @@ def cause_matrix_base_schemas(cause_matrix_base_schema_build: CauseMatrixBaseSch
     return cause_matrix_base_schema_build.schemas
 
 
-def _build_candidate_builder(applier: SchemaChangeApplier) -> SchemaCandidateBuilder:
+def _build_candidate_builder(processor: SchemaProcessor) -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
         operation_builder=SchemaOperationBuilder(),
-        applier=applier,
+        applier=SchemaChangeApplier(processor=processor),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),
     )
@@ -232,15 +233,15 @@ def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schema_build: C
     if not isinstance(pair, CauseMatrixPair):
         raise TypeError(f"{pair!r} is not a pair of the matrix")
     base_schema = cause_matrix_base_schema_build.schemas[pair.context.name]
-    applier = ProcessingRunRecordingApplier()
+    processor = RecordingSchemaProcessor()
 
-    candidate = _build_candidate_builder(applier=applier).from_schema_root(
+    candidate = _build_candidate_builder(processor=processor).from_schema_root(
         branch_schema=base_schema, schema_root=pair.schema_file(), default_branch_schema=base_schema
     )
     assert _kind_hashes(schema=base_schema) == cause_matrix_base_schema_build.kind_hashes[pair.context.name], (
         f"building the candidate changed the base schema of the context {pair.context.name}"
     )
-    return MatrixRun(candidate=candidate, processing_runs=applier.processing_runs)
+    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs)
 
 
 def test_every_migration_and_validation_of_a_schema_change_has_a_cause(matrix_run: MatrixRun) -> None:
@@ -485,7 +486,7 @@ def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no
     schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
     make_attribute_unique(schema_file)
 
-    candidate = _build_candidate_builder(applier=FixedDerivationsApplier(derivations=[])).from_schema_root(
+    candidate = _build_candidate_builder(processor=FixedDerivationsProcessor(derivations=[])).from_schema_root(
         branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
     )
 
@@ -509,12 +510,12 @@ def serial_made_unique_run(cause_matrix_base_schemas: dict[str, SchemaBranch]) -
     base_schema = cause_matrix_base_schemas[NODE_CONTEXT.name]
     schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
     make_attribute_unique(schema_file)
-    applier = ProcessingRunRecordingApplier()
+    processor = RecordingSchemaProcessor()
 
-    candidate = _build_candidate_builder(applier=applier).from_schema_root(
+    candidate = _build_candidate_builder(processor=processor).from_schema_root(
         branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
     )
-    return MatrixRun(candidate=candidate, processing_runs=applier.processing_runs)
+    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs)
 
 
 UNIQUENESS_CONSTRAINTS_ITEMS_OF_THE_DEVICE = [

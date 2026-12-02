@@ -28,9 +28,10 @@ from infrahub.core.schema import (
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
-from infrahub.core.schema_change.applier import AppliedSchema, SchemaChangeApplier
+from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
 from infrahub.exceptions import DatabaseError
@@ -48,6 +49,7 @@ if TYPE_CHECKING:
     from infrahub.core.query import QueryType
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateFinalStep
+    from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion, CreatedSchemaChange
@@ -782,7 +784,8 @@ class ApplierCall:
 class RecordingSchemaChangeApplier(SchemaChangeApplier):
     """An applier that records each call, then applies the operations."""
 
-    def __init__(self) -> None:
+    def __init__(self, processor: SchemaProcessor) -> None:
+        super().__init__(processor=processor)
         self.calls: list[ApplierCall] = []
 
     @override
@@ -803,24 +806,16 @@ class RecordingSchemaChangeApplier(SchemaChangeApplier):
         )
 
 
-class FixedDerivationsApplier(SchemaChangeApplier):
-    """An applier that applies the operations, then returns the given derivation records in place of those of the run."""
+class FixedDerivationsProcessor(SchemaBranchProcessor):
+    """A schema processor that processes the schema, then returns the given records in place of those of the run."""
 
     def __init__(self, derivations: Sequence[SchemaDerivation]) -> None:
         self.derivations = list(derivations)
 
     @override
-    def apply(
-        self,
-        *,
-        target_schema: SchemaBranch,
-        operations: Sequence[SchemaOperation],
-        default_branch_schema: SchemaBranch,
-    ) -> AppliedSchema:
-        applied = super().apply(
-            target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
-        )
-        return AppliedSchema(schema=applied.schema, derivations=self.derivations)
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]:
+        super().process(schema=schema, default_branch_schema=default_branch_schema)
+        return list(self.derivations)
 
 
 def build_record_without_source() -> SchemaDerivation:
@@ -829,80 +824,38 @@ def build_record_without_source() -> SchemaDerivation:
     return SchemaDerivation(derived=derived, sources=())
 
 
-class BrokenRecordApplier(SchemaChangeApplier):
-    """An applier whose processing run builds a derivation record without a source."""
+class BrokenRecordProcessor(SchemaBranchProcessor):
+    """A schema processor whose run builds a derivation record without a source."""
 
     @override
-    def apply(
-        self,
-        *,
-        target_schema: SchemaBranch,
-        operations: Sequence[SchemaOperation],
-        default_branch_schema: SchemaBranch,
-    ) -> AppliedSchema:
-        return AppliedSchema(schema=target_schema, derivations=[build_record_without_source()])
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]:
+        return [build_record_without_source()]
 
 
 @dataclass(frozen=True)
 class ProcessingRun:
     unprocessed_schema: SchemaBranch
-    """A copy of the schema with the operations applied, before processing."""
+    """A copy of the schema that the processor received, before processing."""
 
     processed_schema: SchemaBranch
-    rewrite_derivations: list[SchemaDerivation]
-    """The records of the rewrite of path properties, which the applier makes before processing."""
-
     derivations: list[SchemaDerivation]
-    """The records of the processing run, without those of the rewrite of path properties."""
+    """The records that the processing run returned."""
 
 
-class ProcessingRunRecordingApplier(SchemaChangeApplier):
-    """An applier that keeps, for each call, the schema before and after processing and the records of processing."""
+class RecordingSchemaProcessor(SchemaBranchProcessor):
+    """A schema processor that keeps, for each call, the schema before and after processing and the records."""
 
     def __init__(self) -> None:
         self.processing_runs: list[ProcessingRun] = []
-        self._unprocessed: list[AppliedSchema] = []
 
     @override
-    def _apply_without_processing(
-        self, *, target_schema: SchemaBranch, operations: Sequence[SchemaOperation]
-    ) -> AppliedSchema:
-        applied = super()._apply_without_processing(target_schema=target_schema, operations=operations)
-        self._unprocessed.append(
-            AppliedSchema(schema=applied.schema.duplicate(), derivations=list(applied.derivations))
-        )
-        return applied
-
-    @override
-    def apply(
-        self,
-        *,
-        target_schema: SchemaBranch,
-        operations: Sequence[SchemaOperation],
-        default_branch_schema: SchemaBranch,
-    ) -> AppliedSchema:
-        """Apply and process the operations, and keep the processing run.
-
-        Raises:
-            ValueError: When the records of the processed copy do not start with those of the rewrite.
-
-        """
-        applied = super().apply(
-            target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
-        )
-        unprocessed = self._unprocessed.pop()
-        rewrite_count = len(unprocessed.derivations)
-        if applied.derivations[:rewrite_count] != unprocessed.derivations:
-            raise ValueError("the records of the processed copy do not start with those of the rewrite")
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]:
+        unprocessed_schema = schema.duplicate()
+        derivations = super().process(schema=schema, default_branch_schema=default_branch_schema)
         self.processing_runs.append(
-            ProcessingRun(
-                unprocessed_schema=unprocessed.schema,
-                processed_schema=applied.schema,
-                rewrite_derivations=applied.derivations[:rewrite_count],
-                derivations=applied.derivations[rewrite_count:],
-            )
+            ProcessingRun(unprocessed_schema=unprocessed_schema, processed_schema=schema, derivations=list(derivations))
         )
-        return applied
+        return derivations
 
 
 class FixedOperationsBuilder(SchemaOperationBuilder):

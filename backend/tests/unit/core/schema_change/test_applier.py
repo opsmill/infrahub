@@ -8,12 +8,13 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.exceptions import SchemaOperationTargetExistsError, SchemaOperationTargetNotFoundError
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     DEVICE_SPARE_SFPS_RELATIONSHIP,
     TAG_STATUS_ATTRIBUTE,
-    ProcessingRunRecordingApplier,
+    RecordingSchemaProcessor,
     schema_content_hashes,
 )
 
@@ -173,7 +174,7 @@ def test_an_operation_on_a_missing_target_is_refused(
     hashes_before = schema_content_hashes(equivalence_base_schema)
 
     with pytest.raises(SchemaOperationTargetNotFoundError, match=test_case.message):
-        SchemaChangeApplier().apply(
+        SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
             target_schema=equivalence_base_schema,
             operations=[RELABEL_TAG, test_case.operation],
             default_branch_schema=equivalence_base_schema,
@@ -210,7 +211,7 @@ def test_an_element_removed_by_an_earlier_operation_is_missing_for_a_later_one(
             r"TestingDevice, which the schema does not have\.$"
         ),
     ):
-        SchemaChangeApplier().apply(
+        SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
             target_schema=equivalence_base_schema, operations=operations, default_branch_schema=equivalence_base_schema
         )
 
@@ -327,7 +328,7 @@ def test_an_add_of_an_existing_target_is_refused(
     hashes_before = schema_content_hashes(equivalence_base_schema)
 
     with pytest.raises(SchemaOperationTargetExistsError, match=test_case.message):
-        SchemaChangeApplier().apply(
+        SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
             target_schema=equivalence_base_schema,
             operations=test_case.operations,
             default_branch_schema=equivalence_base_schema,
@@ -339,7 +340,7 @@ def test_an_add_of_an_existing_target_is_refused(
 def test_apply_leaves_the_target_schema_unchanged(equivalence_base_schema: SchemaBranch) -> None:
     hashes_before = schema_content_hashes(equivalence_base_schema)
 
-    applied = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=equivalence_base_schema,
         operations=CHANGES_TO_THE_BASE_SCHEMA,
         default_branch_schema=equivalence_base_schema,
@@ -372,7 +373,7 @@ def test_properties_that_no_operation_names_keep_their_value(equivalence_base_sc
         ),
     ]
 
-    applied = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=equivalence_base_schema, operations=operations, default_branch_schema=equivalence_base_schema
     )
 
@@ -395,7 +396,7 @@ def test_properties_that_no_operation_names_keep_their_value(equivalence_base_sc
 
 
 def test_the_same_target_and_operations_give_the_same_hash(equivalence_base_schema: SchemaBranch) -> None:
-    applier = SchemaChangeApplier()
+    applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
 
     first = applier.apply(
         target_schema=equivalence_base_schema,
@@ -417,15 +418,15 @@ def test_apply_rewrites_the_path_properties_to_the_new_names_before_processing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     hashes_before = schema_content_hashes(equivalence_base_schema)
-    applier = ProcessingRunRecordingApplier()
+    processor = RecordingSchemaProcessor()
 
-    applier.apply(
+    SchemaChangeApplier(processor=processor).apply(
         target_schema=equivalence_base_schema,
         operations=[RENAME_DEVICE_NAME],
         default_branch_schema=equivalence_base_schema,
     )
 
-    [processing_run] = applier.processing_runs
+    [processing_run] = processor.processing_runs
     device = processing_run.unprocessed_schema.get_node(name=TestKind.DEVICE, duplicate=False)
     assert device.local_attribute_names == ["hostname", "manufacturer", "height", "weight", "airflow", "part_number"]
     assert device.default_filter == "hostname__value"
@@ -536,16 +537,13 @@ REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
 def test_apply_returns_the_records_of_the_path_properties_that_it_rewrote_before_processing(
     test_case: RewriteRecordsCase, equivalence_base_schema: SchemaBranch
 ) -> None:
-    applier = ProcessingRunRecordingApplier()
-
-    applier.apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=equivalence_base_schema,
         operations=test_case.operations,
         default_branch_schema=equivalence_base_schema,
     )
 
-    [processing_run] = applier.processing_runs
-    assert processing_run.rewrite_derivations == test_case.expected
+    assert applied.rewrite_derivations == test_case.expected
 
 
 def _template_pool_relationship_max_count_record(relationship_name: str) -> SchemaDerivation:
@@ -566,7 +564,7 @@ def _template_pool_relationship_max_count_record(relationship_name: str) -> Sche
 def test_apply_returns_the_records_of_the_rewrite_before_those_of_processing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applied = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=equivalence_base_schema,
         operations=[RENAME_DEVICE_NAME],
         default_branch_schema=equivalence_base_schema,
@@ -586,15 +584,15 @@ AFTER_PROCESSING = "after_processing"
 def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inherit_from_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = ProcessingRunRecordingApplier()
+    processor = RecordingSchemaProcessor()
 
-    applier.apply(
+    applied = SchemaChangeApplier(processor=processor).apply(
         target_schema=equivalence_base_schema,
         operations=[INTERFACE_MTU_ADD],
         default_branch_schema=equivalence_base_schema,
     )
 
-    [processing_run] = applier.processing_runs
+    [processing_run] = processor.processing_runs
     schemas = {BEFORE_PROCESSING: processing_run.unprocessed_schema, AFTER_PROCESSING: processing_run.processed_schema}
     assert {
         (step, kind): INTERFACE_MTU_ATTRIBUTE in schema.get(name=kind, duplicate=False).attribute_names
@@ -606,7 +604,7 @@ def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inh
         (AFTER_PROCESSING, TestKind.INTERFACE): True,
         (AFTER_PROCESSING, TestKind.PHYSICAL_INTERFACE): True,
     }
-    assert processing_run.rewrite_derivations == []
+    assert applied.rewrite_derivations == []
 
 
 def test_the_shared_schema_is_unchanged_after_the_module(

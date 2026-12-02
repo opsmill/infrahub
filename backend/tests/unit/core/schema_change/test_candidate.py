@@ -25,6 +25,7 @@ from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOper
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.exceptions import (
     SchemaDerivationError,
     SchemaNameReusedError,
@@ -38,9 +39,9 @@ from tests.unit.core.schema_change.helpers import (
     BASE_NAMESPACE,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
-    BrokenRecordApplier,
     BrokenRecordOperationBuilder,
-    FixedDerivationsApplier,
+    BrokenRecordProcessor,
+    FixedDerivationsProcessor,
     FixedOperationsBuilder,
     RecordingSchemaChangeApplier,
     SchemaLoadResult,
@@ -236,7 +237,7 @@ def test_a_schema_file_and_its_operations_give_the_same_candidate(
 def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operation(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
     builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     candidate = builder.from_schema_root(
@@ -252,7 +253,7 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 
 
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
-    applier = RecordingSchemaChangeApplier()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
     builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     candidate = builder.from_schema_root(
@@ -353,7 +354,8 @@ def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
     equivalence_base_schema: SchemaBranch, test_case: RebuildFailureCase
 ) -> None:
     builder = _candidate_builder(
-        operation_builder=FixedOperationsBuilder(operations=test_case.operations), applier=SchemaChangeApplier()
+        operation_builder=FixedOperationsBuilder(operations=test_case.operations),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
     )
 
     with pytest.raises(
@@ -385,12 +387,12 @@ BROKEN_RECORD_CASES: list[BrokenRecordCase] = [
     BrokenRecordCase(
         name="record_broken_while_the_schema_file_is_processed",
         operation_builder=BrokenRecordOperationBuilder(),
-        applier=SchemaChangeApplier(),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
     ),
     BrokenRecordCase(
         name="record_broken_while_the_operations_are_applied",
         operation_builder=SchemaOperationBuilder(),
-        applier=BrokenRecordApplier(),
+        applier=SchemaChangeApplier(processor=BrokenRecordProcessor()),
     ),
 ]
 
@@ -589,7 +591,7 @@ REUSED_NAME_CASES = [
 def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operation_is_applied(
     equivalence_base_schema: SchemaBranch, test_case: ReusedNameCase
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
     builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     with pytest.raises(SchemaNameReusedError, match=rf"^{re.escape(test_case.expected_message)}$"):
@@ -605,7 +607,7 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
 def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_before_any_operation_is_applied(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
     builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
     tag = base_node_definition(TestKind.TAG)
     tag.id = UNKNOWN_KIND_ID
@@ -626,7 +628,7 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 
 
 def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> None:
-    applier = RecordingSchemaChangeApplier()
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
     builder = _candidate_builder(operation_builder=SchemaOperationBuilder(), applier=applier)
 
     candidate = builder.from_operations(
@@ -679,7 +681,7 @@ def test_each_item_of_a_candidate_holds_its_causes_from_the_operations_and_the_r
 ) -> None:
     builder = _candidate_builder(
         operation_builder=FixedOperationsBuilder(operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS),
-        applier=FixedDerivationsApplier(derivations=[WEIGHT_FROM_MANUFACTURER_LABEL]),
+        applier=SchemaChangeApplier(processor=FixedDerivationsProcessor(derivations=[WEIGHT_FROM_MANUFACTURER_LABEL])),
     )
 
     from_file = builder.from_schema_root(

@@ -10,6 +10,7 @@ from infrahub.core.schema.attribute_schema import NumberAttributeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.equivalence_cases import (
     CHANGE_RELATIONSHIP_TO_COMPONENT,
@@ -39,7 +40,7 @@ def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: Schema
     build_result = SchemaOperationBuilder().build(
         branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
     )
-    applied = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=branch_schema, operations=build_result.operations, default_branch_schema=branch_schema
     )
     return validate_candidate_schema(branch_schema=branch_schema, candidate_schema=applied.schema)

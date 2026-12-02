@@ -22,6 +22,7 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaChangeRecordLabel, SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_recorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import UninitializedLockRegistry
 from tests.helpers.schema_change import (
@@ -187,7 +188,7 @@ class TestCoreSchemaUpdate:
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
             operation_builder=SchemaOperationBuilder(),
-            applier=SchemaChangeApplier(),
+            applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=DifferingKindComparer(),
             linker=SchemaCauseLinker(),
         )
@@ -214,7 +215,7 @@ class TestCoreSchemaUpdate:
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
             operation_builder=OperationBuilderThatFailsUnexpectedly(),
-            applier=SchemaChangeApplier(),
+            applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=SchemaCandidateComparer(),
             linker=SchemaCauseLinker(),
         )

@@ -10,6 +10,7 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     EquivalenceCase,
@@ -419,7 +420,7 @@ class TestOperationsOfAFileWithEveryOperationType:
         assert [describe_operation(operation) for operation in loaded] == [
             describe_operation(operation) for operation in build_result.operations
         ]
-        applier = SchemaChangeApplier()
+        applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
         from_built = applier.apply(
             target_schema=equivalence_base_schema,
             operations=build_result.operations,
