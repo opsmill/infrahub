@@ -1281,11 +1281,13 @@ class TestTaskQueryWorkflowType:
         workflow_type_runs: None,
         prefect_client: PrefectClient,
     ) -> None:
+        # Runs without a planned time expect to start at creation, which can be minutes after the module-level NOW.
+        now = datetime.now(tz=UTC)
         await prefect_client.create_flow_run(
             flow=dummy_flow,
             name="internal-planned-later",
             tags=[INTERNAL_TAG],
-            state=Scheduled(scheduled_time=NOW + timedelta(hours=1)),
+            state=Scheduled(scheduled_time=now + timedelta(hours=1)),
         )
 
         result = await run_query(
@@ -1293,8 +1295,8 @@ class TestTaskQueryWorkflowType:
             branch=default_branch,
             query=QUERY_TASK_BY_PERIOD,
             variables={
-                "since": (NOW - timedelta(days=1)).isoformat(),
-                "until": (NOW + timedelta(minutes=1)).isoformat(),
+                "since": (now - timedelta(days=1)).isoformat(),
+                "until": (now + timedelta(minutes=1)).isoformat(),
             },
         )
 
