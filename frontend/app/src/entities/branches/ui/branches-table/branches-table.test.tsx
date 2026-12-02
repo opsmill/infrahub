@@ -136,6 +136,21 @@ describe("BranchesTable", () => {
     expect(component.getByText("Loading repositories").elements()).toHaveLength(3);
   });
 
+  test("lists the default branch first when it is not named main", async () => {
+    // GIVEN
+    const primary = generateBranch({ id: "branch-primary", name: "primary", is_default: true });
+    const nonDefaultMain = generateBranch({ id: "branch-non-default-main", name: "main" });
+    mockBranchPages([zulu, nonDefaultMain, primary, alpha]);
+    vi.mocked(getBranchGitRepositories).mockReturnValue(new Promise(() => {}));
+
+    // WHEN
+    const component = await render(<BranchesTable />);
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: "primary" })).toBeVisible();
+    expect(identifierCellNames(component.container)).toEqual(["primary", "alpha", "main", "zulu"]);
+  });
+
   test("issues one repository-list request and one status request per repository", async () => {
     // WHEN
     const component = await render(<BranchesTable />);
