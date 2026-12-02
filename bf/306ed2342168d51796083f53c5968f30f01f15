@@ -1,0 +1,19 @@
+backend/tests/integration_docker/test_telemetry_usage_counts.py
+  s_698bed8a425ddb::t_22b5a53ee780fa 110-111,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf306ed2342168d51796083f53c5968f30f01f15",
+  "prompts": {},
+  "sessions": {
+    "s_698bed8a425ddb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "625a1cf1-2944-4e4f-b3d5-ba749b74f530",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "opsmill-bot <github-bot@opsmill.com>"
+    }
+  }
+}

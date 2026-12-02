@@ -1,0 +1,19 @@
+backend/tests/component/telemetry/test_task_manager.py
+  s_9591413aa6dd52::t_c98350ef1dfc75 259-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97840d1da8e4366108f10caf95a04cf7778e97e7",
+  "prompts": {},
+  "sessions": {
+    "s_9591413aa6dd52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ffcff766-d806-42cf-839e-5e915451fd08",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
