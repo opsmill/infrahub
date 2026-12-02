@@ -166,7 +166,7 @@ def server_request_hook(span: Span, scope: dict) -> None:  # noqa: ARG001
 
 
 # The instrumentation searches this pattern in the request URL, which starts with the scheme and the Host header.
-TRACE_EXCLUDED_URLS = r"^https?://[^/]*/metrics$"
+TRACE_EXCLUDED_URLS = r"^\w+://[^/]*/metrics$"
 
 FastAPIInstrumentor().instrument_app(app, excluded_urls=TRACE_EXCLUDED_URLS, server_request_hook=server_request_hook)
 
