@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
@@ -20,8 +20,22 @@ if TYPE_CHECKING:
     from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema_change.operations import SchemaOperation
 
-type _ValueKey = tuple[str, SchemaPathType, str | None, str | None]
-type _ElementKey = tuple[str, SchemaOperationSection | None, str | None]
+
+class _ValueKey(NamedTuple):
+    """The fields of a value without its entry, so that the records of every entry of a property share a key."""
+
+    kind: str
+    path_type: SchemaPathType
+    element_name: str | None
+    property_name: str | None
+
+
+class _ElementKey(NamedTuple):
+    """An attribute or a relationship of a kind, named as an operation holds it, before the load."""
+
+    kind: str
+    section: SchemaOperationSection | None
+    element_name: str | None
 
 
 @dataclass(frozen=True)
@@ -75,6 +89,12 @@ class SchemaCauseLinker:
         return validation.model_copy(update={"migrations": migrations, "constraints": constraints})
 
     def _translate(self, operations: Sequence[SchemaOperation]) -> dict[str, list[_TranslatedOperation]]:
+        """Group the operations by the kind of their target after the load, with the names after the load.
+
+        The kind and the element name of an operation are translated through the renames of the load, except the kind
+        of an added kind and the name of an added element: they already hold their names after the load, which another
+        target can have held before it.
+        """
         kinds_after: dict[str, str] = {}
         element_names_after: dict[_ElementKey, str] = {}
         for operation in operations:
@@ -87,19 +107,16 @@ class SchemaCauseLinker:
                 and operation.property_name == SCHEMA_ELEMENT_NAME_PROPERTY
                 and isinstance(operation.value, str)
             ):
-                element_names_after[operation.kind, operation.section, operation.element_name] = operation.value
+                element_names_after[self._element_key(operation=operation)] = operation.value
 
         operations_by_kind: dict[str, list[_TranslatedOperation]] = {}
         for position, operation in enumerate(operations):
-            # An added kind and an added element hold their names after the load, which another target can have held before it.
             kind = operation.kind
             if operation.operation_type != SchemaOperationType.NODE_ADD:
                 kind = kinds_after.get(operation.kind, operation.kind)
             element_name = operation.element_name
             if operation.operation_type in {SchemaOperationType.ELEMENT_PROPERTY, SchemaOperationType.ELEMENT_REMOVE}:
-                element_name = element_names_after.get(
-                    (operation.kind, operation.section, operation.element_name), operation.element_name
-                )
+                element_name = element_names_after.get(self._element_key(operation=operation), operation.element_name)
             operations_by_kind.setdefault(kind, []).append(
                 _TranslatedOperation(
                     position=position,
@@ -110,6 +127,9 @@ class SchemaCauseLinker:
                 )
             )
         return operations_by_kind
+
+    def _element_key(self, operation: SchemaOperation) -> _ElementKey:
+        return _ElementKey(kind=operation.kind, section=operation.section, element_name=operation.element_name)
 
     def _path_type(self, section: SchemaOperationSection | None) -> SchemaPathType | None:
         if section is None:
@@ -129,10 +149,14 @@ class SchemaCauseLinker:
         )
 
     def _causes(self, target: SchemaValueRef, index: _CauseIndex) -> list[SchemaItemCause]:
+        """Return the causes of the target in the order of the operations.
+
+        An operation that is both a stated and a derived cause is kept as stated.
+        """
         stated = {
             operation.position
             for operation in index.operations_by_kind.get(target.kind, [])
-            if self._reaches(operation=operation, value=target, cause=SchemaOperationCause.STATED)
+            if self._states(operation=operation, value=target)
         }
         positions = stated | self._derived_positions(target=target, index=index)
         return [
@@ -144,6 +168,10 @@ class SchemaCauseLinker:
         ]
 
     def _derived_positions(self, target: SchemaValueRef, index: _CauseIndex) -> set[int]:
+        """Return the operations that set a source of a record of the target, or of a record of such a source.
+
+        The search keeps the values it visited, so a loop of records ends.
+        """
         positions: set[int] = set()
         visited = {target}
         pending = [target]
@@ -154,7 +182,7 @@ class SchemaCauseLinker:
                     positions.update(
                         operation.position
                         for operation in index.operations_by_kind.get(source.kind, [])
-                        if self._reaches(operation=operation, value=source, cause=SchemaOperationCause.DERIVED)
+                        if self._sets(operation=operation, value=source)
                     )
                     if source not in visited:
                         visited.add(source)
@@ -162,6 +190,7 @@ class SchemaCauseLinker:
         return positions
 
     def _derivations_of(self, value: SchemaValueRef, index: _CauseIndex) -> list[SchemaDerivation]:
+        """Return the records of the value; a value or a record without an entry matches every entry of its property."""
         return [
             derivation
             for derivation in index.derivations_by_value.get(self._key(value=value), [])
@@ -169,33 +198,56 @@ class SchemaCauseLinker:
         ]
 
     def _key(self, value: SchemaValueRef) -> _ValueKey:
-        return value.kind, value.path_type, value.element_name, value.property_name
+        return _ValueKey(
+            kind=value.kind,
+            path_type=value.path_type,
+            element_name=value.element_name,
+            property_name=value.property_name,
+        )
 
-    def _reaches(self, operation: _TranslatedOperation, value: SchemaValueRef, cause: SchemaOperationCause) -> bool:
-        # An added or removed definition sets every value inside it, but states only the definition itself.
-        sets_inside = cause == SchemaOperationCause.DERIVED
-        property_name = operation.operation.property_name
+    def _states(self, operation: _TranslatedOperation, value: SchemaValueRef) -> bool:
+        """Return whether the operation changes the value itself, or a property that the value is nested in.
+
+        An added kind states nothing, and a removed kind and an added or removed element state only themselves, not
+        a value inside them.
+        """
         match operation.operation.operation_type:
             case SchemaOperationType.NODE_ADD:
-                return sets_inside
+                return False
             case SchemaOperationType.NODE_REMOVE:
-                return sets_inside or (value.path_type == SchemaPathType.NODE and value.property_name is None)
+                return value.path_type == SchemaPathType.NODE and value.property_name is None
             case SchemaOperationType.NODE_RENAME:
                 return value.path_type == SchemaPathType.NODE and value.property_name in SCHEMA_KIND_NAME_PROPERTIES
             case SchemaOperationType.NODE_PROPERTY:
-                return (
-                    value.path_type == SchemaPathType.NODE
-                    and self._covers(property_name=property_name, value=value)
-                    and (value.entry is None or self._sets_entry(operation=operation.operation, entry=value.entry))
+                return value.path_type == SchemaPathType.NODE and self._covers(
+                    property_name=operation.operation.property_name, value=value
                 )
             case SchemaOperationType.ELEMENT_ADD | SchemaOperationType.ELEMENT_REMOVE:
-                return self._same_element(operation=operation, value=value) and (
-                    sets_inside or value.property_name is None
-                )
+                return self._same_element(operation=operation, value=value) and value.property_name is None
             case SchemaOperationType.ELEMENT_PROPERTY:
                 return self._same_element(operation=operation, value=value) and self._covers(
-                    property_name=property_name, value=value
+                    property_name=operation.operation.property_name, value=value
                 )
+            case _ as unreachable:
+                assert_never(unreachable)
+
+    def _sets(self, operation: _TranslatedOperation, value: SchemaValueRef) -> bool:
+        """Return whether the operation sets the value, which makes it a derived cause of a record that reads it.
+
+        An operation sets what it states, and an added or removed kind or element also sets every value inside it. Of
+        the entries of a list property, an operation on the property sets only those that it adds or removes.
+        """
+        match operation.operation.operation_type:
+            case SchemaOperationType.NODE_ADD | SchemaOperationType.NODE_REMOVE:
+                return True
+            case SchemaOperationType.ELEMENT_ADD | SchemaOperationType.ELEMENT_REMOVE:
+                return self._same_element(operation=operation, value=value)
+            case SchemaOperationType.NODE_PROPERTY:
+                return self._states(operation=operation, value=value) and (
+                    value.entry is None or self._sets_entry(operation=operation.operation, entry=value.entry)
+                )
+            case SchemaOperationType.NODE_RENAME | SchemaOperationType.ELEMENT_PROPERTY:
+                return self._states(operation=operation, value=value)
             case _ as unreachable:
                 assert_never(unreachable)
 
@@ -203,6 +255,10 @@ class SchemaCauseLinker:
         return value.path_type == operation.path_type and value.element_name == operation.element_name
 
     def _covers(self, property_name: str | None, value: SchemaValueRef) -> bool:
+        """Return whether the value is the property, or a property nested in it.
+
+        A value of a property that holds the property, such as `parameters` for `parameters.regex`, is not covered.
+        """
         if property_name is None or value.property_name is None:
             return False
         return value.property_name == property_name or value.property_name.startswith(
@@ -210,6 +266,10 @@ class SchemaCauseLinker:
         )
 
     def _sets_entry(self, operation: SchemaOperation, entry: str) -> bool:
+        """Return whether the entry is in exactly one of the value and the previous value of the operation.
+
+        Returns True when either of them is not a list of entries.
+        """
         entries = property_entries(property_name=operation.property_name, value=operation.value)
         previous_entries = property_entries(property_name=operation.property_name, value=operation.previous_value)
         if entries is None or previous_entries is None:
