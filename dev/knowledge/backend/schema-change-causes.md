@@ -1,0 +1,208 @@
+# Schema Change Causes
+
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md)
+
+Each migration and each validation of a schema candidate holds its causes: the operations of the
+load that caused it, each `stated` or `derived`
+(`core/constants/__init__.py::SchemaOperationCause`). A cause is `stated` when the operation changes
+the value that the migration or validation acts on, and `derived` when schema processing calculated
+that value from a value that the operation changes.
+Setting `unique: true` on `serial` states `attribute.unique.update` on `serial` and derives
+`node.uniqueness_constraints.update` on the kind, because processing adds `serial__value` to the
+uniqueness constraints.
+
+Three readers use the causes: the stored edge from an operation to the migration records it caused
+(see [Schema Changes](schema-changes.md#the-records-and-their-edges)), the refusal text of a schema
+load and check, and a warning for a migration without a cause.
+
+## A step of schema processing returns its derivation records
+
+Before adding or changing a step of `core/schema/schema_branch.py::SchemaBranch.process`, apply this
+rule. A step that writes a value it calculated from another value of the schema returns a
+`SchemaDerivation` for it. Without the record, the migration or validation of that value is not
+linked to the operation that changed the value the step read, and has no cause at all when no
+operation states it.
+
+- Return a record when a change of the written value needs a migration or a validation (the property
+  has the update support `MIGRATION_REQUIRED` or `VALIDATE_CONSTRAINT`, or the step adds or removes
+  an attribute or a relationship), or when another step reads the value to calculate such a value.
+  The human-friendly ID of a kind has no migration, but `_propagate_human_friendly_id_to_constraints`
+  calculates a uniqueness constraint from it.
+- Return no record for a value that ends the step as it started, for a value written from a
+  constant, or for a value calculated from itself, such as the choices that `process_dropdowns`
+  sorts. A step that assigns without reading the value first compares the two before it records.
+- The `sources` of a record are every value the step read to decide what to write. A source that no
+  operation set and no record derived is ignored, so an extra source costs nothing.
+- Name one entry of `uniqueness_constraints` or `inherit_from` when the step knows it, with
+  `uniqueness_constraint_entry` and `inherit_from_entry` of `core/schema/derivation.py`; otherwise
+  name the whole property. A wider reference gives a cause that is not the reason.
+- Return `list[SchemaDerivation]`, add the result to the list that the phase returns, and add a case
+  to `backend/tests/unit/core/schema_change/cause_matrix_cases.py` for the property that the step
+  reads. A step that never derives keeps `None` and goes into `STEPS_THAT_DERIVE_NOTHING` of
+  `backend/tests/unit/core/schema_change/test_processing_step_guard.py`.
+
+```python
+# ✅ A uniqueness constraint that names the attribute made it unique
+derivations.append(
+    SchemaDerivation(
+        derived=SchemaValueRef(
+            kind=name, path_type=SchemaPathType.ATTRIBUTE, element_name=attr_name, property_name="unique"
+        ),
+        sources=(
+            SchemaValueRef(
+                kind=name,
+                path_type=SchemaPathType.NODE,
+                property_name=UNIQUENESS_CONSTRAINTS_PROPERTY,
+                entry=uniqueness_constraint_entry(paths=[f"{attr_name}__value"]),
+            ),
+        ),
+    )
+)
+```
+
+## Where the records come from
+
+`process_pre_validation`, `process_validate` and `process_post_validation` each return the records
+of their steps, and `process` returns the three lists in the order the steps ran.
+`process_inheritance` adds the records that `NodeInheritanceHandler.inherit_from_interface` returns
+for what a node inherits from a generic.
+
+The rewrite of the path properties of a kind to the names after the operations runs before
+processing. `FieldNameChanges.rewrite_paths` returns one record for each path property it changes,
+whose sources are `name` of each renamed attribute or relationship that the value before named, and
+each removed one that it named. `SchemaChangeApplier.apply_without_processing` collects them, and
+`SchemaChangeApplier.apply` returns an `AppliedSchema` whose `derivations` hold the records of the
+rewrite, then those of processing.
+
+A step that rewrites `uniqueness_constraints` returns one record for each constraint that is in only
+one of the lists before and after, and one record for the whole list when the list changes with the
+same constraints, such as a removed duplicate (`uniqueness_constraints_derivations`).
+`path_property_derivations` compares the five path properties of two versions of a kind and gives
+every record the same sources.
+
+Every processing run builds the records. Only the applier reads them; every other caller of
+`process` discards them. A load that applies operations processes the schema twice and reads the
+records of the second run only.
+
+## How the linker finds the causes
+
+`core/schema_change/candidate.py::SchemaCandidateBuilder._validate` calls
+`SchemaCauseLinker.link` with the operations, the validation result of the diff and the derivation
+records of the applied schema, and keeps the copy it returns. A schema load, a schema check, the
+core schema update and a dropdown or enum mutation all build their candidate there. A merge, a
+rebase and a proposed change build their migrations and validations elsewhere, with no cause. The
+linker reads no schema and no database, and does not change which migrations and validations exist.
+
+For each migration and each validation:
+
+1. The target is the value of its schema path. Six names whose path does not hold the property they
+   act on are read by name, from the constants of `core/constants`: `node.remove` targets the kind,
+   `node.inherit_from.update` the `inherit_from` of the kind, and `node.attribute.add`,
+   `node.relationship.add`, `node.attribute.remove` and `node.relationship.remove` the attribute or
+   the relationship. A name of the form `<type>.<property>.update` needs no change to the linker.
+2. The stated causes are the operations that state the target, by the table below.
+3. The derived causes come from the records whose derived value matches the target: each operation
+   that sets one of their sources, then, for each source that another record derives, the causes of
+   that record. The search keeps the values it visited, so a loop of records ends.
+4. An operation that is both is kept as `stated`. The causes are ordered by the position of the
+   operation, which is the `position` of the stored operation.
+
+| Operation | States | Sets (for a derived cause) |
+| --- | --- | --- |
+| `node_add` | nothing; an added kind has no migration or validation | every value of the kind |
+| `node_remove` | the kind | the kind and every value of it |
+| `node_rename` | `name` and `namespace` of the kind | the same |
+| `node_property` | the property, and a property nested in it | the same, but of the entries of `uniqueness_constraints` and `inherit_from`, only those the operation adds or removes |
+| `element_add`, `element_remove` | the attribute or relationship, and no property of it | the attribute or relationship and every property of it |
+| `element_property` | the property, and a property nested in it | the same |
+
+An operation on `parameters` whole states `attribute.parameters.regex.update`, because a property
+nested in it counts. An `element_add` sets `unique` of its attribute, so it is the derived cause of
+the uniqueness constraint that processing calculates from it, but it does not state `unique`.
+
+A `node_property` operation on a list sets an entry when the entry is in exactly one of its `value`
+and `previous_value`, and every entry when either is not a list of entries. A reference without an entry
+matches every record of the property, so `node.uniqueness_constraints.update` gets the causes of
+every constraint that a record derived.
+
+### Names before and after the load
+
+The schema paths and the records hold the names after the load. An operation holds the name before
+the load, except the kind of a `node_add` and the element name of an `element_add`, which are new.
+The linker translates only the names before the load: the kind of every other operation, through
+the `node_rename` operations, and the element name of an `element_property` or `element_remove`,
+through the `element_property` operations on `name` of the same kind and section. Each map is read
+once, because an operation never holds a name between two renames. Translating an `element_add`
+would be wrong: a load can rename a relationship and give its old name to a new relationship.
+
+A removed attribute or relationship has no name after the load, so a record names it by its name
+before the load, as its `element_remove` operation does.
+
+## Tests that catch a missing record
+
+- `backend/tests/unit/core/schema_change/test_cause_matrix.py` builds a candidate with
+  `SchemaCandidateBuilder.from_schema_root`, in memory, for each case of `MATRIX_CASES` in each
+  context of `MATRIX_CONTEXTS` (except `LEFT_OUT_PAIRS`), and fails for a migration or validation
+  without a cause, by name and schema path.
+- `test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record`, in the same module,
+  diffs the schema that `apply_without_processing` returns with the processed schema and fails for a
+  migration or validation of that diff whose value no record of the processing run derives. It also
+  catches a missing derived cause beside a stated one. It leaves out the kinds that the load adds or
+  removes.
+- `test_processing_step_guard.py` reads the three phase methods with `ast` and fails for a step they
+  call, a method of the schema or a call that receives it, that does not return
+  `list[SchemaDerivation]` and is not in `STEPS_THAT_DERIVE_NOTHING`, and for a listed step that no
+  phase calls or that returns records.
+
+None of them catches a missing record for a value that no matrix case makes the step write, so a
+changed step adds a case for the property it reads. The step guard reads only the return annotation
+of a step, and only the calls that the phases make themselves.
+
+## The refusal text of a schema load and check
+
+`api/schema.py::_validate_migrations` passes the responses of the validation workflow, the
+validations of the candidate and its operations to `ValidationRefusalRenderer.render`, and raises
+`SchemaNotValidError` with the text it returns. `render` returns `None` when no response holds a
+violation. No other refusal uses it, so the refusal of a merge, a rebase, a proposed change and the
+core schema update has no such line.
+
+- A response matches the validation with the same name, path type, kind, field name and property
+  name; the schema ID of the path is not compared.
+- Each response with a violation gives one block: a line, then its messages joined by a comma and a
+  line break. The blocks are ordered by the kind, the field name, the property name and the
+  validation name of the path.
+- The line is `<validation> on <target> failed. <causes>`. The target is the kind for a path of the
+  kind, and `<kind>.<field>` otherwise, with the names after the load. The causes are
+  `No cause is recorded for this validation.`, `Cause: <phrase>.` or `Causes: <phrase>; <phrase>.`,
+  by operation position, with ` (derived by schema processing)` after a derived one.
+- A phrase names the kind and the element as the operation holds them, before the load for a change,
+  a removal and a rename, because a refused load leaves the branch schema as it was.
+
+A file that states the legacy `regex`, `min_length` or `max_length` outside `parameters` gets a line
+that names `parameters.regex`, `parameters.min_length` or `parameters.max_length`, because the load
+copies the legacy field into `parameters` before it builds the operations.
+
+## Where the causes travel
+
+- The `causes` of each migration (`SchemaUpdateMigrationInfo`) travel in the payload of the
+  migration flow, and `SchemaChangeRepository.create_migration_records` writes one edge for each
+  cause whose operation is stored, in the statement that creates the records.
+- The payload of the validation workflow leaves `causes` out of each validation
+  (`SchemaValidateMigrationData.serialize_model`): the renderer reads them from the candidate on the
+  API server.
+- After `SchemaChangeRecorder.start` returns, `SchemaChangeApplicationRunner.run` logs
+  `A migration of the schema change has no recorded cause` for each migration with no cause, with the
+  branch, the migration name and the schema path. A load that stores no schema change logs none.
+
+What each way of changing the schema stores:
+
+| Change of schema | Operations | Migration records | Edges to the migration records |
+| --- | --- | --- | --- |
+| Schema load | yes | yes | yes |
+| Core schema update | yes | yes | yes |
+| Schema load whose candidate has a diff and no operation | none | none | none |
+| Dropdown or enum mutation | one | none | none |
+| Merge, rebase | none | none | none |
+
+A merge and a rebase run their migrations with no application, so they create no migration record
+and no edge.
