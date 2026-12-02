@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from structlog.testing import capture_logs
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
@@ -598,14 +599,31 @@ def test_a_response_takes_the_causes_of_the_validation_with_its_name_and_its_sch
     )
 
 
-def test_a_response_that_matches_no_validation_has_no_cause() -> None:
-    refusal = ValidationRefusalRenderer().render(
-        responses=[response(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, messages=[FIRST_MESSAGE])],
-        constraints=[constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(0)])],
-        operations=[SERIAL_UNIQUE],
-    )
+UNMATCHED_RESPONSE_EVENT = "A failed validation matches no validation of the schema candidate"
+
+
+def test_a_failed_response_that_matches_no_validation_has_no_cause_and_logs_a_warning() -> None:
+    with capture_logs() as logs:
+        refusal = ValidationRefusalRenderer().render(
+            responses=[
+                response(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, messages=[FIRST_MESSAGE]),
+                response(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, messages=[SECOND_MESSAGE]),
+            ],
+            constraints=[constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[])],
+            operations=[SERIAL_UNIQUE],
+        )
 
     assert refusal == (
         "node.uniqueness_constraints.update on InfraCircuit failed. No cause is recorded for this validation.\n"
-        "Node sw1 (InfraDevice: 17d2) is not compliant."
+        "Node sw1 (InfraDevice: 17d2) is not compliant.\n"
+        "node.uniqueness_constraints.update on InfraDevice failed. No cause is recorded for this validation.\n"
+        "Node sw2 (InfraDevice: 17d3) is not compliant."
     )
+    assert logs == [
+        {
+            "event": UNMATCHED_RESPONSE_EVENT,
+            "log_level": "warning",
+            "validation_name": "node.uniqueness_constraints.update",
+            "schema_path": "schema/InfraCircuit/uniqueness_constraints",
+        }
+    ]

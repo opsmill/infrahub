@@ -228,7 +228,10 @@ violation. No other refusal uses it, so the refusal of a merge, a rebase, a prop
 core schema update has no such line.
 
 - A response matches the validation with the same name, path type, kind, field name and property
-  name; the schema ID of the path is not compared.
+  name; the schema ID of the path is not compared. A failed response that matches no validation gets
+  `No cause is recorded for this validation.`, as a validation without a cause does, and the renderer
+  logs the warning `A failed validation matches no validation of the schema candidate` with the
+  validation name and the schema path.
 - Each response with a violation gives one block: a line, then its messages joined by a comma and a
   line break. The blocks are ordered by the kind, the field name, the property name and the
   validation name of the path.

@@ -6,6 +6,7 @@ from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operation_names import operation_names_after_load
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 
 MESSAGE_SEPARATOR = ",\n"
 """Joins the messages of the failing nodes of one validation."""
+
+log = get_logger()
 
 
 class _ValidationKey(NamedTuple):
@@ -58,13 +61,26 @@ class ValidationRefusalRenderer:
         return "\n".join(
             self._block(
                 response=response,
-                causes=causes_by_validation.get(
-                    self._key(name=response.constraint_name, path=response.schema_path), []
-                ),
+                causes=self._causes_of(response=response, causes_by_validation=causes_by_validation),
                 operations=named_operations,
             )
             for response in failed
         )
+
+    def _causes_of(
+        self,
+        response: SchemaValidatorPathResponseData,
+        causes_by_validation: dict[_ValidationKey, list[SchemaItemCause]],
+    ) -> list[SchemaItemCause]:
+        causes = causes_by_validation.get(self._key(name=response.constraint_name, path=response.schema_path))
+        if causes is None:
+            log.warning(
+                "A failed validation matches no validation of the schema candidate",
+                validation_name=response.constraint_name,
+                schema_path=response.schema_path.get_path(),
+            )
+            return []
+        return causes
 
     def _key(self, name: str, path: SchemaPath) -> _ValidationKey:
         return _ValidationKey(
