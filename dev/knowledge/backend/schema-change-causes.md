@@ -15,6 +15,10 @@ Three readers use the causes: the stored edge from an operation to the migration
 (see [Schema Changes](schema-changes.md#the-records-and-their-edges)), the refusal text of a schema
 load and check, and a warning for a migration without a cause.
 
+The GraphQL enum `SchemaChangeMigrationCause` holds the values of `SchemaOperationCause` under another
+name: the GraphQL query returns the causes of migrations only, while the Python enum also holds the
+causes of the validations that the refusal text names.
+
 ## A step of schema processing returns its derivation records
 
 Before adding or changing a step of `core/schema/schema_branch.py::SchemaBranch.process`, apply this
