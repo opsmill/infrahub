@@ -49,7 +49,7 @@ async def artifact_checks(
     infrahub_client: InfrahubClient,
     infrahub_compose_dir: Path,
     infrahub_provisioned_externally: bool,
-) -> AsyncGenerator[ProposedChangeChecks, None]:
+) -> AsyncGenerator[ProposedChangeChecks]:
     if infrahub_provisioned_externally:
         pytest.skip("The fixture repository must be a directory that the containers mount")
 
