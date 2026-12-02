@@ -45,6 +45,34 @@ describe("useTaskListFilters", () => {
     );
   });
 
+  test("leaves out a workflow type or a period limit that the api would reject", async () => {
+    setUrlFilters([
+      { name: "workflow_type__value", value: "NOT-A-TYPE" },
+      { name: "expected_start_after__value", value: "not-a-date" },
+      { name: "expected_start_before__value", value: "2026-12-01T15:00:00" },
+    ]);
+
+    const component = await render(<Probe />);
+
+    await expect.element(component.getByTestId("request-filters")).toHaveTextContent("{}");
+  });
+
+  test("passes the end of the period on with its start", async () => {
+    setUrlFilters([
+      { name: "expected_start_after__value", value: "2026-11-30T15:00:00Z" },
+      { name: "expected_start_before__value", value: "2026-12-01T15:00:00+00:00" },
+    ]);
+
+    const component = await render(<Probe />);
+
+    await expect.element(component.getByTestId("request-filters")).toHaveTextContent(
+      JSON.stringify({
+        expectedStartAfter: "2026-11-30T15:00:00Z",
+        expectedStartBefore: "2026-12-01T15:00:00+00:00",
+      })
+    );
+  });
+
   test("prefers the node of the page over the node filter", async () => {
     setUrlFilters([{ name: "node__value", value: "node-from-filter" }]);
 

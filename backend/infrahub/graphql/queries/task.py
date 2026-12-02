@@ -206,10 +206,12 @@ Task = Field(
     workflow=List(String),
     workflow_type=List(TaskWorkflowType),
     expected_start_after=DateTime(
-        required=False, description="Return only the runs expected to start at or after this time"
+        required=False,
+        description="Return only the runs expected to start at or after this time. The value must include a timezone.",
     ),
     expected_start_before=DateTime(
-        required=False, description="Return only the runs expected to start at or before this time"
+        required=False,
+        description="Return only the runs expected to start at or before this time. The value must include a timezone.",
     ),
     ids=List(String),
     q=String(required=False),

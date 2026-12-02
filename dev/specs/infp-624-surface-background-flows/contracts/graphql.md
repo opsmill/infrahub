@@ -65,7 +65,7 @@ type ScheduledWorkflow {
   failed_count: Int!            # FAILED + CRASHED in the window
   cancelled_count: Int!         # CANCELLED in the window
   window_start: DateTime!       # start of the 24-hour window, UTC
-  window_end: DateTime!         # end of the window: the time of the summary, UTC
+  window_end: DateTime!         # end of the window: the time of the summary rounded down to the minute, UTC
 }
 
 type ScheduledWorkflows {

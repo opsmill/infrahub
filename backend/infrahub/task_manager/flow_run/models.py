@@ -82,8 +82,14 @@ class FlowRunQueryCriteria(BaseModel):
     @field_validator("expected_start_after", "expected_start_before")
     @classmethod
     def _require_timezone(cls, value: datetime | None, info: ValidationInfo) -> datetime | None:
+        """Reject a time that Prefect would compare in an unknown timezone.
+
+        Raises:
+            ValidationError: When the time has no timezone.
+
+        """
         if value is not None and value.tzinfo is None:
-            raise ValueError(f"{info.field_name} must include a timezone")
+            raise ValidationError(input_value=f"{info.field_name} must include a timezone")
         return value
 
     @field_validator("limit")

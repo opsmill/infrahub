@@ -34,7 +34,8 @@ interface TaskItemsProps {
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const location = useLocation();
-  const { workflow, expectedStartAfter, requestFilters } = useTaskListFilters(relatedNodeId);
+  const { workflow, expectedStartAfter, expectedStartBefore, requestFilters } =
+    useTaskListFilters(relatedNodeId);
 
   const { pathname } = location;
 
@@ -169,7 +170,12 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         <TaskFilters />
       </Row>
 
-      <TaskRunScopeNotice workflow={workflow} since={expectedStartAfter} onClear={clearRunScope} />
+      <TaskRunScopeNotice
+        workflow={workflow}
+        since={expectedStartAfter}
+        until={expectedStartBefore}
+        onClear={clearRunScope}
+      />
 
       {loading && !rows && <LoadingIndicator className="p-4" />}
 

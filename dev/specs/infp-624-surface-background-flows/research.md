@@ -64,9 +64,9 @@ Reuse `FlowRunCounter` for both counts.
 
 **Finding**: `FlowRunReader.read_flow_runs` sorts by `START_TIME_DESC`. A deployment has up to 100 future runs in state `SCHEDULED`.
 
-**Decision**: For each scheduled deployment, read one run with `expected_start_time.before_` = now and state types other than `SCHEDULED` and `PENDING`, sorted by `EXPECTED_START_TIME_DESC`. This returns the most recent run that was due, including a cancelled run that never started.
+**Decision**: For each scheduled deployment, read one run with `expected_start_time.before_` = the end of the window, sorted by `EXPECTED_START_TIME_DESC`, with no state filter. This returns the most recent run that was due, including a cancelled run that never started and a late run that is still `SCHEDULED` or `PENDING`. The end of the window is the time of the summary, rounded down to the minute, so that every request in one minute builds the same count filters and shares their cache entries.
 
-**Rationale**: Sorting by start time would hide a `CANCEL_NEW` run, and including `SCHEDULED` would return a future run.
+**Rationale**: Sorting by start time would hide a `CANCEL_NEW` run. The `before_` limit already leaves out the future runs. A late run that has not started is the sign of a stalled flow, so it must stay eligible (changed after the review of opsmill/infrahub#11823).
 
 ## R7. Request count and performance of the summary
 
@@ -119,4 +119,4 @@ Reuse `FlowRunCounter` for both counts.
 
 **Finding**: `git_repositories_sync` calls the flow `sync-git-repo-with-origin` from inside its run. A child flow run started this way has no deployment, so it has no workflow-type tag.
 
-**Decision**: Out of scope. The summary and the drill-down show the parent run, whose state reflects the child's failure when the error is raised. Record this in `dev/knowledge/backend/async-tasks.md`.
+**Decision**: Out of scope. The summary and the drill-down show the parent run only. `git_repositories_sync` catches the error of each repository and completes, so a failed child run does not change the parent's state or the failed count. The child flow calls `add_tags` when its sync fails, so the failed child run appears in the default task list. Record this in `dev/knowledge/backend/async-tasks.md` and in the Tasks documentation.

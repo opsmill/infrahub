@@ -35,11 +35,11 @@ One item for each catalogue workflow of type `INTERNAL` that has a `cron` and a 
 | `workflow_type` | `WorkflowType` | Catalogue `WorkflowDefinition.type` |
 | `schedules` | `list[str]` | Cron expressions of the deployment's active schedules (research R4) |
 | `paused` | `bool` | Deployment `paused` |
-| `latest_run` | `ScheduledWorkflowRun \| None` | Most recent run that was due (research R6). `None` when the flow has not run. |
+| `latest_run` | `ScheduledWorkflowRun \| None` | Most recent run that was due, including a late run that has not started (research R6). `None` when the flow has not run. |
 | `failed_count` | `int` | Runs in state `FAILED` or `CRASHED` in the window (research R5) |
 | `cancelled_count` | `int` | Runs in state `CANCELLED` in the window |
-| `window_start` | `datetime` | Now − 24 hours, UTC. Returned so that the drill-down uses the same window. |
-| `window_end` | `datetime` | Now, UTC: the end of the window. The drill-down uses it as its end limit. |
+| `window_start` | `datetime` | `window_end` − 24 hours, UTC. Returned so that the drill-down uses the same window. |
+| `window_end` | `datetime` | Now rounded down to the minute, UTC: the end of the window. The drill-down uses it as its end limit. |
 
 ### Scheduled workflow run
 
@@ -64,4 +64,4 @@ No new states. The run states are Prefect `StateType` values. For display, the s
 |---|---|
 | Failed | `FAILED`, `CRASHED` |
 | Cancelled | `CANCELLED` |
-| Other | `COMPLETED`, `RUNNING`, `CANCELLING`, `PAUSED` (and `SCHEDULED`, `PENDING`, which are never a latest run) |
+| Other | `COMPLETED`, `RUNNING`, `CANCELLING`, `PAUSED` (and `SCHEDULED`, `PENDING`, for a late run that has not started) |

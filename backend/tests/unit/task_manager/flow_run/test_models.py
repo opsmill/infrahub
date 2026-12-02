@@ -2,7 +2,6 @@ from datetime import datetime
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError as PydanticValidationError
 
 from infrahub.exceptions import ValidationError
 from infrahub.task_manager.flow_run.models import FlowRunQueryCriteria, RelatedNodesInfo
@@ -121,9 +120,9 @@ class TestFlowRunQueryCriteria:
         assert FlowRunQueryCriteria(limit=200).limit == 200
 
     def test_expected_start_after_requires_a_timezone(self) -> None:
-        with pytest.raises(PydanticValidationError, match=r"expected_start_after must include a timezone"):
+        with pytest.raises(ValidationError, match=r"^expected_start_after must include a timezone$"):
             FlowRunQueryCriteria(expected_start_after=datetime(2026, 12, 1, 10, 0))  # noqa: DTZ001
 
     def test_expected_start_before_requires_a_timezone(self) -> None:
-        with pytest.raises(PydanticValidationError, match=r"expected_start_before must include a timezone"):
+        with pytest.raises(ValidationError, match=r"^expected_start_before must include a timezone$"):
             FlowRunQueryCriteria(expected_start_before=datetime(2026, 12, 1, 10, 0))  # noqa: DTZ001

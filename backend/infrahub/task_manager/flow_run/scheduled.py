@@ -32,8 +32,6 @@ log = get_logger()
 SCHEDULED_SUMMARY_WINDOW = timedelta(hours=24)
 FAILED_STATE_TYPES = [StateType.FAILED, StateType.CRASHED]
 CANCELLED_STATE_TYPES = [StateType.CANCELLED]
-# A run in one of these states is not due yet, so it cannot be the latest run of a schedule.
-NOT_DUE_STATE_TYPES = [StateType.SCHEDULED, StateType.PENDING]
 
 
 class ScheduledWorkflowRun(BaseModel):
@@ -83,7 +81,9 @@ class ScheduledWorkflowSummaryService:
         )
         deployments_by_name = {deployment.name: deployment for deployment in deployments}
 
-        window_start = now - SCHEDULED_SUMMARY_WINDOW
+        # Whole minutes keep the count filters, and so their cache keys, the same for every request in a minute.
+        window_end = now.replace(second=0, microsecond=0)
+        window_start = window_end - SCHEDULED_SUMMARY_WINDOW
         pairs: list[tuple[WorkflowDefinition, DeploymentResponse]] = []
         for workflow in scheduled:
             deployment = deployments_by_name.get(workflow.name)
@@ -95,27 +95,33 @@ class ScheduledWorkflowSummaryService:
         return list(
             await asyncio.gather(
                 *(
-                    self._summarize_one(workflow=workflow, deployment=deployment, now=now, window_start=window_start)
+                    self._summarize_one(
+                        workflow=workflow, deployment=deployment, window_start=window_start, window_end=window_end
+                    )
                     for workflow, deployment in pairs
                 )
             )
         )
 
     async def _summarize_one(
-        self, workflow: WorkflowDefinition, deployment: DeploymentResponse, now: datetime, window_start: datetime
+        self,
+        workflow: WorkflowDefinition,
+        deployment: DeploymentResponse,
+        window_start: datetime,
+        window_end: datetime,
     ) -> ScheduledWorkflowSummary:
         latest_runs, failed_count, cancelled_count = await asyncio.gather(
             self.flow_run_reader.read_flow_runs(
                 flow_run_filter=FlowRunFilter(
                     deployment_id=FlowRunFilterDeploymentId(any_=[deployment.id]),
-                    expected_start_time=FlowRunFilterExpectedStartTime(before_=now),
-                    state=FlowRunFilterState(type=FlowRunFilterStateType(not_any_=NOT_DUE_STATE_TYPES)),
+                    # A late run that is still scheduled stays eligible, because it is the sign of a stalled flow.
+                    expected_start_time=FlowRunFilterExpectedStartTime(before_=window_end),
                 ),
                 limit=1,
                 sort=FlowRunSort.EXPECTED_START_TIME_DESC,
             ),
-            self._count(deployment_id=deployment.id, states=FAILED_STATE_TYPES, start=window_start, end=now),
-            self._count(deployment_id=deployment.id, states=CANCELLED_STATE_TYPES, start=window_start, end=now),
+            self._count(deployment_id=deployment.id, states=FAILED_STATE_TYPES, start=window_start, end=window_end),
+            self._count(deployment_id=deployment.id, states=CANCELLED_STATE_TYPES, start=window_start, end=window_end),
         )
 
         return ScheduledWorkflowSummary(
@@ -131,7 +137,7 @@ class ScheduledWorkflowSummaryService:
             failed_count=failed_count,
             cancelled_count=cancelled_count,
             window_start=window_start,
-            window_end=now,
+            window_end=window_end,
         )
 
     async def _count(self, deployment_id: UUID, states: list[StateType], start: datetime, end: datetime) -> int:

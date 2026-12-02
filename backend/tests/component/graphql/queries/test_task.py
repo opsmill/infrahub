@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator, Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 import pytest
 from graphql import ExecutionResult
@@ -1227,6 +1228,23 @@ class TestTaskQueryWorkflowType:
         assert result.errors is not None
         assert [error.message for error in result.errors] == ["limit cannot be greater than 200"]
 
+    async def test_period_start_without_a_timezone_is_rejected(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+    ) -> None:
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query=QUERY_TASK_BY_PERIOD,
+            variables={"since": "2026-12-01T10:00:00", "until": None},
+        )
+
+        assert result.errors is not None
+        assert [error.message for error in result.errors] == ["expected_start_after must include a timezone"]
+
     async def test_internal_type_combines_with_state(
         self,
         db: InfrahubDatabase,
@@ -1333,7 +1351,7 @@ query {
 
 
 @pytest.fixture
-async def clean_up_deadlocks_runs(prefect_client: PrefectClient) -> None:
+async def clean_up_deadlocks_runs(prefect_client: PrefectClient) -> UUID:
     flow_id = await prefect_client.create_flow_from_name(CLEAN_UP_DEADLOCKS.name)
     deployment_id = await prefect_client.create_deployment(
         flow_id=flow_id,
@@ -1362,6 +1380,7 @@ async def clean_up_deadlocks_runs(prefect_client: PrefectClient) -> None:
     await prefect_client.create_flow_run_from_deployment(
         deployment_id=deployment_id, state=Scheduled(scheduled_time=now + timedelta(minutes=5))
     )
+    return deployment_id
 
 
 async def test_scheduled_workflows_summarize_the_last_24_hours(
@@ -1369,7 +1388,7 @@ async def test_scheduled_workflows_summarize_the_last_24_hours(
     default_branch: Branch,
     register_core_models_schema: None,
     delete_flow_runs: None,
-    clean_up_deadlocks_runs: None,
+    clean_up_deadlocks_runs: UUID,
 ) -> None:
     result = await run_query(db=db, branch=default_branch, query=QUERY_SCHEDULED_WORKFLOWS, variables={})
 
@@ -1383,3 +1402,24 @@ async def test_scheduled_workflows_summarize_the_last_24_hours(
     assert summary["failed_count"] == 1
     assert summary["cancelled_count"] == 1
     assert summary["latest_run"]["state"] == "FAILED"
+
+
+async def test_a_late_run_that_has_not_started_is_the_latest_run(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: None,
+    delete_flow_runs: None,
+    clean_up_deadlocks_runs: UUID,
+    prefect_client: PrefectClient,
+) -> None:
+    await prefect_client.create_flow_run_from_deployment(
+        deployment_id=clean_up_deadlocks_runs,
+        state=Scheduled(scheduled_time=datetime.now(tz=UTC) - timedelta(minutes=5)),
+    )
+
+    result = await run_query(db=db, branch=default_branch, query=QUERY_SCHEDULED_WORKFLOWS, variables={})
+
+    assert result.errors is None
+    assert result.data
+    summaries = {edge["name"]: edge for edge in result.data["InfrahubTaskScheduledWorkflows"]["edges"]}
+    assert summaries[CLEAN_UP_DEADLOCKS.name]["latest_run"]["state"] == "SCHEDULED"

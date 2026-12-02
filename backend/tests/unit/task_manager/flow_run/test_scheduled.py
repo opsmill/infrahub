@@ -194,7 +194,20 @@ class TestScheduledWorkflowSummaryService:
         assert reader.calls[0]["limit"] == 1
         assert reader.calls[0]["sort"] == FlowRunSort.EXPECTED_START_TIME_DESC
         assert flow_run_filter.expected_start_time.before_ == NOW
-        assert flow_run_filter.state.type.not_any_ == [StateType.SCHEDULED, StateType.PENDING]
+        assert flow_run_filter.state is None
+
+    async def test_the_window_ends_on_the_minute_so_requests_in_one_minute_share_their_counts(self) -> None:
+        deployment = make_deployment("clean-up-deadlocks", ["* * * * *"])
+        service, reader, counter = build_service(deployments=[deployment])
+
+        early = await service.summarize(workflows=[make_workflow("clean-up-deadlocks")], now=NOW + timedelta(seconds=5))
+        late = await service.summarize(workflows=[make_workflow("clean-up-deadlocks")], now=NOW + timedelta(seconds=50))
+
+        assert early[0].window_end == NOW
+        assert late[0].window_end == NOW
+        assert early[0].window_start == NOW - SCHEDULED_SUMMARY_WINDOW
+        assert counter.calls[:2] == counter.calls[2:]
+        assert reader.calls[0]["flow_run_filter"].expected_start_time.before_ == NOW
 
     async def test_latest_run_is_none_when_the_flow_has_not_run(self) -> None:
         service, _, _ = build_service(deployments=[make_deployment("anonymous_telemetry_send", ["3 2 * * *"])])

@@ -27098,9 +27098,13 @@ type Query {
   InfrahubStatus: Status!
   InfrahubTask(
     branch: String
-    """Return only the runs expected to start at or after this time"""
+    """
+    Return only the runs expected to start at or after this time. The value must include a timezone.
+    """
     expected_start_after: DateTime
-    """Return only the runs expected to start at or before this time"""
+    """
+    Return only the runs expected to start at or before this time. The value must include a timezone.
+    """
     expected_start_before: DateTime
     ids: [String]
     limit: Int

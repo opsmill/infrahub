@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { QSP } from "@/shared/config/qsp";
 
@@ -23,6 +23,10 @@ describe("TaskFilters", () => {
       "",
       `${window.location.pathname}?${QSP.FILTER}=${encodeURIComponent(filters)}&${QSP.PAGINATION}=${encodeURIComponent(pagination)}`
     );
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, "", window.location.pathname);
   });
 
   test("keeps the flow and period limits when the operator applies another filter", async () => {
