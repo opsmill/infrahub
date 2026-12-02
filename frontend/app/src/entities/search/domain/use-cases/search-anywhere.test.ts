@@ -1,10 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { searchAnywhere } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import { searchAnywhere } from "@/entities/search/domain/use-cases/search-anywhere";
 
 const searchAnywhereFromApi = vi.hoisted(() => vi.fn());
 
-vi.mock("@/entities/navigation/api/search-from-api", () => ({ searchAnywhereFromApi }));
+vi.mock("@/entities/search/api/search-from-api", () => ({ searchAnywhereFromApi }));
 
 const nodes = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
@@ -28,6 +28,19 @@ describe("searchAnywhere", () => {
     expect(searchAnywhereFromApi).toHaveBeenCalledWith(expect.objectContaining({ limit: 3 }));
     expect(result.matchingObjects.map(({ id }) => id)).toEqual(["id-0", "id-1"]);
     expect(result.hasMore).toBe(true);
+  });
+
+  test("reads one row more than the limit from the same offset", async () => {
+    // GIVEN
+    respondWith(21);
+
+    // WHEN
+    await searchAnywhere({ branchName: "main", search: "atl", limit: 20, offset: 40 });
+
+    // THEN
+    expect(searchAnywhereFromApi).toHaveBeenLastCalledWith(
+      expect.objectContaining({ limit: 21, offset: 40 })
+    );
   });
 
   test("reports no more results when the API returns up to the limit", async () => {
