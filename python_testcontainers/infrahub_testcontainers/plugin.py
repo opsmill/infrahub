@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
-from .performance_test import InfrahubPerformanceTest
-
-if TYPE_CHECKING:
-    import _pytest
+from .performance_test import DEFAULT_UPLOAD_RETRIES, InfrahubPerformanceTest
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -29,6 +26,38 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default="https://webhook.site/25802839-4b34-433e-9dc4-59623cd73c80",
         metavar="INFRAHUB_PERFORMANCE_TEST_RESULT_ADDRESS",
         help="Address to send the results of the performance test (default: %(default)s)",
+    )
+    group.addoption(
+        "--performance-result-compress",
+        action="store_true",
+        dest="infrahub_performance_result_compress",
+        default=False,
+        help="Send the results gzip-compressed, with Content-Encoding: gzip (default: %(default)s)",
+    )
+    group.addoption(
+        "--performance-result-retries",
+        action="store",
+        type=int,
+        dest="infrahub_performance_result_retries",
+        default=DEFAULT_UPLOAD_RETRIES,
+        metavar="INFRAHUB_PERFORMANCE_RESULT_RETRIES",
+        help="How many times to retry sending the results after a connection error, a timeout, "
+        "a 408, a 429 or a 5xx answer (default: %(default)s)",
+    )
+    group.addoption(
+        "--performance-result-required",
+        action="store_true",
+        dest="infrahub_performance_result_required",
+        default=False,
+        help="Fail a passing session when its results cannot be stored (default: %(default)s)",
+    )
+    group.addoption(
+        "--performance-result-file",
+        action="store",
+        dest="infrahub_performance_result_file",
+        default=None,
+        metavar="INFRAHUB_PERFORMANCE_RESULT_FILE",
+        help="Also write the results to this file, uncompressed, before sending them (default: %(default)s)",
     )
     group.addoption(
         "--performance-backup",
@@ -92,8 +121,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
+    result_file = session.config.getoption("infrahub_performance_result_file")
     session.infrahub_performance_test = InfrahubPerformanceTest(
-        results_url=session.config.getoption("infrahub_performance_test_result_address")
+        results_url=session.config.getoption("infrahub_performance_test_result_address"),
+        compress=session.config.getoption("infrahub_performance_result_compress"),
+        retries=session.config.getoption("infrahub_performance_result_retries"),
+        result_file=Path(result_file) if result_file else None,
     )
 
 
@@ -116,6 +149,14 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 
     session.infrahub_performance_test.finalize(session=session)
 
+    if (
+        session.infrahub_performance_test.report_error
+        and session.config.getoption("infrahub_performance_result_required")
+        and session.exitstatus == pytest.ExitCode.OK
+    ):
+        # pytest exits with the status the session holds once this hook returns.
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
 
 def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> None:  # noqa: ARG001
     """Fetch metrics at each test teardown because there's no better hook...
@@ -130,6 +171,8 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
 def pytest_configure(config: pytest.Config) -> None:
     if config.getoption("infrahub_performance_use_backup") and config.getoption("infrahub_performance_create_backup"):
         raise pytest.UsageError("--performance-use-backup and --performance-create-backup are mutually exclusive")
+    if config.getoption("infrahub_performance_result_retries") < 0:
+        raise pytest.UsageError("--performance-result-retries cannot be negative")
 
     config.addinivalue_line("markers", "performance_create_backup: Create a backup of the database")
     config.addinivalue_line("markers", "performance_load_backup: Load the backup of the database")
@@ -137,7 +180,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_terminal_summary(
-    terminalreporter: _pytest.terminal.TerminalReporter,
+    terminalreporter: pytest.TerminalReporter,
     exitstatus: int,  # noqa: ARG001
     config: pytest.Config,
 ) -> None:
@@ -151,6 +194,10 @@ def pytest_terminal_summary(
         for measurement in performance_test.measurements
     ]
     terminalreporter.write("\n" + "\n".join(report) + "\n")
+    if performance_test.report_error:
+        terminalreporter.write_line(
+            f"Performance results were not stored: {performance_test.report_error}", red=True, bold=True
+        )
 
 
 @pytest.fixture(scope="session")

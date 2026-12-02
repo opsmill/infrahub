@@ -5,7 +5,7 @@ import uuid
 from collections import defaultdict
 from enum import StrEnum
 from ipaddress import IPv4Network, IPv6Network
-from typing import cast
+from typing import TypedDict, cast
 
 from infrahub_sdk import InfrahubClient
 from infrahub_sdk.batch import InfrahubBatch
@@ -662,9 +662,21 @@ LAG_INTERFACE_L2_ROLES_MAPPING: dict[str, dict[str, str]] = {
 
 INTERFACE_L2_MODE_MAPPING = {"peer": "Trunk (ALL)"}
 
-MLAG_DOMAINS = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
 
-MLAG_INTERFACE_L2 = {
+class MlagDomain(TypedDict):
+    domain_id: int
+    peer_interfaces: list[str]
+
+
+class MlagInterfaceL2(TypedDict):
+    mlag_id: int
+    mlag_domain: int
+    members: list[str]
+
+
+MLAG_DOMAINS: dict[str, MlagDomain] = {"leaf": {"domain_id": 1, "peer_interfaces": ["port-channel1", "port-channel1"]}}
+
+MLAG_INTERFACE_L2: dict[str, list[MlagInterfaceL2]] = {
     "leaf": [
         {
             "mlag_id": 2,
@@ -1136,13 +1148,21 @@ async def create_backbone_connectivity(
     p2p_networks: list[P2pNetwork] = []
 
     if num_sites > 1:
-        p2p_networks.append(P2pNetwork(site1="atl1", site2="ord1", edge=1, circuit="DUFF-1543451"))
-        p2p_networks.append(P2pNetwork(site1="atl1", site2="ord1", edge=2, circuit="DUFF-8263953"))
+        p2p_networks.extend(
+            (
+                P2pNetwork(site1="atl1", site2="ord1", edge=1, circuit="DUFF-1543451"),
+                P2pNetwork(site1="atl1", site2="ord1", edge=2, circuit="DUFF-8263953"),
+            )
+        )
     if num_sites > 2:
-        p2p_networks.append(P2pNetwork(site1="atl1", site2="jfk1", edge=1, circuit="DUFF-6535773"))
-        p2p_networks.append(P2pNetwork(site1="atl1", site2="jfk1", edge=2, circuit="DUFF-7324064"))
-        p2p_networks.append(P2pNetwork(site1="jfk1", site2="ord1", edge=1, circuit="DUFF-5826854"))
-        p2p_networks.append(P2pNetwork(site1="jfk1", site2="ord1", edge=2, circuit="DUFF-4867430"))
+        p2p_networks.extend(
+            (
+                P2pNetwork(site1="atl1", site2="jfk1", edge=1, circuit="DUFF-6535773"),
+                P2pNetwork(site1="atl1", site2="jfk1", edge=2, circuit="DUFF-7324064"),
+                P2pNetwork(site1="jfk1", site2="ord1", edge=1, circuit="DUFF-5826854"),
+                P2pNetwork(site1="jfk1", site2="ord1", edge=2, circuit="DUFF-4867430"),
+            )
+        )
 
     for network in p2p_networks:
         network.pool = await client.allocate_next_ip_prefix(
@@ -1200,8 +1220,8 @@ async def create_backbone_connectivity(
         endpoint_batch.add(task=endpoint2.save, node=endpoint2)
 
         # Create IP Address
-        intf_site1_address = f"{str(next(backbone_link_ips))}/31"
-        intf_site2_address = f"{str(next(backbone_link_ips))}/31"
+        intf_site1_address = f"{next(backbone_link_ips)!s}/31"
+        intf_site2_address = f"{next(backbone_link_ips)!s}/31"
         intf_site1_identifier = f"{intf_site1.name.value.lower()}.{intf_site1_obj.device.peer.name.value}"
         intf_site2_identifier = f"{intf_site2.name.value.lower()}.{intf_site2_obj.device.peer.name.value}"
         intf_site1_ip = await client.create(
@@ -1366,7 +1386,7 @@ async def generate_site_mlag_domain(client: InfrahubClient, log: logging.Logger,
         peer_interfaces = [
             client.store.get(
                 kind=InfraLagInterfaceL2, key=f"{device_obj.name.value}-lagl2-{domain['peer_interfaces'][idx]}"
-            )  # type: ignore[index]
+            )
             for idx, device_obj in enumerate(devices)
         ]
 
@@ -1392,7 +1412,7 @@ async def generate_site_mlag_domain(client: InfrahubClient, log: logging.Logger,
 
         for mlag in mlags:
             members = [
-                client.store.get(kind=InfraLagInterfaceL2, key=f"{device_obj.name.value}-lagl2-{mlag['members'][idx]}")  # type: ignore[index]
+                client.store.get(kind=InfraLagInterfaceL2, key=f"{device_obj.name.value}-lagl2-{mlag['members'][idx]}")
                 for idx, device_obj in enumerate(devices)
             ]
             mlag_domain = client.store.get(kind=InfraMlagDomain, key=f"mlag-domain-{site.name}-{role}-12")
@@ -1445,17 +1465,16 @@ async def generate_site(
     # Here we dispatch to every p2p a /31 prefixe
     # Between two edges we have 2 p2p connections so 2 prefixes
     # So far we connect edge1<->edge2 then edge3<->edge4 ...
-    peer_networks: list[IpamIPPrefix] = []
     peer_network_hosts = {
         # 0: {0: peer_networks[0].prefix.value.hosts(), 1: peer_networks[1].prefix.value.hosts()},
         # ^ Device id                                   ^ interface id
     }
 
     # Here we need as much prefix as we have edge device
-    for _ in range(site_design.num_edge_device):
-        peer_networks.append(
-            await client.allocate_next_ip_prefix(resource_pool=interconnection_pool, kind=IpamIPPrefix, branch=branch)
-        )
+    peer_networks: list[IpamIPPrefix] = [
+        await client.allocate_next_ip_prefix(resource_pool=interconnection_pool, kind=IpamIPPrefix, branch=branch)
+        for _ in range(site_design.num_edge_device)
+    ]
 
     # Then we prepare all ips for all interfaces
     # TODO: Refactor that part for the sake of readability
@@ -1596,9 +1615,9 @@ async def generate_site(
 
                 if intf_role == "peer":
                     # TODO: Refactor that part for the sake of readability
-                    address = f"{str(next(peer_network_hosts[device._idx][intf_idx]))}/31"
+                    address = f"{next(peer_network_hosts[device._idx][intf_idx])!s}/31"
 
-                if intf_role in ["upstream", "peering"]:
+                if intf_role in {"upstream", "peering"}:
                     prefix_identifier = f"{intf_role}: {intf.name.value}.{device_name}"
                     subnet = await client.allocate_next_ip_prefix(
                         kind=IpamIPPrefix,
@@ -1613,8 +1632,8 @@ async def generate_site(
                         branch=branch,
                     )
                     subnet_hosts = subnet.prefix.value.hosts()
-                    address = f"{str(next(subnet_hosts))}/29"
-                    peer_address = f"{str(next(subnet_hosts))}/29"
+                    address = f"{next(subnet_hosts)!s}/29"
+                    peer_address = f"{next(subnet_hosts)!s}/29"
 
             if address:
                 ip = await client.create(
@@ -1630,7 +1649,7 @@ async def generate_site(
                 address_batch.add(task=ip.save, node=ip, allow_upsert=True)
 
             # Create Circuit and BGP session for upstream and peering
-            if intf_role in ["upstream", "peering"]:
+            if intf_role in {"upstream", "peering"}:
                 circuit_id_unique = str(uuid.UUID(int=abs(hash(f"{device_name}-{intf_role}-{address}"))))[24:]
                 circuit_id = f"DUFF-{circuit_id_unique}"
                 upstream_providers = ["Arelion", "Colt Technology Services"]
@@ -1935,8 +1954,8 @@ async def branch_scenario_add_upstream(
     )
     subnet = cast("IpamIPPrefix", subnet)
     subnet_hosts = subnet.prefix.value.hosts()
-    address = f"{str(next(subnet_hosts))}/29"
-    peer_address = f"{str(next(subnet_hosts))}/29"
+    address = f"{next(subnet_hosts)!s}/29"
+    peer_address = f"{next(subnet_hosts)!s}/29"
 
     peer_ip = await client.create(
         branch=new_branch_name,
@@ -2056,7 +2075,7 @@ async def branch_scenario_replace_ip_addresses(
         branch=new_branch_name,
         kind=IpamIPAddress,
         interface={"id": peer_intfs_dev1[0].id},
-        address=f"{str(next(new_peer_network_hosts))}/31",
+        address=f"{next(new_peer_network_hosts)!s}/31",
     )
     await peer_ip.save()
     log.info(f" - Replaced {device1_name}-{peer_intfs_dev1[0].name.value} IP to {peer_ip.address.value}")
@@ -2065,7 +2084,7 @@ async def branch_scenario_replace_ip_addresses(
         branch=new_branch_name,
         kind=IpamIPAddress,
         interface={"id": peer_intfs_dev2[0].id},  # , "source": account_pop.id},
-        address={"value": f"{str(next(new_peer_network_hosts))}/31"},  # , "source": account_pop.id},
+        address={"value": f"{next(new_peer_network_hosts)!s}/31"},  # , "source": account_pop.id},
     )
     await ip.save()
     log.info(f" - Replaced {device2_name}-{peer_intfs_dev2[0].name.value} IP to {ip.address.value}")

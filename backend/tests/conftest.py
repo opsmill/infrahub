@@ -65,18 +65,18 @@ from infrahub.permissions import LocalPermissionBackend
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.message_bus import InfrahubMessageBus
 from infrahub.workers.dependencies import build_database, get_database
-from tests.adapters.lock import LockTimeline, install_recording_lock_registry
+from tests.adapters.lock import LockTimeline, RecordingLockRegistry, install_recording_lock_registry
 from tests.adapters.log import FakeLogger
 from tests.adapters.message_bus import BusRecorder, BusSimulator
 from tests.helpers.constants import (
     INFRAHUB_USE_TEST_CONTAINERS,
+    LOCK_WAIT_TIMEOUT_SECONDS,
     NEO4J_IMAGE,
     PORT_BOLT_NEO4J,
     PORT_CLIENT_RABBITMQ,
     PORT_HTTP_NEO4J,
     PORT_HTTP_RABBITMQ,
     PORT_MEMGRAPH,
-    PORT_NATS,
     PORT_PREFECT,
     PORT_REDIS,
 )
@@ -148,7 +148,7 @@ def dependency_provider() -> Provider:
 
 
 @pytest.fixture(autouse=True)
-def _dependency_overrides_are_restored() -> Generator[None, None, None]:
+def _dependency_overrides_are_restored() -> Generator[None]:
     """Fail the test that leaves a dependency override behind, and put the provider back."""
     overrides_before = dict(provider.overrides)
     workflow_before = config.OVERRIDE.workflow
@@ -175,7 +175,7 @@ def _dependency_overrides_are_restored() -> Generator[None, None, None]:
 @pytest.fixture(scope="module")
 async def db(
     neo4j: dict[int, int] | None, memgraph: dict[int, int] | None, reload_settings_before_each_module: None
-) -> AsyncGenerator[InfrahubDatabase, None]:
+) -> AsyncGenerator[InfrahubDatabase]:
     if INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.database.address = "localhost"
         if neo4j is not None:
@@ -255,15 +255,7 @@ async def do_default_branch(db: InfrahubDatabase) -> Branch:
 
 
 @pytest.fixture
-def query_limit_of_one() -> Generator[None, None, None]:
-    original_query_size_limit = config.SETTINGS.database.query_size_limit
-    config.SETTINGS.database.query_size_limit = 1
-    yield
-    config.SETTINGS.database.query_size_limit = original_query_size_limit
-
-
-@pytest.fixture
-def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None, None, None]:
+def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None]:
     original_neo4j_runtime = db.default_neo4j_runtime
     db.default_neo4j_runtime = Neo4jRuntime.PARALLEL
     yield
@@ -272,6 +264,17 @@ def neo4j_runtime_parallel(db: InfrahubDatabase) -> Generator[None, None, None]:
 
 @pytest.fixture
 async def default_ipnamespace(db: InfrahubDatabase, register_core_models_schema: SchemaBranch) -> Node | None:
+    return await do_default_ipnamespace(db=db)
+
+
+@pytest.fixture(scope="class")
+async def default_ipnamespace_scope_class(
+    db: InfrahubDatabase, register_core_models_schema_scope_class: SchemaBranch
+) -> Node | None:
+    return await do_default_ipnamespace(db=db)
+
+
+async def do_default_ipnamespace(db: InfrahubDatabase) -> Node | None:
     if not registry._default_ipnamespace:
         ip_namespace = await create_ipam_namespace(db=db)
         registry.default_ipnamespace = ip_namespace.id
@@ -290,7 +293,7 @@ def _use_default_permission_backend() -> Generator[None, Any, Any]:
 
 
 @pytest.fixture
-async def default_permission_backend() -> AsyncGenerator[None, None]:
+async def default_permission_backend() -> AsyncGenerator[None]:
     with _use_default_permission_backend():
         yield
 
@@ -393,13 +396,13 @@ def neo4j_pagecache_size() -> str:
 
 @pytest.fixture(scope="session")
 def neo4j(
-    request: pytest.FixtureRequest,
     load_settings_before_session: None,
     neo4j_heap_size: str,
     neo4j_pagecache_size: str,
-) -> dict[int, int] | None:
+) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type == "memgraph":
-        return None
+        yield None
+        return
 
     # Bound neo4j memory: the image auto-sizes heap/pagecache from HOST memory, so with
     # several xdist workers the containers overcommit and get the host OOM-killed.
@@ -411,18 +414,21 @@ def neo4j(
             "NEO4J_server_memory_pagecache_size": neo4j_pagecache_size,
         },
     )
-    request.addfinalizer(container.stop)
 
-    return {
-        PORT_BOLT_NEO4J: get_exposed_port(container, PORT_BOLT_NEO4J),
-        PORT_HTTP_NEO4J: get_exposed_port(container, PORT_HTTP_NEO4J),
-    }
+    try:
+        yield {
+            PORT_BOLT_NEO4J: get_exposed_port(container, PORT_BOLT_NEO4J),
+            PORT_HTTP_NEO4J: get_exposed_port(container, PORT_HTTP_NEO4J),
+        }
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="session")
-def rabbitmq_container(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
+def rabbitmq_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.broker.driver != config.BrokerDriver.RabbitMQ:
-        return None
+        yield None
+        return
 
     container = (
         DockerContainer(image="rabbitmq:4.2.1-management")
@@ -433,12 +439,14 @@ def rabbitmq_container(request: pytest.FixtureRequest, load_settings_before_sess
 
     container.start()
     wait_for_logs(container, "Server startup complete;")  # wait_container_is_ready does not seem to be enough
-    request.addfinalizer(container.stop)
 
-    return {
-        PORT_CLIENT_RABBITMQ: get_exposed_port(container, PORT_CLIENT_RABBITMQ),
-        PORT_HTTP_RABBITMQ: get_exposed_port(container, PORT_HTTP_RABBITMQ),
-    }
+    try:
+        yield {
+            PORT_CLIENT_RABBITMQ: get_exposed_port(container, PORT_CLIENT_RABBITMQ),
+            PORT_HTTP_RABBITMQ: get_exposed_port(container, PORT_HTTP_RABBITMQ),
+        }
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="module")
@@ -460,22 +468,25 @@ def rabbitmq(
 
 # NOTE: This fixture needs to run before initialize_lock_fixture which is guaranteed to run after as it has a module scope.
 @pytest.fixture(scope="session")
-def redis_container(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
-    if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.cache.driver != config.CacheDriver.Redis:
-        return None
+def redis_container(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
+    if not INFRAHUB_USE_TEST_CONTAINERS:
+        yield None
+        return
 
     container = DockerContainer(image="redis:8.4.0").with_exposed_ports(PORT_REDIS)
 
     container.start()
     wait_for_logs(container, "Ready to accept connections tcp")  # wait_container_is_ready does not seem to be enough
-    request.addfinalizer(container.stop)
 
-    return {PORT_REDIS: get_exposed_port(container, PORT_REDIS)}
+    try:
+        yield {PORT_REDIS: get_exposed_port(container, PORT_REDIS)}
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="module")
 def redis(redis_container: dict[int, int] | None, reload_settings_before_each_module: None) -> dict[int, int] | None:
-    if redis_container and INFRAHUB_USE_TEST_CONTAINERS and config.SETTINGS.cache.driver == config.CacheDriver.Redis:
+    if redis_container and INFRAHUB_USE_TEST_CONTAINERS:
         config.SETTINGS.cache.address = "localhost"
         config.SETTINGS.cache.port = redis_container[PORT_REDIS]
         config.SETTINGS.cache.username = ""
@@ -504,9 +515,10 @@ def wait_for_memgraph_ready(host: str, port: int, timeout: int = 15) -> bool:
 
 
 @pytest.fixture(scope="session")
-def memgraph(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
+def memgraph(load_settings_before_session: None) -> Generator[dict[int, int] | None]:
     if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.database.db_type != "memgraph":
-        return None
+        yield None
+        return
 
     memgraph_image = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
 
@@ -524,39 +536,10 @@ def memgraph(request: pytest.FixtureRequest, load_settings_before_session: None)
     # Note we still need to call wait_for_memgraph_ready to be sure the container is fully started.
     wait_for_memgraph_ready(host="localhost", port=container.get_exposed_port(PORT_MEMGRAPH))
 
-    request.addfinalizer(container.stop)
-
-    return {PORT_MEMGRAPH: get_exposed_port(container, PORT_MEMGRAPH)}
-
-
-@pytest.fixture(scope="session")
-def nats_container(request: pytest.FixtureRequest, load_settings_before_session: None) -> dict[int, int] | None:
-    if not INFRAHUB_USE_TEST_CONTAINERS or config.SETTINGS.cache.driver != config.CacheDriver.NATS:
-        return None
-
-    # Per-message (per-key) TTL in KV buckets requires NATS 2.11 or later; pinned to a recent release.
-    container = DockerContainer(image="nats:2.14.3-alpine").with_command("--jetstream").with_exposed_ports(PORT_NATS)
-
-    container.start()
-    wait_for_logs(container, "Server is ready")  # wait_container_is_ready does not seem to be enough
-    request.addfinalizer(container.stop)
-
-    return {PORT_NATS: get_exposed_port(container, PORT_NATS)}
-
-
-@pytest.fixture(scope="module")
-def nats(nats_container: dict[int, int] | None, reload_settings_before_each_module: None) -> dict[int, int] | None:
-    if nats_container and INFRAHUB_USE_TEST_CONTAINERS and config.SETTINGS.cache.driver == config.CacheDriver.NATS:
-        config.SETTINGS.cache.address = "localhost"
-        config.SETTINGS.cache.port = nats_container[PORT_NATS]
-
-    if nats_container and INFRAHUB_USE_TEST_CONTAINERS and config.SETTINGS.broker.driver == config.BrokerDriver.NATS:
-        config.SETTINGS.broker.address = "localhost"
-        config.SETTINGS.broker.port = nats_container[PORT_NATS]
-
-        return nats_container
-
-    return None
+    try:
+        yield {PORT_MEMGRAPH: get_exposed_port(container, PORT_MEMGRAPH)}
+    finally:
+        container.stop()
 
 
 @pytest.fixture(scope="session")
@@ -572,9 +555,7 @@ def prefect_container_class(
 
 
 @pytest.fixture(scope="module")
-def prefect(
-    prefect_container: dict[int, int] | None, reload_settings_before_each_module: None
-) -> Generator[str, None, None]:
+def prefect(prefect_container: dict[int, int] | None, reload_settings_before_each_module: None) -> Generator[str]:
     if prefect_container:
         server_port = prefect_container[PORT_PREFECT]
         server_api_url = f"http://localhost:{server_port}/api"
@@ -588,7 +569,7 @@ def prefect(
 @pytest.fixture(scope="class")
 def prefect_class(
     prefect_container_class: dict[int, int] | None, reload_settings_before_each_module: None
-) -> Generator[str, None, None]:
+) -> Generator[str]:
     if prefect_container_class:
         server_port = prefect_container_class[PORT_PREFECT]
         server_api_url = f"http://localhost:{server_port}/api"
@@ -1226,7 +1207,7 @@ async def standard_group_schema(db: InfrahubDatabase, default_branch: Branch, da
 
 
 @pytest.fixture(scope="module")
-def tmp_path_module_scope() -> Generator[Path, None, None]:
+def tmp_path_module_scope() -> Generator[Path]:
     """Fixture similar to tmp_path but with scope=module."""
     with TemporaryDirectory() as tmpdir:
         directory = tmpdir
@@ -1240,7 +1221,7 @@ def tmp_path_module_scope() -> Generator[Path, None, None]:
 
 
 @pytest.fixture(scope="module")
-def git_repos_dir_module_scope(tmp_path_module_scope: Path) -> Generator[Path, None, None]:
+def git_repos_dir_module_scope(tmp_path_module_scope: Path) -> Generator[Path]:
     repos_dir = tmp_path_module_scope / "repositories"
     repos_dir.mkdir()
 
@@ -1260,7 +1241,7 @@ def git_repos_source_dir_module_scope(tmp_path_module_scope: Path) -> Path:
 
 
 @pytest.fixture
-def git_repos_dir(tmp_path: Path) -> Generator[Path, None, None]:
+def git_repos_dir(tmp_path: Path) -> Generator[Path]:
     repos_dir = tmp_path / "repositories"
     repos_dir.mkdir()
     original = config.SETTINGS.git.repositories_directory
@@ -1400,7 +1381,7 @@ def fake_log() -> FakeLogger:
 
 
 @pytest.fixture
-def recording_lock_timeline() -> Generator[LockTimeline, None, None]:
+def recording_lock_timeline() -> Generator[LockTimeline]:
     """Swap the global lock registry for a recording one, restoring the original on teardown."""
     original = lock.registry
     timeline = install_recording_lock_registry()
@@ -1408,6 +1389,26 @@ def recording_lock_timeline() -> Generator[LockTimeline, None, None]:
         yield timeline
     finally:
         lock.registry = original
+
+
+@pytest.fixture
+def recording_lock_registry(recording_lock_timeline: LockTimeline) -> RecordingLockRegistry:
+    """The recording lock registry the timeline belongs to, to hold a task at a lock with a gate."""
+    assert isinstance(lock.registry, RecordingLockRegistry)
+    assert lock.registry.timeline is recording_lock_timeline
+    return lock.registry
+
+
+@pytest.fixture
+def exclusive_lock_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give an exclusive lock request the full test timeout to wait for shared holders, whatever the environment sets."""
+    monkeypatch.setattr(config.SETTINGS.cache, "exclusive_lock_wait_secs", LOCK_WAIT_TIMEOUT_SECONDS)
+
+
+@pytest.fixture
+def short_exclusive_lock_wait(exclusive_lock_wait: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse an exclusive lock request after one second of waiting for shared holders."""
+    monkeypatch.setattr(config.SETTINGS.cache, "exclusive_lock_wait_secs", 1)
 
 
 @pytest.fixture
@@ -1930,7 +1931,7 @@ async def schema_conversion_unidirectional_relationships(
 
 
 @pytest.fixture(scope="class")
-def git_global_config_env_setting() -> Generator[Any, None, None]:
+def git_global_config_env_setting() -> Generator[Any]:
     previous_git_config_global = os.getenv("GIT_CONFIG_GLOBAL")
     previous_git_global_config_file = config.SETTINGS.git.global_config_file
 
@@ -1957,7 +1958,7 @@ def git_global_config_env_setting() -> Generator[Any, None, None]:
 
 
 @pytest.fixture
-def git_user_config() -> Generator[None, None, None]:
+def git_user_config() -> Generator[None]:
     initial_user_name = config.SETTINGS.git.user_name
     initial_user_email = config.SETTINGS.git.user_email
     config.SETTINGS.git.user_email = "test@email.com"

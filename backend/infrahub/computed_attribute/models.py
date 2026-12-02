@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from infrahub_sdk.graphql import Query
 from prefect.events.schemas.automations import Automation  # noqa: TC002
 from pydantic import BaseModel, ConfigDict, Field, computed_field
-from typing_extensions import Self
 
 from infrahub.core import registry
 from infrahub.core.constants import RelationshipCardinality
@@ -75,8 +74,7 @@ class ComputedAttributeAutomations(BaseModel):
     def all_automation_ids(self) -> list[UUID]:
         automation_ids: list[UUID] = []
         for identifier in self.data.values():
-            for automation in identifier.values():
-                automation_ids.append(automation.id)
+            automation_ids.extend(automation.id for automation in identifier.values())
         return automation_ids
 
 
@@ -379,9 +377,9 @@ class ComputedAttrJinja2GraphQL(BaseModel):
         rendered_response: list[ComputedAttrJinja2GraphQLResponse] = []
         if kind_payload := response.get(self.node_schema.kind):
             edges = kind_payload.get("edges", [])
-            for node in edges:
-                if node_response := self.to_node_response(node_dict=node):
-                    rendered_response.append(node_response)
+            rendered_response.extend(
+                node_response for node in edges if (node_response := self.to_node_response(node_dict=node))
+            )
         return rendered_response
 
     def to_node_response(self, node_dict: dict[str, Any]) -> ComputedAttrJinja2GraphQLResponse | None:

@@ -7,6 +7,18 @@ How a task worker finds, claims and starts flow runs, and what that means for th
 (`backend/infrahub/workers/infrahub_async.py`), a Prefect `BaseWorker` that runs every flow in the
 worker's main event loop; the enterprise worker subclasses it without changing how runs are claimed.
 
+## Task-manager access and CSRF
+
+Keep the task manager on the internal service network; it is not intended for public exposure.
+Cross-site request forgery (CSRF) protection stays off by default for this deployment model.
+Enabling it adds token-request overhead without enough benefit for the intended internal service
+access to justify that cost.
+
+Infrahub's Prefect clients default `PREFECT_CLIENT_CSRF_SUPPORT_ENABLED` to `False`, avoiding a
+refused token request from each new client. The server applies this through
+`backend/infrahub/task_manager/client_settings.py::prefect_client_defaults`; the worker applies the
+same default in `backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync.setup`.
+
 ## From scheduled to running
 
 A worker polls the work pool every `worker_polling_interval` seconds (default 2). Each poll asks the
@@ -55,6 +67,24 @@ scheduled on the server for the next poll.
 The window bounds runs being claimed, not runs executing: a worker runs any number of flows at once.
 Prefect's `--limit` caps executing flows instead, and a high-priority run then waits for a running
 flow to finish, since nothing preempts a flow that has started.
+
+## Awaited child runs
+
+Follow every child run a flow run awaits through one shared poll, so that the flow run sends one state
+read per second for each 200 awaited runs instead of one for each run. The worker gives each flow run
+one Prefect client of 16 connections, shared by the flow's own state proposals and by every
+`execute_workflow` call it makes.
+A flow that awaited one run per member of a large group with one state read per run and per second
+kept more requests in that client than its connections could serve within
+`PREFECT_API_REQUEST_TIMEOUT`: the requests failed with `httpx.PoolTimeout`, the flow could not record
+its own failure, and the task manager marked it crashed for missing heartbeats.
+
+Inside a flow run, `execute_workflow` creates its run without waiting, then hands it to the follower of
+that flow run's client (`services/adapters/workflow/run_follower.py`), which reads the final states of
+every run it follows at each poll. Creating a run still takes several requests, so a flow run creates
+at most as many runs at a time as the submission window holds; it awaits any number of them. Each flow
+run has its own follower and slots, and a call made outside a flow run, from the API server, follows
+its run on its own.
 
 ## Reservations between workers
 

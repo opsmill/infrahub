@@ -23,6 +23,7 @@ from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, Rel
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters, NumberPoolParameters
 from infrahub.core.schema.attribute_schema import NumberAttributeSchema
 from infrahub.core.schema.computed_attribute import ComputedAttribute
+from infrahub.pools.number_pool_locker import NumberPoolLock
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.number_pool_shorthand import NumberPoolShorthandMirror
 from infrahub.pools.number_pool_space import SchemaAttributeDomains
@@ -73,6 +74,7 @@ async def provision_schema_number_pools(db: InfrahubDatabase) -> None:
     synchronizer = SchemaNumberPoolSynchronizer(
         db=db,
         scope_reader=ScopedNumberPoolReader(db=db),
+        pool_locker=NumberPoolLock(db=db),
         schema_manager=registry.schema,
         upserter=upserter,
         range_store_factory=NumberPoolRepository,
@@ -379,7 +381,12 @@ def stored_scope(names: list[str] | None, kind: str = SCOPED_DEVICE.kind) -> lis
 
 
 async def scoped_pool(
-    db: InfrahubDatabase, name: str, allocation_scope: list[str] | None, kind: str = SCOPED_DEVICE.kind
+    db: InfrahubDatabase,
+    name: str,
+    allocation_scope: list[str] | None,
+    kind: str = SCOPED_DEVICE.kind,
+    start: int = SCOPED_POOL_START,
+    end: int = SCOPED_POOL_END,
 ) -> CoreNumberPool:
     """A pool over the `vlan_id` of `kind` with the scope naming the given fields, allocating from one range."""
     pool = await CoreNumberPool.init(db=db, schema=InfrahubKind.NUMBERPOOL)
@@ -388,12 +395,12 @@ async def scoped_pool(
         name=name,
         node=kind,
         node_attribute=SCOPED_ATTRIBUTE_NAME,
-        start_range=SCOPED_POOL_START,
-        end_range=SCOPED_POOL_END,
+        start_range=start,
+        end_range=end,
         allocation_scope=stored_scope(names=allocation_scope, kind=kind),
     )
     await pool.save(db=db)
-    await add_pool_range(db=db, pool=pool, start=SCOPED_POOL_START, end=SCOPED_POOL_END)
+    await add_pool_range(db=db, pool=pool, start=start, end=end)
     return pool
 
 
@@ -492,14 +499,18 @@ def vlan_id(node: Node) -> int:
 
 
 def pool_lock_events(timeline: LockTimeline, pool: CoreNumberPool, after: int) -> list[tuple[str, LockAction]]:
-    """Return each acquire and release of the pool's locks recorded after the event `after`, in order."""
-    prefix = f"resource_pool.{pool.id}"
+    """Return each acquire and release of the locks allocations take to pick from the pool, after the event `after`.
+
+    The pool lock itself, which allocations share and range changes take alone, is left out.
+    """
+    prefix = f"resource_pool.{pool.id}."
     return [
         (event.name, event.action)
         for event in timeline.events
         if event.seq > after
         and event.action in {LockAction.ACQUIRE, LockAction.RELEASE}
         and event.name.startswith(prefix)
+        and ":" not in event.name
     ]
 
 

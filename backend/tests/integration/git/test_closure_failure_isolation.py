@@ -36,7 +36,7 @@ class TestClosureFailureIsolation(TestInfrahubApp):
     """
 
     @pytest.fixture(autouse=True)
-    def propagate_task_logs(self) -> Generator[None, None, None]:
+    def propagate_task_logs(self) -> Generator[None]:
         logger = logging.getLogger(TASK_RUN_LOGGER)
         original = logger.propagate
         logger.propagate = True
@@ -97,6 +97,7 @@ class TestClosureFailureIsolation(TestInfrahubApp):
 
         well_formed = transforms["well_formed_report"]
         assert well_formed.dependencies_complete.value is True
+        assert well_formed.dependencies.value is not None
         assert set(well_formed.dependencies.value) == {
             "templates/partial.j2",
             "templates/report.j2",
@@ -104,6 +105,7 @@ class TestClosureFailureIsolation(TestInfrahubApp):
 
         broken = transforms["broken_report"]
         assert broken.dependencies_complete.value is False
+        assert broken.dependencies.value is not None
         assert set(broken.dependencies.value) == {"templates/broken.j2", "templates/broken_partial.j2"}
 
         # The closure-builder failure is reported against the offending transform only,

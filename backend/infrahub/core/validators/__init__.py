@@ -15,6 +15,7 @@ from .node.generate_profile import NodeGenerateProfileChecker
 from .node.hierarchy import NodeHierarchyChecker
 from .node.inherit_from import NodeInheritFromChecker
 from .node.relationship import NodeRelationshipAddChecker
+from .pool.rename import NumberPoolRenameChecker
 from .pool.scope import NumberPoolScopeChecker
 from .relationship.count import RelationshipCountChecker
 from .relationship.optional import RelationshipOptionalChecker
@@ -46,9 +47,13 @@ CONSTRAINT_VALIDATOR_MAP: dict[str, type[ConstraintCheckerInterface] | None] = {
     "relationship.max_count.update": RelationshipCountChecker,
     "relationship.common_parent.update": RelationshipPeerParentChecker,
     "node.inherit_from.update": NodeInheritFromChecker,
+    "node.name.update": NumberPoolRenameChecker,
+    "node.namespace.update": NumberPoolRenameChecker,
     ConstraintIdentifier.NODE_UNIQUENESS_CONSTRAINTS_UPDATE.value: UniquenessChecker,
-    "node.parent.update": NodeHierarchyChecker,
-    "node.children.update": NodeHierarchyChecker,
+    ConstraintIdentifier.NODE_PARENT_UPDATE.value: NodeHierarchyChecker,
+    ConstraintIdentifier.NODE_CHILDREN_UPDATE.value: NodeHierarchyChecker,
+    ConstraintIdentifier.NODE_HIERARCHY_UPDATE.value: NodeHierarchyChecker,
+    ConstraintIdentifier.NODE_HIERARCHICAL_UPDATE.value: NodeHierarchyChecker,
     "node.generate_profile.update": NodeGenerateProfileChecker,
     "node.attribute.add": NodeAttributeAddChecker,
     "node.relationship.add": NodeRelationshipAddChecker,

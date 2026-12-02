@@ -17,6 +17,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.errors.exceptions import AttributeConstraintViolationError
 from infrahub.graphql.manager import registry as graphql_registry
+from infrahub.pools.number_pool_locker import NumberPoolLock
 from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynchronizer
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
@@ -333,10 +334,10 @@ class TestNumberPoolAllocationScope:
             for event in recording_lock_timeline.events
             if event.name in {local_lock, global_lock} and event.action in {LockAction.ACQUIRE, LockAction.RELEASE}
         ] == [
-            (local_lock, LockAction.ACQUIRE),
             (global_lock, LockAction.ACQUIRE),
-            (global_lock, LockAction.RELEASE),
+            (local_lock, LockAction.ACQUIRE),
             (local_lock, LockAction.RELEASE),
+            (global_lock, LockAction.RELEASE),
         ]
         assert await read_stored_scope(db=db, pool_id=pool["id"]) == expected_scope(
             kind=SCOPED_DEVICE_KIND, names=["site"]
@@ -704,6 +705,7 @@ class TestSchemaNumberPoolScope:
         synchronizer = SchemaNumberPoolSynchronizer(
             db=db,
             scope_reader=ScopedNumberPoolReader(db=db),
+            pool_locker=NumberPoolLock(db=db),
             schema_manager=registry.schema,
             upserter=upserter,
             range_store_factory=NumberPoolRepository,

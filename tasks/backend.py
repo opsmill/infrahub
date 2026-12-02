@@ -35,22 +35,23 @@ COMPONENT_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/component"
 # durations so the jobs finish together, which is why suites unrelated to a shard's
 # name sit in it. The catch-all is the one that grows; rebalance when it pulls ahead.
 COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
-    "graphql": ["graphql"],
+    "graphql": ["graphql", "pools"],
     "core-diff": ["core/diff", "core/migrations", "core/changelog", "merge_recompute_coalescing"],
     "core-schema": [
         "core/schema",
         "core/schema_manager",
         "core/constraint_validators",
         "core/ipam",
-        "core/resource_manager",
         "core/convert_object_type",
         "core/profiles",
         "core/node",
         "core/hierarchy",
         "core/graph",
+        "core/merge",
         "api",
         "computed_attribute",
     ],
+    "resource-manager-git": ["core/resource_manager", "graphql/resource_manager", "git"],
 }
 COMPONENT_TEST_CATCHALL_SHARD = "other"
 
@@ -59,7 +60,8 @@ def _component_shard_targets(shard: str) -> str:
     """Build the pytest path arguments for a component test shard.
 
     The catch-all shard must be expressed with --ignore flags only: pytest drops an
-    explicit child path when an ancestor path is also passed positionally.
+    explicit child path when an ancestor path is also passed positionally. A named shard
+    ignores the paths that other shards own inside its own paths, so those tests run once.
 
     Raises:
         ValueError: If the shard name is unknown.
@@ -72,19 +74,33 @@ def _component_shard_targets(shard: str) -> str:
     if shard not in COMPONENT_TEST_SHARDS:
         valid_shards = ", ".join([*COMPONENT_TEST_SHARDS, COMPONENT_TEST_CATCHALL_SHARD])
         raise ValueError(f"Unknown component test shard '{shard}', expected one of: {valid_shards}")
-    return " ".join(f"{COMPONENT_TEST_DIRECTORY}/{path}" for path in COMPONENT_TEST_SHARDS[shard])
+    paths = COMPONENT_TEST_SHARDS[shard]
+    owned_elsewhere = [
+        other_path
+        for other_shard, other_paths in COMPONENT_TEST_SHARDS.items()
+        if other_shard != shard
+        for other_path in other_paths
+        if any(other_path.startswith(f"{path}/") for path in paths)
+    ]
+    targets = [f"{COMPONENT_TEST_DIRECTORY}/{path}" for path in paths]
+    ignore_args = [f"--ignore={COMPONENT_TEST_DIRECTORY}/{path}" for path in owned_elsewhere]
+    return " ".join([*targets, *ignore_args])
 
 
 INTEGRATION_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/integration"
 
 # Integration test shards run by CI in parallel jobs (see backend-tests-integration).
-# Directories listed here run under their named shard; everything else falls into the
-# catch-all shard, which ignores exactly the directories assigned below so new test
-# directories are picked up automatically. The partition is verified by
+# Paths (directories or test files) listed here run under their named shard; everything
+# else falls into the catch-all shard, which ignores exactly the paths assigned below so
+# new test directories are picked up automatically. The partition is verified by
 # backend.validate-integration-shards. Shard contents are sized from measured durations,
 # rebalance when they drift apart.
+#
+# One test class runs on one xdist worker, so the slowest class of a shard is the floor
+# of its duration: the named shard carries the longest git classes and fills its other
+# workers with shorter files.
 INTEGRATION_TEST_SHARDS: dict[str, list[str]] = {
-    "a": ["schema_lifecycle", "git"],
+    "a": ["git", "schema_lifecycle/test_generic_migrations.py"],
 }
 INTEGRATION_TEST_CATCHALL_SHARD = "b"
 
@@ -231,11 +247,12 @@ def validate_component_shards(context: Context) -> None:
     )
 
 
-@task
-def test_unit(context: Context) -> Result | None:
+@task(help={"coverage": "Measure code coverage; pass --no-coverage for a faster run that reports none."})
+def test_unit(context: Context, coverage: bool = True) -> Result | None:
     """Run backend unit tests."""
     with context.cd(ESCAPED_REPO_PATH):
-        exec_cmd = f"uv run pytest --cov=infrahub {MAIN_DIRECTORY}/tests/unit"
+        coverage_option = " --cov=infrahub" if coverage else ""
+        exec_cmd = f"uv run pytest{coverage_option} {MAIN_DIRECTORY}/tests/unit"
         print(f"{exec_cmd}")
         return execute_command(context=context, command=f"{exec_cmd}")
 
@@ -893,7 +910,8 @@ class SdkSchemaGenerator:
     """Render the user-facing write/read schema models into the Python SDK.
 
     Both variants are produced from the same ``internal.py`` definitions by filtering each
-    field on its ``visibility`` classification (write ⊆ read ⊆ internal). The output is
+    field on its ``visibility`` classification (write ⊆ read ⊆ internal), except ``state`` on
+    a dropdown choice, which only the write variant declares. The output is
     self-contained (only pydantic + typing) so it imports with just the SDK installed.
 
     The definitions, the jinja environment and the field building blocks shared by every
@@ -948,6 +966,12 @@ class SdkSchemaGenerator:
                 regex=r"#[0-9a-fA-F]{6}\b",
             ),
             self._field("label", "Text", "Human friendly representation of the choice.", optional=True),
+        ]
+        # `state: absent` is how a schema file removes a choice, while the read API leaves `state` out
+        # of choices like the other nested bookkeeping fields, so only the write variant declares it.
+        attribute_state = next(attribute for attribute in attribute_schema.attributes if attribute.name == "state")
+        self.dropdown_choice_write_fields = [
+            attribute_state.model_copy(update={"description": "Expected state of the choice after loading the schema"})
         ]
 
         self.list_parameters_fields = [
@@ -1205,6 +1229,7 @@ class SdkSchemaGenerator:
         return families
 
     def _pre_families(self, minimum: "Visibility", suffix: str) -> list[dict[str, Any]]:
+        from infrahub.core.constants import Visibility
         from infrahub.core.schema.definitions.internal import SchemaAttribute
 
         base = f"AttributeParameters{suffix}"
@@ -1242,7 +1267,8 @@ class SdkSchemaGenerator:
             {
                 "class_name": f"DropdownChoice{suffix}",
                 "parent": "BaseModel",
-                "attributes": self.dropdown_choice_fields,
+                "attributes": self.dropdown_choice_fields
+                + (self.dropdown_choice_write_fields if minimum is Visibility.WRITE else []),
             },
             {
                 "class_name": f"ComputedAttributeUser{suffix}",
@@ -1340,7 +1366,8 @@ class SdkSchemaGenerator:
 
         The parameters, choice, computed-attribute and extension models are declared in this
         generator rather than derived from internal.py, so they omit the bookkeeping fields every
-        internal schema model carries (``id``, ``state``) and each computed-attribute variant omits
+        internal schema model carries (``id``, ``state``; a choice declares ``state``, which removes
+        it when set to absent) and each computed-attribute variant omits
         the fields of its siblings. All of those names appear in a schema dumped from the internal
         models, so they are tolerated with a warning rather than reported as unknown.
         """

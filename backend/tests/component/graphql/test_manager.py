@@ -9,13 +9,25 @@ from infrahub.core.schema import GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.manager import GraphQLSchemaManager
+from infrahub.graphql.mutations.attribute import BaseAttributeCreate, BaseAttributeUpdate
 from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.graphql.types import InfrahubObject
 from infrahub.graphql.types.node import InfrahubObjectWithoutMeta
 
 
-async def test_input_type_registration() -> None:
-    assert registry.input_type is not {}  # noqa
+async def test_input_type_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(registry, "input_type", {})
+
+    class SampleAttributeCreate(BaseAttributeCreate):
+        pass
+
+    class SampleAttributeUpdate(BaseAttributeUpdate):
+        pass
+
+    assert registry.input_type == {
+        "SampleAttributeCreate": SampleAttributeCreate,
+        "SampleAttributeUpdate": SampleAttributeUpdate,
+    }
 
 
 async def test_generate_interface_object(
@@ -310,7 +322,7 @@ async def test_generate_filters(
 
 
 @pytest.mark.parametrize(
-    "schema_changed_at_null,schema_hash_null", [(False, False), (True, False), (False, True), (True, True)]
+    ("schema_changed_at_null", "schema_hash_null"), [(False, False), (True, False), (False, True), (True, True)]
 )
 async def test_branch_caching_hit(
     db: InfrahubDatabase,
@@ -369,8 +381,8 @@ async def test_branch_purge(
     graphql_registry._add_branch_hash(branch_name=active_branch, schema_hash=default_branch.active_schema_hash.main)
     graphql_registry._add_branch_hash(branch_name=purged_branch, schema_hash=default_branch.active_schema_hash.main)
 
-    assert default_branch.active_schema_hash.main in graphql_registry._branch_details_by_hash.keys()
-    assert default_branch.active_schema_hash.main in graphql_registry._branch_name_by_hash.keys()
+    assert default_branch.active_schema_hash.main in graphql_registry._branch_details_by_hash
+    assert default_branch.active_schema_hash.main in graphql_registry._branch_name_by_hash
 
     assert active_branch in graphql_registry._branch_name_by_hash[default_branch.active_schema_hash.main]
     assert purged_branch in graphql_registry._branch_name_by_hash[default_branch.active_schema_hash.main]

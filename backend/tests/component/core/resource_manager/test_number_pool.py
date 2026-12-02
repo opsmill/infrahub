@@ -183,7 +183,7 @@ class TestNumberPoolAllocation:
     async def test_a_number_held_by_hand_is_offered_and_refused_by_the_uniqueness_constraint(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, pool: CoreNumberPool, present_ticket: Node
     ) -> None:
-        """The pool reads only its own records, so it offers 1 and the uniqueness constraint refuses the save."""
+        """The pool reads only its own records, so it offers 1 and the save names the pool and the holding object."""
         with pytest.raises(UniquenessViolationError) as exc_info:
             await create_node(
                 data={"title": "ticket", "ticket_id": {"from_pool": {"id": pool.id}}},
@@ -192,7 +192,11 @@ class TestNumberPoolAllocation:
                 schema=db.schema.get(name=TICKET.kind, branch=default_branch_scope_class, duplicate=False),
             )
 
-        assert exc_info.value.message == "Violates uniqueness constraint 'ticket_id'"
+        assert exc_info.value.message == (
+            f"Violates uniqueness constraint 'ticket_id': the 'pool1' pool allocated 1, which object "
+            f"'manual, 1' ('{present_ticket.id}') already holds. Attach that number to the pool by updating object "
+            f"'{present_ticket.id}' with value 1 and from_pool 'pool1', or change its number, then retry."
+        )
         assert await NodeManager.query(db=db, schema=TICKET.kind, filters={"title__value": "ticket"}) == []
         assert await pool_used_numbers(db=db, pool=pool, branch=default_branch_scope_class) == []
 
@@ -396,8 +400,8 @@ async def test_utilization_measures_the_space_the_branch_schema_leaves(
         db=db, domains=schema_domains(db=db, branch=branch), pool=pool, at=Timestamp(), branch=branch
     )
 
-    assert on_main["utilization"] == 10.0
-    assert on_branch["utilization"] == 20.0
+    assert on_main["utilization"] == pytest.approx(10.0)
+    assert on_branch["utilization"] == pytest.approx(20.0)
     assert [edge["node"]["utilization"] for edge in on_main["edges"]] == [10.0]
     assert [edge["node"]["utilization"] for edge in on_branch["edges"]] == [20.0]
 
@@ -461,7 +465,7 @@ async def test_allocate_from_number_pool_for_generic(
     utilization = await resolve_number_pool_utilization(
         db=db, domains=schema_domains(db=db, branch=default_branch), pool=np1, at=Timestamp(), branch=default_branch
     )
-    assert utilization["utilization"] == 20.0
+    assert utilization["utilization"] == pytest.approx(20.0)
 
 
 async def test_allocate_from_number_pool_with_excluded_values(

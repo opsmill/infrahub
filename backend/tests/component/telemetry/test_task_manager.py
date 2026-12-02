@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 import uuid
 from collections.abc import AsyncGenerator, Generator
 from datetime import UTC, datetime, timedelta
@@ -21,6 +22,7 @@ from infrahub.telemetry.task_manager import (
     gather_activity_24h,
     gather_prefect_events,
     gather_prefect_information,
+    gather_task_manager_database,
 )
 from infrahub.telemetry.utils import floor_to_midnight_utc, get_activity_window
 from infrahub.workflows.catalogue import WEBHOOK_PROCESS
@@ -75,7 +77,7 @@ def _named_event(event_name: str, occurred: datetime, resource_id: str) -> Event
 
 
 @pytest.fixture(scope="module")
-async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 
@@ -145,10 +147,9 @@ async def seeded_activity(prefect_client: PrefectClient) -> dict[str, int]:
     out_of_window = window_start - timedelta(minutes=1)
     events: list[Event] = []
     for event_name, count in _ACTIVITY_IN_WINDOW_COUNTS.items():
-        for index in range(count):
-            events.append(
-                _named_event(event_name, in_window, f"{event_name}.{suffix}.in.{index}"),
-            )
+        events.extend(
+            _named_event(event_name, in_window, f"{event_name}.{suffix}.in.{index}") for index in range(count)
+        )
         events.append(_named_event(event_name, out_of_window, f"{event_name}.{suffix}.out"))
     await _post_events(prefect_client, events)
     return dict(_ACTIVITY_IN_WINDOW_COUNTS)
@@ -295,3 +296,10 @@ async def test_gather_prefect_events_unchanged(prefect_client: PrefectClient, se
 async def test_gather_prefect_information(prefect_test_fixture: Generator) -> None:
     data = await gather_prefect_information()
     assert data
+
+
+async def test_gather_task_manager_database(prefect_client: PrefectClient) -> None:
+    data = await gather_task_manager_database.fn(client=prefect_client)
+    # The test task manager runs on this interpreter and stores its data in SQLite.
+    assert data.type == "sqlite"
+    assert data.version == sqlite3.sqlite_version

@@ -112,7 +112,7 @@ def grant_read_access(base_url: str, token: str, repo_name: str) -> None:
         json={"permission": "read"},
         timeout=5.0,
     )
-    assert resp.status_code in (200, 204), f"Granting read access failed ({resp.status_code}): {resp.text}"
+    assert resp.status_code in {200, 204}, f"Granting read access failed ({resp.status_code}): {resp.text}"
 
 
 def create_remote_ref(container: DockerContainer, repo_name: str, ref_name: str, based_on: str = "main") -> None:
@@ -164,7 +164,7 @@ def create_gogs_repo(
         json={"name": repo_name, "auto_init": True, "readme": "Default", "private": private},
         timeout=5.0,
     )
-    assert resp.status_code in (200, 201), f"Repo creation failed ({resp.status_code}): {resp.text}"
+    assert resp.status_code in {200, 201}, f"Repo creation failed ({resp.status_code}): {resp.text}"
 
     # Use git exec inside the container to:
     #   1. Add a minimal '.infrahub.yml' (required by Infrahub on sync)
@@ -348,7 +348,7 @@ def tracked_branch_repository(
 
 
 @pytest.fixture(scope="session")
-def gogs_server() -> Generator[GogsServer, None, None]:
+def gogs_server() -> Generator[GogsServer]:
     """Start a Gogs container, initialize it, and yield connection info."""
     os.environ.setdefault("GIT_TERMINAL_PROMPT", "0")
 
@@ -403,21 +403,21 @@ def gogs_server() -> Generator[GogsServer, None, None]:
 
 
 @pytest.fixture
-def delete_branch_after_merge_reset_config() -> Generator[None, None, None]:
+def delete_branch_after_merge_reset_config() -> Generator[None]:
     original = config.SETTINGS.main.delete_branch_after_merge
     yield
     config.SETTINGS.main.delete_branch_after_merge = original
 
 
 @pytest.fixture
-def delete_git_branch_after_merge_reset_config() -> Generator[None, None, None]:
+def delete_git_branch_after_merge_reset_config() -> Generator[None]:
     original = config.SETTINGS.git.delete_git_branch_after_merge
     yield
     config.SETTINGS.git.delete_git_branch_after_merge = original
 
 
 @pytest.fixture
-def fast_forward_merges() -> Generator[None, None, None]:
+def fast_forward_merges() -> Generator[None]:
     """Merge without creating an explicit merge commit, so the destination fast-forwards to the source tip.
 
     A test that must know the resulting commit before the merge runs can only do so when the
@@ -431,7 +431,7 @@ def fast_forward_merges() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def import_every_remote_branch() -> Generator[None, None, None]:
+def import_every_remote_branch() -> Generator[None]:
     """Import every remote branch, whatever INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES holds in the ambient environment.
 
     An empty list disables branch-name filtering. Without this, a value exported in the developer's

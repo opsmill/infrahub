@@ -43,6 +43,21 @@ class DiffNoPeerIdError(Exception): ...
 class DiffNotFoundError(Exception): ...
 
 
+def _closed_by_node_deletion(database_path: DatabasePath, status: RelationshipStatus) -> bool:
+    """Return whether a field edge is an active edge under a deleted node, closed when the node was deleted."""
+    # A merge deletes a node by closing its active field edges instead of adding deleted ones.
+    return database_path.node_status is RelationshipStatus.DELETED and status is RelationshipStatus.ACTIVE
+
+
+def _field_change(
+    database_path: DatabasePath, changed_at: Timestamp, status: RelationshipStatus
+) -> tuple[Timestamp, RelationshipStatus]:
+    """Return when and how a field edge changed, reading an active edge under a deleted node as deleted with the node."""
+    if _closed_by_node_deletion(database_path=database_path, status=status):
+        return database_path.node_changed_at, RelationshipStatus.DELETED
+    return changed_at, status
+
+
 @dataclass
 class TrackedStatusUpdates:
     timestamp_status_map: dict[Timestamp, RelationshipStatus] = field(kw_only=True, default_factory=dict)
@@ -71,6 +86,11 @@ class TrackedStatusUpdates:
         latest_status = self.timestamp_status_map[latest_timestamp]
         action = DiffAction.REMOVED if latest_status is RelationshipStatus.DELETED else DiffAction.ADDED
         return (action, latest_timestamp)
+
+
+def _is_null(value: Any) -> bool:
+    # Attribute values of kind Any can be lists or dicts, which a set membership test cannot hash.
+    return value is None or value == NULL_VALUE
 
 
 @dataclass
@@ -140,16 +160,16 @@ class DiffPropertyIntermediate:
         if earliest_value.changed_at > from_time:
             action = DiffAction.ADDED
             previous_value = None
-        elif earliest_value.value in (None, NULL_VALUE) and new_value not in (None, NULL_VALUE):
+        elif _is_null(earliest_value.value) and not _is_null(new_value):
             action = DiffAction.ADDED
-        elif (earliest_value.value not in (None, NULL_VALUE) and new_value in (None, NULL_VALUE)) or (
+        elif (not _is_null(earliest_value.value) and _is_null(new_value)) or (
             earliest_value.status,
             new_status,
         ) == (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED):
             action = DiffAction.REMOVED
             if new_value != NULL_VALUE:
                 new_value = None
-        elif earliest_value.value == new_value or {earliest_value.value, new_value} <= {None, NULL_VALUE}:
+        elif earliest_value.value == new_value or (_is_null(earliest_value.value) and _is_null(new_value)):
             action = DiffAction.UNCHANGED
         return (action, new_diff_value.changed_at, previous_value, new_value)
 
@@ -172,9 +192,14 @@ class DiffAttributeIntermediate(TrackedStatusUpdates):
     properties_by_type: dict[DatabaseEdgeType, DiffPropertyIntermediate] = field(default_factory=dict)
 
     def track_database_path(self, database_path: DatabasePath) -> None:
-        if database_path.attribute_changed_at in self.timestamp_status_map:
+        changed_at, status = _field_change(
+            database_path=database_path,
+            changed_at=database_path.attribute_changed_at,
+            status=database_path.attribute_status,
+        )
+        if changed_at in self.timestamp_status_map:
             return
-        self.timestamp_status_map[database_path.attribute_changed_at] = database_path.attribute_status
+        self.timestamp_status_map[changed_at] = status
 
     def to_diff_attribute(self, include_unchanged: bool) -> DiffAttribute:
         properties = []
@@ -267,9 +292,9 @@ class DiffSingleRelationshipIntermediate:
         action = DiffAction.UPDATED
         if last_diff_prop.changed_at < from_time:
             action = DiffAction.UNCHANGED
-        elif previous_value in (None, NULL_VALUE) and new_value not in (None, NULL_VALUE):
+        elif previous_value in {None, NULL_VALUE} and new_value not in {None, NULL_VALUE}:
             action = DiffAction.ADDED
-        elif previous_value not in (None, NULL_VALUE) and new_value in (None, NULL_VALUE):
+        elif previous_value not in {None, NULL_VALUE} and new_value in {None, NULL_VALUE}:
             action = DiffAction.REMOVED
         elif previous_value == new_value or {previous_value, new_value} <= {None, NULL_VALUE}:
             action = DiffAction.UNCHANGED
@@ -310,7 +335,7 @@ class DiffSingleRelationshipIntermediate:
             peer_final_property.new_value = peer_id
         if last_changed_at < from_time or all(fp.action is DiffAction.UNCHANGED for fp in final_properties):
             action = DiffAction.UNCHANGED
-        elif peer_final_property.action in (DiffAction.ADDED, DiffAction.REMOVED):
+        elif peer_final_property.action in {DiffAction.ADDED, DiffAction.REMOVED}:
             action = peer_final_property.action
         else:
             action = DiffAction.UPDATED
@@ -329,11 +354,11 @@ class DiffRelationshipIntermediate:
     _single_relationship_list: list[DiffSingleRelationshipIntermediate] = field(default_factory=list)
 
     def add_path(self, database_path: DatabasePath, diff_to_time: Timestamp) -> None:
-        if database_path.property_type in [
+        if database_path.property_type in {
             DatabaseEdgeType.IS_RELATED,
             DatabaseEdgeType.HAS_OWNER,
             DatabaseEdgeType.HAS_SOURCE,
-        ]:
+        }:
             value = database_path.peer_id
         else:
             value = database_path.property_value
@@ -498,7 +523,7 @@ class DiffQueryParser:
         return set(self._final_diff_root_by_branch.keys())
 
     def get_diff_root_for_branch(self, branch: str) -> DiffRoot:
-        if branch not in (self.base_branch_name, self.diff_branch_name):
+        if branch not in {self.base_branch_name, self.diff_branch_name}:
             raise DiffNotFoundError(f"No diff found for branch {branch}")
         if branch in self._final_diff_root_by_branch:
             return self._final_diff_root_by_branch[branch]
@@ -536,8 +561,10 @@ class DiffQueryParser:
     def _parse_path(self, database_path: DatabasePath) -> None:
         to_time = database_path.property_to_time
         # this path was added and removed within the timeframe, so we ignore it
+        # an edge closed by the deletion of its node records that deletion, so it is kept
         if (
             to_time
+            and not _closed_by_node_deletion(database_path=database_path, status=database_path.property_status)
             and self._get_path_from_time(database_path=database_path)
             <= database_path.property_from_time
             <= to_time
@@ -653,13 +680,12 @@ class DiffQueryParser:
         value = database_path.property_value
         if database_path.property_is_peer:
             value = database_path.peer_id
-        diff_property.add_value(
-            diff_value=DiffValueIntermediate(
-                changed_at=database_path.property_from_time,
-                status=database_path.property_status,
-                value=value,
-            )
+        changed_at, status = _field_change(
+            database_path=database_path,
+            changed_at=database_path.property_from_time,
+            status=database_path.property_status,
         )
+        diff_property.add_value(diff_value=DiffValueIntermediate(changed_at=changed_at, status=status, value=value))
 
     def _get_diff_relationship(
         self,

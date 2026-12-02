@@ -4,7 +4,12 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.node import InfrahubNode
-from infrahub_sdk.protocols import CoreGeneratorInstance
+from infrahub_sdk.protocols import (
+    CoreGeneratorDefinition,
+    CoreGeneratorInstance,
+    CoreReadOnlyRepository,
+    CoreRepository,
+)
 from infrahub_sdk.schema.repository import InfrahubGeneratorDefinitionConfig
 from prefect import State, flow, get_run_logger, task
 from prefect.cache_policies import NONE
@@ -15,6 +20,7 @@ from infrahub.context import InfrahubContext  # noqa: TC001 needed for prefect f
 from infrahub.core.constants import GeneratorInstanceStatus, InfrahubKind
 from infrahub.core.regeneration.definitions import selects_repository
 from infrahub.core.regeneration.members import map_subscriber_ids_by_member
+from infrahub.events.models import EventContext  # noqa: TC001 needed for prefect flow
 from infrahub.generators.constants import GeneratorDefinitionRunSource
 from infrahub.generators.models import (
     GeneratorDefinitionModel,
@@ -39,8 +45,9 @@ if TYPE_CHECKING:
     name="generator-run",
     flow_run_name="Run generator {model.generator_definition.definition_name}",
 )
-async def run_generator(model: RequestGeneratorRun) -> None:
+async def run_generator(model: RequestGeneratorRun, context: EventContext) -> None:
     client = get_client()
+    client.request_context = context.to_request_context()
 
     # Each tag update replaces the whole set, so collect the related node ids and send them in one update.
     node_ids = [model.target_id]
@@ -161,7 +168,7 @@ async def run_generator_definition(
     client = get_client()
     client.request_context = context.to_request_context()
     generators = await client.filters(
-        kind=InfrahubKind.GENERATORDEFINITION, prefetch_relationships=True, populate_store=True, branch=branch
+        kind=CoreGeneratorDefinition, prefetch_relationships=True, populate_store=True, branch=branch
     )
 
     generator_definitions: list[ProposedChangeGeneratorDefinition] = []
@@ -234,15 +241,15 @@ async def request_generator_definition_run(
         log=get_run_logger(),
     )
 
-    repository = await client.get(
-        kind=InfrahubKind.REPOSITORY,
+    repository: CoreRepository | CoreReadOnlyRepository | None = await client.get(
+        kind=CoreRepository,
         branch=model.branch,
         id=model.generator_definition.repository_id,
         raise_when_missing=False,
     )
     if not repository:
         repository = await client.get(
-            kind=InfrahubKind.READONLYREPOSITORY,
+            kind=CoreReadOnlyRepository,
             branch=model.branch,
             id=model.generator_definition.repository_id,
             raise_when_missing=True,
@@ -250,10 +257,11 @@ async def request_generator_definition_run(
 
     tasks: list[Coroutine[Any, Any, Any]] = []
     members: list[tuple[str, str]] = []
+    target_members = set(model.target_members)
     for relationship in group.members.peers:
         member = relationship.peer
 
-        if model.target_members and member.id not in model.target_members:
+        if target_members and member.id not in target_members:
             continue
 
         generator_instance = instance_by_member.get(member.id)

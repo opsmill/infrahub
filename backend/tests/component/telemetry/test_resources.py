@@ -68,8 +68,8 @@ def _seed_reading(cache: MemoryCache, component: str, identity: str, reading: Wo
 async def resource_environment(
     db: InfrahubDatabase,
     register_core_models_schema: SchemaBranch,
-    prefect_test_fixture: Generator[None, None, None],
-) -> AsyncGenerator[MemoryCache, None]:
+    prefect_test_fixture: Generator[None],
+) -> AsyncGenerator[MemoryCache]:
     """Wire in-memory adapters and a heartbeating component, then hand back a clean cache.
 
     The component's own start-up heartbeat is cleared so each test seeds exactly the

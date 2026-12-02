@@ -3,7 +3,7 @@ from __future__ import annotations
 import inspect
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generator
+from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
@@ -24,6 +24,7 @@ from infrahub.core.utils import extract_field_filters
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from uuid import UUID
 
     from neo4j.graph import Relationship as Neo4jRelationship
@@ -412,11 +413,9 @@ class RelationshipUpdatePropertyQuery(RelationshipQuery):
             """
         self.add_to_query(rel_query)
 
-        self.params["property_types_to_update"] = sorted(
-            [flag.upper() for flag in self.flag_properties_to_update.keys()]
-        )
+        self.params["property_types_to_update"] = sorted([flag.upper() for flag in self.flag_properties_to_update])
         self.params["property_types_to_update"] += sorted(
-            [f"HAS_{prop.upper()}" for prop in self.node_properties_to_update.keys()]
+            [f"HAS_{prop.upper()}" for prop in self.node_properties_to_update]
         )
         set_to_time_on_current_property_query = """
 OPTIONAL MATCH (rl)-[r]->()
@@ -1051,7 +1050,7 @@ RETURN updated_at, updated_by
         """Return a list of UUID of nodes associated with this relationship."""
         return [str(peer.peer_id) for peer in self.get_peers()]
 
-    def get_peers(self) -> Generator[RelationshipPeerData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeerData]:
         for result in self.get_results_group_by(("peer", "uuid"), ("source_node", "uuid")):
             rels = result.get_rel_collection("rels")
             source_node = result.get_node("source_node")
@@ -1178,9 +1177,9 @@ class RelationshipGetByIdentifierQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["src", "dst", "rl"]
 
-    def get_peers(self) -> Generator[RelationshipPeersData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeersData]:
         for result in self.get_results():
-            data = RelationshipPeersData(
+            yield RelationshipPeersData(
                 id=result.get_node("rl").get("uuid"),
                 identifier=result.get_node("rl").get("name"),
                 source_id=result.get_node("src").get("uuid"),
@@ -1188,7 +1187,6 @@ class RelationshipGetByIdentifierQuery(Query):
                 destination_id=result.get_node("dst").get("uuid"),
                 destination_kind=result.get_node("dst").get("kind"),
             )
-            yield data
 
 
 @dataclass(frozen=True)

@@ -21,7 +21,7 @@ async def init_service() -> InfrahubServices:
     return await InfrahubServices.new(client=InfrahubClient(), workflow=WorkflowLocalExecution())
 
 
-def _scope_worker_client(dependency_provider: Provider, repo: InfrahubRepository) -> Generator[None, None, None]:
+def _scope_worker_client(dependency_provider: Provider, repo: InfrahubRepository) -> Generator[None]:
     """Serve the repository read the transform flow's own construction performs."""
     client = build_repository_client(
         repository_id=str(repo.id), name=repo.name, location=repo.get_location(), default_branch="main"
@@ -33,14 +33,14 @@ def _scope_worker_client(dependency_provider: Provider, repo: InfrahubRepository
 @pytest.fixture
 def worker_client_jinja(
     dependency_provider: Provider, register_core_models_schema: None, git_repo_jinja: InfrahubRepository
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     yield from _scope_worker_client(dependency_provider, git_repo_jinja)
 
 
 @pytest.fixture
 def worker_client_fixture_repo(
     dependency_provider: Provider, register_core_models_schema: None, git_fixture_repo: InfrahubRepository
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     yield from _scope_worker_client(dependency_provider, git_fixture_repo)
 
 

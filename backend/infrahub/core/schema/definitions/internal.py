@@ -4,10 +4,10 @@ from copy import deepcopy
 from dataclasses import dataclass
 from enum import Enum
 from types import GenericAlias
-from typing import Any
+from typing import Any, NotRequired
 
 from pydantic import BaseModel, ConfigDict, Field
-from typing_extensions import NotRequired, TypedDict
+from typing_extensions import TypedDict
 
 from infrahub.core.constants import (
     DEFAULT_DESCRIPTION_LENGTH,
@@ -322,7 +322,7 @@ class SchemaNode(BaseModel):
             "attributes": [
                 attribute.to_dict()
                 for attribute in self.attributes
-                if attribute.name not in ["id", "attributes", "relationships"]
+                if attribute.name not in {"id", "attributes", "relationships"}
             ],
             "relationships": [relationship.to_dict() for relationship in self.relationships],
             "display_label": self.display_label,

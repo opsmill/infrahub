@@ -255,7 +255,7 @@ class _Harness:
 
 
 @pytest.fixture
-def full_regeneration_after_merge() -> Generator[None, None, None]:
+def full_regeneration_after_merge() -> Generator[None]:
     """Skip the diff summary capture; the merge diff here carries no nodes to summarize."""
     original = config.SETTINGS.main.selective_execution_after_merge
     config.SETTINGS.main.selective_execution_after_merge = False
