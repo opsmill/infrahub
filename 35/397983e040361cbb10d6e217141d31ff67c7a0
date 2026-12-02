@@ -1,0 +1,20 @@
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_25875543778106::t_494c8603759379 116,121-123,140,151,164,626,634-635,658,679,710,728,748,773,797,822,848,871,902,904
+  s_25875543778106::t_9d7eb15c8b4cfa 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35397983e040361cbb10d6e217141d31ff67c7a0",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
