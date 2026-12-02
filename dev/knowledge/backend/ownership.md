@@ -349,7 +349,9 @@ The reserved names of the holders that are not attributes are in `core/ownership
 ## Schema Changes and Kind Changes
 
 - The kind migration (`core/migrations/query/node_duplicate.py`) copies each edge type between the node and each
-  other vertex, so the owner edges and the source edges follow the node.
+  other vertex, so the owner edges and the source edges follow the node. The new `Node` vertex links to the same
+  `Attribute` and `LineageSet` vertices, so the sources of the attributes and of the relationships stay. The query
+  also moves each `HAS_SOURCE` edge that ends at the node, so the node stays a source of the attributes and relationships of other nodes.
 - A rename or a removal of an attribute, and a removal of a relationship, close or move the `LineageSet` vertices with
   that key, with their owner edges and their source edges (`LineageSetKeyMigrationQuery`). The key is a vertex property that all branches share, so a rename gives the
   branch an edge to another set and changes no key. For an attribute of a generic, the query also reads the
