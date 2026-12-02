@@ -10,7 +10,7 @@ import { FailuresFirstRev01 } from "./failures-first/rev-01";
 import { FailuresFirstRev02 } from "./failures-first/rev-02";
 import { FailuresFirstRev03 } from "./failures-first/rev-03";
 import type { DatasetName } from "./fixtures-v1";
-import { DATASETS } from "./fixtures-v3";
+import { DATASETS, type DatasetName as DatasetNameV4 } from "./fixtures-v4";
 import { InlineRev01 } from "./inline/rev-01";
 import { InlineRev02 } from "./inline/rev-02";
 import { InlineRev03 } from "./inline/rev-03";
@@ -24,6 +24,7 @@ import { SplitRev03 } from "./split/rev-03";
 import { ROW_ACTIONS, type RowActions, SplitRev04 } from "./split/rev-04";
 import { SplitRev05 } from "./split/rev-05";
 import { SplitRev06 } from "./split/rev-06";
+import { SplitRev07 } from "./split/rev-07";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
@@ -66,6 +67,7 @@ const SHARED_KNOBS: Knob[] = [
 
 const dataset = (k: Record<string, KnobValue>) => k.dataset as DatasetName;
 const screen = (k: Record<string, KnobValue>) => k.dataset as DatasetName | LoadState;
+type Rev7Screen = DatasetNameV4 | LoadState;
 const outcome = (k: Record<string, KnobValue>) => k.outcome as Outcome;
 
 const VARIANTS: Variant[] = [
@@ -264,6 +266,19 @@ const VARIANTS: Variant[] = [
         render: (k) => (
           <SplitRev06
             dataset={screen(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
+          />
+        ),
+      },
+      {
+        rev: 7,
+        note: "Rev 6 with Show all under a category of more than 5 rows; failed and running rows first",
+        date: SPLIT_REV_4_DATE,
+        render: (k) => (
+          <SplitRev07
+            dataset={screen(k) as Rev7Screen}
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}
             listWidth={k.listWidth as number}

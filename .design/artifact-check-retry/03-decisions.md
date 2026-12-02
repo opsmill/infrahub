@@ -43,6 +43,20 @@ What the new view needs:
 - Backend, only if a proposed change can have hundreds of validators: a `kinds` filter on `CoreValidator`, so each category can be paged and counted on its own.
 - Backend for phase 2: as listed in "What the backend supports for each action".
 
+## Split rev 7: "Show all" under a long category (2026-12-02)
+
+The user's answer on rev 6: a category with many rows gets a "Show all" link to show the rest. The other open questions keep their current answer: the pie charts stay one per check type, the pytest repository tests stay in System checks, and IFC-3667 is not changed. Rev 7 is in `frontend/app/src/pages/_proto/artifact-check-retry/split/rev-07.tsx`. The *Data* knob has a new dataset, "Many definitions", with 24 artifact definitions and 9 user-defined checks.
+
+- A category shows its first 5 rows. Under them, "Show all 24" shows every row, and "Show fewer" hides them again.
+- Rows that failed or still run come first in a category, then the rows that passed, so failures stay in view.
+- When more than 5 rows failed, the link names the failures it hides: "Show all 24 · 1 more failed".
+- The selected row stays in the list when the category is collapsed.
+
+Decisions someone could disagree with:
+
+- **5 rows before "Show all"**: with 5 rows per category, all four categories fit on a 1024 px-high screen. More rows push System checks below the fold.
+- **Failed rows first in each category**, instead of the order the API returns. The detail panel already lists failed checks first.
+
 ## Split rev 6: a "Retry" button on each failed check again (2026-12-02)
 
 **Chosen direction.** On 2026-12-02 the user chose split rev 6 ("we'll go with that"). The Claude Design canvas https://claude.ai/artifact/Mnbfp3jXS6rvGMKHRoDv3M shows it in its top row.
@@ -285,6 +299,7 @@ Not applied, because only the fixes were approved; each is still open:
 - **Check cards per page**: 10, as today.
 - **Actions in "List and detail"**: one ⋮ menu with "Run all" and "Retry failed" (rev 5, the user's note of 2026-12-02). Rev 4 showed buttons on hover; its knob keeps "Always shown" and "In a menu" for comparison.
 - **Actions on a check card in "List and detail"**: a "Retry" button on each failed check, always visible, and "Run again" on hover on a passed check (rev 6, the user's note of 2026-12-02).
+- **Rows of a category before "Show all"**: 5 (rev 7).
 - **Name of the tab**: "CI Pipeline" (the user's request of 2026-12-02).
 
 ## One action model for every scope (rev 3, lead direction)
