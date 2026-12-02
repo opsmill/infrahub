@@ -102,7 +102,7 @@ function ViewAllSearchResults({ search, caseSensitive }: ViewAllSearchResultsPro
       <span className="truncate">
         View all results for <q className="font-medium text-foreground">{search}</q>
       </span>
-      <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0 ml-auto" />
+      <ArrowRightIcon aria-hidden="true" className="ml-auto size-4 shrink-0" />
     </SearchAnywhereItem>
   );
 }
