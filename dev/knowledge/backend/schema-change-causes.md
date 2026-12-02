@@ -176,11 +176,13 @@ every constraint that a record derived.
 
 The schema paths and the records hold the names after the load. An operation holds the name before
 the load, except the kind of a `node_add` and the element name of an `element_add`, which are new.
-The linker translates only the names before the load: the kind of every other operation, through
-the `node_rename` operations, and the element name of an `element_property` or `element_remove`,
-through the `element_property` operations on `name` of the same kind and section. Each map is read
-once, because an operation never holds a name between two renames. Translating an `element_add`
-would be wrong: a load can rename a relationship and give its old name to a new relationship.
+`operation_names_after_load` of `core/schema_change/operation_names.py` translates only the names
+before the load: the kind of every other operation, through the `node_rename` operations, and the
+element name of an `element_property` or `element_remove`, through the `element_property` operations
+on `name` of the same kind and section. Each map is read once, because an operation never holds a
+name between two renames. Translating an `element_add` would be wrong: a load can rename a
+relationship and give its old name to a new relationship. The linker and the refusal text both use
+this function, so a cause is linked and named by the same names.
 
 A removed attribute or relationship has no name after the load, so a record names it by its name
 before the load, as its `element_remove` operation does, with no property. The schema that the
@@ -234,8 +236,16 @@ core schema update has no such line.
   kind, and `<kind>.<field>` otherwise, with the names after the load. The causes are
   `No cause is recorded for this validation.`, `Cause: <phrase>.` or `Causes: <phrase>; <phrase>.`,
   by operation position, with ` (derived by schema processing)` after a derived one.
-- A phrase names the kind and the element as the operation holds them, before the load for a change,
-  a removal and a rename, because a refused load leaves the branch schema as it was.
+- A phrase names the kind and the element by their names after the load, as the target does, so a
+  line names each kind and element one way. After the rename of the attribute `role` of
+  `MatrixDevice` to `function`, a change of its `optional` reads
+  `the change of 'optional' on the attribute 'function' of MatrixDevice`.
+- A rename names the name before and the name after:
+  - a kind: `the rename of MatrixDevice to MatrixBox`;
+  - an attribute or a relationship, on the kind after the load:
+    `the rename of the attribute 'role' of MatrixDevice to 'function'`.
+- A removed kind or element keeps its name, because it has no name after the load. A removed
+  attribute or relationship is named on the kind after the load.
 
 A file that states the legacy `regex`, `min_length` or `max_length` outside `parameters` gets a line
 that names `parameters.regex`, `parameters.min_length` or `parameters.max_length`, because the load

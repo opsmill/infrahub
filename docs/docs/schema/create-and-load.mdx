@@ -97,10 +97,9 @@ Each validation line has these parts:
 
 `No cause is recorded for this validation.` at the end of a line means that Infrahub did not link the validation to a change in your file. For example, a schema that Infrahub processed before an upgrade can lack a value that Infrahub derives today. Infrahub then also validates that value, although your file does not set it. The messages under the line still name each node that fails the validation.
 
-A line can name an attribute, a relationship or a property differently from your file:
+When the file renames a kind, an attribute or a relationship, the line names it by its new name, as your file does, both after `on` and in the cause. The cause of the rename itself names the current name and the new name, such as `the rename of InfraDevice to InfraSwitch` or `the rename of the relationship 'site' of InfraDevice to 'location'`. The line names a kind, an attribute or a relationship that the file removes by its current name.
 
-- When the file renames an attribute or a relationship, the line names it by its new name after `on`, and by its current name in the cause.
-- When the file sets `regex`, `min_length` or `max_length` directly on an attribute, the cause names `parameters.regex`, `parameters.min_length` or `parameters.max_length`.
+When the file sets `regex`, `min_length` or `max_length` directly on an attribute, the cause names `parameters.regex`, `parameters.min_length` or `parameters.max_length` instead of the property that your file sets.
 
 To resolve a failed validation, update the values of the nodes listed under its line, or change the schema file, then run the check again. When a failed schema validation blocks a merge, a rebase or a Proposed Change, Infrahub reports the messages without these lines.
 
