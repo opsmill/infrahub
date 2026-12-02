@@ -2,6 +2,74 @@
 
 Round 1 of phase 3, 2026-11-27. Sources: the user's messages in the design session, the prototype in `frontend/app/src/pages/_proto/artifact-check-retry/`, and the code of [opsmill/infrahub#11724](https://github.com/opsmill/infrahub/pull/11724) at `017662de5a`.
 
+## Lead direction from 2026-12-02: "List and detail" (split rev 4)
+
+On 2026-12-02 the user chose "List and detail" and asked for the changes below. They are in split rev 4 (`frontend/app/src/pages/_proto/artifact-check-retry/split/rev-04.tsx`). The section "Direction" further down records the earlier choice of "At every level"; that direction and its revisions stay in the prototype.
+
+The user's requests:
+
+- Rename the Checks tab to "CI Pipeline".
+- Group the list by category: Artifacts, Generators, User-defined checks, System checks. A category appears only when the proposed change has checks of that category; System checks always appears.
+- The summary counts the failures of every check type, not only artifacts. Its buttons are "Run all", highlighted, and "Retry N failed".
+- The pie charts have no actions.
+- Each category has "Run all" and "Retry failed" buttons, and each row shows the same two buttons on hover.
+- The header of the detail panel does not show "Retry failed" at once, and uses the same actions as the other places.
+
+### What each category holds
+
+From `CheckType` in `backend/infrahub/core/constants/__init__.py` and the repository validator in `backend/infrahub/git/tasks.py`:
+
+| Category | Validators | Source of the checks |
+| --- | --- | --- |
+| Artifacts | `CoreArtifactValidator` | One per artifact definition, one check per target |
+| Generators | `CoreGeneratorValidator` | One per generator definition, one check per target |
+| User-defined checks | `CoreUserValidator` | One per check definition of a repository |
+| System checks | `CoreDataValidator`, `CoreSchemaValidator`, `CoreRepositoryValidator` | Data conflicts, schema integrity, and for each repository its import status and merge conflicts. Infrahub runs them for every proposed change, so no user writes them |
+
+### What each action does
+
+| Scope | Where | "Retry failed" | "Run all" |
+| --- | --- | --- | --- |
+| All checks | Summary | "Retry 65 failed", outline button: retries the failed checks of every validator that has finished | Primary button: runs every check, as today's "Retry all" (`check_type: ALL`) |
+| One category | Category header, always visible | Retries the failed checks of the finished validators of the category | Runs each check type of the category (`check_type` per type) |
+| One validator | Its row and the detail header, on hover | Retries its failed checks | Runs all its checks again. For an artifact definition: renders all its artifacts, after a confirmation |
+| One check | Its card, on hover | "Retry", on a failed check | "Run again", on a passed check |
+
+### Decisions someone could disagree with
+
+- **"Run all" on one artifact definition renders every artifact** of the definition, after a confirmation, because the label says "all" and the user asked on 2026-11-27 to run artifacts that passed again. "Run all" in a category or in the summary runs the checks as the pipeline does, which renders only the artifacts the branch changes. It needs the targets selection described in "Re-running artifacts that succeeded".
+- **Data, schema and repository rows keep both buttons**, although both run the check as a whole, so every row has the same pattern (as decided for rev 3).
+- **"Retry failed" appears only where something failed. "Run all" is always the right-most button**, so it stays in place when "Retry failed" is absent.
+- **"Run all" is the primary button only in the summary.** In categories, rows and the detail header it is an outline button and "Retry failed" a ghost button, so the page has one primary action and keeps the same order of emphasis at every scope.
+- **Hover actions cover the end of the row**, over the name and the badge, behind a fade. The row does not change width or wrap. The buttons appear in 100 ms on hover and at once on keyboard focus, and with reduced motion they appear without a fade. On screens without hover, they stay visible on the selected row and in the detail header.
+- **The pie charts stay one per check type**, as today, although the list now groups by category. Not decided.
+
+### Comparison knob
+
+"Actions of a row (rev 4)" applies to the rows, the detail header and the check cards:
+
+- "On hover", the default, as the user asked
+- "Always shown": the names of the rows get much shorter
+- "In a menu": a ⋮ menu on each row, header and card
+
+The knob exists because the request about the detail header can be read as "on hover" or as "in a menu".
+
+### Known limits of rev 4
+
+- **Keyboard:** each row has three tab stops (the row, "Retry failed", "Run all"). With the 12 validators of the worst case, about 36 stops come before the detail panel.
+- **At the default list width of 320 px**, the buttons of "User-defined checks" wrap below the category name, aligned to the right.
+- **Scope:** rev 4 has the phase 2 scope. Not decided: what phase 1 (#11724 only) looks like in this direction. The fallbacks listed in "What the backend supports for each action" apply: generator, user and repository rows run their whole check type, and generator and user cards have no actions.
+- **Checks tab badge knob:** "Failed artifacts" shows the failed checks of every type in rev 4.
+
+### Prototype data
+
+`fixtures-v3.ts`:
+
+- Data Conflict and Schema Integrity are in every dataset that has checks, because they run for every proposed change.
+- New dataset "Only system checks".
+- The worst case has a second generator, a second user check and a second repository, so each category has several rows. The failure of the repository validator is now a merge conflict, which is what the validator checks.
+- "No checks" shows "System checks" with "Not run yet."
+
 ## Direction
 
 - **Lead direction: "At every level" (`inline`)**, chosen by the user. The other two stay in the prototype as alternatives. At the user's request they were simplified in rev 2 and moved closer to today's view.
@@ -122,6 +190,8 @@ Not applied, because only the fixes were approved; each is still open:
 - **List width in "List and detail"**: 320 px (decided 2026-12-01).
 - **Failures shown per definition in "Failures first" rev 1**: fixed at 5. Rev 2 has no use for it.
 - **Check cards per page**: 10, as today.
+- **Actions of a row in "List and detail" rev 4**: on hover (the user's request of 2026-12-02). The knob keeps "Always shown" and "In a menu" for comparison.
+- **Name of the tab**: "CI Pipeline" (the user's request of 2026-12-02).
 
 ## One action model for every scope (rev 3, lead direction)
 

@@ -9,7 +9,8 @@ import { DesignHistory, type Knob, type KnobValue, type Variant } from "./design
 import { FailuresFirstRev01 } from "./failures-first/rev-01";
 import { FailuresFirstRev02 } from "./failures-first/rev-02";
 import { FailuresFirstRev03 } from "./failures-first/rev-03";
-import { DATASETS, type DatasetName } from "./fixtures-v1";
+import type { DatasetName } from "./fixtures-v1";
+import { DATASETS } from "./fixtures-v3";
 import { InlineRev01 } from "./inline/rev-01";
 import { InlineRev02 } from "./inline/rev-02";
 import { InlineRev03 } from "./inline/rev-03";
@@ -20,6 +21,7 @@ import { LOAD_STATES, type LoadState } from "./review-parts-v1";
 import { SplitRev01 } from "./split/rev-01";
 import { SplitRev02 } from "./split/rev-02";
 import { SplitRev03 } from "./split/rev-03";
+import { ROW_ACTIONS, type RowActions, SplitRev04 } from "./split/rev-04";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
@@ -30,11 +32,13 @@ const REV_2_DATE = "2026-11-27";
 const REV_3_DATE = "2026-11-27";
 const REV_4_DATE = "2026-11-27";
 const REVIEW_DATE = "2026-12-01";
+const SPLIT_REV_4_DATE = "2026-12-02";
 /** Rev 1 of "Failures first" had a knob for this; rev 2 has no use for it, so it is fixed at its default. */
 const FAILURES_PER_DEFINITION = 5;
 
 const SHARED_KNOBS: Knob[] = [
-  // Revisions before the review of 2026-12-01 show the worst case for the two load states.
+  // Revisions before the review of 2026-12-01 show the worst case for the two load states, and revisions before
+  // split rev 4 show it for "Only system checks".
   {
     key: "dataset",
     label: "Data",
@@ -176,6 +180,13 @@ const VARIANTS: Variant[] = [
         step: 8,
         value: 320,
       },
+      {
+        key: "rowActions",
+        label: "Actions of a row (rev 4)",
+        type: "select",
+        options: [...ROW_ACTIONS],
+        value: ROW_ACTIONS[0],
+      },
     ],
     revisions: [
       {
@@ -214,6 +225,20 @@ const VARIANTS: Variant[] = [
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}
             listWidth={k.listWidth as number}
+          />
+        ),
+      },
+      {
+        rev: 4,
+        note: "List grouped by category, Run all and Retry failed at every scope, failures of every check type in the summary, tab renamed CI Pipeline",
+        date: SPLIT_REV_4_DATE,
+        render: (k) => (
+          <SplitRev04
+            dataset={screen(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
+            rowActions={k.rowActions as RowActions}
           />
         ),
       },
