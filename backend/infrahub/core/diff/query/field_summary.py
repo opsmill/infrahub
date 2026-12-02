@@ -71,7 +71,7 @@ class EnrichedDiffNodeFieldSummaryQuery(Query):
         self.add_to_query(query=query)
         self.return_labels = ["n.kind AS kind", "n.uuid AS node_uuid", "attr_names", "rel_names"]
 
-    def get_node_field_rows(self) -> Generator[NodeDiffFieldSummary, None, None]:
+    def get_node_field_rows(self) -> Generator[NodeDiffFieldSummary]:
         """Yield a single-node field summary for each changed node in this page.
 
         A node whose fields are all unchanged still yields a summary (with empty field maps) so the

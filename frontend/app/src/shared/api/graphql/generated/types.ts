@@ -2182,6 +2182,8 @@ export type CoreArtifact = CoreNode & CoreTaskTarget & {
   content_type: Maybe<TextAttribute>;
   definition: NestedEdgedCoreArtifactDefinition;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Whether the stored file of the artifact is encrypted, and whether it can be read with the current key */
+  encryption: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -2559,6 +2561,11 @@ export type CoreArtifactDefinitionArtifactsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -2813,6 +2820,11 @@ export type CoreArtifactTargetArtifactsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -3200,6 +3212,7 @@ export type CoreArtifactValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -4843,6 +4856,7 @@ export type CoreDataValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -6948,6 +6962,7 @@ export type CoreGeneratorValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -13827,6 +13842,7 @@ export type CoreRepositoryValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -14348,6 +14364,7 @@ export type CoreSchemaValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -16531,6 +16548,7 @@ export type CoreUserValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -16758,6 +16776,7 @@ export type CoreValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -27656,6 +27675,12 @@ export type QueryCoreArtifactArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
@@ -27912,6 +27937,11 @@ export type QueryCoreArtifactDefinitionArgs = {
   artifacts__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifacts__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifacts__encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifacts__encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__value?: InputMaybe<Scalars['String']['input']>;
+  artifacts__encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifacts__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifacts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -28126,6 +28156,11 @@ export type QueryCoreArtifactTargetArgs = {
   artifacts__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifacts__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifacts__encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifacts__encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__value?: InputMaybe<Scalars['String']['input']>;
+  artifacts__encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifacts__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifacts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;

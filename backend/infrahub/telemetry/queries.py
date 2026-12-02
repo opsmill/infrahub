@@ -84,7 +84,7 @@ class CountNodesByKindsQuery(Query):
         self.add_to_query(query)
         self.update_return_labels(["kind", "total"])
 
-    def get_data(self) -> Generator[NodeKindCount, None, None]:
+    def get_data(self) -> Generator[NodeKindCount]:
         for result in self.get_results():
             yield NodeKindCount(
                 kind=result.get_as_type("kind", str),

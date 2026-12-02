@@ -139,8 +139,8 @@ async def test_active_branches_excludes_default_and_global(
 async def telemetry_environment(
     db: InfrahubDatabase,
     register_core_models_schema: SchemaBranch,
-    prefect_test_fixture: Generator[None, None, None],
-) -> AsyncGenerator[InfrahubDatabase, None]:
+    prefect_test_fixture: Generator[None],
+) -> AsyncGenerator[InfrahubDatabase]:
     """Wire the in-memory cache and message-bus adapters and a heartbeating component.
 
     Overrides are restored and singletons cleared on teardown so nothing leaks between modules.
