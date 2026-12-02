@@ -188,6 +188,10 @@ The Redis driver requires Redis 6.2 or later, for `XAUTOCLAIM` and `XTRIM MINID`
 - **Listening**: `listen()` reads the events stream and the work queue stream with `XREAD` from their current ends, which leaves the group's deliveries unchanged.
 - **Tracing**: publishing a message or an RPC reply opens a producer span (`publish_message`, `publish_reply`), and handling an entry opens a consumer span (`on_callback`, `on_message`) under the trace context that the entry's headers carry, so the receivers' work joins the publisher's trace. Besides `routing_key`, the spans carry the OpenTelemetry messaging attributes `messaging.system` (`redis`), `messaging.destination.name` (the stream), `messaging.message.id` (the stream entry ID) and `messaging.operation.type` (`send` or `process`), plus `messaging.consumer.group.name` on a work item and `messaging.message.conversation_id` on an RPC request and its reply. A trace backend that builds its service graph from producer and consumer spans, such as Tempo, draws an edge from the publishing service to a receiving one.
 
+## Drivers in CI
+
+The testcontainers stacks, which the e2e suite and `backend/tests/integration_docker` start, run the Redis driver on `develop` and the pull requests into it, and RabbitMQ on `stable` and release branches. Set `INFRAHUB_TESTING_BROKER_DRIVER=redis` to start a local stack the way `develop` does. The backend test suites run the adapter tests of both drivers on every branch.
+
 ## Key Locations
 
 | Component | Location |
