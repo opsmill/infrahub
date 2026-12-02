@@ -90,7 +90,7 @@ class TestIPPrefixUtilization:
         return prefix_node
 
     @pytest.fixture(scope="class")
-    def ip_prefix_node_class(self, default_branch_scope_class: Branch) -> Generator[None, None, None]:
+    def ip_prefix_node_class(self, default_branch_scope_class: Branch) -> Generator[None]:
         with pytest.MonkeyPatch.context() as monkeypatch:
             monkeypatch.setitem(registry.node, InfrahubKind.IPPREFIX, BuiltinIPPrefix)
             yield

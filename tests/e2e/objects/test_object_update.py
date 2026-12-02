@@ -33,7 +33,7 @@ class TestObjectUpdate:
         self,
         branch_api: BranchAPI,
         data_sites: SitesHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("object-update")
         await branch_api.create(name)
         yield name

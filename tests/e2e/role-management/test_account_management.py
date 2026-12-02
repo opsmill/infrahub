@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 class TestAccountCrud:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         name = generate_random_branch_name("account-management-")
         await branch_api.create(name)
         yield name

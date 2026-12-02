@@ -216,6 +216,10 @@ class RepositoryInvalidFileSystemError(RepositoryError):
         self.directory = directory
 
 
+class RepositoryBrokenLocalCopyError(RepositoryError):
+    """Raised when the directories of a local copy exist but the copy cannot be opened."""
+
+
 class RepositoryConfigurationError(RepositoryError):
     """Raised when repository configuration file is missing or invalid."""
 
@@ -955,4 +959,25 @@ class ArtifactChecksumMissingError(Error):
             f"This artifact has no recorded checksum to check its stored file ({storage_id}) against, "
             "so it was not served. Regenerate the artifact to restore it."
         )
+        super().__init__(self.message)
+
+
+class StorageIntegrityError(Error):
+    """A stored object failed its integrity check and must not be served."""
+
+    HTTP_CODE: int = 409
+    DESCRIPTION: str = "The stored content failed its integrity check and was not served."
+
+    def __init__(self, identifier: str, reason: str) -> None:
+        self.identifier = identifier
+        self.reason = reason
+        self.message = f"The stored content {identifier} failed its integrity check and was not served."
+        super().__init__(self.message)
+
+
+class StorageEncryptionError(Error):
+    """Storage encryption is misconfigured."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
         super().__init__(self.message)

@@ -372,7 +372,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
     @pytest.fixture(scope="class", autouse=True)
     async def workflow_recorder(
         self, service: InfrahubServices, dependency_provider: Provider
-    ) -> AsyncGenerator[ObservingWorkflowRecorder, None]:
+    ) -> AsyncGenerator[ObservingWorkflowRecorder]:
         with override_workflow(ObservingWorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
             yield recorder
 
@@ -390,7 +390,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
         bus_simulator: BusSimulator,
         service: InfrahubServices,
         dependency_provider: Provider,
-    ) -> AsyncGenerator[InfrahubClient, None]:
+    ) -> AsyncGenerator[InfrahubClient]:
         sdk_client = InfrahubClient(
             config=Config(
                 api_token=api_admin_token,
@@ -408,7 +408,7 @@ class TestHeldRegeneration(TestInfrahubAppWithoutLocalWorkflow):
             service._client = original_client
 
     @pytest.fixture(autouse=True)
-    def enable_selective(self) -> Generator[None, None, None]:
+    def enable_selective(self) -> Generator[None]:
         original = config.SETTINGS.main.selective_execution_after_merge
         config.SETTINGS.main.selective_execution_after_merge = True
         yield

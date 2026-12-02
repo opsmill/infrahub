@@ -191,10 +191,9 @@ is not a setting, so for N non-global branches the read costs `ceil(N / 100)` pe
 top of the node read, rather than one query per branch. When no repository exists the function
 returns after the node read and issues no per-branch query at all.
 
-Note that the chunk size bounds the *branch* dimension only. A chunk's result set is repositories ×
-branches-in-chunk × attributes rows, and because the underlying query sets an explicit limit it does
-not go through `database.query_size_limit` pagination — so the rows per chunk still grow with the
-number of repositories.
+The chunk size bounds the *branch* dimension only. A chunk's result set is repositories ×
+branches-in-chunk × attributes rows, so the rows per chunk still grow with the number of
+repositories.
 
 The attribute source both callers read through is built by
 `build_repository_branch_attributes_source` in
@@ -393,6 +392,44 @@ flow, the sync and the seed import of a fresh clone record it first. The seed im
 the periodic sync can clone a new repository before its add flow runs, while the graph has no commit.
 A clone made only to read files records nothing, because no import follows it.
 
+## First import of a new repository
+
+Import the default branch of a new repository once. Storage is per worker, so two flows clone a new
+repository and import its default branch, on different workers and in either order: the add flow
+(`git/sync.py::RepositoryAdder`) and the seed import of the periodic sync
+(`git/tasks.py::bootstrap_local_repository`). A second import of the same commit repeats the work and
+sets the branch back to `syncing` after the first one set it to `in-sync`.
+
+- **Skip a commit the graph holds or is importing.** Under the repository lock and after the clone,
+  both flows read the recorded commit and status of the branch
+  (`InfrahubRepository.read_recorded_import`). They skip the import when the graph records the cloned
+  commit and the branch reads `in-sync` or `syncing` (`RecordedImport.covers`). A branch that reads
+  `unknown` or `error-import` is imported, so a fresh clone still retries a failed import. The skip
+  relies on an import that stops not leaving `syncing` for good, see
+  [Imports that stop partway](#imports-that-stop-partway).
+- **Record the commit with `syncing` in one write, under the lock**
+  (`InfrahubRepository.record_commit_for_import`). The import is built after the lock is released, so
+  without the mark a clone that takes the lock in between reads the new commit next to the earlier
+  status, `unknown` for a new repository, and imports it too.
+- **Check before the flow's own write.** Both flows clone without recording and record the commit
+  after the check. For both flows this holds for a re-cloned copy and for the fallback clone after a
+  failed `init()`.
+- **Keep a copy that this worker holds already.** The add flow reuses a usable copy instead of cloning
+  over it, because the seed import that cloned it may still read its files and would then import too
+  few objects or fail after the add flow skipped. A copy that fails validation, left by a clone that
+  stopped before it created the worktree of its commit, is cloned over again, as in the seed import,
+  because the add flow cannot import from it. Only that failure (`RepositoryBrokenLocalCopyError`) is
+  cloned over: when `init()` fails to read the graph or to fetch, the add flow fails and the copy
+  stays, because the clone would delete a usable copy.
+- **Send the commit event from a seed import of a first commit.** The add flow skips a commit the seed
+  imported, so a seed import that records the first commit of a repository sends `CommitUpdatedEvent`
+  itself once it succeeds (`InfrahubRepositoryIntegrator.announce_commit_update`).
+- **Give the cycle the seeded commit only when its earlier read held none.** The cycle reads the
+  commits before the bootstrap, so without it the syncer imports the seeded commit again
+  (`BootstrappedRepository.recorded_commit`). A seed import that failed gives no commit, so the syncer
+  of the same cycle imports the branch again. An earlier commit is kept, so a fresh clone of a
+  rewritten remote is still recorded as a rewrite.
+
 ## Repository activity records
 
 The `InfrahubRepositoryActivity` query answers what is running on a repository across every branch.
@@ -423,7 +460,9 @@ The design targets the Redis cache driver.
   reports collection and rewrite-record failures after its imports, so a branch whose commit was
   imported but whose rewrite record failed is reported as failed. A run that fails before any branch
   outcome, for example on a fetch that cannot reach the remote, is recorded with no branches. A run
-  whose work another run records calls `keep_last_run`, and the earlier last run stays in place.
+  whose work another run records calls `keep_last_run`, and the earlier last run stays in place unless
+  the run records a branch outcome anyway: an add flow that skips the default branch still records the
+  other branches that its syncer imports or fails on.
 - **Which flows write them.** The periodic sync writes one `sync` run per repository, created in
   `sync_remote_repository`. It covers the clone and default-branch import of the bootstrap and the
   syncer run in the `sync-git-repo-with-origin` subflow. Adding a read-write repository writes an
@@ -486,7 +525,8 @@ A branch import is built by `build_import_plan` and applied by `apply_import_pla
 the same boundary, `_import_failure_boundary` on the integrator; the apply step does not run when the
 build step fails, so a failure is handled once. Every import goes through these two
 methods: the add and sync flows, the scheduled sync of a new clone, the import-objects flow, and the
-read-only flows through `import_objects_from_files`.
+read-only flows through `import_objects_from_files`. A failure around the boundary, and an import that
+stops without raising, are covered in [Imports that stop partway](#imports-that-stop-partway).
 
 - **What the boundary does.** On any failure it sets the branch to `ERROR_IMPORT`, logs the failure
   once to the flow run's log, and raises `RepositoryImportError`
@@ -558,6 +598,48 @@ read-only flows through `import_objects_from_files`.
 - **Calling an import step directly.** The steps write to the run logger, which Prefect provides only
   inside a flow or task run. A test that calls one directly wraps the call in a flow
   (`tests/helpers/flow.py::call_in_flow`).
+
+## Imports that stop partway
+
+Do not leave a branch `syncing` when its import stops. The status has no owner, so it cannot tell an
+import under way from one whose run stopped.
+
+- **Set `error-import` on a failure before the apply.** The failure boundary does not cover what
+  `import_branch` runs around it: creating the import's flow run, recording the run's phase and
+  taking the repository lock. A failure there sets `error-import`
+  (`InfrahubRepositoryIntegrator.mark_import_failed`). A failure once the apply started leaves the
+  status to the apply and to the flow that started the import: the add flow keeps `in-sync`, and the
+  periodic sync records `error-import`.
+- **Record a new commit of the default branch with `syncing`, in one write**
+  (`InfrahubRepository.record_commit_for_import`). The syncer records the commit under the lock and
+  imports it later, so a commit written alone leaves the `in-sync` of the earlier commit when the sync
+  stops in between. A default branch that the worker has not created yet, after the repository's
+  default branch changed, still records its commit alone.
+- **Import the default branch again when it reads `syncing` and no other run has a record.** A run
+  that stops without raising, such as a killed worker, writes no status, and its record expires five
+  minutes after its last renewal (see [Repository activity records](#repository-activity-records)).
+  The periodic sync checks after the bootstrap (`import_stopped_partway`) and asks the syncer to import
+  the branch again (`reimport_default_branch`). It reads the status in its existing query and again
+  after the bootstrap, which can import the branch in between. The syncer checks for another run once
+  more under the repository lock, so a reimport that started in between imports the branch alone. The
+  cycle's own record does not count, and two periodic syncs never overlap. The repair runs up to about
+  six minutes after a run stops.
+- **Stop after `MAX_STOPPED_IMPORT_REPAIRS` repairs of the same commit.** An import that stops its
+  worker, for example by running it out of memory, would otherwise start again about every six
+  minutes. The syncer counts a repair in the cache only once it collected the import
+  (`ActivityRun.count_repair`), and records the next one as a failed import, which sets `error-import`.
+- **Repair only an active repository.** In a repository that is not active, the trunk goes to a
+  staging branch. While pushes wait, the syncer leaves the default branch alone, which also keeps the
+  repair away from the delivery of a merge: the delivery imports the default branch without a record
+  before it clears the push queue.
+- **Keep a rewrite visible.** The syncer drops the recorded commit only when it is the remote head.
+  Otherwise it classifies the head against that commit, so a rewrite of the remote since the stopped
+  import is still recorded.
+- **Skip the repair when the state cannot be read.** A status that cannot be read skips the repair
+  for that cycle. A cache that cannot be read counts as no other run, which at worst repeats an import
+  that is under way.
+- **Only the default branch is repaired.** Other branches, and a seed into a staging branch, are
+  imported again only by a fresh clone on a worker that holds no copy of the repository.
 
 ## Git error surfacing
 

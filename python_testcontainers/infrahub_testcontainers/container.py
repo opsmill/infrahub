@@ -503,7 +503,7 @@ class InfrahubDockerCompose(DockerCompose):
                 self.get_container(service_name="database-core2")
                 self.get_container(service_name="database-core3")
             except ContainerIsNotRunning:
-                self.start_container("database", "database-core2", "database-core3")
+                self.start_container(service_name=["database", "database-core2", "database-core3"])
 
             # Waiting for cluster to stabilize...
             time.sleep(10)

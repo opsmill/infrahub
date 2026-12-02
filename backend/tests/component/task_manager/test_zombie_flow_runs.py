@@ -37,7 +37,7 @@ def _watched_flow() -> None:
 
 
 @pytest.fixture(scope="module")
-async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 

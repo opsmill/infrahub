@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 class TestBranchesCreationDeletion:
     @pytest.fixture
-    async def new_branch_name(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def new_branch_name(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         """A unique branch name to create via the UI; removed afterwards."""
         name = generate_random_branch_name("branches-create-")
         yield name
@@ -38,7 +38,7 @@ class TestBranchesCreationDeletion:
             await branch_api.delete(name)
 
     @pytest.fixture
-    async def existing_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def existing_branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         """A branch created via the API for the test to view; removed afterwards."""
         name = generate_random_branch_name("branches-view-")
         await branch_api.create(name)

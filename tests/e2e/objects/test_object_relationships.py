@@ -40,7 +40,7 @@ class TestObjectRelationships:
         self,
         infrahub_client: InfrahubClient,
         data_sites: SitesHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("object-relationships")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

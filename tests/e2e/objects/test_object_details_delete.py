@@ -32,7 +32,7 @@ class TestObjectDetailsDelete:
         self,
         branch_api: BranchAPI,
         data_org_registry: OrgRegistryHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = "object-details-delete"
         await branch_api.create(name)
         yield name
