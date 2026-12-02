@@ -16,8 +16,12 @@ describe("DataViewer", () => {
     const component = await render(<DataViewer data={data} contentType="text/csv" />);
 
     // THEN
-    await expect.element(component.getByRole("cell", { name: 'Jane "JJ" Doe' })).toBeVisible();
-    await expect.element(component.getByRole("cell", { name: "Engineer" })).toBeVisible();
+    await expect
+      .element(component.getByRole("cell", { name: 'Jane "JJ" Doe', exact: true }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("cell", { name: "Engineer", exact: true }))
+      .toBeVisible();
   });
 
   test("renders an svg with zoom controls", async () => {
