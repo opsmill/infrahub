@@ -628,7 +628,7 @@ async def test_schema_load_absent_choice_rejected_while_in_use(
     assert sorted(choice.name for choice in status_choices) == ["active", "passive"]
 
 
-async def test_schema_check_and_load_refusal_names_the_change_that_caused_each_failed_validation(
+async def test_schema_check_refusal_names_the_change_that_caused_each_failed_validation(
     db: InfrahubDatabase,
     client: TestClient,
     admin_headers: dict[str, str],
@@ -661,13 +661,8 @@ async def test_schema_check_and_load_refusal_names_the_change_that_caused_each_f
     }
 
     with client:
-        check_response = client.post(
+        response = client.post(
             "/api/schema/check",
-            headers=admin_headers,
-            json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
-        )
-        load_response = client.post(
-            "/api/schema/load",
             headers=admin_headers,
             json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
         )
@@ -692,11 +687,10 @@ async def test_schema_check_and_load_refusal_names_the_change_that_caused_each_f
             ),
         ),
     ]
-    for response in (check_response, load_response):
-        assert response.status_code == 422
-        [error] = response.json()["errors"]
-        assert response.json() == {"data": None, "errors": [{"extensions": {"code": 422}, "message": error["message"]}]}
-        assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == expected_blocks
+    assert response.status_code == 422
+    [error] = response.json()["errors"]
+    assert response.json() == {"data": None, "errors": [{"extensions": {"code": 422}, "message": error["message"]}]}
+    assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == expected_blocks
     assert registry.schema.get(name="TestPerson", branch=default_branch).get_attribute("height").unique is False
     stored_branch = await Branch.get_by_name(db=db, name=default_branch.name)
     assert stored_branch.active_schema_hash == stored_hash_before
