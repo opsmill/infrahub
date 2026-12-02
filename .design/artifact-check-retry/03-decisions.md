@@ -43,6 +43,22 @@ What the new view needs:
 - Backend, only if a proposed change can have hundreds of validators: a `kinds` filter on `CoreValidator`, so each category can be paged and counted on its own.
 - Backend for phase 2: as listed in "What the backend supports for each action".
 
+## Split rev 8: review fixes, and only the actions #11724 supports (2026-12-02)
+
+Rev 8 (`frontend/app/src/pages/_proto/artifact-check-retry/split/rev-08.tsx`) fixes the findings of the phase 4 review, listed in `04-review.md`. It is the revision to implement.
+
+The user kept the other open questions as they were, so phase 1 follows "If only #11724 ships" below:
+
+| Place | Artifacts | Generators, user-defined and system checks |
+| --- | --- | --- |
+| Summary, "Retry N failed" | One request per finished definition: `validator_id`, `retry_failed_only` | One request per check type with a failure: `check_type` |
+| Category, "Run all" | `check_type: ARTIFACT` | `check_type` of each type of the category |
+| Category, "Retry N failed" | As the summary, for the category | As the summary, for the category |
+| Row and detail header, "Run all" | `validator_id`, after a confirmation: renders the artifacts the branch changes | `check_type` of the row: runs every check of that type |
+| Row and detail header, "Retry N failed" | `validator_id`, `retry_failed_only` | `check_type` of the row, with the description "Runs all generator checks again" or the like |
+| Card, "Retry" | `validator_id`, `check_ids`, `retry_failed_only` | No action |
+| Card, "Run again" | `validator_id`, `check_ids`: renders the artifact again when the branch still changes it | No action |
+
 ## Split rev 7: "Show all" under a long category (2026-12-02)
 
 The user's answer on rev 6: a category with many rows gets a "Show all" link to show the rest. The other open questions keep their current answer: the pie charts stay one per check type, the pytest repository tests stay in System checks, and IFC-3667 is not changed. Rev 7 is in `frontend/app/src/pages/_proto/artifact-check-retry/split/rev-07.tsx`. The *Data* knob has a new dataset, "Many definitions", with 24 artifact definitions and 9 user-defined checks.
@@ -300,6 +316,7 @@ Not applied, because only the fixes were approved; each is still open:
 - **Actions in "List and detail"**: one ⋮ menu with "Run all" and "Retry failed" (rev 5, the user's note of 2026-12-02). Rev 4 showed buttons on hover; its knob keeps "Always shown" and "In a menu" for comparison.
 - **Actions on a check card in "List and detail"**: a "Retry" button on each failed check, always visible, and "Run again" on hover on a passed check (rev 6, the user's note of 2026-12-02).
 - **Rows of a category before "Show all"**: 5 (rev 7).
+- **Actions**: only what #11724 supports (rev 8). The *Checks tab badge* knob is resolved to the number of validators; rev 8 has no "Failed artifacts" badge.
 - **Name of the tab**: "CI Pipeline" (the user's request of 2026-12-02).
 
 ## One action model for every scope (rev 3, lead direction)

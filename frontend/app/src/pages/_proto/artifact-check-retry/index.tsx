@@ -25,6 +25,7 @@ import { ROW_ACTIONS, type RowActions, SplitRev04 } from "./split/rev-04";
 import { SplitRev05 } from "./split/rev-05";
 import { SplitRev06 } from "./split/rev-06";
 import { SplitRev07 } from "./split/rev-07";
+import { SplitRev08 } from "./split/rev-08";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
@@ -281,6 +282,18 @@ const VARIANTS: Variant[] = [
             dataset={screen(k) as Rev7Screen}
             outcome={outcome(k)}
             tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
+          />
+        ),
+      },
+      {
+        rev: 8,
+        note: "Rev 7 with the fixes of the phase 4 review; only the actions #11724 supports",
+        date: SPLIT_REV_4_DATE,
+        render: (k) => (
+          <SplitRev08
+            dataset={screen(k) as Rev7Screen}
+            outcome={outcome(k)}
             listWidth={k.listWidth as number}
           />
         ),
