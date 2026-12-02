@@ -399,5 +399,6 @@ def refusal_blocks_with_sorted_messages(refusal: str) -> list[tuple[str, list[st
         if " failed. " in line:
             blocks.append((line, []))
         else:
+            assert blocks, f"The refusal does not start with the line of a failed validation:\n{refusal}"
             blocks[-1][1].append(line)
     return [(line, sorted("\n".join(message_lines).split(",\n"))) for line, message_lines in blocks]

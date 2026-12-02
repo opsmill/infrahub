@@ -13,6 +13,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema.attribute_parameters import AttributeParameters, TextAttributeParameters
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import BranchNotFoundError
+from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
 from tests.helpers.test_app import TestInfrahubApp
 
 from ..shared import load_schema
@@ -305,35 +306,39 @@ RETURN n.kind AS kind, n.uuid AS uuid, attr.name AS attr_name, "AttributeValueIn
         client: InfrahubClient,
     ) -> None:
         response = await client.schema.load(schemas=[schema_step_02], branch=branch.name)
-        assert response.errors
-        refusal_lines: list[str] = response.errors["errors"][0]["message"].split("\n")
-        assert len(refusal_lines) == 10
+
+        [error] = response.errors["errors"]
+        assert response.errors == {"data": None, "errors": [{"message": error["message"], "extensions": {"code": 422}}]}
         thing_labels = [
             f"Node (TestingThing(ID: {initial_objects['thing_one'].id}))",
             f"Node (TestingThing(ID: {initial_objects['thing_two'].id}))",
             "Node (test_profile)",
             "Node (test_template)",
         ]
-        assert refusal_lines[0] == (
-            "attribute.kind.update on TestingThing.text_area_value failed."
-            " Cause: the change of 'kind' on the attribute 'text_area_value' of TestingThing."
-        )
-        assert sorted("\n".join(refusal_lines[1:5]).split(",\n")) == sorted(
-            f"Attribute-level 'kind' constraint violation on schema 'TestingThing'. {label} is not compliant."
-            f" The error relates to field text_area_value='{value}'."
-            for label, value in zip(
-                thing_labels, ["a" * 5000, "longer TWO", "profile area value", "template area value"], strict=True
-            )
-        )
-        assert refusal_lines[5] == (
-            "attribute.kind.update on TestingThing.text_value failed."
-            " Cause: the change of 'kind' on the attribute 'text_value' of TestingThing."
-        )
-        assert sorted("\n".join(refusal_lines[6:10]).split(",\n")) == sorted(
-            f"Attribute-level 'kind' constraint violation on schema 'TestingThing'. {label} is not compliant."
-            f" The error relates to field text_value='{value}'."
-            for label, value in zip(thing_labels, ["ONE", "TWO", "PROFILE_TEXT", "TEMPLATE_TEXT"], strict=True)
-        )
+        assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == [
+            (
+                "attribute.kind.update on TestingThing.text_area_value failed."
+                " Cause: the change of 'kind' on the attribute 'text_area_value' of TestingThing.",
+                sorted(
+                    f"Attribute-level 'kind' constraint violation on schema 'TestingThing'. {label} is not compliant."
+                    f" The error relates to field text_area_value='{value}'."
+                    for label, value in zip(
+                        thing_labels,
+                        ["a" * 5000, "longer TWO", "profile area value", "template area value"],
+                        strict=True,
+                    )
+                ),
+            ),
+            (
+                "attribute.kind.update on TestingThing.text_value failed."
+                " Cause: the change of 'kind' on the attribute 'text_value' of TestingThing.",
+                sorted(
+                    f"Attribute-level 'kind' constraint violation on schema 'TestingThing'. {label} is not compliant."
+                    f" The error relates to field text_value='{value}'."
+                    for label, value in zip(thing_labels, ["ONE", "TWO", "PROFILE_TEXT", "TEMPLATE_TEXT"], strict=True)
+                ),
+            ),
+        ]
 
     async def test_step_03_text_to_text_area_update(
         self,
