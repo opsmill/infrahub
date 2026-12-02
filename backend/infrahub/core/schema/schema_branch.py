@@ -69,9 +69,14 @@ from infrahub.core.schema.definitions.core import core_profile_schema_definition
 from infrahub.core.schema.derivation import (
     SchemaDerivation,
     SchemaValueRef,
-    inherit_from_entry,
+    attribute_unique_value,
+    element_property_derivation,
+    human_friendly_id_value,
+    inherit_from_value,
+    node_property_value,
     path_property_derivations,
-    uniqueness_constraint_entry,
+    relationship_value,
+    uniqueness_constraint_value,
 )
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
@@ -99,7 +104,6 @@ from ..constants.schema import (
     GENERATE_TEMPLATE_PROPERTY,
     HIERARCHICAL_PROPERTY,
     HIERARCHY_PROPERTY,
-    HUMAN_FRIENDLY_ID_PROPERTY,
     INHERIT_FROM_PROPERTY,
     MAX_COUNT_PROPERTY,
     MIN_COUNT_PROPERTY,
@@ -110,8 +114,6 @@ from ..constants.schema import (
     RESOURCE_POOL_REL_SUFFIX,
     SCHEMA_KIND_NAME_PROPERTIES,
     SCHEMA_KIND_NAMESPACE_PROPERTY,
-    UNIQUE_PROPERTY,
-    UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
 from .constants import INTERNAL_SCHEMA_NODE_KINDS, SchemaNamespace
 from .node_inheritance_handler import NodeInheritanceHandler
@@ -129,64 +131,6 @@ if TYPE_CHECKING:
     from infrahub.core.validators.schema_branch.interface import SchemaBranchValidator
 
 log = get_logger()
-
-
-def _element_derivation(
-    *,
-    kind: str,
-    path_type: SchemaPathType,
-    element_name: str,
-    derived_property: str,
-    source_properties: tuple[str, ...],
-) -> SchemaDerivation:
-    """Return the record of a property of an attribute or a relationship calculated from other properties of it."""
-    return SchemaDerivation(
-        derived=SchemaValueRef(
-            kind=kind, path_type=path_type, element_name=element_name, property_name=derived_property
-        ),
-        sources=tuple(
-            SchemaValueRef(kind=kind, path_type=path_type, element_name=element_name, property_name=source_property)
-            for source_property in source_properties
-        ),
-    )
-
-
-def _attribute_unique_value(*, kind: str, attribute_name: str) -> SchemaValueRef:
-    return SchemaValueRef(
-        kind=kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name, property_name=UNIQUE_PROPERTY
-    )
-
-
-def _human_friendly_id_value(kind: str) -> SchemaValueRef:
-    return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name=HUMAN_FRIENDLY_ID_PROPERTY)
-
-
-def _node_property_value(*, kind: str, property_name: str) -> SchemaValueRef:
-    return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name=property_name)
-
-
-def _relationship_value(*, kind: str, relationship_name: str, property_name: str | None = None) -> SchemaValueRef:
-    return SchemaValueRef(
-        kind=kind, path_type=SchemaPathType.RELATIONSHIP, element_name=relationship_name, property_name=property_name
-    )
-
-
-def _inherit_from_value(*, kind: str, generic_kind: str) -> SchemaValueRef:
-    return SchemaValueRef(
-        kind=kind,
-        path_type=SchemaPathType.NODE,
-        property_name=INHERIT_FROM_PROPERTY,
-        entry=inherit_from_entry(generic_kind=generic_kind),
-    )
-
-
-def _uniqueness_constraint_value(*, kind: str, paths: list[str]) -> SchemaValueRef:
-    return SchemaValueRef(
-        kind=kind,
-        path_type=SchemaPathType.NODE,
-        property_name=UNIQUENESS_CONSTRAINTS_PROPERTY,
-        entry=uniqueness_constraint_entry(paths=paths),
-    )
 
 
 def _removed_inherited_element_sources(
@@ -207,12 +151,12 @@ def _removed_inherited_element_sources(
             for generic_kind in node.inherit_from
         ),
         *(
-            _relationship_value(kind=generic_kind, relationship_name=relationship_name)
+            relationship_value(kind=generic_kind, relationship_name=relationship_name)
             for relationship_name in named_relationship_names
             for generic_kind in node.inherit_from
         ),
         # The generic that the node stopped inheriting from is no longer in the list, so no entry names it.
-        _node_property_value(kind=node.kind, property_name=INHERIT_FROM_PROPERTY),
+        node_property_value(kind=node.kind, property_name=INHERIT_FROM_PROPERTY),
     )
 
 
@@ -1180,9 +1124,9 @@ class SchemaBranch:
                 if not attr_schema.unique:
                     derivations.append(
                         SchemaDerivation(
-                            derived=_attribute_unique_value(kind=name, attribute_name=attr_name),
+                            derived=attribute_unique_value(kind=name, attribute_name=attr_name),
                             sources=(
-                                _uniqueness_constraint_value(
+                                uniqueness_constraint_value(
                                     kind=name, paths=constraint_paths_by_unique_attr[attr_name]
                                 ),
                             ),
@@ -1200,8 +1144,8 @@ class SchemaBranch:
                 ]
                 derivations.extend(
                     SchemaDerivation(
-                        derived=_uniqueness_constraint_value(kind=name, paths=[path]),
-                        sources=(_attribute_unique_value(kind=name, attribute_name=attr_names_by_added_path[path]),),
+                        derived=uniqueness_constraint_value(kind=name, paths=[path]),
+                        sources=(attribute_unique_value(kind=name, attribute_name=attr_names_by_added_path[path]),),
                     )
                     for path in added_paths
                 )
@@ -2070,8 +2014,8 @@ class SchemaBranch:
             self.set(name=node.kind, schema=node)
             return [
                 SchemaDerivation(
-                    derived=_human_friendly_id_value(kind=name),
-                    sources=(_attribute_unique_value(kind=name, attribute_name=first_unique_attribute_name),),
+                    derived=human_friendly_id_value(kind=name),
+                    sources=(attribute_unique_value(kind=name, attribute_name=first_unique_attribute_name),),
                 )
             ]
 
@@ -2100,8 +2044,8 @@ class SchemaBranch:
                 self.set(name=node.kind, schema=node)
                 return [
                     SchemaDerivation(
-                        derived=_human_friendly_id_value(kind=name),
-                        sources=(_uniqueness_constraint_value(kind=name, paths=constraint_paths),),
+                        derived=human_friendly_id_value(kind=name),
+                        sources=(uniqueness_constraint_value(kind=name, paths=constraint_paths),),
                     )
                 ]
         return []
@@ -2147,8 +2091,8 @@ class SchemaBranch:
             return []
         return [
             SchemaDerivation(
-                derived=_uniqueness_constraint_value(kind=name, paths=hfid_uniqueness_constraint),
-                sources=(_human_friendly_id_value(kind=name),),
+                derived=uniqueness_constraint_value(kind=name, paths=hfid_uniqueness_constraint),
+                sources=(human_friendly_id_value(kind=name),),
             )
         ]
 
@@ -2201,7 +2145,7 @@ class SchemaBranch:
                 raise ValueError(f"{node.kind} Unable to find the generic {node.hierarchy!r} provided in 'hierarchy'.")
 
             node = node.duplicate()
-            hierarchy_value = _node_property_value(kind=node.kind, property_name=HIERARCHY_PROPERTY)
+            hierarchy_value = node_property_value(kind=node.kind, property_name=HIERARCHY_PROPERTY)
             changed = False
 
             if node.hierarchy and node.hierarchy not in node.inherit_from:
@@ -2209,7 +2153,7 @@ class SchemaBranch:
                 changed = True
                 derivations.append(
                     SchemaDerivation(
-                        derived=_inherit_from_value(kind=node.kind, generic_kind=node.hierarchy),
+                        derived=inherit_from_value(kind=node.kind, generic_kind=node.hierarchy),
                         sources=(hierarchy_value,),
                     )
                 )
@@ -2219,7 +2163,7 @@ class SchemaBranch:
                 changed = True
                 derivations.append(
                     SchemaDerivation(
-                        derived=_node_property_value(kind=node.kind, property_name=PARENT_PROPERTY),
+                        derived=node_property_value(kind=node.kind, property_name=PARENT_PROPERTY),
                         sources=(hierarchy_value,),
                     )
                 )
@@ -2231,7 +2175,7 @@ class SchemaBranch:
                 changed = True
                 derivations.append(
                     SchemaDerivation(
-                        derived=_node_property_value(kind=node.kind, property_name=CHILDREN_PROPERTY),
+                        derived=node_property_value(kind=node.kind, property_name=CHILDREN_PROPERTY),
                         sources=(hierarchy_value,),
                     )
                 )
@@ -2318,10 +2262,10 @@ class SchemaBranch:
                 node.hierarchy = hierarchical_generic_kind
                 derivations.append(
                     SchemaDerivation(
-                        derived=_node_property_value(kind=node.kind, property_name=HIERARCHY_PROPERTY),
+                        derived=node_property_value(kind=node.kind, property_name=HIERARCHY_PROPERTY),
                         sources=(
-                            _node_property_value(kind=hierarchical_generic_kind, property_name=HIERARCHICAL_PROPERTY),
-                            _inherit_from_value(kind=node.kind, generic_kind=hierarchical_generic_kind),
+                            node_property_value(kind=hierarchical_generic_kind, property_name=HIERARCHICAL_PROPERTY),
+                            inherit_from_value(kind=node.kind, generic_kind=hierarchical_generic_kind),
                         ),
                     )
                 )
@@ -2408,7 +2352,7 @@ class SchemaBranch:
                 attr = node.get_attribute(name=attr_name)
                 attr.optional = True
                 derivations.append(
-                    _element_derivation(
+                    element_property_derivation(
                         kind=name,
                         path_type=SchemaPathType.ATTRIBUTE,
                         element_name=attr_name,
@@ -2467,7 +2411,7 @@ class SchemaBranch:
                     rel.max_count = 1
                 counts_after = {MIN_COUNT_PROPERTY: rel.min_count, MAX_COUNT_PROPERTY: rel.max_count}
                 derivations.extend(
-                    _element_derivation(
+                    element_property_derivation(
                         kind=name,
                         path_type=SchemaPathType.RELATIONSHIP,
                         element_name=rel.name,
@@ -2513,7 +2457,7 @@ class SchemaBranch:
                 if item.is_deprecated and not item.optional:
                     item.optional = True
                     derivations.append(
-                        _element_derivation(
+                        element_property_derivation(
                             kind=name,
                             path_type=path_type,
                             element_name=item.name,
@@ -2892,7 +2836,7 @@ class SchemaBranch:
 
             generic = generic.duplicate()
             read_only = generic.kind == InfrahubKind.IPPREFIX
-            hierarchical_value = _node_property_value(kind=generic_name, property_name=HIERARCHICAL_PROPERTY)
+            hierarchical_value = node_property_value(kind=generic_name, property_name=HIERARCHICAL_PROPERTY)
 
             if "parent" not in generic.relationship_names:
                 generic.relationships.append(
@@ -2902,7 +2846,7 @@ class SchemaBranch:
                 )
                 derivations.append(
                     SchemaDerivation(
-                        derived=_relationship_value(kind=generic_name, relationship_name=HierarchySide.PARENT.value),
+                        derived=relationship_value(kind=generic_name, relationship_name=HierarchySide.PARENT.value),
                         sources=(hierarchical_value,),
                     )
                 )
@@ -2912,7 +2856,7 @@ class SchemaBranch:
                 )
                 derivations.append(
                     SchemaDerivation(
-                        derived=_relationship_value(kind=generic_name, relationship_name=HierarchySide.CHILDREN.value),
+                        derived=relationship_value(kind=generic_name, relationship_name=HierarchySide.CHILDREN.value),
                         sources=(hierarchical_value,),
                     )
                 )
@@ -2935,11 +2879,11 @@ class SchemaBranch:
 
             node = node.duplicate()
             read_only = InfrahubKind.IPPREFIX in node.inherit_from
-            hierarchy_value = _node_property_value(kind=node_name, property_name=HIERARCHY_PROPERTY)
+            hierarchy_value = node_property_value(kind=node_name, property_name=HIERARCHY_PROPERTY)
 
             parent_peer = node.parent or node.hierarchy
             if parent_peer is not None:
-                parent_sources = (_node_property_value(kind=node_name, property_name=PARENT_PROPERTY), hierarchy_value)
+                parent_sources = (node_property_value(kind=node_name, property_name=PARENT_PROPERTY), hierarchy_value)
                 if "parent" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_parent_rel(
@@ -2951,7 +2895,7 @@ class SchemaBranch:
                     )
                     derivations.append(
                         SchemaDerivation(
-                            derived=_relationship_value(kind=node_name, relationship_name=HierarchySide.PARENT.value),
+                            derived=relationship_value(kind=node_name, relationship_name=HierarchySide.PARENT.value),
                             sources=parent_sources,
                         )
                     )
@@ -2961,7 +2905,7 @@ class SchemaBranch:
                         parent_rel.peer = parent_peer
                         derivations.append(
                             SchemaDerivation(
-                                derived=_relationship_value(
+                                derived=relationship_value(
                                     kind=node_name,
                                     relationship_name=HierarchySide.PARENT.value,
                                     property_name=PEER_PROPERTY,
@@ -2973,7 +2917,7 @@ class SchemaBranch:
             children_peer = node.children or node.hierarchy
             if children_peer is not None:
                 children_sources = (
-                    _node_property_value(kind=node_name, property_name=CHILDREN_PROPERTY),
+                    node_property_value(kind=node_name, property_name=CHILDREN_PROPERTY),
                     hierarchy_value,
                 )
                 if "children" not in node.relationship_names:
@@ -2984,7 +2928,7 @@ class SchemaBranch:
                     )
                     derivations.append(
                         SchemaDerivation(
-                            derived=_relationship_value(kind=node_name, relationship_name=HierarchySide.CHILDREN.value),
+                            derived=relationship_value(kind=node_name, relationship_name=HierarchySide.CHILDREN.value),
                             sources=children_sources,
                         )
                     )
@@ -2994,7 +2938,7 @@ class SchemaBranch:
                         children_rel.peer = children_peer
                         derivations.append(
                             SchemaDerivation(
-                                derived=_relationship_value(
+                                derived=relationship_value(
                                     kind=node_name,
                                     relationship_name=HierarchySide.CHILDREN.value,
                                     property_name=PEER_PROPERTY,
@@ -3242,10 +3186,8 @@ class SchemaBranch:
                 self.set(name=node_name, schema=node_schema)
                 derivations.append(
                     SchemaDerivation(
-                        derived=_relationship_value(
-                            kind=node_name, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME
-                        ),
-                        sources=(_node_property_value(kind=node_name, property_name=GENERATE_TEMPLATE_PROPERTY),),
+                        derived=relationship_value(kind=node_name, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME),
+                        sources=(node_property_value(kind=node_name, property_name=GENERATE_TEMPLATE_PROPERTY),),
                     )
                 )
             else:
@@ -3261,13 +3203,13 @@ class SchemaBranch:
                 if rel_template.peer != template_rel_settings["peer"]:
                     derivations.append(
                         SchemaDerivation(
-                            derived=_relationship_value(
+                            derived=relationship_value(
                                 kind=node_name,
                                 relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
                                 property_name=PEER_PROPERTY,
                             ),
                             sources=tuple(
-                                _node_property_value(kind=node_name, property_name=property_name)
+                                node_property_value(kind=node_name, property_name=property_name)
                                 for property_name in SCHEMA_KIND_NAME_PROPERTIES
                             ),
                         )
@@ -3594,11 +3536,11 @@ class SchemaBranch:
         reasons = (
             (
                 node.namespace in RESTRICTED_NAMESPACES,
-                _node_property_value(kind=node.kind, property_name=SCHEMA_KIND_NAMESPACE_PROPERTY),
+                node_property_value(kind=node.kind, property_name=SCHEMA_KIND_NAMESPACE_PROPERTY),
             ),
             (
                 not node.generate_template,
-                _node_property_value(kind=node.kind, property_name=GENERATE_TEMPLATE_PROPERTY),
+                node_property_value(kind=node.kind, property_name=GENERATE_TEMPLATE_PROPERTY),
             ),
             (node.state == HashableModelState.ABSENT, SchemaValueRef(kind=node.kind, path_type=SchemaPathType.NODE)),
         )
@@ -3628,7 +3570,7 @@ class SchemaBranch:
                         self.set(name=node_name, schema=node)
                         derivations.append(
                             SchemaDerivation(
-                                derived=_relationship_value(
+                                derived=relationship_value(
                                     kind=node.kind, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME
                                 ),
                                 sources=self._object_template_removal_sources(node=node),

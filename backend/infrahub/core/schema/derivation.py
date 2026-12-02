@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.constants.schema import UNIQUENESS_CONSTRAINTS_PROPERTY
+from infrahub.core.constants.schema import (
+    HUMAN_FRIENDLY_ID_PROPERTY,
+    INHERIT_FROM_PROPERTY,
+    UNIQUE_PROPERTY,
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
+)
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, rewrite_schema_paths
 
 if TYPE_CHECKING:
@@ -67,6 +72,70 @@ def uniqueness_constraint_entry(paths: Iterable[str]) -> str:
 def inherit_from_entry(generic_kind: str) -> str:
     """Return the entry text of one generic in the list of generics that a kind inherits from."""
     return generic_kind
+
+
+def node_property_value(*, kind: str, property_name: str) -> SchemaValueRef:
+    """Return the reference to one property of a kind."""
+    return SchemaValueRef(kind=kind, path_type=SchemaPathType.NODE, property_name=property_name)
+
+
+def human_friendly_id_value(*, kind: str) -> SchemaValueRef:
+    """Return the reference to the human-friendly ID of a kind."""
+    return node_property_value(kind=kind, property_name=HUMAN_FRIENDLY_ID_PROPERTY)
+
+
+def inherit_from_value(*, kind: str, generic_kind: str) -> SchemaValueRef:
+    """Return the reference to one generic in the list of generics that a kind inherits from."""
+    return SchemaValueRef(
+        kind=kind,
+        path_type=SchemaPathType.NODE,
+        property_name=INHERIT_FROM_PROPERTY,
+        entry=inherit_from_entry(generic_kind=generic_kind),
+    )
+
+
+def uniqueness_constraint_value(*, kind: str, paths: Iterable[str]) -> SchemaValueRef:
+    """Return the reference to the uniqueness constraint of a kind made of these paths."""
+    return SchemaValueRef(
+        kind=kind,
+        path_type=SchemaPathType.NODE,
+        property_name=UNIQUENESS_CONSTRAINTS_PROPERTY,
+        entry=uniqueness_constraint_entry(paths=paths),
+    )
+
+
+def attribute_unique_value(*, kind: str, attribute_name: str) -> SchemaValueRef:
+    """Return the reference to `unique` of an attribute."""
+    return SchemaValueRef(
+        kind=kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name, property_name=UNIQUE_PROPERTY
+    )
+
+
+def relationship_value(*, kind: str, relationship_name: str, property_name: str | None = None) -> SchemaValueRef:
+    """Return the reference to a relationship, or to one property of it."""
+    return SchemaValueRef(
+        kind=kind, path_type=SchemaPathType.RELATIONSHIP, element_name=relationship_name, property_name=property_name
+    )
+
+
+def element_property_derivation(
+    *,
+    kind: str,
+    path_type: SchemaPathType,
+    element_name: str,
+    derived_property: str,
+    source_properties: tuple[str, ...],
+) -> SchemaDerivation:
+    """Return the record of a property of an attribute or a relationship calculated from other properties of it."""
+    return SchemaDerivation(
+        derived=SchemaValueRef(
+            kind=kind, path_type=path_type, element_name=element_name, property_name=derived_property
+        ),
+        sources=tuple(
+            SchemaValueRef(kind=kind, path_type=path_type, element_name=element_name, property_name=source_property)
+            for source_property in source_properties
+        ),
+    )
 
 
 def uniqueness_constraints_derivations(
@@ -157,7 +226,7 @@ def path_property_derivations(
         if value_before != getattr(after, property_name):
             derivations.append(
                 SchemaDerivation(
-                    derived=SchemaValueRef(kind=after.kind, path_type=SchemaPathType.NODE, property_name=property_name),
+                    derived=node_property_value(kind=after.kind, property_name=property_name),
                     sources=sources(_schema_paths(value=value_before)),
                 )
             )

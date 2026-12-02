@@ -5,7 +5,6 @@ from infrahub.core.constants.schema import (
     DEFAULT_FILTER_PROPERTY,
     DISPLAY_LABELS_PROPERTY,
     HUMAN_FRIENDLY_ID_PROPERTY,
-    INHERIT_FROM_PROPERTY,
     ORDER_BY_PROPERTY,
     SCHEMA_ELEMENT_NAME_PROPERTY,
     UNIQUENESS_CONSTRAINTS_PROPERTY,
@@ -14,7 +13,8 @@ from infrahub.core.constants.schema import (
 from .derivation import (
     SchemaDerivation,
     SchemaValueRef,
-    inherit_from_entry,
+    inherit_from_value,
+    node_property_value,
     uniqueness_constraint_entry,
     uniqueness_constraints_derivations,
 )
@@ -152,14 +152,6 @@ class NodeInheritanceHandler:
             ),
         ]
 
-    def _inherit_from_value(self, node: NodeSchema, interface: GenericSchema) -> SchemaValueRef:
-        return SchemaValueRef(
-            kind=node.kind,
-            path_type=SchemaPathType.NODE,
-            property_name=INHERIT_FROM_PROPERTY,
-            entry=inherit_from_entry(generic_kind=interface.kind),
-        )
-
     def _added_element_derivation(
         self, node: NodeSchema, interface: GenericSchema, path_type: SchemaPathType, element_name: str
     ) -> SchemaDerivation:
@@ -167,22 +159,19 @@ class NodeInheritanceHandler:
             derived=SchemaValueRef(kind=node.kind, path_type=path_type, element_name=element_name),
             sources=(
                 SchemaValueRef(kind=interface.kind, path_type=path_type, element_name=element_name),
-                self._inherit_from_value(node=node, interface=interface),
+                inherit_from_value(kind=node.kind, generic_kind=interface.kind),
             ),
         )
 
     def _copied_property_derivations(
         self, node: NodeSchema, interface: GenericSchema, property_name: str
     ) -> list[SchemaDerivation]:
-        inherit_from_value = self._inherit_from_value(node=node, interface=interface)
+        generic_value = inherit_from_value(kind=node.kind, generic_kind=interface.kind)
         if property_name != UNIQUENESS_CONSTRAINTS_PROPERTY:
             return [
                 SchemaDerivation(
-                    derived=SchemaValueRef(kind=node.kind, path_type=SchemaPathType.NODE, property_name=property_name),
-                    sources=(
-                        SchemaValueRef(kind=interface.kind, path_type=SchemaPathType.NODE, property_name=property_name),
-                        inherit_from_value,
-                    ),
+                    derived=node_property_value(kind=node.kind, property_name=property_name),
+                    sources=(node_property_value(kind=interface.kind, property_name=property_name), generic_value),
                 )
             ]
         entries = dict.fromkeys(
@@ -198,7 +187,7 @@ class NodeInheritanceHandler:
                     SchemaValueRef(
                         kind=interface.kind, path_type=SchemaPathType.NODE, property_name=property_name, entry=entry
                     ),
-                    inherit_from_value,
+                    generic_value,
                 ),
             )
             for entry in entries
@@ -222,7 +211,7 @@ class NodeInheritanceHandler:
                 )
                 for new_name in named_new_names
             ),
-            self._inherit_from_value(node=node, interface=interface),
+            inherit_from_value(kind=node.kind, generic_kind=interface.kind),
         )
 
     def _rewritten_path_property_derivation(
