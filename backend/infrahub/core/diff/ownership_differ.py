@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub import config
 from infrahub.core.constants import DiffAction
-from infrahub.core.ownership.fields import diff_field_name, list_property_type, owner_list_value
+from infrahub.core.ownership.fields import diff_field_name, is_attribute_holder, list_property_type, owner_list_value
 from infrahub.core.ownership.models import INHERIT
 from infrahub.core.ownership.repository import OwnershipRepository
 
@@ -49,8 +49,8 @@ class OwnershipDiffer:
 
     The owner edges of a holder form a set, so the owners at each end of the time range are read from the graph and
     not replayed from the edges that changed. A holder that is not an attribute shows as an attribute with a
-    reserved name, which the schema of the diff branch gives for the owners of a field. The sources of a node show
-    in the same way, as one HAS_SOURCE property with the whole list of sources.
+    reserved name, which the schema of the diff branch gives for the owners of a field. The sources of a node, of an
+    attribute and of a relationship show in the same way, as one HAS_SOURCE property with the whole list of sources.
     """
 
     def __init__(self, db: InfrahubDatabase) -> None:
@@ -208,6 +208,10 @@ class OwnershipDiffer:
                 root.nodes.append(diff_node)
                 nodes_by_identifier[identifier] = diff_node
             field_name = field_names[change]
+            attribute_action = diff_property.action
+            if is_attribute_holder(holder=change.holder) and attribute_action is not DiffAction.UNCHANGED:
+                # The attribute itself stays, only its list changes.
+                attribute_action = DiffAction.UPDATED
             diff_attribute = next((attr for attr in diff_node.attributes if attr.name == field_name), None)
             if diff_attribute is None:
                 diff_node.attributes.append(
@@ -215,7 +219,7 @@ class OwnershipDiffer:
                         uuid=change.holder_uuid,
                         name=field_name,
                         changed_at=change.changed_at,
-                        action=diff_property.action,
+                        action=attribute_action,
                         properties=[diff_property],
                     )
                 )
@@ -223,7 +227,7 @@ class OwnershipDiffer:
                 # The attribute is in the diff for another change, for example a new value.
                 diff_attribute.properties.append(diff_property)
                 if diff_attribute.action is DiffAction.UNCHANGED:
-                    diff_attribute.action = diff_property.action
+                    diff_attribute.action = attribute_action
             if diff_property.action is not DiffAction.UNCHANGED:
                 if diff_node.action is DiffAction.UNCHANGED:
                     diff_node.action = DiffAction.UPDATED

@@ -165,9 +165,7 @@ class DiffCombiner:
                 continue
             combined_action = self._combine_actions(earlier=earlier_property.action, later=later_property.action)
             is_reset = earlier_property.previous_value == later_property.new_value
-            if attribute_name and is_list_property(
-                field_name=attribute_name, property_type=later_property.property_type
-            ):
+            if attribute_name and is_list_property(property_type=later_property.property_type):
                 is_reset = stored_owner_ids(value=earlier_property.previous_value) == stored_owner_ids(
                     value=later_property.new_value
                 )

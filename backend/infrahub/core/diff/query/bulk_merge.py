@@ -8,7 +8,14 @@ from infrahub.core.ownership.models import HolderKind
 from infrahub.core.query import Query, QueryType
 from infrahub.core.query.subquery import VERSIONED_VALUE_EDGE_TYPES
 
-from .ownership import holder_edge_patterns, template_mark_patterns
+from .ownership import (
+    ATTRIBUTE_PATTERN,
+    FIELD_SET_PATTERN,
+    NODE_PATTERN,
+    TARGET_SET_PATTERN,
+    holder_edge_patterns,
+    template_mark_patterns,
+)
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -289,7 +296,7 @@ CALL (a, src) {
         MATCH ()-[kept:HAS_ATTRIBUTE {branch: $source_branch, status: "active"}]->(a)
         WHERE kept.to IS NULL
     }
-    MATCH (a)-[own_rel:HAS_OWNER|HAS_OWNER_SOURCE]->()
+    MATCH (a)-[own_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
     WHERE own_rel.branch = $target_branch
     AND own_rel.status = "active"
     AND own_rel.to IS NULL
@@ -755,12 +762,12 @@ CALL (rel, source_user_id) {
 
 
 class BulkMergeAttributePropertyEdgesQuery(Query):
-    """Bulk merge HAS_VALUE, IS_PROTECTED, HAS_SOURCE edges that hang off Attribute vertices.
+    """Bulk merge HAS_VALUE and IS_PROTECTED edges that hang off Attribute vertices.
 
     These are singleton property edges: at most one active per parent per branch.
     When merging an active edge, close any existing active target edge pointing to a different child
     and create the new one. For active creates, the parent Node must be alive on target (based on
-    the LATEST IS_PART_OF edge). For HAS_SOURCE, the target child Node must also be alive.
+    the LATEST IS_PART_OF edge).
 
     `excluded_attribute_property_paths` skips specific (node_uuid, attr_name, edge_type) paths whose
     property conflict was resolved to BASE.
@@ -839,21 +846,8 @@ CALL (n) {
     ORDER BY ipo.from DESC
     LIMIT 1
 }
-WITH n, field, child, src, edge_type, prop_from_user_id, parent_is_alive
+WITH field, child, src, edge_type, prop_from_user_id, parent_is_alive
 WHERE parent_is_alive = TRUE
-// -------------------------
-// For HAS_SOURCE active creates, the target child Node must also be alive on target
-// -------------------------
-CALL (child) {
-    OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
-    WHERE c_ipo.branch IN [$target_branch, $global_branch]
-    AND child:Node
-    RETURN (c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)) AS child_is_alive
-    ORDER BY c_ipo.from DESC
-    LIMIT 1
-}
-WITH field, child, src, edge_type, prop_from_user_id, child_is_alive
-WHERE child_is_alive = TRUE
 // -------------------------
 // Create new property edge on target branch if not already present
 // -------------------------
@@ -872,7 +866,9 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
 }
         """ % {
             "property_edges": _source_branch_property_edges(
-                field_label="Attribute", edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES)
+                field_label="Attribute",
+                # The sources of an attribute are a set of edges, which the merge of owner edges copies
+                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_SOURCE.value}),
             )
         }
         self.add_to_query(query=query)
@@ -1062,12 +1058,12 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
 LINEAGE_SET_KEY = (
     '["{kind}", coalesce({set}.attribute, ""), coalesce({set}.identifier, ""), coalesce({set}.direction, "")]'
 )
-OWNER_HOLDER_KEYS: dict[HolderKind, str] = {
-    HolderKind.NODE: f'["{HolderKind.NODE.value}", "", "", ""]',
-    HolderKind.ATTRIBUTE: f'["{HolderKind.ATTRIBUTE.value}", holder.name, "", ""]',
-    HolderKind.FIELD_SET: LINEAGE_SET_KEY.format(kind=HolderKind.FIELD_SET.value, set="holder"),
-    HolderKind.TARGET_SET: LINEAGE_SET_KEY.format(kind=HolderKind.TARGET_SET.value, set="holder"),
-    HolderKind.SOURCES: f'["{HolderKind.SOURCES.value}", "", "", ""]',
+# The Cypher list that identifies a holder of a kind `{kind}`, for each path to its vertex.
+OWNER_HOLDER_KEYS: dict[str, str] = {
+    NODE_PATTERN: '["{kind}", "", "", ""]',
+    ATTRIBUTE_PATTERN: '["{kind}", holder.name, "", ""]',
+    FIELD_SET_PATTERN: LINEAGE_SET_KEY,
+    TARGET_SET_PATTERN: LINEAGE_SET_KEY,
 }
 LINEAGE_SET_EDGE_TYPES: dict[HolderKind, DatabaseEdgeType] = {
     HolderKind.FIELD_SET: DatabaseEdgeType.HAS_LINEAGE_SET,
@@ -1076,15 +1072,16 @@ LINEAGE_SET_EDGE_TYPES: dict[HolderKind, DatabaseEdgeType] = {
 
 
 class BulkMergeOwnershipEdgesQuery(Query):
-    """Bulk merge the owner edges that start at a node, at its attributes and at its sets of owners.
+    """Bulk merge the owner edges and the source edges that start at a node, at its attributes and at its sets.
 
     The edges of each holder are HAS_OWNER, to an owner or to NoOwner, and the HAS_OWNER_SOURCE mark of a copy from an object
-    template. The edges of a node are also the HAS_LINEAGE_SET and HAS_TARGET_LINEAGE_SET edges to its sets, and the
-    HAS_SOURCE edges to its sources.
+    template. The edges of a node are also the HAS_LINEAGE_SET and HAS_TARGET_LINEAGE_SET edges to its sets. The
+    node, each attribute and the set of each relationship also hold HAS_SOURCE edges to their sources.
 
     The edges of each type form a set for each holder: a deleted source edge closes the active target edge of the
     same type to the same child, and an active source edge is created on target when the Node is alive there. A
-    deleted owner or source stays in the list, so only the HAS_OWNER_SOURCE mark also needs a live template.
+    deleted owner or source stays in the list, so only the HAS_OWNER_SOURCE mark also needs a live template, and the
+    HAS_SOURCE edge of an attribute a live source.
 
     `excluded_owner_holders` skips the holders whose owner conflict was resolved to BASE.
     """
@@ -1137,7 +1134,7 @@ class BulkMergeOwnershipEdgesQuery(Query):
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN DISTINCT n, {"holder" if "holder" in pattern else "n"} AS holder,
-        {OWNER_HOLDER_KEYS[holder_kind]} AS holder_key, src, child"""
+        {OWNER_HOLDER_KEYS[pattern].format(kind=holder_kind.value, set="holder")} AS holder_key, src, child"""
             for holder_kind, pattern, edge_type in holder_edge_patterns()
         ]
         patterns += [
@@ -1147,7 +1144,7 @@ class BulkMergeOwnershipEdgesQuery(Query):
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN DISTINCT n, {"n" if holder_kind is HolderKind.NODE else "holder"} AS holder,
-        {OWNER_HOLDER_KEYS[holder_kind]} AS holder_key, src, child"""
+        {OWNER_HOLDER_KEYS[pattern].format(kind=holder_kind.value, set="holder")} AS holder_key, src, child"""
             for holder_kind, pattern in template_mark_patterns()
         ]
         patterns += [
@@ -1197,7 +1194,7 @@ CALL (child, src, prop_from_user_id) {
         MATCH ()-[kept:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET {branch: $source_branch, status: "active"}]->(child)
         WHERE kept.to IS NULL
     }
-    MATCH (child)-[set_edge:HAS_OWNER|HAS_OWNER_SOURCE]->()
+    MATCH (child)-[set_edge:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
     WHERE set_edge.branch = $target_branch
     AND set_edge.status = "active"
     AND set_edge.to IS NULL
@@ -1234,13 +1231,14 @@ CALL (tgt_n) {
 WITH holder, src, child, edge_type, parent_is_alive
 WHERE parent_is_alive = TRUE
 // -------------------------
-// A deleted owner or source stays in the list, so only the template of a copy must be alive on target
+// A deleted owner or source stays in the list, so only the template of a copy must be alive on target.
+// The delete of a node closes each edge from an attribute to it as a source, so that source must be alive too
 // -------------------------
-CALL (child, edge_type) {
+CALL (holder, child, edge_type) {
     OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
     WHERE c_ipo.branch IN [$target_branch, $global_branch]
     AND child:Node
-    AND edge_type = $template_mark_edge_type
+    AND (edge_type = $template_mark_edge_type OR (edge_type = "HAS_SOURCE" AND holder:Attribute))
     RETURN (c_ipo IS NULL OR (c_ipo.status = "active" AND c_ipo.to IS NULL)) AS child_is_alive
     ORDER BY c_ipo.from DESC
     LIMIT 1

@@ -140,7 +140,7 @@ async def holder_edges(
         MATCH (n)-[r:HAS_OWNER|HAS_SOURCE|HAS_OWNER_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(peer)
         RETURN r, peer
         UNION ALL
-        MATCH (n)-[:HAS_ATTRIBUTE]->(:Attribute)-[r:HAS_OWNER|HAS_OWNER_SOURCE]->(peer)
+        MATCH (n)-[:HAS_ATTRIBUTE]->(:Attribute)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
         RETURN r, peer
         UNION ALL
         MATCH (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(:LineageSet)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)

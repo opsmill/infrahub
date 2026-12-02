@@ -6,7 +6,7 @@ Each test runs one scenario on the holders that no other test of this package co
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -218,6 +218,9 @@ class TemplateCopyHolder(OwnerListHolder):
 class AttributeOwnersHolder(OwnerListHolder):
     """Own owners of the attribute `name`, which the changelog records as a property of the attribute."""
 
+    single_property = "owner"
+    list_property = "owners"
+
     def changelog(self, changelogs: Sequence[tuple[DiffAction, NodeChangelog]], node_id: str) -> Changelog | None:
         attribute = _changelog_of(changelogs=changelogs, node_id=node_id).get("attributes", {}).get("name")
         properties = {} if attribute is None else attribute["properties"]
@@ -230,8 +233,47 @@ class AttributeOwnersHolder(OwnerListHolder):
     def expected_changelog(self, dataset: OwnerDataset, before: Names, after: Names) -> Changelog:
         if all(names is None or len(names) == 1 for names in (before, after)):
             ids = [None if names is None else dataset.ids[names[0]] for names in (before, after)]
-            return ("owner", ids[0], ids[1])
-        return ("owners", dataset.owner_list(before), dataset.owner_list(after))
+            return (self.single_property, ids[0], ids[1])
+        return (self.list_property, dataset.owner_list(before), dataset.owner_list(after))
+
+
+class AttributeSourcesHolder(AttributeOwnersHolder):
+    """Sources of the attribute `name`, which the changelog records as a property of the attribute."""
+
+    no_owner = False
+    property_type = DatabaseEdgeType.HAS_SOURCE
+    single_property = "source"
+    list_property = "sources"
+
+
+class AttributeSourcePropertyHolder(AttributeSourcesHolder):
+    """The `source` property of the attribute `name`, written by the save of the node."""
+
+    single = True
+
+    async def write(
+        self, db: InfrahubDatabase, branch: Branch, dataset: OwnerDataset, node_id: str, names: Names
+    ) -> None:
+        node = await NodeManager.get_one(
+            db=db, branch=branch, id=node_id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+        )
+        if names:
+            node.get_attribute(name="name").source = dataset.ids[names[0]]
+        else:
+            node.get_attribute(name="name").clear_source()
+        await node.save(db=db)
+
+
+class RelationshipSourcesHolder(SourcesHolder):
+    """Sources of the relationship `rack` of a device, on the set that holds the owners of the relationship."""
+
+    @property
+    def holder(self) -> HolderKey:
+        return replace(super().holder, kind=HolderKind.SOURCES)
+
+    @property
+    def set_edges(self) -> int:
+        return 1
 
 
 class AttributeOwnerPropertyHolder(AttributeOwnersHolder):
@@ -348,6 +390,25 @@ ATTRIBUTE_OWNER_PROPERTY = AttributeOwnerPropertyHolder(
 LINK_OWNER_PROPERTY = LinkOwnerHolder(
     name="link_owner_property", node_name="device-a", field_name="rack", holder=NODE_HOLDER
 )
+ATTRIBUTE_SOURCES = AttributeSourcesHolder(
+    name="attribute_sources",
+    node_name="tenant-a",
+    field_name="name",
+    holder=HolderKey(kind=HolderKind.SOURCES, attribute="name"),
+)
+ATTRIBUTE_SOURCE_PROPERTY = AttributeSourcePropertyHolder(
+    name="attribute_source_property",
+    node_name="tenant-a",
+    field_name="name",
+    holder=HolderKey(kind=HolderKind.SOURCES, attribute="name"),
+)
+RELATIONSHIP_SOURCES = RelationshipSourcesHolder(
+    name="relationship_sources",
+    node_name="device-a",
+    field_name="rack__sources",
+    holder=("TestDevice", "rack", False),
+)
+FIELD_SOURCES_HOLDERS = [ATTRIBUTE_SOURCES, RELATIONSHIP_SOURCES]
 
 # The owner code does not read the cardinality of a relationship field, so only the conflict scenario holds both.
 ALL_HOLDERS = [
@@ -361,6 +422,8 @@ ALL_HOLDERS = [
     SOURCES,
     ATTRIBUTE_OWNER_PROPERTY,
     LINK_OWNER_PROPERTY,
+    *FIELD_SOURCES_HOLDERS,
+    ATTRIBUTE_SOURCE_PROPERTY,
 ]
 
 START: Names = ("dc-emea",)
@@ -401,6 +464,8 @@ S1_HOLDERS = [
     PROFILE_RELATIONSHIP,
     TEMPLATE_COPY,
     LINK_OWNER_PROPERTY,
+    *FIELD_SOURCES_HOLDERS,
+    ATTRIBUTE_SOURCE_PROPERTY,
 ]
 
 
@@ -527,6 +592,8 @@ S3_HOLDERS = [
     SOURCES,
     ATTRIBUTE_OWNER_PROPERTY,
     LINK_OWNER_PROPERTY,
+    *FIELD_SOURCES_HOLDERS,
+    ATTRIBUTE_SOURCE_PROPERTY,
 ]
 
 
@@ -700,6 +767,8 @@ S6_HOLDERS = [
     SOURCES,
     ATTRIBUTE_OWNER_PROPERTY,
     LINK_OWNER_PROPERTY,
+    *FIELD_SOURCES_HOLDERS,
+    ATTRIBUTE_SOURCE_PROPERTY,
 ]
 OWNER_REMOVED_HOLDERS = [ATTRIBUTE, PROFILE]
 """Holders with a list of owners that run only the removal of one owner of several."""
@@ -786,7 +855,13 @@ async def _merge_owner_deleted_after_the_branch_change(
     return node_id, branch
 
 
-@pytest.mark.parametrize("holder", _params(ALL_HOLDERS))
+ATTRIBUTE_SOURCE_HOLDERS = [ATTRIBUTE_SOURCES, ATTRIBUTE_SOURCE_PROPERTY]
+"""The delete of a node closes each edge from an attribute to it as a source, so these lists lose a deleted source."""
+
+
+@pytest.mark.parametrize(
+    "holder", _params([holder for holder in ALL_HOLDERS if holder not in ATTRIBUTE_SOURCE_HOLDERS])
+)
 async def test_owner_added_on_a_branch_and_then_deleted_stays_in_the_owners_after_the_merge(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -802,6 +877,24 @@ async def test_owner_added_on_a_branch_and_then_deleted_stays_in_the_owners_afte
     read_branches = (branch,) if holder is LINK_OWNER_PROPERTY else (default_branch, branch)
     for read_branch in read_branches:
         assert await holder.read(db=db, branch=read_branch, node_id=node_id) == dataset.owners(_branch_change(holder))
+    await verify_graph(db=db)
+
+
+@pytest.mark.parametrize("holder", _params(ATTRIBUTE_SOURCE_HOLDERS))
+async def test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    holder: OwnerListHolder,
+) -> None:
+    node_id, branch = await _merge_owner_deleted_after_the_branch_change(
+        db=db, default_branch=default_branch, diff_repository=diff_repository, dataset=dataset, holder=holder
+    )
+
+    kept = tuple(name for name in _branch_change(holder) if name != "network-emea")
+    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == (dataset.owners(kept) or None)
+    assert await holder.read(db=db, branch=branch, node_id=node_id) == dataset.owners(_branch_change(holder))
     await verify_graph(db=db)
 
 
@@ -834,6 +927,7 @@ DELETED_NODE_HOLDERS = [
     PROFILE,
     SOURCES,
     LINK_OWNER_PROPERTY,
+    *FIELD_SOURCES_HOLDERS,
 ]
 
 
@@ -887,7 +981,7 @@ async def test_node_deleted_on_the_default_branch_conflicts_with_an_owner_change
     await verify_graph(db=db)
 
 
-@pytest.mark.parametrize("holder", _params([ATTRIBUTE, NODE, RELATIONSHIP_ONE, SOURCES]))
+@pytest.mark.parametrize("holder", _params([ATTRIBUTE, NODE, RELATIONSHIP_ONE, SOURCES, *FIELD_SOURCES_HOLDERS]))
 async def test_merge_skips_the_owner_resolution_of_a_node_deleted_after_the_diff(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -916,4 +1010,150 @@ async def test_merge_skips_the_owner_resolution_of_a_node_deleted_after_the_diff
     assert (
         await count_active_holder_edges(db=db, branch=default_branch, node_id=node_id, edge_types=ALL_EDGE_TYPES) == 0
     )
+    await verify_graph(db=db)
+
+
+def _has_list_change(diff: EnrichedDiffRoot, node_id: str, holder: OwnerListHolder) -> bool:
+    return any(
+        attribute.name == holder.field_name and diff_property.property_type is holder.property_type
+        for node in diff.nodes
+        if node.uuid == node_id
+        for attribute in node.attributes
+        for diff_property in attribute.properties
+    )
+
+
+@pytest.mark.parametrize("holder", _params([*FIELD_SOURCES_HOLDERS, ATTRIBUTE_SOURCE_PROPERTY]))
+async def test_first_list_set_on_a_branch_is_merged_with_its_changelog(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    holder: OwnerListHolder,
+) -> None:
+    after = _branch_change(holder)
+    node_id = await holder.prepare(db=db, default_branch=default_branch, dataset=dataset, start=None)
+    branch = await create_branch(db=db, branch_name="first-list")
+    await holder.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=after)
+
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    sources = holder.diff_property(diff=diff, node_id=node_id)
+    assert (sources.previous_value, sources.new_value, sources.action, sources.conflict) == (
+        None,
+        holder.diff_value(dataset=dataset, names=after),
+        DiffAction.ADDED,
+        None,
+    )
+
+    changelogs = await _merge_changelogs(db=db, default_branch=default_branch, branch=branch, diff=diff)
+
+    for read_branch in (default_branch, branch):
+        assert await holder.read(db=db, branch=read_branch, node_id=node_id) == dataset.owners(after)
+    assert await count_active_holder_edges(db=db, branch=default_branch, node_id=node_id) == _edge_count(after)
+    assert holder.changelog(changelogs=changelogs, node_id=node_id) == holder.expected_changelog(
+        dataset=dataset, before=None, after=after
+    )
+    await verify_graph(db=db)
+
+
+@pytest.mark.parametrize(
+    ("holder", "selection"),
+    [
+        pytest.param(holder, selection, id=f"{holder.name}-{name}")
+        for holder in FIELD_SOURCES_HOLDERS
+        for selection, name in (
+            (ConflictSelection.DIFF_BRANCH, "second_branch_selected"),
+            (ConflictSelection.BASE_BRANCH, "default_branch_selected"),
+        )
+    ],
+)
+async def test_second_merged_branch_with_another_list_gives_one_list(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    holder: OwnerListHolder,
+    selection: ConflictSelection,
+) -> None:
+    node_id = await holder.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
+    first_branch = await create_branch(db=db, branch_name="first-branch")
+    second_branch = await create_branch(db=db, branch_name="second-branch")
+    first, second = ("dc-emea", "network-emea"), ("dc-emea", "security")
+    await holder.write(db=db, branch=first_branch, dataset=dataset, node_id=node_id, names=first)
+    await holder.write(db=db, branch=second_branch, dataset=dataset, node_id=node_id, names=second)
+    await update_diff(db=db, default_branch=default_branch, branch=first_branch, diff_repository=diff_repository)
+    await merge(db=db, branch=first_branch)
+    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(first)
+
+    diff = await update_diff(
+        db=db, default_branch=default_branch, branch=second_branch, diff_repository=diff_repository
+    )
+    conflict = holder.diff_property(diff=diff, node_id=node_id).conflict
+    assert conflict is not None
+    assert (conflict.base_branch_value, conflict.diff_branch_value) == (
+        dataset.owner_list(first),
+        dataset.owner_list(second),
+    )
+    await diff_repository.update_conflict_by_id(conflict_id=conflict.uuid, selection=selection)
+    await merge(db=db, branch=second_branch)
+
+    merged = second if selection is ConflictSelection.DIFF_BRANCH else first
+    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(merged)
+    assert await count_active_holder_edges(db=db, branch=default_branch, node_id=node_id) == len(merged)
+    await verify_graph(db=db)
+
+
+@pytest.mark.parametrize("holder", _params(FIELD_SOURCES_HOLDERS))
+async def test_list_change_of_a_branch_stays_in_the_diff_after_a_rebase_and_is_merged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    holder: OwnerListHolder,
+) -> None:
+    after = _branch_change(holder)
+    node_id = await holder.prepare(db=db, default_branch=default_branch, dataset=dataset, start=START)
+    branch = await create_branch(db=db, branch_name="rebase-change")
+    await holder.write(db=db, branch=branch, dataset=dataset, node_id=node_id, names=after)
+
+    await branch.rebase(db=db)
+
+    assert await holder.read(db=db, branch=branch, node_id=node_id) == dataset.owners(after)
+    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(START)
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    sources = holder.diff_property(diff=diff, node_id=node_id)
+    assert (sources.previous_value, sources.new_value, sources.action) == (
+        holder.diff_value(dataset=dataset, names=START),
+        holder.diff_value(dataset=dataset, names=after),
+        DiffAction.UPDATED,
+    )
+    await merge(db=db, branch=branch)
+    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(after)
+    assert await count_active_holder_edges(db=db, branch=default_branch, node_id=node_id) == _edge_count(after)
+    await verify_graph(db=db)
+
+
+@pytest.mark.parametrize("holder", _params(FIELD_SOURCES_HOLDERS))
+async def test_rebase_after_the_same_change_on_both_branches_leaves_no_list_change_to_merge(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    holder: OwnerListHolder,
+) -> None:
+    after = _branch_change(holder)
+    node_id, branch, diff = await _same_change_on_both_branches(
+        db=db, default_branch=default_branch, diff_repository=diff_repository, dataset=dataset, holder=holder
+    )
+    assert diff.get_all_conflicts() == {}
+
+    await branch.rebase(db=db)
+
+    assert await holder.read(db=db, branch=branch, node_id=node_id) == dataset.owners(after)
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    assert not _has_list_change(diff=diff, node_id=node_id, holder=holder)
+    edges_before_merge = await holder_edges(db=db, branch=default_branch, node_id=node_id)
+    await merge(db=db, branch=branch)
+    assert await holder_edges(db=db, branch=default_branch, node_id=node_id) == edges_before_merge
+    assert await holder.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(after)
     await verify_graph(db=db)

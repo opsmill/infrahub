@@ -258,6 +258,11 @@ async def test_clear_of_the_single_source_removes_all_sources_of_the_attribute(
 
     assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == INHERIT
     assert await _single_source_id(db, default_branch, person.id) is None
+    name, value_previous = (
+        ("source", groups[0]) if source_count == 1 else ("sources", owner_list_value(owner_ids=tuple(groups[:2])))
+    )
+    change = person.node_changelog.attributes["name"].properties[name]
+    assert (change.value, change.value_previous) == (None, value_previous)
     await verify_graph(db=db)
 
 

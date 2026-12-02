@@ -1,9 +1,11 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
 from infrahub.core.constants import RelationshipCardinality
 from infrahub.core.ownership.fields import (
+    attribute_owners_change,
+    diff_field_name,
     field_owners_holder,
     holder_from_field_name,
     stored_holder_field_name,
@@ -60,6 +62,9 @@ class RoundTripTestCase:
     field: str | None = None
     """The attribute or the relationship of the holder, and None for a holder of the node."""
 
+    sources: bool = False
+    """True for a holder of the sources of the field."""
+
 
 ROUND_TRIP_TEST_CASES = [
     RoundTripTestCase(name="node", field_name="node_metadata__owners"),
@@ -68,6 +73,7 @@ ROUND_TRIP_TEST_CASES = [
     RoundTripTestCase(name="relationship", field_name="tags__owners", field="tags"),
     RoundTripTestCase(name="relationship_target", field_name="tags__target_owners", target=True, field="tags"),
     RoundTripTestCase(name="attribute_target", field_name="name__target_owners", target=True, field="name"),
+    RoundTripTestCase(name="relationship_sources", field_name="tags__sources", field="tags", sources=True),
 ]
 
 
@@ -82,7 +88,7 @@ def _holder(test_case: RoundTripTestCase, schema_branch: SchemaBranch) -> Holder
         target=test_case.target,
     )
     assert holder is not None
-    return holder
+    return replace(holder, kind=HolderKind.SOURCES) if test_case.sources else holder
 
 
 def _schema(test_case: RoundTripTestCase, schema_branch: SchemaBranch) -> MainSchemaTypes:
@@ -105,10 +111,36 @@ def test_holder_and_field_name_map_to_each_other(test_case: RoundTripTestCase, s
     assert _holder_of_name(field_name=field_name, schema=schema, schema_branch=schema_branch) == holder
 
 
-def test_owners_of_an_attribute_have_no_reserved_field_name(schema_branch: SchemaBranch) -> None:
+@pytest.mark.parametrize(
+    "kind", [pytest.param(HolderKind.ATTRIBUTE, id="owners"), pytest.param(HolderKind.SOURCES, id="sources")]
+)
+def test_owners_and_sources_of_an_attribute_have_no_reserved_field_name(
+    schema_branch: SchemaBranch, kind: HolderKind
+) -> None:
     schema = schema_branch.get(name="TestDevice", duplicate=False)
-    holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+    holder = HolderKey(kind=kind, attribute="name")
 
     assert stored_holder_field_name(holder=holder, schema=schema, schema_branch=schema_branch) is None
+    assert diff_field_name(holder=holder, kind="TestDevice", schema_branches=[schema_branch]) == "name"
     assert _holder_of_name(field_name="name", schema=schema, schema_branch=schema_branch) is None
-    assert _holder_of_name(field_name="name__owners", schema=schema, schema_branch=schema_branch) is None
+    for suffix in ("__owners", "__sources"):
+        assert _holder_of_name(field_name=f"name{suffix}", schema=schema, schema_branch=schema_branch) is None
+
+
+@pytest.mark.parametrize(
+    ("source_ids", "previous_source_ids", "expected"),
+    [
+        pytest.param(("a",), None, ("source", "a", None), id="one_source_set"),
+        pytest.param(None, ("a", "b"), ("sources", None, '["a","b"]'), id="two_sources_cleared"),
+        pytest.param(("b", "a"), ("a",), ("sources", '["a","b"]', '["a"]'), id="source_added"),
+    ],
+)
+def test_changelog_gives_the_single_source_or_the_source_list_of_an_attribute(
+    source_ids: tuple[str, ...] | None,
+    previous_source_ids: tuple[str, ...] | None,
+    expected: tuple[str, str | None, str | None],
+) -> None:
+    assert (
+        attribute_owners_change(owner_ids=source_ids, previous_owner_ids=previous_source_ids, is_source=True)
+        == expected
+    )

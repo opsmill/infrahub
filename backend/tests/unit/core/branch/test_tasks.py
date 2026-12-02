@@ -44,11 +44,18 @@ REBASE_KEEPS_BRANCH_SIDE_CASES = [
         conflict_path="data/node-id/node_metadata__sources/property/HAS_SOURCE",
     ),
     RebaseKeepsBranchSideCase(
-        name="source_of_an_attribute_updated_on_the_default_branch",
+        name="sources_of_an_attribute_updated_on_the_default_branch",
         conflict_level=ConflictLevel.ATTRIBUTE_PROPERTY,
         base_branch_action=DiffAction.UPDATED,
-        expected=True,
+        expected=False,
         conflict_path="data/node-id/name/property/HAS_SOURCE",
+    ),
+    RebaseKeepsBranchSideCase(
+        name="sources_of_a_relationship_updated_on_the_default_branch",
+        conflict_level=ConflictLevel.ATTRIBUTE_PROPERTY,
+        base_branch_action=DiffAction.UPDATED,
+        expected=False,
+        conflict_path="data/node-id/rack__sources/property/HAS_SOURCE",
     ),
     RebaseKeepsBranchSideCase(
         name="owners_that_a_profile_gives_updated_on_the_default_branch",

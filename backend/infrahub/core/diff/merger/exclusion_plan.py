@@ -166,14 +166,24 @@ class MergeExclusionPlanBuilder:
                             edge_type=prop.property_type.value,
                         )
                     )
-                    if is_list_property(field_name=attribute.name, property_type=prop.property_type) and (
-                        holder := _owner_holder(node=node, field_name=attribute.name, schema_branch=schema_branch)
+                    if is_list_property(property_type=prop.property_type) and (
+                        holder := _owner_holder(
+                            node=node,
+                            field_name=attribute.name,
+                            property_type=prop.property_type,
+                            schema_branch=schema_branch,
+                        )
                     ):
                         self._plan.excluded_owner_holders.append(OwnerHolderPath(node_uuid=node.uuid, holder=holder))
                 elif conflict.selected_branch is ConflictSelection.DIFF_BRANCH and is_list_property(
-                    field_name=attribute.name, property_type=prop.property_type
+                    property_type=prop.property_type
                 ):
-                    holder = _owner_holder(node=node, field_name=attribute.name, schema_branch=schema_branch)
+                    holder = _owner_holder(
+                        node=node,
+                        field_name=attribute.name,
+                        property_type=prop.property_type,
+                        schema_branch=schema_branch,
+                    )
                     if holder is None:
                         continue
                     self._plan.owner_diff_resolutions.append(
@@ -295,12 +305,14 @@ class MergeExclusionPlanBuilder:
                 )
 
 
-def _owner_holder(node: EnrichedDiffNode, field_name: str, schema_branch: SchemaBranch) -> HolderKey | None:
-    """Return the holder that the diff shows the owners of under a field name of a node.
+def _owner_holder(
+    node: EnrichedDiffNode, field_name: str, property_type: DatabaseEdgeType, schema_branch: SchemaBranch
+) -> HolderKey | None:
+    """Return the holder of the owners or the sources that the diff shows under an attribute name of a node.
 
     Returns:
-        None for the reserved name of the owners of a field that the schema lacks, for example after the branch
-        removed the relationship.
+        None for the reserved name of the owners or the sources of a relationship that the schema lacks, for example
+        after the branch removed the relationship.
 
     """
     holder = holder_from_field_name(field_name=field_name)
@@ -318,4 +330,5 @@ def _owner_holder(node: EnrichedDiffNode, field_name: str, schema_branch: Schema
             field_name=field_name,
         )
         return None
-    return HolderKey(kind=HolderKind.ATTRIBUTE, attribute=field_name)
+    kind = HolderKind.SOURCES if property_type is DatabaseEdgeType.HAS_SOURCE else HolderKind.ATTRIBUTE
+    return HolderKey(kind=kind, attribute=field_name)

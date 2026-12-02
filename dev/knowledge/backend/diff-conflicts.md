@@ -19,7 +19,8 @@ resolution in favor of the branch cannot save it. A conflict on any owner list o
 attribute-level in the diff, but it also blocks the rebase. These lists are the owners of a node
 (`node_metadata__owners`), of an attribute (the `HAS_OWNER` property of the attribute) and of a
 relationship field, the owners that a profile or an object template gives, and the sources of a
-node (`node_metadata__sources`). Each list is a set of edges, so the branch would read the owners or
+node (`node_metadata__sources`), of an attribute (the `HAS_SOURCE` property of the attribute) and
+of a relationship (`<relationship>__sources`). Each list is a set of edges, so the branch would read the owners or
 the sources that the default branch added next to its own. The gate is the explicit
 check in `rebase_branch` (`backend/infrahub/core/branch/tasks.py`) — do not reuse `resolvable` as
 "rebasable".
@@ -32,10 +33,11 @@ owner edge and then gives the holder the list of owners of the branch (`OwnerDif
 branch added would stay otherwise. The default branch can delete the node after the last diff
 update, so the merge skips the list of a node that is not active, and logs a warning.
 
-The diff reads the owners of an attribute as one list, like the owners of a node:
-`DiffQueryParser` skips the `HAS_OWNER` paths of attributes, and `OwnershipDiffer` adds one
-`HAS_OWNER` property with the whole list to the attribute. The `HAS_OWNER` property of a
-relationship link keeps one owner ID. `DiffCalculator` reads the owner changes of the branch before
+The diff reads the owners and the sources of an attribute as lists, like the owners of a node:
+`DiffQueryParser` skips the `HAS_OWNER` and `HAS_SOURCE` paths of attributes, and
+`OwnershipDiffer` adds one `HAS_OWNER` property and one `HAS_SOURCE` property with the whole list
+to the attribute. The `HAS_OWNER` and `HAS_SOURCE` properties of a relationship link keep one
+peer ID. `DiffCalculator` reads the owner changes of the branch before
 the queries of the default branch, and adds each changed node to their scope. So a node that the
 default branch deletes gives a node conflict, also when the branch changed only its owners or
 sources. `OwnershipDiffer` also reads the owner changes of the default branch for each node that
@@ -47,9 +49,10 @@ owners. The diff shows this holder as an update with the same list at both ends,
 closes the mark on the default branch. Such an update gives no conflict with a change of the list
 on the other branch (`ConflictsEnricher._have_same_value`).
 
-The owners of a relationship field, and the owners that a profile or an object template gives to
-its nodes or to one field, show as an attribute with a reserved name: `<relationship>__owners`,
-`node_metadata__target_owners` and `<field>__target_owners`. The schema of the diff branch gives
+The owners and the sources of a relationship, and the owners that a profile or an object template
+gives to its nodes or to one attribute or relationship, show as an attribute with a reserved name:
+`<relationship>__owners`, `<relationship>__sources`, `node_metadata__target_owners` and
+`<field>__target_owners`. The schema of the diff branch gives
 the field name from the key of the `LineageSet`, so a set whose field the schema lacks is not in the
 diff. For a change of the base branch on a kind that the schema of the diff branch does not have, for
 example after a kind migration on the base branch, the schema of the base branch gives the name. The merge reads the edges and not the diff, so it still merges that set.
@@ -57,8 +60,9 @@ example after a kind migration on the base branch, the schema of the base branch
 conflict from its reserved name. When that schema lacks the field, the merge skips the resolution
 and writes a log line.
 
-The sources of a node show as the attribute `node_metadata__sources`, with one `HAS_SOURCE` property
-that holds the whole list of sources. The rules of an owner list apply to it: the conflict rule, the
-two resolutions of the merge, and the block of the rebase. `is_list_property` in
-`backend/infrahub/core/ownership/fields.py` tells this property apart from the `HAS_SOURCE`
-property of an attribute, which keeps one source ID.
+The sources of a node show as the attribute `node_metadata__sources`, and the sources of a
+relationship as `<relationship>__sources`, each with one `HAS_SOURCE` property that holds the
+whole list of sources. The value of each list is a JSON list of the sorted source IDs. The rules of
+an owner list apply to each source list: the conflict rule, the two resolutions of the merge, and
+the block of the rebase (`is_list_property` and `is_owner_list_path` in
+`backend/infrahub/core/ownership/fields.py`).

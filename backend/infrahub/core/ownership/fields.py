@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import ujson
@@ -35,8 +36,12 @@ NODE_FIELDS = {
 
 FIELD_OWNERS_SUFFIX = "__owners"
 FIELD_TARGET_OWNERS_SUFFIX = "__target_owners"
+FIELD_SOURCES_SUFFIX = "__sources"
 ATTRIBUTE_OWNERS_PROPERTY = "owners"
 """The property that a changelog records the owner list of an attribute under."""
+
+ATTRIBUTE_SOURCES_PROPERTY = "sources"
+"""The property that a changelog records the source list of an attribute under."""
 
 OWNERS_CHANGELOG_KIND = "List"
 """The attribute kind that a changelog gives to the owner list of a holder."""
@@ -59,10 +64,12 @@ def holder_field_name(holder: HolderKey, field: str | None = None) -> str:
     """
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
-    if holder.kind == HolderKind.ATTRIBUTE and holder.attribute:
-        return holder.attribute
+    if is_attribute_holder(holder=holder):
+        return str(holder.attribute)
     if field and holder.kind == HolderKind.FIELD_SET:
         return f"{field}{FIELD_OWNERS_SUFFIX}"
+    if field and holder.kind == HolderKind.SOURCES:
+        return f"{field}{FIELD_SOURCES_SUFFIX}"
     if field and holder.kind == HolderKind.TARGET_SET:
         return f"{field}{FIELD_TARGET_OWNERS_SUFFIX}"
     raise ValueError(f"The diff has no field name for the owners of a {holder.kind.value} holder")
@@ -77,13 +84,13 @@ def stored_holder_field_name(holder: HolderKey, schema: MainSchemaTypes, schema_
         schema_branch: The schema of the branch of the node.
 
     Returns:
-        None for the owners of an attribute and for the sources of an attribute or of a relationship, which have no
-        reserved name, and when the kind has no field for the holder.
+        None for the owners and the sources of an attribute, which have no reserved name, and when the kind has no
+        attribute or relationship for the holder.
 
     """
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
-    if holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}:
+    if is_attribute_holder(holder=holder):
         return None
     if holder.kind == HolderKind.TARGET_SET:
         # A profile or an object template gives owners to the fields of the kind that it is for.
@@ -99,7 +106,7 @@ def diff_field_name(holder: HolderKey, kind: str, schema_branches: list[SchemaBr
         None when no schema has the kind of a set holder, or when the kind has no field for the holder.
 
     """
-    if holder.kind == HolderKind.ATTRIBUTE:
+    if is_attribute_holder(holder=holder):
         return holder.attribute
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
@@ -119,20 +126,25 @@ def owner_list_value(owner_ids: tuple[str, ...] | None) -> str | None:
 
 
 def attribute_owners_change(
-    owner_ids: tuple[str, ...] | None, previous_owner_ids: tuple[str, ...] | None
+    owner_ids: tuple[str, ...] | None, previous_owner_ids: tuple[str, ...] | None, is_source: bool = False
 ) -> tuple[str, str | None, str | None]:
     """Return the property, the value and the previous value that a changelog records for the owners of an attribute.
 
     A change between one owner and none gives the `owner` property with the owner IDs, as the save of the `owner`
-    property does. Any other change gives the `owners` property with the owner lists.
+    property does. Any other change gives the `owners` property with the owner lists. With `is_source`, the same
+    rule gives the `source` or the `sources` property.
     """
     if all(ids is None or len(ids) == 1 for ids in (owner_ids, previous_owner_ids)):
         return (
-            NodeProperty.OWNER.value,
+            NodeProperty.SOURCE.value if is_source else NodeProperty.OWNER.value,
             owner_ids[0] if owner_ids else None,
             previous_owner_ids[0] if previous_owner_ids else None,
         )
-    return ATTRIBUTE_OWNERS_PROPERTY, owner_list_value(owner_ids=owner_ids), owner_list_value(previous_owner_ids)
+    return (
+        ATTRIBUTE_SOURCES_PROPERTY if is_source else ATTRIBUTE_OWNERS_PROPERTY,
+        owner_list_value(owner_ids=owner_ids),
+        owner_list_value(previous_owner_ids),
+    )
 
 
 def holder_from_field_name(field_name: str) -> HolderKey | None:
@@ -156,16 +168,26 @@ def field_owners_holder(field_name: str, schema: MainSchemaTypes, schema_branch:
         # A profile or an object template gives owners to the fields of the kind that it is for.
         schema = schema_branch.get(name=schema.name, duplicate=False)
         return field_holder(schema=schema, field_name=field_name.removesuffix(FIELD_TARGET_OWNERS_SUFFIX), target=True)
-    if not field_name.endswith(FIELD_OWNERS_SUFFIX):
-        return None
-    holder = field_holder(schema=schema, field_name=field_name.removesuffix(FIELD_OWNERS_SUFFIX))
-    # The diff shows the owners of an attribute under the name of the attribute.
-    return holder if holder and holder.kind == HolderKind.FIELD_SET else None
+    for suffix in (FIELD_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX):
+        if field_name.endswith(suffix):
+            holder = field_holder(schema=schema, field_name=field_name.removesuffix(suffix))
+            # The diff shows the owners and the sources of an attribute under the name of the attribute.
+            if holder is None or holder.kind != HolderKind.FIELD_SET:
+                return None
+            return holder if suffix == FIELD_OWNERS_SUFFIX else replace(holder, kind=HolderKind.SOURCES)
+    return None
 
 
 def is_owners_field_name(field_name: str) -> bool:
-    """Tell if a field name is a reserved name for the owner list of a holder, or for the sources of a node."""
-    return field_name == NODE_SOURCES_FIELD or field_name.endswith((FIELD_OWNERS_SUFFIX, FIELD_TARGET_OWNERS_SUFFIX))
+    """Tell if an attribute name of the diff is a reserved name for the owner list or the source list of a holder."""
+    return field_name == NODE_SOURCES_FIELD or field_name.endswith(
+        (FIELD_OWNERS_SUFFIX, FIELD_TARGET_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX)
+    )
+
+
+def is_attribute_holder(holder: HolderKey) -> bool:
+    """Tell if a holder is the vertex of an attribute, for its owners or for its sources."""
+    return holder.attribute is not None and holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
 
 
 def list_property_type(holder: HolderKey) -> DatabaseEdgeType:
@@ -173,11 +195,9 @@ def list_property_type(holder: HolderKey) -> DatabaseEdgeType:
     return DatabaseEdgeType.HAS_SOURCE if holder.kind == HolderKind.SOURCES else DatabaseEdgeType.HAS_OWNER
 
 
-def is_list_property(field_name: str, property_type: DatabaseEdgeType) -> bool:
-    """Tell if a property of a node field in the diff is the owner list of a holder or the sources of a node."""
-    if property_type is DatabaseEdgeType.HAS_SOURCE:
-        return field_name == NODE_SOURCES_FIELD
-    return property_type is DatabaseEdgeType.HAS_OWNER
+def is_list_property(property_type: DatabaseEdgeType) -> bool:
+    """Tell if a property of an attribute in the diff is the owner list or the source list of a holder."""
+    return property_type in {DatabaseEdgeType.HAS_OWNER, DatabaseEdgeType.HAS_SOURCE}
 
 
 def deleted_label(is_source: bool) -> str:
@@ -188,10 +208,7 @@ def deleted_label(is_source: bool) -> str:
 def is_owner_list_path(path: str) -> bool:
     """Tell if the path identifier of a property of a node field in the diff is an owner list or a source list."""
     return path.endswith(
-        (
-            f"/property/{DatabaseEdgeType.HAS_OWNER.value}",
-            f"/{NODE_SOURCES_FIELD}/property/{DatabaseEdgeType.HAS_SOURCE.value}",
-        )
+        (f"/property/{DatabaseEdgeType.HAS_OWNER.value}", f"/property/{DatabaseEdgeType.HAS_SOURCE.value}")
     )
 
 
