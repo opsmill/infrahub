@@ -1,5 +1,5 @@
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -228,6 +228,79 @@ ORDER BY edge_type, owner_id
         type=QueryType.READ,
     )
     assert sets[0]["sets"] == 1
+    await verify_graph(db=db, kinds=[PREVIOUS_KIND, NEW_KIND])
+
+
+async def _read_sources(
+    db: InfrahubDatabase, branch: Branch, node_ids: list[str]
+) -> dict[str, dict[HolderKey, tuple[str, ...] | None]]:
+    """Return the sources of each attribute and each relationship of the nodes, by node ID."""
+    stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=node_ids, attributes=True)
+    return {
+        node_id: {
+            holder: state.owner_ids
+            for holder, state in stored[node_id].holders.items()
+            if holder.kind == HolderKind.SOURCES and holder != NODE_SOURCES_HOLDER
+        }
+        for node_id in node_ids
+    }
+
+
+@pytest.mark.parametrize("on_branch", [pytest.param(False, id="default_branch"), pytest.param(True, id="branch")])
+async def test_sources_of_attributes_and_relationships_follow_the_node_when_its_kind_changes(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    on_branch: bool,
+) -> None:
+    """The person keeps the sources of its fields, and stays a source of the fields of its car."""
+    group_ids = await create_groups(db=db)
+    person = await _create_person(db=db)
+    car = await Node.init(db=db, schema="TestCar")
+    await car.new(db=db, name="accord", owner=person)
+    await car.save(db=db)
+    person_schema = registry.schema.get(name=PREVIOUS_KIND, branch=default_branch, duplicate=False)
+    car_schema = registry.schema.get(name="TestCar", branch=default_branch, duplicate=False)
+    cars_holder = field_holder(schema=person_schema, field_name="cars")
+    owner_holder = field_holder(schema=car_schema, field_name="owner")
+    assert cars_holder is not None
+    assert owner_holder is not None
+    name_sources = HolderKey(kind=HolderKind.SOURCES, attribute="name")
+    sources = {
+        person.id: {
+            name_sources: tuple(sorted([group_ids["dc-emea"], group_ids["security"]])),
+            replace(cars_holder, kind=HolderKind.SOURCES): tuple(
+                sorted([group_ids["network-emea"], group_ids["dc-emea"]])
+            ),
+        },
+        car.id: {
+            name_sources: tuple(sorted([person.id, group_ids["security"]])),
+            replace(owner_holder, kind=HolderKind.SOURCES): (person.id,),
+        },
+    }
+    for node_id, holders in sources.items():
+        for holder, source_ids in holders.items():
+            await set_owners(db=db, branch=default_branch, node_id=node_id, owner_ids=source_ids, holder=holder)
+    branch = await create_branch(branch_name="branch2", db=db) if on_branch else default_branch
+    assert await _read_sources(db=db, branch=branch, node_ids=list(sources)) == sources
+
+    await _change_kind(db=db, branch=branch)
+
+    assert await _read_sources(db=db, branch=branch, node_ids=list(sources)) == sources
+    if on_branch:
+        assert await _read_sources(db=db, branch=default_branch, node_ids=list(sources)) == sources
+    rows = await db.execute_query(
+        query="""
+MATCH (holder:Attribute|LineageSet)-[r:HAS_SOURCE]->(n:Node {uuid: $node_id})
+WHERE r.status = "active" AND r.to IS NULL AND r.branch = $branch
+RETURN n.kind AS kind, labels(holder)[0] AS holder
+ORDER BY holder
+        """,
+        params={"node_id": person.id, "branch": branch.name},
+        type=QueryType.READ,
+    )
+    assert [(row["kind"], row["holder"]) for row in rows] == [(NEW_KIND, "Attribute"), (NEW_KIND, "LineageSet")]
     await verify_graph(db=db, kinds=[PREVIOUS_KIND, NEW_KIND])
 
 

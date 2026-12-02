@@ -122,14 +122,14 @@ async def _read(db: InfrahubDatabase, branch: Branch, field_owners: FieldOwners)
 
 
 async def _open_edges_of_removed_attributes(db: InfrahubDatabase) -> int:
-    """Count the open owner edges and template marks of the attributes that their node no longer holds."""
+    """Count the open owner edges, source edges and template marks of the attributes that their node no longer holds."""
     query = """
     MATCH ()-[held:HAS_ATTRIBUTE]->(a:Attribute)
     WITH a, held
     ORDER BY held.from DESC
     WITH a, head(collect(held.status)) AS latest_status
     WHERE latest_status = "deleted"
-    MATCH (a)-[r:HAS_OWNER|HAS_OWNER_SOURCE]->()
+    MATCH (a)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
     WHERE r.status = "active" AND r.to IS NULL
     RETURN count(r) AS total
     """
@@ -327,6 +327,67 @@ async def test_owners_of_a_field_follow_a_rename_and_end_with_a_removal(
     result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
     assert not result.errors
     assert await _read(db=db, branch=default_branch, field_owners=field_owners) == after
+    assert await _open_edges_of_detached_sets(db=db) == 0
+    assert await _open_edges_of_removed_attributes(db=db) == 0
+    await verify_graph(db=db)
+
+
+def _field_sources(
+    branch: Branch,
+    source_ids: tuple[str, ...],
+    attribute: str | None = ATTRIBUTE,
+    relationship: str | None = RELATIONSHIP,
+) -> dict[HolderKey, tuple[str, ...] | None]:
+    """Return the sources that the fields hold when the schema of the branch names them so. None is a removed field."""
+    sources: dict[HolderKey, tuple[str, ...] | None] = {}
+    if attribute is not None:
+        sources[HolderKey(kind=HolderKind.SOURCES, attribute=attribute)] = source_ids
+    if relationship is not None:
+        holder = field_holder(
+            schema=registry.schema.get(name=CAR_KIND, branch=branch, duplicate=False), field_name=relationship
+        )
+        assert holder is not None
+        sources[replace(holder, kind=HolderKind.SOURCES)] = source_ids
+    return sources
+
+
+async def _read_sources(db: InfrahubDatabase, branch: Branch, node_id: str) -> dict[HolderKey, tuple[str, ...] | None]:
+    stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=[node_id], attributes=True)
+    return {
+        holder: state.owner_ids
+        for holder, state in stored[node_id].holders.items()
+        if holder.kind == HolderKind.SOURCES
+    }
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FIELD_MIGRATION_TEST_CASES])
+async def test_sources_of_a_field_follow_a_rename_and_end_with_a_removal(
+    db: InfrahubDatabase, default_branch: Branch, field_owners: FieldOwners, test_case: FieldMigrationTestCase
+) -> None:
+    car_id = field_owners.node_ids["car"]
+    source_ids = tuple(sorted(field_owners.group_ids[name] for name in ("dc-emea", "security")))
+    before = _field_sources(branch=default_branch, source_ids=source_ids)
+    for holder in before:
+        await set_owners(db=db, branch=default_branch, node_id=car_id, owner_ids=source_ids, holder=holder)
+    assert await _read_sources(db=db, branch=default_branch, node_id=car_id) == before
+    branch = await create_branch(db=db, branch_name="field-migration") if test_case.on_branch else default_branch
+
+    migration = MIGRATIONS[test_case.migrate](branch)
+    result = await migration.execute(migration_input=MigrationInput(db=db), branch=branch)
+    assert not result.errors
+
+    after = _field_sources(
+        branch=branch, source_ids=source_ids, attribute=test_case.attribute, relationship=test_case.relationship
+    )
+    assert await _read_sources(db=db, branch=branch, node_id=car_id) == after
+    if test_case.on_branch:
+        assert await _read_sources(db=db, branch=default_branch, node_id=car_id) == before
+        await _merge(db=db, default_branch=default_branch, branch=branch)
+        # The merge of a branch runs the schema migrations on the default branch after the merge of the graph.
+        migration = MIGRATIONS[test_case.migrate](default_branch)
+        result = await migration.execute(migration_input=MigrationInput(db=db), branch=default_branch)
+        assert not result.errors
+        assert await _read_sources(db=db, branch=default_branch, node_id=car_id) == after
     assert await _open_edges_of_detached_sets(db=db) == 0
     assert await _open_edges_of_removed_attributes(db=db) == 0
     await verify_graph(db=db)
