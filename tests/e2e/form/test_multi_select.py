@@ -60,3 +60,9 @@ class TestVerifyMultiSelectBehaviour:
         await admin_page.get_by_test_id("new-object-form").get_by_label("Name *").fill("new tag")
         await admin_page.get_by_test_id("new-object-form").get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("new tag×")).to_be_visible()
+
+        # The tag created from the multi-select is offered again once it is deselected
+        await admin_page.get_by_text("new tag×").get_by_label("Remove").click()
+        if not await admin_page.get_by_role("button", name="+ Add new Tag").is_visible():
+            await admin_page.get_by_label("Tags").click()
+        await expect(admin_page.get_by_role("option", name="new tag")).to_be_visible()

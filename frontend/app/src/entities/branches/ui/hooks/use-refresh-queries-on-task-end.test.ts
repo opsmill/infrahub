@@ -5,8 +5,7 @@ import { renderHook } from "vitest-browser-react";
 
 import { queryClient } from "@/shared/api/rest/client";
 
-import { branchGitStatusQueryKeys } from "@/entities/branch-git-status/ui/queries/branch-git-status.query-keys";
-import { useRefreshBranchGitStatusOnTaskEnd } from "@/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end";
+import { useRefreshQueriesOnTaskEnd } from "@/entities/branches/ui/hooks/use-refresh-queries-on-task-end";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
@@ -14,10 +13,15 @@ vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
 const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(QueryClientProvider, { client: queryClient }, children);
 
-const gitStatusInvalidations = () =>
-  vi
-    .mocked(queryClient.invalidateQueries)
-    .mock.calls.filter(([filters]) => filters?.queryKey === branchGitStatusQueryKeys.all).length;
+const CACHED_QUERY_KEYS = [
+  ["branch-git-status", "repositories", { branchName: "feature-1" }],
+  ["branches", "feature-1"],
+  ["objects", "main", null, "InfraDevice"],
+  ["schema", "hash", { branchName: "main", atDate: null }],
+];
+
+const invalidatedQueryKeys = () =>
+  CACHED_QUERY_KEYS.filter((queryKey) => queryClient.getQueryState(queryKey)?.isInvalidated);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -26,40 +30,43 @@ afterEach(() => {
   queryClient.clear();
 });
 
-describe("useRefreshBranchGitStatusOnTaskEnd", () => {
+describe("useRefreshQueriesOnTaskEnd", () => {
   test("checks nothing until a task is known", async () => {
     // WHEN
-    await renderHook(() => useRefreshBranchGitStatusOnTaskEnd(null), { wrapper });
+    await renderHook(() => useRefreshQueriesOnTaskEnd(null), { wrapper });
 
     // THEN
     expect(isTaskFinished).not.toHaveBeenCalled();
   });
 
-  test("refreshes the branch Git status once when the task ends, then stops checking", async () => {
-    // GIVEN a task that ends on the second check
+  test("marks every cached query stale once when the task ends, then stops checking", async () => {
+    // GIVEN cached queries and a task that ends on the second check
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(isTaskFinished).mockResolvedValueOnce(false).mockResolvedValue(true);
-    vi.spyOn(queryClient, "invalidateQueries");
+    for (const queryKey of CACHED_QUERY_KEYS) {
+      queryClient.setQueryData(queryKey, "cached");
+    }
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
 
     // WHEN the task is still running
-    await renderHook(() => useRefreshBranchGitStatusOnTaskEnd("task-1"), { wrapper });
+    await renderHook(() => useRefreshQueriesOnTaskEnd("task-1"), { wrapper });
     await expect.poll(() => vi.mocked(isTaskFinished).mock.calls.length).toBe(1);
 
-    // THEN the Git status is left alone
-    expect(gitStatusInvalidations()).toBe(0);
+    // THEN the cached queries are left alone
+    expect(invalidatedQueryKeys()).toEqual([]);
 
     // WHEN the next check finds the task ended
     await vi.advanceTimersByTimeAsync(5000);
 
-    // THEN the Git status is refreshed once
-    await expect.poll(() => gitStatusInvalidations()).toBe(1);
+    // THEN every cached query is marked stale
+    await expect.poll(() => invalidatedQueryKeys()).toEqual(CACHED_QUERY_KEYS);
     expect(isTaskFinished).toHaveBeenCalledWith({ taskId: "task-1" });
 
     // WHEN more time passes
     await vi.advanceTimersByTimeAsync(15_000);
 
-    // THEN the task is not checked again and the Git status is not refreshed again
+    // THEN the task is not checked again and the queries are not refreshed again
     expect(isTaskFinished).toHaveBeenCalledTimes(2);
-    expect(gitStatusInvalidations()).toBe(1);
+    expect(invalidateSpy).toHaveBeenCalledTimes(1);
   });
 });

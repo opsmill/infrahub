@@ -1,0 +1,1 @@
+Changed the web interface to reuse the data it loaded in the last 30 seconds instead of the last 2 seconds, so that opening a page again sends fewer requests; a change made by another user or by a background task can now take up to 30 seconds to appear on a page that is opened again.

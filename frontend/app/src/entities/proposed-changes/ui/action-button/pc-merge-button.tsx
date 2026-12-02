@@ -24,9 +24,8 @@ export const MergeButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
 
   const { mutate, isPending } = useUpdateObjectMutation({
     onSuccess: async () => {
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey.includes(proposedChangesDetails.id),
-      });
+      // A merge can change any query read from the destination branch, and it closes the source branch.
+      queryClient.invalidateQueries();
       const deleteBranchAfterMerge = config.main.delete_branch_after_merge;
       const sourceBranch = proposedChangesDetails.source_branch?.value;
 

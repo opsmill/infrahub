@@ -7,9 +7,13 @@ import { type GetEventsParams, getEvents } from "@/entities/events/domain/use-ca
 
 interface GetEventsQueryOptions extends GetEventsParams {}
 
+// The server stores the events of a write after it has answered, so no mutation can refresh this list at the right time.
+const EVENTS_STALE_TIME_MS = 0;
+
 export function getEventsQueryOptions(filters: GetEventsParams) {
   return infiniteQueryOptions({
     queryKey: ["events", filters],
+    staleTime: EVENTS_STALE_TIME_MS,
     queryFn: ({ pageParam }) =>
       getEvents({
         ...filters,

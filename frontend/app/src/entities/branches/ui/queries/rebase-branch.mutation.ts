@@ -10,8 +10,14 @@ export const useRebaseBranch = () => {
 
   return useMutation({
     mutationFn: rebaseBranch,
-    onSuccess: () => {
-      // The rebase can run as a background task, so this refresh shows only its start.
+    onSuccess: ({ relatedTaskId }) => {
+      if (relatedTaskId === null) {
+        // Without a background task the rebase has ended, and it can change any query read from the branch.
+        queryClient.invalidateQueries();
+        return;
+      }
+
+      // The rebase runs as a background task, so this refresh shows only its start.
       queryClient.invalidateQueries({ queryKey: branchesQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: tasksQueryKeys.all });
       queryClient.invalidateQueries({ queryKey: branchGitStatusQueryKeys.all });
