@@ -69,6 +69,7 @@ from infrahub.core.schema.derivation import (
     SchemaDerivation,
     SchemaValueRef,
     attribute_unique_value,
+    attribute_value,
     changed_fields_named_by,
     element_property_derivation,
     human_friendly_id_value,
@@ -141,7 +142,7 @@ def _removed_inherited_element_sources(
     # A load deletes a removed element from its generic before processing, so the generic may no longer hold it.
     return (
         *(
-            SchemaValueRef(kind=generic_kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name)
+            attribute_value(kind=generic_kind, attribute_name=attribute_name)
             for attribute_name in sorted(attribute_names)
             if attribute_name in named
             for generic_kind in node.inherit_from
@@ -2212,9 +2213,7 @@ class SchemaBranch:
         return generic_fields_map
 
     def process_inheritance(self) -> list[SchemaDerivation]:
-        """Extend all the nodes with the attributes and relationships.
-
-        from the Interface objects defined in inherited_from, and return the values of the nodes that changed.
+        """Extend each node with what it inherits from its generics, and return the records of the values it changed.
 
         Raises:
             ValueError: When a node inherits from incompatible generics or references a generic that does not exist.

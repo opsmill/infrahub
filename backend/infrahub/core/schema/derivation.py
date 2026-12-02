@@ -150,11 +150,16 @@ def uniqueness_constraint_value(*, kind: str, paths: Iterable[str]) -> SchemaVal
     )
 
 
+def attribute_value(*, kind: str, attribute_name: str, property_name: str | None = None) -> SchemaValueRef:
+    """Return the reference to an attribute, or to one property of it."""
+    return SchemaValueRef(
+        kind=kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name, property_name=property_name
+    )
+
+
 def attribute_unique_value(*, kind: str, attribute_name: str) -> SchemaValueRef:
     """Return the reference to `unique` of an attribute."""
-    return SchemaValueRef(
-        kind=kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name, property_name=UNIQUE_PROPERTY
-    )
+    return attribute_value(kind=kind, attribute_name=attribute_name, property_name=UNIQUE_PROPERTY)
 
 
 def relationship_value(*, kind: str, relationship_name: str, property_name: str | None = None) -> SchemaValueRef:
