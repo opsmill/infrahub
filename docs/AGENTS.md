@@ -147,6 +147,7 @@ The `migrate-feature-page` skill documents the full workflow.
 
 - Use "simple", "easy", or "just" (minimizes complexity)
 - Leave broken links
+- Link a GitHub issue, PR or Jira ticket outside the release notes, whether to say where a question is discussed or beside a known limitation — describe the current behavior and, when there is one, the workaround
 - Commit large unoptimized images
 - Skip alt text for images
 - Mix guide and topic content in the same document
