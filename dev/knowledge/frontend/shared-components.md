@@ -178,7 +178,7 @@ Import another entity's `domain/` types and async functions, or its `ui/` hooks/
 | `entities/branches` | `useGetBranches`, `BranchListItem` |
 | `entities/nodes/object` | `useGetObject` from `ui/queries/get-object.query.ts` |
 | `entities/nodes/relationships` | `RelationshipComboboxList`, `AddRelationshipAction` |
-| `entities/navigation` | One search match as the search dialog and the search results page show it: `useGetSearchResultObject` with `SearchResultNodeSummary` and its skeleton (`ui/search-anywhere/search-result-node.tsx`); the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`) |
+| `entities/navigation` | One search match as the search dialog and the search results page show it: `useGetSearchResultObject` (`ui/queries/get-search-result-objects.query.ts`) with `SearchResultNodeSummary` and its skeleton (`ui/search-anywhere/search-result-node.tsx`). Pass each row the ids that `batchSearchResultsByKind` (`domain/rules/batch-search-results-by-kind.ts`) pairs with it, so the rows of one kind in a batch load with one request; the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`) |
 
 ## Discovery checklist before writing new code
 

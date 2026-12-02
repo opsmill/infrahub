@@ -8,37 +8,15 @@ import { classNames } from "@/shared/utils/common";
 
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
-import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import type {
   NodeAttributeWithMetadata,
   NodeObjectWithMetadata,
 } from "@/entities/nodes/object/domain/model/node";
 import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { getSchemaObjectColumns } from "@/entities/nodes/object/ui/object-table/get-schema-object-columns";
-import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
-import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
-
-export function useGetSearchResultObject(node: ObjectResult) {
-  const { schema } = useSchema(node.kind);
-  const {
-    data: object,
-    isPending,
-    error,
-  } = useGetObject(
-    {
-      objectSchema: schema!,
-      objectId: node.id,
-      getRelationshipsVisible: (relationships) =>
-        relationships.filter((rel) => rel.cardinality === "one"),
-    },
-    { refetchOnWindowFocus: false } // Otherwise every loaded row refetches at once.
-  );
-
-  return { schema, object, isPending, error };
-}
 
 const MAX_ATTRIBUTE_COLUMNS = 7;
 

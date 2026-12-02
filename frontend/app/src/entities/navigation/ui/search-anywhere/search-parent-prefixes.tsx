@@ -3,8 +3,12 @@ import { useAtomValue } from "jotai";
 
 import { useDebounce } from "@/shared/hooks/useDebounce";
 
+import { batchSearchResultsByKind } from "@/entities/navigation/domain/rules/batch-search-results-by-kind";
 import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
-import { useGetSearchAnywhere } from "@/entities/navigation/ui/queries/search-anywhere.query";
+import {
+  SEARCH_BATCH_SIZE,
+  useGetSearchAnywhere,
+} from "@/entities/navigation/ui/queries/search-anywhere.query";
 import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
 import { NodesOptions } from "@/entities/navigation/ui/search-anywhere/search-nodes";
@@ -35,9 +39,11 @@ export const SearchParentPrefixes = () => {
 
   return (
     <SearchAnywhereGroup heading="Parent Prefixes">
-      {data.parentPrefixes.map((node) => (
-        <NodesOptions key={node.id} node={node} />
-      ))}
+      {batchSearchResultsByKind(data.parentPrefixes, SEARCH_BATCH_SIZE).map(
+        ({ node, batchIds }) => (
+          <NodesOptions key={node.id} node={node} batchIds={batchIds} />
+        )
+      )}
     </SearchAnywhereGroup>
   );
 };

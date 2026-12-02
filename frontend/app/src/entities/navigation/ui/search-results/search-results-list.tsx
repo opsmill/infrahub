@@ -9,6 +9,7 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { classNames } from "@/shared/utils/common";
 import { getOffset } from "@/shared/utils/table-pagination";
 
+import { batchSearchResultsByKind } from "@/entities/navigation/domain/rules/batch-search-results-by-kind";
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import {
   SEARCH_RESULTS_PAGE_SIZE,
@@ -137,8 +138,8 @@ function SearchResultsSection({
         <p className="px-2 pb-1.5 text-foreground-muted text-sm">{emptyMessage}</p>
       ) : (
         <ul aria-busy={isLoading} className={classNames(isLoading && "opacity-60")}>
-          {nodes.map((node) => (
-            <SearchResultLink key={node.id} node={node} />
+          {batchSearchResultsByKind(nodes, SEARCH_RESULTS_PAGE_SIZE).map(({ node, batchIds }) => (
+            <SearchResultLink key={node.id} node={node} batchIds={batchIds} />
           ))}
         </ul>
       )}
