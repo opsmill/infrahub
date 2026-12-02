@@ -15,12 +15,12 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationSection,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.history_reader import SchemaOperationMigrationLink
 from infrahub.core.schema_change.models import (
     SchemaChange,
     SchemaChangeApplication,
     SchemaChangeMigration,
     SchemaChangeOperation,
+    SchemaOperationMigrationLink,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer

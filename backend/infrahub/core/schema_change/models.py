@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from infrahub.core.constants import SchemaPathType
+    from infrahub.core.constants import SchemaOperationCause, SchemaPathType
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
         SchemaChangeMigrationStatus,
@@ -91,3 +91,11 @@ class SchemaChangeMigration:
     property_name: str | None = None
     nbr_migrations_executed: int | None = None
     errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SchemaOperationMigrationLink:
+    """One migration record that an operation caused, with whether the operation stated or derived its value."""
+
+    cause: SchemaOperationCause
+    migration: SchemaChangeMigration

@@ -9,10 +9,14 @@ from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
 
-    from infrahub.core.constants import SchemaOperationCause
     from infrahub.core.query import CypherValue, QueryResult
     from infrahub.core.schema_change.enums import SchemaChangeStatus
-    from infrahub.core.schema_change.models import SchemaChange, SchemaChangeApplication, SchemaChangeMigration
+    from infrahub.core.schema_change.models import (
+        SchemaChange,
+        SchemaChangeApplication,
+        SchemaChangeMigration,
+        SchemaOperationMigrationLink,
+    )
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
     from infrahub.database import InfrahubDatabase
@@ -349,14 +353,6 @@ class SchemaChangeMigrationPage:
     """The number of migration records of the application, on all pages."""
 
     migrations: list[SchemaChangeMigration]
-
-
-@dataclass(frozen=True)
-class SchemaOperationMigrationLink:
-    """One migration record that an operation caused, with whether the operation stated or derived its value."""
-
-    cause: SchemaOperationCause
-    migration: SchemaChangeMigration
 
 
 @dataclass(frozen=True)
