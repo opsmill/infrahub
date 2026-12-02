@@ -1,7 +1,4 @@
-import type { CheckType } from "@/shared/api/graphql/generated/types";
-
 export const CHECK_OBJECT = "CoreCheck";
-export const VALIDATOR_OBJECT = "CoreValidator";
 
 export const VALIDATION_STATES = {
   QUEUED: "queued",
@@ -15,12 +12,8 @@ export const VALIDATION_CONCLUSIONS = {
   SUCCESS: "success",
 };
 
-export const VALIDATIONS_ENUM_MAP: { [key: string]: CheckType } = {
-  CoreArtifactValidator: "ARTIFACT",
-  CoreDataValidator: "DATA",
-  CoreGeneratorValidator: "GENERATOR",
-  CoreRepositoryValidator: "REPOSITORY",
-  CoreSchemaValidator: "SCHEMA",
-  CoreUserValidator: "USER",
-  all: "ALL",
-};
+/** How often the checks view refetches while a validator is queued or in progress. */
+export const CHECKS_POLL_INTERVAL_MS = 5000;
+
+export const isValidatorRunning = (validator: { state: { value?: string | null } | null }) =>
+  validator.state?.value !== VALIDATION_STATES.COMPLETED;

@@ -14,3 +14,5 @@ export async function getValidatorDetails(params: GetValidatorDetailsParams) {
 
   return data?.CoreValidator?.edges?.[0]?.node ?? null;
 }
+
+export type GetValidatorDetailsResult = Awaited<ReturnType<typeof getValidatorDetails>>;

@@ -51,7 +51,7 @@ Infrahub runs several types of automated validations during the review process:
 - **Git repository integration**: Displays merge conflicts for connected Git repositories, ensuring alignment between infrastructure code and configuration.
 - **Repository Import Check**: Fails when the last object import for a connected Git repository failed on the source branch, when no completed import is recorded there because the import is still running or did not complete, or when a read-only repository has its own `ref` on the source branch and that Git branch or tag was missing from the remote at the last check. The merge stays blocked until the import succeeds and the checks are run again. The **Merge** button is also disabled while an import blocks the merge, and its tooltip names the repository (see [Merge a branch](../branches/merge.mdx#before-the-merge-starts-repository-imports)).
 
-![Checks tab showing all validation check types](../media/topics/proposed_change/pc_tab_checks.png)
+![CI Pipeline tab showing all validation check types](../media/topics/proposed_change/pc_tab_checks.png)
 
 ### Custom checks
 
@@ -67,9 +67,21 @@ These artifacts are generated on the source branch and are not merged. After the
 
 Learn more about [Transformations](../transformations/overview) and [Artifacts](../artifacts/overview).
 
-### Find failed checks
+### Find and retry failed checks
 
-In the **Checks** tab, expand a validator to see its results. Failed checks appear before other results across all pages for every validator type, so failures are visible first even among thousands of results. Each validator has its own pagination, and successful results remain available after the failures. Validator sections keep their existing order.
+The **CI Pipeline** tab lists the validators of the proposed change in four groups: **Artifacts**, **Generators**, **User-defined checks** and **System checks**. **System checks** holds the data integrity, schema integrity and repository checks, and is always listed. In each group, validators that failed or are still running come first, and a group of more than five validators shows the rest under **Show all**.
+
+Select a validator to see its results. Failed checks appear before other results across all pages, so failures are visible first even among thousands of results, and each validator has its own pagination.
+
+To run checks again:
+
+- **Run all**, at the top of the tab, runs every check of the proposed change. **Retry N failed** runs again the checks that failed.
+- The menu next to a group or a validator holds **Run all** and **Retry N failed** for that group or validator.
+- A failed artifact has a **Retry** button that renders that artifact again. A passed artifact shows a button to render it again when you point at it.
+
+Only artifact checks can run their failed checks alone. For the other check types, **Retry N failed** runs every check of that type again.
+
+While a validator runs, the tab refreshes until it finishes.
 
 ### Understanding artifact regeneration
 

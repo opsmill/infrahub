@@ -1,0 +1,1 @@
+Added actions to the "CI Pipeline" tab of a proposed change to run checks again for the whole proposed change, a group of validators or one validator, to retry only the failed artifacts, and to retry or render again one artifact.

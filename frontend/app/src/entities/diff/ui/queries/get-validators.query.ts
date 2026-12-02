@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
+import { CHECKS_POLL_INTERVAL_MS, isValidatorRunning } from "@/entities/diff/domain/model/check";
 import {
   type GetValidatorsParams,
   getValidators,
@@ -11,6 +12,9 @@ export const useGetValidatorsQuery = (params: GetValidatorsParams) => {
     queryOptions({
       queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(params.proposedChangeId),
       queryFn: () => getValidators(params),
+      // The mutation that runs checks returns no task, so the list polls while a validator runs.
+      refetchInterval: ({ state }) =>
+        state.data?.some(isValidatorRunning) ? CHECKS_POLL_INTERVAL_MS : false,
     })
   );
 };

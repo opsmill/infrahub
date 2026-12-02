@@ -43,6 +43,19 @@ What the new view needs:
 - Backend, only if a proposed change can have hundreds of validators: a `kinds` filter on `CoreValidator`, so each category can be paged and counted on its own.
 - Backend for phase 2: as listed in "What the backend supports for each action".
 
+## Implementation of split rev 8: where it differs from the prototype (2026-12-02)
+
+The implementation is on the branch `ple-artifact-check-retry`, in `frontend/app/src/entities/diff/ui/checks/`. It differs from rev 8 where the API gives less than the prototype's simulated data:
+
+- **No "Passed on retry", "Failed again" or "Retried checks: N passed, N failed again".** The API keeps only the latest result of a check, so the card shows that result.
+- **A running row says "Running" without a count.** The list query counts failed checks per validator, not running ones.
+- **No inline "The retry did not run" notice.** The "Retrying …" toast links to the Tasks tab instead, as `05-implement.md` planned.
+- **The pager is the app's `Pagination`**, with its page size selector, instead of the prototype's Previous and Next buttons.
+- **The pie charts are always shown, one per check type**, as today's view shows them, so a proposed change whose checks have not run yet still shows the six types.
+- **The detail header keeps today's link to the artifact definition.** The validator and check information popovers (ID, start and end times, kind, origin) are not in the design and are removed.
+- **A data or schema check card still shows its conflicts**, as today's card does.
+- **#11735 is merged into the branch** for `failed_first: true`, so the implementation depends on #11724 and #11735.
+
 ## Split rev 8: review fixes, and only the actions #11724 supports (2026-12-02)
 
 Rev 8 (`frontend/app/src/pages/_proto/artifact-check-retry/split/rev-08.tsx`) fixes the findings of the phase 4 review, listed in `04-review.md`. It is the revision to implement.

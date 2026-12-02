@@ -1,5 +1,8 @@
+import { useRequiredParams } from "@/shared/hooks/use-required-params";
+
 import { Checks } from "@/entities/diff/ui/checks/checks";
 
 export function Component() {
-  return <Checks />;
+  const { proposedChangeId } = useRequiredParams("proposedChangeId");
+  return <Checks proposedChangeId={proposedChangeId} />;
 }

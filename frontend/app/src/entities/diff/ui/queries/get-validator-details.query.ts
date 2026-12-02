@@ -1,5 +1,6 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 
+import { CHECKS_POLL_INTERVAL_MS } from "@/entities/diff/domain/model/check";
 import {
   type GetValidatorDetailsParams,
   getValidatorDetails,
@@ -12,11 +13,19 @@ export function getValidatorDetailsQueryOptions(params: GetValidatorDetailsParam
       validatorId: params.ids?.[0] ?? "",
       checksOffset: params.checksOffset ?? undefined,
       checksLimit: params.checksLimit ?? undefined,
+      checkIds: params.checkIds ?? undefined,
     }),
     queryFn: () => getValidatorDetails(params),
   });
 }
 
-export function useGetValidatorDetails(params: GetValidatorDetailsParams) {
-  return useQuery(getValidatorDetailsQueryOptions(params));
+export function useGetValidatorDetails(
+  params: GetValidatorDetailsParams,
+  { isRunning = false }: { isRunning?: boolean } = {}
+) {
+  return useQuery({
+    ...getValidatorDetailsQueryOptions(params),
+    refetchInterval: isRunning ? CHECKS_POLL_INTERVAL_MS : false,
+    placeholderData: keepPreviousData,
+  });
 }
