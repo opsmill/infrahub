@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
@@ -196,6 +196,8 @@ class SchemaCauseLinker:
                 return self._same_element(operation=operation, value=value) and self._covers(
                     property_name=property_name, value=value
                 )
+            case _ as unreachable:
+                assert_never(unreachable)
 
     def _same_element(self, operation: _TranslatedOperation, value: SchemaValueRef) -> bool:
         return value.path_type == operation.path_type and value.element_name == operation.element_name

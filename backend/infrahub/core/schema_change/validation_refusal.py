@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -100,27 +100,25 @@ class ValidationRefusalRenderer:
         # The names come from the operation, so a renamed kind or element appears under its name before the load.
         match operation.operation_type:
             case SchemaOperationType.NODE_ADD:
-                return f"the added {self._node_type(operation=operation)} {operation.kind}"
+                phrase = f"the added {self._node_type(operation=operation)} {operation.kind}"
             case SchemaOperationType.NODE_REMOVE:
-                return f"the removal of {operation.kind}"
+                phrase = f"the removal of {operation.kind}"
             case SchemaOperationType.NODE_RENAME:
-                return f"the rename of {operation.kind} to {self._kind_after_rename(operation=operation)}"
+                phrase = f"the rename of {operation.kind} to {self._kind_after_rename(operation=operation)}"
             case SchemaOperationType.NODE_PROPERTY:
-                return f"the change of '{operation.property_name}' on {operation.kind}"
-            case (
-                SchemaOperationType.ELEMENT_ADD
-                | SchemaOperationType.ELEMENT_REMOVE
-                | SchemaOperationType.ELEMENT_PROPERTY
-            ):
-                return self._element_phrase(operation=operation)
+                phrase = f"the change of '{operation.property_name}' on {operation.kind}"
+            case SchemaOperationType.ELEMENT_ADD:
+                phrase = f"the added {self._element(operation=operation)}"
+            case SchemaOperationType.ELEMENT_REMOVE:
+                phrase = f"the removed {self._element(operation=operation)}"
+            case SchemaOperationType.ELEMENT_PROPERTY:
+                phrase = f"the change of '{operation.property_name}' on the {self._element(operation=operation)}"
+            case _ as unreachable:
+                assert_never(unreachable)
+        return phrase
 
-    def _element_phrase(self, operation: SchemaOperation) -> str:
-        element = f"{self._element_type(operation=operation)} '{operation.element_name}' of {operation.kind}"
-        if operation.operation_type == SchemaOperationType.ELEMENT_ADD:
-            return f"the added {element}"
-        if operation.operation_type == SchemaOperationType.ELEMENT_REMOVE:
-            return f"the removed {element}"
-        return f"the change of '{operation.property_name}' on the {element}"
+    def _element(self, operation: SchemaOperation) -> str:
+        return f"{self._element_type(operation=operation)} '{operation.element_name}' of {operation.kind}"
 
     def _node_type(self, operation: SchemaOperation) -> str:
         match operation.node_type:
@@ -130,6 +128,8 @@ class ValidationRefusalRenderer:
                 return "generic"
             case None:
                 raise ValueError(f"Operation {operation.operation_type.value} requires 'node_type'")
+            case _ as unreachable:
+                assert_never(unreachable)
 
     def _kind_after_rename(self, operation: SchemaOperation) -> str:
         kind_name = read_kind_name(value=operation.value)
@@ -145,3 +145,5 @@ class ValidationRefusalRenderer:
                 return "relationship"
             case None:
                 raise ValueError(f"Operation {operation.operation_type.value} requires 'section'")
+            case _ as unreachable:
+                assert_never(unreachable)
