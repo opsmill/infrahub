@@ -1,8 +1,7 @@
 import type React from "react";
 
 import { Icon } from "@/shared/components/display/icon";
-import { inputStyle } from "@/shared/components/ui/style";
-import { classNames } from "@/shared/utils/common";
+import { SearchFieldGroup, SearchFieldInput } from "@/shared/components/inputs/search-input";
 
 import { SearchCaseSensitiveToggle } from "@/entities/navigation/ui/search-case-sensitive-toggle";
 
@@ -12,10 +11,11 @@ interface SearchResultsFieldProps {
   caseSensitive: boolean;
   onCaseSensitiveChange: (caseSensitive: boolean) => void;
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
-  ref?: React.Ref<HTMLInputElement>;
+  ref?: React.Ref<HTMLDivElement>;
   className?: string;
 }
 
+// Built without the search field of React Aria, which empties the field on Escape and would drop the search.
 export function SearchResultsField({
   value,
   onChange,
@@ -26,31 +26,27 @@ export function SearchResultsField({
   className,
 }: SearchResultsFieldProps) {
   return (
-    <div role="search" className={classNames("relative", className)}>
-      <Icon
-        icon="mdi:magnify"
-        className="pointer-events-none absolute top-3 left-3 text-accent text-xl"
-      />
-
-      <input
-        ref={ref}
-        autoFocus
-        aria-label="Search"
-        placeholder="Search for objects by any attribute value"
-        autoComplete="off"
-        spellCheck={false}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-        className={classNames(inputStyle, "h-11 pr-12 pl-10 text-base")}
-        data-testid="search-results-input"
-      />
-
-      <SearchCaseSensitiveToggle
-        isSelected={caseSensitive}
-        onChange={onCaseSensitiveChange}
-        className="absolute top-1.5 right-1.5"
-      />
+    <div ref={ref} role="search" className={className}>
+      <SearchFieldGroup className="h-11 py-0 pr-1.5 pl-3">
+        <Icon icon="mdi:magnify" className="shrink-0 text-accent text-xl" />
+        <SearchFieldInput
+          aria-label="Search"
+          autoFocus
+          placeholder="Search for objects by any attribute value"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={onKeyDown}
+          className="text-base"
+          data-testid="search-results-input"
+        />
+        <SearchCaseSensitiveToggle
+          isSelected={caseSensitive}
+          onChange={onCaseSensitiveChange}
+          className="shrink-0"
+        />
+      </SearchFieldGroup>
     </div>
   );
 }

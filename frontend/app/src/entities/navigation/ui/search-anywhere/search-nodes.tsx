@@ -3,11 +3,9 @@ import { useAtomValue } from "jotai";
 import React from "react";
 
 import { CountBadge } from "@/shared/components/display/count-badge";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
-import Kbd from "@/shared/components/ui/kbd";
+import Kbd, { MODIFIER_KEY } from "@/shared/components/ui/kbd";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { formatNumberDisplay } from "@/shared/utils/number";
 
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
@@ -18,12 +16,8 @@ import {
 import { getSearchResultsUrl } from "@/entities/navigation/ui/routing/search-results-urls";
 import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
-import {
-  SearchResultNodeError,
-  SearchResultNodeSummary,
-  SearchResultNodeSummarySkeleton,
-  useGetSearchResultObject,
-} from "@/entities/navigation/ui/search-anywhere/search-result-node";
+import { SearchResultNodeContent } from "@/entities/navigation/ui/search-anywhere/search-result-node";
+import { SearchListEnd } from "@/entities/navigation/ui/search-list-end";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
@@ -69,6 +63,7 @@ export const SearchNodes = () => {
       className="min-h-26 shrink"
       viewportRef={viewportRef}
       footer={
+        // The typed text, as Cmd+Enter in the field opens the same search.
         hasNextPage && <ViewAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />
       }
     >
@@ -82,17 +77,17 @@ export const SearchNodes = () => {
         rootRef={viewportRef}
       />
 
-      <SearchNodesListEnd
+      <SearchListEnd
         isLoadingMore={isFetchingNextPage}
-        hasMore={hasNextPage}
         hasFailed={isFetchNextPageError}
-        count={rows.length}
+        hasMore={hasNextPage}
+        loadedCount={rows.length}
+        totalCount={rows.length}
+        batchSize={SEARCH_BATCH_SIZE}
       />
     </SearchAnywhereGroup>
   );
 };
-
-const MODIFIER_KEY = navigator.userAgent.includes("Macintosh") ? "command" : "ctrl";
 
 interface ViewAllSearchResultsProps {
   search: string;
@@ -124,38 +119,6 @@ const SearchNodesHeading = ({ count, hasMore }: SearchNodesHeadingProps) => (
   </span>
 );
 
-interface SearchNodesListEndProps {
-  isLoadingMore: boolean;
-  hasMore: boolean;
-  hasFailed: boolean;
-  count: number;
-}
-
-const SearchNodesListEnd = ({
-  isLoadingMore,
-  hasMore,
-  hasFailed,
-  count,
-}: SearchNodesListEndProps) => {
-  if (isLoadingMore) return <LoadingIndicator className="my-2 text-sm" />;
-
-  if (hasFailed) {
-    return (
-      <div className="flex h-10 items-center justify-center text-subtle-muted text-xs">
-        Could not load more results
-      </div>
-    );
-  }
-
-  if (hasMore || count <= SEARCH_BATCH_SIZE) return null;
-
-  return (
-    <div className="flex h-10 items-center justify-center text-subtle-muted text-xs">
-      End of results · {formatNumberDisplay(count)} objects
-    </div>
-  );
-};
-
 type NodesOptionsProps = {
   node: ObjectResult;
 };
@@ -175,18 +138,11 @@ type NodeOptionProps = {
 
 // The row can be selected while its details load, so Enter opens the first match as soon as it is listed.
 const NodeOption = ({ node, schema }: NodeOptionProps) => {
-  const { data: object, isPending, error } = useGetSearchResultObject({ node, schema });
   const url = getObjectDetailsUrl(node.kind, node.id);
 
   return (
     <SearchAnywhereItem to={url} value={url}>
-      {isPending ? (
-        <SearchResultNodeSummarySkeleton />
-      ) : error || !object ? (
-        <SearchResultNodeError schema={schema} />
-      ) : (
-        <SearchResultNodeSummary schema={schema} object={object} />
-      )}
+      <SearchResultNodeContent node={node} schema={schema} />
     </SearchAnywhereItem>
   );
 };

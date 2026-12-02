@@ -181,7 +181,7 @@ class TestSearchAnywhere:
         await results.last.scroll_into_view_if_needed()
 
         # THEN
-        await expect(dialog).to_contain_text("Could not load more results")
+        await expect(dialog).to_contain_text("Could not load more objects.")
         await expect(results).to_have_count(SEARCH_FIRST_BATCH)
         await expect(parent_prefixes).to_be_visible()
         assert len(failed_load_more_requests) == 1

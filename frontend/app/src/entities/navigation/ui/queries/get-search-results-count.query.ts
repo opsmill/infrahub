@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 
 import type { ContextParams } from "@/shared/api/types";
@@ -6,6 +6,7 @@ import { datetimeAtom } from "@/shared/stores/time.atom";
 
 import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import { getSearchResultsCount } from "@/entities/navigation/domain/use-cases/get-search-results-count";
+import { SEARCH_RESULTS_STALE_TIME_MS } from "@/entities/navigation/ui/queries/get-search-results.query";
 import {
   type SearchResultsKeyParams,
   searchResultsQueryKeys,
@@ -16,11 +17,13 @@ export function getSearchResultsCountQueryOptions(params: SearchResultsKeyParams
     queryKey: searchResultsQueryKeys.count(params),
     queryFn: () => getSearchResultsCount(params),
     refetchOnWindowFocus: false,
+    staleTime: SEARCH_RESULTS_STALE_TIME_MS,
   });
 }
 
 export function useGetSearchResultsCount(
-  params: Omit<SearchResultsKeyParams, keyof ContextParams>
+  params: Omit<SearchResultsKeyParams, keyof ContextParams>,
+  config?: { enabled?: boolean }
 ) {
   const { currentBranch } = useCurrentBranch();
   const timeMachineDate = useAtomValue(datetimeAtom);
@@ -31,8 +34,6 @@ export function useGetSearchResultsCount(
       atDate: timeMachineDate,
       ...params,
     }),
-    enabled: params.search !== "",
-    // The results of the previous search stay, dimmed, while the user types the next one.
-    placeholderData: keepPreviousData,
+    enabled: params.search !== "" && (config?.enabled ?? true),
   });
 }

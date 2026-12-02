@@ -1,5 +1,6 @@
 import type React from "react";
 
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { Badge } from "@/shared/components/ui/badge";
@@ -36,6 +37,21 @@ export function useGetSearchResultObject({ node, schema }: UseGetSearchResultObj
   );
 }
 
+interface SearchResultNodeContentProps {
+  node: ObjectResult;
+  schema: ModelSchema;
+}
+
+export function SearchResultNodeContent({ node, schema }: SearchResultNodeContentProps) {
+  const { data: object, isPending, error } = useGetSearchResultObject({ node, schema });
+
+  if (isPending) return <SearchResultNodeSummarySkeleton />;
+
+  if (error || !object) return <SearchResultNodeError schema={schema} error={error} />;
+
+  return <SearchResultNodeSummary schema={schema} object={object} />;
+}
+
 const MAX_ATTRIBUTES = 7;
 
 interface SearchResultNodeSummaryProps {
@@ -61,13 +77,13 @@ export function SearchResultNodeSummary({ schema, object }: SearchResultNodeSumm
       <SearchResultNodeIcon schema={schema} />
 
       <div className="min-w-0 grow text-sm">
-        <div className="flex justify-between gap-2">
+        <Row className="justify-between">
           <span title={label} className="min-w-24 truncate font-semibold text-accent">
             {label}
           </span>
 
           <SearchResultNodeKind schema={schema} />
-        </div>
+        </Row>
 
         <div className="mt-1 flex gap-x-5 overflow-hidden text-foreground-muted">
           {displayIpNamespace && (
@@ -92,20 +108,22 @@ export function SearchResultNodeSummary({ schema, object }: SearchResultNodeSumm
 
 interface SearchResultNodeErrorProps {
   schema: ModelSchema;
+  error: Error | null;
 }
 
-export function SearchResultNodeError({ schema }: SearchResultNodeErrorProps) {
+function SearchResultNodeError({ schema, error }: SearchResultNodeErrorProps) {
   return (
     <>
       <SearchResultNodeIcon schema={schema} />
 
-      <div className="flex min-w-0 grow justify-between gap-2 text-sm">
-        <span className="min-w-0 text-foreground-muted">
-          Could not load the details of this {schema.label ?? schema.kind}. Open it to view them.
+      <Row className="min-w-0 grow items-start justify-between text-sm">
+        <span className="wrap-anywhere min-w-0 text-foreground-muted">
+          Could not load this {schema.label ?? schema.kind}:{" "}
+          {(error?.message ?? "no data returned").replace(/\.$/, "")}. Select the row to open it.
         </span>
 
         <SearchResultNodeKind schema={schema} />
-      </div>
+      </Row>
     </>
   );
 }
@@ -119,14 +137,14 @@ const SearchResultNodeIcon = ({ schema }: { schema: ModelSchema }) => (
 
 // The kind gives way before the node name, which identifies the row.
 const SearchResultNodeKind = ({ schema }: { schema: ModelSchema }) => (
-  <div className="inline-flex min-w-0 max-w-1/2 items-center gap-1">
+  <Row className="min-w-0 max-w-1/2 gap-1">
     <Badge variant="blue" className="shrink-0 py-0 text-xxs">
       {schema.namespace}
     </Badge>
     <span title={schema.label ?? undefined} className="mr-2 truncate font-medium text-xxs">
       {schema.label}
     </span>
-  </div>
+  </Row>
 );
 
 export function SearchResultNodeSummarySkeleton() {

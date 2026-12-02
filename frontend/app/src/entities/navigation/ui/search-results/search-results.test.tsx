@@ -2,11 +2,14 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
-import type { SearchResultsBatch } from "@/entities/navigation/domain/use-cases/get-search-results";
+import type { GetSearchResultsResult } from "@/entities/navigation/domain/use-cases/get-search-results";
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
-import { useGetSearchResults } from "@/entities/navigation/ui/queries/get-search-results.query";
+import {
+  SEARCH_RESULTS_BATCH_SIZE,
+  useGetSearchResults,
+} from "@/entities/navigation/ui/queries/get-search-results.query";
 import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-search-results-count.query";
-import { useGetSearchResultObject } from "@/entities/navigation/ui/search-anywhere/search-result-node";
+import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { render } from "../../../../../tests/components/render";
@@ -22,9 +25,8 @@ vi.mock("@/entities/navigation/ui/queries/get-search-results-count.query", () =>
   useGetSearchResultsCount: vi.fn(),
 }));
 
-vi.mock("@/entities/navigation/ui/search-anywhere/search-result-node", async (importOriginal) => ({
-  ...(await importOriginal()),
-  useGetSearchResultObject: vi.fn(),
+vi.mock("@/entities/nodes/object/ui/queries/get-object.query", () => ({
+  useGetObject: vi.fn(),
 }));
 
 vi.mock("@/entities/schema/ui/hooks/useSchema", () => ({
@@ -37,12 +39,13 @@ const tag = (index: number): ObjectResult => ({ id: `tag-${index}`, kind: "Built
 
 const tags = (count: number) => Array.from({ length: count }, (_, index) => tag(index + 1));
 
-interface Response {
-  batches?: Array<Partial<SearchResultsBatch>>;
+interface MockedSearch {
+  batches?: Array<Partial<GetSearchResultsResult>>;
   totalCount?: number;
   hasNextPage?: boolean;
   error?: Error | null;
   isFetchNextPageError?: boolean;
+  isPlaceholderData?: boolean;
 }
 
 const respondWith = ({
@@ -51,7 +54,8 @@ const respondWith = ({
   hasNextPage = false,
   error = null,
   isFetchNextPageError = false,
-}: Response = {}) => {
+  isPlaceholderData = false,
+}: MockedSearch = {}) => {
   const fetchNextPage = vi.fn();
   const refetch = vi.fn();
   vi.mocked(useGetSearchResults).mockReturnValue({
@@ -64,11 +68,11 @@ const respondWith = ({
             parentPrefixes: null,
             ...batch,
           })),
-          pageParams: batches.map((_, index) => index * 30),
         },
     error,
     isPending: false,
-    isPlaceholderData: false,
+    isFetching: false,
+    isPlaceholderData,
     refetch,
     hasNextPage,
     fetchNextPage,
@@ -89,15 +93,15 @@ const renderAt = (url: string, { failingIds = [] }: { failingIds?: string[] } = 
         typeof useSchema
       >
   );
-  vi.mocked(useGetSearchResultObject).mockImplementation(
-    ({ node }) =>
-      (failingIds.includes(node.id)
+  vi.mocked(useGetObject).mockImplementation(
+    ({ objectId, objectSchema }) =>
+      (failingIds.includes(objectId)
         ? { data: undefined, isPending: false, error: new Error("Node not found") }
         : {
-            data: { id: node.id, __typename: node.kind, display_label: node.id },
+            data: { id: objectId, __typename: objectSchema.kind, display_label: objectId },
             isPending: false,
             error: null,
-          }) as unknown as ReturnType<typeof useGetSearchResultObject>
+          }) as unknown as ReturnType<typeof useGetObject>
   );
 
   return render(<SearchResults />);
@@ -167,7 +171,10 @@ describe("SearchResults", () => {
 
   test("shows the number of matching objects", async () => {
     // GIVEN
-    respondWith({ batches: [{ matchingObjects: tags(30), hasMore: true }], totalCount: 92 });
+    respondWith({
+      batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true }],
+      totalCount: 92,
+    });
 
     // WHEN
     const component = await renderAt("/search?q=atl");
@@ -178,25 +185,63 @@ describe("SearchResults", () => {
       .toBeVisible();
   });
 
+  test("counts the rows of the first batch when it holds every match", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(2) }] });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect
+      .element(component.getByRole("region", { name: "Objects" }).getByText("2", { exact: true }))
+      .toBeVisible();
+    expect(useGetSearchResultsCount).toHaveBeenLastCalledWith(
+      { search: "atl", caseSensitive: false },
+      { enabled: false }
+    );
+  });
+
+  test("hides the number of matches while the results of the previous search are shown", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(2) }], isPlaceholderData: true });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^tag-2/ })).toBeVisible();
+    await expect
+      .element(component.getByRole("region", { name: "Objects" }).getByText("2", { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
   test("lists the objects of every loaded batch, then the end of the results", async () => {
     // GIVEN
     respondWith({
-      batches: [{ matchingObjects: tags(30), hasMore: true }, { matchingObjects: [tag(31)] }],
-      totalCount: 31,
+      batches: [
+        { matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true },
+        { matchingObjects: [tag(SEARCH_RESULTS_BATCH_SIZE + 1)] },
+      ],
+      totalCount: SEARCH_RESULTS_BATCH_SIZE + 1,
     });
 
     // WHEN
     const component = await renderAt("/search?q=atl");
 
     // THEN
-    await expect.element(component.getByRole("link", { name: /^tag-31/ })).toBeInTheDocument();
-    await expect.element(component.getByText("End of results · 31 objects")).toBeInTheDocument();
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE + 1}` }))
+      .toBeInTheDocument();
+    await expect
+      .element(component.getByText(`End of results · ${SEARCH_RESULTS_BATCH_SIZE + 1} objects`))
+      .toBeInTheDocument();
   });
 
   test("offers to load the next objects again when they could not be loaded", async () => {
     // GIVEN
     const { fetchNextPage } = respondWith({
-      batches: [{ matchingObjects: tags(30), hasMore: true }],
+      batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true }],
       hasNextPage: true,
       isFetchNextPageError: true,
     });
@@ -233,7 +278,7 @@ describe("SearchResults", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("link", { name: /Could not load the details/ }))
+      .element(component.getByRole("link", { name: /Could not load this .*: Node not found\./ }))
       .toHaveAttribute("href", "/objects/BuiltinTag/tag-1");
   });
 

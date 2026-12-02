@@ -1,39 +1,57 @@
 import {
   type GetSearchResultsFromApiParams,
-  getSearchResultsFromApi,
+  getSearchResultsFirstBatchFromApi,
+  getSearchResultsNextBatchFromApi,
 } from "@/entities/navigation/api/get-search-results-from-api";
-import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import type {
+  ObjectResult,
+  SearchAnywhereResult,
+} from "@/entities/navigation/domain/use-cases/search-anywhere";
 
-export type GetSearchResultsParams = Omit<GetSearchResultsFromApiParams, "withParentPrefixes">;
+export type GetSearchResultsParams = GetSearchResultsFromApiParams;
 
-export type SearchResultsBatch = {
-  matchingObjects: Array<ObjectResult>;
-  hasMore: boolean;
-  parentPrefixes: Array<ObjectResult> | null;
-};
+export type GetSearchResultsResult = SearchAnywhereResult;
 
-export type GetSearchResults = (params: GetSearchResultsParams) => Promise<SearchResultsBatch>;
+export type GetSearchResults = (params: GetSearchResultsParams) => Promise<GetSearchResultsResult>;
 
-export const getSearchResults: GetSearchResults = async ({ limit, offset, ...params }) => {
-  const { data, errors } = await getSearchResultsFromApi({
-    ...params,
-    offset,
-    // One row more than the limit, never displayed, tells whether another batch exists.
-    limit: limit + 1,
-    // The page lists the parent prefixes once, above the objects, so only the first batch reads them.
-    withParentPrefixes: offset === 0,
-  });
+type GraphqlErrors = ReadonlyArray<{ message: string }> | undefined;
 
+const throwOnErrors = (errors: GraphqlErrors) => {
   if (errors) {
     throw new Error(errors.map((e) => e.message).join("; "));
   }
-
-  const { InfrahubSearchAnywhere } = data;
-  const objects = InfrahubSearchAnywhere.edges?.map(({ node }) => node) ?? [];
-
-  return {
-    matchingObjects: objects.slice(0, limit),
-    hasMore: objects.length > limit,
-    parentPrefixes: InfrahubSearchAnywhere.parent_prefixes?.map(({ node }) => node) ?? null,
-  };
 };
+
+export const getSearchResults: GetSearchResults = async ({ limit, ...params }) => {
+  // One row more than the limit, never displayed, tells whether another batch exists.
+  const request = { ...params, limit: limit + 1 };
+
+  if (params.offset === 0) {
+    const { data, errors } = await getSearchResultsFirstBatchFromApi(request);
+    throwOnErrors(errors);
+    const { edges, parent_prefixes } = data.InfrahubSearchAnywhere;
+    return toBatch(
+      edges.map(({ node }) => node),
+      parent_prefixes?.map(({ node }) => node) ?? null,
+      limit
+    );
+  }
+
+  const { data, errors } = await getSearchResultsNextBatchFromApi(request);
+  throwOnErrors(errors);
+  return toBatch(
+    data.InfrahubSearchAnywhere.edges.map(({ node }) => node),
+    null,
+    limit
+  );
+};
+
+const toBatch = (
+  objects: ObjectResult[],
+  parentPrefixes: ObjectResult[] | null,
+  limit: number
+): GetSearchResultsResult => ({
+  matchingObjects: objects.slice(0, limit),
+  hasMore: objects.length > limit,
+  parentPrefixes,
+});

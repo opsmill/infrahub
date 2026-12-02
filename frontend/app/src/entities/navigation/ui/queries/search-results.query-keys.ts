@@ -1,20 +1,8 @@
-import type { GetSearchResultsCountParams } from "@/entities/navigation/domain/use-cases/get-search-results-count";
+import type { GetSearchResultsParams } from "@/entities/navigation/domain/use-cases/get-search-results";
 
-export type SearchResultsKeyParams = GetSearchResultsCountParams;
+export type SearchResultsKeyParams = Omit<GetSearchResultsParams, "limit" | "offset">;
 
 export const searchResultsQueryKeys = {
-  list: ({ branchName, atDate, search, caseSensitive }: SearchResultsKeyParams) => [
-    branchName,
-    atDate,
-    "search-results",
-    search,
-    caseSensitive,
-  ],
-  count: ({ branchName, atDate, search, caseSensitive }: SearchResultsKeyParams) => [
-    branchName,
-    atDate,
-    "search-results-count",
-    search,
-    caseSensitive,
-  ],
+  list: (params: SearchResultsKeyParams) => ["search-results", "list", params],
+  count: (params: SearchResultsKeyParams) => ["search-results", "count", params],
 } as const;

@@ -5,7 +5,11 @@ import {
 
 export type GetSearchResultsCountParams = GetSearchResultsCountFromApiParams;
 
-export type GetSearchResultsCount = (params: GetSearchResultsCountParams) => Promise<number>;
+export type GetSearchResultsCountResult = number;
+
+export type GetSearchResultsCount = (
+  params: GetSearchResultsCountParams
+) => Promise<GetSearchResultsCountResult>;
 
 export const getSearchResultsCount: GetSearchResultsCount = async (params) => {
   const { data, errors } = await getSearchResultsCountFromApi(params);

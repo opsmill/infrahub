@@ -1,15 +1,15 @@
 import { Button, Card, CardHeader, ScrollArea } from "@infrahub/ui";
 import React from "react";
 
-import { Col, Row } from "@/shared/components/container";
+import { Col } from "@/shared/components/container";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { Icon } from "@/shared/components/display/icon";
+import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { classNames } from "@/shared/utils/common";
-import { formatNumberDisplay } from "@/shared/utils/number";
 
+import type { GetSearchResultsResult } from "@/entities/navigation/domain/use-cases/get-search-results";
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import {
   SEARCH_RESULTS_BATCH_SIZE,
@@ -17,6 +17,7 @@ import {
 } from "@/entities/navigation/ui/queries/get-search-results.query";
 import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-search-results-count.query";
 import { SearchResultNodeSummarySkeleton } from "@/entities/navigation/ui/search-anywhere/search-result-node";
+import { SearchListEnd } from "@/entities/navigation/ui/search-list-end";
 import { SearchResultLink } from "@/entities/navigation/ui/search-results/search-result-link";
 
 const SKELETON_ROWS = 8;
@@ -39,6 +40,7 @@ export function SearchResultsList({
     data,
     error,
     isPending,
+    isFetching,
     isPlaceholderData,
     refetch,
     hasNextPage,
@@ -46,7 +48,12 @@ export function SearchResultsList({
     isFetchingNextPage,
     isFetchNextPageError,
   } = useGetSearchResults({ search, caseSensitive });
-  const { data: totalCount } = useGetSearchResultsCount({ search, caseSensitive });
+  const firstBatch = isPlaceholderData ? undefined : data?.pages[0];
+  // When the first batch holds every match, its rows are the count, so the count request is skipped.
+  const { data: countedMatches } = useGetSearchResultsCount(
+    { search, caseSensitive },
+    { enabled: firstBatch?.hasMore === true }
+  );
 
   if (search === "") {
     return (
@@ -58,37 +65,30 @@ export function SearchResultsList({
     );
   }
 
-  if (isPending) {
-    return (
-      <Col aria-busy className="items-stretch p-4">
-        <SearchResultsCard title="Objects" count={totalCount}>
-          <ul>
-            {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-              <li key={index} className="flex min-h-16 items-center gap-2 px-2 py-1.5">
-                <SearchResultNodeSummarySkeleton />
-              </li>
-            ))}
-          </ul>
-        </SearchResultsCard>
-      </Col>
-    );
-  }
+  if (isPending) return <SearchResultsSkeleton />;
 
   if (error && !data) {
     return (
-      <Col role="alert" className="items-center gap-2 p-8 text-sm">
-        <span className="wrap-anywhere">
-          Could not search for “{search}”: {error.message}
-        </span>
-        <Button variant="outline" size="xs" onPress={() => refetch()}>
-          Try again
-        </Button>
-      </Col>
+      <div role="alert" className="flex flex-1 flex-col">
+        <ErrorScreen
+          message={
+            <Col className="items-center">
+              <span className="wrap-anywhere">
+                Could not search for “{search}”: {error.message}
+              </span>
+              <Button variant="outline" size="xs" onPress={() => refetch()}>
+                Try again
+              </Button>
+            </Col>
+          }
+        />
+      </div>
     );
   }
 
   const matchingObjects = data.pages.flatMap((batch) => batch.matchingObjects);
   const parentPrefixes = data.pages[0]?.parentPrefixes ?? null;
+  const totalCount = getTotalCount(firstBatch, countedMatches);
 
   return (
     <ScrollArea ref={viewportRef} className="min-h-0 grow">
@@ -96,7 +96,7 @@ export function SearchResultsList({
         ref={resultsRef}
         aria-busy={isPlaceholderData}
         onKeyDown={(event) => moveFocusBetweenResults(event, onExitTop)}
-        className={classNames("items-stretch gap-4 p-4", isPlaceholderData && "opacity-60")}
+        className={classNames("gap-4 p-4", isPlaceholderData && "opacity-60")}
       >
         {parentPrefixes && (
           <SearchResultsCard title="Parent prefixes" count={parentPrefixes.length}>
@@ -121,17 +121,18 @@ export function SearchResultsList({
               <SearchResultsLinks nodes={matchingObjects} />
 
               <InfiniteTrigger
-                hasNextPage={hasNextPage && !isFetchingNextPage && !isFetchNextPageError}
+                hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
                 onLoadMore={fetchNextPage}
                 rootRef={viewportRef}
               />
 
-              <SearchResultsListEnd
+              <SearchListEnd
                 isLoadingMore={isFetchingNextPage}
                 hasFailed={isFetchNextPageError}
                 hasMore={hasNextPage}
-                count={totalCount ?? matchingObjects.length}
                 loadedCount={matchingObjects.length}
+                totalCount={totalCount ?? matchingObjects.length}
+                batchSize={SEARCH_RESULTS_BATCH_SIZE}
                 onRetry={() => fetchNextPage()}
               />
             </>
@@ -141,6 +142,29 @@ export function SearchResultsList({
     </ScrollArea>
   );
 }
+
+function getTotalCount(
+  firstBatch: GetSearchResultsResult | undefined,
+  countedMatches: number | undefined
+) {
+  if (!firstBatch) return;
+  if (firstBatch.hasMore) return countedMatches;
+  return firstBatch.matchingObjects.length;
+}
+
+const SearchResultsSkeleton = () => (
+  <Col aria-busy className="p-4">
+    <SearchResultsCard title="Objects">
+      <ul>
+        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+          <li key={index} className="flex min-h-16 items-center gap-2 px-2 py-1.5">
+            <SearchResultNodeSummarySkeleton />
+          </li>
+        ))}
+      </ul>
+    </SearchResultsCard>
+  </Col>
+);
 
 interface SearchResultsCardProps {
   title: string;
@@ -179,8 +203,9 @@ const RESULT_STEP_BY_KEY: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 }
 
 // Arrow keys move through the rows of every card in order; the rows stay links so that Cmd+Enter or Ctrl+Enter opens one in a new tab.
 function moveFocusBetweenResults(event: React.KeyboardEvent<HTMLElement>, onExitTop: () => void) {
-  const links = Array.from(event.currentTarget.querySelectorAll("a"));
-  const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+  const links: Element[] = Array.from(event.currentTarget.querySelectorAll("a"));
+  const active = document.activeElement;
+  const index = active ? links.indexOf(active) : -1;
   const step = RESULT_STEP_BY_KEY[event.key];
   if (index === -1 || step === undefined) return;
 
@@ -190,51 +215,6 @@ function moveFocusBetweenResults(event: React.KeyboardEvent<HTMLElement>, onExit
     onExitTop();
     return;
   }
-  links[Math.min(nextIndex, links.length - 1)]?.focus();
-}
-
-interface SearchResultsListEndProps {
-  isLoadingMore: boolean;
-  hasFailed: boolean;
-  hasMore: boolean;
-  count: number;
-  loadedCount: number;
-  onRetry: () => void;
-}
-
-function SearchResultsListEnd({
-  isLoadingMore,
-  hasFailed,
-  hasMore,
-  count,
-  loadedCount,
-  onRetry,
-}: SearchResultsListEndProps) {
-  if (isLoadingMore) {
-    return (
-      <LoadingIndicator
-        message="Loading more objects…"
-        className="h-10 text-foreground-muted text-xs"
-      />
-    );
-  }
-
-  if (hasFailed) {
-    return (
-      <Row role="alert" className="h-10 justify-center gap-2 text-foreground-muted text-xs">
-        Could not load more objects.
-        <Button variant="outline" size="xs" onPress={onRetry}>
-          Try again
-        </Button>
-      </Row>
-    );
-  }
-
-  if (hasMore || loadedCount <= SEARCH_RESULTS_BATCH_SIZE) return null;
-
-  return (
-    <Row className="h-10 justify-center text-foreground-muted text-xs">
-      End of results · {formatNumberDisplay(count)} objects
-    </Row>
-  );
+  const nextLink = links[Math.min(nextIndex, links.length - 1)];
+  if (nextLink instanceof HTMLElement) nextLink.focus();
 }

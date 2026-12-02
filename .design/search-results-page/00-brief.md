@@ -31,8 +31,7 @@ Sources:
 3. The page does not show the search text in a search field, which is confusing.
 4. "View all" belongs inside the Objects results of the dialog, not in its own section.
 5. There is no total count of the results.
-6. Code changes from the first review
-   (`.git/reviewing-code/wvd-search-all-results-page.md` in the main checkout).
+6. Code changes from the first code review of the PR.
 
 ## Skipped passes
 

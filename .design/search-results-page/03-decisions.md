@@ -1,4 +1,4 @@
-# Decisions, rev 1 (implemented in the PR code)
+# Decisions (rev 2 and the code review that followed it)
 
 Direction: option 3 of the 2 November proposal, without the cards on the right (`02-directions.md`).
 
@@ -8,12 +8,13 @@ Direction: option 3 of the 2 November proposal, without the cards on the right (
   border, and stays in view while the rows scroll. It shows only while more objects exist
   than the dialog has loaded, as in the proposal: once every match is listed, the page
   adds nothing.
-- Cmd+Enter (macOS) or Ctrl+Enter opens the page from anywhere in the dialog, whatever row
-  is selected. Enter still opens the selected row.
+- Cmd+Enter (macOS) or Ctrl+Enter in the dialog's search field opens the page, whatever row
+  is selected, and the "View all results" row shows that shortcut. Enter still opens the
+  selected row.
 - A row can be selected while its details load. Before, the loading rows were disabled, so
   the dialog selected "Show all results" first and Enter opened the page instead of the
   best match.
-- No motion on the row's arrow: the row is reached with the keyboard many times a day.
+- No motion on the row: it is reached with the keyboard many times a day.
 
 ## Search page
 
@@ -23,10 +24,13 @@ Direction: option 3 of the 2 November proposal, without the cards on the right (
 - The case-sensitive toggle sits inside the search field on the right, in the dialog and on
   the page, the same component in both. Its "off" colour changes from `text-subtle-muted`
   (2.37:1) to `text-foreground-muted`.
-- Changing the case setting on the page also changes the setting the dialog opens with,
-  so the two never disagree.
-- One "Objects" card with the total number of matches in its header. The count is its own
-  request, so a slow count never delays the rows.
+- The case setting of the page lives in its address, and the dialog keeps its own stored
+  setting. "View all results" copies the dialog's setting into the address. Changing it on
+  the page does not change the dialog: copying address state into a store is forbidden by
+  `dev/guidelines/frontend/page-architecture.md`.
+- One "Objects" card with the total number of matches in its header. When the first batch
+  holds every match, its rows are the count. Otherwise the count is its own request, sent
+  after the first batch, so a slow count never delays the rows.
 - The rows load 30 at a time as the user scrolls (`SEARCH_RESULTS_BATCH_SIZE = 30`), like
   the object lists. "Loading more objects…" shows at the end of the list while the next
   batch loads; "End of results · N objects" shows after the last batch when more than one

@@ -2,6 +2,7 @@ import { ScrollArea } from "@infrahub/ui";
 import { Command } from "cmdk";
 import type React from "react";
 
+import { Col } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
 
 interface SearchAnywhereGroupProps extends React.ComponentProps<typeof Command.Group> {
@@ -17,9 +18,9 @@ export function SearchAnywhereGroup({
   ...props
 }: SearchAnywhereGroupProps) {
   return (
-    <div
+    <Col
       className={classNames(
-        "mt-2 flex min-h-0 shrink-0 flex-col rounded-xl border bg-input shadow-card",
+        "mt-2 min-h-0 shrink-0 gap-0 rounded-xl border bg-input shadow-card",
         className
       )}
     >
@@ -36,6 +37,6 @@ export function SearchAnywhereGroup({
       </ScrollArea>
 
       {footer && <div className="shrink-0 border-t p-1">{footer}</div>}
-    </div>
+    </Col>
   );
 }

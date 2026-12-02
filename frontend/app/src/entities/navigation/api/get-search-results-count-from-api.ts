@@ -25,6 +25,8 @@ export function getSearchResultsCountFromApi({
     context: {
       branch: branchName,
       date: atDate,
+      // The count is optional on the page, which hides the number when it fails.
+      processErrorMessage: () => {},
     },
   });
 }

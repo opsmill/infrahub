@@ -13,6 +13,8 @@ import {
 
 export const SEARCH_RESULTS_BATCH_SIZE = 30;
 
+export const SEARCH_RESULTS_STALE_TIME_MS = 30_000;
+
 export function getSearchResultsInfiniteQueryOptions(params: SearchResultsKeyParams) {
   return infiniteQueryOptions({
     queryKey: searchResultsQueryKeys.list(params),
@@ -21,8 +23,9 @@ export function getSearchResultsInfiniteQueryOptions(params: SearchResultsKeyPar
     initialPageParam: 0,
     getNextPageParam: (lastBatch, _, lastOffset) =>
       lastBatch.hasMore ? lastOffset + SEARCH_RESULTS_BATCH_SIZE : undefined,
-    // The user comes back to this tab after opening results in new ones, and a refetch would reload every batch.
+    // Coming back to the results soon after, from another tab or with Back, shows them without reloading every batch.
     refetchOnWindowFocus: false,
+    staleTime: SEARCH_RESULTS_STALE_TIME_MS,
   });
 }
 
