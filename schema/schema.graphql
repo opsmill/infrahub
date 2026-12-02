@@ -12022,10 +12022,6 @@ type NodeEdges {
   count: Int!
   edges: [NodeEdge!]!
   parent_prefixes: [NodeEdge!]
-  """
-  Number of nodes that match the search, whatever the limit and the offset.
-  """
-  total_count: Int!
 }
 
 type NodeMutatedEvent implements EventNodeInterface {

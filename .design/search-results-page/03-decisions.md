@@ -28,9 +28,11 @@ Direction: option 3 of the 2 November proposal, without the cards on the right (
   setting. "View all results" copies the dialog's setting into the address. Changing it on
   the page does not change the dialog: copying address state into a store is forbidden by
   `dev/guidelines/frontend/page-architecture.md`.
-- One "Objects" card with the total number of matches in its header. When the first batch
-  holds every match, its rows are the count. Otherwise the count is its own request, sent
-  after the first batch, so a slow count never delays the rows.
+- One "Objects" card with the number of loaded rows in its header, followed by "+" while
+  more rows match ("30+", then "60+"). The exact number shows once the last batch is
+  loaded. The search API has no total count yet; a `total_count` field goes in a separate
+  pull request, once the GraphQL schema change is agreed and its cost on large databases is
+  capped.
 - The rows load 30 at a time as the user scrolls (`SEARCH_RESULTS_BATCH_SIZE = 30`), like
   the object lists. "Loading more objects…" shows at the end of the list while the next
   batch loads; "End of results · N objects" shows after the last batch when more than one
@@ -57,7 +59,10 @@ Direction: option 3 of the 2 November proposal, without the cards on the right (
   rows as the user scrolls, as the frontend lead asked. The cost: Back from a result
   returns to the top of the results, not to the row the user opened.
 - Changing `InfrahubSearchAnywhere.count` to the total: the backend tests rely on it being
-  the number of rows returned, so the total is a new field, `total_count`.
+  the number of rows returned, so the total needs a new field, `total_count`.
+- A `total_count` field in this pull request: it is a GraphQL schema change that needs
+  agreement first, and counting every match of a broad search on a large database has no
+  upper limit yet.
 
 ## Knobs
 

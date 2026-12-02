@@ -4,5 +4,4 @@ export type SearchResultsKeyParams = Omit<GetSearchResultsParams, "limit" | "off
 
 export const searchResultsQueryKeys = {
   list: (params: SearchResultsKeyParams) => ["search-results", "list", params],
-  count: (params: SearchResultsKeyParams) => ["search-results", "count", params],
 } as const;

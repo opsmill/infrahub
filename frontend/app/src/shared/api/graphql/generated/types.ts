@@ -24067,8 +24067,6 @@ export type NodeEdges = {
   count: Scalars['Int']['output'];
   edges: Array<NodeEdge>;
   parent_prefixes: Maybe<Array<NodeEdge>>;
-  /** Number of nodes that match the search, whatever the limit and the offset. */
-  total_count: Scalars['Int']['output'];
 };
 
 export type NodeMutatedEvent = EventNodeInterface & {

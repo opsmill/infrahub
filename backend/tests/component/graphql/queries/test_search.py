@@ -537,33 +537,6 @@ class SearchResult:
     count: int
 
 
-SEARCH_TOTAL_COUNT_QUERY = """
-query ($search: String!, $limit: Int, $offset: Int) {
-    InfrahubSearchAnywhere(q: $search, limit: $limit, offset: $offset) {
-        total_count
-    }
-}
-"""
-
-
-async def _search_total_count(
-    db: InfrahubDatabase, dataset: SearchDataset, search: str, limit: int, offset: int
-) -> int:
-    searched_branch = dataset.branches[DEFAULT_BRANCH_KEY]
-    searched_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=searched_branch)
-    result = await graphql(
-        schema=gql_params.schema,
-        source=SEARCH_TOTAL_COUNT_QUERY,
-        context_value=gql_params.context,
-        root_value=None,
-        variable_values={"search": search, "limit": limit, "offset": offset},
-    )
-    assert result.errors is None
-    assert result.data
-    return result.data["InfrahubSearchAnywhere"]["total_count"]
-
-
 @dataclass(frozen=True)
 class UuidOf:
     """The UUID of a dataset object, searched instead of a text."""
@@ -908,23 +881,6 @@ class TestSearchRanking:
 
         assert [len(page.keys) for page in pages] == [4, 4, 4, 3, 0]
         assert [key for page in pages for key in page.keys] == VOLT_RANKING
-
-    @pytest.mark.parametrize(
-        ("search", "expected"),
-        [
-            pytest.param("volt", len(VOLT_RANKING), id="text"),
-            pytest.param(UuidOf(key="Volt"), 1, id="uuid"),
-            pytest.param("nothing-to-be-found", 0, id="no_match"),
-        ],
-    )
-    async def test_total_count_ignores_the_limit_and_the_offset(
-        self, db: InfrahubDatabase, dataset: SearchDataset, search: str | UuidOf, expected: int
-    ) -> None:
-        searched = dataset.ids[search.key] if isinstance(search, UuidOf) else search
-
-        total_count = await _search_total_count(db=db, dataset=dataset, search=searched, limit=2, offset=3)
-
-        assert total_count == expected
 
     async def test_rejects_a_negative_offset(self, db: InfrahubDatabase, dataset: SearchDataset) -> None:
         result = await _execute_search(db=db, dataset=dataset, search="volt", offset=-1)

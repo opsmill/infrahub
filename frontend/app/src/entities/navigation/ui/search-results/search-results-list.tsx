@@ -9,13 +9,11 @@ import NoDataFound from "@/shared/components/errors/no-data-found";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { classNames } from "@/shared/utils/common";
 
-import type { GetSearchResultsResult } from "@/entities/navigation/domain/use-cases/get-search-results";
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
 } from "@/entities/navigation/ui/queries/get-search-results.query";
-import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-search-results-count.query";
 import { SearchResultNodeSummarySkeleton } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { SearchListEnd } from "@/entities/navigation/ui/search-list-end";
 import { SearchResultLink } from "@/entities/navigation/ui/search-results/search-result-link";
@@ -48,12 +46,6 @@ export function SearchResultsList({
     isFetchingNextPage,
     isFetchNextPageError,
   } = useGetSearchResults({ search, caseSensitive });
-  const firstBatch = isPlaceholderData ? undefined : data?.pages[0];
-  // When the first batch holds every match, its rows are the count, so the count request is skipped.
-  const { data: countedMatches } = useGetSearchResultsCount(
-    { search, caseSensitive },
-    { enabled: firstBatch?.hasMore === true }
-  );
 
   if (search === "") {
     return (
@@ -88,10 +80,10 @@ export function SearchResultsList({
 
   const matchingObjects = data.pages.flatMap((batch) => batch.matchingObjects);
   const parentPrefixes = data.pages[0]?.parentPrefixes ?? null;
-  const totalCount = getTotalCount(firstBatch, countedMatches);
 
   return (
-    <ScrollArea ref={viewportRef} className="min-h-0 grow">
+    // A new search opens at the top of its results, as the previous rows stay mounted while it loads.
+    <ScrollArea key={`${caseSensitive}:${search}`} ref={viewportRef} className="min-h-0 grow">
       <Col
         ref={resultsRef}
         aria-busy={isPlaceholderData}
@@ -108,7 +100,11 @@ export function SearchResultsList({
           </SearchResultsCard>
         )}
 
-        <SearchResultsCard title="Objects" count={totalCount}>
+        <SearchResultsCard
+          title="Objects"
+          count={isPlaceholderData ? undefined : matchingObjects.length}
+          hasMore={hasNextPage}
+        >
           {matchingObjects.length === 0 ? (
             <EmptyMessage>
               No objects match “{search}”.{" "}
@@ -131,7 +127,7 @@ export function SearchResultsList({
                 hasFailed={isFetchNextPageError}
                 hasMore={hasNextPage}
                 loadedCount={matchingObjects.length}
-                totalCount={totalCount ?? matchingObjects.length}
+                totalCount={matchingObjects.length}
                 batchSize={SEARCH_RESULTS_BATCH_SIZE}
                 onRetry={() => fetchNextPage()}
               />
@@ -141,15 +137,6 @@ export function SearchResultsList({
       </Col>
     </ScrollArea>
   );
-}
-
-function getTotalCount(
-  firstBatch: GetSearchResultsResult | undefined,
-  countedMatches: number | undefined
-) {
-  if (!firstBatch) return;
-  if (firstBatch.hasMore) return countedMatches;
-  return firstBatch.matchingObjects.length;
 }
 
 const SearchResultsSkeleton = () => (
@@ -169,17 +156,18 @@ const SearchResultsSkeleton = () => (
 interface SearchResultsCardProps {
   title: string;
   count?: number;
+  hasMore?: boolean;
   children: React.ReactNode;
 }
 
-function SearchResultsCard({ title, count, children }: SearchResultsCardProps) {
+function SearchResultsCard({ title, count, hasMore, children }: SearchResultsCardProps) {
   const headingId = React.useId();
 
   return (
     <Card role="region" aria-labelledby={headingId}>
       <CardHeader className="flex items-center gap-2">
         <h2 id={headingId}>{title}</h2>
-        {count !== undefined && <CountBadge variant="pill" count={count} />}
+        {count !== undefined && <CountBadge variant="pill" count={count} hasMore={hasMore} />}
       </CardHeader>
 
       <div className="p-1">{children}</div>

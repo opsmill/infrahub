@@ -8,7 +8,6 @@ import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
 } from "@/entities/navigation/ui/queries/get-search-results.query";
-import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-search-results-count.query";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -19,10 +18,6 @@ import { Component as SearchPage } from "./search";
 vi.mock("@/entities/navigation/ui/queries/get-search-results.query", async (importOriginal) => ({
   ...(await importOriginal()),
   useGetSearchResults: vi.fn(),
-}));
-
-vi.mock("@/entities/navigation/ui/queries/get-search-results-count.query", () => ({
-  useGetSearchResultsCount: vi.fn(),
 }));
 
 vi.mock("@/entities/nodes/object/ui/queries/get-object.query", () => ({
@@ -41,7 +36,6 @@ const tags = (count: number) => Array.from({ length: count }, (_, index) => tag(
 
 interface MockedSearch {
   batches?: Array<Partial<GetSearchResultsResult>>;
-  totalCount?: number;
   hasNextPage?: boolean;
   error?: Error | null;
   isFetchNextPageError?: boolean;
@@ -50,7 +44,6 @@ interface MockedSearch {
 
 const respondWith = ({
   batches = [{}],
-  totalCount,
   hasNextPage = false,
   error = null,
   isFetchNextPageError = false,
@@ -79,13 +72,15 @@ const respondWith = ({
     isFetchingNextPage: false,
     isFetchNextPageError,
   } as unknown as ReturnType<typeof useGetSearchResults>);
-  vi.mocked(useGetSearchResultsCount).mockReturnValue({
-    data: totalCount,
-  } as unknown as ReturnType<typeof useGetSearchResultsCount>);
   return { fetchNextPage, refetch };
 };
 
-const renderAt = (url: string, { failingIds = [] }: { failingIds?: string[] } = {}) => {
+interface RenderOptions {
+  failingIds?: string[];
+  height?: number;
+}
+
+const renderAt = (url: string, { failingIds = [], height }: RenderOptions = {}) => {
   window.history.replaceState(null, "", url);
   vi.mocked(useSchema).mockImplementation(
     (kind) =>
@@ -104,7 +99,20 @@ const renderAt = (url: string, { failingIds = [] }: { failingIds?: string[] } = 
           }) as unknown as ReturnType<typeof useGetObject>
   );
 
-  return render(<SearchPage />);
+  return render(
+    <div style={{ height, display: "flex", flexDirection: "column" }}>
+      <SearchPage />
+    </div>
+  );
+};
+
+const scrollContainerOf = (element: Element) => {
+  let container = element.parentElement;
+  while (container && !["auto", "scroll"].includes(getComputedStyle(container).overflowY)) {
+    container = container.parentElement;
+  }
+  if (!container) throw new Error("The results are not in a scroll container");
+  return container;
 };
 
 describe("SearchPage", () => {
@@ -169,11 +177,11 @@ describe("SearchPage", () => {
     await expect.poll(() => window.location.search).toBe("?q=atl&case_sensitive=true");
   });
 
-  test("shows the number of matching objects", async () => {
+  test("shows the number of loaded objects followed by a plus while more objects match", async () => {
     // GIVEN
     respondWith({
       batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true }],
-      totalCount: 92,
+      hasNextPage: true,
     });
 
     // WHEN
@@ -181,11 +189,15 @@ describe("SearchPage", () => {
 
     // THEN
     await expect
-      .element(component.getByRole("region", { name: "Objects" }).getByText("92"))
+      .element(
+        component
+          .getByRole("region", { name: "Objects" })
+          .getByText(`${SEARCH_RESULTS_BATCH_SIZE}+`, { exact: true })
+      )
       .toBeVisible();
   });
 
-  test("counts the rows of the first batch when it holds every match", async () => {
+  test("shows the exact number of objects once every match is loaded", async () => {
     // GIVEN
     respondWith({ batches: [{ matchingObjects: tags(2) }] });
 
@@ -196,10 +208,25 @@ describe("SearchPage", () => {
     await expect
       .element(component.getByRole("region", { name: "Objects" }).getByText("2", { exact: true }))
       .toBeVisible();
-    expect(useGetSearchResultsCount).toHaveBeenLastCalledWith(
-      { search: "atl", caseSensitive: false },
-      { enabled: false }
-    );
+  });
+
+  test("opens a new search at the top of its results", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE) }] });
+    const component = await renderAt("/search?q=atl", { height: 400 });
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE}` }))
+      .toBeInTheDocument();
+    const objects = component.getByRole("region", { name: "Objects" });
+    const scrolledResults = scrollContainerOf(objects.element());
+    scrolledResults.scrollTop = scrolledResults.scrollHeight;
+    expect(scrolledResults.scrollTop).toBeGreaterThan(0);
+
+    // WHEN
+    await component.getByRole("textbox", { name: "Search" }).fill("ord");
+
+    // THEN
+    await expect.poll(() => scrollContainerOf(objects.element()).scrollTop).toBe(0);
   });
 
   test("hides the number of matches while the results of the previous search are shown", async () => {
@@ -223,7 +250,6 @@ describe("SearchPage", () => {
         { matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true },
         { matchingObjects: [tag(SEARCH_RESULTS_BATCH_SIZE + 1)] },
       ],
-      totalCount: SEARCH_RESULTS_BATCH_SIZE + 1,
     });
 
     // WHEN
@@ -303,7 +329,7 @@ describe("SearchPage", () => {
 
   test("suggests a broader search when no object matches", async () => {
     // GIVEN
-    respondWith({ totalCount: 0 });
+    respondWith();
 
     // WHEN
     const component = await renderAt("/search?q=zzz&case_sensitive=true");

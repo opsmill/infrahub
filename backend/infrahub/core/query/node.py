@@ -2514,7 +2514,6 @@ class NodeGetListByAttributeValueQuery(Query):
         self.kinds = kinds
         self.partial_match = partial_match
         self.case_sensitive = case_sensitive
-        self.count_query_body = ""
 
         super().__init__(**kwargs)
 
@@ -2570,7 +2569,8 @@ class NodeGetListByAttributeValueQuery(Query):
             WHEN value STARTS WITH search THEN 2
             ELSE 1
         END AS match_quality, size(value) AS value_length
-        %(ranking_order)s
+        // Ties break on the attribute's uuid, not the node's, so that a node is read only when its row is checked.
+        ORDER BY match_quality DESC, value_length ASC, attr.uuid
         // --------------------------
         // find the node that owns the attribute, of a searched kind
         // --------------------------
@@ -2609,42 +2609,19 @@ class NodeGetListByAttributeValueQuery(Query):
         }
         WITH n, attr, match_quality, value_length
         WHERE r.status = "active"
-        """
-        query_values = {
+        // An ORDER BY holds only for the clause right after it, so the ranking is applied again before the results.
+        WITH n
+        ORDER BY match_quality DESC, value_length ASC, attr.uuid
+        RETURN DISTINCT n.uuid AS uuid, n.kind AS kind
+        """ % {
             "match_predicate": match_predicate,
             "value": value,
             "search": search,
             "kind_filter": kind_filter,
             "branch_filter": branch_filter,
         }
-        # The count needs no order, and leaving the sort out spares it from sorting every match.
-        self.count_query_body = query % {**query_values, "ranking_order": ""}
 
-        self.add_to_query(
-            query
-            % {
-                **query_values,
-                "ranking_order": (
-                    "// Ties break on the attribute's uuid, not the node's, so that a node is read only when its row "
-                    "is checked.\n        ORDER BY match_quality DESC, value_length ASC, attr.uuid"
-                ),
-            }
-        )
-        self.add_to_query(
-            """
-        // An ORDER BY holds only for the clause right after it, so the ranking is applied again before the results.
-        WITH n
-        ORDER BY match_quality DESC, value_length ASC, attr.uuid
-        RETURN DISTINCT n.uuid AS uuid, n.kind AS kind
-        """
-        )
-
-    def get_count_query(self, var: bool = False) -> str:
-        """Count the nodes that match, without sorting the matches."""
-        query_str = f"{self.count_query_body}\nRETURN count(DISTINCT n) AS count"
-        if not var:
-            return query_str
-        return self.insert_variables_in_query(query=query_str, variables=self.params)
+        self.add_to_query(query)
 
     def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult, None, None]:
         """Yield results as typed dataclass instances."""

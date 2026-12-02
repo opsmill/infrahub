@@ -31,9 +31,6 @@ class NodeEdge(ObjectType):
 
 class NodeEdges(ObjectType):
     count = Field(Int, required=True)
-    total_count = Field(
-        Int, required=True, description="Number of nodes that match the search, whatever the limit and the offset."
-    )
     edges = Field(List(of_type=NonNull(NodeEdge)), required=True)
     parent_prefixes = Field(List(of_type=NonNull(NodeEdge)), required=False)
 
@@ -142,15 +139,12 @@ async def search_resolver(
     graphql_context: GraphqlContext = info.context
     response: dict[str, Any] = {}
     results: list[dict[str, str]] = []
-    total_count = 0
 
     fields = extract_graphql_fields(info=info)
 
     async with graphql_context.db.start_session(read_only=True) as db:
         if is_valid_uuid(q):
             matching = await NodeManager.get_one(db=db, branch=graphql_context.branch, at=graphql_context.at, id=q)
-            if matching:
-                total_count = 1
             # A UUID matches one object at most, so any offset skips it.
             if matching and not offset:
                 results.append({"id": matching.id, "kind": matching.get_kind()})
@@ -182,21 +176,15 @@ async def search_resolver(
                 partial_match=partial_match,
                 case_sensitive=case_sensitive,
             )
-            if "edges" in fields or "count" in fields:
-                await query.execute(db=db)
-                results.extend({"id": result.uuid, "kind": result.kind} for result in query.get_data())
+            await query.execute(db=db)
 
-            if "total_count" in fields:
-                total_count = await query.count(db=db)
+            results.extend({"id": result.uuid, "kind": result.kind} for result in query.get_data())
 
     if "edges" in fields:
         response["edges"] = [{"node": result} for result in results]
 
     if "count" in fields:
         response["count"] = len(results)
-
-    if "total_count" in fields:
-        response["total_count"] = total_count
 
     return response
 
