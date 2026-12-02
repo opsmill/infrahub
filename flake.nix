@@ -22,7 +22,7 @@
             stdenv.cc.cc.lib
             nodejs_24
           ] ++ lib.optionals stdenv.isLinux [
-            # bonsai (enterprise extra) has no Linux wheel, so it compiles from
+            # bonsai (enterprise extra) has no aarch64 Linux wheel, so it compiles from
             # sdist and links libldap + libsasl2. macOS uses a prebuilt wheel
             # against the system OpenLDAP, so neither is needed there.
             openldap
