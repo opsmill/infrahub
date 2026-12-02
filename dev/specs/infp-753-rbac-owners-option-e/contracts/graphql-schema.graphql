@@ -1,7 +1,8 @@
 # GraphQL contract for owner and source metadata (Community side).
 # The storage option does not change this contract.
 # Names are proposals. An API review fixes them before the SDK change (spec, "Open questions").
-# Decision of 2026-11-16 (../provisional-decisions.md, PD-6): these names are confirmed, with the field `name` on `MetadataNodeInput`.
+# Decision of 2026-11-16 (../provisional-decisions.md, PD-6): these names are confirmed.
+# Decision of 2026-12-02 (../provisional-decisions.md): `MetadataNodeInput` has no field `name`. It replaces the field `name` of PD-6.
 # Decision of 2026-11-30 (../provisional-decisions.md): the origin value of a field that takes the owners of its node is `OBJECT`. It replaces `NODE` of 2026-11-26.
 # Source of the owner shape: product meeting of 2026-11-09, engineering design section 2.
 # The shapes of `sources` and `permissions` are proposals of the plan (research R-8 and R-16).
@@ -101,18 +102,15 @@ type InfrahubNodePermissions {
 
 # ---------- Input types ----------
 
-"""An owner or a source. Give `id`, `hfid` with `kind`, or `name` with `kind`."""
+"""An owner or a source. Give `id`, or `hfid` with `kind`."""
 input MetadataNodeInput {
   id: String
   hfid: [String!]
   kind: String
-  """The HFID of a kind that has one HFID value. Give it with `kind`."""
-  name: String
 }
-# `name` is an addition of the implementation (task T140). The earlier contract did not have it.
-# The decision of 2026-11-16 confirms it. Its form is the one of schema/schema.graphql.
-# Decision of 2026-11-26: `name` without `kind` is refused. The object file loader of the Python SDK must send
-# each owner and each source as `{kind, name}`, also a plain name of the object file.
+# Decision of 2026-12-02: the same forms as the other inputs that reference a node, and no field `name`.
+# The object file loader of the Python SDK sends each owner and each source as `{kind, hfid}`, also a plain name
+# of the object file.
 
 input FieldOwnersInput {
   """Name of an attribute or a relationship."""
@@ -187,8 +185,7 @@ input NodeMetadataInput {
 #   the owner is not found
 #   the owner is of another kind than an account or an account group
 #   the kind is unknown
-#   the reference has neither an id, a kind with an hfid, nor a kind with a name
-#   the reference has a name without a kind
+#   the reference has neither an id nor a kind with an hfid
 #   the hfid has the wrong length
 #   a name in `target_field_owners` is not an attribute or a relationship of the kind
 # A link owner (`_relation__owner`) in a peer input also refuses the whole mutation, with an error that points to
