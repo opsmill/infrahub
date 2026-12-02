@@ -1,25 +1,34 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
-import type {
-  ObjectResult,
-  SearchAnywhereResult,
-} from "@/entities/navigation/domain/use-cases/search-anywhere";
-import { useGetSearchResultsPage } from "@/entities/navigation/ui/queries/search-anywhere.query";
+import type { SearchResultsBatch } from "@/entities/navigation/domain/use-cases/get-search-results";
+import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import { useGetSearchResults } from "@/entities/navigation/ui/queries/get-search-results.query";
+import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-search-results-count.query";
 import { useGetSearchResultObject } from "@/entities/navigation/ui/search-anywhere/search-result-node";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { render } from "../../../../../tests/components/render";
 import { generateNodeSchema } from "../../../../../tests/fake/schema";
 import { SearchResults } from "./search-results";
 
-vi.mock("@/entities/navigation/ui/queries/search-anywhere.query", async (importOriginal) => ({
+vi.mock("@/entities/navigation/ui/queries/get-search-results.query", async (importOriginal) => ({
   ...(await importOriginal()),
-  useGetSearchResultsPage: vi.fn(),
+  useGetSearchResults: vi.fn(),
+}));
+
+vi.mock("@/entities/navigation/ui/queries/get-search-results-count.query", () => ({
+  useGetSearchResultsCount: vi.fn(),
 }));
 
 vi.mock("@/entities/navigation/ui/search-anywhere/search-result-node", async (importOriginal) => ({
   ...(await importOriginal()),
   useGetSearchResultObject: vi.fn(),
+}));
+
+vi.mock("@/entities/schema/ui/hooks/useSchema", () => ({
+  useSchema: vi.fn(),
 }));
 
 const initialUrl = `${window.location.pathname}${window.location.search}`;
@@ -28,35 +37,67 @@ const tag = (index: number): ObjectResult => ({ id: `tag-${index}`, kind: "Built
 
 const tags = (count: number) => Array.from({ length: count }, (_, index) => tag(index + 1));
 
-const respondWith = (
-  result: Partial<SearchAnywhereResult>,
-  { isPlaceholderData = false }: { isPlaceholderData?: boolean } = {}
-) => {
-  vi.mocked(useGetSearchResultsPage).mockReturnValue({
-    data: { matchingObjects: [], hasMore: false, parentPrefixes: null, ...result },
-    error: null,
+interface Response {
+  batches?: Array<Partial<SearchResultsBatch>>;
+  totalCount?: number;
+  hasNextPage?: boolean;
+  error?: Error | null;
+  isFetchNextPageError?: boolean;
+}
+
+const respondWith = ({
+  batches = [{}],
+  totalCount,
+  hasNextPage = false,
+  error = null,
+  isFetchNextPageError = false,
+}: Response = {}) => {
+  const fetchNextPage = vi.fn();
+  const refetch = vi.fn();
+  vi.mocked(useGetSearchResults).mockReturnValue({
+    data: error
+      ? undefined
+      : {
+          pages: batches.map((batch) => ({
+            matchingObjects: [],
+            hasMore: false,
+            parentPrefixes: null,
+            ...batch,
+          })),
+          pageParams: batches.map((_, index) => index * 30),
+        },
+    error,
     isPending: false,
-    isPlaceholderData,
-    refetch: vi.fn(),
-  } as unknown as ReturnType<typeof useGetSearchResultsPage>);
+    isPlaceholderData: false,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage: false,
+    isFetchNextPageError,
+  } as unknown as ReturnType<typeof useGetSearchResults>);
+  vi.mocked(useGetSearchResultsCount).mockReturnValue({
+    data: totalCount,
+  } as unknown as ReturnType<typeof useGetSearchResultsCount>);
+  return { fetchNextPage, refetch };
 };
 
 const renderAt = (url: string, { failingIds = [] }: { failingIds?: string[] } = {}) => {
   window.history.replaceState(null, "", url);
-  vi.mocked(useGetSearchResultObject).mockImplementation((node) =>
-    failingIds.includes(node.id)
-      ? {
-          schema: generateNodeSchema({ kind: node.kind }),
-          object: undefined,
-          isPending: false,
-          error: new Error(`Cannot find Tag with id ${node.id}`),
-        }
-      : {
-          schema: generateNodeSchema({ kind: node.kind }),
-          object: { id: node.id, __typename: node.kind },
-          isPending: false,
-          error: null,
-        }
+  vi.mocked(useSchema).mockImplementation(
+    (kind) =>
+      ({ schema: generateNodeSchema({ kind: kind as string }) }) as unknown as ReturnType<
+        typeof useSchema
+      >
+  );
+  vi.mocked(useGetSearchResultObject).mockImplementation(
+    ({ node }) =>
+      (failingIds.includes(node.id)
+        ? { data: undefined, isPending: false, error: new Error("Node not found") }
+        : {
+            data: { id: node.id, __typename: node.kind, display_label: node.id },
+            isPending: false,
+            error: null,
+          }) as unknown as ReturnType<typeof useGetSearchResultObject>
   );
 
   return render(<SearchResults />);
@@ -71,137 +112,51 @@ describe("SearchResults", () => {
 
   test("links each matching object to its details page", async () => {
     // GIVEN
-    respondWith({ matchingObjects: [tag(1)] });
+    respondWith({ batches: [{ matchingObjects: [tag(1)] }] });
 
     // WHEN
     const component = await renderAt("/search?q=atl");
 
     // THEN
     await expect
-      .element(component.getByRole("link", { name: /^tag-1 / }))
+      .element(component.getByRole("link", { name: /^tag-1/ }))
       .toHaveAttribute("href", "/objects/BuiltinTag/tag-1");
-    expect(useGetSearchResultsPage).toHaveBeenCalledWith({
-      search: "atl",
-      caseSensitive: false,
-      page: 1,
-    });
+    expect(useGetSearchResults).toHaveBeenCalledWith({ search: "atl", caseSensitive: false });
   });
 
-  test("lists the next results when the user goes to the next page", async () => {
+  test("fills the search field with the search text of the address", async () => {
     // GIVEN
-    respondWith({ matchingObjects: tags(20), hasMore: true });
-    const component = await renderAt("/search?q=atl");
+    respondWith();
 
     // WHEN
-    await component.getByRole("button", { name: "Next" }).click();
+    const component = await renderAt("/search?q=atl&case_sensitive=true");
 
     // THEN
-    await expect.poll(() => window.location.search).toBe("?q=atl&page=2");
-    expect(useGetSearchResultsPage).toHaveBeenLastCalledWith({
-      search: "atl",
-      caseSensitive: false,
-      page: 2,
-    });
-  });
-
-  test("names the rows listed on a later page", async () => {
-    // GIVEN
-    respondWith({ matchingObjects: tags(20), hasMore: false });
-
-    // WHEN
-    const component = await renderAt("/search?q=atl&page=2");
-
-    // THEN
-    await expect.element(component.getByText("Showing results 21 to 40")).toBeVisible();
-    await expect.element(component.getByRole("button", { name: "Next" })).toBeDisabled();
-  });
-
-  test("disables the pager while the next page loads", async () => {
-    // GIVEN
-    respondWith({ matchingObjects: tags(20), hasMore: true }, { isPlaceholderData: true });
-
-    // WHEN
-    const component = await renderAt("/search?q=atl&page=2");
-
-    // THEN
-    await expect.element(component.getByText("Loading page 2…")).toBeVisible();
-    await expect.element(component.getByRole("button", { name: "Previous" })).toBeDisabled();
-    await expect.element(component.getByRole("button", { name: "Next" })).toBeDisabled();
-  });
-
-  test("keeps the pager while the first page loads after a later page", async () => {
-    // GIVEN
-    respondWith({ matchingObjects: tags(5), hasMore: false }, { isPlaceholderData: true });
-
-    // WHEN
-    const component = await renderAt("/search?q=atl");
-
-    // THEN
-    await expect.element(component.getByText("Loading page 1…")).toBeVisible();
-  });
-
-  test("says which matching object could not be loaded", async () => {
-    // GIVEN
-    respondWith({ matchingObjects: [tag(1), tag(2)] });
-
-    // WHEN
-    const component = await renderAt("/search?q=atl", { failingIds: ["tag-2"] });
-
-    // THEN
-    await expect.element(component.getByText("Could not load Tag tag-2.")).toBeVisible();
-    await expect.element(component.getByRole("link", { name: /^tag-1 / })).toBeVisible();
-  });
-
-  test("lists the parent prefixes on the first page only", async () => {
-    // GIVEN
-    respondWith({
-      matchingObjects: tags(1),
-      parentPrefixes: [{ id: "prefix-1", kind: "IpamIPPrefix" }],
-    });
-
-    // WHEN
-    const component = await renderAt("/search?q=10.0.0.1&page=2");
-
-    // THEN
-    await expect.element(component.getByRole("region", { name: "Objects" })).toBeVisible();
+    await expect.element(component.getByRole("textbox", { name: "Search" })).toHaveValue("atl");
     await expect
-      .element(component.getByRole("region", { name: "Parent prefixes" }))
-      .not.toBeInTheDocument();
+      .element(component.getByRole("button", { name: "Case sensitive" }))
+      .toHaveAttribute("aria-pressed", "true");
   });
 
-  test("treats a search of only spaces as no search text", async () => {
+  test("searches again when the user changes the search text", async () => {
     // GIVEN
-    respondWith({});
-
-    // WHEN
-    const component = await renderAt("/search?q=%20%20");
-
-    // THEN
-    await expect.element(component.getByText("No search text")).toBeVisible();
-    expect(useGetSearchResultsPage).toHaveBeenCalledWith({
-      search: "",
-      caseSensitive: false,
-      page: 1,
-    });
-  });
-
-  test("names the search text in the page heading", async () => {
-    // GIVEN
-    respondWith({ matchingObjects: [tag(1)] });
-
-    // WHEN
+    respondWith();
     const component = await renderAt("/search?q=atl");
 
+    // WHEN
+    await component.getByRole("textbox", { name: "Search" }).fill("ord");
+
     // THEN
+    await expect.poll(() => window.location.search).toBe("?q=ord");
     await expect
-      .element(component.getByRole("heading", { level: 1, name: 'Search results for "atl"' }))
-      .toBeVisible();
+      .poll(() => vi.mocked(useGetSearchResults).mock.lastCall?.[0])
+      .toEqual({ search: "ord", caseSensitive: false });
   });
 
-  test("starts again from the first page when the user turns on case-sensitive search", async () => {
+  test("searches again with case sensitivity when the user turns it on in the search field", async () => {
     // GIVEN
-    respondWith({ matchingObjects: [tag(1)] });
-    const component = await renderAt("/search?q=atl&page=2");
+    respondWith();
+    const component = await renderAt("/search?q=atl");
 
     // WHEN
     await component.getByRole("button", { name: "Case sensitive" }).click();
@@ -210,9 +165,83 @@ describe("SearchResults", () => {
     await expect.poll(() => window.location.search).toBe("?q=atl&case_sensitive=true");
   });
 
+  test("shows the number of matching objects", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(30), hasMore: true }], totalCount: 92 });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect
+      .element(component.getByRole("region", { name: "Objects" }).getByText("92"))
+      .toBeVisible();
+  });
+
+  test("lists the objects of every loaded batch, then the end of the results", async () => {
+    // GIVEN
+    respondWith({
+      batches: [{ matchingObjects: tags(30), hasMore: true }, { matchingObjects: [tag(31)] }],
+      totalCount: 31,
+    });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^tag-31/ })).toBeInTheDocument();
+    await expect.element(component.getByText("End of results · 31 objects")).toBeInTheDocument();
+  });
+
+  test("offers to load the next objects again when they could not be loaded", async () => {
+    // GIVEN
+    const { fetchNextPage } = respondWith({
+      batches: [{ matchingObjects: tags(30), hasMore: true }],
+      hasNextPage: true,
+      isFetchNextPageError: true,
+    });
+    const component = await renderAt("/search?q=atl");
+
+    // WHEN
+    await component.getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    expect(fetchNextPage).toHaveBeenCalled();
+  });
+
+  test("offers to search again when the search fails", async () => {
+    // GIVEN
+    const { refetch } = respondWith({ error: new Error("Timeout") });
+    const component = await renderAt("/search?q=atl");
+
+    // WHEN
+    await component.getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("alert").getByText("Could not search for “atl”: Timeout"))
+      .toBeVisible();
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  test("still links to an object whose details could not be loaded", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: [tag(1)] }] });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl", { failingIds: ["tag-1"] });
+
+    // THEN
+    await expect
+      .element(component.getByRole("link", { name: /Could not load the details/ }))
+      .toHaveAttribute("href", "/objects/BuiltinTag/tag-1");
+  });
+
   test("lists the prefixes that contain a searched IP address", async () => {
     // GIVEN
-    respondWith({ parentPrefixes: [{ id: "prefix-1", kind: "IpamIPPrefix" }] });
+    respondWith({
+      batches: [{ parentPrefixes: [{ id: "prefix-1", kind: "IpamIPPrefix" }] }],
+    });
 
     // WHEN
     const component = await renderAt("/search?q=10.0.0.1");
@@ -222,42 +251,51 @@ describe("SearchResults", () => {
       .element(
         component
           .getByRole("region", { name: "Parent prefixes" })
-          .getByRole("link", { name: /^prefix-1 / })
+          .getByRole("link", { name: /^prefix-1/ })
       )
-      .toHaveAttribute("href", "/objects/IpamIPPrefix/prefix-1");
+      .toBeVisible();
   });
 
-  test("says that no object matches the search", async () => {
+  test("suggests a broader search when no object matches", async () => {
     // GIVEN
-    respondWith({ matchingObjects: [] });
+    respondWith({ totalCount: 0 });
 
     // WHEN
-    const component = await renderAt("/search?q=zzz");
+    const component = await renderAt("/search?q=zzz&case_sensitive=true");
 
     // THEN
-    await expect.element(component.getByText('No objects match "zzz".')).toBeVisible();
+    await expect
+      .element(component.getByText(/No objects match “zzz”. Turn off case sensitivity/))
+      .toBeVisible();
   });
 
-  test("offers the first page when the page in the URL lists no results", async () => {
+  test("asks for a search text when the address has none", async () => {
     // GIVEN
-    respondWith({ matchingObjects: [] });
+    respondWith();
 
     // WHEN
-    const component = await renderAt("/search?q=atl&page=5");
-
-    // THEN
-    await expect.element(component.getByText("Page 5 has no results.")).toBeVisible();
-    await expect.element(component.getByRole("button", { name: "Go to first page" })).toBeVisible();
-  });
-
-  test("asks for a search text when the URL has none", async () => {
-    // GIVEN
-    respondWith({});
-
-    // WHEN
-    const component = await renderAt("/search");
+    const component = await renderAt("/search?q=%20%20");
 
     // THEN
     await expect.element(component.getByText("No search text")).toBeVisible();
+  });
+
+  test("moves between the search field and the rows with the arrow keys", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(2) }] });
+    const component = await renderAt("/search?q=atl");
+    await expect.element(component.getByRole("link", { name: /^tag-2/ })).toBeVisible();
+
+    // WHEN
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^tag-2/ })).toHaveFocus();
+
+    // WHEN
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+
+    // THEN
+    await expect.element(component.getByRole("textbox", { name: "Search" })).toHaveFocus();
   });
 });

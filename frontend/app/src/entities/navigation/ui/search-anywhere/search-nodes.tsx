@@ -1,4 +1,4 @@
-import { Command, useCommandState } from "cmdk";
+import { useCommandState } from "cmdk";
 import { useAtomValue } from "jotai";
 import React from "react";
 
@@ -19,11 +19,14 @@ import { getSearchResultsUrl } from "@/entities/navigation/ui/routing/search-res
 import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
 import {
+  SearchResultNodeError,
   SearchResultNodeSummary,
   SearchResultNodeSummarySkeleton,
   useGetSearchResultObject,
 } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export const SearchNodes = () => {
   const query = useCommandState((state) => state.search);
@@ -61,50 +64,51 @@ export const SearchNodes = () => {
   if (rows.length === 0) return null;
 
   return (
-    <>
-      <SearchAnywhereGroup
-        heading={<SearchNodesHeading count={rows.length} hasMore={hasNextPage} />}
-        className="min-h-26 shrink"
-        viewportRef={viewportRef}
-      >
-        {rows.map((node) => (
-          <NodesOptions key={node.id} node={node} />
-        ))}
+    <SearchAnywhereGroup
+      heading={<SearchNodesHeading count={rows.length} hasMore={hasNextPage} />}
+      className="min-h-26 shrink"
+      viewportRef={viewportRef}
+      footer={
+        hasNextPage && <ViewAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />
+      }
+    >
+      {rows.map((node) => (
+        <NodesOptions key={node.id} node={node} />
+      ))}
 
-        <InfiniteTrigger
-          hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
-          onLoadMore={fetchNextPage}
-          rootRef={viewportRef}
-        />
+      <InfiniteTrigger
+        hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
+        onLoadMore={fetchNextPage}
+        rootRef={viewportRef}
+      />
 
-        <SearchNodesListEnd
-          isLoadingMore={isFetchingNextPage}
-          hasMore={hasNextPage}
-          hasFailed={isFetchNextPageError}
-          count={rows.length}
-        />
-      </SearchAnywhereGroup>
-
-      <ShowAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />
-    </>
+      <SearchNodesListEnd
+        isLoadingMore={isFetchingNextPage}
+        hasMore={hasNextPage}
+        hasFailed={isFetchNextPageError}
+        count={rows.length}
+      />
+    </SearchAnywhereGroup>
   );
 };
 
-interface ShowAllSearchResultsProps {
+interface ViewAllSearchResultsProps {
   search: string;
   caseSensitive: boolean;
 }
 
-const ShowAllSearchResults = ({ search, caseSensitive }: ShowAllSearchResultsProps) => (
-  <SearchAnywhereGroup>
-    <SearchAnywhereItem
-      to={getSearchResultsUrl({ search, caseSensitive })}
-      value="show-all-search-results"
-    >
-      <Icon icon="mdi:format-list-bulleted" className="px-2 text-lg" />
-      Show all results for <span className="font-semibold">{search}</span>
-    </SearchAnywhereItem>
-  </SearchAnywhereGroup>
+const ViewAllSearchResults = ({ search, caseSensitive }: ViewAllSearchResultsProps) => (
+  <SearchAnywhereItem
+    to={getSearchResultsUrl({ search, caseSensitive })}
+    value="view-all-search-results"
+    aria-keyshortcuts="Meta+Enter Control+Enter"
+    className="justify-between text-foreground-muted"
+  >
+    <span className="min-w-0 truncate">
+      View all results for <q className="font-medium text-foreground">{search}</q>
+    </span>
+    <Icon icon="mdi:arrow-right" className="shrink-0 text-base" />
+  </SearchAnywhereItem>
 );
 
 interface SearchNodesHeadingProps {
@@ -155,29 +159,32 @@ type NodesOptionsProps = {
 };
 
 export const NodesOptions = ({ node }: NodesOptionsProps) => {
-  const { schema, object, isPending, error } = useGetSearchResultObject(node);
+  const { schema } = useSchema(node.kind);
 
   if (!schema) return null;
 
-  if (isPending) return <SearchResultNodeSkeleton />;
+  return <NodeOption node={node} schema={schema} />;
+};
 
-  if (error) return null;
+type NodeOptionProps = {
+  node: ObjectResult;
+  schema: ModelSchema;
+};
 
-  if (!object) return <div className="text-sm">No data found for this object</div>;
-
-  const url = getObjectDetailsUrl(object.__typename, object.id);
+// The row can be selected while its details load, so Enter opens the first match as soon as it is listed.
+const NodeOption = ({ node, schema }: NodeOptionProps) => {
+  const { data: object, isPending, error } = useGetSearchResultObject({ node, schema });
+  const url = getObjectDetailsUrl(node.kind, node.id);
 
   return (
     <SearchAnywhereItem to={url} value={url}>
-      <SearchResultNodeSummary schema={schema} object={object} />
+      {isPending ? (
+        <SearchResultNodeSummarySkeleton />
+      ) : error || !object ? (
+        <SearchResultNodeError schema={schema} />
+      ) : (
+        <SearchResultNodeSummary schema={schema} object={object} />
+      )}
     </SearchAnywhereItem>
-  );
-};
-
-export const SearchResultNodeSkeleton = () => {
-  return (
-    <Command.Item disabled className="flex w-full py-2">
-      <SearchResultNodeSummarySkeleton />
-    </Command.Item>
   );
 };

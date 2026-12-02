@@ -1,23 +1,21 @@
-import { createSerializer, parseAsBoolean, parseAsInteger, parseAsString } from "nuqs";
+import { createSerializer, parseAsBoolean, parseAsString } from "nuqs";
 
 import { constructPath } from "@/shared/api/rest/fetch";
 
 export const SEARCH_RESULTS_PATH = "/search";
 
-export const SEARCH_RESULTS_PARAMS = {
+export const SearchResultsParsers = {
   search: parseAsString.withDefault(""),
   caseSensitive: parseAsBoolean.withDefault(false),
-  page: parseAsInteger.withDefault(1),
 } as const;
 
-export const SEARCH_RESULTS_URL_KEYS = {
+export const SearchResultsUrlKeys = {
   search: "q",
   caseSensitive: "case_sensitive",
-  page: "page",
 } as const;
 
-const serializeSearchResultsParams = createSerializer(SEARCH_RESULTS_PARAMS, {
-  urlKeys: SEARCH_RESULTS_URL_KEYS,
+const serializeSearchResultsParams = createSerializer(SearchResultsParsers, {
+  urlKeys: SearchResultsUrlKeys,
 });
 
 interface SearchResultsUrlParams {

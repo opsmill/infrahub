@@ -2514,6 +2514,7 @@ class NodeGetListByAttributeValueQuery(Query):
         self.kinds = kinds
         self.partial_match = partial_match
         self.case_sensitive = case_sensitive
+        self.match_line_count = 0
 
         super().__init__(**kwargs)
 
@@ -2609,10 +2610,6 @@ class NodeGetListByAttributeValueQuery(Query):
         }
         WITH n, attr, match_quality, value_length
         WHERE r.status = "active"
-        // An ORDER BY holds only for the clause right after it, so the ranking is applied again before the results.
-        WITH n
-        ORDER BY match_quality DESC, value_length ASC, attr.uuid
-        RETURN DISTINCT n.uuid AS uuid, n.kind AS kind
         """ % {
             "match_predicate": match_predicate,
             "value": value,
@@ -2622,6 +2619,22 @@ class NodeGetListByAttributeValueQuery(Query):
         }
 
         self.add_to_query(query)
+        self.match_line_count = len(self.query_lines)
+        self.add_to_query(
+            """
+        // An ORDER BY holds only for the clause right after it, so the ranking is applied again before the results.
+        WITH n
+        ORDER BY match_quality DESC, value_length ASC, attr.uuid
+        RETURN DISTINCT n.uuid AS uuid, n.kind AS kind
+        """
+        )
+
+    def get_count_query(self, var: bool = False) -> str:
+        """Count the nodes that match, without ranking them, as the order does not change the count."""
+        query_str = "\n".join([*self.query_lines[: self.match_line_count], "RETURN count(DISTINCT n) AS count"])
+        if not var:
+            return query_str
+        return self.insert_variables_in_query(query=query_str, variables=self.params)
 
     def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult, None, None]:
         """Yield results as typed dataclass instances."""

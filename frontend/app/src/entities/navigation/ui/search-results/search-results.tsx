@@ -1,49 +1,63 @@
-import { useRef } from "react";
+import { useSetAtom } from "jotai";
+import React from "react";
 
 import Content from "@/shared/components/layout/content";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTitle } from "@/shared/hooks/useTitle";
-import { toPageNumber } from "@/shared/utils/table-pagination";
 
+import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
 import { useSearchResultsParams } from "@/entities/navigation/ui/hooks/use-search-results-params";
-import { SearchCaseSensitiveToggle } from "@/entities/navigation/ui/search-case-sensitive-toggle";
+import { SearchResultsField } from "@/entities/navigation/ui/search-results/search-results-field";
 import { SearchResultsList } from "@/entities/navigation/ui/search-results/search-results-list";
 
+export const SEARCH_RESULTS_DEBOUNCE_MS = 300;
+
 export function SearchResults() {
-  const [params, setParams] = useSearchResultsParams();
-  const search = params.search.trim();
-  const { caseSensitive, page } = params;
-  const topRef = useRef<HTMLDivElement>(null);
+  const [{ search, caseSensitive }, setParams] = useSearchResultsParams();
+  const setCaseSensitivePreference = useSetAtom(searchCaseSensitiveAtom);
+  const searchDebounced = useDebounce(search.trim(), SEARCH_RESULTS_DEBOUNCE_MS);
+  const fieldRef = React.useRef<HTMLInputElement>(null);
+  const listRef = React.useRef<HTMLUListElement>(null);
 
-  const title = search ? `Search results for "${search}"` : "Search results";
+  useTitle(searchDebounced ? `Search results for "${searchDebounced}"` : "Search");
 
-  useTitle(title);
+  const changeCaseSensitive = (nextCaseSensitive: boolean) => {
+    setParams({ caseSensitive: nextCaseSensitive });
+    // The search dialog opens with the case setting chosen last, here or in the dialog.
+    setCaseSensitivePreference(nextCaseSensitive);
+  };
 
-  const goToPage = (nextPage: number) => {
-    setParams({ page: nextPage });
-    topRef.current?.scrollIntoView({ block: "start" });
+  const focusFirstResult = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "ArrowDown") return;
+
+    const firstResult = listRef.current?.querySelector("a");
+    if (!firstResult) return;
+
+    event.preventDefault();
+    firstResult.focus();
   };
 
   return (
-    <Content.Card className="grow">
-      <div ref={topRef} />
+    <Content.Card className="flex min-h-0 grow flex-col overflow-hidden">
+      <header className="flex shrink-0 items-center gap-4 border-b p-4">
+        <h1 className="font-semibold text-lg">Search</h1>
 
-      <Content.CardTitle
-        title={title}
-        end={
-          <SearchCaseSensitiveToggle
-            isSelected={caseSensitive}
-            onChange={(nextCaseSensitive) =>
-              setParams({ caseSensitive: nextCaseSensitive, page: null })
-            }
-          />
-        }
-      />
+        <SearchResultsField
+          ref={fieldRef}
+          value={search}
+          onChange={(nextSearch) => setParams({ search: nextSearch })}
+          caseSensitive={caseSensitive}
+          onCaseSensitiveChange={changeCaseSensitive}
+          onKeyDown={focusFirstResult}
+          className="max-w-2xl grow"
+        />
+      </header>
 
       <SearchResultsList
-        search={search}
+        search={searchDebounced}
         caseSensitive={caseSensitive}
-        page={toPageNumber(page)}
-        onPageChange={goToPage}
+        listRef={listRef}
+        onExitTop={() => fieldRef.current?.focus()}
       />
     </Content.Card>
   );

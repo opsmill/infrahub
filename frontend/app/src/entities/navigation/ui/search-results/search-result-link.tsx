@@ -1,52 +1,53 @@
 import { Link } from "react-router";
 
-import { Icon } from "@/shared/components/display/icon";
 import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import {
+  SearchResultNodeError,
   SearchResultNodeSummary,
   SearchResultNodeSummarySkeleton,
   useGetSearchResultObject,
 } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-
-const rowStyle = "flex items-center gap-2 rounded-md px-2 py-1.5";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export function SearchResultLink({ node }: { node: ObjectResult }) {
-  const { schema, object, isPending, error } = useGetSearchResultObject(node);
+  const { schema } = useSchema(node.kind);
 
   if (!schema) return null;
 
-  if (isPending) {
-    return (
-      <li className={rowStyle}>
-        <SearchResultNodeSummarySkeleton />
-      </li>
-    );
-  }
+  return <SearchResultLinkWithSchema node={node} schema={schema} />;
+}
 
-  if (error || !object) {
-    return (
-      <li className={classNames(rowStyle, "text-foreground-muted text-sm")}>
-        <Icon icon="mdi:alert-circle-outline" className="px-2 text-lg" />
-        Could not load {schema.label ?? schema.kind} {node.id}.
-      </li>
-    );
-  }
+interface SearchResultLinkWithSchemaProps {
+  node: ObjectResult;
+  schema: ModelSchema;
+}
+
+// The row links to the node before its details load and when they fail, so it can always be opened.
+function SearchResultLinkWithSchema({ node, schema }: SearchResultLinkWithSchemaProps) {
+  const { data: object, isPending, error } = useGetSearchResultObject({ node, schema });
 
   return (
     <li>
       <Link
-        to={getObjectDetailsUrl(object.__typename, object.id)}
+        to={getObjectDetailsUrl(node.kind, node.id)}
         className={classNames(
-          rowStyle,
+          "flex min-h-14 items-center gap-2 rounded-md px-2 py-1.5",
           focusVisibleStyle,
-          "hover:bg-highlight hover:text-highlight-foreground"
+          "hover:bg-highlight hover:text-highlight-foreground focus-visible:bg-highlight"
         )}
       >
-        <SearchResultNodeSummary schema={schema} object={object} attributeLayout="columns" />
+        {isPending ? (
+          <SearchResultNodeSummarySkeleton />
+        ) : error || !object ? (
+          <SearchResultNodeError schema={schema} />
+        ) : (
+          <SearchResultNodeSummary schema={schema} object={object} />
+        )}
       </Link>
     </li>
   );

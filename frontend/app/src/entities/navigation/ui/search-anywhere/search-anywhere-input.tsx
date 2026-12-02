@@ -1,12 +1,15 @@
-import { Command, type Command as CommandPrimitive } from "cmdk";
+import { Command, type Command as CommandPrimitive, useCommandState } from "cmdk";
 import { useAtom } from "jotai";
-import type * as React from "react";
+import type React from "react";
+import { useNavigate } from "react-router";
 
 import { Icon } from "@/shared/components/display/icon";
 import { inputStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
+import { getSearchResultsUrl } from "@/entities/navigation/ui/routing/search-results-urls";
+import { useSearchAnywhereContext } from "@/entities/navigation/ui/search-anywhere/search-anywhere-context";
 import { SearchCaseSensitiveToggle } from "@/entities/navigation/ui/search-case-sensitive-toggle";
 
 export function SearchAnywhereInput({
@@ -14,6 +17,18 @@ export function SearchAnywhereInput({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   const [caseSensitive, setCaseSensitive] = useAtom(searchCaseSensitiveAtom);
+  const search = useCommandState((state) => state.search).trim();
+  const { closeDialog } = useSearchAnywhereContext();
+  const navigate = useNavigate();
+
+  const openSearchResults = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || search === "") return;
+
+    // Stops the list from also opening the selected item.
+    event.preventDefault();
+    navigate(getSearchResultsUrl({ search, caseSensitive }));
+    closeDialog();
+  };
 
   return (
     <div className="relative">
@@ -26,6 +41,7 @@ export function SearchAnywhereInput({
         placeholder="Search for objects, attributes, schemas, documentations ..."
         className={classNames(inputStyle, "pr-10 pl-9", className)}
         data-testid="search-anywhere-input"
+        onKeyDown={openSearchResults}
         {...props}
       />
 
