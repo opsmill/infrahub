@@ -66,8 +66,6 @@ def instrumented_app(exporter: InMemorySpanExporter) -> Iterator[FastAPI]:
 def span_exporter(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMemorySpanExporter]:
     monkeypatch.delenv("OTEL_SDK_DISABLED", raising=False)
     with recorded_spans() as exporter:
-        # The instrumentation middleware resolves its tracer when the stack is built.
-        monkeypatch.setattr(app, "middleware_stack", app.build_middleware_stack())
         monkeypatch.setattr(app.state, "admission_enabled", False, raising=False)
         yield exporter
 
@@ -118,10 +116,11 @@ def test_one_request_records_one_server_span(span_exporter: InMemorySpanExporter
 def test_fastapi_records_no_spans_of_its_own_without_the_contrib_middleware(
     span_exporter: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stack = app.middleware_stack
+    stack = app.build_middleware_stack()
     assert isinstance(stack, ServerErrorMiddleware)
     assert isinstance(stack.app, OpenTelemetryMiddleware)
-    monkeypatch.setattr(stack, "app", stack.app.app)
+    stack.app = stack.app.app
+    monkeypatch.setattr(app, "middleware_stack", stack)
 
     response = TestClient(app).get("/api/openapi.json")
 
