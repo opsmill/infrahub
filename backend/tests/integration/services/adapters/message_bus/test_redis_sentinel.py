@@ -103,7 +103,7 @@ def _replica_is_monitored(sentinel: redis.Redis, replica_port: int) -> bool:
 
 
 @pytest.fixture
-def sentinel_topology() -> Generator[SentinelTopology, None, None]:
+def sentinel_topology() -> Generator[SentinelTopology]:
     master_port, replica_port, sentinel_port = _free_ports(3)
     sentinel_config = "\\n".join(
         [
@@ -159,7 +159,7 @@ class SentinelBuses:
 @pytest.fixture
 async def sentinel_buses(
     sentinel_topology: SentinelTopology, dependency_provider: Provider
-) -> AsyncGenerator[SentinelBuses, None]:
+) -> AsyncGenerator[SentinelBuses]:
     namespace = f"sentinel-{uuid4().hex[:8]}"
     settings = BrokerSettings(driver=BrokerDriver.Redis, url=SecretStr(sentinel_topology.url), namespace=namespace)
     api_server = await _new_bus(settings, ComponentType.API_SERVER, callback_stream=f"{namespace}:callback:api")

@@ -199,7 +199,7 @@ class RedisManager:
 
 
 @pytest.fixture
-async def redis_api(redis: dict[int, int] | None) -> AsyncGenerator[RedisManager, None]:
+async def redis_api(redis: dict[int, int] | None) -> AsyncGenerator[RedisManager]:
     """Fixture that provides a RedisManager for testing."""
     settings = deepcopy(config.SETTINGS.broker)
     settings.namespace = "integration-tests"
