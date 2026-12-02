@@ -32,6 +32,7 @@ description: "Task list for owner and source metadata, Community side, storage o
   - The maintainer made this decision on 2026-11-16: the design is confirmed as built (PD-5). [research.md](research.md), R-21, records it.
 - [X] T005 Hold the API review of the names in dev/specs/infp-753-rbac-owners-option-e/contracts/graphql-schema.graphql and dev/specs/infp-753-rbac-owners-option-e/contracts/object-file.md, and update both files with the names that the review fixes
   - The maintainer confirmed the names on 2026-11-16 (PD-6). Both files have the field `name` on `MetadataNodeInput`.
+  - Decision of 2026-12-02: `MetadataNodeInput` has no field `name` (T168).
 - [X] T006 [P] Create the packages `backend/infrahub/core/ownership/__init__.py`, `backend/tests/unit/core/ownership/__init__.py` and `backend/tests/component/core/ownership/__init__.py`
 - [X] T007 [P] Create the reference data set fixture (10,000 devices with 48 interfaces each, a location hierarchy 5 levels deep, 50 account groups) in backend/tests/query_benchmark/ownership/conftest.py
 - [X] T008 Measure SC-001 and SC-002 on the reference data set before any change, and record the numbers as "today" in dev/specs/infp-753-rbac-owners-option-e/measurements.md
@@ -353,11 +354,13 @@ description: "Task list for owner and source metadata, Community side, storage o
   - The code is the local commit `98feb360` of the `python_sdk` submodule. The pull request on the SDK repository is not opened ([provisional-decisions.md](provisional-decisions.md), PD-10).
   - `infrahub_sdk/node/node.py` also changed: a node holds the `node_metadata` input and sends it inside `data`.
   - Not done: the object file page of the SDK documentation does not describe the new keys.
+  - Decision of 2026-12-02: the typed form of an object file is `{kind, hfid}`, not `{kind, name}`, and the SDK sends `{kind, hfid}`. Check the local commit `98feb360` against this rule.
 - [ ] T140 Refuse a plain name that matches both an account and an account group, and resolve the typed form `{kind, name}`, in backend/infrahub/core/ownership/input.py
   - `MetadataNodeInput` got the field `name`, because the object file loader sends each owner through GraphQL. [contracts/graphql-schema.graphql](contracts/graphql-schema.graphql) and [contracts/object-file.md](contracts/object-file.md) record this. The decision of 2026-11-16 confirms the field (PD-6).
   - A plain name of an account that is not also an account group gives "not found", because a plain name is an account group.
   - Decision of 2026-11-26: Infrahub refuses a name without a kind, so the check of a name that matches both an account and an account group is removed. The SDK sends a plain name with the kind of an account group.
   - The lookup by kind with HFID refused a profile and an object template as a source. It accepts them now, because the typed form needs it.
+  - Decision of 2026-12-02: `MetadataNodeInput` has no field `name`, so Infrahub has no form `{kind, name}`. The SDK sends `{kind, hfid}` (T168).
 - [ ] T141 Write a test that loads a file with each form of contracts/object-file.md and compares the stored states in backend/tests/component/core/ownership/test_object_files.py
 - [ ] T142 Write a test that loads an object file with three nodes, with a test implementation of the change check that refuses the second node. The load stops, the first node is stored and the third node is not, in backend/tests/component/core/ownership/test_object_files.py (FR-045)
 - [ ] T143 Move the `python_sdk` submodule pointer to the merged SDK commit, as its own commit
@@ -444,7 +447,7 @@ The pull requests follow the layers, not the phases. Each pull request holds one
   - Database layer: T006, T007, T009 to T017, T020, T024, T025, T035, T036, T042, T053, T061, T069 to T071, T074, T075, T077, T078, T105, T112 to T114, T118, T120, T134, T144, T146, T153 to T155
   - Branch layer: T028 to T030, T045 to T051, T072, T079, T109, T121, T132, T137, T156
   - Upgrade: T034, T054, T055, T057 to T059, T062 to T066, T080, T108, T122, T123, T138, T157 to T160
-- **2. GraphQL API**: T152 first, then T018, T019, T021, T026, T027, T031 to T033, T037 to T041, T043, T044, T052, T056, T060, T067, T068, T073, T076, T106, T107, T110, T111, T115 to T117, T119, T131, T133, T135, T136, T161 to T166
+- **2. GraphQL API**: T152 first, then T018, T019, T021, T026, T027, T031 to T033, T037 to T041, T043, T044, T052, T056, T060, T067, T068, T073, T076, T106, T107, T110, T111, T115 to T117, T119, T131, T133, T135, T136, T161 to T166, T168
 - **3. Permissions and object files**
   - Permission layer: T081 to T104, T147
   - Account group tree: T124 to T130
@@ -525,3 +528,4 @@ The decisions of 2026-11-30 and 2026-12-01 (spec, "Session 2026-11-30" and "Sess
 - [ ] T165 [PR 2] Add a `sources` input next to `value` on each attribute, and a `sources` output on each attribute type and each relationship type, in backend/infrahub/graphql/types/attribute.py and the relationship types, with GraphQL tests, per FR-035, contracts/graphql-schema.graphql (missing)
 - [ ] T166 [PR 2] Deprecate the attribute `source` output and input: the output gives the source when the list holds exactly one, else `null`. A write of `source` replaces the list with that one source. When one input gives `source` and `sources`, write `sources` and ignore `source`. Write GraphQL tests, per D-10, contracts/graphql-schema.graphql (missing)
 - [ ] T167 When T149 runs, name these changes in the fragments: the graph migration that closes the owners of links, the deprecated `properties { owner }` of links, the deprecated `source` of attributes, the `sources` of attributes and relationships, and the relationship input as an object, per T149 (partial)
+- [X] T168 [PR 2] Remove the field `name` from `MetadataNodeInput`, so an owner or a source is `{id}` or `{kind, hfid}` as in the other inputs that reference a node. Change backend/infrahub/graphql/types/ownership.py and backend/infrahub/core/ownership/input.py, regenerate schema/schema.graphql and the frontend GraphQL types, and change the tests, per the decision of 2026-12-02 in provisional-decisions.md (contradicts)

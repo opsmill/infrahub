@@ -300,6 +300,7 @@ The Technical Context of the plan has no open "NEEDS CLARIFICATION" item. The op
 
 - The names of the labels, edge types, fields, filters and object file keys (API review).
   - Decision of 2026-11-16 (PD-6), for the fields, the filters and the object file keys: the names of the two contract files, plus the field `name` on `MetadataNodeInput`.
+  - Decision of 2026-12-02: `MetadataNodeInput` has no field `name` (provisional-decisions.md).
   - Decision of 2026-12-01, for the vertex of sets: `LineageSet`, with `HAS_LINEAGE_SET` and `HAS_TARGET_LINEAGE_SET` (R-23).
 - The edition of the owner and source filters, and of the detailed refusals (Q-23). The plan assumes Community for the filters.
   - Decision of 2026-11-16 (PD-7): the filters are in Community.

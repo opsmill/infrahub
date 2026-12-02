@@ -15,7 +15,7 @@ The section "Decisions of 2026-11-16" says which values are now decisions.
 | PD-3 | Depth limit of the walk to the parents (E-16) | 16 parents. Beyond the limit, the node gets no inherited owner. | research R-3 |
 | PD-4 | Audit metadata of an owner change (FR-053) | A change of owners or sources updates `updated_at` and `updated_by` of the changed node only. | spec FR-053 |
 | PD-5 | Storage details (task T004) | Option B: `field` holds the field name, so the migration for a relationship rename applies. The "from template" mark is a separate edge from the holder vertex to the template, with `field` for a field. Option E: two branches reuse the same `LineageSet` vertex, through the node lock of PD-2. | research R-1, R-21 |
-| PD-6 | Names of fields, filters and object file keys (task T005) | The names of `contracts/graphql-schema.graphql` and `contracts/object-file.md`, plus the field `name` on `MetadataNodeInput` that the implementation added (task T140). | contracts |
+| PD-6 | Names of fields, filters and object file keys (task T005) | The names of `contracts/graphql-schema.graphql` and `contracts/object-file.md`, plus the field `name` on `MetadataNodeInput` that the implementation added (task T140). Replaced on 2026-12-02: no field `name`. | contracts |
 | PD-7 | Product decisions (task T002) | The owner and source filters are in Community. D-6 stays. The reference data set is the one of the spec. E-15 stays as written: the field shows the origin "node" and its own node. | spec, research R-22 |
 | PD-8 | Owner filter and SC-003 (spike) | The filter starts from the owner and goes down to the nodes that inherit. No index of the owners that apply is built, because it needs approval. If SC-003 is not met, `measurements.md` records the numbers. | research R-6 |
 | PD-9 | Governance approvals (task T001) | Not available. The branches are not pushed and open no pull request. | plan.md |
@@ -40,7 +40,7 @@ The maintainer, who owns the two branches, made these decisions on 2026-11-16.
 | PD-3 | Depth limit (E-16) | Not decided. The engineering review decides. The value of 16 parents stays provisional. |
 | PD-4 | Audit metadata (FR-053) | Confirmed: the change updates `updated_at` and `updated_by` of the changed node only. Two gaps stay as known limits of this phase: on a branch other than the default branch, and after a merge of an owner change alone. |
 | PD-5 | Storage details (T004) | Confirmed as built: two branches reuse the same `LineageSet` vertex, through the node lock of PD-2. |
-| PD-6 | API names (T005) | Confirmed: the names of the two contract files, plus the field `name` on `MetadataNodeInput` that the code added. |
+| PD-6 | API names (T005) | Confirmed: the names of the two contract files, plus the field `name` on `MetadataNodeInput` that the code added. Replaced on 2026-12-02: no field `name` ("Decisions of 2026-12-02: no `name` for owners and sources"). |
 | PD-7 | Product decisions (T002) | Confirmed, all four: the owner and source filters are in Community (Q-23); D-6 stays; the reference data set is the one of the spec; E-15 stays as written. |
 | PD-8 | Owner filter (SC-003) | Confirmed: the filter stays as built, with no index of the owners that apply. SC-003 is met up to about 60,000 matches and not met above. This limit is accepted for this phase. |
 | T001 | Governance gates | Approved: each governance gate of plan.md ("Post-Phase 1 re-check"). E2E tests through the API meet principle IV of `dev/constitution.md`. User story 7 needs no E2E test. |
@@ -128,7 +128,7 @@ The maintainer made these decisions on 2026-11-26, before pull request 2 (GraphQ
   - The origin node does not change: it is the node of the field.
 - Task T031 is dropped. Two tests of `backend/tests/component/core/ownership/test_lineage_sets.py` already run two first writes of owners in two open transactions on one node. Task T021 was closed on 2026-11-20 for the same reason.
 - No test asserts a count of database queries (decision of 2026-11-18, commit `259305a5c8`). Tasks T044 and T106 follow this rule: the benchmarks of T061 measure FR-009.
-- An owner or a source given by `name` must also give `kind`. Infrahub refuses `{name}` without `kind`, and the error says to give the kind. `{kind, name}`, `{id}` and `{kind, hfid}` do not change.
+- An owner or a source given by `name` must also give `kind`. Infrahub refuses `{name}` without `kind`, and the error says to give the kind. `{kind, name}`, `{id}` and `{kind, hfid}` do not change. Replaced on 2026-12-02: `MetadataNodeInput` has no field `name` ("Decisions of 2026-12-02: no `name` for owners and sources").
   - Reason, from the option the maintainer chose: it is the simplest rule, and a name without a kind cannot point to the wrong kind. Before, a name without a kind was read as an account group, and refused only when an account had the same name. The object file loader of the SDK must send a plain name with the kind of an account group.
 - A `field_owners` or `target_field_owners` entry that leaves out `owners` changes nothing. `owners: null` still gives inherit, and `[]` gives no owner.
   - Reason, from the option the maintainer chose: the rule of D-5 applies the same way everywhere. Before, an entry without `owners` was read like `owners: null` and set the field to inherit. A key left out at the node level already changes nothing (D-5).
@@ -208,3 +208,13 @@ The maintainer made these decisions on 2026-12-01, after the backend team meetin
 - `properties { owner }` on links is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input.
   - Reason: links have no owner, so the API gives none, and no write is lost without an error.
 - The upgrade removes the link owners as `m086` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts. A read at an earlier time still shows them.
+
+## Decisions of 2026-12-02: no `name` for owners and sources
+
+The maintainer made these decisions on 2026-12-02. spec.md ("Session 2026-12-02") records them as clarifications.
+
+- `MetadataNodeInput` has no field `name`. An owner or a source is `{id}` or `{kind, hfid}`, the same forms as the other inputs that reference a node. This replaces the field `name` of PD-6 and the rule of 2026-11-26 for `{kind, name}`.
+  - Reason: the maintainer chose the same forms as the other inputs. `{kind, name}` gave the same node as `{kind, hfid: [name]}`.
+- The object file loader of the SDK sends a name as `{kind, hfid: [name]}` ([contracts/object-file.md](contracts/object-file.md), "What the Python SDK sends").
+- In an object file, the typed form of an owner or a source is `{kind, hfid}`, like a reference to a node in another relationship of an object file. This replaces the typed form `{kind, name}` of contracts/object-file.md. A plain name stays an account group.
+  - Reason: the same as for `MetadataNodeInput`. The maintainer chose the same forms as the other references to a node.
