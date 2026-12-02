@@ -10095,15 +10095,11 @@ type MacAddress implements AttributeInterface {
   version: Int
 }
 
-"""
-An owner or a source. Give `id`, `hfid` with `kind`, or `name` with `kind`.
-"""
+"""An owner or a source. Give `id`, or `hfid` with `kind`."""
 input MetadataNodeInput {
   hfid: [String!]
   id: String
   kind: String
-  """The HFID of a kind that has one HFID value. Give it with `kind`"""
-  name: String
 }
 
 """

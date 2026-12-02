@@ -20254,13 +20254,11 @@ export type MacAddress = AttributeInterface & {
   version: Maybe<Scalars['Int']['output']>;
 };
 
-/** An owner or a source. Give `id`, `hfid` with `kind`, or `name` with `kind`. */
+/** An owner or a source. Give `id`, or `hfid` with `kind`. */
 export type MetadataNodeInput = {
   hfid?: InputMaybe<Array<Scalars['String']['input']>>;
   id?: InputMaybe<Scalars['String']['input']>;
   kind?: InputMaybe<Scalars['String']['input']>;
-  /** The HFID of a kind that has one HFID value. Give it with `kind` */
-  name?: InputMaybe<Scalars['String']['input']>;
 };
 
 /**

@@ -49,15 +49,11 @@ OWNERS_INPUT_DESCRIPTION = "Left out: no change. null: inherit. []: no owner. Li
 
 
 class MetadataNodeInput(InputObjectType):
-    """An owner or a source. Give `id`, `hfid` with `kind`, or `name` with `kind`."""
+    """An owner or a source. Give `id`, or `hfid` with `kind`."""
 
     id = String(required=False)
     hfid = List(NonNull(String), required=False)
     kind = String(required=False)
-    name = String(
-        required=False,
-        description="The HFID of a kind that has one HFID value. Give it with `kind`",
-    )
 
 
 class FieldOwnersInput(InputObjectType):
