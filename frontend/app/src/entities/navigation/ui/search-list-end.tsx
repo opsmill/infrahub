@@ -9,7 +9,6 @@ interface SearchListEndProps {
   hasFailed: boolean;
   hasMore: boolean;
   loadedCount: number;
-  totalCount: number;
   batchSize: number;
   // Left out in a list whose rows are reached with the arrow keys, where a button cannot be.
   onRetry?: () => void;
@@ -20,7 +19,6 @@ export function SearchListEnd({
   hasFailed,
   hasMore,
   loadedCount,
-  totalCount,
   batchSize,
   onRetry,
 }: SearchListEndProps) {
@@ -50,7 +48,7 @@ export function SearchListEnd({
 
   return (
     <Row className="h-10 justify-center text-foreground-muted text-xs">
-      End of results · {formatNumberDisplay(totalCount)} objects
+      End of results · {formatNumberDisplay(loadedCount)} objects
     </Row>
   );
 }

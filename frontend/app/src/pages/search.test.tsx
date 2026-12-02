@@ -1,3 +1,4 @@
+import React from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
@@ -51,7 +52,7 @@ const respondWith = ({
 }: MockedSearch = {}) => {
   const fetchNextPage = vi.fn();
   const refetch = vi.fn();
-  vi.mocked(useGetSearchResults).mockReturnValue({
+  searchResponse = {
     data: error
       ? undefined
       : {
@@ -71,9 +72,25 @@ const respondWith = ({
     fetchNextPage,
     isFetchingNextPage: false,
     isFetchNextPageError,
-  } as unknown as ReturnType<typeof useGetSearchResults>);
+  } as unknown as ReturnType<typeof useGetSearchResults>;
+  vi.mocked(useGetSearchResults).mockImplementation(useMockedSearchResults);
+  for (const listener of searchResponseListeners) listener();
   return { fetchNextPage, refetch };
 };
+
+let searchResponse: ReturnType<typeof useGetSearchResults>;
+const searchResponseListeners = new Set<() => void>();
+
+// Renders the list again when a test changes the response, as the query does when its data changes.
+function useMockedSearchResults() {
+  return React.useSyncExternalStore(
+    (listener) => {
+      searchResponseListeners.add(listener);
+      return () => searchResponseListeners.delete(listener);
+    },
+    () => searchResponse
+  );
+}
 
 interface RenderOptions {
   failingIds?: string[];
@@ -223,10 +240,118 @@ describe("SearchPage", () => {
     expect(scrolledResults.scrollTop).toBeGreaterThan(0);
 
     // WHEN
+    respondWith({ batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE) }] });
     await component.getByRole("textbox", { name: "Search" }).fill("ord");
 
     // THEN
-    await expect.poll(() => scrollContainerOf(objects.element()).scrollTop).toBe(0);
+    await expect.poll(() => scrolledResults.scrollTop).toBe(0);
+  });
+
+  test("opens the results of a new search at the top once they replace the previous ones", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE) }] });
+    const component = await renderAt("/search?q=atl", { height: 400 });
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE}` }))
+      .toBeInTheDocument();
+    const scrolledResults = scrollContainerOf(
+      component.getByRole("region", { name: "Objects" }).element()
+    );
+    scrolledResults.scrollTop = scrolledResults.scrollHeight;
+    respondWith({
+      batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE) }],
+      isPlaceholderData: true,
+    });
+    await component.getByRole("textbox", { name: "Search" }).fill("ord");
+    await expect
+      .poll(() => vi.mocked(useGetSearchResults).mock.lastCall?.[0])
+      .toEqual({ search: "ord", caseSensitive: false });
+    expect(scrolledResults.scrollTop).toBeGreaterThan(0);
+
+    // WHEN
+    respondWith({ batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE) }] });
+
+    // THEN
+    await expect.poll(() => scrolledResults.scrollTop).toBe(0);
+  });
+
+  test("keeps the scroll position when the same search loads again", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE) }] });
+    const component = await renderAt("/search?q=atl", { height: 400 });
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE}` }))
+      .toBeInTheDocument();
+    const scrolledResults = scrollContainerOf(
+      component.getByRole("region", { name: "Objects" }).element()
+    );
+    scrolledResults.scrollTop = scrolledResults.scrollHeight;
+
+    // WHEN
+    respondWith({ batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE + 1) }] });
+
+    // THEN
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE + 1}` }))
+      .toBeInTheDocument();
+    expect(scrolledResults.scrollTop).toBeGreaterThan(0);
+  });
+
+  test("shows loading rows instead of the empty message of the previous search", async () => {
+    // GIVEN
+    respondWith({ isPlaceholderData: true });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect
+      .poll(() => component.getByRole("region", { name: "Objects" }).getByRole("listitem").all())
+      .toHaveLength(8);
+    await expect.element(component.getByText(/No objects match/)).not.toBeInTheDocument();
+  });
+
+  test("does not end the results of a new search with the rows of the previous one", async () => {
+    // GIVEN
+    respondWith({
+      batches: [
+        { matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true },
+        { matchingObjects: [tag(SEARCH_RESULTS_BATCH_SIZE + 1)] },
+      ],
+      isPlaceholderData: true,
+    });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE + 1}` }))
+      .toBeInTheDocument();
+    await expect.element(component.getByText(/End of results/)).not.toBeInTheDocument();
+  });
+
+  test("lists a node once when the next batch returns it again", async () => {
+    // GIVEN
+    respondWith({
+      batches: [
+        { matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true },
+        { matchingObjects: [tag(SEARCH_RESULTS_BATCH_SIZE), tag(SEARCH_RESULTS_BATCH_SIZE + 1)] },
+      ],
+    });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    await expect
+      .element(component.getByRole("link", { name: `tag-${SEARCH_RESULTS_BATCH_SIZE + 1}` }))
+      .toBeInTheDocument();
+    expect(
+      component
+        .getByRole("link", { name: new RegExp(`^tag-${SEARCH_RESULTS_BATCH_SIZE}(?!\\d)`) })
+        .all()
+    ).toHaveLength(1);
   });
 
   test("hides the number of matches while the results of the previous search are shown", async () => {

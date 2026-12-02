@@ -13,7 +13,7 @@ import {
 
 export const SEARCH_RESULTS_BATCH_SIZE = 30;
 
-export const SEARCH_RESULTS_STALE_TIME_MS = 30_000;
+const SEARCH_RESULTS_STALE_TIME_MS = 30_000;
 
 export function getSearchResultsInfiniteQueryOptions(params: SearchResultsKeyParams) {
   return infiniteQueryOptions({
@@ -40,7 +40,6 @@ export function useGetSearchResults(params: Omit<SearchResultsKeyParams, keyof C
       ...params,
     }),
     enabled: params.search !== "",
-    // The results of the previous search stay, dimmed, while the user types the next one.
     placeholderData: keepPreviousData,
   });
 }

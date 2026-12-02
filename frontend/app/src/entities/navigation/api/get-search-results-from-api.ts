@@ -2,16 +2,10 @@ import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import type { ContextParams } from "@/shared/api/types";
 
 const SEARCH_RESULTS_FIRST_BATCH = graphql(`
-  query SearchResultsFirstBatch(
-    $search: String!
-    $limit: Int!
-    $offset: Int!
-    $caseSensitive: Boolean!
-  ) {
+  query SearchResultsFirstBatch($search: String!, $limit: Int!, $caseSensitive: Boolean!) {
     InfrahubSearchAnywhere(
       q: $search
       limit: $limit
-      offset: $offset
       partial_match: true
       case_sensitive: $caseSensitive
     ) {
@@ -67,7 +61,7 @@ export function getSearchResultsFirstBatchFromApi({
   branchName,
   atDate,
   ...variables
-}: GetSearchResultsFromApiParams) {
+}: Omit<GetSearchResultsFromApiParams, "offset">) {
   return graphqlClient.query({
     query: SEARCH_RESULTS_FIRST_BATCH,
     variables,

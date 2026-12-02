@@ -22,11 +22,11 @@ const throwOnErrors = (errors: GraphqlErrors) => {
   }
 };
 
-export const getSearchResults: GetSearchResults = async ({ limit, ...params }) => {
+export const getSearchResults: GetSearchResults = async ({ limit, offset, ...params }) => {
   // One row more than the limit, never displayed, tells whether another batch exists.
   const request = { ...params, limit: limit + 1 };
 
-  if (params.offset === 0) {
+  if (offset === 0) {
     const { data, errors } = await getSearchResultsFirstBatchFromApi(request);
     throwOnErrors(errors);
     const { edges, parent_prefixes } = data.InfrahubSearchAnywhere;
@@ -37,7 +37,7 @@ export const getSearchResults: GetSearchResults = async ({ limit, ...params }) =
     );
   }
 
-  const { data, errors } = await getSearchResultsNextBatchFromApi(request);
+  const { data, errors } = await getSearchResultsNextBatchFromApi({ ...request, offset });
   throwOnErrors(errors);
   return toBatch(
     data.InfrahubSearchAnywhere.edges.map(({ node }) => node),

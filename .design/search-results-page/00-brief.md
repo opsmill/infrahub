@@ -11,14 +11,14 @@ Sources:
 
 - **Done looks like**: a user types a search in the search dialog, opens "View all results",
   and lands on a page whose search field holds the same text and case setting. The page
-  shows how many objects match and loads more as the user scrolls, like the other Infrahub
-  lists.
+  shows how many objects it has loaded, with "+" while more match, and loads more as the
+  user scrolls, like the other Infrahub lists.
 - **Who**: a network engineer who searched from the dialog (Ctrl+K or the menu's Search
   button) and needs more than the matches the dialog shows, for example to open several of
   them in new tabs.
-- **Riskiest assumption**: the total count stays fast enough on large databases to show it
-  next to the first results. The count runs as its own request so that a slow count never
-  delays the list.
+- **Riskiest assumption**: users accept "30+" instead of a total count. A total needs a new
+  GraphQL field and a cap on its cost on large databases, so it goes in a separate pull
+  request.
 - **Out of scope**: the "Go to" and "Documentation" cards on the right of the proposal's
   search page; filters by kind; sorting other than best match first.
 

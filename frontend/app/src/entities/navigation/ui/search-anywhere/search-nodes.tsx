@@ -19,7 +19,6 @@ import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/sea
 import { SearchResultNodeContent } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { SearchListEnd } from "@/entities/navigation/ui/search-list-end";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
-import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export const SearchNodes = () => {
@@ -63,7 +62,7 @@ export const SearchNodes = () => {
       className="min-h-26 shrink"
       viewportRef={viewportRef}
       footer={
-        // The typed text, as Cmd+Enter in the field opens the same search.
+        // Not debounced, so the row opens the same search as Cmd+Enter in the field.
         hasNextPage && <ViewAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />
       }
     >
@@ -82,7 +81,6 @@ export const SearchNodes = () => {
         hasFailed={isFetchNextPageError}
         hasMore={hasNextPage}
         loadedCount={rows.length}
-        totalCount={rows.length}
         batchSize={SEARCH_BATCH_SIZE}
       />
     </SearchAnywhereGroup>
@@ -128,18 +126,9 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
 
   if (!schema) return null;
 
-  return <NodeOption node={node} schema={schema} />;
-};
-
-type NodeOptionProps = {
-  node: ObjectResult;
-  schema: ModelSchema;
-};
-
-// The row can be selected while its details load, so Enter opens the first match as soon as it is listed.
-const NodeOption = ({ node, schema }: NodeOptionProps) => {
   const url = getObjectDetailsUrl(node.kind, node.id);
 
+  // The row can be selected while its details load, so Enter opens the first match as soon as it is listed.
   return (
     <SearchAnywhereItem to={url} value={url}>
       <SearchResultNodeContent node={node} schema={schema} />

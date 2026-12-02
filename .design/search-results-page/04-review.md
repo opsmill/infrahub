@@ -1,5 +1,9 @@
 Level: full; reviewed revision: rev 1 (fb6cc03216); fixed revision: rev 2
 
+This review predates the removal of the total count (8edcd2bfc9): the count states below no
+longer exist, and the Objects header now shows the number of loaded objects, followed by "+"
+while more objects match.
+
 The review ran on a local build (port 8011) with the worst-case data of branch
 `review-pr-11774`: 45 devices, one with a 140-character name, Japanese text and emoji, a
 400-character description, a 10-digit number, a long dropdown label, four nested prefixes.

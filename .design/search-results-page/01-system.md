@@ -8,10 +8,11 @@
   batch when the end of the list is in view, as in the dialog and the object tables),
   `CountBadge` (the dialog's Objects count), `LoadingIndicator`, `Skeleton`, `Icon`,
   `inputStyle` and `focusVisibleStyle` (`shared/components/ui/style`), `Content.Card`.
-- Search: `SearchResultNodeSummary` and its skeleton, shared by the dialog and the page;
+- Search: `SearchResultNodeContent` (the summary, its skeleton or an error) and
+  `SearchResultNodeSummarySkeleton`, shared by the dialog and the page;
   `SearchAnywhereItem` (cmdk item that navigates and closes the dialog);
   `SearchCaseSensitiveToggle`.
-- Data: separate count request, as `useObjectsCount` does for the object tables.
+- Data: no count request; the Objects header counts the loaded rows.
 
 ## Close
 
@@ -28,4 +29,5 @@
 - A page-sized search field. Built from `inputStyle`, the search icon and the case toggle,
   like the dialog field but taller, so it does not look like the menu's Search button.
 - A total count in the search API. `InfrahubSearchAnywhere.count` returns the number of
-  rows in the response, not the number of matches; the page needs a `total_count` field.
+  rows in the response, not the number of matches; a total needs a `total_count` field,
+  left for a separate pull request.

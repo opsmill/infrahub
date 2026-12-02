@@ -25,7 +25,7 @@ interface UseGetSearchResultObjectParams {
   schema: ModelSchema;
 }
 
-export function useGetSearchResultObject({ node, schema }: UseGetSearchResultObjectParams) {
+function useGetSearchResultObject({ node, schema }: UseGetSearchResultObjectParams) {
   return useGetObject(
     {
       objectSchema: schema,
@@ -59,7 +59,7 @@ interface SearchResultNodeSummaryProps {
   object: NodeObjectWithMetadata;
 }
 
-export function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProps) {
+function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProps) {
   const displayIpNamespace =
     isOfKind(IP_PREFIX_GENERIC, schema) || isOfKind(IP_ADDRESS_GENERIC, schema);
 

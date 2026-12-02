@@ -22,10 +22,12 @@ export function SearchAnywhereInput({
   const navigate = useNavigate();
 
   const openSearchResults = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || search === "") return;
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
 
-    // Stops the list from also opening the selected item.
+    // Stops the list from also opening the selected item, also when there is nothing to search for.
     event.preventDefault();
+    if (search === "") return;
+
     navigate(getSearchResultsUrl({ search, caseSensitive }));
     closeDialog();
   };

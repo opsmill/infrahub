@@ -1,5 +1,6 @@
 import { Button, Card, CardHeader, ScrollArea } from "@infrahub/ui";
 import React from "react";
+import * as R from "remeda";
 
 import { Col } from "@/shared/components/container";
 import { CountBadge } from "@/shared/components/display/count-badge";
@@ -47,6 +48,11 @@ export function SearchResultsList({
     isFetchNextPageError,
   } = useGetSearchResults({ search, caseSensitive });
 
+  // A new search opens at the top of its results, as the previous rows stay mounted while it loads.
+  React.useLayoutEffect(() => {
+    if (!isPlaceholderData) viewportRef.current?.scrollTo({ top: 0 });
+  }, [search, caseSensitive, isPlaceholderData]);
+
   if (search === "") {
     return (
       <NoDataFound
@@ -78,12 +84,15 @@ export function SearchResultsList({
     );
   }
 
-  const matchingObjects = data.pages.flatMap((batch) => batch.matchingObjects);
+  // Offsets shift when nodes change between two batches, so a node can come back in the next batch.
+  const matchingObjects = R.uniqueBy(
+    data.pages.flatMap((batch) => batch.matchingObjects),
+    (node) => node.id
+  );
   const parentPrefixes = data.pages[0]?.parentPrefixes ?? null;
 
   return (
-    // A new search opens at the top of its results, as the previous rows stay mounted while it loads.
-    <ScrollArea key={`${caseSensitive}:${search}`} ref={viewportRef} className="min-h-0 grow">
+    <ScrollArea ref={viewportRef} className="min-h-0 grow">
       <Col
         ref={resultsRef}
         aria-busy={isPlaceholderData}
@@ -93,7 +102,7 @@ export function SearchResultsList({
         {parentPrefixes && (
           <SearchResultsCard title="Parent prefixes" count={parentPrefixes.length}>
             {parentPrefixes.length === 0 ? (
-              <EmptyMessage>No prefix contains this address.</EmptyMessage>
+              <EmptyMessage>No containing prefixes found.</EmptyMessage>
             ) : (
               <SearchResultsLinks nodes={parentPrefixes} />
             )}
@@ -105,14 +114,18 @@ export function SearchResultsList({
           count={isPlaceholderData ? undefined : matchingObjects.length}
           hasMore={hasNextPage}
         >
-          {matchingObjects.length === 0 ? (
+          {matchingObjects.length === 0 && isPlaceholderData && <SearchResultsSkeletonRows />}
+
+          {matchingObjects.length === 0 && !isPlaceholderData && (
             <EmptyMessage>
               No objects match “{search}”.{" "}
               {caseSensitive
                 ? "Turn off case sensitivity, or search for part of a value."
                 : "Search for part of a name, an IP address or another attribute value."}
             </EmptyMessage>
-          ) : (
+          )}
+
+          {matchingObjects.length > 0 && (
             <>
               <SearchResultsLinks nodes={matchingObjects} />
 
@@ -125,9 +138,9 @@ export function SearchResultsList({
               <SearchListEnd
                 isLoadingMore={isFetchingNextPage}
                 hasFailed={isFetchNextPageError}
-                hasMore={hasNextPage}
+                // The rows of the previous search do not end the results of the new one.
+                hasMore={hasNextPage || isPlaceholderData}
                 loadedCount={matchingObjects.length}
-                totalCount={matchingObjects.length}
                 batchSize={SEARCH_RESULTS_BATCH_SIZE}
                 onRetry={() => fetchNextPage()}
               />
@@ -142,15 +155,19 @@ export function SearchResultsList({
 const SearchResultsSkeleton = () => (
   <Col aria-busy className="p-4">
     <SearchResultsCard title="Objects">
-      <ul>
-        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-          <li key={index} className="flex min-h-16 items-center gap-2 px-2 py-1.5">
-            <SearchResultNodeSummarySkeleton />
-          </li>
-        ))}
-      </ul>
+      <SearchResultsSkeletonRows />
     </SearchResultsCard>
   </Col>
+);
+
+const SearchResultsSkeletonRows = () => (
+  <ul>
+    {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+      <li key={index} className="flex min-h-16 items-center gap-2 px-2 py-1.5">
+        <SearchResultNodeSummarySkeleton />
+      </li>
+    ))}
+  </ul>
 );
 
 interface SearchResultsCardProps {
@@ -187,14 +204,17 @@ const SearchResultsLinks = ({ nodes }: { nodes: ObjectResult[] }) => (
   </ul>
 );
 
-const RESULT_STEP_BY_KEY: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+const ResultStepByKey: ReadonlyMap<string, number> = new Map([
+  ["ArrowDown", 1],
+  ["ArrowUp", -1],
+]);
 
-// Arrow keys move through the rows of every card in order; the rows stay links so that Cmd+Enter or Ctrl+Enter opens one in a new tab.
+// The rows stay links so that Cmd+Enter or Ctrl+Enter opens one in a new tab.
 function moveFocusBetweenResults(event: React.KeyboardEvent<HTMLElement>, onExitTop: () => void) {
   const links: Element[] = Array.from(event.currentTarget.querySelectorAll("a"));
   const active = document.activeElement;
   const index = active ? links.indexOf(active) : -1;
-  const step = RESULT_STEP_BY_KEY[event.key];
+  const step = ResultStepByKey.get(event.key);
   if (index === -1 || step === undefined) return;
 
   event.preventDefault();
