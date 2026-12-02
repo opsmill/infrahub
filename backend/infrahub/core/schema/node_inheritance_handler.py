@@ -15,12 +15,12 @@ from .derivation import (
     SchemaValueRef,
     inherit_from_value,
     node_property_value,
-    path_property_derivations,
     uniqueness_constraint_entry,
 )
 from .generic_schema import GenericSchema
 from .node_schema import NodeSchema
 from .order_by import is_metadata_order_by_entry
+from .path_rewrite_derivation import path_property_derivations
 
 PROPERTIES_INHERITED_FROM_GENERIC: tuple[str, ...] = (
     "human_friendly_id",

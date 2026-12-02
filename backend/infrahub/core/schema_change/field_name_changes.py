@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
-from infrahub.core.schema.derivation import SchemaValueRef, changed_fields_named_by, path_property_derivations
+from infrahub.core.schema.derivation import SchemaValueRef
+from infrahub.core.schema.path_rewrite_derivation import changed_fields_named_by, path_property_derivations
 from infrahub.core.schema_change.schema_elements import section_path_type
 
 if TYPE_CHECKING:

@@ -70,16 +70,15 @@ from infrahub.core.schema.derivation import (
     SchemaValueRef,
     attribute_unique_value,
     attribute_value,
-    changed_fields_named_by,
     element_property_derivation,
     human_friendly_id_value,
     inherit_from_value,
     node_property_value,
-    path_property_derivations,
     relationship_value,
     uniqueness_constraint_value,
 )
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.path_rewrite_derivation import changed_fields_named_by, path_property_derivations
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
