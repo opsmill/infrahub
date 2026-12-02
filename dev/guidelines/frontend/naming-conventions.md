@@ -103,6 +103,18 @@ traverse: (sourceId, destinationId, maxDepth) =>
 
 Partial invalidation works naturally with the object form: `queryClient.invalidateQueries({ queryKey: pathTraversalKeys.all })`.
 
+### Keys of queries that read nodes
+
+Start the key of a query that reads node data with `objectQueryKeys` (`entities/nodes/object/ui/queries/object.query-keys.ts`). The mutations that create, update or delete a node invalidate that root. A query outside it displays the old data until the default stale time (`DEFAULT_QUERY_STALE_TIME_MS` in `shared/api/rest/client.ts`) has passed.
+
+```ts
+// ✅ Good: a node mutation refreshes the query
+queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAddressAvailable", parentPrefixId],
+
+// ❌ Bad: the query displays the old value until it turns stale
+queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
+```
+
 ## Mutation Invalidation
 
 **Invalidation lives in the mutation hook, not at the callsite.** Co-locating `onSuccess`/`onSettled` with the `useMutation` makes the cache contract auditable — every callsite gets it for free, and you can grep for missing invalidations in CI.
