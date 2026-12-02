@@ -9,21 +9,21 @@ import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
-import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
 import {
   SEARCH_BATCH_SIZE,
   useGetSearchAnywhere,
-} from "@/entities/navigation/ui/queries/search-anywhere.query";
-import { getSearchResultsUrl } from "@/entities/navigation/ui/routing/search-results-urls";
-import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
-import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
+} from "@/entities/search/ui/queries/search-anywhere.query";
+import { getSearchResultsUrl } from "@/entities/search/ui/routing/search-results-urls";
+import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";
+import { SearchAnywhereItem } from "@/entities/search/ui/search-anywhere/search-anywhere-item";
 import {
   SearchResultNodeSummary,
   SearchResultNodeSummarySkeleton,
   useGetSearchResultObject,
-} from "@/entities/navigation/ui/search-anywhere/search-result-node";
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+} from "@/entities/search/ui/search-result-node";
 
 export const SearchNodes = () => {
   const query = useCommandState((state) => state.search);

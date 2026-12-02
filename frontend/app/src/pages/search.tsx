@@ -4,9 +4,9 @@ import Content from "@/shared/components/layout/content";
 import { useTitle } from "@/shared/hooks/useTitle";
 import { toPageNumber } from "@/shared/utils/table-pagination";
 
-import { useSearchResultsParams } from "@/entities/navigation/ui/hooks/use-search-results-params";
-import { SearchCaseSensitiveToggle } from "@/entities/navigation/ui/search-case-sensitive-toggle";
-import { SearchResultsList } from "@/entities/navigation/ui/search-results/search-results-list";
+import { useSearchResultsParams } from "@/entities/search/ui/hooks/use-search-results-params";
+import { SearchCaseSensitiveToggle } from "@/entities/search/ui/search-case-sensitive-toggle";
+import { SearchResultsList } from "@/entities/search/ui/search-results/search-results-list";
 
 export function Component() {
   const [params, setParams] = useSearchResultsParams();

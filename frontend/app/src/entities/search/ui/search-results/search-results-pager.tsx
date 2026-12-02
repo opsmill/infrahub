@@ -2,7 +2,7 @@ import { Button } from "@infrahub/ui";
 
 import { Icon } from "@/shared/components/display/icon";
 
-import { formatSearchResultsWindow } from "@/entities/navigation/domain/rules/format-search-results-window";
+import { formatSearchResultsWindow } from "@/entities/search/domain/rules/format-search-results-window";
 
 interface SearchResultsPagerProps {
   page: number;

@@ -8,7 +8,6 @@ import { classNames } from "@/shared/utils/common";
 
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
-import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import type {
   NodeAttributeWithMetadata,
   NodeObjectWithMetadata,
@@ -20,6 +19,7 @@ import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
 
 export function useGetSearchResultObject(node: ObjectResult) {
   const { schema } = useSchema(node.kind);

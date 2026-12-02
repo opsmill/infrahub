@@ -9,13 +9,13 @@ import { LoadingIndicator } from "@/shared/components/loading/loading-indicator"
 import { classNames } from "@/shared/utils/common";
 import { getOffset } from "@/shared/utils/table-pagination";
 
-import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
 import {
   SEARCH_RESULTS_PAGE_SIZE,
   useGetSearchResultsPage,
-} from "@/entities/navigation/ui/queries/search-anywhere.query";
-import { SearchResultLink } from "@/entities/navigation/ui/search-results/search-result-link";
-import { SearchResultsPager } from "@/entities/navigation/ui/search-results/search-results-pager";
+} from "@/entities/search/ui/queries/search-anywhere.query";
+import { SearchResultLink } from "@/entities/search/ui/search-results/search-result-link";
+import { SearchResultsPager } from "@/entities/search/ui/search-results/search-results-pager";
 
 interface SearchResultsListProps {
   search: string;

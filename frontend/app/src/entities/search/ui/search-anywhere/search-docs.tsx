@@ -3,9 +3,9 @@ import { useCommandState } from "cmdk";
 import { INFRAHUB_API_SERVER_URL } from "@/shared/config/config";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 
-import { useGetSearchDocs } from "@/entities/navigation/ui/queries/search-docs.query";
-import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
-import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
+import { useGetSearchDocs } from "@/entities/search/ui/queries/search-docs.query";
+import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";
+import { SearchAnywhereItem } from "@/entities/search/ui/search-anywhere/search-anywhere-item";
 
 export const SearchDocs = () => {
   const query = useCommandState((state) => state.search);

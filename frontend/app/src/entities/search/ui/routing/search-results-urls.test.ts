@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 
-import { getSearchResultsUrl } from "@/entities/navigation/ui/routing/search-results-urls";
+import { getSearchResultsUrl } from "@/entities/search/ui/routing/search-results-urls";
 
 const initialUrl = `${window.location.pathname}${window.location.search}`;
 

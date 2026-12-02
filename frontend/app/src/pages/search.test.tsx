@@ -4,20 +4,20 @@ import { cleanup } from "vitest-browser-react";
 import type {
   ObjectResult,
   SearchAnywhereResult,
-} from "@/entities/navigation/domain/use-cases/search-anywhere";
-import { useGetSearchResultsPage } from "@/entities/navigation/ui/queries/search-anywhere.query";
-import { useGetSearchResultObject } from "@/entities/navigation/ui/search-anywhere/search-result-node";
+} from "@/entities/search/domain/use-cases/search-anywhere";
+import { useGetSearchResultsPage } from "@/entities/search/ui/queries/search-anywhere.query";
+import { useGetSearchResultObject } from "@/entities/search/ui/search-result-node";
 
 import { render } from "../../tests/components/render";
 import { generateNodeSchema } from "../../tests/fake/schema";
 import { Component as SearchPage } from "./search";
 
-vi.mock("@/entities/navigation/ui/queries/search-anywhere.query", async (importOriginal) => ({
+vi.mock("@/entities/search/ui/queries/search-anywhere.query", async (importOriginal) => ({
   ...(await importOriginal()),
   useGetSearchResultsPage: vi.fn(),
 }));
 
-vi.mock("@/entities/navigation/ui/search-anywhere/search-result-node", async (importOriginal) => ({
+vi.mock("@/entities/search/ui/search-result-node", async (importOriginal) => ({
   ...(await importOriginal()),
   useGetSearchResultObject: vi.fn(),
 }));

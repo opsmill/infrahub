@@ -15,12 +15,12 @@ import { useCurrentBranch } from "@/entities/branches/ui/branches-provider";
 import {
   type SearchAnywhereResult,
   searchAnywhere,
-} from "@/entities/navigation/domain/use-cases/search-anywhere";
+} from "@/entities/search/domain/use-cases/search-anywhere";
 import {
   type SearchObjectsKeyParams,
   type SearchResultsPageKeyParams,
   searchAnywhereQueryKeys,
-} from "@/entities/navigation/ui/queries/search-anywhere.query-keys";
+} from "@/entities/search/ui/queries/search-anywhere.query-keys";
 
 export const SEARCH_BATCH_SIZE = 20;
 

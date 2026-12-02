@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { formatSearchResultsWindow } from "@/entities/navigation/domain/rules/format-search-results-window";
+import { formatSearchResultsWindow } from "@/entities/search/domain/rules/format-search-results-window";
 
 describe("formatSearchResultsWindow", () => {
   test("names the first and last listed rows", () => {

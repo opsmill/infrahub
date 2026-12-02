@@ -1,7 +1,7 @@
 import type { PaginationParams } from "@/shared/api/types";
 
-import type { SearchAnywhereParams } from "@/entities/navigation/domain/use-cases/search-anywhere";
-import type { SearchDocsParams } from "@/entities/navigation/domain/use-cases/search-docs";
+import type { SearchAnywhereParams } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { SearchDocsParams } from "@/entities/search/domain/use-cases/search-docs";
 
 export type SearchObjectsKeyParams = Omit<SearchAnywhereParams, keyof PaginationParams>;
 

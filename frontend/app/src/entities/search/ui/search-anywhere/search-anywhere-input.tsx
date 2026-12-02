@@ -6,8 +6,8 @@ import { Icon } from "@/shared/components/display/icon";
 import { inputStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
-import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
-import { SearchCaseSensitiveToggle } from "@/entities/navigation/ui/search-case-sensitive-toggle";
+import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
+import { SearchCaseSensitiveToggle } from "@/entities/search/ui/search-case-sensitive-toggle";
 
 export function SearchAnywhereInput({
   className,

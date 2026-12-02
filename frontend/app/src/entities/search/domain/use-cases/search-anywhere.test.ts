@@ -1,10 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { searchAnywhere } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import { searchAnywhere } from "@/entities/search/domain/use-cases/search-anywhere";
 
 const searchAnywhereFromApi = vi.hoisted(() => vi.fn());
 
-vi.mock("@/entities/navigation/api/search-from-api", () => ({ searchAnywhereFromApi }));
+vi.mock("@/entities/search/api/search-from-api", () => ({ searchAnywhereFromApi }));
 
 const nodes = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
