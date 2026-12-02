@@ -37,8 +37,12 @@ operation states it.
   not the reason: the record of one uniqueness constraint takes the elements that this constraint
   named, not those that another constraint named.
 - Name one entry of `uniqueness_constraints` or `inherit_from` when the step knows it, with
-  `uniqueness_constraint_entry` and `inherit_from_entry` of `core/schema/derivation.py`; otherwise
+  `uniqueness_constraint_value` and `inherit_from_value` of `core/schema/derivation.py`; otherwise
   name the whole property. A wider reference gives a cause that is not the reason.
+- Build the references with the functions of `core/schema/derivation.py` (`node_property_value`,
+  `relationship_value`, `attribute_unique_value` and the others), and name a property with the
+  constants of `core/constants/schema.py` (`HIERARCHY_PROPERTY`, `PEER_PROPERTY` and the others),
+  which `core/schema` and `core/schema_change` both import.
 - Return `list[SchemaDerivation]`, add the result to the list that the phase returns, and add a case
   to `backend/tests/unit/core/schema_change/cause_matrix_cases.py` for the property that the step
   reads. A step that never derives keeps `None` and goes into `STEPS_THAT_DERIVE_NOTHING` of
@@ -48,17 +52,8 @@ operation states it.
 # ✅ A uniqueness constraint that names the attribute made it unique
 derivations.append(
     SchemaDerivation(
-        derived=SchemaValueRef(
-            kind=name, path_type=SchemaPathType.ATTRIBUTE, element_name=attr_name, property_name="unique"
-        ),
-        sources=(
-            SchemaValueRef(
-                kind=name,
-                path_type=SchemaPathType.NODE,
-                property_name=UNIQUENESS_CONSTRAINTS_PROPERTY,
-                entry=uniqueness_constraint_entry(paths=[f"{attr_name}__value"]),
-            ),
-        ),
+        derived=attribute_unique_value(kind=name, attribute_name=attr_name),
+        sources=(uniqueness_constraint_value(kind=name, paths=[f"{attr_name}__value"]),),
     )
 )
 ```
@@ -73,15 +68,25 @@ for what a node inherits from a generic.
 The rewrite of the path properties of a kind to the names after the operations runs before
 processing. `FieldNameChanges.rewrite_paths` returns one record for each path property it changes,
 whose sources are `name` of each renamed attribute or relationship that the value before named, and
-each removed one that it named. `SchemaChangeApplier.apply_without_processing` collects them, and
+each removed one that it named. `SchemaChangeApplier._apply_without_processing` collects them, and
 `SchemaChangeApplier.apply` returns an `AppliedSchema` whose `derivations` hold the records of the
 rewrite, then those of processing.
 
-A step that rewrites `uniqueness_constraints` returns one record for each constraint that is in only
-one of the lists before and after, and one record for the whole list when the list changes with the
-same constraints, such as a removed duplicate (`uniqueness_constraints_derivations`). The step passes
-the constraint that its rewrite made of each constraint before, and a record takes the sources of the
-paths of the constraints it comes from:
+Three rewrites of the path properties of a kind build their records with one function,
+`path_property_derivations` of `core/schema/derivation.py`: the rewrite of the applier
+(`FieldNameChanges.rewrite_paths`), `cleanup_inherited_elements`, and the rewrite of
+`NodeInheritanceHandler.inherit_from_interface` after an attribute of the generic is renamed. Each
+passes a copy of the kind before the rewrite, the kind after it, and the paths that the rewrite made
+of each uniqueness constraint before, in the same order. The applier and `cleanup_inherited_elements`
+take these paths from `BaseNodeSchema.apply_schema_path_updates`, and the handler from its own
+rewrite, so each rewrite runs once. The function compares the five path properties of the two
+versions, in the order of `SCHEMA_PATH_PROPERTIES`, and each record takes the sources of the paths of
+its own property.
+
+For `uniqueness_constraints`, it returns one record for each constraint that is in only one of the
+lists before and after, and one record for the whole list when the list changes with the same
+constraints, such as a removed duplicate. A record takes the sources of the paths of the constraints
+it comes from:
 
 - a constraint that only the list before holds: its own paths;
 - a constraint that only the list after holds: the paths of each constraint before that the rewrite
@@ -89,10 +94,9 @@ paths of the constraints it comes from:
   removal of `serial`;
 - the whole list: every path before.
 
-`path_property_derivations` compares the five path properties of two versions of a kind, where the
-second holds the paths of the first rewritten with the given deleted and renamed names. Each record
-takes the sources of the paths of its own property, and of its own constraints for
-`uniqueness_constraints`. `FieldNameChanges.rewrite_paths` and `cleanup_inherited_elements` use it.
+The removal of a duplicate constraint is the only change whose paths can name no renamed or removed
+attribute or relationship. The `sources` callbacks of the applier and of `cleanup_inherited_elements`
+then take every changed one as a source, through `changed_fields_named_by`.
 
 `cleanup_inherited_elements` names a removed inherited attribute or relationship on each generic of
 `inherit_from` of the node, whether the generic still holds it or not, then `inherit_from` whole. The
@@ -114,11 +118,13 @@ linker reads no schema and no database, and does not change which migrations and
 
 For each migration and each validation:
 
-1. The target is the value of its schema path. Six names whose path does not hold the property they
-   act on are read by name, from the constants of `core/constants`: `node.remove` targets the kind,
-   `node.inherit_from.update` the `inherit_from` of the kind, and `node.attribute.add`,
-   `node.relationship.add`, `node.attribute.remove` and `node.relationship.remove` the attribute or
-   the relationship. A name of the form `<type>.<property>.update` needs no change to the linker.
+1. The target is the value of the `target_path` of the migration or the validation
+   (`core/models.py`), which is its schema path, with one exception: the path of
+   `node.inherit_from.update` that `process_diff` creates names the kind only, and `target_path`
+   adds `inherit_from` (`SCHEMA_UPDATE_TARGET_PROPERTIES`). The path of `node.remove` names the
+   kind, and the path of `node.attribute.add`, `node.relationship.add`, `node.attribute.remove` and
+   `node.relationship.remove` the attribute or the relationship, which is what each acts on. A name
+   of the form `<type>.<property>.update` needs no change to the linker.
 2. The stated causes are the operations that state the target, by the table below.
 3. The derived causes come from the records whose derived value matches the target: each operation
    that sets one of their sources, then, for each source that another record derives, the causes of
@@ -140,7 +146,8 @@ nested in it counts. An `element_add` sets `unique` of its attribute, so it is t
 the uniqueness constraint that processing calculates from it, but it does not state `unique`.
 
 A `node_property` operation on a list sets an entry when the entry is in exactly one of its `value`
-and `previous_value`, and every entry when either is not a list of entries. A reference without an entry
+and `previous_value`, and every entry when either is not a list of entries (`property_entries` of
+`core/schema/derivation.py` reads the entries). A reference without an entry
 matches every record of the property, so `node.uniqueness_constraints.update` gets the causes of
 every constraint that a record derived.
 
@@ -172,10 +179,10 @@ still holds it.
   `test_each_item_of_a_schema_change_has_its_exact_causes` and the tests beside it assert the exact
   causes of each item of a load.
 - `test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record`, in the same module,
-  diffs the schema that `apply_without_processing` returns with the processed schema and fails for a
-  migration or validation of that diff whose value no record of the processing run derives. It also
-  catches a missing derived cause beside a stated one. It leaves out the kinds that the load adds or
-  removes.
+  diffs the schema before processing, which `ProcessingRunRecordingApplier` keeps, with the processed
+  schema and fails for a migration or validation of that diff whose value no record of the processing
+  run derives. It also catches a missing derived cause beside a stated one. It leaves out the kinds
+  that the load adds or removes.
 - `test_processing_step_guard.py` reads the three phase methods with `ast` and fails for a step they
   call, a method of the schema or a call that receives it, that does not return
   `list[SchemaDerivation]` and is not in `STEPS_THAT_DERIVE_NOTHING`, and for a listed step that no
@@ -187,9 +194,10 @@ of a step, and only the calls that the phases make themselves.
 
 ## The refusal text of a schema load and check
 
-`api/schema.py::_validate_migrations` passes the responses of the validation workflow, the
-validations of the candidate and its operations to `ValidationRefusalRenderer.render`, and raises
-`SchemaNotValidError` with the text it returns. `render` returns `None` when no response holds a
+`api/schema.py::SchemaMigrationValidator.validate` passes the responses of the validation workflow,
+the validations of the candidate and its operations to `ValidationRefusalRenderer.render`, and raises
+`SchemaNotValidError` with the text it returns. The load and check endpoints build the validator
+with the workflow adapter and the renderer. `render` returns `None` when no response holds a
 violation. No other refusal uses it, so the refusal of a merge, a rebase, a proposed change and the
 core schema update has no such line.
 
