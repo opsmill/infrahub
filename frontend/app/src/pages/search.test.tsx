@@ -8,9 +8,9 @@ import type {
 import { useGetSearchResultsPage } from "@/entities/navigation/ui/queries/search-anywhere.query";
 import { useGetSearchResultObject } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 
-import { render } from "../../../../../tests/components/render";
-import { generateNodeSchema } from "../../../../../tests/fake/schema";
-import { SearchResults } from "./search-results";
+import { render } from "../../tests/components/render";
+import { generateNodeSchema } from "../../tests/fake/schema";
+import { Component as SearchPage } from "./search";
 
 vi.mock("@/entities/navigation/ui/queries/search-anywhere.query", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -59,10 +59,10 @@ const renderAt = (url: string, { failingIds = [] }: { failingIds?: string[] } = 
         }
   );
 
-  return render(<SearchResults />);
+  return render(<SearchPage />);
 };
 
-describe("SearchResults", () => {
+describe("SearchPage", () => {
   afterEach(async () => {
     await cleanup();
     vi.resetAllMocks();
