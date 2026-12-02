@@ -18,11 +18,13 @@ each kind:
 | `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` |
 | `SOURCES` | the `Node` vertex, with `attribute` the `Attribute` vertex, or with `identifier` and `direction` the `LineageSet` of a relationship | the node itself, `HAS_ATTRIBUTE`, or `HAS_LINEAGE_SET` |
 
-- A relationship field has no vertex of its own, so its owners and its sources go on a `LineageSet`. The key of the
-  set is the `identifier` and the `direction` of the relationship. The owners (`FIELD_SET`) and the sources
-  (`SOURCES`) of one relationship use the same set. The sources belong to the whole relationship, not to each peer.
+- A relationship of a node has no vertex of its own, only each of its links has a `Relationship` vertex. So the
+  owners and the sources of the relationship go on a `LineageSet`. The key of the set is the `identifier` and the
+  `direction` of the relationship. The owners (`FIELD_SET`) and the sources (`SOURCES`) of one relationship use the
+  same set. The sources belong to the whole relationship, not to each peer.
 - A `TARGET_SET` holds the owners that a profile or an object template gives. Without a key, the owners go to the
-  nodes. With `attribute`, or with `identifier` and `direction`, the owners go to that field of the nodes.
+  nodes. With `attribute`, or with `identifier` and `direction`, the owners go to that attribute or relationship of
+  the nodes.
 
 ## Owner State
 
@@ -245,7 +247,7 @@ its attributes: the delete of an attribute (`AttributeDeleteQuery`) closes each 
 branch, a `deleted` edge for an edge that the branch inherits. The write branch of the owner edges of a branch-aware
 attribute is the branch of the query, as for a write, also when the node is branch-agnostic. A branch-agnostic
 attribute of a branch-aware node uses the branch of the node, so its global owner edges stay open until the retirement
-of the branch-agnostic fields closes them. This is one more write query for each deleted node.
+of the branch-agnostic attributes closes them. This is one more write query for each deleted node.
 After the lock, the query reads no holder when the node, its attributes and its sets have no owner edge, no source
 edge and no template mark, and no `HAS_OWNER_SOURCE` edge ends at the node. This check reads the edges on all
 branches and at all times, so a closed edge also makes the query read the holders.

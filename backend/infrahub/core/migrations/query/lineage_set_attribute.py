@@ -49,14 +49,14 @@ CALL (n) {
 
 
 class LineageSetKeyMigrationQuery(MigrationSelectionQuery):
-    """Close the sets of owners and sources of one field of the nodes of some kinds, and their edges.
+    """Close the sets of owners and sources of one attribute or relationship of some node kinds, and their edges.
 
     For a renamed attribute, the owners first go to the set with the new name. The key of a set is a vertex
     property, which all branches share, so the branch gets an edge to another set and the key of no set changes.
 
     An edge of another branch stays open and gets a `deleted` edge on the branch of the migration. So a branch with
-    the schema before the change still reads the owners that a node of the global branch gives to the field.
-    On the default branch, the new set of such a node gets its edges on the global branch.
+    the schema before the change still reads the owners that a node of the global branch gives to the attribute or
+    the relationship. On the default branch, the new set of such a node gets its edges on the global branch.
     """
 
     name = "migration_lineage_set_key"
@@ -76,8 +76,8 @@ class LineageSetKeyMigrationQuery(MigrationSelectionQuery):
 
         Args:
             node_kinds: The kinds of the nodes that hold the sets.
-            set_key: The `attribute`, or the `identifier` and the `direction`, of the field.
-            new_set_key: The properties of the set that gets the owners, for a renamed field.
+            set_key: The `attribute`, or the `identifier` and the `direction` of the relationship.
+            new_set_key: The properties of the set that gets the owners, for a renamed attribute or relationship.
             kinds_to_skip: The kinds whose nodes keep their sets.
 
         """
