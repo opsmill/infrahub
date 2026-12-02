@@ -118,10 +118,10 @@ CALL () {{
     }})
     RETURN h
     UNION
-    MATCH (owner:Node)<-[held:HAS_OWNER]-(s:OwnerSet)<-[gives:HAS_TARGET_OWNER_SET]-(profile:{InfrahubKind.PROFILE})
+    MATCH (owner:Node)<-[held:HAS_OWNER]-(s:LineageSet)<-[gives:HAS_TARGET_LINEAGE_SET]-(profile:{InfrahubKind.PROFILE})
     {owners} s.attribute IS NULL AND s.identifier IS NULL
     AND {self._active("held", "(s)-[%s:HAS_OWNER]->(owner)")}
-    AND {self._active("gives", "(profile)-[%s:HAS_TARGET_OWNER_SET]->(s)")}
+    AND {self._active("gives", "(profile)-[%s:HAS_TARGET_LINEAGE_SET]->(s)")}
     AND {alive}
     WITH DISTINCT profile
     MATCH (profile)-[u2:IS_RELATED]-(ul:Relationship {{name: ${prefix}profile_identifier}})-[u1:IS_RELATED]-(h:Node)
@@ -167,10 +167,10 @@ MATCH (h) (
     def _giving_profiles(self, node: str) -> str:
         """Return the Cypher that binds `gp` to each profile of a node that gives owners or "no owner" to its nodes."""
         return f"""MATCH ({node})-[g1:IS_RELATED]-(gl:Relationship {{name: ${_PARAMS_PREFIX}profile_identifier}})
-            -[g2:IS_RELATED]-(gp:{InfrahubKind.PROFILE})-[g3:HAS_TARGET_OWNER_SET]->(gs:OwnerSet)
+            -[g2:IS_RELATED]-(gp:{InfrahubKind.PROFILE})-[g3:HAS_TARGET_LINEAGE_SET]->(gs:LineageSet)
             -[g4:HAS_OWNER]->(g_peer)
         WHERE gs.attribute IS NULL AND gs.identifier IS NULL
         AND {self._active("g1", f"({node})-[%s:IS_RELATED]-(gl)")}
         AND {self._active("g2", "(gl)-[%s:IS_RELATED]-(gp)")}
-        AND {self._active("g3", "(gp)-[%s:HAS_TARGET_OWNER_SET]->(gs)")}
+        AND {self._active("g3", "(gp)-[%s:HAS_TARGET_LINEAGE_SET]->(gs)")}
         AND {self._active("g4", "(gs)-[%s:HAS_OWNER]->(g_peer)")}"""
