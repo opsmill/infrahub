@@ -1,0 +1,19 @@
+backend/tests/unit/core/schema_change/test_validation_refusal.py
+  s_25875543778106::t_cae6fc3ab75a06 344-371,415-443,471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b7d6b39f1f649d1eeeba3d735cfdd9ae3ce5d4f",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
