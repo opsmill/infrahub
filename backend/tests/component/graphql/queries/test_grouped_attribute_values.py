@@ -195,17 +195,28 @@ async def _assert_permission_checker_denies_before_resolution(
     assert rows_by_query == []
 
 
+@pytest.mark.parametrize("invalid_default", [False, True], ids=["values", "errors"])
 async def test_value_only_graphql_read_matches_canonical_and_returns_grouped_rows(
     db: InfrahubDatabase,
     default_branch: Branch,
     criticality_schema: NodeSchema,
     attribute_query_rows: list[list[dict[str, Any]]],
     monkeypatch: pytest.MonkeyPatch,
+    invalid_default: bool,
 ) -> None:
     for name, description in [("equal-a", "present"), ("equal-b", None), ("third", None)]:
         node = await Node.init(db=db, schema=criticality_schema, branch=default_branch)
         await node.new(db=db, name=name, label="shared" if name != "third" else None, level=4, description=description)
         await node.save(db=db)
+
+    if invalid_default:
+        await db.execute_query(
+            query="""
+            MATCH (:Attribute {name: "name"})-[:HAS_VALUE]->(av:AttributeValue {value: $name})
+            SET av.is_default = $invalid
+            """,
+            params={"name": "equal-a", "invalid": "not-a-boolean"},
+        )
 
     grouped_response, grouped_rows = await _execute_graphql(
         db=db,
@@ -224,12 +235,19 @@ async def test_value_only_graphql_read_matches_canonical_and_returns_grouped_row
     )
 
     assert grouped_response == canonical_response
+    if invalid_default:
+        errors = grouped_response["errors"]
+        assert len(errors) == 1
+        assert errors[0]["path"][-2:] == ["name", "is_default"]
+
     assert len(grouped_rows) == 1
     assert len(grouped_rows[0]) == 3
     assert all(tuple(row) == ("node_uuid", "attributes") for row in grouped_rows[0])
     assert canonical_rows
     assert all({"n", "a", "av"} <= set(row) for query_rows in canonical_rows for row in query_rows)
 
+    if invalid_default:
+        return
     assert grouped_response.get("errors") is None
     edges = grouped_response["data"]["TestCriticality"]["edges"]
     assert len(edges) == 3
