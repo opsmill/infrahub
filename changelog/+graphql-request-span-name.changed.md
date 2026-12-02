@@ -1,0 +1,1 @@
+With tracing turned on, the request span of a GraphQL request is now named `POST /graphql` or `POST /graphql/{branch_name:path}` and carries the `http.route` attribute. Before the FastAPI upgrade, it was named `POST` and had no `http.route` attribute.

@@ -56,6 +56,8 @@ async def test_database_query_spans_descend_from_the_request_span(
     assert {edge["node"]["name"]["value"] for edge in edges} == {"John", "Jane"}
 
     (server_span,) = [span for span in spans if span.kind is SpanKind.SERVER]
+    assert server_span.name == "POST /graphql"
+    assert (server_span.attributes or {})["http.route"] == "/graphql"
     query_spans = [span for span in spans if span.name == "execute_db_query_with_metadata"]
     assert query_spans
 
