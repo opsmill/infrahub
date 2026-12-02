@@ -130,6 +130,13 @@ The maintainer decided the answers below on 2026-12-01.
 - Q: What does `properties { owner }` on a link give after the upgrade? → A: It is deprecated and gives `null`. A write of a link owner is refused with an error that points to `owners` on the relationship input.
 - Q: How does the upgrade remove the owners of links? → A: As `m086` removes the attributes that a repository owns. `infrahub db ownership-report` lists them before the upgrade. A graph migration closes the `HAS_OWNER` edges from `Relationship` vertices on every branch, deletes nothing and prints the counts.
 
+### Session 2026-12-02
+
+The maintainer decided the answers below on 2026-12-02.
+
+- Q: Can a mutation give an owner or a source as `{kind, name}`? → A: No. An owner or a source is `{id}` or `{kind, hfid}`, the same forms as the other inputs that reference a node. `MetadataNodeInput` has no field `name`. This replaces the field `name` of PD-6.
+- Q: Does an object file give an account owner as `{kind, name}`? → A: No. The typed form is `{kind, hfid}`, like a reference to a node in another relationship of an object file. A plain name stays an account group.
+
 ## User Scenarios & Testing *(mandatory)*
 
 All scenarios run through the API: GraphQL, the Python SDK and object files. In a scenario, "shows" means that the API returns the value. No scenario needs a frontend change.
@@ -400,7 +407,7 @@ The names of fields, filters and object file keys in this section follow the [en
 - **FR-027**: The creation of a node from an object template MUST read the owners of the template and of its subtemplates a fixed number of times, not once for each component.
   - Check: the number of owner reads is the same for a template with 2 components and with 6 components.
 - **FR-028**: Object files MUST set the owners and sources of a node under `node_metadata`, and the owners of a field on the field, with the values of D-5.
-  - A plain name is an account group. An account uses a typed form with its kind. The SDK sends a plain name with the kind of an account group, because Infrahub refuses a name without a kind (decision of 2026-11-26).
+  - A plain name is an account group. An account uses the typed form `{kind, hfid}`. The SDK sends a plain name as the HFID of an account group, with its kind: `{kind, hfid}` (decision of 2026-12-02).
   - In a profile or an object template, `node_metadata` also sets the owners that it gives to its nodes. A field can carry owners without a value.
   - Check: load files with each form and compare the stored states.
 
@@ -670,6 +677,7 @@ The maintainer gave these four answers on 2026-11-16. They confirm the values of
   - Decision of 2026-11-16 (PD-4): yes, for the changed node only.
 - The names of the fields, filters and object file keys. Open points of the GraphQL shape ([eng, section 2][eng]): the field name in the error messages is not the same for all errors, and the mutation output has no `node_metadata`.
   - Decision of 2026-11-16 (PD-6): the names are those of the two contract files, plus the field `name` on `MetadataNodeInput`.
+  - Decision of 2026-12-02: `MetadataNodeInput` has no field `name`.
 - A reviewer proposed generated fields on profiles and templates for the owners that they give, like the fields for resource pools ([eng, comment of 2026-11-03][eng]).
 - A reviewer noted that a profile replaces the source of a template on an attribute today, so the read of both origins can need several sources ([eng, comment of 2026-11-09][eng]).
 - How the list of sources of an attribute is stored apart from its single `source`, which already uses a `HAS_SOURCE` edge from the attribute vertex, and where the sources of a relationship field are stored (session of 2026-11-30). The plan decides.
