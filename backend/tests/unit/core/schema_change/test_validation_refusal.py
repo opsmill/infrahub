@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+from infrahub.core.constants import SchemaPathType
 from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -13,6 +13,7 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
+from tests.unit.core.schema_change.helpers import derived, stated
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -47,14 +48,6 @@ def relationship_path(kind: str, name: str, property_name: str) -> SchemaPath:
     return SchemaPath(
         schema_kind=kind, path_type=SchemaPathType.RELATIONSHIP, field_name=name, property_name=property_name
     )
-
-
-def stated(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
-
-
-def derived(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
 
 
 def constraint(name: str, path: SchemaPath, causes: list[SchemaItemCause]) -> SchemaUpdateConstraintInfo:

@@ -72,6 +72,8 @@ NAME_ATTRIBUTE = "name"
 SERIAL_ATTRIBUTE = "serial"
 CODE_ATTRIBUTE = "code"
 LEGACY_CODE_ATTRIBUTE = "legacy_code"
+HOSTNAME_ATTRIBUTE = "hostname"
+ASSET_TAG_ATTRIBUTE = "asset_tag"
 STATUS_ATTRIBUTE = "status"
 ROLE_ATTRIBUTE = "role"
 WEIGHT_ATTRIBUTE = "weight"
@@ -501,7 +503,7 @@ def _add_uniqueness_constraint(schema_file: MatrixFile) -> None:
     subject.uniqueness_constraints = [*(subject.uniqueness_constraints or []), [f"{SERIAL_ATTRIBUTE}__value"]]
 
 
-def _add_generic_to_inherit_from(schema_file: MatrixFile) -> None:
+def add_generic_to_inherit_from(schema_file: MatrixFile) -> None:
     node = schema_file.node
     node.inherit_from = [*node.inherit_from, SPARE_KIND]
 
@@ -541,12 +543,12 @@ def _change_attribute_kind(schema_file: MatrixFile) -> None:
     schema_file.subject.get_attribute(name=SERIAL_ATTRIBUTE).kind = "TextArea"
 
 
-def _rename_attribute_named_by_path_properties(schema_file: MatrixFile) -> None:
+def rename_attribute_named_by_path_properties(schema_file: MatrixFile) -> None:
     subject = schema_file.subject
-    subject.get_attribute(name=NAME_ATTRIBUTE).name = "hostname"
+    subject.get_attribute(name=NAME_ATTRIBUTE).name = HOSTNAME_ATTRIBUTE
     if subject.human_friendly_id:
         subject.human_friendly_id = [
-            path.replace(f"{NAME_ATTRIBUTE}__", "hostname__", 1) for path in subject.human_friendly_id
+            path.replace(f"{NAME_ATTRIBUTE}__", f"{HOSTNAME_ATTRIBUTE}__", 1) for path in subject.human_friendly_id
         ]
 
 
@@ -558,7 +560,7 @@ def _make_attribute_read_only(schema_file: MatrixFile) -> None:
     schema_file.subject.get_attribute(name=SERIAL_ATTRIBUTE).read_only = True
 
 
-def _make_attribute_unique(schema_file: MatrixFile) -> None:
+def make_attribute_unique(schema_file: MatrixFile) -> None:
     schema_file.subject.get_attribute(name=SERIAL_ATTRIBUTE).unique = True
 
 
@@ -608,7 +610,7 @@ def _number_parameters(schema_file: MatrixFile) -> NumberAttributeParameters:
     return parameters
 
 
-def _number_pool_parameters(schema_file: MatrixFile, attribute_name: str) -> NumberPoolParameters:
+def _number_pool_parameters(*, schema_file: MatrixFile, attribute_name: str) -> NumberPoolParameters:
     parameters = schema_file.subject.get_attribute(name=attribute_name).parameters
     if not isinstance(parameters, NumberPoolParameters):
         raise TypeError(f"{attribute_name} has no number pool parameters")
@@ -640,22 +642,24 @@ def _change_number_excluded_values(schema_file: MatrixFile) -> None:
 
 
 def _change_number_pool_start_range(schema_file: MatrixFile) -> None:
-    _number_pool_parameters(schema_file, COUNTER_ATTRIBUTE).start_range = 100
+    _number_pool_parameters(schema_file=schema_file, attribute_name=COUNTER_ATTRIBUTE).start_range = 100
 
 
 def _change_number_pool_end_range(schema_file: MatrixFile) -> None:
-    _number_pool_parameters(schema_file, COUNTER_ATTRIBUTE).end_range = 2000
+    _number_pool_parameters(schema_file=schema_file, attribute_name=COUNTER_ATTRIBUTE).end_range = 2000
 
 
 def _change_number_pool_ranges(schema_file: MatrixFile) -> None:
-    _number_pool_parameters(schema_file, POOL_ATTRIBUTE).ranges = [
+    _number_pool_parameters(schema_file=schema_file, attribute_name=POOL_ATTRIBUTE).ranges = [
         NumberPoolRangeParameters(start=1, end=10),
         NumberPoolRangeParameters(start=300, end=400),
     ]
 
 
 def _set_number_pool_allocation_scope(schema_file: MatrixFile) -> None:
-    _number_pool_parameters(schema_file, COUNTER_ATTRIBUTE).allocation_scope = [RACK_RELATIONSHIP]
+    _number_pool_parameters(schema_file=schema_file, attribute_name=COUNTER_ATTRIBUTE).allocation_scope = [
+        RACK_RELATIONSHIP
+    ]
 
 
 def _rename_relationship(schema_file: MatrixFile) -> None:
@@ -709,15 +713,15 @@ def _remove_node(schema_file: MatrixFile) -> None:
             item.children = ""
 
 
-def _add_attribute(schema_file: MatrixFile) -> None:
-    schema_file.subject.attributes.append(TextAttributeSchema(name="asset_tag", kind="Text", optional=True))
+def add_attribute(schema_file: MatrixFile) -> None:
+    schema_file.subject.attributes.append(TextAttributeSchema(name=ASSET_TAG_ATTRIBUTE, kind="Text", optional=True))
 
 
-def _remove_attribute(schema_file: MatrixFile) -> None:
+def remove_attribute(schema_file: MatrixFile) -> None:
     schema_file.subject.get_attribute(name=ROLE_ATTRIBUTE).state = HashableModelState.ABSENT
 
 
-def _remove_attribute_named_by_path_properties(schema_file: MatrixFile) -> None:
+def remove_attribute_named_by_path_properties(schema_file: MatrixFile) -> None:
     subject = schema_file.subject
     subject.get_attribute(name=NAME_ATTRIBUTE).state = HashableModelState.ABSENT
     if subject.human_friendly_id:
@@ -768,17 +772,17 @@ MATRIX_CASES: list[MatrixCase] = [
     MatrixCase(name="kind_namespace", change=_move_kind_to_another_namespace),
     MatrixCase(name="kind_uniqueness_constraints", change=_add_uniqueness_constraint),
     MatrixCase(name="kind_generate_profile", change=_toggle_generate_profile),
-    MatrixCase(name="node_inherit_from", change=_add_generic_to_inherit_from),
+    MatrixCase(name="node_inherit_from", change=add_generic_to_inherit_from),
     MatrixCase(name="node_inherit_from_entry_removed", change=_remove_generic_from_inherit_from),
     MatrixCase(name="node_hierarchy", change=_set_hierarchy),
     MatrixCase(name="node_parent", change=_set_parent_to_own_kind),
     MatrixCase(name="node_children", change=_set_children_to_own_kind),
     MatrixCase(name="generic_hierarchical", change=_toggle_hierarchical),
     MatrixCase(name="attribute_kind", change=_change_attribute_kind),
-    MatrixCase(name="attribute_name", change=_rename_attribute_named_by_path_properties),
+    MatrixCase(name="attribute_name", change=rename_attribute_named_by_path_properties),
     MatrixCase(name="attribute_optional", change=_make_attribute_optional),
     MatrixCase(name="attribute_read_only", change=_make_attribute_read_only),
-    MatrixCase(name="attribute_unique", change=_make_attribute_unique),
+    MatrixCase(name="attribute_unique", change=make_attribute_unique),
     MatrixCase(name="attribute_choices", change=_add_dropdown_choice),
     MatrixCase(name="attribute_enum", change=_add_enum_value),
     MatrixCase(name="attribute_min_length", change=_set_legacy_min_length),
@@ -804,9 +808,9 @@ MATRIX_CASES: list[MatrixCase] = [
     MatrixCase(name="relationship_common_parent", change=_set_relationship_common_parent),
     MatrixCase(name="kind_added", change=_add_kind),
     MatrixCase(name="kind_removed", change=_remove_node),
-    MatrixCase(name="attribute_added", change=_add_attribute),
-    MatrixCase(name="attribute_removed", change=_remove_attribute),
-    MatrixCase(name="attribute_named_by_path_properties_removed", change=_remove_attribute_named_by_path_properties),
+    MatrixCase(name="attribute_added", change=add_attribute),
+    MatrixCase(name="attribute_removed", change=remove_attribute),
+    MatrixCase(name="attribute_named_by_path_properties_removed", change=remove_attribute_named_by_path_properties),
     MatrixCase(name="relationship_added", change=_add_relationship),
     MatrixCase(name="relationship_removed", change=_remove_relationship),
     MatrixCase(name="kind_human_friendly_id", change=_set_human_friendly_id_to_another_attribute),

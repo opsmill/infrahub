@@ -2,12 +2,19 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, override
 
 from neo4j import Record
 from neo4j.exceptions import TransientError
 
-from infrahub.core.constants import DEFAULT_NAME_MAX_LENGTH, RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import (
+    DEFAULT_NAME_MAX_LENGTH,
+    RelationshipCardinality,
+    RelationshipKind,
+    SchemaOperationCause,
+)
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
@@ -196,6 +203,58 @@ def schema_element_id(schema: SchemaBranch, kind: str, element_name: str | None 
     if element.id is None:
         raise ValueError(f"{kind} {element_name or ''} has no ID in the schema")
     return element.id
+
+
+def stated(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
+
+
+def derived(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
+
+
+class ItemType(StrEnum):
+    MIGRATION = "migration"
+    VALIDATION = "validation"
+
+
+@dataclass(frozen=True)
+class ItemCauses:
+    """A migration or a validation of a candidate, by name and schema path, with its causes."""
+
+    item_type: ItemType
+    name: str
+    schema_path: str
+    causes: list[SchemaItemCause]
+
+
+def item_causes(validation: SchemaUpdateValidationResult) -> list[ItemCauses]:
+    """Return the migrations, then the validations, of a validation result with their causes."""
+    return [
+        *(
+            ItemCauses(
+                item_type=ItemType.MIGRATION,
+                name=migration.migration_name,
+                schema_path=migration.path.get_path(),
+                causes=migration.causes,
+            )
+            for migration in validation.migrations
+        ),
+        *(
+            ItemCauses(
+                item_type=ItemType.VALIDATION,
+                name=constraint.constraint_name,
+                schema_path=constraint.path.get_path(),
+                causes=constraint.causes,
+            )
+            for constraint in validation.constraints
+        ),
+    ]
+
+
+def causes_by_item(items: Iterable[ItemCauses]) -> dict[tuple[ItemType, str, str], list[SchemaItemCause]]:
+    """Return the causes of each item by its type, name and schema path."""
+    return {(item.item_type, item.name, item.schema_path): item.causes for item in items}
 
 
 @dataclass(frozen=True)

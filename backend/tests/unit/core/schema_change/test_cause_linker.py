@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaOperationCause, SchemaPathType, UpdateValidationErrorType
+from infrahub.core.constants import SchemaPathType, UpdateValidationErrorType
 from infrahub.core.models import (
     HashableModelDiff,
     SchemaDiff,
@@ -20,6 +20,7 @@ from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
+from tests.unit.core.schema_change.helpers import derived, stated
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -145,14 +146,6 @@ def constraint(name: str, path: SchemaPath) -> SchemaUpdateConstraintInfo:
     return SchemaUpdateConstraintInfo(constraint_name=name, path=path)
 
 
-def stated(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
-
-
-def derived(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
-
-
 SERIAL_UNIQUE = attribute_ref(kind=CAR, name="serial", property_name="unique")
 COLOR_UNIQUE = attribute_ref(kind=CAR, name="color", property_name="unique")
 SERIAL_CONSTRAINT = kind_ref(kind=CAR, property_name="uniqueness_constraints", entry="serial__value")
@@ -203,17 +196,19 @@ VEHICLE_ADDED = node_add(kind=VEHICLE, node_type=SchemaOperationNodeType.GENERIC
 CAR_RENAMED = car_rename(name="Automobile", namespace="Testing")
 
 
-@dataclass
-class ItemCauses:
+@dataclass(frozen=True)
+class LinkedItem:
+    """A migration or a validation that the linker receives, with the causes that it must give it."""
+
     item: SchemaUpdateMigrationInfo | SchemaUpdateConstraintInfo
     causes: list[SchemaItemCause]
 
 
-@dataclass
+@dataclass(frozen=True)
 class CauseLinkerTestCase:
     name: str
     operations: list[SchemaOperation]
-    items: list[ItemCauses]
+    items: list[LinkedItem]
     derivations: list[SchemaDerivation] = field(default_factory=list)
 
 
@@ -221,7 +216,7 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
     CauseLinkerTestCase(
         name="node_remove_states_the_removal_of_its_kind",
         operations=[COLOR_LABEL_SET, node_remove(CAR)],
-        items=[ItemCauses(item=migration(name="node.remove", path=kind_path(CAR)), causes=[stated(1)])],
+        items=[LinkedItem(item=migration(name="node.remove", path=kind_path(CAR)), causes=[stated(1)])],
     ),
     CauseLinkerTestCase(
         name="operation_on_inherit_from_states_the_inherit_from_update_of_its_kind",
@@ -230,8 +225,8 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
             node_property(kind=CAR, property_name="label", value="Automobile", previous_value="Car"),
         ],
         items=[
-            ItemCauses(item=CAR_INHERIT_FROM_UPDATE, causes=[stated(0)]),
-            ItemCauses(item=constraint(name="node.inherit_from.update", path=kind_path(CAR)), causes=[stated(0)]),
+            LinkedItem(item=CAR_INHERIT_FROM_UPDATE, causes=[stated(0)]),
+            LinkedItem(item=constraint(name="node.inherit_from.update", path=kind_path(CAR)), causes=[stated(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -241,7 +236,7 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
             element_add(kind=CAR, section=ATTRIBUTES, element_name="serial", value=SERIAL_DEFINITION),
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="serial")),
                 causes=[stated(1)],
             )
@@ -251,7 +246,7 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
         name="element_add_states_the_add_of_its_relationship",
         operations=[element_add(kind=CAR, section=RELATIONSHIPS, element_name="owner", value=OWNER_DEFINITION)],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(name="node.relationship.add", path=relationship_path(kind=CAR, name="owner")),
                 causes=[stated(0)],
             )
@@ -261,11 +256,11 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
         name="element_remove_states_the_removal_of_its_attribute",
         operations=[element_remove(kind=CAR, section=ATTRIBUTES, element_name="color"), SERIAL_UNIQUE_SET],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.remove", path=attribute_path(kind=CAR, name="color")),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(name="node.attribute.remove", path=attribute_path(kind=CAR, name="color")),
                 causes=[stated(0)],
             ),
@@ -275,11 +270,11 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
         name="element_remove_states_the_removal_of_its_relationship",
         operations=[element_remove(kind=CAR, section=RELATIONSHIPS, element_name="owner")],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.relationship.remove", path=relationship_path(kind=CAR, name="owner")),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(name="node.relationship.remove", path=relationship_path(kind=CAR, name="owner")),
                 causes=[stated(0)],
             ),
@@ -292,11 +287,11 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
             COLOR_LABEL_SET,
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.description.update", path=node_path(kind=CAR, property_name="description")),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="attribute.label.update",
                     path=attribute_path(kind=CAR, name="color", property_name="label"),
@@ -313,7 +308,7 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
         name="node_add_states_nothing",
         operations=[VEHICLE_ADDED],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="attribute.unique.update",
                     path=attribute_path(kind=VEHICLE, name="wheels", property_name="unique"),
@@ -326,17 +321,17 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
         name="node_rename_states_the_name_and_the_namespace_of_its_kind",
         operations=[car_rename(name="Automobile", namespace="Fleet")],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.name.update", path=node_path(kind=FLEET_AUTOMOBILE, property_name="name")),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="node.namespace.update", path=node_path(kind=FLEET_AUTOMOBILE, property_name="namespace")
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="node.generate_profile.update",
                     path=node_path(kind=FLEET_AUTOMOBILE, property_name="generate_profile"),
@@ -349,7 +344,7 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
         name="node_property_states_its_property",
         operations=[node_property(kind=CAR, property_name="generate_profile", value=False, previous_value=True)],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="node.generate_profile.update", path=node_path(kind=CAR, property_name="generate_profile")
                 ),
@@ -363,7 +358,7 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
             node_property(kind=CAR, property_name="display_label", value="{{ name__value }}", previous_value=None)
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="node.display_labels.update", path=node_path(kind=CAR, property_name="display_labels")
                 ),
@@ -375,35 +370,35 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
         name="element_property_states_its_property_of_its_element",
         operations=[COLOR_OPTIONAL_SET],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="attribute.optional.update",
                     path=attribute_path(kind=CAR, name="color", property_name="optional"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="attribute.optional.update",
                     path=attribute_path(kind=CAR, name="color", property_name="optional"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(item=COLOR_UNIQUE_UPDATE, causes=[]),
+            LinkedItem(item=COLOR_UNIQUE_UPDATE, causes=[]),
         ],
     ),
     CauseLinkerTestCase(
         name="element_property_on_parameters_states_each_parameter",
         operations=[SERIAL_PARAMETERS_SET],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="attribute.parameters.regex.update",
                     path=attribute_path(kind=CAR, name="serial", property_name="parameters.regex"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="attribute.parameters.min_length.update",
                     path=attribute_path(kind=CAR, name="serial", property_name="parameters.min_length"),
@@ -416,11 +411,11 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
         name="element_add_states_its_element_and_no_property_of_it",
         operations=[element_add(kind=CAR, section=ATTRIBUTES, element_name="serial", value=SERIAL_DEFINITION)],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="serial")),
                 causes=[stated(0)],
             ),
-            ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[]),
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[]),
         ],
     ),
 ]
@@ -440,14 +435,14 @@ NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
             element_add(kind=CAR, section=RELATIONSHIPS, element_name="owner", value=OWNER_DEFINITION),
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="relationship.name.update",
                     path=relationship_path(kind=CAR, name="previous_owner", property_name="name"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(name="node.relationship.add", path=relationship_path(kind=CAR, name="owner")),
                 causes=[stated(1)],
             ),
@@ -479,21 +474,21 @@ NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
             ),
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="relationship.optional.update",
                     path=relationship_path(kind=CAR, name="owner", property_name="optional"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="relationship.name.update",
                     path=relationship_path(kind=CAR, name="owner", property_name="name"),
                 ),
                 causes=[stated(1)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="relationship.name.update",
                     path=relationship_path(kind=CAR, name="driver", property_name="name"),
@@ -515,11 +510,11 @@ NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
             ),
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.relationship.remove", path=relationship_path(kind=CAR, name="owner")),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="relationship.name.update",
                     path=relationship_path(kind=CAR, name="owner", property_name="name"),
@@ -532,14 +527,14 @@ NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
         name="kind_renamed_with_a_property_change_of_one_of_its_attributes",
         operations=[COLOR_OPTIONAL_SET, CAR_RENAMED],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="attribute.optional.update",
                     path=attribute_path(kind=AUTOMOBILE, name="color", property_name="optional"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.name.update", path=node_path(kind=AUTOMOBILE, property_name="name")),
                 causes=[stated(1)],
             ),
@@ -559,21 +554,21 @@ NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
             CAR_RENAMED,
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="attribute.optional.update",
                     path=attribute_path(kind=AUTOMOBILE, name="colour", property_name="optional"),
                 ),
                 causes=[stated(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="attribute.name.update",
                     path=attribute_path(kind=AUTOMOBILE, name="colour", property_name="name"),
                 ),
                 causes=[stated(1)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.name.update", path=node_path(kind=AUTOMOBILE, property_name="name")),
                 causes=[stated(2)],
             ),
@@ -588,8 +583,8 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
         operations=[SERIAL_UNIQUE_SET],
         derivations=[SchemaDerivation(derived=SERIAL_CONSTRAINT, sources=(SERIAL_UNIQUE,))],
         items=[
-            ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[stated(0)]),
-            ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[stated(0)]),
+            LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -599,18 +594,18 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=CAR_HUMAN_FRIENDLY_ID, sources=(SERIAL_UNIQUE,)),
             SchemaDerivation(derived=SERIAL_CONSTRAINT, sources=(CAR_HUMAN_FRIENDLY_ID,)),
         ],
-        items=[ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)])],
+        items=[LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)])],
     ),
     CauseLinkerTestCase(
         name="derived_from_a_value_inside_an_added_attribute",
         operations=[element_add(kind=CAR, section=ATTRIBUTES, element_name="serial", value=SERIAL_DEFINITION)],
         derivations=[SchemaDerivation(derived=SERIAL_CONSTRAINT, sources=(SERIAL_UNIQUE,))],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="serial")),
                 causes=[stated(0)],
             ),
-            ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -626,11 +621,11 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
             )
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="wheels")),
                 causes=[derived(0), derived(1)],
             ),
-            ItemCauses(item=CAR_INHERIT_FROM_UPDATE, causes=[stated(0)]),
+            LinkedItem(item=CAR_INHERIT_FROM_UPDATE, causes=[stated(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -641,7 +636,7 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
                 derived=CAR_CONSTRAINTS, sources=(attribute_ref(kind=VEHICLE, name="serial"), CAR_INHERIT_FROM)
             )
         ],
-        items=[ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)])],
+        items=[LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)])],
     ),
     CauseLinkerTestCase(
         name="derived_from_a_property_of_a_removed_attribute",
@@ -652,7 +647,7 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
                 sources=(attribute_ref(kind=VEHICLE, name="serial", property_name="unique"),),
             )
         ],
-        items=[ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)])],
+        items=[LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)])],
     ),
     CauseLinkerTestCase(
         name="derived_from_the_name_of_a_renamed_kind",
@@ -672,7 +667,7 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
             )
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="relationship.peer.update",
                     path=relationship_path(kind=AUTOMOBILE, name="object_template", property_name="peer"),
@@ -691,7 +686,7 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
             )
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="attribute.regex.update", path=attribute_path(kind=CAR, name="serial", property_name="regex")
                 ),
@@ -715,8 +710,8 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
         ],
         derivations=[SchemaDerivation(derived=SERIAL_UNIQUE, sources=(SERIAL_CONSTRAINT,))],
         items=[
-            ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)]),
-            ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[stated(0)]),
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[stated(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -730,7 +725,7 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             )
         ],
         derivations=[SchemaDerivation(derived=SERIAL_UNIQUE, sources=(SERIAL_CONSTRAINT,))],
-        items=[ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)])],
+        items=[LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)])],
     ),
     CauseLinkerTestCase(
         name="list_operation_does_not_set_an_entry_in_both_of_its_values",
@@ -747,8 +742,8 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=COLOR_UNIQUE, sources=(COLOR_CONSTRAINT,)),
         ],
         items=[
-            ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[]),
-            ItemCauses(item=COLOR_UNIQUE_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[]),
+            LinkedItem(item=COLOR_UNIQUE_UPDATE, causes=[derived(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -763,8 +758,8 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=COLOR_UNIQUE, sources=(COLOR_CONSTRAINT,)),
         ],
         items=[
-            ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)]),
-            ItemCauses(item=COLOR_UNIQUE_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=COLOR_UNIQUE_UPDATE, causes=[derived(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -786,7 +781,7 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             )
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=constraint(
                     name="node.human_friendly_id.update", path=node_path(kind=CAR, property_name="human_friendly_id")
                 ),
@@ -816,14 +811,14 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             ),
         ],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="wheels")),
                 causes=[derived(0)],
             ),
-            ItemCauses(
+            LinkedItem(
                 item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="power")), causes=[]
             ),
-            ItemCauses(item=CAR_INHERIT_FROM_UPDATE, causes=[stated(0)]),
+            LinkedItem(item=CAR_INHERIT_FROM_UPDATE, causes=[stated(0)]),
         ],
     ),
     CauseLinkerTestCase(
@@ -847,8 +842,8 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             ),
         ],
         items=[
-            ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
-            ItemCauses(
+            LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
+            LinkedItem(
                 item=constraint(
                     name="node.uniqueness_constraints.update",
                     path=node_path(kind=VEHICLE, property_name="uniqueness_constraints"),
@@ -865,7 +860,7 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=CAR_CONSTRAINTS, sources=(CAR_INHERIT_FROM,)),
             SchemaDerivation(derived=COLOR_CONSTRAINT, sources=(COLOR_UNIQUE,)),
         ],
-        items=[ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[derived(1)])],
+        items=[LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[derived(1)])],
     ),
 ]
 
@@ -883,8 +878,8 @@ SEARCH_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=COLOR_CONSTRAINT, sources=(COLOR_UNIQUE,)),
         ],
         items=[
-            ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
-            ItemCauses(item=COLOR_UNIQUE_UPDATE, causes=[]),
+            LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=COLOR_UNIQUE_UPDATE, causes=[]),
         ],
     ),
     CauseLinkerTestCase(
@@ -894,13 +889,13 @@ SEARCH_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=SERIAL_UNIQUE, sources=(SERIAL_CONSTRAINT,)),
             SchemaDerivation(derived=SERIAL_CONSTRAINT, sources=(SERIAL_UNIQUE,)),
         ],
-        items=[ItemCauses(item=SERIAL_UNIQUE_UPDATE, causes=[stated(0)])],
+        items=[LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[stated(0)])],
     ),
     CauseLinkerTestCase(
         name="item_with_no_operation_and_no_record_has_no_cause",
         operations=[node_property(kind=VEHICLE, property_name="label", value="Vehicle", previous_value=None)],
         items=[
-            ItemCauses(
+            LinkedItem(
                 item=migration(
                     name="attribute.kind.update", path=attribute_path(kind=CAR, name="color", property_name="kind")
                 ),
@@ -924,7 +919,7 @@ SEARCH_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=COLOR_CONSTRAINT, sources=(COLOR_UNIQUE,)),
             SchemaDerivation(derived=SERIAL_CONSTRAINT, sources=(CAR_HUMAN_FRIENDLY_ID,)),
         ],
-        items=[ItemCauses(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0), stated(1), derived(2)])],
+        items=[LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0), stated(1), derived(2)])],
     ),
 ]
 

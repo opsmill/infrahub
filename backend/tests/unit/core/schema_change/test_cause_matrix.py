@@ -1,24 +1,12 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
-from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import (
-    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
-    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
-    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
-    SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
-    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
-    SCHEMA_UPDATE_NODE_REMOVE,
-    HashableModelState,
-    SchemaOperationCause,
-    SchemaPathType,
-)
-from infrahub.core.constants.schema import INHERIT_FROM_PROPERTY
-from infrahub.core.models import SchemaItemCause
+from infrahub.core.constants import HashableModelState, SchemaOperationCause, SchemaPathType
 from infrahub.core.schema import GenericSchema, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
 from infrahub.core.schema.derivation import SchemaValueRef
@@ -26,13 +14,15 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
-from infrahub.core.schema_change.enums import SchemaOperationType
+from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 from tests.unit.core.schema_change.cause_matrix_cases import (
+    ASSET_TAG_ATTRIBUTE,
     CAUSE_MATRIX_PAIRS,
     DEVICE_KIND,
     EQUIPMENT_KIND,
@@ -45,27 +35,35 @@ from tests.unit.core.schema_change.cause_matrix_cases import (
     NODE_CONTEXT,
     ROLE_ATTRIBUTE,
     SERIAL_ATTRIBUTE,
-    SPARE_KIND,
     CauseMatrixPair,
     MatrixContext,
     MatrixFile,
+    add_attribute,
+    add_generic_to_inherit_from,
+    make_attribute_unique,
+    remove_attribute,
+    remove_attribute_named_by_path_properties,
+    rename_attribute_named_by_path_properties,
 )
-from tests.unit.core.schema_change.helpers import FixedDerivationsApplier, ProcessingRunRecordingApplier
+from tests.unit.core.schema_change.helpers import (
+    FixedDerivationsApplier,
+    ItemCauses,
+    ItemType,
+    ProcessingRunRecordingApplier,
+    causes_by_item,
+    derived,
+    item_causes,
+    stated,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
-    from infrahub.core.models import SchemaDiff, SchemaUpdateConstraintInfo
+    from infrahub.core.models import SchemaDiff, SchemaItemCause, SchemaUpdateConstraintInfo
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.applier import SchemaChangeApplier
     from infrahub.core.schema_change.candidate import SchemaCandidate
-    from infrahub.core.schema_change.operations import SchemaOperation
     from tests.unit.core.schema_change.helpers import ProcessingRun
-
-
-class ItemType(StrEnum):
-    MIGRATION = "migration"
-    VALIDATION = "validation"
 
 
 @dataclass(frozen=True)
@@ -95,31 +93,17 @@ def find_items_without_cause(candidate: SchemaCandidate) -> list[CandidateItem]:
     ]
 
 
-ELEMENT_ITEM_NAMES = frozenset(
-    {
-        SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
-        SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
-        SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
-        SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
-    }
-)
-
-
-def _item_value(name: str, path: SchemaPath) -> SchemaValueRef:
-    # The path of these items names the kind or the element, not the property that they act on.
-    if name == SCHEMA_UPDATE_NODE_REMOVE:
-        return SchemaValueRef(kind=path.schema_kind, path_type=SchemaPathType.NODE)
-    if name == SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE:
-        return SchemaValueRef(kind=path.schema_kind, path_type=SchemaPathType.NODE, property_name=INHERIT_FROM_PROPERTY)
-    if name in ELEMENT_ITEM_NAMES:
-        return SchemaValueRef(kind=path.schema_kind, path_type=path.path_type, element_name=path.field_name)
-    if path.path_type == SchemaPathType.NODE:
-        return SchemaValueRef(kind=path.schema_kind, path_type=SchemaPathType.NODE, property_name=path.property_name)
+def _value_at(target_path: SchemaPath) -> SchemaValueRef:
+    # A path of a kind can repeat the property in its field name, and a reference to a kind names no element.
+    if target_path.path_type == SchemaPathType.NODE:
+        return SchemaValueRef(
+            kind=target_path.schema_kind, path_type=SchemaPathType.NODE, property_name=target_path.property_name
+        )
     return SchemaValueRef(
-        kind=path.schema_kind,
-        path_type=path.path_type,
-        element_name=path.field_name,
-        property_name=path.property_name,
+        kind=target_path.schema_kind,
+        path_type=target_path.path_type,
+        element_name=target_path.field_name,
+        property_name=target_path.property_name,
     )
 
 
@@ -136,15 +120,21 @@ def _items_of_processing(*, processing_run: ProcessingRun, load_diff: SchemaDiff
     diff = unprocessed_schema.diff(other=processing_run.processed_schema)
     validation = unprocessed_schema.validate_update(other=processing_run.processed_schema, diff=diff)
     items = [
-        *((ItemType.MIGRATION, migration.migration_name, migration.path) for migration in validation.migrations),
-        *((ItemType.VALIDATION, constraint.constraint_name, constraint.path) for constraint in validation.constraints),
+        *(
+            (ItemType.MIGRATION, migration.migration_name, migration.path, migration.target_path)
+            for migration in validation.migrations
+        ),
+        *(
+            (ItemType.VALIDATION, constraint.constraint_name, constraint.path, constraint.target_path)
+            for constraint in validation.constraints
+        ),
     ]
     return [
         _ItemOfProcessing(
             item=CandidateItem(item_type=item_type, name=name, schema_path=path.get_path()),
-            value=_item_value(name=name, path=path),
+            value=_value_at(target_path=target_path),
         )
-        for item_type, name, path in items
+        for item_type, name, path, target_path in items
         if path.schema_kind not in kinds_added_or_removed
     ]
 
@@ -238,7 +228,10 @@ def test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record
 
 
 FAILING_NODE_MESSAGE = "Node sw1 is not compliant."
-CAUSES_PREFIXES = ("Cause: ", "Causes: ")
+ONE_CAUSE_PREFIX = "Cause: "
+SEVERAL_CAUSES_PREFIX = "Causes: "
+PHRASE_SEPARATOR = "; "
+DERIVED_LABEL = " (derived by schema processing)"
 
 
 @dataclass(frozen=True)
@@ -288,9 +281,35 @@ def refusal_lines(candidate: SchemaCandidate) -> list[RefusalLine]:
     ]
 
 
-def _names_the_operation(text: str, operation: SchemaOperation) -> bool:
-    names = [operation.kind, *(f"'{name}'" for name in (operation.element_name, operation.property_name) if name)]
-    return all(name in text for name in names)
+@dataclass(frozen=True)
+class OperationCause:
+    operation: SchemaOperation
+    cause: SchemaOperationCause
+
+
+def _phrase_names_the_operation(phrase: str, operation: SchemaOperation) -> bool:
+    # A whole word, because the kind of a template, a profile or a renamed kind holds the kind it comes from.
+    if re.search(rf"\b{re.escape(operation.kind)}\b", phrase) is None:
+        return False
+    return all(f"'{name}'" in phrase for name in (operation.element_name, operation.property_name) if name)
+
+
+def causes_text_names_each_cause(causes_text: str, causes: Sequence[OperationCause]) -> bool:
+    """Return whether the causes of a refusal line hold one phrase for each cause, in order, that names its operation.
+
+    A phrase carries the derived label when its cause is derived, and only then.
+    """
+    prefix = ONE_CAUSE_PREFIX if len(causes) == 1 else SEVERAL_CAUSES_PREFIX
+    if not causes or not causes_text.startswith(prefix) or not causes_text.endswith("."):
+        return False
+    phrases = causes_text.removeprefix(prefix).removesuffix(".").split(PHRASE_SEPARATOR)
+    if len(phrases) != len(causes):
+        return False
+    return all(
+        phrase.endswith(DERIVED_LABEL) == (cause.cause == SchemaOperationCause.DERIVED)
+        and _phrase_names_the_operation(phrase=phrase.removesuffix(DERIVED_LABEL), operation=cause.operation)
+        for phrase, cause in zip(phrases, causes, strict=True)
+    )
 
 
 def find_refusal_lines_without_their_operations(candidate: SchemaCandidate) -> list[RefusalLine]:
@@ -298,10 +317,11 @@ def find_refusal_lines_without_their_operations(candidate: SchemaCandidate) -> l
     lines: list[RefusalLine] = []
     for constraint in candidate.validation.constraints:
         line = _refusal_line(candidate=candidate, constraint=constraint)
-        operations = [candidate.operations[cause.operation_position] for cause in constraint.causes]
-        if not line.causes_text.startswith(CAUSES_PREFIXES) or not all(
-            _names_the_operation(text=line.causes_text, operation=operation) for operation in operations
-        ):
+        causes = [
+            OperationCause(operation=candidate.operations[cause.operation_position], cause=cause.cause)
+            for cause in sorted(constraint.causes, key=lambda cause: cause.operation_position)
+        ]
+        if not causes_text_names_each_cause(causes_text=line.causes_text, causes=causes):
             lines.append(line)
     return lines
 
@@ -312,17 +332,119 @@ def test_the_refusal_line_of_every_validation_of_a_schema_change_names_an_operat
     assert find_refusal_lines_without_their_operations(matrix_run.candidate) == []
 
 
-ASSET_TAG_ATTRIBUTE = "asset_tag"
-HOSTNAME_ATTRIBUTE = "hostname"
 LABEL_ATTRIBUTE = "label"
 BAY_ATTRIBUTE = "bay"
 MOUNTED_NAME = "Mounted"
 MOUNTED_KIND = f"{MATRIX_NAMESPACE}{MOUNTED_NAME}"
 DEVICE_LABEL = "Network device"
 
+SERIAL_UNIQUE_SET = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=DEVICE_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name=SERIAL_ATTRIBUTE,
+    property_name="unique",
+    value=True,
+    previous_value=False,
+)
+DEVICE_CONSTRAINTS_SET = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_PROPERTY,
+    kind=DEVICE_KIND,
+    property_name="uniqueness_constraints",
+    value=[[f"{SERIAL_ATTRIBUTE}__value"]],
+    previous_value=[[f"{NAME_ATTRIBUTE}__value"]],
+)
+DEVICE_LABEL_SET = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_PROPERTY,
+    kind=DEVICE_KIND,
+    property_name="label",
+    value=DEVICE_LABEL,
+    previous_value="Device",
+)
 
-def _make_serial_unique(schema_file: MatrixFile) -> None:
-    schema_file.subject.get_attribute(name=SERIAL_ATTRIBUTE).unique = True
+
+@dataclass(frozen=True)
+class CausesTextTestCase:
+    name: str
+    causes_text: str
+    causes: list[OperationCause]
+    expected: bool
+
+
+CAUSES_TEXT_TEST_CASES: list[CausesTextTestCase] = [
+    CausesTextTestCase(
+        name="one_phrase_for_each_cause_in_order_with_the_derived_label",
+        causes_text=(
+            "Causes: the change of 'unique' on the attribute 'serial' of MatrixDevice; "
+            "the change of 'uniqueness_constraints' on MatrixDevice (derived by schema processing)."
+        ),
+        causes=[
+            OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
+            OperationCause(operation=DEVICE_CONSTRAINTS_SET, cause=SchemaOperationCause.DERIVED),
+        ],
+        expected=True,
+    ),
+    CausesTextTestCase(
+        name="kind_named_only_inside_a_longer_kind",
+        causes_text="Cause: the change of 'label' on TemplateMatrixDevice.",
+        causes=[OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED)],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="each_operation_named_by_the_phrase_of_another_cause",
+        causes_text=(
+            "Causes: the change of 'label' on MatrixDevice; "
+            "the change of 'unique' on the attribute 'serial' of MatrixDevice."
+        ),
+        causes=[
+            OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
+            OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED),
+        ],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="derived_cause_without_the_derived_label",
+        causes_text="Cause: the change of 'unique' on the attribute 'serial' of MatrixDevice.",
+        causes=[OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.DERIVED)],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="stated_cause_with_the_derived_label",
+        causes_text=(
+            "Cause: the change of 'unique' on the attribute 'serial' of MatrixDevice (derived by schema processing)."
+        ),
+        causes=[OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED)],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="fewer_phrases_than_causes",
+        causes_text="Causes: the change of 'unique' on the attribute 'serial' of MatrixDevice.",
+        causes=[
+            OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
+            OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED),
+        ],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="one_cause_after_the_prefix_of_several",
+        causes_text="Causes: the change of 'label' on MatrixDevice.",
+        causes=[OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED)],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="no_cause_recorded",
+        causes_text="No cause is recorded for this validation.",
+        causes=[],
+        expected=False,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in CAUSES_TEXT_TEST_CASES])
+def test_the_refusal_line_check_pairs_each_phrase_with_its_own_cause(test_case: CausesTextTestCase) -> None:
+    assert (
+        causes_text_names_each_cause(causes_text=test_case.causes_text, causes=test_case.causes) is test_case.expected
+    )
 
 
 def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no_record(
@@ -330,7 +452,7 @@ def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no
 ) -> None:
     base_schema = cause_matrix_base_schemas[NODE_CONTEXT.name]
     schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
-    _make_serial_unique(schema_file)
+    make_attribute_unique(schema_file)
 
     candidate = _build_candidate_builder(applier=FixedDerivationsApplier(derivations=[])).from_schema_root(
         branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
@@ -350,33 +472,60 @@ def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no
     ]
 
 
-def test_the_items_that_processing_changes_are_those_of_the_values_it_derives(
-    cause_matrix_base_schemas: dict[str, SchemaBranch],
-) -> None:
+@pytest.fixture(scope="module")
+def serial_made_unique_run(cause_matrix_base_schemas: dict[str, SchemaBranch]) -> MatrixRun:
+    """The candidate of a file that makes `serial` unique in the context of a node, and its processing run."""
     base_schema = cause_matrix_base_schemas[NODE_CONTEXT.name]
     schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
-    _make_serial_unique(schema_file)
+    make_attribute_unique(schema_file)
     applier = ProcessingRunRecordingApplier()
 
     candidate = _build_candidate_builder(applier=applier).from_schema_root(
         branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
     )
+    return MatrixRun(candidate=candidate, processing_runs=applier.processing_runs)
 
-    assert len(applier.processing_runs) == 1
-    assert find_items_changed_by_processing(
-        processing_run=applier.processing_runs[0], load_diff=candidate.validation.diff
-    ) == [
-        CandidateItem(
-            item_type=ItemType.MIGRATION,
-            name="node.uniqueness_constraints.update",
-            schema_path="schema/MatrixDevice/uniqueness_constraints",
-        ),
-        CandidateItem(
-            item_type=ItemType.VALIDATION,
-            name="node.uniqueness_constraints.update",
-            schema_path="schema/MatrixDevice/uniqueness_constraints",
-        ),
-    ]
+
+UNIQUENESS_CONSTRAINTS_ITEMS_OF_THE_DEVICE = [
+    CandidateItem(
+        item_type=ItemType.MIGRATION,
+        name="node.uniqueness_constraints.update",
+        schema_path="schema/MatrixDevice/uniqueness_constraints",
+    ),
+    CandidateItem(
+        item_type=ItemType.VALIDATION,
+        name="node.uniqueness_constraints.update",
+        schema_path="schema/MatrixDevice/uniqueness_constraints",
+    ),
+]
+
+
+def test_the_items_that_processing_changes_are_those_of_the_values_it_derives(
+    serial_made_unique_run: MatrixRun,
+) -> None:
+    [processing_run] = serial_made_unique_run.processing_runs
+
+    assert (
+        find_items_changed_by_processing(
+            processing_run=processing_run, load_diff=serial_made_unique_run.candidate.validation.diff
+        )
+        == UNIQUENESS_CONSTRAINTS_ITEMS_OF_THE_DEVICE
+    )
+
+
+def test_the_record_check_reports_an_item_that_processing_changes_when_no_record_derives_its_value(
+    serial_made_unique_run: MatrixRun,
+) -> None:
+    [processing_run] = serial_made_unique_run.processing_runs
+    load_diff = serial_made_unique_run.candidate.validation.diff
+
+    assert find_items_changed_by_processing_without_record(processing_run=processing_run, load_diff=load_diff) == []
+    assert (
+        find_items_changed_by_processing_without_record(
+            processing_run=replace(processing_run, derivations=[]), load_diff=load_diff
+        )
+        == UNIQUENESS_CONSTRAINTS_ITEMS_OF_THE_DEVICE
+    )
 
 
 @dataclass(frozen=True)
@@ -385,14 +534,6 @@ class OperationTarget:
     kind: str
     element_name: str | None = None
     property_name: str | None = None
-
-
-@dataclass(frozen=True)
-class ItemCauses:
-    item_type: ItemType
-    name: str
-    schema_path: str
-    causes: list[SchemaItemCause]
 
 
 def _operation_targets(candidate: SchemaCandidate) -> list[OperationTarget]:
@@ -405,43 +546,6 @@ def _operation_targets(candidate: SchemaCandidate) -> list[OperationTarget]:
         )
         for operation in candidate.operations
     ]
-
-
-def _sorted_item_causes(items: list[ItemCauses]) -> list[ItemCauses]:
-    return sorted(items, key=lambda item: (item.item_type, item.name, item.schema_path))
-
-
-def _item_causes(candidate: SchemaCandidate) -> list[ItemCauses]:
-    return _sorted_item_causes(
-        [
-            *(
-                ItemCauses(
-                    item_type=ItemType.MIGRATION,
-                    name=migration.migration_name,
-                    schema_path=migration.path.get_path(),
-                    causes=migration.causes,
-                )
-                for migration in candidate.validation.migrations
-            ),
-            *(
-                ItemCauses(
-                    item_type=ItemType.VALIDATION,
-                    name=constraint.constraint_name,
-                    schema_path=constraint.path.get_path(),
-                    causes=constraint.causes,
-                )
-                for constraint in candidate.validation.constraints
-            ),
-        ]
-    )
-
-
-def _stated(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
-
-
-def _derived(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
 
 
 def _migration_and_validation(*, name: str, schema_path: str, causes: list[SchemaItemCause]) -> list[ItemCauses]:
@@ -463,10 +567,6 @@ def _constrain_name_and_make_role_unique(schema_file: MatrixFile) -> None:
     subject.get_attribute(name=ROLE_ATTRIBUTE).unique = True
 
 
-def _add_asset_tag(schema_file: MatrixFile) -> None:
-    schema_file.subject.attributes.append(TextAttributeSchema(name=ASSET_TAG_ATTRIBUTE, kind="Text", optional=True))
-
-
 def _add_unique_asset_tag(schema_file: MatrixFile) -> None:
     schema_file.subject.attributes.append(
         TextAttributeSchema(name=ASSET_TAG_ATTRIBUTE, kind="Text", optional=True, unique=True)
@@ -486,30 +586,9 @@ def _add_new_generic_to_inherit_from(schema_file: MatrixFile) -> None:
     node.inherit_from = [*node.inherit_from, MOUNTED_KIND]
 
 
-def _add_existing_generic_to_inherit_from(schema_file: MatrixFile) -> None:
-    node = schema_file.node
-    node.inherit_from = [*node.inherit_from, SPARE_KIND]
-
-
 def _add_asset_tag_named_in_uniqueness_constraints(schema_file: MatrixFile) -> None:
-    _add_asset_tag(schema_file)
+    add_attribute(schema_file)
     schema_file.subject.uniqueness_constraints = [[f"{ASSET_TAG_ATTRIBUTE}__value"]]
-
-
-def _rename_the_attribute_of_the_human_friendly_id(schema_file: MatrixFile) -> None:
-    subject = schema_file.subject
-    subject.get_attribute(name=NAME_ATTRIBUTE).name = HOSTNAME_ATTRIBUTE
-    subject.human_friendly_id = [f"{HOSTNAME_ATTRIBUTE}__value"]
-
-
-def _remove_the_attribute_of_the_human_friendly_id(schema_file: MatrixFile) -> None:
-    subject = schema_file.subject
-    subject.get_attribute(name=NAME_ATTRIBUTE).state = HashableModelState.ABSENT
-    subject.human_friendly_id = []
-
-
-def _remove_role(schema_file: MatrixFile) -> None:
-    schema_file.subject.get_attribute(name=ROLE_ATTRIBUTE).state = HashableModelState.ABSENT
 
 
 @dataclass(frozen=True)
@@ -525,7 +604,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
     ExactCausesCase(
         name="unique_set_on_an_attribute",
         context=NODE_CONTEXT,
-        change=_make_serial_unique,
+        change=make_attribute_unique,
         expected_operations=[
             OperationTarget(
                 operation_type=SchemaOperationType.ELEMENT_PROPERTY,
@@ -536,12 +615,12 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="attribute.unique.update", schema_path="schema/MatrixDevice/serial/unique", causes=[_stated(0)]
+                name="attribute.unique.update", schema_path="schema/MatrixDevice/serial/unique", causes=[stated(0)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(0)],
+                causes=[derived(0)],
             ),
         ],
     ),
@@ -557,12 +636,12 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="attribute.unique.update", schema_path="schema/MatrixDevice/serial/unique", causes=[_derived(0)]
+                name="attribute.unique.update", schema_path="schema/MatrixDevice/serial/unique", causes=[derived(0)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(0)],
+                causes=[derived(0)],
             ),
         ],
     ),
@@ -585,22 +664,22 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="attribute.unique.update", schema_path="schema/MatrixDevice/name/unique", causes=[_derived(0)]
+                name="attribute.unique.update", schema_path="schema/MatrixDevice/name/unique", causes=[derived(0)]
             ),
             *_migration_and_validation(
-                name="attribute.unique.update", schema_path="schema/MatrixDevice/role/unique", causes=[_stated(1)]
+                name="attribute.unique.update", schema_path="schema/MatrixDevice/role/unique", causes=[stated(1)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_stated(0), _derived(1)],
+                causes=[stated(0), derived(1)],
             ),
         ],
     ),
     ExactCausesCase(
         name="attribute_added_to_a_generic_that_a_node_inherits_from",
         context=GENERIC_CONTEXT,
-        change=_add_asset_tag,
+        change=add_attribute,
         expected_operations=[
             OperationTarget(
                 operation_type=SchemaOperationType.ELEMENT_ADD, kind=EQUIPMENT_KIND, element_name=ASSET_TAG_ATTRIBUTE
@@ -608,10 +687,10 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="node.attribute.add", schema_path="schema/MatrixDevice/asset_tag", causes=[_derived(0)]
+                name="node.attribute.add", schema_path="schema/MatrixDevice/asset_tag", causes=[derived(0)]
             ),
             *_migration_and_validation(
-                name="node.attribute.add", schema_path="schema/MatrixEquipment/asset_tag", causes=[_stated(0)]
+                name="node.attribute.add", schema_path="schema/MatrixEquipment/asset_tag", causes=[stated(0)]
             ),
         ],
     ),
@@ -626,12 +705,12 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="node.attribute.add", schema_path="schema/MatrixDevice/asset_tag", causes=[_stated(0)]
+                name="node.attribute.add", schema_path="schema/MatrixDevice/asset_tag", causes=[stated(0)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(0)],
+                causes=[derived(0)],
             ),
         ],
     ),
@@ -647,23 +726,23 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="node.attribute.add", schema_path="schema/MatrixDevice/bay", causes=[_derived(0), _derived(1)]
+                name="node.attribute.add", schema_path="schema/MatrixDevice/bay", causes=[derived(0), derived(1)]
             ),
             *_migration_and_validation(
-                name="node.inherit_from.update", schema_path="schema/MatrixDevice", causes=[_stated(0)]
+                name="node.inherit_from.update", schema_path="schema/MatrixDevice", causes=[stated(0)]
             ),
             ItemCauses(
                 item_type=ItemType.VALIDATION,
                 name="node.inherit_from.update",
                 schema_path="schema/MatrixDevice/inherit_from",
-                causes=[_stated(0)],
+                causes=[stated(0)],
             ),
         ],
     ),
     ExactCausesCase(
         name="existing_generic_adopted_by_a_node",
         context=NODE_CONTEXT,
-        change=_add_existing_generic_to_inherit_from,
+        change=add_generic_to_inherit_from,
         expected_operations=[
             OperationTarget(
                 operation_type=SchemaOperationType.NODE_PROPERTY, kind=DEVICE_KIND, property_name="inherit_from"
@@ -671,16 +750,16 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="node.attribute.add", schema_path="schema/MatrixDevice/spare_note", causes=[_derived(0)]
+                name="node.attribute.add", schema_path="schema/MatrixDevice/spare_note", causes=[derived(0)]
             ),
             *_migration_and_validation(
-                name="node.inherit_from.update", schema_path="schema/MatrixDevice", causes=[_stated(0)]
+                name="node.inherit_from.update", schema_path="schema/MatrixDevice", causes=[stated(0)]
             ),
             ItemCauses(
                 item_type=ItemType.VALIDATION,
                 name="node.inherit_from.update",
                 schema_path="schema/MatrixDevice/inherit_from",
-                causes=[_stated(0)],
+                causes=[stated(0)],
             ),
         ],
     ),
@@ -700,19 +779,19 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="node.attribute.add", schema_path="schema/MatrixDevice/asset_tag", causes=[_stated(1)]
+                name="node.attribute.add", schema_path="schema/MatrixDevice/asset_tag", causes=[stated(1)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_stated(0)],
+                causes=[stated(0)],
             ),
         ],
     ),
     ExactCausesCase(
         name="attribute_named_by_the_path_properties_renamed",
         context=NODE_CONTEXT,
-        change=_rename_the_attribute_of_the_human_friendly_id,
+        change=rename_attribute_named_by_path_properties,
         expected_operations=[
             OperationTarget(
                 operation_type=SchemaOperationType.NODE_PROPERTY, kind=DEVICE_KIND, property_name="human_friendly_id"
@@ -726,19 +805,19 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="attribute.name.update", schema_path="schema/MatrixDevice/hostname/name", causes=[_stated(1)]
+                name="attribute.name.update", schema_path="schema/MatrixDevice/hostname/name", causes=[stated(1)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(1)],
+                causes=[derived(1)],
             ),
         ],
     ),
     ExactCausesCase(
         name="attribute_named_by_the_path_properties_removed",
         context=NODE_CONTEXT,
-        change=_remove_the_attribute_of_the_human_friendly_id,
+        change=remove_attribute_named_by_path_properties,
         expected_operations=[
             OperationTarget(
                 operation_type=SchemaOperationType.ELEMENT_REMOVE, kind=DEVICE_KIND, element_name=NAME_ATTRIBUTE
@@ -749,19 +828,19 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="node.attribute.remove", schema_path="schema/MatrixDevice/name", causes=[_stated(0)]
+                name="node.attribute.remove", schema_path="schema/MatrixDevice/name", causes=[stated(0)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(0)],
+                causes=[derived(0)],
             ),
         ],
     ),
     ExactCausesCase(
         name="attribute_of_an_inherited_uniqueness_constraint_removed_from_the_generic",
         context=GENERIC_CONTEXT,
-        change=_remove_role,
+        change=remove_attribute,
         expected_operations=[
             OperationTarget(
                 operation_type=SchemaOperationType.ELEMENT_REMOVE, kind=EQUIPMENT_KIND, element_name=ROLE_ATTRIBUTE
@@ -769,20 +848,20 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
         ],
         expected_items=[
             *_migration_and_validation(
-                name="attribute.unique.update", schema_path="schema/MatrixEquipment/serial/unique", causes=[_derived(0)]
+                name="attribute.unique.update", schema_path="schema/MatrixEquipment/serial/unique", causes=[derived(0)]
             ),
             *_migration_and_validation(
-                name="node.attribute.remove", schema_path="schema/MatrixEquipment/role", causes=[_stated(0)]
+                name="node.attribute.remove", schema_path="schema/MatrixEquipment/role", causes=[stated(0)]
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(0)],
+                causes=[derived(0)],
             ),
             *_migration_and_validation(
                 name="node.uniqueness_constraints.update",
                 schema_path="schema/MatrixEquipment/uniqueness_constraints",
-                causes=[_derived(0)],
+                causes=[derived(0)],
             ),
         ],
     ),
@@ -802,7 +881,9 @@ def test_each_item_of_a_schema_change_has_its_exact_causes(
     )
 
     assert _operation_targets(candidate) == test_case.expected_operations
-    assert _item_causes(candidate) == _sorted_item_causes(test_case.expected_items)
+    items = item_causes(candidate.validation)
+    assert len(items) == len(test_case.expected_items)
+    assert causes_by_item(items) == causes_by_item(test_case.expected_items)
 
 
 def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
@@ -824,13 +905,14 @@ def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
     assert _operation_targets(candidate) == [
         OperationTarget(operation_type=SchemaOperationType.NODE_PROPERTY, kind=DEVICE_KIND, property_name="label")
     ]
-    assert _item_causes(candidate) == _sorted_item_causes(
-        _migration_and_validation(
-            name="node.uniqueness_constraints.update",
-            schema_path="schema/MatrixDevice/uniqueness_constraints",
-            causes=[],
-        )
+    expected_items = _migration_and_validation(
+        name="node.uniqueness_constraints.update",
+        schema_path="schema/MatrixDevice/uniqueness_constraints",
+        causes=[],
     )
+    items = item_causes(candidate.validation)
+    assert len(items) == len(expected_items)
+    assert causes_by_item(items) == causes_by_item(expected_items)
 
 
 def test_a_rename_that_one_uniqueness_constraint_names_is_no_cause_of_the_change_of_another(
@@ -867,36 +949,38 @@ def test_a_rename_that_one_uniqueness_constraint_names_is_no_cause_of_the_change
             property_name="name",
         ),
     ]
-    assert _item_causes(candidate) == _sorted_item_causes(
-        [
-            *_migration_and_validation(
-                name="attribute.name.update", schema_path="schema/MatrixDevice/label/name", causes=[_stated(2)]
-            ),
-            *_migration_and_validation(
-                name="attribute.unique.update",
-                schema_path="schema/MatrixDevice/legacy_code/unique",
-                causes=[_derived(0)],
-            ),
-            *_migration_and_validation(
-                name="node.attribute.remove", schema_path="schema/MatrixDevice/serial", causes=[_stated(0)]
-            ),
-            *_migration_and_validation(
-                name="node.uniqueness_constraints.update",
-                schema_path="schema/MatrixDevice/uniqueness_constraints",
-                causes=[_derived(0), _derived(2)],
-            ),
-        ]
-    )
+    expected_items = [
+        *_migration_and_validation(
+            name="attribute.name.update", schema_path="schema/MatrixDevice/label/name", causes=[stated(2)]
+        ),
+        *_migration_and_validation(
+            name="attribute.unique.update",
+            schema_path="schema/MatrixDevice/legacy_code/unique",
+            causes=[derived(0)],
+        ),
+        *_migration_and_validation(
+            name="node.attribute.remove", schema_path="schema/MatrixDevice/serial", causes=[stated(0)]
+        ),
+        *_migration_and_validation(
+            name="node.uniqueness_constraints.update",
+            schema_path="schema/MatrixDevice/uniqueness_constraints",
+            causes=[derived(0), derived(2)],
+        ),
+    ]
+    items = item_causes(candidate.validation)
+    assert len(items) == len(expected_items)
+    assert causes_by_item(items) == causes_by_item(expected_items)
 
 
 def test_the_refusal_line_of_a_regex_stated_outside_parameters_names_the_change_of_parameters_regex(
     cause_matrix_base_schemas: dict[str, SchemaBranch],
 ) -> None:
-    pair = next(pair for pair in CAUSE_MATRIX_PAIRS if pair.name == f"attribute_regex-{NODE_CONTEXT.name}")
-    base_schema = cause_matrix_base_schemas[pair.context.name]
+    base_schema = cause_matrix_base_schemas[NODE_CONTEXT.name]
+    schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
+    schema_file.subject.get_attribute(name=LEGACY_CODE_ATTRIBUTE).regex = r"^[A-Z0-9]+$"
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=base_schema, schema_root=pair.schema_file(), default_branch_schema=base_schema
+        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
     )
 
     assert _operation_targets(candidate) == [

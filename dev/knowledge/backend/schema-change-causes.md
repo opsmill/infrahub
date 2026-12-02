@@ -180,9 +180,9 @@ still holds it.
   causes of each item of a load.
 - `test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record`, in the same module,
   diffs the schema before processing, which `ProcessingRunRecordingApplier` keeps, with the processed
-  schema and fails for a migration or validation of that diff whose value no record of the processing
-  run derives. It also catches a missing derived cause beside a stated one. It leaves out the kinds
-  that the load adds or removes.
+  schema and fails for a migration or validation of that diff whose value, at its `target_path`, no
+  record of the processing run derives. It also catches a missing derived cause beside a stated one.
+  It leaves out the kinds that the load adds or removes.
 - `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py` reads the three
   phase methods with `ast` and fails for a step they call, a method of the schema or a call that
   receives it, that does not return `list[SchemaDerivation]` and is not in
