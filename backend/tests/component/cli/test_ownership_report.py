@@ -33,9 +33,14 @@ async def _create_car(
         db=db,
         name=name,
         color={"value": "#000000", "owner": color_owner_id, "is_protected": is_protected},
-        owner={"id": person.id, "_relation__owner": link_owner_id},
+        owner=person,
     )
     await car.save(db=db)
+    if link_owner_id:
+        # A link owner exists only in a database of the release before the upgrade.
+        await add_owner_edge(
+            db=db, query=ADD_LINK_OWNER, branch=car.get_branch(), node_id=car.id, owner_id=link_owner_id
+        )
     return car
 
 

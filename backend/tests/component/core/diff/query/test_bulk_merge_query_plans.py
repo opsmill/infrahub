@@ -71,7 +71,7 @@ CASES = [
     BulkMergeQueryCase(
         name="relationship-property-edges",
         query_class=BulkMergeRelationshipPropertyEdgesQuery,
-        source_branch_reads={"IS_PROTECTED", "HAS_OWNER", "HAS_SOURCE"},
+        source_branch_reads={"IS_PROTECTED", "HAS_SOURCE"},
         exclusions={
             "excluded_node_uuids": [],
             "excluded_relationship_paths": [],

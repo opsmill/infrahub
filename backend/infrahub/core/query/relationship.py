@@ -631,7 +631,7 @@ class RelationshipDeleteQuery(RelationshipQuery):
         }
         WITH rl
 
-        OPTIONAL MATCH (rl)-[edge:IS_PROTECTED|HAS_OWNER|HAS_SOURCE]->(peer)
+        OPTIONAL MATCH (rl)-[edge:IS_PROTECTED|HAS_SOURCE]->(peer)
         WHERE %(rel_filter)s
         ORDER BY type(edge), edge.branch_level DESC, edge.from DESC, edge.status ASC
         WITH rl, type(edge) AS edge_type, head(collect(edge)) AS edge, head(collect(peer)) AS peer
@@ -754,11 +754,6 @@ CALL (rl) {
         }
         self.add_to_query(query)
         self.update_return_labels([f"rel_{node_prop}", node_prop])
-
-    def _add_has_owner_query(self, branch_filter: str) -> None:
-        if not (self.include_metadata & MetadataOptions.OWNER):
-            return
-        self._add_node_property_query(node_prop="owner", branch_filter=branch_filter)
 
     def _add_has_source_query(self, branch_filter: str) -> None:
         if not (self.include_metadata & MetadataOptions.SOURCE):
@@ -1031,7 +1026,6 @@ RETURN updated_at, updated_by
         # add metadata
         # ----------------------------------------------------------------------------
         self._add_is_protected_query(branch_filter)
-        self._add_has_owner_query(branch_filter)
         self._add_has_source_query(branch_filter)
         self._add_created_metadata_to_query()
         self._add_updated_metadata_to_query(branch_filter_str=branch_filter)
@@ -1099,20 +1093,15 @@ RETURN updated_at, updated_by
                         value=prop_node.get("value"),
                     )
 
-            for prop, metadata_option in [("owner", MetadataOptions.OWNER), ("source", MetadataOptions.SOURCE)]:
-                if not self.include_metadata & metadata_option:
-                    continue
-                prop_node = result.get_optional_node(prop)
-                if not prop_node:
-                    continue
+            prop = "source"
+            if self.include_metadata & MetadataOptions.SOURCE and (prop_node := result.get_optional_node(prop)):
                 data.properties[prop] = NodePropertyData(
                     name=prop,
                     prop_db_id=prop_node.element_id,
                     rel=RelData.from_db(result.get_rel(f"rel_{prop}")),
                     value=prop_node.get("uuid"),
                 )
-
-                if prop == "source" and InfrahubKind.PROFILE in prop_node.labels:
+                if InfrahubKind.PROFILE in prop_node.labels:
                     data.is_from_profile = True
                     data.profile_id = prop_node._properties["uuid"]
 
@@ -1358,7 +1347,6 @@ class RelationshipDeleteAllQuery(Query):
 
         edge_types = [
             DatabaseEdgeType.IS_PROTECTED.value,
-            DatabaseEdgeType.HAS_OWNER.value,
             DatabaseEdgeType.HAS_SOURCE.value,
         ]
 

@@ -422,7 +422,7 @@ CALL (p, q, diff_rel, row_from_time) {
     AND type(r_node) IN ["HAS_ATTRIBUTE", "IS_RELATED"]
     AND any(l in labels(node) WHERE l in ["Attribute", "Relationship"])
     AND node.branch_support IN [$branch_aware, $branch_agnostic]
-    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_OWNER", "HAS_VALUE", "IS_RELATED"]
+    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_VALUE", "IS_RELATED"]
     AND any(l in labels(prop) WHERE l in ["Boolean", "Node", "AttributeValue"])
     AND (top_diff_rel.to IS NULL OR top_diff_rel.to >= r_node.from)
     AND (r_node.to IS NULL OR r_node.to >= r_prop.from)
@@ -656,7 +656,7 @@ CALL (root, r_root, p, diff_rel, q, row_from_time) {
     )
     WHERE %(id_func)s(mid_r_root) =  %(id_func)s(r_root)
     AND %(id_func)s(mid_diff_rel) =  %(id_func)s(diff_rel)
-    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_OWNER", "HAS_VALUE", "IS_RELATED"]
+    AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_VALUE", "IS_RELATED"]
     AND any(l in labels(prop) WHERE l in ["Boolean", "Node", "AttributeValue"])
     AND r_prop.from < $to_time AND r_prop.branch = mid_diff_rel.branch
     AND (r_prop.to IS NULL OR r_prop.to >= row_from_time)
@@ -742,7 +742,7 @@ WITH n
         elif new_uuids is None and current_uuids is None:
             entry_clause = """
 MATCH (n)-[:HAS_ATTRIBUTE|IS_RELATED]-(p)
-    -[:IS_PROTECTED|HAS_SOURCE|HAS_OWNER|HAS_VALUE {branch: $branch_name}]->()
+    -[:IS_PROTECTED|HAS_SOURCE|HAS_VALUE {branch: $branch_name}]->()
 WITH DISTINCT n
 """
         else:
@@ -760,7 +760,7 @@ WITH n
             + """
 MATCH diff_rel_path = (root:Root)<-[r_root:IS_PART_OF]-(n)
     -[r_node:HAS_ATTRIBUTE|IS_RELATED]-(p:Attribute|Relationship)
-    -[diff_rel:IS_PROTECTED|HAS_SOURCE|HAS_OWNER|HAS_VALUE {branch: $branch_name}]->(q:Boolean|Node|AttributeValue)
+    -[diff_rel:IS_PROTECTED|HAS_SOURCE|HAS_VALUE {branch: $branch_name}]->(q:Boolean|Node|AttributeValue)
 WHERE p.branch_support = $branch_aware
 // node ID and field name filtering first pass
 AND (
@@ -1085,7 +1085,6 @@ class DiffPropertyNodesQuery(DiffChangedNodesQuery):
             edge_types=(
                 DatabaseEdgeType.IS_PROTECTED,
                 DatabaseEdgeType.HAS_SOURCE,
-                DatabaseEdgeType.HAS_OWNER,
                 DatabaseEdgeType.HAS_VALUE,
             ),
             tail="""AND p.branch_support = $branch_aware

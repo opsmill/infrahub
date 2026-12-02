@@ -256,12 +256,6 @@ class DiffChangelogCollector:
                             value_current=self._convert_string_boolean_value(value=rel_prop.new_value),
                             value_previous=self._convert_string_boolean_value(value=rel_prop.previous_value),
                         )
-                    case DatabaseEdgeType.HAS_OWNER:
-                        changelog_rel.add_property(
-                            name="owner",
-                            value_current=rel_prop.new_value,
-                            value_previous=rel_prop.previous_value,
-                        )
                     case DatabaseEdgeType.HAS_SOURCE:
                         changelog_rel.add_property(
                             name="source",
@@ -298,12 +292,6 @@ class DiffChangelogCollector:
                             name="is_protected",
                             value_current=self._convert_string_boolean_value(value=peer_prop.new_value),
                             value_previous=self._convert_string_boolean_value(value=peer_prop.previous_value),
-                        )
-                    case DatabaseEdgeType.HAS_OWNER:
-                        peer_log.add_property(
-                            name="owner",
-                            value_current=peer_prop.new_value,
-                            value_previous=peer_prop.previous_value,
                         )
                     case DatabaseEdgeType.HAS_SOURCE:
                         peer_log.add_property(

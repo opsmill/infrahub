@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.constants import InfrahubKind, MetadataOptions
+from infrahub.core.constants import MetadataOptions
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.data_check_synchronizer import DiffDataCheckSynchronizer
 from infrahub.core.diff.merger.merger import DiffMerger
@@ -25,7 +25,6 @@ class _RelMetadataCase:
     flags: MetadataOptions
     expect_is_protected_populated: bool
     expect_source_populated: bool
-    expect_owner_populated: bool
     expect_timestamps_populated: bool
 
 
@@ -35,7 +34,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.NONE,
         expect_is_protected_populated=False,
         expect_source_populated=False,
-        expect_owner_populated=False,
         expect_timestamps_populated=False,
     ),
     _RelMetadataCase(
@@ -43,7 +41,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.IS_PROTECTED,
         expect_is_protected_populated=True,
         expect_source_populated=False,
-        expect_owner_populated=False,
         expect_timestamps_populated=False,
     ),
     _RelMetadataCase(
@@ -51,7 +48,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.SOURCE,
         expect_is_protected_populated=False,
         expect_source_populated=True,
-        expect_owner_populated=False,
         expect_timestamps_populated=False,
     ),
     _RelMetadataCase(
@@ -59,7 +55,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.OWNER,
         expect_is_protected_populated=False,
         expect_source_populated=False,
-        expect_owner_populated=True,
         expect_timestamps_populated=False,
     ),
     _RelMetadataCase(
@@ -67,7 +62,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.LINKED_NODES,
         expect_is_protected_populated=False,
         expect_source_populated=True,
-        expect_owner_populated=True,
         expect_timestamps_populated=False,
     ),
     _RelMetadataCase(
@@ -75,7 +69,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.USER_TIMESTAMPS,
         expect_is_protected_populated=False,
         expect_source_populated=False,
-        expect_owner_populated=False,
         expect_timestamps_populated=True,
     ),
     _RelMetadataCase(
@@ -83,7 +76,6 @@ _REL_METADATA_CASES = [
         flags=MetadataOptions.IS_PROTECTED | MetadataOptions.LINKED_NODES | MetadataOptions.USER_TIMESTAMPS,
         expect_is_protected_populated=True,
         expect_source_populated=True,
-        expect_owner_populated=True,
         expect_timestamps_populated=True,
     ),
 ]
@@ -107,10 +99,6 @@ class TestGetManyPrefetchRelationshipMetadataFiltering:
     async def fixture_data(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, _schema: SchemaBranch
     ) -> dict[str, Node]:
-        owner_node = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
-        await owner_node.new(db=db, name="Owner", password="OwnerPassword123")
-        await owner_node.save(db=db)
-
         source_node = await Node.init(db=db, schema="TestPerson")
         await source_node.new(db=db, name="Source", height=170)
         await source_node.save(db=db)
@@ -129,11 +117,10 @@ class TestGetManyPrefetchRelationshipMetadataFiltering:
                 "id": driver.id,
                 "_relation__is_protected": True,
                 "_relation__source": source_node.id,
-                "_relation__owner": owner_node.id,
             },
         )
         await car.save(db=db)
-        return {"car": car, "driver": driver, "source": source_node, "owner": owner_node}
+        return {"car": car, "driver": driver, "source": source_node}
 
     @pytest.mark.parametrize("case", [pytest.param(c, id=c.name) for c in _REL_METADATA_CASES])
     async def test_get_many_prefetch_metadata_filtering(
@@ -146,7 +133,6 @@ class TestGetManyPrefetchRelationshipMetadataFiltering:
         car = fixture_data["car"]
         driver = fixture_data["driver"]
         source_node = fixture_data["source"]
-        owner_node = fixture_data["owner"]
 
         nodes = await NodeManager.get_many(
             db=db,
@@ -171,11 +157,6 @@ class TestGetManyPrefetchRelationshipMetadataFiltering:
             assert rel.source_id == source_node.id
         else:
             assert rel.source_id is None
-
-        if case.expect_owner_populated:
-            assert rel.owner_id == owner_node.id
-        else:
-            assert rel.owner_id is None
 
         if case.expect_timestamps_populated:
             assert rel._get_updated_at() is not None
@@ -216,10 +197,6 @@ class TestGetManyPrefetchRelationshipMetadataCleared:
         return await component_registry.get_component(DiffMerger, db=db, branch=branch)
 
     async def _build_car(self, db: InfrahubDatabase, branch: Branch) -> dict[str, Node]:
-        owner_account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT, branch=branch)
-        await owner_account.new(db=db, name="Owner", password="OwnerPassword123")
-        await owner_account.save(db=db)
-
         source_person = await Node.init(db=db, schema="TestPerson", branch=branch)
         await source_person.new(db=db, name="Source", height=170)
         await source_person.save(db=db)
@@ -237,11 +214,10 @@ class TestGetManyPrefetchRelationshipMetadataCleared:
             owner={
                 "id": driver.id,
                 "_relation__source": source_person.id,
-                "_relation__owner": owner_account.id,
             },
         )
         await car.save(db=db)
-        return {"car": car, "driver": driver, "source": source_person, "owner": owner_account}
+        return {"car": car, "driver": driver, "source": source_person}
 
     async def _assert_cleared(self, db: InfrahubDatabase, branch: Branch, car_id: str, driver_id: str) -> None:
         nodes = await NodeManager.get_many(
@@ -255,9 +231,8 @@ class TestGetManyPrefetchRelationshipMetadataCleared:
         assert isinstance(rel, Relationship)
         assert rel.peer_id == driver_id
         assert rel.source_id is None
-        assert rel.owner_id is None
 
-    async def test_cleared_source_owner_same_branch(self, db: InfrahubDatabase, default_branch: Branch) -> None:
+    async def test_cleared_source_same_branch(self, db: InfrahubDatabase, default_branch: Branch) -> None:
         fixture = await self._build_car(db=db, branch=default_branch)
         car = fixture["car"]
         driver = fixture["driver"]
@@ -265,7 +240,6 @@ class TestGetManyPrefetchRelationshipMetadataCleared:
         car_reloaded = await NodeManager.get_one(db=db, branch=default_branch, id=car.id)
         owner_rel = (await car_reloaded.get_relationship("owner").get_relationships(db=db))[0]
         owner_rel.clear_source()
-        owner_rel.clear_owner()
         await car_reloaded.save(db=db)
 
         await self._assert_cleared(db=db, branch=default_branch, car_id=car.id, driver_id=driver.id)

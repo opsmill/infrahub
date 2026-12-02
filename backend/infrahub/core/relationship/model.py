@@ -32,8 +32,6 @@ from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX, NodePropert
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo, MetadataQueryOptions
 from infrahub.core.mutation_context import NodeMutationContext
-from infrahub.core.ownership.input import check_owner_kinds
-from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.property import (
     FlagPropertyMixin,
     NodePropertyData,
@@ -80,7 +78,6 @@ class RelationshipCreateData(BaseModel):
     is_protected: bool
     hierarchical: str | None = None
     source_prop: list[NodePropertyData] = Field(default_factory=list)
-    owner_prop: list[NodePropertyData] = Field(default_factory=list)
 
 
 @dataclass
@@ -112,7 +109,6 @@ class PeerWithRelationshipMetadata:
     created_by: str | None = None
     updated_at: Timestamp | None = None
     updated_by: str | None = None
-    owner_id: str | None = None
     source_id: str | None = None
     is_protected: bool | None = None
 
@@ -125,6 +121,8 @@ def _use_global_branch(schema: MainSchemaTypes) -> bool:
 
 class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
     rel_type: str = "IS_RELATED"
+    # A link has no owner: the owners of a relationship belong to the node.
+    _node_properties: list[str] = [NodeProperty.SOURCE.value]
 
     def __init__(
         self,
@@ -299,8 +297,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         self._set_updated_by(data.updated_by)
         if data.is_protected is not None:
             self.is_protected = data.is_protected
-        if data.owner_id is not None:
-            self.set_owner(value=data.owner_id)
         if data.source_id is not None:
             self.set_source(value=data.source_id)
 
@@ -457,13 +453,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
         return different_properties
 
-    async def _check_owner_kind(self, db: InfrahubDatabase) -> None:
-        await check_owner_kinds(
-            lookup=OwnershipRepository(db=db, branch=self.branch, at=None),
-            owner_ids=[str(self.owner_id)],
-            path=f"{self.name}.{NodeProperty.OWNER.value}",
-        )
-
     async def _create(self, db: InfrahubDatabase, user_id: str, at: Timestamp | None = None) -> None:
         """Add a relationship with another object by creating a new relationship node."""
         create_at = Timestamp(at)
@@ -471,9 +460,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         self._set_created_at(value=create_at)
         self._set_updated_by(value=user_id)
         self._set_updated_at(value=create_at)
-
-        if self.owner_id:
-            await self._check_owner_kind(db=db)
 
         # Assuming nothing is present in the database yet
         # Create a new Relationship node and attach each object to it
@@ -523,9 +509,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
         if not flag_properties_to_update and not node_properties_to_update:
             return
-
-        if node_properties_to_update.get(NodeProperty.OWNER.value):
-            await self._check_owner_kind(db=db)
 
         query = await RelationshipUpdatePropertyQuery.init(
             db=db,
@@ -734,9 +717,6 @@ class Relationship(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         )
         if hasattr(self, "source_id") and self.source_id:
             data.source_prop.append(NodePropertyData(name="source", peer_id=str(self.source_id)))
-
-        if hasattr(self, "owner_id") and self.owner_id:
-            data.owner_prop.append(NodePropertyData(name="owner", peer_id=str(self.owner_id)))
 
         return data
 

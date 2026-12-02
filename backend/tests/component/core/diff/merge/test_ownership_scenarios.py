@@ -295,52 +295,6 @@ class AttributeOwnerPropertyHolder(AttributeOwnersHolder):
         await node.save(db=db)
 
 
-class LinkOwnerHolder(OwnerListHolder):
-    """The `owner` property of the link from the device `device-a` to the rack `rack-a`."""
-
-    single = True
-    no_owner = False
-
-    async def _link(self, db: InfrahubDatabase, branch: Branch, node_id: str) -> tuple[Node, Any]:
-        node = await NodeManager.get_one(
-            db=db, branch=branch, id=node_id, include_metadata=MetadataOptions.OWNER, raise_on_error=True
-        )
-        links = await node.get_relationship(name="rack").get_relationships(db=db)
-        assert len(links) == 1
-        return node, links[0]
-
-    async def write(
-        self, db: InfrahubDatabase, branch: Branch, dataset: OwnerDataset, node_id: str, names: Names
-    ) -> None:
-        node, link = await self._link(db=db, branch=branch, node_id=node_id)
-        if names:
-            link.owner = dataset.ids[names[0]]
-        else:
-            link.clear_owner()
-        await node.save(db=db)
-
-    async def read(self, db: InfrahubDatabase, branch: Branch, node_id: str) -> tuple[str, ...] | None:
-        _, link = await self._link(db=db, branch=branch, node_id=node_id)
-        return None if link.owner_id is None else (str(link.owner_id),)
-
-    def diff_property(self, diff: EnrichedDiffRoot, node_id: str) -> EnrichedDiffProperty:
-        relationship = get_one_diff_node(diff_root=diff, node_uuid=node_id).get_relationship(name="rack")
-        assert len(relationship.relationships) == 1
-        link = next(iter(relationship.relationships))
-        return link.get_property(property_type=DatabaseEdgeType.HAS_OWNER)
-
-    def diff_value(self, dataset: OwnerDataset, names: Names) -> str | None:
-        return dataset.ids[names[0]] if names else None
-
-    def changelog(self, changelogs: Sequence[tuple[DiffAction, NodeChangelog]], node_id: str) -> Changelog | None:
-        relationship = _changelog_of(changelogs=changelogs, node_id=node_id).get("relationships", {}).get("rack")
-        entry = None if relationship is None else relationship["properties"].get("owner")
-        return None if entry is None else ("owner", entry["value_previous"], entry["value"])
-
-    def expected_changelog(self, dataset: OwnerDataset, before: Names, after: Names) -> Changelog:
-        return ("owner", self.diff_value(dataset=dataset, names=before), self.diff_value(dataset=dataset, names=after))
-
-
 def _changelog_of(changelogs: Sequence[tuple[DiffAction, NodeChangelog]], node_id: str) -> dict[str, Any]:
     matching = [changelog.model_dump() for _, changelog in changelogs if changelog.node_id == node_id]
     assert len(matching) <= 1
@@ -387,9 +341,6 @@ ATTRIBUTE_OWNER_PROPERTY = AttributeOwnerPropertyHolder(
     field_name="name",
     holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"),
 )
-LINK_OWNER_PROPERTY = LinkOwnerHolder(
-    name="link_owner_property", node_name="device-a", field_name="rack", holder=NODE_HOLDER
-)
 ATTRIBUTE_SOURCES = AttributeSourcesHolder(
     name="attribute_sources",
     node_name="tenant-a",
@@ -421,7 +372,6 @@ ALL_HOLDERS = [
     TEMPLATE_COPY,
     SOURCES,
     ATTRIBUTE_OWNER_PROPERTY,
-    LINK_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
 ]
@@ -463,7 +413,6 @@ S1_HOLDERS = [
     PROFILE_ATTRIBUTE,
     PROFILE_RELATIONSHIP,
     TEMPLATE_COPY,
-    LINK_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
 ]
@@ -551,21 +500,7 @@ async def test_same_owner_change_on_both_branches_gives_no_conflict_and_the_merg
     await verify_graph(db=db)
 
 
-@pytest.mark.parametrize(
-    "holder",
-    [
-        *_params([holder for holder in ALL_HOLDERS if holder is not LINK_OWNER_PROPERTY]),
-        pytest.param(
-            LINK_OWNER_PROPERTY,
-            id=LINK_OWNER_PROPERTY.name,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="the merge changelog records the owner of a link also when the default branch already holds it",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("holder", _params(ALL_HOLDERS))
 async def test_merge_of_the_same_owner_change_on_both_branches_records_no_owner_change(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -591,7 +526,6 @@ S3_HOLDERS = [
     TEMPLATE_COPY,
     SOURCES,
     ATTRIBUTE_OWNER_PROPERTY,
-    LINK_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
 ]
@@ -678,35 +612,12 @@ async def test_different_owner_changes_on_both_branches_conflict_and_the_merge_a
         await count_active_holder_edges(db=db, branch=default_branch, node_id=node_id, edge_types=SET_EDGE_TYPES)
         == holder.set_edges
     )
-    # The next test checks the changelog of a link owner when the default branch is selected.
-    if holder is not LINK_OWNER_PROPERTY or selection is ConflictSelection.DIFF_BRANCH:
-        assert holder.changelog(changelogs=changelogs, node_id=node_id) == (
-            holder.expected_changelog(dataset=dataset, before=START, after=after)
-            if selection is ConflictSelection.DIFF_BRANCH
-            else None
-        )
-    await verify_graph(db=db)
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the merge changelog records the branch value of a link owner when the conflict selects the default branch",
-)
-async def test_merge_changelog_of_a_link_owner_conflict_that_selects_the_default_branch_records_no_change(
-    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
-) -> None:
-    node_id, _, changelogs = await _merge_selected_conflict(
-        db=db,
-        default_branch=default_branch,
-        diff_repository=diff_repository,
-        dataset=dataset,
-        holder=LINK_OWNER_PROPERTY,
-        selection=ConflictSelection.BASE_BRANCH,
-        other=OTHER,
+    assert holder.changelog(changelogs=changelogs, node_id=node_id) == (
+        holder.expected_changelog(dataset=dataset, before=START, after=after)
+        if selection is ConflictSelection.DIFF_BRANCH
+        else None
     )
-
-    assert LINK_OWNER_PROPERTY.changelog(changelogs=changelogs, node_id=node_id) is None
+    await verify_graph(db=db)
 
 
 @pytest.mark.parametrize("holder", _params(ALL_HOLDERS))
@@ -766,7 +677,6 @@ S6_HOLDERS = [
     TEMPLATE_COPY,
     SOURCES,
     ATTRIBUTE_OWNER_PROPERTY,
-    LINK_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
     ATTRIBUTE_SOURCE_PROPERTY,
 ]
@@ -873,9 +783,7 @@ async def test_owner_added_on_a_branch_and_then_deleted_stays_in_the_owners_afte
         db=db, default_branch=default_branch, diff_repository=diff_repository, dataset=dataset, holder=holder
     )
 
-    # The next test checks the owner of a link on the default branch.
-    read_branches = (branch,) if holder is LINK_OWNER_PROPERTY else (default_branch, branch)
-    for read_branch in read_branches:
+    for read_branch in (default_branch, branch):
         assert await holder.read(db=db, branch=read_branch, node_id=node_id) == dataset.owners(_branch_change(holder))
     await verify_graph(db=db)
 
@@ -898,27 +806,6 @@ async def test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_
     await verify_graph(db=db)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the merge does not copy the owner edge of a link to a deleted owner, so the default branch reads no owner",
-)
-async def test_link_owner_added_on_a_branch_and_then_deleted_stays_on_the_default_branch_after_the_merge(
-    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
-) -> None:
-    node_id, _ = await _merge_owner_deleted_after_the_branch_change(
-        db=db,
-        default_branch=default_branch,
-        diff_repository=diff_repository,
-        dataset=dataset,
-        holder=LINK_OWNER_PROPERTY,
-    )
-
-    assert await LINK_OWNER_PROPERTY.read(db=db, branch=default_branch, node_id=node_id) == dataset.owners(
-        _branch_change(LINK_OWNER_PROPERTY)
-    )
-
-
 DELETED_NODE_HOLDERS = [
     ATTRIBUTE_OWNER_PROPERTY,
     ATTRIBUTE,
@@ -926,7 +813,6 @@ DELETED_NODE_HOLDERS = [
     RELATIONSHIP_ONE,
     PROFILE,
     SOURCES,
-    LINK_OWNER_PROPERTY,
     *FIELD_SOURCES_HOLDERS,
 ]
 

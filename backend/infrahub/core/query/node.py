@@ -522,10 +522,6 @@ class NodeCreateAllQuery(NodeQuery):
                 MERGE (peer:Node { uuid: prop.peer_id })
                 CREATE (rl)-[:HAS_SOURCE %(rel_edge)s]->(peer)
             )
-            FOREACH ( prop IN rel.owner_prop |
-                MERGE (peer:Node { uuid: prop.peer_id })
-                CREATE (rl)-[:HAS_OWNER %(rel_edge)s]->(peer)
-            )
         }
         """ % {
             "rel_edge": rel_edge_prop_str,
@@ -550,10 +546,6 @@ class NodeCreateAllQuery(NodeQuery):
                 MERGE (peer:Node { uuid: prop.peer_id })
                 CREATE (rl)-[:HAS_SOURCE %(rel_edge)s]->(peer)
             )
-            FOREACH ( prop IN rel.owner_prop |
-                MERGE (peer:Node { uuid: prop.peer_id })
-                CREATE (rl)-[:HAS_OWNER %(rel_edge)s]->(peer)
-            )
         }
         """ % {
             "rel_edge": rel_edge_prop_str,
@@ -577,10 +569,6 @@ class NodeCreateAllQuery(NodeQuery):
             FOREACH ( prop IN rel.source_prop |
                 MERGE (peer:Node { uuid: prop.peer_id })
                 CREATE (rl)-[:HAS_SOURCE %(rel_edge)s]->(peer)
-            )
-            FOREACH ( prop IN rel.owner_prop |
-                MERGE (peer:Node { uuid: prop.peer_id })
-                CREATE (rl)-[:HAS_OWNER %(rel_edge)s]->(peer)
             )
         }
         """ % {
@@ -1175,7 +1163,6 @@ class GroupedPeerNodes:
         updated_at: Timestamp | None = None,
         updated_by: str | None = None,
         source_id: str | None = None,
-        owner_id: str | None = None,
         is_protected: bool | None = None,
     ) -> None:
         self._rel_names_by_node_id[node_id].add(rel_name)
@@ -1184,7 +1171,7 @@ class GroupedPeerNodes:
         self._rel_directions_map[node_id, rel_name][direction].add(peer_id)
         self._peer_kind_map[peer_id] = peer_kind
         key = (node_id, rel_name, direction, peer_id)
-        provided = (created_at, created_by, updated_at, updated_by, source_id, owner_id, is_protected)
+        provided = (created_at, created_by, updated_at, updated_by, source_id, is_protected)
         if any(v is not None for v in provided):
             self._metadata_map[key] = {}
         if created_at is not None:
@@ -1197,8 +1184,6 @@ class GroupedPeerNodes:
             self._metadata_map[key][MetadataOptions.UPDATED_BY] = updated_by
         if source_id is not None:
             self._metadata_map[key][MetadataOptions.SOURCE] = source_id
-        if owner_id is not None:
-            self._metadata_map[key][MetadataOptions.OWNER] = owner_id
         if is_protected is not None:
             self._metadata_map[key][MetadataOptions.IS_PROTECTED] = is_protected
 
@@ -1346,11 +1331,6 @@ CALL (rel) {
         self.add_to_query(query)
         self.return_labels.append(f"{node_prop}_uuid")
 
-    def _add_has_owner_query(self, branch_filter: str) -> None:
-        if not (self.include_metadata & MetadataOptions.OWNER):
-            return
-        self._add_node_property_query(node_prop="owner", branch_filter=branch_filter)
-
     def _add_has_source_query(self, branch_filter: str) -> None:
         if not (self.include_metadata & MetadataOptions.SOURCE):
             return
@@ -1448,7 +1428,6 @@ CALL (rel) {
         self._add_created_metadata_to_query()
         self._add_updated_metadata_to_query(branch_filter_str=rels_filter)
         self._add_is_protected_query(branch_filter=rels_filter)
-        self._add_has_owner_query(branch_filter=rels_filter)
         self._add_has_source_query(branch_filter=rels_filter)
         return_labels_str = ", ".join(sorted(self.return_labels))
         self.add_to_query(f"WITH DISTINCT {return_labels_str}, rel.name AS rel_name")
@@ -1489,10 +1468,6 @@ CALL (rel) {
             if self.include_metadata & MetadataOptions.SOURCE:
                 source_id = result.get_as_optional_type("source_uuid", return_type=str)
 
-            owner_id: str | None = None
-            if self.include_metadata & MetadataOptions.OWNER:
-                owner_id = result.get_as_optional_type("owner_uuid", return_type=str)
-
             direction_enum = {
                 "inbound": RelationshipDirection.INBOUND,
                 "outbound": RelationshipDirection.OUTBOUND,
@@ -1509,7 +1484,6 @@ CALL (rel) {
                 updated_at=updated_at,
                 updated_by=updated_by_str,
                 source_id=source_id,
-                owner_id=owner_id,
                 is_protected=is_protected,
             )
 

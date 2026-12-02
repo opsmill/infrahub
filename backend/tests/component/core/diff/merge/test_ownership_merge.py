@@ -478,43 +478,6 @@ async def test_owner_deleted_on_a_branch_stays_in_the_owners_after_the_merge(
     assert set(active) == {dataset.ids["network-emea"]}
 
 
-async def test_merge_closes_the_owner_edge_of_a_link_to_a_node_that_the_branch_deleted(
-    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
-) -> None:
-    """The owner of one link is one edge, so the link cannot show a deleted owner as a list of owners does."""
-    owner_id = dataset.ids["rack-b"]
-    # A link that an earlier release stored can have an owner of a branch-aware kind, which only the merge deletes.
-    await db.execute_query(
-        query="""
-    MATCH (:Node {uuid: $device_id})-[:IS_RELATED]-(link:Relationship)-[:IS_RELATED]-(:Node {uuid: $rack_id})
-    MATCH (owner:Node {uuid: $owner_id})
-    CREATE (link)-[:HAS_OWNER {branch: $branch_name, branch_level: 1, status: "active", from: $at}]->(owner)
-        """,
-        params={
-            "device_id": dataset.ids["device-a"],
-            "rack_id": dataset.ids["rack-a"],
-            "owner_id": owner_id,
-            "branch_name": default_branch.name,
-            "at": Timestamp().to_string(),
-        },
-    )
-    branch = await create_branch(db=db, branch_name="link-owner-deleted")
-    owner = await NodeManager.get_one(db=db, branch=branch, id=owner_id, raise_on_error=True)
-    await owner.delete(db=db)
-    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
-    query = """
-    MATCH (:Relationship)-[r:HAS_OWNER]->(:Node {uuid: $owner_id})
-    WHERE r.branch = $branch_name AND r.status = "active" AND r.to IS NULL
-    RETURN count(r) AS total
-    """
-    params = {"owner_id": owner_id, "branch_name": default_branch.name}
-    assert (await db.execute_query(query=query, params=params))[0]["total"] == 1
-
-    await merge(db=db, branch=branch)
-
-    assert (await db.execute_query(query=query, params=params))[0]["total"] == 0
-
-
 async def test_merge_changelog_records_the_owner_change_of_the_changed_node_only(
     db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
 ) -> None:

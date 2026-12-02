@@ -223,14 +223,13 @@ CALL (n, tgt_n, src) {
         SET set_rel.to = $at, set_rel.to_user_id = src.from_user_id
     }
     // ------------------------------
-    // close HAS_OWNER_SOURCE edges pointing to this deleted node, the HAS_SOURCE and HAS_OWNER edges of each link to
-    // it, and the HAS_SOURCE edge of each attribute to it. the other edges stay, so that a list shows it deleted
+    // close HAS_OWNER_SOURCE edges pointing to this deleted node, and the HAS_SOURCE edge of each link and of each
+    // attribute to it. the other edges stay, so that a list shows it deleted
     // ------------------------------
-    OPTIONAL MATCH (tgt_n)<-[inbound_rel:HAS_SOURCE|HAS_OWNER|HAS_OWNER_SOURCE]-(holder)
+    OPTIONAL MATCH (tgt_n)<-[inbound_rel:HAS_SOURCE|HAS_OWNER_SOURCE]-(holder)
     WHERE (
         type(inbound_rel) = "HAS_OWNER_SOURCE"
-        OR holder:Relationship
-        OR (type(inbound_rel) = "HAS_SOURCE" AND holder:Attribute)
+        OR holder:Relationship|Attribute
     )
     AND inbound_rel.branch = $target_branch
     AND inbound_rel.status = "active"
@@ -753,7 +752,7 @@ SET ir1.to = $at, ir1.to_user_id = source_user_id, ir2.to = $at, ir2.to_user_id 
 WITH DISTINCT rel, source_user_id
 WHERE rel IS NOT NULL
 CALL (rel, source_user_id) {
-    OPTIONAL MATCH (rel)-[prop_e:HAS_VALUE|IS_PROTECTED|HAS_OWNER|HAS_SOURCE {branch: $target_branch, status: "active"}]->()
+    OPTIONAL MATCH (rel)-[prop_e:HAS_VALUE|IS_PROTECTED|HAS_SOURCE {branch: $target_branch, status: "active"}]->()
     WHERE prop_e.to IS NULL
     SET prop_e.to = $at, prop_e.to_user_id = source_user_id
 }
@@ -875,11 +874,11 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
 
 
 class BulkMergeRelationshipPropertyEdgesQuery(Query):
-    """Bulk merge HAS_VALUE, IS_PROTECTED, HAS_OWNER, HAS_SOURCE edges that hang off Relationship vertices.
+    """Bulk merge IS_PROTECTED and HAS_SOURCE edges that hang off Relationship vertices.
 
     For active creates: the owning Node `n` must be alive on target, AND some peer Node `p` connected
     to the same Relationship vertex must also be alive on target with an active IS_RELATED edge to
-    the Relationship on the source or target branch. For HAS_SOURCE / HAS_OWNER, the target child
+    the Relationship on the source or target branch. For HAS_SOURCE, the target child
     Node must be alive too.
 
     Exclusions:
@@ -1013,7 +1012,7 @@ CALL (n, field) {
 WITH n, field, child, src, edge_type, prop_from_user_id, has_alive_peer
 WHERE has_alive_peer = TRUE
 // -------------------------
-// For HAS_SOURCE/HAS_OWNER active creates, the target child Node must also be alive on target
+// For HAS_SOURCE active creates, the target child Node must also be alive on target
 // -------------------------
 CALL (child) {
     OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)
@@ -1044,11 +1043,7 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
         """ % {
             "property_edges": _source_branch_property_edges(
                 field_label="Relationship",
-                # The owner of one link is a property edge of the link, not a set of owners of a holder
-                edge_types=sorted(
-                    (VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_VALUE.value})
-                    | {DatabaseEdgeType.HAS_OWNER.value}
-                ),
+                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_VALUE.value}),
             )
         }
         self.add_to_query(query=query)

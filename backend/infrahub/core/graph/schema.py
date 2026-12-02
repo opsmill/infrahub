@@ -112,9 +112,6 @@ class GraphRelationshipRelationships(BaseModel):
     HAS_SOURCE: GraphRelationship = Field(
         GraphRelationship(peer="Node", direction=GraphRelDirection.OUTBOUND), description=""
     )
-    HAS_OWNER: GraphRelationship = Field(
-        GraphRelationship(peer="Node", direction=GraphRelDirection.OUTBOUND), description=""
-    )
     IS_PROTECTED: GraphRelationship = Field(
         GraphRelationship(peer="Boolean", direction=GraphRelDirection.OUTBOUND), description=""
     )
