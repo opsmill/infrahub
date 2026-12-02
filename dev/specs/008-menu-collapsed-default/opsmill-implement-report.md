@@ -88,3 +88,12 @@ This report records the state at commit `228b6a9089`. These changes came later:
 - **Generic-kind entries:** the low finding on generic kinds is now documented, not fixed. `nested-menus.mdx` and the changelog fragment no longer say the group holding the current page "always opens". They state that a node's detail page opens the group only when the item's `kind` is the node's own kind.
 - **Branches created before the upgrade:** the PR review found that a menu item created on a branch before the upgrade has no `collapsed` attribute after that branch merges without a rebase. A component test confirmed it: the stored value is missing, and setting `collapsed: true` later is lost without an error. A rebase before the merge adds the attribute, which `test_core_schema_diff.py::TestCoreSchemaUpdateOnMenuItemsCreatedOnABranch` checks. The user chose to document the merge without a rebase rather than force a rebase with a `GRAPH_VERSION` bump, so `menu.mdx` now tells readers to rebase such branches before merging them.
 - **Typing:** `test_legacy_schema.py` no longer uses `# type: ignore`. It loads the node through `NodeManager.get_one` with the `CoreMenuItem` protocol.
+
+## Erratum (2026-12-02)
+
+The PR review on [#11800](https://github.com/opsmill/infrahub/pull/11800) changed the tests and the path matching:
+
+- **Tests removed:** both tests in `test_core_schema_diff.py` and `test_menu_file_reload.py`. The reviewer said they test `update_core_schema` and the SDK upsert, which existing tests cover. The rebase test named in the erratum above is gone with them.
+- **`test_legacy_schema.py`:** one test now builds the menu item in memory without `load_schema_to_db`. It still fails with `AttributeError` when the guard is removed.
+- **`test_repository.py`:** the two `collapsed` tests are now `TestMenuCollapsed`, which creates the menu once in a class-scoped fixture.
+- **Path matching:** the sidebar uses `matchPath` from React Router instead of a hand-written matcher.

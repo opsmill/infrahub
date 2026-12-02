@@ -8,7 +8,7 @@ import {
   NavigationTreeItem,
   NavigationTreeItemContent,
 } from "react-aria-components";
-import { Link, useLocation } from "react-router";
+import { Link, matchPath, useLocation } from "react-router";
 
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Icon } from "@/shared/components/display/icon";
@@ -27,12 +27,10 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
   return <SidebarMenuItemAvatar name={item.label} />;
 }
 
-// Query, fragment and trailing slashes are ignored (so "/" is empty and never matches), and the "/" boundary keeps `/objects/Ntp` from matching `/objects/NtpServer`.
+// A path of "/" would match every page, so it never opens a group.
 const isCurrentPage = (itemPath: string, pathname: string) => {
   const itemPathname = (itemPath.split(/[?#]/)[0] ?? "").replace(/\/+$/, "");
-  return (
-    itemPathname !== "" && (pathname === itemPathname || pathname.startsWith(`${itemPathname}/`))
-  );
+  return itemPathname !== "" && matchPath({ path: itemPathname, end: false }, pathname) !== null;
 };
 
 const holdsCurrentPage = (item: MenuItem, pathname: string): boolean =>

@@ -1,9 +1,12 @@
+import pytest
 from deepdiff import DeepDiff
 
 from infrahub.core.branch import Branch
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.database import InfrahubDatabase
 from infrahub.menu.menu import default_menu
-from infrahub.menu.models import MenuDict, MenuItemDefinition
+from infrahub.menu.models import MenuDict, MenuItemDefinition, MenuItemList
 from infrahub.menu.repository import MenuRepository
 
 
@@ -99,39 +102,43 @@ def _menu_with_collapsed_group(collapsed: bool) -> list[MenuItemDefinition]:
     ]
 
 
-async def test_create_menu_stores_collapsed(
-    menu_repository: MenuRepository,
-    default_branch: Branch,
-    register_core_models_schema: SchemaRoot,
-) -> None:
-    await menu_repository.create_menu(menu=_menu_with_collapsed_group(collapsed=True))
-
-    menu = await menu_repository.get_menu()
-
-    parent = next(item for item in menu.to_rest().sections["object"] if item.name == "Parent")
-    children = {child.name: child for child in parent.children}
-    assert parent.collapsed is False
-    assert children["Group"].collapsed is True
-    assert children["Group"].children[0].collapsed is False
-    assert children["Sibling"].collapsed is False
+def _object_section_parent(menu: MenuDict) -> MenuItemList:
+    return next(item for item in menu.to_rest().sections["object"] if item.name == "Parent")
 
 
-async def test_update_menu_applies_collapsed_change(
-    menu_repository: MenuRepository,
-    default_branch: Branch,
-    register_core_models_schema: SchemaRoot,
-) -> None:
-    await menu_repository.create_menu(menu=_menu_with_collapsed_group(collapsed=True))
-    menu_nodes = await menu_repository.get_menu_db()
-    existing_menu = await menu_repository.get_menu(nodes=menu_nodes)
+class TestMenuCollapsed:
+    @pytest.fixture(scope="class")
+    async def menu_repository_with_collapsed_group(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> MenuRepository:
+        menu_repository = MenuRepository(db=db)
+        await menu_repository.create_menu(menu=_menu_with_collapsed_group(collapsed=True))
+        return menu_repository
 
-    await menu_repository.update_menu(
-        existing_menu=existing_menu,
-        new_menu=MenuDict.from_definition_list(_menu_with_collapsed_group(collapsed=False)),
-        menu_nodes=menu_nodes,
-    )
+    async def test_create_menu_stores_collapsed(self, menu_repository_with_collapsed_group: MenuRepository) -> None:
+        parent = _object_section_parent(await menu_repository_with_collapsed_group.get_menu())
 
-    menu_after = await menu_repository.get_menu()
-    parent = next(item for item in menu_after.to_rest().sections["object"] if item.name == "Parent")
-    group = next(child for child in parent.children if child.name == "Group")
-    assert group.collapsed is False
+        children = {child.name: child for child in parent.children}
+        assert parent.collapsed is False
+        assert children["Group"].collapsed is True
+        assert children["Group"].children[0].collapsed is False
+        assert children["Sibling"].collapsed is False
+
+    async def test_update_menu_applies_collapsed_change(
+        self, menu_repository_with_collapsed_group: MenuRepository
+    ) -> None:
+        menu_nodes = await menu_repository_with_collapsed_group.get_menu_db()
+        existing_menu = await menu_repository_with_collapsed_group.get_menu(nodes=menu_nodes)
+
+        await menu_repository_with_collapsed_group.update_menu(
+            existing_menu=existing_menu,
+            new_menu=MenuDict.from_definition_list(_menu_with_collapsed_group(collapsed=False)),
+            menu_nodes=menu_nodes,
+        )
+
+        parent = _object_section_parent(await menu_repository_with_collapsed_group.get_menu())
+        group = next(child for child in parent.children if child.name == "Group")
+        assert group.collapsed is False
