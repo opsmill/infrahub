@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 
 from infrahub.core.initialization import get_root_node
-from infrahub.core.migrations.graph.m086_close_repository_owner_edges import Migration086
+from infrahub.core.migrations.graph.m088_close_link_owner_edges import Migration088
 from infrahub.core.ownership.report import build_ownership_report
 
 if TYPE_CHECKING:
@@ -21,10 +21,10 @@ async def ownership_report(db: InfrahubDatabase) -> None:
     """Print the data whose meaning changes with node owners. The database is not changed."""
     report = await build_ownership_report(db=db)
     console = Console()
-    if (await get_root_node(db=db)).graph_version >= Migration086.init().number:
+    if (await get_root_node(db=db)).graph_version >= Migration088.init().number:
         console.print(
-            "The upgrade already ran on this database. It closed the owner edges from attributes to repositories, so"
-            " the first section lists none of them.",
+            "The upgrade already ran on this database. It closed the owner edges from attributes to repositories and"
+            " from links, so the first section and the section on links list none of them.",
             markup=False,
             highlight=False,
             soft_wrap=True,
@@ -53,7 +53,7 @@ async def ownership_report(db: InfrahubDatabase) -> None:
     )
     _print_section(
         console,
-        title="Relationships whose links have owners (the upgrade keeps these owners)",
+        title="Relationships whose links have owners (the upgrade removes these owners)",
         count=len({row.identifier for row in report.link_owners}),
         lines=[
             f"{row.identifier} ({', '.join(row.peer_kinds)}), owner kind {row.owner_kind},"

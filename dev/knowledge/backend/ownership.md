@@ -400,9 +400,9 @@ The reserved names of the holders that are not attributes are in `core/ownership
 | `m088` | Closes the `HAS_OWNER` edges from `Relationship` vertices (the owners of links), on every branch, also for a link that a delete closed. The `HAS_SOURCE` edges of links stay. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch. It deletes nothing, and prints the number of closed edges for each relationship identifier and branch |
 
 `infrahub db ownership-report` (`core/ownership/report.py`) reads only vertices and edges that the release before
-holds, so it runs before the upgrade. When the graph version of the database is the number of `m086` or later, the
-command first prints a warning: `m086` closed the owner edges from attributes to repositories, so the first section is
-empty. Each row counts the attributes of one branch, so an attribute with an owner edge on two branches counts twice
+holds, so it runs before the upgrade. When the graph version of the database is the number of `m088` or later, the
+command first prints a warning: `m086` closed the owner edges from attributes to repositories and `m088` closed the
+owner edges from links, so the first section and the section on links are empty. Each row counts the attributes of one branch, so an attribute with an owner edge on two branches counts twice
 in the total of its section. The report does not compare the branch of the `HAS_ATTRIBUTE` edge with the branch of
 the owner edge. After a kind change on a branch, the new vertex shares the attribute vertex, so the report also lists
 the owner edges of the default branch under the new kind. The peer kinds of a row of links come from the open
