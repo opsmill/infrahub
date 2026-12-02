@@ -63,8 +63,8 @@ What changes for a reader of the text, beside the added lines:
 | one | `Cause: <cause>.` |
 | several | `Causes: <cause>; <cause>.` in the order of the operations |
 
-`<cause>` is the phrase of the operation, followed by ` (derived by schema processing)` when the
-cause is derived, and by nothing when it is stated.
+`<cause>` is the phrase of the operation, followed by a space and `(derived by schema processing)`
+when the cause is derived, and by nothing when it is stated.
 
 The phrase of an operation:
 
