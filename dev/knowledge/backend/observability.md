@@ -274,7 +274,7 @@ in a pull request that is merged with your change.
 
 | The skill reads | To answer |
 |---|---|
-| `infrahub_info`, label `version` | Which Infrahub version runs. The skill stops on a version before 1.13 |
+| `infrahub_info`, label `version` | Which Infrahub version runs. The skill stops on a version before 1.12 |
 | `infrahub_request_duration_seconds`, `infrahub_graphql_duration_seconds` | Whether API requests are slow |
 | `infrahub_db_query_execution_seconds`, `infrahub_db_connection_wait_seconds`, `infrahub_db_last_connection_pool_usage`, `infrahub_db_connection_pool_size` | Whether the database is slow |
 | `infrahub_lock_acquire_seconds`, `infrahub_lock_reserved_duration_seconds` | Whether locks are slow |
