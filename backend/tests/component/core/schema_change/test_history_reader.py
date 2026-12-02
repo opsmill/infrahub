@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from infrahub_sdk.uuidt import UUIDT
 
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeEdgeType,
@@ -45,6 +46,7 @@ NBR_OPERATIONS = 7
 OPERATIONS_PAGE_SIZE = 3
 OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
+UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
 
 
 def _ids(page: SchemaChangeHistoryPage) -> list[str]:
@@ -223,7 +225,7 @@ OPERATION_MIGRATION_PAGE_CASES: list[OperationMigrationPageCase] = [
             ("last", "node.attribute.add", 0, "waiting", "stated"),
         ],
     ),
-    OperationMigrationPageCase(name="page_past_the_end", offset=7, expected_links=[]),
+    OperationMigrationPageCase(name="page_past_the_end", offset=8, expected_links=[]),
 ]
 
 
@@ -475,6 +477,9 @@ class TestSchemaChangeHistoryReader:
         third_operation = SchemaOperationKey(schema_change_id=applied_1.id, position=2)
         third_operation_of_failed = SchemaOperationKey(schema_change_id=failed.id, position=2)
         operation_not_stored = SchemaOperationKey(schema_change_id=applied_1.id, position=NBR_OPERATIONS)
+        operation_of_an_unknown_schema_change = SchemaOperationKey(
+            schema_change_id=UNKNOWN_SCHEMA_CHANGE_ID, position=0
+        )
 
         pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
             operations=[
@@ -483,8 +488,9 @@ class TestSchemaChangeHistoryReader:
                 third_operation,
                 third_operation_of_failed,
                 operation_not_stored,
+                operation_of_an_unknown_schema_change,
             ],
-            limit=10,
+            limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
             offset=0,
         )
 
@@ -521,7 +527,7 @@ class TestSchemaChangeHistoryReader:
         )
 
         pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
-            operations=[key], limit=10, offset=0
+            operations=[key], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
         )
 
         assert {page_key: _describe_links(page) for page_key, page in pages.items()} == {
