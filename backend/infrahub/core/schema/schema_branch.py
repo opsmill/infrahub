@@ -304,7 +304,7 @@ class SchemaBranch:
         return schema_diff
 
     def _stores_same_hash(self, other: SchemaBranch, local_key: str, other_key: str) -> bool:
-        # The hash leaves out the fields the diff leaves out, so the same stored hash means an empty diff.
+        # The hash covers every field the diff compares, so the same stored hash means an empty diff.
         local_hash = self.nodes.get(local_key) or self.generics.get(local_key)
         other_hash = other.nodes.get(other_key) or other.generics.get(other_key)
         return local_hash is not None and local_hash == other_hash

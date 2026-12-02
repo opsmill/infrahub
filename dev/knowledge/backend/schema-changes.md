@@ -174,6 +174,12 @@ through `api/schema.py::build_candidate_from_schemas`:
    without the IDs of the kinds and of their attributes and relationships: saving a schema gives a
    new kind or element a database ID whatever ID the file set, and the operations hold no ID.
 
+`SchemaBranch.diff` skips a kind that both schemas store under the same hash, so the diff of step 3
+and the diff that the validation of the candidate reads trust the hash stored for each kind. Code that changes a kind therefore
+changes a copy (`SchemaBranch.get(..., duplicate=True)`) and stores it with `SchemaBranch.set`. A node
+read with `duplicate=False` and changed in place keeps the hash it was stored under, so the diff, and
+with it the operations, the migrations and the save of a load, miss that change.
+
 When the applier refuses an operation, raises a `ValueError` (a malformed operation, or an applied
 schema that processing refuses), or a kind differs, the builder raises
 `SchemaOperationsRebuildError` (HTTP 422), whose message says that the error is in Infrahub, not in
