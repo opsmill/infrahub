@@ -89,7 +89,7 @@ async def get_repositories_commit_per_branch(
 
     branches_without_internal_status: dict[str, list[str]] = defaultdict(list)
 
-    for chunk in itertools.batched(branch_names, REPOSITORY_BRANCH_READ_CHUNK_SIZE):
+    for chunk in itertools.batched(branch_names, REPOSITORY_BRANCH_READ_CHUNK_SIZE, strict=False):
         attributes = await reader.read(
             repository_ids=repository_ids,
             branch_names=chunk,
