@@ -11,6 +11,9 @@ import {
 } from "@/entities/nodes/object/domain/use-cases/get-object-for-editing";
 import { objectItemEditQueryKeys } from "@/entities/nodes/object/ui/queries/object-item-edit.query-keys";
 
+// A form that starts from cached values could save over a change made since they were fetched.
+const OBJECT_FOR_EDITING_STALE_TIME_MS = 0;
+
 export function getObjectForEditingQueryOptions(params: GetObjectForEditingParams) {
   const { objectKind, objectId, extraRelationshipNames, branchName, atDate } = params;
 
@@ -23,6 +26,7 @@ export function getObjectForEditingQueryOptions(params: GetObjectForEditingParam
       atDate,
     }),
     queryFn: () => getObjectForEditing(params),
+    staleTime: OBJECT_FOR_EDITING_STALE_TIME_MS,
   });
 }
 

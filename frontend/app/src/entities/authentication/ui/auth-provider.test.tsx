@@ -1,3 +1,4 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { render } from "../../../../tests/components/render";
@@ -16,6 +17,16 @@ function AuthProbe() {
     </div>
   );
 }
+
+function CaptureQueryClient({ onClient }: { onClient: (client: QueryClient) => void }) {
+  onClient(useQueryClient());
+  return null;
+}
+
+const tokenOfAccount = (accountId: string, issuedAt: number) =>
+  ["header", btoa(JSON.stringify({ sub: accountId, iat: issuedAt })), "signature"].join(".");
+
+const ACCOUNT_PROFILE_KEY = ["account-profile", "details"];
 
 describe("AuthProvider — cross-tab storage reconciliation", () => {
   beforeEach(() => {
@@ -116,5 +127,87 @@ describe("AuthProvider — cross-tab storage reconciliation", () => {
     // THEN this tab reconciles to unauthenticated
     await expect.element(component.getByTestId("status")).toHaveTextContent("anon");
     await expect.element(component.getByTestId("token")).toHaveTextContent("");
+  });
+
+  it("marks the cached queries stale when another tab signs in with a different account", async () => {
+    // GIVEN this tab holds the first account's cached profile
+    const firstAccountToken = tokenOfAccount("account-1", 1);
+    const secondAccountToken = tokenOfAccount("account-2", 2);
+    localStorage.setItem(ACCESS_TOKEN_KEY, firstAccountToken);
+    let client: QueryClient | undefined;
+    const component = await render(
+      <AuthProvider>
+        <AuthProbe />
+        <CaptureQueryClient onClient={(c) => (client = c)} />
+      </AuthProvider>
+    );
+    client?.setQueryData(ACCOUNT_PROFILE_KEY, { name: "First account" });
+
+    // WHEN another tab signs in with the second account
+    localStorage.setItem(ACCESS_TOKEN_KEY, secondAccountToken);
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: ACCESS_TOKEN_KEY,
+        oldValue: firstAccountToken,
+        newValue: secondAccountToken,
+      })
+    );
+
+    // THEN this tab follows the new account and no longer treats the first account's data as fresh
+    await expect.element(component.getByTestId("token")).toHaveTextContent(secondAccountToken);
+    expect(client?.getQueryState(ACCOUNT_PROFILE_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it("keeps the cached queries fresh when another tab refreshes the token of the same account", async () => {
+    // GIVEN this tab holds the account's cached profile
+    const firstToken = tokenOfAccount("account-1", 1);
+    const refreshedToken = tokenOfAccount("account-1", 2);
+    localStorage.setItem(ACCESS_TOKEN_KEY, firstToken);
+    let client: QueryClient | undefined;
+    const component = await render(
+      <AuthProvider>
+        <AuthProbe />
+        <CaptureQueryClient onClient={(c) => (client = c)} />
+      </AuthProvider>
+    );
+    client?.setQueryData(ACCOUNT_PROFILE_KEY, { name: "First account" });
+
+    // WHEN another tab refreshes the access token
+    localStorage.setItem(ACCESS_TOKEN_KEY, refreshedToken);
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: ACCESS_TOKEN_KEY,
+        oldValue: firstToken,
+        newValue: refreshedToken,
+      })
+    );
+
+    // THEN this tab uses the new token and keeps its cache
+    await expect.element(component.getByTestId("token")).toHaveTextContent(refreshedToken);
+    expect(client?.getQueryState(ACCOUNT_PROFILE_KEY)?.isInvalidated).toBe(false);
+  });
+
+  it("marks the cached queries stale when another tab signs out", async () => {
+    // GIVEN this tab holds the account's cached profile
+    const token = tokenOfAccount("account-1", 1);
+    localStorage.setItem(ACCESS_TOKEN_KEY, token);
+    let client: QueryClient | undefined;
+    const component = await render(
+      <AuthProvider>
+        <AuthProbe />
+        <CaptureQueryClient onClient={(c) => (client = c)} />
+      </AuthProvider>
+    );
+    client?.setQueryData(ACCOUNT_PROFILE_KEY, { name: "First account" });
+
+    // WHEN another tab signs out
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: ACCESS_TOKEN_KEY, oldValue: token, newValue: null })
+    );
+
+    // THEN
+    await expect.element(component.getByTestId("status")).toHaveTextContent("anon");
+    expect(client?.getQueryState(ACCOUNT_PROFILE_KEY)?.isInvalidated).toBe(true);
   });
 });

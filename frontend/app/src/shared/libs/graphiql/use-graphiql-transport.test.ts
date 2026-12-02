@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
 import { PRIORITY_HEADER } from "@/shared/api/priority";
+import { queryClient } from "@/shared/api/rest/client";
 
 import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redirect-to-login";
 import { refreshAccessToken } from "@/entities/authentication/domain/use-cases/refresh-access-token";
@@ -198,12 +199,28 @@ describe("GraphiQL sandbox fetch", () => {
 });
 
 describe("GraphiQL sandbox transport", () => {
-  it("hands a subscription to GraphiQL as a stream", async () => {
-    // GIVEN
+  const CACHED_QUERY_KEY = ["objects", "main", null, "BuiltinTag"];
+
+  beforeEach(() => {
     vi.mocked(useCurrentBranch).mockReturnValue({
       currentBranch: generateBranch({ name: "main" }),
       setCurrentBranch: () => {},
     });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ data: { __typename: "Query" } }))
+    );
+    queryClient.setQueryData(CACHED_QUERY_KEY, "cached");
+  });
+
+  afterEach(() => {
+    queryClient.clear();
+    vi.unstubAllGlobals();
+    vi.resetAllMocks();
+  });
+
+  it("hands a subscription to GraphiQL as a stream", async () => {
+    // GIVEN
     const { result } = await renderHook(() => useGraphiqlTransport());
 
     // WHEN
@@ -211,5 +228,44 @@ describe("GraphiQL sandbox transport", () => {
 
     // THEN
     expect(Symbol.asyncIterator in sent).toBe(true);
+  });
+
+  it("marks the cached queries stale after a mutation, so the pages load the changed data", async () => {
+    // GIVEN
+    const { result } = await renderHook(() => useGraphiqlTransport());
+
+    // WHEN
+    await result.current.send({
+      query: 'mutation { BuiltinTagCreate(data: { name: { value: "red" } }) { ok } }',
+    });
+
+    // THEN
+    expect(queryClient.getQueryState(CACHED_QUERY_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it("marks the cached queries stale after the mutation selected by its operation name", async () => {
+    // GIVEN
+    const { result } = await renderHook(() => useGraphiqlTransport());
+
+    // WHEN
+    await result.current.send({
+      query:
+        'query ListTags { BuiltinTag { count } } mutation CreateTag { BuiltinTagCreate(data: { name: { value: "red" } }) { ok } }',
+      operationName: "CreateTag",
+    });
+
+    // THEN
+    expect(queryClient.getQueryState(CACHED_QUERY_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it("keeps the cached queries fresh after a query", async () => {
+    // GIVEN
+    const { result } = await renderHook(() => useGraphiqlTransport());
+
+    // WHEN
+    await result.current.send({ query: "query { __typename }" });
+
+    // THEN
+    expect(queryClient.getQueryState(CACHED_QUERY_KEY)?.isInvalidated).toBe(false);
   });
 });

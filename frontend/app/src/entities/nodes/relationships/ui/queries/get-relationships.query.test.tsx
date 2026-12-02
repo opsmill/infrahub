@@ -6,7 +6,10 @@ import { renderHook } from "vitest-browser-react";
 import { BranchContext } from "@/entities/branches/ui/branches-provider";
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { getRelationships } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
-import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
+import {
+  getRelationshipsInfiniteQueryOptions,
+  useRelationships,
+} from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
 
 import { generateBranch } from "../../../../../../tests/fake/branch";
 
@@ -47,5 +50,51 @@ describe("useRelationships", () => {
     await expect
       .poll(() => getRelationshipsMock.mock.calls.at(-1)?.[0])
       .toMatchObject({ peer: "InfraDevice", search: "spine1" });
+  });
+});
+
+describe("getRelationshipsInfiniteQueryOptions", () => {
+  test("is marked stale when the objects are invalidated", async () => {
+    // GIVEN
+    const queryClient = new QueryClient();
+    const { queryKey } = getRelationshipsInfiniteQueryOptions({
+      peer: "InfraDevice",
+      branchName: "main",
+      atDate: null,
+    });
+    queryClient.setQueryData(queryKey, { pages: [[]], pageParams: [{ offset: 0, limit: 10 }] });
+
+    // WHEN
+    await queryClient.invalidateQueries({ queryKey: ["objects"] });
+
+    // THEN
+    expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+  });
+
+  test("keeps one entry per peer kind, search, filter and requested fields", () => {
+    // GIVEN
+    const params = {
+      peer: "InfraDevice",
+      search: "spine1",
+      filterQuery: { ids: ["device-1"] },
+      additionalFields: { role: { value: true } },
+      branchName: "main",
+      atDate: null,
+    };
+
+    // WHEN
+    const { queryKey } = getRelationshipsInfiniteQueryOptions(params);
+
+    // THEN
+    expect(queryKey).toEqual([
+      "objects",
+      "main",
+      null,
+      "relationships",
+      "InfraDevice",
+      "spine1",
+      { ids: ["device-1"] },
+      { role: { value: true } },
+    ]);
   });
 });

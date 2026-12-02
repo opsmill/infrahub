@@ -7,6 +7,16 @@ import { SHED_USER_MESSAGE } from "@/shared/api/rate-limit/shed-envelope";
 import { shedResponse } from "../../../../tests/fake/shed-response";
 import { apiClient, authMiddleware, queryClient } from "./client";
 
+describe("queryClient — default query options", () => {
+  it("treats fetched data as fresh for 30 seconds", () => {
+    // WHEN
+    const { queries } = queryClient.getDefaultOptions();
+
+    // THEN
+    expect(queries?.staleTime).toBe(30_000);
+  });
+});
+
 describe("authMiddleware.onRequest — outbound X-Priority header", () => {
   beforeEach(() => {
     // The middleware calls getAccessToken(), which reads localStorage. In

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 
 import { parseJwt } from "@/shared/utils/common";
@@ -9,6 +10,7 @@ import {
   saveTokensInLocalStorage,
 } from "@/entities/authentication/api/token-storage";
 import type { User, UserToken } from "@/entities/authentication/domain/model/user";
+import { invalidateQueriesExceptSchemaLoad } from "@/entities/schema/ui/queries/invalidate-queries-except-schema-load";
 
 export type AuthContextType = {
   accessToken: string;
@@ -29,6 +31,10 @@ function extractUser(payload: unknown): User | null {
   return null;
 }
 
+function getUserId(token: string | null): string | undefined {
+  return extractUser(parseJwt(token))?.id;
+}
+
 export const AuthContext = React.createContext<AuthContextType>({
   accessToken: "",
   isAuthenticated: false,
@@ -37,6 +43,7 @@ export const AuthContext = React.createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   // Inline state instead of useLocalStorage so the cross-tab `storage`
   // listener can update React without re-writing the value back to
   // localStorage. `storage` events only fire in *other* tabs, so a
@@ -67,11 +74,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // reconcile too, so only skip events keyed at *other* specific keys.
       if (event.key !== null && event.key !== ACCESS_TOKEN_KEY) return;
       const current = getAccessToken() ?? "";
+      // A token refreshed in another tab keeps the account, so only an account change makes the cached queries stale.
+      if (event.key === null || getUserId(event.oldValue) !== getUserId(current)) {
+        invalidateQueriesExceptSchemaLoad(queryClient);
+      }
       setAccessTokenState(current);
     }
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  }, [queryClient]);
 
   const value: AuthContextType = {
     accessToken,

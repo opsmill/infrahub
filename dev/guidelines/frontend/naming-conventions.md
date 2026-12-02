@@ -91,7 +91,7 @@ Build query keys from a single object, not positional spreads. Object-shaped key
 ```ts
 // ✅ Good
 export const pathTraversalKeys = {
-  all: ["path-traversal"] as const,
+  all: [...objectQueryKeys.all, "path-traversal"] as const,
   traverse: (params: { sourceId: string; destinationId: string; maxDepth: number }) =>
     [...pathTraversalKeys.all, "traverse", params] as const,
 };
@@ -102,6 +102,18 @@ traverse: (sourceId, destinationId, maxDepth) =>
 ```
 
 Partial invalidation works naturally with the object form: `queryClient.invalidateQueries({ queryKey: pathTraversalKeys.all })`.
+
+### Keys of queries that read nodes
+
+Start the key of a query that reads node data with `objectQueryKeys` (`entities/nodes/object/ui/queries/object.query-keys.ts`). The mutations that create, update or delete a node invalidate that root. A query outside it displays the old data until a page reads it again after the default stale time (`DEFAULT_QUERY_STALE_TIME_MS` in `shared/api/rest/client.ts`) has passed.
+
+```ts
+// ✅ Good: a node mutation refreshes the query
+queryKey: [...objectQueryKeys.allWithContext({ branchName, atDate }), "nextIpAddressAvailable", parentPrefixId],
+
+// ❌ Bad: the query displays the old value until it turns stale
+queryKey: [branchName, atDate, "nextIpAddressAvailable", parentPrefixId],
+```
 
 ## Mutation Invalidation
 

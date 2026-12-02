@@ -8,6 +8,7 @@ import { render as renderFromVitest } from "vitest-browser-react";
 
 import { BranchContext } from "../../src/entities/branches/ui/branches-provider";
 import { ConfigContext } from "../../src/entities/config/ui/config-provider";
+import { DEFAULT_QUERY_STALE_TIME_MS } from "../../src/shared/api/rest/client";
 import { store } from "../../src/shared/stores";
 import { generateBranch } from "../fake/branch";
 import { generateConfig } from "../fake/config";
@@ -23,7 +24,7 @@ export const render = (component: React.ReactElement, options = {}) => {
         retry: false,
         // A query with its own retry policy retries at once, so a test doesn't wait on the backoff.
         retryDelay: 0,
-        staleTime: 2000,
+        staleTime: DEFAULT_QUERY_STALE_TIME_MS,
       },
     },
   });

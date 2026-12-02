@@ -60,7 +60,7 @@ query GET_REPOSITORY_BRANCH_STATUS($id: String!, $limit: Int!) {
 | Retry | none |
 | Requests | 1 + R per page load (R = number of repositories), none when more branches load on scroll |
 
-Branch creation, deletion, merge, rebase and the list's reload button invalidate `branchGitStatusQueryKeys.all`. Merge and rebase run with `wait_until_completion: false`, so their mutation invalidates the status when the task is queued. The branch details page then checks the queued task every 5 s (`InfrahubTask(ids: [$taskId], state: [COMPLETED, FAILED, CANCELLED, CRASHED]) { count }`) and invalidates `branchGitStatusQueryKeys.all` once more when the task reaches a final state. If the user leaves the page first, the check stops and the next read follows the normal stale time.
+Branch creation, deletion, merge, rebase and the list's reload button invalidate `branchGitStatusQueryKeys.all`. Merge and rebase run with `wait_until_completion: false`, so their mutation invalidates the status when the task is queued. The branch details page then checks the queued task every 5 s (`InfrahubTask(ids: [$taskId], state: [COMPLETED, FAILED, CANCELLED, CRASHED]) { count }`) and invalidates every query except that check when the task reaches a final state, because a merge or rebase can change any data read from the branch. If the user leaves the page first, the check stops and the next read follows the normal stale time.
 
 ## Errors
 

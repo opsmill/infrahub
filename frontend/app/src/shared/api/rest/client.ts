@@ -11,11 +11,14 @@ import { getAccessToken } from "@/entities/authentication/api/token-storage";
 import { redirectToLogin } from "@/entities/authentication/domain/use-cases/redirect-to-login";
 import { refreshAccessTokenQueryOptions } from "@/entities/authentication/ui/queries/refresh-access-token.query";
 
+// Without server push, a longer window trades freshness of other users' changes for fewer refetches on navigation.
+export const DEFAULT_QUERY_STALE_TIME_MS = 30_000;
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: false,
-      staleTime: 2000,
+      staleTime: DEFAULT_QUERY_STALE_TIME_MS,
     },
   },
 });

@@ -1,3 +1,4 @@
+import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
 import type {
   NumberPoolAllocationFilters,
   NumberPoolDivisionSelector,
@@ -51,7 +52,7 @@ export interface NumberPoolsKeysParams {
 }
 
 export const resourceManagerQueryKeys = {
-  all: ["resource-manager"] as const,
+  all: [...objectQueryKeys.all, "resource-manager"] as const,
   ipPool: (params: IpPoolKeysParams) =>
     [...resourceManagerQueryKeys.all, "ip-pool", params] as const,
   ipPoolUtilization: (params: IpPoolUtilizationKeysParams) =>
