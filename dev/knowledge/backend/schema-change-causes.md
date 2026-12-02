@@ -88,20 +88,26 @@ processed: the records of the rewrite are in `rewrite_derivations` and those of 
 first, and the candidate builder passes it to the linker.
 
 Three rewrites of the path properties of a kind build their records with one function,
-`path_property_derivations` of `core/schema/derivation.py`: the rewrite of the applier
+`path_property_derivations` of `core/schema/path_rewrite_derivation.py`: the rewrite of the applier
 (`FieldNameChanges.rewrite_paths`), `cleanup_inherited_elements`, and the rewrite of
-`NodeInheritanceHandler.inherit_from_interface` after an attribute of the generic is renamed. Each
-passes a copy of the kind before the rewrite, the kind after it, and the paths that the rewrite made
-of each uniqueness constraint before, in the same order. The applier and `cleanup_inherited_elements`
-take these paths from `BaseNodeSchema.apply_schema_path_updates`, and the handler from its own
-rewrite, so each rewrite runs once. The function compares the five path properties of the two
-versions, in the order of `SCHEMA_PATH_PROPERTIES`, and each record takes the sources of the paths of
-its own property.
+`NodeInheritanceHandler.inherit_from_interface` after an attribute of the generic is renamed. A
+rewrite does not change the kind: it returns a `SchemaPathRewrite`
+(`core/schema/basenode_schema.py`) that holds the value before and the value after of each path
+property it changed, `None` for the other properties, and, for `uniqueness_constraints`, each
+constraint after with the constraints before that the rewrite made it from. The applier and
+`cleanup_inherited_elements` take the result from `BaseNodeSchema.rewrite_schema_paths`, and the
+handler from its own rewrite. Each caller writes the values after with
+`BaseNodeSchema.set_rewritten_paths` and passes the same result to the function, so each rewrite
+runs once. The function returns the records in the order of `SCHEMA_PATH_PROPERTIES`, and each
+record takes the sources of the paths of its own property.
 
-For `uniqueness_constraints`, it returns one record for each constraint that is in only one of the
-lists before and after, and one record for the whole list when the list changes with the same
-constraints, such as a removed duplicate. A record takes the sources of the paths of the constraints
-it comes from:
+The two rewrites differ for `uniqueness_constraints`: `rewrite_schema_paths` drops a constraint that
+loses every path or repeats an earlier constraint, and the handler keeps every constraint.
+
+For `uniqueness_constraints`, the function returns one record for each constraint that is in only
+one of the lists before and after, and one record for the whole list when the list changes with the
+same constraints, such as a removed duplicate. A record takes the sources of the paths of the
+constraints it comes from:
 
 - a constraint that only the list before holds: its own paths;
 - a constraint that only the list after holds: the paths of each constraint before that the rewrite
