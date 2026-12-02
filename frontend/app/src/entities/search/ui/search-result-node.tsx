@@ -20,13 +20,17 @@ import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
 
-interface UseGetSearchResultObjectParams {
+interface SearchResultNodeContentProps {
   node: ObjectResult;
   schema: ModelSchema;
 }
 
-function useGetSearchResultObject({ node, schema }: UseGetSearchResultObjectParams) {
-  return useGetObject(
+export function SearchResultNodeContent({ node, schema }: SearchResultNodeContentProps) {
+  const {
+    data: object,
+    isPending,
+    error,
+  } = useGetObject(
     {
       objectSchema: schema,
       objectId: node.id,
@@ -35,15 +39,6 @@ function useGetSearchResultObject({ node, schema }: UseGetSearchResultObjectPara
     },
     { refetchOnWindowFocus: false } // Otherwise every loaded row refetches at once.
   );
-}
-
-interface SearchResultNodeContentProps {
-  node: ObjectResult;
-  schema: ModelSchema;
-}
-
-export function SearchResultNodeContent({ node, schema }: SearchResultNodeContentProps) {
-  const { data: object, isPending, error } = useGetSearchResultObject({ node, schema });
 
   if (isPending) return <SearchResultNodeSummarySkeleton />;
 
@@ -85,7 +80,8 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
           <SearchResultNodeKind schema={schema} />
         </Row>
 
-        <div className="mt-1 flex gap-x-5 overflow-hidden text-foreground-muted">
+        {/* A fixed height keeps loaded rows as high as the loading rows, and hides the attributes that wrap. */}
+        <div className="mt-1 flex h-7 flex-wrap gap-x-5 gap-y-1 overflow-hidden text-foreground-muted">
           {displayIpNamespace && (
             <NodeAttribute title={"IP Namespace"} value={object.ip_namespace} />
           )}
@@ -135,7 +131,7 @@ const SearchResultNodeIcon = ({ schema }: { schema: ModelSchema }) => (
   />
 );
 
-// The kind gives way before the node name, which identifies the row.
+// The kind is cut short first, because the node name identifies the row.
 const SearchResultNodeKind = ({ schema }: { schema: ModelSchema }) => (
   <Row className="min-w-0 max-w-1/2 gap-1">
     <Badge variant="blue" className="shrink-0 py-0 text-xxs">
@@ -152,12 +148,13 @@ export function SearchResultNodeSummarySkeleton() {
     <>
       <Skeleton className="mx-1 mr-2 h-6 w-6 rounded-sm" />
 
-      <div className="grow space-y-2">
-        <div className="flex space-x-2">
+      {/* As high as a loaded summary: a 20 px name line and a 28 px attribute line. */}
+      <div className="grow">
+        <div className="flex h-5 items-center space-x-2">
           <Skeleton className="h-3 w-40" />
           <Skeleton className="h-3 w-20" />
         </div>
-        <div className="space-y-1">
+        <div className="mt-1 h-7 space-y-1">
           <Skeleton className="h-3 max-w-xl" />
           <Skeleton className="h-3 max-w-xl" />
         </div>
@@ -206,7 +203,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
         return <Icon icon={value.value ? "mdi:check" : "mdi:remove"} className="text-sm" />;
       case ATTRIBUTE_KIND.COLOR:
         return (
-          <div className="mt-0.5 h-4 w-4 rounded-sm" style={{ background: String(value.value) }} />
+          <div className="mt-0.5 size-3.5 rounded-sm" style={{ background: String(value.value) }} />
         );
       case ATTRIBUTE_KIND.DATETIME: {
         const date = typeof value.value === "string" ? new Date(value.value) : new Date();

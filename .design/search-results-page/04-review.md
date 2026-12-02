@@ -1,72 +1,65 @@
-Level: full; reviewed revision: rev 1 (fb6cc03216); fixed revision: rev 2
+Level: full; reviewed revision: 2f005c8d18 (develop merged in); fixed revision: the commit that adds this review
 
-This review predates the removal of the total count (8edcd2bfc9): the count states below no
-longer exist, and the Objects header now shows the number of loaded objects, followed by "+"
-while more objects match.
+Review 1 (rev 1, fb6cc03216) ran before the total count was removed; read it with
+`git show 5e03b67418:.design/search-results-page/04-review.md`. Its fixes still hold: the
+contrast of the end line, the row focus ring, the loading rows, the kind label that shortens
+before the name, the wrapping of long search texts, the 192 px cap on an attribute, the arrow
+keys across both cards and the ⌘↵ shortcut on the "View all results" row.
 
-The review ran on a local build (port 8011) with the worst-case data of branch
+Review 2 ran on a local build (port 8011) with the worst-case data of branch
 `review-pr-11774`: 45 devices, one with a 140-character name, Japanese text and emoji, a
 400-character description, a 10-digit number, a long dropdown label, four nested prefixes.
-The rev 2 screenshots are in `screenshots/`.
 
-## Pass 1: Tidy (`emil-ui-polish`, `emil-surfaces`, `emil-design-foundations`)
+## Pass 1: Tidy (`emil-ui-polish`, `emil-surfaces`)
 
-- Fixed: "End of results" and "Loading more objects…" measured 2.37:1 (light) and 2.75:1
-  (dark). Both use `text-foreground-muted` now, in the page and in the dialog, which share
-  one component for the end of the list.
-- Fixed: the focus ring of a page row measured 1.42:1, because the row had no border for
-  `focus-visible:border-ring`. The row has a transparent border now.
-- Fixed: the first load showed a centred spinner, then the card, and rows grew from 60 to
-  64 px. The Objects card now shows 8 skeleton rows, and every row is at least 64 px high.
-- Fixed in part: the toggle's radius follows its field (6 px on the page, 8 px in the
-  dialog). Accepted: its hit area stays 32 × 32 px, because a 40 px button does not fit inside
-  the dialog's 40 px field.
+`emil-design-foundations` was not invoked: only one finding was about spacing or hierarchy, below the three that call for it.
 
-## Pass 2: Stress (`break-ui`)
+- Fixed: loaded rows were 66 px and the loading rows 64 px, so the list moved 16 px by the
+  8th row. The attribute line has a fixed height of 28 px, and the loading rows match it:
+  every row is 66 px on the page and 64 px in the dialog, loading or loaded.
+- Accepted: the case-sensitive button has an 8 px radius inside a 12 px field, and sits 7 px
+  from the right edge of the page field and 8 px from its top. The square button and its
+  place in the dialog came with the last commits of #11774; keeping them keeps the dialog
+  the same as on develop.
 
-- Fixed (Blocker): the kind label kept its full width and squeezed the node name to one
-  letter at 200% zoom. The name now keeps at least 96 px and the kind label shortens first,
-  up to half the row, with its full text on hover.
-- Fixed: a 150-character search text overflowed the "No objects match" and error messages.
-  Both wrap anywhere now.
-- Fixed: one long value squeezed the other attributes of its row. Each attribute is capped
-  at 192 px.
-- Accepted: each row loads its own details (one request per row, 30 per batch). The dialog
-  already works this way; one request per kind per batch is a separate change.
-- Pre-existing, not changed: the 10-digit number shows without separators.
+## Pass 2: Stress (`break-ui`, with the seeded data)
+
+- Fixed: at 768 px every attribute shrank at once, so "Active" showed as "A…" and the
+  10-digit number was cut. Each attribute keeps its width, up to 192 px, and the attributes
+  that do not fit move to a second line that the row hides.
+- Held: the 140-character name, Japanese text and emoji, 150-character searches, a long
+  search text in the "View all results" row, and the 4 parent prefixes of an IP search.
 
 ## Pass 3: Critique (`emil-ui-review`, then the Usability list)
 
-- Fixed (Mental Model): on an IP search the arrow keys skipped the parent prefixes and
-  stopped between the two cards. One handler on the results now moves through every row of
-  both cards, and Up on the first row returns to the field.
-- Fixed (Paradox of the Active User): the "View all results" row shows its shortcut, ⌘↵ or
-  Ctrl ↵, instead of an arrow.
-- Accepted (Law of Similarity): for the same search the dialog shows "Objects 20+" and the
-  page shows 47. The dialog would need one count request per search typed; the page is
-  where the user goes for the full picture.
-- Pre-existing, not changed: a failed dialog search hides the Objects group and shows only a
-  toast.
-- Pre-existing, not changed: with "Case sensitive" on, the backend also matches the
-  lowercase, uppercase and capitalised spellings of the search.
+- Deferred, also on develop (Doherty Threshold): after a search text is pasted into the
+  dialog, no row is selected, and Enter does nothing until Down Arrow is pressed. A
+  documentation row that loads first also stays selected when the object rows appear above
+  it. cmdk selects the first row only while nothing is selected; the fix controls the
+  selected row of the dialog and goes in a separate change.
+- Accepted, also on develop (Fitts's Law): the case-sensitive button is 28 × 28 px. Its size
+  came with #11774.
+- Passed: Familiar, Few choices, Grouping, Little to remember, Infrahub does the work,
+  Feedback.
 
 ## Pass 4: Readiness (`emil-prep-for-prod`, marketing and SEO checks skipped: not a public page)
 
-- Fixed: "Loading more objects…" was a status region inside the spinner's status region, so
-  screen readers announced it twice. The outer role is gone.
-- Clean: no `console`, `TODO`, `transition-all` or z-index values; the page field's text is
-  16 px.
-- Pre-existing, not changed: the field placeholder measures 2.59:1, from the shared
-  `inputStyle`.
+- Fixed: "Could not load more objects." was outside any live region. The end of the list is
+  now one polite live region that stays in the page and holds the loading, the failure and
+  the end of the results, with the spinner's own status hidden. It uses `aria-live` rather
+  than a status role, which the dialog's listbox may not contain.
+- Also on develop, not changed: the dialog's "Loading..." uses three dots; the field
+  placeholder measures 2.59:1 (light) and 2.29:1 (dark), from the shared `inputStyle`.
 - Not verified: screen reader output and touch devices.
 
 ## Pass 5: By hand
 
-- Tab order: field (focused on load), case toggle, then the rows, with a visible ring.
-- Dark mode: all text 6.7:1 or more, except the placeholder (pre-existing).
+- Tab order: sidebar, header, field, case-sensitive button, then the rows, with a visible
+  ring.
+- Dark mode: all text 6.7:1 or more, except the placeholder.
 - No sideways page scroll at 1024, 768 and 720 px, in the page and the dialog.
 - Every state renders: first load, empty search, no match (with and without case
-  sensitivity), search failed, count failed (the list still works), next batch loading,
-  next batch failed, row details failed, 47 rows with the end line.
+  sensitivity), search failed, next batch loading, next batch failed, row details failed,
+  previous rows dimmed while a new search loads, 47 rows with the end line.
 
 The gate is clean.

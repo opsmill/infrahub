@@ -12,7 +12,7 @@ Direction: option 3 of the 2 November proposal, without the cards on the right (
   is selected, and the "View all results" row shows that shortcut. Enter still opens the
   selected row.
 - A row can be selected while its details load. Before, the loading rows were disabled, so
-  the dialog selected "Show all results" first and Enter opened the page instead of the
+  the dialog selected "View all results for “…”" first and Enter opened the page instead of the
   best match.
 - No motion on the row: it is reached with the keyboard many times a day.
 
@@ -70,4 +70,4 @@ Direction: option 3 of the 2 November proposal, without the cards on the right (
 |---|---|
 | Rows per batch on the page | 30 |
 | Debounce of the page's search field | 300 ms |
-| Attributes per row | 7, 6 plus the IP namespace for IP prefixes and addresses |
+| Attributes per row | At most 7, fewer when the name or label is among the first 7 columns; at most 6 plus the IP namespace for IP prefixes and addresses |

@@ -3,6 +3,7 @@ import React from "react";
 import Content from "@/shared/components/layout/content";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTitle } from "@/shared/hooks/useTitle";
+import { hasModifierKey } from "@/shared/utils/keyboard";
 
 import { useSearchResultsParams } from "@/entities/search/ui/hooks/use-search-results-params";
 import { SearchResultsField } from "@/entities/search/ui/search-results/search-results-field";
@@ -19,7 +20,7 @@ export function Component() {
   useTitle(searchDebounced ? `Search results for "${searchDebounced}"` : "Search");
 
   const focusFirstResult = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "ArrowDown") return;
+    if (event.key !== "ArrowDown" || hasModifierKey(event)) return;
 
     const firstResult = resultsRef.current?.querySelector("a");
     if (!firstResult) return;

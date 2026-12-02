@@ -84,6 +84,6 @@ export function getSearchResultsNextBatchFromApi({
 const getContext = ({ branchName, atDate }: ContextParams) => ({
   branch: branchName,
   date: atDate,
-  // The page shows its own message when the search fails.
+  // Failures show where the results are, not as a toast.
   processErrorMessage: () => {},
 });

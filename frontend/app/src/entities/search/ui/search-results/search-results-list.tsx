@@ -9,6 +9,7 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { classNames } from "@/shared/utils/common";
+import { hasModifierKey } from "@/shared/utils/keyboard";
 
 import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
 import {
@@ -16,8 +17,10 @@ import {
   useGetSearchResults,
 } from "@/entities/search/ui/queries/get-search-results.query";
 import { SearchListEnd } from "@/entities/search/ui/search-list-end";
-import { SearchResultNodeSummarySkeleton } from "@/entities/search/ui/search-result-node";
-import { SearchResultLink } from "@/entities/search/ui/search-results/search-result-link";
+import {
+  SearchResultLink,
+  SearchResultLinkSkeleton,
+} from "@/entities/search/ui/search-results/search-result-link";
 
 const SKELETON_ROWS = 8;
 
@@ -163,9 +166,7 @@ const SearchResultsSkeleton = () => (
 const SearchResultsSkeletonRows = () => (
   <ul>
     {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-      <li key={index} className="flex min-h-16 items-center gap-2 px-2 py-1.5">
-        <SearchResultNodeSummarySkeleton />
-      </li>
+      <SearchResultLinkSkeleton key={index} />
     ))}
   </ul>
 );
@@ -215,7 +216,7 @@ function moveFocusBetweenResults(event: React.KeyboardEvent<HTMLElement>, onExit
   const active = document.activeElement;
   const index = active ? links.indexOf(active) : -1;
   const step = ResultStepByKey.get(event.key);
-  if (index === -1 || step === undefined) return;
+  if (index === -1 || step === undefined || hasModifierKey(event)) return;
 
   event.preventDefault();
   const nextIndex = index + step;

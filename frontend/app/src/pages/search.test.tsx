@@ -192,6 +192,9 @@ describe("SearchPage", () => {
 
     // THEN
     await expect.poll(() => window.location.search).toBe("?q=atl&case_sensitive=true");
+    await expect
+      .poll(() => vi.mocked(useGetSearchResults).mock.lastCall?.[0])
+      .toEqual({ search: "atl", caseSensitive: true });
   });
 
   test("shows the number of loaded objects followed by a plus while more objects match", async () => {
@@ -389,6 +392,23 @@ describe("SearchPage", () => {
       .toBeInTheDocument();
   });
 
+  test("announces that the next objects could not be loaded", async () => {
+    // GIVEN
+    respondWith({
+      batches: [{ matchingObjects: tags(SEARCH_RESULTS_BATCH_SIZE), hasMore: true }],
+      hasNextPage: true,
+      isFetchNextPageError: true,
+    });
+
+    // WHEN
+    const component = await renderAt("/search?q=atl");
+
+    // THEN
+    const message = component.getByText("Could not load more objects.");
+    await expect.element(message).toBeVisible();
+    expect(message.element().closest('[aria-live="polite"]')).not.toBeNull();
+  });
+
   test("offers to load the next objects again when they could not be loaded", async () => {
     // GIVEN
     const { fetchNextPage } = respondWith({
@@ -493,6 +513,25 @@ describe("SearchPage", () => {
 
     // THEN
     await expect.element(component.getByRole("textbox", { name: "Search" })).toHaveFocus();
+  });
+
+  test("keeps the focus where it is when an arrow key is pressed with Shift", async () => {
+    // GIVEN
+    respondWith({ batches: [{ matchingObjects: tags(2) }] });
+    const component = await renderAt("/search?q=atl");
+    await expect.element(component.getByRole("link", { name: /^tag-1/ })).toBeVisible();
+
+    // WHEN
+    await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+
+    // THEN
+    await expect.element(component.getByRole("textbox", { name: "Search" })).toHaveFocus();
+
+    // WHEN
+    await userEvent.keyboard("{ArrowDown}{Shift>}{ArrowDown}{/Shift}");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^tag-1/ })).toHaveFocus();
   });
 
   test("moves from the parent prefixes to the objects with the arrow keys", async () => {

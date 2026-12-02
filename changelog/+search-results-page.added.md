@@ -1,1 +1,1 @@
-Added a search page, opened from the search dialog with Cmd+Enter (macOS) or Ctrl+Enter (Windows and Linux) or with the "View all results" row shown while more objects match than the dialog lists, that has its own search field and lists every object matching the search as you scroll.
+Added a search page, opened from the search dialog with Cmd+Enter (macOS) or Ctrl+Enter (Windows and Linux) or with the "View all results" row, that lists every object matching the search as you scroll.

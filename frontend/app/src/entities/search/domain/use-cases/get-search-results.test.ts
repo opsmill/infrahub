@@ -55,8 +55,9 @@ describe("getSearchResults", () => {
 
   test("asks for the next batch from its offset, without the parent prefixes", async () => {
     // GIVEN
+    // The prefixes in the response check that a next batch ignores them.
     getSearchResultsNextBatchFromApi.mockResolvedValue({
-      data: { InfrahubSearchAnywhere: { edges: nodes(2) } },
+      data: { InfrahubSearchAnywhere: { edges: nodes(2), parent_prefixes: [prefix] } },
     });
 
     // WHEN

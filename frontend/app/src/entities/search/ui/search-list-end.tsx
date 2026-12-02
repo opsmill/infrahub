@@ -1,7 +1,6 @@
-import { Button } from "@infrahub/ui";
+import { Button, Spinner } from "@infrahub/ui";
 
 import { Row } from "@/shared/components/container";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
 interface SearchListEndProps {
@@ -10,11 +9,21 @@ interface SearchListEndProps {
   hasMore: boolean;
   loadedCount: number;
   batchSize: number;
-  // Left out in a list whose rows are reached with the arrow keys, where a button cannot be.
+  // Omitted in a list of options, where the arrow keys cannot reach a button.
   onRetry?: () => void;
 }
 
-export function SearchListEnd({
+export function SearchListEnd(props: SearchListEndProps) {
+  // Always rendered, so that screen readers announce the loading, the failure and the end of the list;
+  // aria-live rather than a status role, which a listbox may not contain.
+  return (
+    <div aria-live="polite">
+      <SearchListEndMessage {...props} />
+    </div>
+  );
+}
+
+function SearchListEndMessage({
   isLoadingMore,
   hasFailed,
   hasMore,
@@ -24,10 +33,11 @@ export function SearchListEnd({
 }: SearchListEndProps) {
   if (isLoadingMore) {
     return (
-      <LoadingIndicator
-        message="Loading more objects…"
-        className="h-10 text-foreground-muted text-xs"
-      />
+      <Row className="h-10 justify-center gap-2 text-foreground-muted text-xs">
+        {/* Hidden, so that its own status region does not announce "Loading..." a second time. */}
+        <Spinner aria-hidden="true" />
+        Loading more objects…
+      </Row>
     );
   }
 

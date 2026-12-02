@@ -1,12 +1,12 @@
 # search-results-page
 
 phase: 4 — Review
-round: 1
-base: wvd-search-all-results-page (PR 11774)
+round: 2
+base: develop (PR 11774 was squash-merged into it on 2026-12-02)
 branch: ple-search-results-page
-pr: https://github.com/opsmill/infrahub/pull/11846 (on top of https://github.com/opsmill/infrahub/pull/11774)
+pr: https://github.com/opsmill/infrahub/pull/11846
 live: run the branch locally; the page is /search?q=<text>
-status: gate not run again since the total count was removed
-last: total count removed; a new search opens at the top of its results
-next: the frontend lead reviews the branch
+status: gate clean
+last: review 2 of the branch after the merge of develop, with its fixes
+next: the frontend lead reviews the pull request
 blocked on: —

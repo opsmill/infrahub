@@ -65,6 +65,15 @@ export const SearchNodes = () => {
         // Not debounced, so the row opens the same search as Cmd+Enter in the field.
         hasNextPage && <ViewAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />
       }
+      listEnd={
+        <SearchListEnd
+          isLoadingMore={isFetchingNextPage}
+          hasFailed={isFetchNextPageError}
+          hasMore={hasNextPage}
+          loadedCount={rows.length}
+          batchSize={SEARCH_BATCH_SIZE}
+        />
+      }
     >
       {rows.map((node) => (
         <NodesOptions key={node.id} node={node} />
@@ -74,14 +83,6 @@ export const SearchNodes = () => {
         hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
         onLoadMore={fetchNextPage}
         rootRef={viewportRef}
-      />
-
-      <SearchListEnd
-        isLoadingMore={isFetchingNextPage}
-        hasFailed={isFetchNextPageError}
-        hasMore={hasNextPage}
-        loadedCount={rows.length}
-        batchSize={SEARCH_BATCH_SIZE}
       />
     </SearchAnywhereGroup>
   );
@@ -128,7 +129,7 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
 
   const url = getObjectDetailsUrl(node.kind, node.id);
 
-  // The row can be selected while its details load, so Enter opens the first match as soon as it is listed.
+  // Selectable while its details load, so Enter does not skip the row and open the next one.
   return (
     <SearchAnywhereItem to={url} value={url}>
       <SearchResultNodeContent node={node} schema={schema} />
