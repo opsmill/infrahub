@@ -230,7 +230,7 @@ CODE_RENAMED_ON_GENERIC = (
 )
 
 
-@dataclass
+@dataclass(frozen=True)
 class InheritFromInterfaceTestCase:
     name: str
     interface: Callable[[], GenericSchema]
@@ -266,19 +266,19 @@ INHERIT_FROM_INTERFACE_TEST_CASES: list[InheritFromInterfaceTestCase] = [
         node=_note_with_local_name,
         expected=[
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "human_friendly_id"),
-                sources=(_node_value(GENERIC_KIND, "human_friendly_id"), INHERIT_FROM_GENERIC),
+                derived=_node_value(kind=NODE_KIND, property_name="human_friendly_id"),
+                sources=(_node_value(kind=GENERIC_KIND, property_name="human_friendly_id"), INHERIT_FROM_GENERIC),
             ),
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="name__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="name__value"),
                 sources=(
-                    _node_value(GENERIC_KIND, "uniqueness_constraints", entry="name__value"),
+                    _node_value(kind=GENERIC_KIND, property_name="uniqueness_constraints", entry="name__value"),
                     INHERIT_FROM_GENERIC,
                 ),
             ),
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "icon"),
-                sources=(_node_value(GENERIC_KIND, "icon"), INHERIT_FROM_GENERIC),
+                derived=_node_value(kind=NODE_KIND, property_name="icon"),
+                sources=(_node_value(kind=GENERIC_KIND, property_name="icon"), INHERIT_FROM_GENERIC),
             ),
         ],
     ),
@@ -288,17 +288,25 @@ INHERIT_FROM_INTERFACE_TEST_CASES: list[InheritFromInterfaceTestCase] = [
         node=_note_with_paths_on_inherited_name,
         expected=[
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="name__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="name__value"),
                 sources=TITLE_RENAMED_ON_GENERIC,
             ),
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="title__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="title__value"),
                 sources=TITLE_RENAMED_ON_GENERIC,
             ),
-            SchemaDerivation(derived=_node_value(NODE_KIND, "human_friendly_id"), sources=TITLE_RENAMED_ON_GENERIC),
-            SchemaDerivation(derived=_node_value(NODE_KIND, "display_labels"), sources=TITLE_RENAMED_ON_GENERIC),
-            SchemaDerivation(derived=_node_value(NODE_KIND, "order_by"), sources=TITLE_RENAMED_ON_GENERIC),
-            SchemaDerivation(derived=_node_value(NODE_KIND, "default_filter"), sources=TITLE_RENAMED_ON_GENERIC),
+            SchemaDerivation(
+                derived=_node_value(kind=NODE_KIND, property_name="human_friendly_id"), sources=TITLE_RENAMED_ON_GENERIC
+            ),
+            SchemaDerivation(
+                derived=_node_value(kind=NODE_KIND, property_name="display_labels"), sources=TITLE_RENAMED_ON_GENERIC
+            ),
+            SchemaDerivation(
+                derived=_node_value(kind=NODE_KIND, property_name="order_by"), sources=TITLE_RENAMED_ON_GENERIC
+            ),
+            SchemaDerivation(
+                derived=_node_value(kind=NODE_KIND, property_name="default_filter"), sources=TITLE_RENAMED_ON_GENERIC
+            ),
         ],
     ),
     InheritFromInterfaceTestCase(
@@ -307,19 +315,19 @@ INHERIT_FROM_INTERFACE_TEST_CASES: list[InheritFromInterfaceTestCase] = [
         node=_note_with_a_constraint_on_each_inherited_attribute,
         expected=[
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="code__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="code__value"),
                 sources=CODE_RENAMED_ON_GENERIC,
             ),
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="name__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="name__value"),
                 sources=TITLE_RENAMED_ON_GENERIC,
             ),
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="serial__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="serial__value"),
                 sources=CODE_RENAMED_ON_GENERIC,
             ),
             SchemaDerivation(
-                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="title__value"),
+                derived=_node_value(kind=NODE_KIND, property_name="uniqueness_constraints", entry="title__value"),
                 sources=TITLE_RENAMED_ON_GENERIC,
             ),
         ],
