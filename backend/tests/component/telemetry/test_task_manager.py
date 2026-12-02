@@ -251,21 +251,14 @@ async def seeded_activity(prefect_client: PrefectClient) -> dict[str, int]:
     out_of_window = window_start - timedelta(minutes=1)
     events: list[Event] = []
     for event_name, count in _ACTIVITY_IN_WINDOW_COUNTS.items():
-<<<<<<< HEAD
-        events.extend(
-            _named_event(event_name, in_window, f"{event_name}.{suffix}.in.{index}") for index in range(count)
-        )
-=======
         if event_name == ValidatorStartedEvent.event_name:
             for kind, kind_count in _STARTED_VALIDATOR_KIND_COUNTS.items():
                 events.extend(_validator_started_event(kind=kind, occurred=in_window) for _ in range(kind_count))
                 events.append(_validator_started_event(kind=kind, occurred=out_of_window))
             continue
-        for index in range(count):
-            events.append(
-                _named_event(event_name, in_window, f"{event_name}.{suffix}.in.{index}"),
-            )
->>>>>>> origin/stable
+        events.extend(
+            _named_event(event_name, in_window, f"{event_name}.{suffix}.in.{index}") for index in range(count)
+        )
         events.append(_named_event(event_name, out_of_window, f"{event_name}.{suffix}.out"))
     await _post_events(prefect_client, events)
     return dict(_ACTIVITY_IN_WINDOW_COUNTS)
