@@ -251,6 +251,10 @@ def _equipment_base_schema() -> SchemaBranch:
 class InheritedAttributeDroppedTestCase:
     name: str
     schema_file: Callable[[], SchemaRoot]
+    expected_loaded_states: dict[str, HashableModelState]
+    """The state of each attribute of the node after the load, before processing again."""
+
+    expected_loaded_inherit_from: list[str]
 
 
 INHERITED_ATTRIBUTE_DROPPED_TEST_CASES: list[InheritedAttributeDroppedTestCase] = [
@@ -259,17 +263,23 @@ INHERITED_ATTRIBUTE_DROPPED_TEST_CASES: list[InheritedAttributeDroppedTestCase] 
         schema_file=lambda: SchemaRoot(
             generics=[_equipment_generic(name_state=HashableModelState.ABSENT, human_friendly_id=[])]
         ),
+        expected_loaded_states={"name": HashableModelState.ABSENT, "serial": HashableModelState.PRESENT},
+        expected_loaded_inherit_from=[EXAMPLE_EQUIPMENT_KIND],
     ),
     InheritedAttributeDroppedTestCase(
         name="generic_removed_from_inherit_from",
         schema_file=lambda: SchemaRoot(nodes=[_device_node(inherit_from=[])]),
+        expected_loaded_states={"name": HashableModelState.ABSENT, "serial": HashableModelState.ABSENT},
+        expected_loaded_inherit_from=[],
     ),
 ]
 
 
 @pytest.mark.xfail(
     strict=True,
-    raises=ValueError,
+    raises=pytest.RaisesExc(
+        ValueError, match=r"^ExampleDevice: Requested unique constraint not found within node\. \(`name__value`\)$"
+    ),
     reason=(
         "processing calculates the human friendly ID and the uniqueness constraint of the node again from the "
         "inherited attribute that the load marked absent, so the next processing run, which drops that attribute, "
@@ -282,8 +292,18 @@ def test_a_node_that_stops_inheriting_the_attribute_of_its_human_friendly_id_can
 ) -> None:
     base_schema = _equipment_base_schema()
     result = _load_through_operations(branch_schema=base_schema, schema_root=test_case.schema_file())
+    loaded_device = result.schema.get_node(name=EXAMPLE_DEVICE_KIND, duplicate=False)
+    assert {attribute.name: attribute.state for attribute in loaded_device.attributes} == (
+        test_case.expected_loaded_states
+    )
+    assert loaded_device.inherit_from == test_case.expected_loaded_inherit_from
 
-    result.schema.duplicate().process()
+    processed_again = result.schema.duplicate()
+    processed_again.process()
+
+    device = processed_again.get_node(name=EXAMPLE_DEVICE_KIND, duplicate=False)
+    assert device.human_friendly_id == []
+    assert device.uniqueness_constraints == []
 
 
 @pytest.mark.xfail(
