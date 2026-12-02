@@ -341,6 +341,34 @@ def test_the_line_names_each_type_of_operation_by_its_phrase(test_case: Operatio
 SERIAL_UNIQUE_PATH = attribute_path(kind=DEVICE, name="serial", property_name="unique")
 DEVICE_CONSTRAINTS_PATH = node_path(kind=DEVICE, property_name="uniqueness_constraints")
 CIRCUIT_CONSTRAINTS_PATH = node_path(kind=CIRCUIT, property_name="uniqueness_constraints")
+CODE_MIN_LENGTH_PATH = attribute_path(kind=DEVICE, name="code", property_name="min_length")
+CODE_MAX_LENGTH_PATH = attribute_path(kind=DEVICE, name="code", property_name="max_length")
+SERIAL_PATH = SchemaPath(schema_kind=DEVICE, path_type=SchemaPathType.ATTRIBUTE, field_name="serial")
+
+LENGTH_VALIDATION = "attribute.length.update"
+"""One validation name for two properties, so that only the property name orders their blocks."""
+
+ATTRIBUTE_ADD = "node.attribute.add"
+ATTRIBUTE_REMOVE = "node.attribute.remove"
+
+BLOCK_OPERATIONS = [
+    SERIAL_UNIQUE,
+    element_property(kind=DEVICE, section=ATTRIBUTES, element_name="code", property_name="min_length", value=3),
+    element_property(kind=DEVICE, section=ATTRIBUTES, element_name="code", property_name="max_length", value=32),
+    element_remove(kind=DEVICE, section=ATTRIBUTES, element_name="serial"),
+    element_add(kind=DEVICE, section=ATTRIBUTES, element_name="serial"),
+]
+"""A load that removes `serial` and adds an attribute with the same name, which gives two validations one path."""
+
+BLOCK_CONSTRAINTS = [
+    constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(0)]),
+    constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(0)]),
+    constraint(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, causes=[]),
+    constraint(name=LENGTH_VALIDATION, path=CODE_MIN_LENGTH_PATH, causes=[stated(1)]),
+    constraint(name=LENGTH_VALIDATION, path=CODE_MAX_LENGTH_PATH, causes=[stated(2)]),
+    constraint(name=ATTRIBUTE_REMOVE, path=SERIAL_PATH, causes=[stated(3)]),
+    constraint(name=ATTRIBUTE_ADD, path=SERIAL_PATH, causes=[stated(4)]),
+]
 
 
 @dataclass(frozen=True)
@@ -385,6 +413,35 @@ REFUSAL_BLOCKS_TEST_CASES: list[RefusalBlocksTestCase] = [
         ),
     ),
     RefusalBlocksTestCase(
+        name="failed_validations_of_one_field_ordered_by_property_name",
+        responses=[
+            response(name=LENGTH_VALIDATION, path=CODE_MIN_LENGTH_PATH, messages=[FIRST_MESSAGE]),
+            response(name=LENGTH_VALIDATION, path=CODE_MAX_LENGTH_PATH, messages=[SECOND_MESSAGE]),
+        ],
+        expected_refusal=(
+            "attribute.length.update on InfraDevice.code failed. "
+            "Cause: the change of 'max_length' on the attribute 'code' of InfraDevice.\n"
+            "Node sw2 (InfraDevice: 17d3) is not compliant.\n"
+            "attribute.length.update on InfraDevice.code failed. "
+            "Cause: the change of 'min_length' on the attribute 'code' of InfraDevice.\n"
+            "Node sw1 (InfraDevice: 17d2) is not compliant."
+        ),
+    ),
+    RefusalBlocksTestCase(
+        name="failed_validations_of_one_path_ordered_by_validation_name",
+        responses=[
+            response(name=ATTRIBUTE_REMOVE, path=SERIAL_PATH, messages=[FIRST_MESSAGE]),
+            response(name=ATTRIBUTE_ADD, path=SERIAL_PATH, messages=[SECOND_MESSAGE]),
+        ],
+        expected_refusal=(
+            "node.attribute.add on InfraDevice.serial failed. Cause: the added attribute 'serial' of InfraDevice.\n"
+            "Node sw2 (InfraDevice: 17d3) is not compliant.\n"
+            "node.attribute.remove on InfraDevice.serial failed. "
+            "Cause: the removed attribute 'serial' of InfraDevice.\n"
+            "Node sw1 (InfraDevice: 17d2) is not compliant."
+        ),
+    ),
+    RefusalBlocksTestCase(
         name="a_response_with_no_violation_gives_no_block",
         responses=[
             response(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, messages=[]),
@@ -411,13 +468,7 @@ REFUSAL_BLOCKS_TEST_CASES: list[RefusalBlocksTestCase] = [
 @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in REFUSAL_BLOCKS_TEST_CASES])
 def test_each_failed_validation_is_a_block_of_its_line_and_its_messages(test_case: RefusalBlocksTestCase) -> None:
     refusal = ValidationRefusalRenderer().render(
-        responses=test_case.responses,
-        constraints=[
-            constraint(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, causes=[stated(0)]),
-            constraint(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, causes=[derived(0)]),
-            constraint(name=UNIQUENESS_CONSTRAINTS, path=CIRCUIT_CONSTRAINTS_PATH, causes=[]),
-        ],
-        operations=[SERIAL_UNIQUE],
+        responses=test_case.responses, constraints=BLOCK_CONSTRAINTS, operations=BLOCK_OPERATIONS
     )
 
     assert refusal == test_case.expected_refusal
