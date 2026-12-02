@@ -12,9 +12,9 @@ import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-s
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { render } from "../../../../../tests/components/render";
-import { generateNodeSchema } from "../../../../../tests/fake/schema";
-import { SearchResults } from "./search-results";
+import { render } from "../../tests/components/render";
+import { generateNodeSchema } from "../../tests/fake/schema";
+import { Component as SearchPage } from "./search";
 
 vi.mock("@/entities/navigation/ui/queries/get-search-results.query", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -104,10 +104,10 @@ const renderAt = (url: string, { failingIds = [] }: { failingIds?: string[] } = 
           }) as unknown as ReturnType<typeof useGetObject>
   );
 
-  return render(<SearchResults />);
+  return render(<SearchPage />);
 };
 
-describe("SearchResults", () => {
+describe("SearchPage", () => {
   afterEach(async () => {
     await cleanup();
     vi.resetAllMocks();
