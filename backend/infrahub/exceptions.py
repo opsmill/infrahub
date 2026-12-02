@@ -537,7 +537,7 @@ class SchemaOperationsRebuildError(Error):
 
 
 class SchemaDerivationError(Error):
-    """A reference to a value of a schema, or a record of a value that schema processing derived, breaks its rules.
+    """A reference to a schema value, a record of a value that processing derived, or a path rewrite breaks its rules.
 
     It is an error in Infrahub, not in the schema, so a schema load does not report it as an invalid schema.
     """
