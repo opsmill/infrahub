@@ -113,12 +113,12 @@ ACCEPTED_INPUT_TEST_CASES: list[AcceptedInputTestCase] = [
         expected={NODE_HOLDER: StoredOwnerState(owner_ids=(GROUP_ID, ACCOUNT_ID))},
     ),
     AcceptedInputTestCase(
-        name="name_with_a_kind_is_a_node_of_the_kind",
+        name="hfid_with_a_kind_is_a_node_of_the_kind",
         node_metadata={
             "owners": [
-                {"kind": "CoreAccount", "name": "admin"},
-                {"kind": "CoreAccountGroup", "name": "ops"},
-                {"kind": "CoreAccount", "name": "ops"},
+                {"kind": "CoreAccount", "hfid": ["admin"]},
+                {"kind": "CoreAccountGroup", "hfid": ["ops"]},
+                {"kind": "CoreAccount", "hfid": ["ops"]},
             ]
         },
         expected={NODE_HOLDER: StoredOwnerState(owner_ids=(ACCOUNT_ID, OPS_GROUP_ID, OPS_ACCOUNT_ID))},
@@ -167,10 +167,8 @@ ACCEPTED_INPUT_TEST_CASES: list[AcceptedInputTestCase] = [
         },
     ),
     AcceptedInputTestCase(
-        name="profile_is_a_source_by_kind_with_hfid_and_by_kind_with_name",
-        node_metadata={
-            "sources": [{"kind": "ProfileTestDevice", "hfid": ["base"]}, {"kind": "ProfileTestDevice", "name": "base"}]
-        },
+        name="profile_is_a_source_by_kind_with_hfid",
+        node_metadata={"sources": [{"kind": "ProfileTestDevice", "hfid": ["base"]}]},
         expected={NODE_SOURCES_HOLDER: StoredOwnerState(owner_ids=(PROFILE_ID,))},
     ),
     AcceptedInputTestCase(
@@ -249,40 +247,19 @@ REFUSED_INPUT_TEST_CASES: list[RefusedInputTestCase] = [
         expected_message="Unknown kind for an owner: CoreUnknown at node_metadata.owners",
     ),
     RefusedInputTestCase(
-        name="name_of_an_account_group_without_kind",
-        owners=[{"name": "emea"}],
-        expected_message="Give the kind with the name of an owner: emea at node_metadata.owners",
-    ),
-    RefusedInputTestCase(
-        name="name_of_an_account_and_of_an_account_group_without_kind",
-        owners=[{"name": "ops"}],
-        expected_message="Give the kind with the name of an owner: ops at node_metadata.owners",
-    ),
-    RefusedInputTestCase(
-        name="name_with_another_kind",
-        owners=[{"kind": "BuiltinTag", "name": "blue"}],
-        expected_message="Only an account or an account group can be an owner, not: BuiltinTag at node_metadata.owners",
-    ),
-    RefusedInputTestCase(
-        name="source_name_without_kind",
-        key="sources",
-        owners=[{"name": "emea"}],
-        expected_message="Give the kind with the name of a source: emea at node_metadata.sources",
-    ),
-    RefusedInputTestCase(
         name="neither_id_nor_kind_with_hfid",
         owners=[{}],
-        expected_message="Each owner must have an id, a kind and an hfid, or a kind and a name at node_metadata.owners",
+        expected_message="Each owner must have an id, or a kind and an hfid at node_metadata.owners",
     ),
     RefusedInputTestCase(
         name="kind_without_hfid",
         owners=[{"kind": "CoreAccountGroup"}],
-        expected_message="Each owner must have an id, a kind and an hfid, or a kind and a name at node_metadata.owners",
+        expected_message="Each owner must have an id, or a kind and an hfid at node_metadata.owners",
     ),
     RefusedInputTestCase(
         name="hfid_without_kind",
         owners=[{"hfid": ["emea"]}],
-        expected_message="Each owner must have an id, a kind and an hfid, or a kind and a name at node_metadata.owners",
+        expected_message="Each owner must have an id, or a kind and an hfid at node_metadata.owners",
     ),
     RefusedInputTestCase(
         name="hfid_of_the_wrong_length",
@@ -346,9 +323,7 @@ REFUSED_INPUT_TEST_CASES: list[RefusedInputTestCase] = [
         name="source_without_id_and_without_kind_with_hfid",
         key="sources",
         owners=[{}],
-        expected_message=(
-            "Each source must have an id, a kind and an hfid, or a kind and a name at node_metadata.sources"
-        ),
+        expected_message="Each source must have an id, or a kind and an hfid at node_metadata.sources",
     ),
     RefusedInputTestCase(
         name="sources_that_are_not_a_list",

@@ -151,7 +151,7 @@ class TestTargetOwners:
             name="profile-gives",
             metadata={
                 "owners": [{"id": groups["security"]}],
-                "target_owners": [{"kind": "CoreAccountGroup", "name": "dc-emea"}],
+                "target_owners": [{"kind": "CoreAccountGroup", "hfid": ["dc-emea"]}],
             },
         )
         tenant_id = await create(

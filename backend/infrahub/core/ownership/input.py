@@ -159,10 +159,10 @@ class OwnerInputParser:
 
         Raises:
             ValidationError: When an owner is not found, is not an account or an account group, has an unknown
-                kind, has neither an ID, a kind with an HFID, nor a kind with a name, has a name without a kind,
-                or has an HFID of the wrong length. The same checks apply to a source, with the kinds that can be
-                a source. Also when the input gives owners to the nodes of a kind that is not a profile or an
-                object template, or names a field that the kind does not have.
+                kind, has neither an ID nor a kind with an HFID, or has an HFID of the wrong length. The same
+                checks apply to a source, with the kinds that can be a source. Also when the input gives owners to
+                the nodes of a kind that is not a profile or an object template, or names a field that the kind
+                does not have.
 
         """
         given: list[tuple[HolderKey, GivenOwners | None]] = []
@@ -249,21 +249,15 @@ class OwnerInputParser:
         given = GivenOwners(path=path, rule=rule, references=[])
         for item in value:
             owner = item if isinstance(item, Mapping) else {}
-            owner_id, kind, hfid, name = owner.get("id"), owner.get("kind"), owner.get("hfid"), owner.get("name")
+            owner_id, kind, hfid = owner.get("id"), owner.get("kind"), owner.get("hfid")
             if isinstance(owner_id, str) and owner_id:
                 given.references.append(owner_id)
             elif isinstance(kind, str) and kind and isinstance(hfid, list | tuple) and hfid:
                 given.references.append(
                     self._hfid_reference(kind=kind, hfid=[str(part) for part in hfid], path=path, rule=rule)
                 )
-            elif isinstance(kind, str) and kind and isinstance(name, str) and name:
-                given.references.append(self._hfid_reference(kind=kind, hfid=[name], path=path, rule=rule))
-            elif isinstance(name, str) and name:
-                raise ValidationError({path: f"Give the kind with the name of {rule.a_name}: {name}"})
             else:
-                raise ValidationError(
-                    {path: f"Each {rule.name} must have an id, a kind and an hfid, or a kind and a name"}
-                )
+                raise ValidationError({path: f"Each {rule.name} must have an id, or a kind and an hfid"})
         return given
 
     def _hfid_reference(self, kind: str, hfid: list[str], path: str, rule: ReferenceRule) -> HfidReference:
