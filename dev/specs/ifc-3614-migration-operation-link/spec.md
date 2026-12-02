@@ -383,8 +383,8 @@ approaches.
 - **SC-002**: In every matrix scenario where a validation fails, the refusal names the change of
   the file that caused it.
   - Verified in two parts (clarification of 2026-12-01): the matrix renders the line of every
-    validation of every scenario and asserts that it names an operation, and one test against a
-    database asserts the refusal text of a check and of a load.
+    validation of every scenario and asserts that it names an operation, and tests against a
+    database assert the refusal text of a check and of a load.
 - **SC-003**: A step of schema processing added without a record cannot be merged: the matrix fails
   and names the unlinked item.
   - Two guards support it (clarification of 2026-12-01):

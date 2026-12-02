@@ -48,8 +48,9 @@ Used by a schema load, a schema check, the core schema update and a dropdown or 
 flowchart TD
     entry["SchemaCandidateBuilder.from_schema_root"]:::same
     build["SchemaOperationBuilder.build<br/>returns operations, direct-load schema, diff"]:::same
-    apply["SchemaChangeApplier.apply<br/>returns AppliedSchema: schema and derivations"]:::changed
+    apply["SchemaChangeApplier.apply<br/>returns AppliedSchema: processed schema,<br/>records of the rewrite, records of processing"]:::changed
     rewrite["apply the operations<br/>rewrite the path properties<br/>returns records of the rewrite"]:::changed
+    processor["SchemaProcessor.process<br/>the processor given to the applier<br/>in its constructor"]:::new
     process["SchemaBranch.process<br/>returns list of SchemaDerivation"]:::changed
     steps["about 12 steps<br/>each returns its records"]:::changed
     compare["SchemaCandidateComparer.differing_kinds"]:::same
@@ -61,7 +62,8 @@ flowchart TD
     entry -->|1| build
     entry -->|2| apply
     apply -->|2a| rewrite
-    apply -->|2b| process
+    apply -->|2b| processor
+    processor --> process
     process --> steps
     entry -->|3| compare
     entry -->|4| validate

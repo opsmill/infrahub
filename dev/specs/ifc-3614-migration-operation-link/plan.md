@@ -45,8 +45,9 @@ new vertex label, no new index, no graph migration ([research.md](research.md), 
 - Unit tests with no database for the steps, the linker, the test matrix, the refusal text and
   the payload of the migration flow.
 - Component tests through testcontainers for the stored edges, the page query, the GraphQL field,
-  the core schema update and one refusal of the load and check endpoints.
-- One functional test of a load, from the load endpoint to the GraphQL query.
+  the core schema update and one refusal of the check endpoint.
+- One functional test of a load, from the load endpoint to the GraphQL query. The refusal of a
+  load is asserted in the same functional test.
 - One Integration Docker test, where the causes travel in the payload of the migration flow to a
   task worker.
 
@@ -82,10 +83,14 @@ benchmarks ([research.md](research.md), R14).
 **Scale/Scope**:
 
 - Changed: `core/schema/schema_branch.py` (about 12 step methods and the three phase methods),
+  `core/schema/basenode_schema.py` (the rewrite of path properties returns its result),
   `core/schema/node_inheritance_handler.py`, `core/models.py` (one field on two models),
   `core/schema_change/` (applier, candidate builder, enums, repository, history reader, runner,
-  factory), `api/schema.py`, and the three GraphQL modules of the schema change history.
-- New: one module for the derivation records, one for the linker, one for the refusal text.
+  factory), `exceptions.py` (`SchemaDerivationError`), `api/schema.py`, and the three GraphQL modules
+  of the schema change history.
+- New: one module for the derivation records, one for the records of a path rewrite, one for the
+  linker, one for the names after the load of the operations, one for the processing step of the
+  applier, one for the refusal text.
 - No front-end work, no SDK change, no CLI change, no new setting, no new REST endpoint.
 
 ## Constitution Check
@@ -99,7 +104,7 @@ benchmarks ([research.md](research.md), R14).
 | III. Type Safety & Explicit Contracts | Passes. The GraphQL contract and the refusal text are defined in [contracts/](contracts/) before the implementation. The new structures are frozen dataclasses, and the cause of an item is a Pydantic model because it crosses two workflow payloads. Query results are read through `get_data()`. |
 | IV. Test Discipline | One deviation, recorded under "Complexity Tracking": no E2E test, because this work adds no front-end view. The owner accepted it on 2026-12-01. Every other tier has a test, including the Integration Docker test that the principle asks for a feature that involves schema migrations. |
 | V. Query Performance & Efficiency | Passes. The new field is paged and read through one loader query for each page. The create statement is extended, not doubled. Both queries are parameterized and start from an indexed property. No new index. |
-| VI. Security & Input Boundaries | Passes. The refusal line holds the kind, the attribute or relationship name and the property name of the user's own file, and no value of an operation. The new field needs the authentication of the existing query. |
+| VI. Security & Input Boundaries | Passes. The refusal line holds the kind, the attribute or relationship name and the property name of the user's own file, and no value of an operation other than the new name of a renamed kind, attribute or relationship. The new field needs the authentication of the existing query. |
 | VII. Simplicity & Maintainability | One deviation, recorded under "Complexity Tracking": the steps of schema processing change. The rest follows the existing patterns: a `Query` class, a loader, the repository and the reader. |
 
 **After Phase 1 design**: no new deviation from a principle. The design adds no vertex label, no
@@ -171,24 +176,29 @@ backend/infrahub/
 │   ├── models.py                         # CHANGED: SchemaItemCause; `causes` on the migration and the constraint info; process_diff reads the constants
 │   ├── validators/models/validate_migration.py   # CHANGED: the payload leaves `causes` out
 │   ├── schema/
-│   │   ├── derivation.py                 # NEW: SchemaValueRef, SchemaDerivation
+│   │   ├── derivation.py                 # NEW: SchemaValueRef, SchemaDerivation and the builders of references
+│   │   ├── path_rewrite_derivation.py    # NEW: path_property_derivations, the records of a rewrite of path properties
+│   │   ├── basenode_schema.py            # CHANGED: rewrite_schema_paths returns a SchemaPathRewrite; set_rewritten_paths writes it
 │   │   ├── schema_branch.py              # CHANGED: the steps of R4 and the three phase methods return records
 │   │   └── node_inheritance_handler.py   # CHANGED: inherit_from_interface returns records
 │   └── schema_change/
 │       ├── enums.py                      # CHANGED: the new edge type
 │       ├── cypher_names.py               # CHANGED: the name of the new edge type
-│       ├── applier.py                    # CHANGED: apply returns AppliedSchema; records of the path rewrite; a method that applies without processing
+│       ├── applier.py                    # CHANGED: SchemaProcessor; the applier takes a processor; apply returns AppliedSchema with the records of the path rewrite and of processing
+│       ├── schema_processor.py           # NEW: SchemaBranchProcessor, the processor that the factory gives the applier
 │       ├── field_name_changes.py         # CHANGED: rewrite_paths returns the records of the path rewrite
 │       ├── candidate.py                  # CHANGED: reads AppliedSchema; calls the linker in _validate
+│       ├── operation_names.py            # NEW: operation_names_after_load, for the linker and the refusal renderer
 │       ├── cause_linker.py               # NEW: SchemaCauseLinker
 │       ├── validation_refusal.py         # NEW: ValidationRefusalRenderer
 │       ├── application_runner.py         # CHANGED: the warning of FR-004
 │       ├── record_serializer.py          # CHANGED: the causes of a migration as query parameters; a link from properties
 │       ├── repository.py                 # CHANGED: SchemaChangeMigrationCreateQuery creates the edges
 │       ├── history_reader.py             # CHANGED: SchemaOperationMigrationPageQuery, list_operation_migrations
-│       └── factory.py                    # CHANGED: builds the candidate builder with the linker
+│       └── factory.py                    # CHANGED: builds the candidate builder with the linker, and the applier with SchemaBranchProcessor
+├── exceptions.py                         # CHANGED: SchemaDerivationError
 ├── api/
-│   └── schema.py                         # CHANGED: _validate_migrations builds its text with the renderer
+│   └── schema.py                         # CHANGED: SchemaMigrationValidator.validate builds its text with the renderer
 └── graphql/
     ├── types/schema_change.py            # CHANGED: the field, the enum, the page type, the edge type
     ├── resolvers/schema_change.py        # CHANGED: the value of an operation node; the new resolver
@@ -196,13 +206,18 @@ backend/infrahub/
 
 backend/tests/
 ├── unit/core/schema/
-│   └── test_schema_derivations.py        # NEW: the records of each step
+│   ├── test_schema_branch_derivations.py # NEW: the records of each step
+│   ├── test_schema_branch_processing_step_guard.py   # NEW: SC-003, the guard on the steps of schema processing
+│   ├── test_derivation.py                # NEW: the rules of a reference and a record; the text of an entry
+│   ├── test_basenode_schema.py           # CHANGED: the result of the rewrite of path properties
+│   └── test_node_inheritance.py          # CHANGED: the records of inherit_from_interface
 ├── unit/core/migrations/schema/
-│   └── test_apply_migration_payload.py   # NEW: the causes through JSON; the validation payload without them
+│   └── test_models.py                    # NEW: the causes of the migration flow payload through JSON
+├── unit/core/validators/models/
+│   └── test_validate_migration.py        # NEW: the validation workflow payload without the causes
 ├── unit/core/schema_change/
 │   ├── cause_matrix_cases.py             # NEW: the scenarios and the contexts of the matrix
 │   ├── test_cause_matrix.py              # NEW: SC-001, SC-002 (first part), SC-003 and its guard on derived values
-│   ├── test_processing_step_guard.py     # NEW: SC-003, the guard on the steps of schema processing
 │   ├── test_cause_linker.py              # NEW
 │   ├── test_validation_refusal.py        # NEW
 │   ├── test_applier*.py, test_candidate.py, test_operation_builder.py, conftest.py   # CHANGED: read AppliedSchema
@@ -213,7 +228,7 @@ backend/tests/
 │   ├── test_history_reader.py            # CHANGED: the page of an operation
 │   └── test_delete_by_branch.py          # CHANGED: no edge left
 ├── component/graphql/queries/test_schema_change.py   # CHANGED: the new field
-├── component/api/test_40_schema.py       # CHANGED: one new test; two expected texts
+├── component/api/test_40_schema.py       # CHANGED: one new test of the check endpoint; two expected texts
 ├── component/cli/test_core_schema_update.py          # CHANGED: builds the candidate builder with the linker; the links of an update
 ├── functional/schema_change/test_schema_change_history.py   # CHANGED: User Story 1, scenario 1; one expected text
 ├── integration/schema_lifecycle/test_schema_validator_stored_data.py   # CHANGED: one expected text
@@ -246,8 +261,11 @@ mutation):
 ```text
 SchemaCandidateBuilder.from_schema_root  /  from_operations
 ├─ SchemaOperationBuilder.build            -> operations, direct-load schema, diff
-├─ SchemaChangeApplier.apply               -> AppliedSchema(schema, derivations)         CHANGED
-│  └─ SchemaBranch.process()               -> list[SchemaDerivation]                     CHANGED
+├─ SchemaChangeApplier.apply               -> AppliedSchema(schema, rewrite_derivations,
+│  │                                           processing_derivations)                   CHANGED
+│  ├─ FieldNameChanges.rewrite_paths       -> records of the path rewrite                CHANGED
+│  └─ SchemaProcessor.process              -> list[SchemaDerivation]                     NEW
+│     └─ SchemaBranch.process()            -> list[SchemaDerivation]                     CHANGED
 ├─ SchemaCandidateComparer.differing_kinds
 └─ SchemaCandidateBuilder._validate
    ├─ branch_schema.diff(schema)
@@ -273,7 +291,7 @@ SchemaChangeApplicationRunner.run(candidate)
 
 ```text
 api/schema.py::load_schema  /  check_schema
-└─ _validate_migrations(constraints, operations, ...)                                    CHANGED
+└─ SchemaMigrationValidator.validate(branch, candidate, context)                         CHANGED
    ├─ workflow SCHEMA_VALIDATE_MIGRATION   -> responses
    └─ ValidationRefusalRenderer.render(responses, constraints, operations)               NEW
 ```
@@ -315,7 +333,7 @@ later issue starts from it and replaces nothing that a user reads:
    list, each with its unit test. The matrix reaches 0 items without a cause.
 3. **User Story 1.** The cause on the items, the edge, the create statement, the page query, the
    loader and the GraphQL field.
-4. **User Story 2.** The refusal renderer and its call in `_validate_migrations`.
+4. **User Story 2.** The refusal renderer and its call in `SchemaMigrationValidator.validate`.
 5. **Close.** The warning of FR-004, the benchmarks, the knowledge document, the generated files
    and the changelog fragments.
 
@@ -384,4 +402,4 @@ dropdown or enum mutation stores no link.
 | Deviation | Why it is needed | Simpler alternative rejected because |
 | --- | --- | --- |
 | About 12 steps of `SchemaBranch.process` return records (principle VII) | A derived migration or validation has no line in the user's file. Only the step that calculated the value knows which value it read. | A table of which value derives from which goes out of date without an error. Processing the schema once for each operation costs about 275 ms each on the core schema. Linking an item to every operation of its kind names operations that are not causes. The brief rejects all three. |
-| No E2E test (principle IV). Accepted by the owner on 2026-12-01 | The feature has no front-end view. A user reads it through the GraphQL query and the error text of two REST endpoints. | An E2E test with Playwright would drive no page. The functional test of a load, the component test of the two endpoints and the Integration Docker test cover the two user stories through the API. |
+| No E2E test (principle IV). Accepted by the owner on 2026-12-01 | The feature has no front-end view. A user reads it through the GraphQL query and the error text of two REST endpoints. | An E2E test with Playwright would drive no page. The functional test of a load, the component test of the check endpoint and the Integration Docker test cover the two user stories through the API. |
