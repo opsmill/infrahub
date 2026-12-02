@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
@@ -19,7 +19,15 @@ if TYPE_CHECKING:
 MESSAGE_SEPARATOR = ",\n"
 """Joins the messages of the failing nodes of one validation."""
 
-type _ValidationKey = tuple[str, SchemaPathType, str, str | None, str | None]
+
+class _ValidationKey(NamedTuple):
+    """The fields that match a response of the validation workflow with a validation; the schema ID is not compared."""
+
+    name: str
+    path_type: SchemaPathType
+    kind: str
+    field_name: str | None
+    property_name: str | None
 
 
 class ValidationRefusalRenderer:
@@ -35,7 +43,7 @@ class ValidationRefusalRenderer:
         """Return the refusal text, or `None` when no response holds a violation.
 
         Args:
-            constraints: The validations of the candidate, each with its causes.
+            constraints: The validations of the candidate, each with its causes, which a line names in their order.
             operations: The operations of the candidate, which the position of each cause indexes.
 
         """
@@ -59,7 +67,13 @@ class ValidationRefusalRenderer:
         )
 
     def _key(self, name: str, path: SchemaPath) -> _ValidationKey:
-        return name, path.path_type, path.schema_kind, path.field_name, path.property_name
+        return _ValidationKey(
+            name=name,
+            path_type=path.path_type,
+            kind=path.schema_kind,
+            field_name=path.field_name,
+            property_name=path.property_name,
+        )
 
     def _order(self, response: SchemaValidatorPathResponseData) -> tuple[str, str, str, str]:
         path = response.schema_path
@@ -83,10 +97,7 @@ class ValidationRefusalRenderer:
         return f"{path.schema_kind}.{path.field_name}"
 
     def _causes(self, causes: Sequence[SchemaItemCause], operations: Sequence[OperationNames]) -> str:
-        phrases = [
-            self._cause(cause=cause, names=operations[cause.operation_position])
-            for cause in sorted(causes, key=lambda cause: cause.operation_position)
-        ]
+        phrases = [self._cause(cause=cause, names=operations[cause.operation_position]) for cause in causes]
         if not phrases:
             return "No cause is recorded for this validation."
         if len(phrases) == 1:

@@ -167,17 +167,17 @@ REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
         ),
     ),
     RefusalLineTestCase(
-        name="several_causes_in_the_order_of_the_operations",
+        name="several_causes_in_the_order_that_the_validation_holds_them",
         operations=[NAME_CONSTRAINT, ROLE_UNIQUE],
         validation=constraint(
             name=UNIQUENESS_CONSTRAINTS,
             path=node_path(kind=DEVICE, property_name="uniqueness_constraints"),
-            causes=[stated(0), derived(1)],
+            causes=[derived(position=1), stated(position=0)],
         ),
         expected_line=(
             "node.uniqueness_constraints.update on InfraDevice failed. "
-            "Causes: the change of 'uniqueness_constraints' on InfraDevice; "
-            "the change of 'unique' on the attribute 'role' of InfraDevice (derived by schema processing)."
+            "Causes: the change of 'unique' on the attribute 'role' of InfraDevice (derived by schema processing); "
+            "the change of 'uniqueness_constraints' on InfraDevice."
         ),
     ),
     RefusalLineTestCase(

@@ -235,7 +235,8 @@ core schema update has no such line.
 - The line is `<validation> on <target> failed. <causes>`. The target is the kind for a path of the
   kind, and `<kind>.<field>` otherwise, with the names after the load. The causes are
   `No cause is recorded for this validation.`, `Cause: <phrase>.` or `Causes: <phrase>; <phrase>.`,
-  by operation position, with ` (derived by schema processing)` after a derived one.
+  in the order that the validation holds them, which the linker sets to the order of the operations,
+  with ` (derived by schema processing)` after a derived one.
 - A phrase names the kind and the element by their names after the load, as the target does, so a
   line names each kind and element one way. After the rename of the attribute `role` of
   `MatrixDevice` to `function`, a change of its `optional` reads
