@@ -230,7 +230,8 @@ copies the legacy field into `parameters` before it builds the operations.
   API server.
 - After `SchemaChangeRecorder.start` returns, `SchemaChangeApplicationRunner.run` logs
   `A migration of the schema change has no recorded cause` for each migration with no cause, with the
-  branch, the migration name and the schema path. A load that stores no schema change logs none.
+  branch, the ID of the schema change, the migration name and the schema path. A load that stores no
+  schema change logs none.
 
 What each way of changing the schema stores:
 

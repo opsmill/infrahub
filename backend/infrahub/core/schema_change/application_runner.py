@@ -99,7 +99,7 @@ class SchemaChangeApplicationRunner:
         cancellation does not stop, then the cancellation goes on; one already recorded as applied keeps that status.
 
         A candidate without operations is applied without storing a schema change, and a warning names the branch.
-        Once the schema change is stored, a warning names each migration that has no cause.
+        Once the schema change is stored, a warning names each migration that has no cause, with the schema change ID.
 
         Returns:
             The schema hash of the branch after the update.
@@ -129,7 +129,9 @@ class SchemaChangeApplicationRunner:
         recording = await self.recorder.start(
             branch=branch, operations=candidate.operations, at=at, user_id=user_id, source=source
         )
-        self._warn_about_migrations_without_cause(branch=branch, candidate=candidate)
+        self._warn_about_migrations_without_cause(
+            branch=branch, candidate=candidate, schema_change_id=recording.schema_change_id
+        )
 
         async def record_completion() -> None:
             await self.recorder.complete(recording=recording, branch=branch, user_id=user_id)
@@ -152,12 +154,15 @@ class SchemaChangeApplicationRunner:
             await self._record_failure(recording=recording, error=error_text(exc), user_id=user_id)
             raise
 
-    def _warn_about_migrations_without_cause(self, *, branch: Branch, candidate: SchemaCandidate) -> None:
+    def _warn_about_migrations_without_cause(
+        self, *, branch: Branch, candidate: SchemaCandidate, schema_change_id: str
+    ) -> None:
         for migration in candidate.validation.migrations:
             if not migration.causes:
                 log.warning(
                     "A migration of the schema change has no recorded cause",
                     branch=branch.name,
+                    schema_change_id=schema_change_id,
                     migration_name=migration.migration_name,
                     schema_path=migration.path.get_path(),
                 )

@@ -425,9 +425,9 @@ def _with_migrations(run_input: RunInput, migrations: list[SchemaUpdateMigration
     return replace(run_input, candidate=replace(run_input.candidate, validation=validation))
 
 
-def _no_cause_warnings(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str, str]]:
+def _no_cause_warnings(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str, str, str]]:
     return [
-        (event["branch"], event["migration_name"], event["schema_path"])
+        (event["branch"], event["schema_change_id"], event["migration_name"], event["schema_path"])
         for event in find_logged_events(caplog, event=NO_CAUSE_EVENT)
     ]
 
@@ -458,7 +458,7 @@ MIGRATIONS_WITH_AND_WITHOUT_CAUSE = [
 ]
 
 
-async def test_run_warns_for_each_migration_without_a_cause_with_the_branch_the_migration_name_and_the_schema_path(
+async def test_run_warns_for_each_migration_without_a_cause_with_the_branch_the_schema_change_and_the_schema_path(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     calls: list[SchemaApplicationCall] = []
@@ -473,8 +473,8 @@ async def test_run_warns_for_each_migration_without_a_cause_with_the_branch_the_
 
     assert [call.method for call in calls] == [RECORDER_START, EXECUTOR_EXECUTE, RECORDER_COMPLETE]
     assert _no_cause_warnings(caplog) == [
-        ("runner-branch", "attribute.unique.update", "schema/TestCar/name/unique"),
-        ("runner-branch", "node.generate_profile.update", "schema/TestCar"),
+        ("runner-branch", RECORDED_SCHEMA_CHANGE_ID, "attribute.unique.update", "schema/TestCar/name/unique"),
+        ("runner-branch", RECORDED_SCHEMA_CHANGE_ID, "node.generate_profile.update", "schema/TestCar"),
     ]
 
 
