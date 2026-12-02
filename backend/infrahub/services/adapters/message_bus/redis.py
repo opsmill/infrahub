@@ -93,6 +93,30 @@ end
 return {retried, dead}
 """
 
+# One script, so no read can deliver an entry, and make it pending, between choosing the trim threshold and trimming.
+TRIM_WORKED_STREAM_LUA = """
+local summary = redis.call('XPENDING', KEYS[1], ARGV[1])
+local threshold = false
+if tonumber(summary[1]) > 0 then
+    threshold = summary[2]
+else
+    for _, group in ipairs(redis.call('XINFO', 'GROUPS', KEYS[1])) do
+        local fields = {}
+        for index = 1, #group, 2 do
+            fields[group[index]] = group[index + 1]
+        end
+        if fields['name'] == ARGV[1] then
+            threshold = fields['last-delivered-id']
+            break
+        end
+    end
+end
+if not threshold or threshold == '0-0' then
+    return 0
+end
+return redis.call('XTRIM', KEYS[1], 'MINID', threshold)
+"""
+
 
 def _entry_id_text(entry_id: bytes | str) -> str:
     return entry_id.decode() if isinstance(entry_id, bytes) else entry_id
@@ -213,6 +237,7 @@ class RedisMessageBus(InfrahubMessageBus):
         self._consumer_tasks: list[asyncio.Task] = []
         self._handler_tasks: set[asyncio.Task] = set()
         self._deliver_due_script: AsyncScript
+        self._trim_worked_script: AsyncScript
         self._group_subscriptions: list[StreamSubscription] = []
         self._shutdown_event: asyncio.Event = asyncio.Event()
 
@@ -235,6 +260,9 @@ class RedisMessageBus(InfrahubMessageBus):
     async def _initialize(self) -> None:
         """Initialize Redis connection and streams."""
         self.connection = build_broker_redis_connection(self.settings)
+        # Registered before the consumers start, because a work queue consumer trims the stream on its first pass.
+        self._deliver_due_script = self.connection.register_script(DELIVER_DUE_MESSAGES_LUA)
+        self._trim_worked_script = self.connection.register_script(TRIM_WORKED_STREAM_LUA)
 
         if self.component_type == ComponentType.API_SERVER:
             await self._initialize_api_server()
@@ -244,7 +272,6 @@ class RedisMessageBus(InfrahubMessageBus):
             # A process that is neither a server nor a worker only sends or listens.
             return
 
-        self._deliver_due_script = self.connection.register_script(DELIVER_DUE_MESSAGES_LUA)
         self._consumer_tasks.append(asyncio.create_task(self._deliver_delayed_messages()))
 
     async def shutdown(self) -> None:
@@ -663,26 +690,14 @@ class RedisMessageBus(InfrahubMessageBus):
         The stream is trimmed up to the oldest entry still pending in the
         group, so entries a crashed worker never acknowledged stay claimable.
         With nothing pending, everything before the group's last delivered
-        entry is acknowledged history and can go.
+        entry is acknowledged history and can go. Redis chooses the threshold
+        and trims in one script, so an entry another worker reads meanwhile
+        is never trimmed while it is pending.
         """
         if not subscription.group:
             return
 
-        pending_summary = await self.connection.xpending(subscription.stream, subscription.group)
-        threshold = pending_summary.get("min") if pending_summary.get("pending") else None
-
-        if threshold is None:
-            group_name = subscription.group.encode()
-            groups = await self.connection.xinfo_groups(subscription.stream)
-            for group_info in groups:
-                if group_info.get("name") in {group_name, subscription.group}:
-                    threshold = group_info.get("last-delivered-id")
-                    break
-
-        if threshold in {None, b"0-0", "0-0"}:
-            return
-
-        await self.connection.xtrim(subscription.stream, minid=threshold, approximate=False)
+        await self._trim_worked_script(keys=[subscription.stream], args=[subscription.group])
 
     async def _remove_stale_consumers(self, subscription: StreamSubscription) -> None:
         """Delete the group's consumers that hold no pending entry and have not read anything for a long time.
