@@ -95,7 +95,7 @@ Each validation line has these parts:
 - `Cause:` followed by the change in your file, or `Causes:` followed by several changes separated by semicolons. The text of a change names the kind, the attribute or the relationship, and the property, such as `the change of 'unique' on the attribute 'serial' of InfraDevice`.
 - `(derived by schema processing)` after a change when your file did not set the validated value itself, and Infrahub derived that value from the change when it processed the schema. In the example, Infrahub adds the constraint `serial__value` to the `uniqueness_constraints` of `InfraDevice` because the file sets `unique: true` on `serial`, so Infrahub also validates the uniqueness constraints of the kind.
 
-`No cause is recorded for this validation.` at the end of a line means that no change in your file caused the validation. For example, a schema that Infrahub processed before an upgrade can lack a value that Infrahub derives today. Infrahub then also validates that value, although your file does not set it. The messages under the line still name each node that fails the validation.
+`No cause is recorded for this validation.` at the end of a line means that Infrahub did not link the validation to a change in your file. For example, a schema that Infrahub processed before an upgrade can lack a value that Infrahub derives today. Infrahub then also validates that value, although your file does not set it. The messages under the line still name each node that fails the validation.
 
 A line can name an attribute, a relationship or a property differently from your file:
 
