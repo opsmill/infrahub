@@ -557,6 +557,8 @@ async def test_schema_load_endpoint_constraints_not_valid(
         )
 
     error_message = (
+        "attribute.parameters.regex.update on TestPerson.name failed."
+        " Cause: the change of 'parameters.regex' on the attribute 'name' of TestPerson.\n"
         "Attribute-level 'regex' constraint violation on schema 'TestPerson'."
         f" Node (John) is not compliant."
         f" The error relates to field name='{person_john_main.name.value}'."
@@ -613,6 +615,8 @@ async def test_schema_load_absent_choice_rejected_while_in_use(
         )
 
     error_message = (
+        "attribute.choices.update on TestCriticality.status failed."
+        " Cause: the change of 'choices' on the attribute 'status' of TestCriticality.\n"
         "Attribute-level 'choices' constraint violation on schema 'TestCriticality'."
         " Node (Med) is not compliant. The error relates to field status='passive'."
     )
@@ -621,6 +625,68 @@ async def test_schema_load_absent_choice_rejected_while_in_use(
     status_choices = registry.schema.get(name="TestCriticality", branch=default_branch).get_attribute("status").choices
     assert status_choices is not None
     assert sorted(choice.name for choice in status_choices) == ["active", "passive"]
+
+
+async def test_schema_check_and_load_refusal_names_the_change_that_caused_each_failed_validation(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    rpc_bus: BusRPCMock,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+    car_person_schema: SchemaBranch,
+    person_john_main: Node,
+    person_jane_main: Node,
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+    person_schema = {
+        "name": "Person",
+        "namespace": "Test",
+        "default_filter": "name__value",
+        "display_label": "name__value",
+        "branch": "aware",
+        "attributes": [
+            {"name": "name", "kind": "Text", "unique": True},
+            {"name": "height", "kind": "Number", "optional": True, "unique": True},
+        ],
+        "relationships": [{"name": "cars", "peer": "TestCar", "cardinality": "many", "direction": "inbound"}],
+    }
+
+    with client:
+        check_response = client.post(
+            "/api/schema/check",
+            headers=admin_headers,
+            json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
+        )
+        load_response = client.post(
+            "/api/schema/load",
+            headers=admin_headers,
+            json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
+        )
+
+    refusal = (
+        "attribute.unique.update on TestPerson.height failed."
+        " Cause: the change of 'unique' on the attribute 'height' of TestPerson.\n"
+        "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
+        " Node (John) is not compliant. The error relates to field height='180'.,\n"
+        "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
+        " Node (Jane) is not compliant. The error relates to field height='180'.\n"
+        "node.uniqueness_constraints.update on TestPerson failed."
+        " Cause: the change of 'unique' on the attribute 'height' of TestPerson (derived by schema processing).\n"
+        "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
+        " Node (John) is not compliant. The error relates to field height.value='180'.,\n"
+        "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
+        " Node (Jane) is not compliant. The error relates to field height.value='180'."
+    )
+    expected_body = {"data": None, "errors": [{"extensions": {"code": 422}, "message": refusal}]}
+    assert check_response.json() == expected_body
+    assert check_response.status_code == 422
+    assert load_response.json() == expected_body
+    assert load_response.status_code == 422
+    assert registry.schema.get(name="TestPerson", branch=default_branch).get_attribute("height").unique is False
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])

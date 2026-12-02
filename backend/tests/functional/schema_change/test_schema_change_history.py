@@ -427,18 +427,23 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
             "data": None,
             "errors": [
                 {
-                    "message": ",\n".join(
+                    "message": "\n".join(
                         [
-                            *(
-                                f"Node-level 'uniqueness_constraints' constraint violation on schema '{CARD_KIND}'. "
-                                f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
-                                f"The error relates to field name.value='{SHARED_CARD_NAME}'."
-                                for card_id in card_ids
-                            ),
-                            *(
+                            f"attribute.unique.update on {CARD_KIND}.name failed. "
+                            f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND}.",
+                            ",\n".join(
                                 f"Attribute-level 'unique' constraint violation on schema '{CARD_KIND}'. "
                                 f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
                                 f"The error relates to field name='{SHARED_CARD_NAME}'."
+                                for card_id in card_ids
+                            ),
+                            f"node.uniqueness_constraints.update on {CARD_KIND} failed. "
+                            f"Cause: the change of 'unique' on the attribute 'name' of {CARD_KIND} "
+                            "(derived by schema processing).",
+                            ",\n".join(
+                                f"Node-level 'uniqueness_constraints' constraint violation on schema '{CARD_KIND}'. "
+                                f"Node ({CARD_KIND}(ID: {card_id})) is not compliant. "
+                                f"The error relates to field name.value='{SHARED_CARD_NAME}'."
                                 for card_id in card_ids
                             ),
                         ]

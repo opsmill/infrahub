@@ -57,6 +57,7 @@ from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolve
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
 from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
+from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
     SchemaValidateMigrationData,
@@ -82,6 +83,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
+    from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
 
@@ -402,6 +404,8 @@ async def _validate_migrations(
     branch: Branch,
     candidate_schema: SchemaBranch,
     constraints: list[SchemaUpdateConstraintInfo],
+    operations: Sequence[SchemaOperation],
+    renderer: ValidationRefusalRenderer,
     service: InfrahubServices,
     context: InfrahubContext,
 ) -> None:
@@ -418,9 +422,9 @@ async def _validate_migrations(
         parameters={"message": validate_migration_data},
         priority=WorkflowPriority.HIGH,
     )
-    error_messages = [violation.message for response in responses for violation in response.violations]
-    if error_messages:
-        raise SchemaNotValidError(",\n".join(error_messages))
+    refusal = renderer.render(responses=responses, constraints=constraints, operations=operations)
+    if refusal is not None:
+        raise SchemaNotValidError(refusal)
 
 
 @router.post("/load")
@@ -454,6 +458,7 @@ async def load_schema(
         )
 
     candidate_builder = build_schema_candidate_builder()
+    refusal_renderer = ValidationRefusalRenderer()
     service: InfrahubServices = request.app.state.service
     coordinator = SchemaUpdateCoordinator(
         db=db,
@@ -505,6 +510,8 @@ async def load_schema(
             branch=branch,
             candidate_schema=candidate.schema,
             constraints=result.constraints,
+            operations=candidate.operations,
+            renderer=refusal_renderer,
             service=service,
             context=context,
         )
@@ -556,6 +563,7 @@ async def check_schema(
     _: AccountSession = Depends(get_current_user),
 ) -> JSONResponse:
     candidate_builder = build_schema_candidate_builder()
+    refusal_renderer = ValidationRefusalRenderer()
     service: InfrahubServices = request.app.state.service
     log.info("schema_check_request", branch=branch.name)
 
@@ -589,6 +597,8 @@ async def check_schema(
         branch=branch,
         candidate_schema=candidate.schema,
         constraints=candidate.validation.constraints,
+        operations=candidate.operations,
+        renderer=refusal_renderer,
         service=service,
         context=context,
     )
