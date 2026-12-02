@@ -1,0 +1,44 @@
+backend/infrahub/core/schema_change/cause_linker.py
+  s_25875543778106::t_01ce83ba3cabbe 16,20,22-24
+backend/infrahub/core/schema_change/candidate.py
+  s_25875543778106::t_323bad89e950b7 7
+backend/infrahub/core/schema_change/operation_builder.py
+  s_25875543778106::t_323bad89e950b7 9,13
+backend/infrahub/core/schema/schema_branch.py
+  s_25875543778106::t_0f83f4ef3db4a5 32,94-115,156,161,2204,2222-2223,2234,2321,2323,2415-2416,2457,2468,2475,2520-2521,2895,2905,2915,2938,2942,2954,2965-2967,2975-2978,2987,2998-3000,3248,3267,3599-3601
+  s_25875543778106::t_fef9a6d2ceb070 3602
+backend/infrahub/core/schema/node_inheritance_handler.py
+  s_25875543778106::t_ca1e1003e6ce45 4-7,9-10,12-14,260,279,300,321
+backend/infrahub/core/constants/schema.py
+  s_25875543778106::t_8ce7b0daf17a9c 13-38
+backend/infrahub/core/schema_change/field_name_changes.py
+  s_25875543778106::t_36c41771c97bd9 8
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_25875543778106::t_0699b1ed6908b7 20,24
+backend/infrahub/core/schema/derivation.py
+  s_25875543778106::t_b3bb72ac3c3585 8
+  s_25875543778106::t_a0e868335438bd 34
+backend/infrahub/core/schema_change/operations.py
+  s_25875543778106::t_323bad89e950b7 8-9
+backend/infrahub/core/schema_change/applier.py
+  s_25875543778106::t_323bad89e950b7 9
+backend/infrahub/core/schema/basenode_schema.py
+  s_25875543778106::t_9314e7fc812bdd 47-51
+  s_25875543778106::t_e88a907b069c2c 16,18,20-21,24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cb14eba0b4b5b3d846f6692c51dee1943cd97da",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
