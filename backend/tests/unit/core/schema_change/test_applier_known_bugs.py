@@ -31,6 +31,8 @@ from tests.unit.core.schema_change.helpers import (
 INTERFACES_IDENTIFIER = "interfaceholder__interfaces"
 EXAMPLE_NAMESPACE = "Example"
 EXAMPLE_EQUIPMENT_KIND = f"{EXAMPLE_NAMESPACE}Equipment"
+EXAMPLE_AREA_KIND = f"{EXAMPLE_NAMESPACE}Area"
+EXAMPLE_DEVICE_KIND = f"{EXAMPLE_NAMESPACE}Device"
 
 
 def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaLoadResult:
@@ -225,20 +227,24 @@ def _device_node(*, inherit_from: list[str]) -> NodeSchema:
     return NodeSchema(name="Device", namespace=EXAMPLE_NAMESPACE, inherit_from=inherit_from)
 
 
+def _process_with_the_internal_schema(schema_root: SchemaRoot) -> SchemaBranch:
+    """Return the internal schema and the kinds of a schema file, processed, with an ID on every element."""
+    schema = SchemaBranch(cache={}, name="main")
+    for root in (SchemaRoot(**internal_schema), schema_root):
+        root.generate_uuid()
+        schema.load_schema(schema=root)
+    schema.process()
+    return schema
+
+
 def _equipment_base_schema() -> SchemaBranch:
     """Return the processed internal schema with a generic whose human friendly ID names its unique attribute."""
-    schema = SchemaBranch(cache={}, name="main")
-    for schema_root in (
-        SchemaRoot(**internal_schema),
+    return _process_with_the_internal_schema(
         SchemaRoot(
             generics=[_equipment_generic(name_state=HashableModelState.PRESENT, human_friendly_id=["name__value"])],
             nodes=[_device_node(inherit_from=[EXAMPLE_EQUIPMENT_KIND])],
-        ),
-    ):
-        schema_root.generate_uuid()
-        schema.load_schema(schema=schema_root)
-    schema.process()
-    return schema
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -278,3 +284,36 @@ def test_a_node_that_stops_inheriting_the_attribute_of_its_human_friendly_id_can
     result = _load_through_operations(branch_schema=base_schema, schema_root=test_case.schema_file())
 
     result.schema.duplicate().process()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason=(
+        "processing adds the generic of the hierarchy to the generics that the node inherits from after the "
+        "inheritance step has run, so the node gets the attributes of that generic only in the next processing run"
+    ),
+)
+def test_a_node_that_joins_a_hierarchy_inherits_the_attributes_of_the_hierarchical_generic_in_the_same_load() -> None:
+    base_schema = _process_with_the_internal_schema(
+        SchemaRoot(
+            generics=[
+                GenericSchema(
+                    name="Area",
+                    namespace=EXAMPLE_NAMESPACE,
+                    hierarchical=True,
+                    attributes=[AttributeSchema(name="area_code", kind="Text", optional=True)],
+                )
+            ],
+            nodes=[_device_node(inherit_from=[])],
+        )
+    )
+
+    result = _load_through_operations(
+        branch_schema=base_schema,
+        schema_root=SchemaRoot(
+            nodes=[NodeSchema(name="Device", namespace=EXAMPLE_NAMESPACE, hierarchy=EXAMPLE_AREA_KIND)]
+        ),
+    )
+
+    assert result.schema.get(name=EXAMPLE_DEVICE_KIND, duplicate=False).attribute_names == ["area_code"]
