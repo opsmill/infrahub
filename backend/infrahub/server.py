@@ -41,6 +41,7 @@ from infrahub.graphql.api.endpoints import router as graphql_router
 from infrahub.lock import initialize_lock
 from infrahub.log import clear_log_context, get_logger, set_log_data
 from infrahub.middleware import ConditionalGZipMiddleware, InfrahubCORSMiddleware
+from infrahub.schema.export.runner import build_schema_export_runner
 from infrahub.services import InfrahubServices
 from infrahub.storage import InfrahubObjectStorage
 from infrahub.storage_encryption.codec import build_storage_codec
@@ -79,6 +80,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
         retry_policy_observers=[SustainedLoadMetricsObserver()],
     )
     application.state.admission_enabled = config.SETTINGS.api.backpressure_enabled
+    application.state.schema_export_runner = build_schema_export_runner(schema_registry=registry)
 
     # Initialize trace
     if config.SETTINGS.trace.enable:
@@ -143,6 +145,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
 
 
 async def shutdown(application: FastAPI) -> None:
+    application.state.schema_export_runner.shutdown()
     await application.state.service.shutdown()
     await application.state.db.close()
 

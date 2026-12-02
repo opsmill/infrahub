@@ -20,7 +20,7 @@ export function SearchAnywhereGroup({
   return (
     <Col
       className={classNames(
-        "mt-2 min-h-0 shrink-0 gap-0 rounded-xl border bg-input shadow-card",
+        "mt-2 min-h-0 shrink-0 gap-0 overflow-hidden rounded-xl border bg-input shadow-card",
         className
       )}
     >

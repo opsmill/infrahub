@@ -163,7 +163,7 @@ class SearchDocs:
         self._heading_documents: list[dict] = []
         self._heading_index: Index | None = None
 
-    def _load_json(self) -> None:
+    def _load_json(self) -> Index:
         """The structure of search-index.json is organized into an array of 3 arrays representing indexes for:
 
         [titleDocuments, headingDocuments, contentDocuments].
@@ -205,7 +205,7 @@ class SearchDocs:
                 self._title_documents = search_index[0]["documents"]
                 heading_json = search_index[1]
                 self._heading_documents = heading_json["documents"]
-                self._heading_index = Index.load(heading_json["index"])
+                heading_index = Index.load(heading_json["index"])
         except FileNotFoundError as exc:
             raise NodeNotFoundError(
                 identifier=str(config.SETTINGS.main.docs_index_path),
@@ -213,10 +213,13 @@ class SearchDocs:
                 node_type="file",
             ) from exc
 
+        self._heading_index = heading_index
+        return heading_index
+
     @property
     def heading_index(self) -> Index:
         if not self._heading_index:
-            self._load_json()
+            return self._load_json()
 
         return self._heading_index
 
