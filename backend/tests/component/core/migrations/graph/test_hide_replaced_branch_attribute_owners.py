@@ -13,11 +13,12 @@ from infrahub.database import InfrahubDatabase
 from tests.component.core.diff.merge.conftest import get_diff_coordinator, get_diff_merger
 from tests.helpers.ownership import add_node, create_car
 
-# An owner edge as an earlier release stored it: an owner write on a branch left the edge of the default branch active.
+# An owner or source edge as an earlier release stored it: a write on a branch left the edge of the default branch
+# active.
 ADD_OWNER_EDGE = """
 MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(a:Attribute {name: "color"})
 MATCH (owner:Node {uuid: $owner_id})
-CREATE (a)-[:HAS_OWNER {branch: $branch, branch_level: $branch_level, status: "active", from: $at, to: $to}]->(owner)
+CREATE (a)-[:%(edge_type)s {branch: $branch, branch_level: $branch_level, status: "active", from: $at, to: $to}]->(owner)
 """
 # The close of an owner edge, as an earlier release stored a change or a removal of the owner.
 CLOSE_OWNER_EDGE = """
@@ -27,7 +28,7 @@ SET r.to = $at
 """
 ACTIVE_OWNERS = """
 MATCH (:Node {uuid: $node_id})-[:HAS_ATTRIBUTE]->(a:Attribute {name: "color"})
-MATCH (a)-[r:HAS_OWNER]->(owner:Node)
+MATCH (a)-[r:%(edge_type)s]->(owner:Node)
 WHERE %(branch_filter)s
 WITH owner, r
 ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -35,18 +36,24 @@ WITH owner, head(collect(r)) AS latest
 WHERE latest.status = "active"
 RETURN owner.uuid AS owner_id
 """
+SOURCE_EDGE_TYPE = "HAS_SOURCE"
 DELETED_EDGES = """
-MATCH (:Attribute)-[r:HAS_OWNER {status: "deleted"}]->(owner:Node)
+MATCH (:Attribute)-[r:%(edge_type)s {status: "deleted"}]->(owner:Node)
 RETURN owner.uuid AS owner_id, r.branch AS branch, r.from AS from
 ORDER BY owner_id, branch, from
 """
 
 
 async def _add_owner_edge(
-    db: InfrahubDatabase, branch: Branch, node_id: str, owner_id: str, to: Timestamp | None = None
+    db: InfrahubDatabase,
+    branch: Branch,
+    node_id: str,
+    owner_id: str,
+    to: Timestamp | None = None,
+    edge_type: str = "HAS_OWNER",
 ) -> None:
     await db.execute_query(
-        query=ADD_OWNER_EDGE,
+        query=ADD_OWNER_EDGE % {"edge_type": edge_type},
         params={
             "node_id": node_id,
             "owner_id": owner_id,
@@ -59,17 +66,18 @@ async def _add_owner_edge(
 
 
 async def _active_owner_ids(
-    db: InfrahubDatabase, branch: Branch, node_id: str, at: Timestamp | None = None
+    db: InfrahubDatabase, branch: Branch, node_id: str, at: Timestamp | None = None, edge_type: str = "HAS_OWNER"
 ) -> set[str]:
     branch_filter, params = branch.get_query_filter_path(at=at)
     records = await db.execute_query(
-        query=ACTIVE_OWNERS % {"branch_filter": branch_filter}, params={**params, "node_id": node_id}
+        query=ACTIVE_OWNERS % {"branch_filter": branch_filter, "edge_type": edge_type},
+        params={**params, "node_id": node_id},
     )
     return {record["owner_id"] for record in records}
 
 
-async def _deleted_edges(db: InfrahubDatabase) -> list[dict]:
-    return [dict(record) for record in await db.execute_query(query=DELETED_EDGES)]
+async def _deleted_edges(db: InfrahubDatabase, edge_type: str = "HAS_OWNER") -> list[dict]:
+    return [dict(record) for record in await db.execute_query(query=DELETED_EDGES % {"edge_type": edge_type})]
 
 
 async def test_default_branch_owner_closed_after_the_branch_start_is_hidden_on_the_branch(
@@ -285,3 +293,61 @@ async def test_merged_branch_gets_no_deleted_edge(
 
     assert result.errors == []
     assert await _deleted_edges(db=db) == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "extra"),
+    [
+        pytest.param(InfrahubKind.ACCOUNTGROUP, {}, id="account-group"),
+        pytest.param(InfrahubKind.REPOSITORY, {"location": "git@github.com:user/repo01.git"}, id="repository"),
+    ],
+)
+async def test_default_branch_source_that_the_branch_replaced_is_hidden_and_the_merge_keeps_the_branch_source(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    kind: str,
+    extra: dict[str, str],
+) -> None:
+    main_source = await add_node(db=db, kind=kind, name="main-source", **extra)
+    branch_source = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="branch-source")
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    car = await create_car(db=db, name="volt", person=person)
+    await _add_owner_edge(
+        db=db, branch=default_branch, node_id=car.id, owner_id=main_source.id, edge_type=SOURCE_EDGE_TYPE
+    )
+    branch = await create_branch(db=db, branch_name="branch1")
+    await _add_owner_edge(db=db, branch=branch, node_id=car.id, owner_id=branch_source.id, edge_type=SOURCE_EDGE_TYPE)
+    before_upgrade = Timestamp()
+    assert await _active_owner_ids(db=db, branch=branch, node_id=car.id, edge_type=SOURCE_EDGE_TYPE) == {
+        main_source.id,
+        branch_source.id,
+    }
+
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
+    deleted_edges = await _deleted_edges(db=db, edge_type=SOURCE_EDGE_TYPE)
+    second_result = await Migration085().execute(migration_input=MigrationInput(db=db))
+
+    assert result.errors == []
+    assert second_result.errors == []
+    assert [(edge["owner_id"], edge["branch"]) for edge in deleted_edges] == [(main_source.id, branch.name)]
+    assert await _deleted_edges(db=db, edge_type=SOURCE_EDGE_TYPE) == deleted_edges
+    for at in (None, before_upgrade):
+        branch_car = await NodeManager.get_one(
+            db=db, id=car.id, branch=branch, at=at, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+        )
+        assert branch_car.color.source_id == branch_source.id
+    main_car = await NodeManager.get_one(
+        db=db, id=car.id, branch=default_branch, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    assert main_car.color.source_id == main_source.id
+
+    coordinator = await get_diff_coordinator(db=db, branch=branch)
+    await coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
+    merger = await get_diff_merger(db=db, branch=branch)
+    await merger.merge_graph(at=Timestamp())
+
+    assert await _active_owner_ids(db=db, branch=default_branch, node_id=car.id, edge_type=SOURCE_EDGE_TYPE) == {
+        branch_source.id
+    }
