@@ -106,7 +106,7 @@ describe("PcActionPicker", () => {
     store.set(proposedChangedState, initialProposedChange);
   });
 
-  test("shows the loading indicator while the available actions load", async () => {
+  test("shows only the loading indicator to a signed-in user while the available actions load", async () => {
     // GIVEN
     vi.mocked(getProposedChangeAvailableActions).mockReturnValue(new Promise(() => {}));
 
@@ -115,6 +115,9 @@ describe("PcActionPicker", () => {
 
     // THEN
     await expect.element(component.getByRole("status")).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Please login" }))
+      .not.toBeInTheDocument();
   });
 
   test("shows a disabled login prompt to a signed-out user", async () => {

@@ -19,7 +19,7 @@ interface PcStateButtonProps {
 }
 
 export const PcStateButton = ({ state = "open", setState }: PcStateButtonProps) => {
-  const auth = useAuth();
+  const { isAuthenticated } = useAuth();
   const { formState } = useFormContext();
 
   const isLoading = formState.isSubmitting || formState.isValidating;
@@ -30,7 +30,7 @@ export const PcStateButton = ({ state = "open", setState }: PcStateButtonProps) 
     <Combobox open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <div className={classNames("flex border-0 p-0")}>
-          {auth?.user?.id ? (
+          {isAuthenticated ? (
             <PcSplitActionButton
               label={state && pcStatesList[state] && pcStatesList[state].message}
               variant={"primary"}

@@ -28,23 +28,35 @@ export function PcActionPicker<TAction extends string>({
   buttons,
   list: List,
 }: PcActionPickerProps<TAction>) {
-  const auth = useAuth();
-
+  const { isAuthenticated } = useAuth();
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<TAction>(defaultAction);
+
+  const triggerClassName = classNames(inputStyle, "flex border-0 p-0");
+
+  if (!isAuthenticated) {
+    return (
+      <div className={triggerClassName}>
+        <PcPlaceholderButton />
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className={triggerClassName}>
+        <LoadingIndicator />
+      </div>
+    );
+  }
 
   const ActionButton: ComponentType<ProposedChangeActionButtonProps> = buttons[action];
 
   return (
     <Combobox open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <div className={classNames(inputStyle, "flex border-0 p-0")}>
-          {isLoading && <LoadingIndicator />}
-          {!isLoading && auth?.user?.id ? (
-            <ActionButton onOpenMenu={() => setOpen(true)} />
-          ) : (
-            <PcPlaceholderButton />
-          )}
+        <div className={triggerClassName}>
+          <ActionButton onOpenMenu={() => setOpen(true)} />
         </div>
       </PopoverTrigger>
       <ComboboxContent fitTriggerWidth={false}>
