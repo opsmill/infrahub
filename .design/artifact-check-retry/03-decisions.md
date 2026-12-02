@@ -2,6 +2,77 @@
 
 Round 1 of phase 3, 2026-11-27. Sources: the user's messages in the design session, the prototype in `frontend/app/src/pages/_proto/artifact-check-retry/`, and the code of [opsmill/infrahub#11724](https://github.com/opsmill/infrahub/pull/11724) at `017662de5a`.
 
+## API: telling the categories apart, and many validators or checks (2026-12-02)
+
+The user asked how the view can tell the categories apart from the API, and whether it still works with many items. Sources: the production view (`frontend/app/src/entities/diff/`), the schema (`backend/infrahub/core/schema/definitions/core/propose_change_validator.py`), the GraphQL layer (`backend/infrahub/graphql/`) and `schema/schema.graphql`, on the base branch with #11724. Nothing was built or tested.
+
+### Categories
+
+- **The view already receives the type of each validator.** `GET_CORE_VALIDATORS` queries `CoreValidator(proposed_change__ids: [$id])` and reads `__typename` (`frontend/app/src/entities/diff/api/get-validators-from-api.ts:5,43`). Today's pie charts already group by it (`frontend/app/src/entities/diff/ui/checks/checks-summary.tsx:36-44`). Grouping the list into the four categories needs no backend change:
+  - `CoreArtifactValidator` → Artifacts
+  - `CoreGeneratorValidator` → Generators
+  - `CoreUserValidator` → User-defined checks
+  - `CoreDataValidator`, `CoreSchemaValidator`, `CoreRepositoryValidator` → System checks
+- **The query fetches a name only for artifact validators** (`definition`, lines 34-42). The detail query adds `repository` for repository validators (`get-validator-details-from-api.ts:22-41`). The new rows need the generator `definition` and the user validator's `check_definition` too; both relationships exist in the schema.
+- **The API cannot filter the `CoreValidator` list, or `CoreProposedChange.validations`, by kind.** The `kinds` filter exists only for IPAM generics (`backend/infrahub/graphql/manager.py:1153-1156`). Each concrete kind has its own query (`CoreArtifactValidator(proposed_change__ids: …)`), so one category can be loaded on its own, but System checks would take three queries.
+- **Not decided: where the repository tests of the Infrahub pytest plugin go.** The plugin creates a `CoreRepositoryValidator` labelled "Repository Tests Validator" (`backend/infrahub/pytest_plugin.py:33-47`). By type it lands in System checks, although users write those tests. Only its label and its checks' `kind` value "TestReport" tell it apart.
+
+### Many validators or checks
+
+What the API does:
+
+- **No default or maximum page size.** A list or relationship query without `limit` returns every row (`backend/infrahub/graphql/resolvers/resolver.py:207-211`; `backend/infrahub/core/query/__init__.py:619-627`).
+- **The `checks` relationship accepts `limit`, `offset`, `count` and filters on `conclusion` and `severity`**, and `count` applies the same filters (`backend/infrahub/graphql/resolvers/many_relationship.py:154-209`; `schema/schema.graphql:1539`).
+- **With `limit` or `offset`, the `checks` field runs one database query per validator** instead of one batched read (`many_relationship.py:182-209`).
+
+What today's view does:
+
+- **The list query loads every check of every validator** (`conclusion` and `severity`, no limit; `get-validators-from-api.ts:22-33`), and no component reads them. With the worst-case data that is about 2,000 checks on every load.
+- **The detail pages checks with `limit`, `offset` and `count`**: 10 per page by default, 10, 20 or 50 allowed (`frontend/app/src/shared/hooks/usePagination.ts:6-8`). The page is one URL parameter, shared by every open validator (`usePagination.ts:33-36`).
+- **Each check card sends its own query** (`frontend/app/src/entities/diff/ui/checks/check.tsx:81`), so a page of 50 checks sends 50 more requests.
+- **No polling of validators or checks** (`frontend/app/src/entities/diff/ui/queries/get-validators.query.ts:9-15`). The retry and running states of the design need the view to refresh while a validator runs.
+
+What the new view needs:
+
+- Frontend:
+  - Remove the unused `checks` selection from the list query. Load the failure count of each row with `checks(conclusion__values: [failure, unknown]) { count }`. That count is one query per validator, which suits tens of validators.
+  - In the detail panel, keep server pages of checks. Load failed checks first, with the `conclusion` filter, then the others. Reset the page when another validator is selected.
+  - Fetch the fields of a check card in the page query, not one query per card.
+  - Refresh the list while a validator runs.
+  - Not decided: whether a category with many validators shows its first rows and a "Show all" link. The list loads every validator, so that link needs no backend change.
+- Backend, only if a proposed change can have hundreds of validators: a `kinds` filter on `CoreValidator`, so each category can be paged and counted on its own.
+- Backend for phase 2: as listed in "What the backend supports for each action".
+
+## Split rev 5: one menu for "Run all" and "Retry failed" (2026-12-02)
+
+The user's note on rev 4: put "Run all" and "Retry failed" in one menu, next to the section titles of the list, on hover on each row of the list, and next to the title of the detail panel, as before. Rev 5 is in `frontend/app/src/pages/_proto/artifact-check-retry/split/rev-05.tsx`.
+
+| Place | Rev 4 | Rev 5 |
+| --- | --- | --- |
+| Summary | "Retry N failed" and "Run all" buttons | Unchanged |
+| Category title | Two buttons, always visible | ⋮ menu, always visible |
+| Row of the list | Two buttons over the end of the row, on hover | ⋮ menu at the end of the row, on hover. Its space is reserved, so the badge does not move |
+| Detail header | Two buttons, on hover | ⋮ menu, always visible, at the end of the header as in rev 3 |
+| Check card | One button, on hover | ⋮ menu with one item, "Retry" or "Run again", on hover |
+
+What the menu holds:
+
+- "Run all" first, then "Retry N failed", the same order of emphasis as in the summary.
+- Under each item, a line that says what it runs, or why it is unavailable: "Nothing failed", "Wait for this check to finish" or "Sign in to run checks".
+- "Retry failed" stays in the menu, disabled, when nothing failed, so the two items keep their place.
+
+Decisions someone could disagree with:
+
+- **The note says "modal"; rev 5 reads it as a menu**, a popover anchored to the ⋮ button. The note asks for the actions next to titles and rows, and a dialog would add a step to every action.
+- **The ⋮ of a category sits at the right end of its title row**, in the same column as the ⋮ of the rows, rather than right after the title text.
+- **Check cards use the same menu, on hover**, so every place works the same way. The note does not mention cards.
+- **The ⋮ of a row stays visible while its menu is open**, and after it closes, because focus returns to it. On touch screens it stays visible on the selected row.
+
+Changes from rev 4 that follow from the menu:
+
+- Each row has two tab stops instead of three (the row and its ⋮), about 24 in the worst case.
+- The knob "Actions of a row (rev 4)" applies only to rev 4.
+
 ## Lead direction from 2026-12-02: "List and detail" (split rev 4)
 
 On 2026-12-02 the user chose "List and detail" and asked for the changes below. They are in split rev 4 (`frontend/app/src/pages/_proto/artifact-check-retry/split/rev-04.tsx`). The section "Direction" further down records the earlier choice of "At every level"; that direction and its revisions stay in the prototype.
@@ -190,7 +261,7 @@ Not applied, because only the fixes were approved; each is still open:
 - **List width in "List and detail"**: 320 px (decided 2026-12-01).
 - **Failures shown per definition in "Failures first" rev 1**: fixed at 5. Rev 2 has no use for it.
 - **Check cards per page**: 10, as today.
-- **Actions of a row in "List and detail" rev 4**: on hover (the user's request of 2026-12-02). The knob keeps "Always shown" and "In a menu" for comparison.
+- **Actions in "List and detail"**: one ⋮ menu with "Run all" and "Retry failed" (rev 5, the user's note of 2026-12-02). Rev 4 showed buttons on hover; its knob keeps "Always shown" and "In a menu" for comparison.
 - **Name of the tab**: "CI Pipeline" (the user's request of 2026-12-02).
 
 ## One action model for every scope (rev 3, lead direction)

@@ -22,6 +22,7 @@ import { SplitRev01 } from "./split/rev-01";
 import { SplitRev02 } from "./split/rev-02";
 import { SplitRev03 } from "./split/rev-03";
 import { ROW_ACTIONS, type RowActions, SplitRev04 } from "./split/rev-04";
+import { SplitRev05 } from "./split/rev-05";
 import { TodayRev01 } from "./today/rev-01";
 import { OUTCOMES, type Outcome } from "./use-simulated-checks-v1";
 
@@ -239,6 +240,19 @@ const VARIANTS: Variant[] = [
             tabBadge={k.tabBadge as string}
             listWidth={k.listWidth as number}
             rowActions={k.rowActions as RowActions}
+          />
+        ),
+      },
+      {
+        rev: 5,
+        note: "Run all and Retry failed in one menu: next to each category title, on hover on each row, next to the detail title",
+        date: SPLIT_REV_4_DATE,
+        render: (k) => (
+          <SplitRev05
+            dataset={screen(k)}
+            outcome={outcome(k)}
+            tabBadge={k.tabBadge as string}
+            listWidth={k.listWidth as number}
           />
         ),
       },
