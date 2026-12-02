@@ -29,13 +29,8 @@ UNIQUENESS_CONSTRAINT_ENTRY_TEST_CASES: list[UniquenessConstraintEntryTestCase] 
         expected="name__value",
     ),
     UniquenessConstraintEntryTestCase(
-        name="paths_are_sorted_and_joined_by_a_comma",
-        paths=["name__value", "manufacturer__name", "color__value"],
-        expected="color__value,manufacturer__name,name__value",
-    ),
-    UniquenessConstraintEntryTestCase(
-        name="same_paths_in_another_order_give_the_same_entry",
-        paths=["color__value", "name__value", "manufacturer__name"],
+        name="paths_in_neither_sorted_nor_reverse_order_are_sorted_and_joined_by_a_comma",
+        paths=["name__value", "color__value", "manufacturer__name"],
         expected="color__value,manufacturer__name,name__value",
     ),
 ]

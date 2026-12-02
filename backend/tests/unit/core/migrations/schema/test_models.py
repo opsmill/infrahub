@@ -20,7 +20,7 @@ TWO_CAUSES = [
 ]
 
 
-def test_migration_flow_payload_keeps_the_causes_of_each_migration() -> None:
+def test_migration_flow_payload_writes_each_migration_whole_and_reads_its_causes_back() -> None:
     data = SchemaApplyMigrationData(
         branch=Branch(name="main", uuid=uuid4()),
         new_schema=full_schema_branch(),
