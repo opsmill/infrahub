@@ -9,8 +9,10 @@ import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { batchSearchResultsByKind } from "@/entities/navigation/domain/rules/batch-search-results-by-kind";
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
+import { useGetSearchResultObject } from "@/entities/navigation/ui/queries/get-search-result-objects.query";
 import {
   SEARCH_BATCH_SIZE,
   useGetSearchAnywhere,
@@ -21,7 +23,6 @@ import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/sea
 import {
   SearchResultNodeSummary,
   SearchResultNodeSummarySkeleton,
-  useGetSearchResultObject,
 } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
@@ -67,8 +68,8 @@ export const SearchNodes = () => {
         className="min-h-26 shrink"
         viewportRef={viewportRef}
       >
-        {rows.map((node) => (
-          <NodesOptions key={node.id} node={node} />
+        {batchSearchResultsByKind(rows, SEARCH_BATCH_SIZE).map(({ node, batchIds }) => (
+          <NodesOptions key={node.id} node={node} batchIds={batchIds} />
         ))}
 
         <InfiniteTrigger
@@ -152,18 +153,17 @@ const SearchNodesListEnd = ({
 
 type NodesOptionsProps = {
   node: ObjectResult;
+  batchIds: string[];
 };
 
-export const NodesOptions = ({ node }: NodesOptionsProps) => {
-  const { schema, object, isPending, error } = useGetSearchResultObject(node);
+export const NodesOptions = ({ node, batchIds }: NodesOptionsProps) => {
+  const { schema, object, isPending, error } = useGetSearchResultObject(node, batchIds);
 
   if (!schema) return null;
 
   if (isPending) return <SearchResultNodeSkeleton />;
 
-  if (error) return null;
-
-  if (!object) return <div className="text-sm">No data found for this object</div>;
+  if (error || !object) return null;
 
   const url = getObjectDetailsUrl(object.__typename, object.id);
 

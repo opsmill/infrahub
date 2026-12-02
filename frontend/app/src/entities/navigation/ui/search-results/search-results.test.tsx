@@ -5,8 +5,8 @@ import type {
   ObjectResult,
   SearchAnywhereResult,
 } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import { useGetSearchResultObject } from "@/entities/navigation/ui/queries/get-search-result-objects.query";
 import { useGetSearchResultsPage } from "@/entities/navigation/ui/queries/search-anywhere.query";
-import { useGetSearchResultObject } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 
 import { render } from "../../../../../tests/components/render";
 import { generateNodeSchema } from "../../../../../tests/fake/schema";
@@ -17,8 +17,7 @@ vi.mock("@/entities/navigation/ui/queries/search-anywhere.query", async (importO
   useGetSearchResultsPage: vi.fn(),
 }));
 
-vi.mock("@/entities/navigation/ui/search-anywhere/search-result-node", async (importOriginal) => ({
-  ...(await importOriginal()),
+vi.mock("@/entities/navigation/ui/queries/get-search-result-objects.query", () => ({
   useGetSearchResultObject: vi.fn(),
 }));
 

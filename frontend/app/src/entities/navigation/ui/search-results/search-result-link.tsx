@@ -5,17 +5,22 @@ import { focusVisibleStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import { useGetSearchResultObject } from "@/entities/navigation/ui/queries/get-search-result-objects.query";
 import {
   SearchResultNodeSummary,
   SearchResultNodeSummarySkeleton,
-  useGetSearchResultObject,
 } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 const rowStyle = "flex items-center gap-2 rounded-md px-2 py-1.5";
 
-export function SearchResultLink({ node }: { node: ObjectResult }) {
-  const { schema, object, isPending, error } = useGetSearchResultObject(node);
+interface SearchResultLinkProps {
+  node: ObjectResult;
+  batchIds: string[];
+}
+
+export function SearchResultLink({ node, batchIds }: SearchResultLinkProps) {
+  const { schema, object, isPending, error } = useGetSearchResultObject(node, batchIds);
 
   if (!schema) return null;
 
