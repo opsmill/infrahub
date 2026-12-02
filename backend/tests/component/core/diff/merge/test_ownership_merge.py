@@ -8,7 +8,7 @@ import pytest
 from infrahub import config
 from infrahub.core import registry
 from infrahub.core.changelog.builder import build_diff_changelog_collector
-from infrahub.core.constants import GLOBAL_BRANCH_NAME, DiffAction, InfrahubKind
+from infrahub.core.constants import GLOBAL_BRANCH_NAME, DiffAction, InfrahubKind, MetadataOptions
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.diff.model.field_specifiers_map import NodeFieldSpecifierMap
 from infrahub.core.diff.model.path import ConflictSelection, DiffNode, DiffRoot
@@ -18,6 +18,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.node.create import create_node
+from infrahub.core.ownership.fields import owner_list_value
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
@@ -32,6 +33,8 @@ from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeConflictsUnresolvedError
+from infrahub.profiles.data_reader import ProfileDataReader
+from infrahub.profiles.node_applier import NodeProfilesApplier
 from tests.helpers.ownership import (
     OWNERS_FIELD,
     TARGET_OWNERS_FIELD,
@@ -64,7 +67,11 @@ from .conftest import get_diff_merger
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.repository.repository import DiffRepository
+    from infrahub.core.schema import NodeSchema
     from infrahub.database import InfrahubDatabase
+
+
+NAME_SOURCES_HOLDER = HolderKey(kind=HolderKind.SOURCES, attribute="name")
 
 
 @dataclass
@@ -313,6 +320,7 @@ async def test_node_deleted_on_a_branch_loses_its_owners_at_the_merge(
     [
         pytest.param(NODE_HOLDER, (DatabaseEdgeType.HAS_OWNER.value,), id="owners"),
         pytest.param(NODE_SOURCES_HOLDER, (DatabaseEdgeType.HAS_SOURCE.value,), id="sources"),
+        pytest.param(NAME_SOURCES_HOLDER, (DatabaseEdgeType.HAS_SOURCE.value,), id="attribute_sources"),
     ],
 )
 async def test_merge_closes_the_owners_that_the_default_branch_gave_to_a_node_that_the_branch_deleted(
@@ -352,6 +360,7 @@ async def test_merge_closes_the_owners_that_the_default_branch_gave_to_a_node_th
         pytest.param(NODE_HOLDER, id="owners"),
         pytest.param(NODE_SOURCES_HOLDER, id="sources"),
         pytest.param(HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"), id="attribute"),
+        pytest.param(NAME_SOURCES_HOLDER, id="attribute_sources"),
     ],
 )
 @pytest.mark.parametrize(
@@ -574,11 +583,20 @@ async def test_merge_changelog_records_the_owner_change_of_a_node_whose_field_ha
     assert changelogs[0][1].model_dump()["attributes"][OWNERS_FIELD]["value"] == dataset.owner_list(("dc-emea",))
 
 
-async def test_merge_closes_the_sources_of_a_relationship_of_a_node_that_the_branch_deleted(
-    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+@pytest.mark.parametrize(
+    ("field_name", "diff_field_name"),
+    [pytest.param("name", "name", id="attribute"), pytest.param("rack", "rack__sources", id="relationship")],
+)
+async def test_merge_closes_the_sources_of_an_attribute_or_a_relationship_of_a_node_that_the_branch_deleted(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    field_name: str,
+    diff_field_name: str,
 ) -> None:
     device_id = dataset.ids["device-a"]
-    holder = _rack_sources_holder(branch=default_branch)
+    holder = _rack_sources_holder(branch=default_branch) if field_name == "rack" else NAME_SOURCES_HOLDER
     await set_owners(
         db=db,
         branch=default_branch,
@@ -589,7 +607,15 @@ async def test_merge_closes_the_sources_of_a_relationship_of_a_node_that_the_bra
     branch = await create_branch(db=db, branch_name="node-deleted")
     device = await NodeManager.get_one(db=db, branch=branch, id=device_id, raise_on_error=True)
     await device.delete(db=db)
-    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    sources = owner_property(
+        diff=diff, node_id=device_id, field_name=diff_field_name, property_type=DatabaseEdgeType.HAS_SOURCE
+    )
+    assert (sources.previous_value, sources.new_value, sources.action) == (
+        dataset.owner_list(("dc-emea", "security")),
+        None,
+        DiffAction.REMOVED,
+    )
     sources_edges = (DatabaseEdgeType.HAS_SOURCE.value,)
     assert (
         await count_active_holder_edges(db=db, branch=default_branch, node_id=device_id, edge_types=sources_edges) == 2
@@ -1340,3 +1366,46 @@ async def test_owner_write_at_the_start_of_a_default_branch_diff_is_in_the_diff(
     )
 
     assert branch_values == [(None, dataset.owner_list(("dc-emea",)))]
+
+
+async def test_sources_that_a_profile_gives_to_an_attribute_on_a_branch_are_merged(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    criticality_schema: NodeSchema,
+    criticality_low: Node,
+) -> None:
+    color_sources = HolderKey(kind=HolderKind.SOURCES, attribute="color")
+    branch = await create_branch(db=db, branch_name="profile-sources")
+    profile = await Node.init(db=db, branch=branch, schema="ProfileTestCriticality")
+    await profile.new(db=db, profile_name="green-profile", color="green", profile_priority=1000)
+    await profile.save(db=db)
+    node = await NodeManager.get_one(db=db, id=criticality_low.id, branch=branch, raise_on_error=True)
+    await node.profiles.update(db=db, data=[profile])
+    node_applier = NodeProfilesApplier(
+        db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
+    )
+    assert await node_applier.apply_profiles(node=node) == ["color"]
+    await node.save(db=db)
+
+    assert await read_owners(db=db, branch=branch, node_id=node.id, holder=color_sources) == (profile.id,)
+    assert await read_owners(db=db, branch=default_branch, node_id=node.id, holder=color_sources) is None
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    sources = owner_property(diff=diff, node_id=node.id, field_name="color", property_type=DatabaseEdgeType.HAS_SOURCE)
+    assert (sources.previous_value, sources.new_value, sources.action) == (
+        None,
+        owner_list_value(owner_ids=(profile.id,)),
+        DiffAction.ADDED,
+    )
+
+    await merge(db=db, branch=branch)
+
+    assert await read_owners(db=db, branch=default_branch, node_id=node.id, holder=color_sources) == (profile.id,)
+    merged = await NodeManager.get_one(
+        db=db, id=node.id, branch=default_branch, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    assert (merged.get_attribute(name="color").value, merged.get_attribute(name="color").source_id) == (
+        "green",
+        profile.id,
+    )
+    await verify_graph(db=db)

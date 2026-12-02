@@ -186,7 +186,7 @@ class ConflictsEnricher:
                 base_property=base_property,
                 branch_property=branch_property,
                 ignore_order=value_order_insensitive,
-                is_list=is_list_property(field_name=branch_attribute.name, property_type=branch_property.property_type),
+                is_list=is_list_property(property_type=branch_property.property_type),
             )
             if same_value:
                 branch_property.conflict = None

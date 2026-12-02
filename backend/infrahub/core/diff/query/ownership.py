@@ -16,15 +16,20 @@ if TYPE_CHECKING:
 
 OWNER_STATE_EDGE_TYPES = (DatabaseEdgeType.HAS_OWNER,)
 
-# The path from the node `n` to the vertex that holds the owner edges, for each kind of holder.
+# The path from the node `n` to each vertex that holds owner edges or source edges.
+NODE_PATTERN = "(n:Node)"
 ATTRIBUTE_PATTERN = '(n:Node)-[:HAS_ATTRIBUTE]->(holder:Attribute {branch_support: "aware"})'
-HOLDER_PATTERNS: dict[HolderKind, str] = {
-    HolderKind.NODE: "(n:Node)",
-    HolderKind.FIELD_SET: "(n:Node)-[:HAS_LINEAGE_SET]->(holder:LineageSet)",
-    HolderKind.TARGET_SET: "(n:Node)-[:HAS_TARGET_LINEAGE_SET]->(holder:LineageSet)",
-    HolderKind.ATTRIBUTE: ATTRIBUTE_PATTERN,
-    HolderKind.SOURCES: "(n:Node)",
-}
+FIELD_SET_PATTERN = "(n:Node)-[:HAS_LINEAGE_SET]->(holder:LineageSet)"
+TARGET_SET_PATTERN = "(n:Node)-[:HAS_TARGET_LINEAGE_SET]->(holder:LineageSet)"
+HOLDER_PATTERNS: tuple[tuple[HolderKind, str], ...] = (
+    (HolderKind.NODE, NODE_PATTERN),
+    (HolderKind.FIELD_SET, FIELD_SET_PATTERN),
+    (HolderKind.TARGET_SET, TARGET_SET_PATTERN),
+    (HolderKind.ATTRIBUTE, ATTRIBUTE_PATTERN),
+    (HolderKind.SOURCES, NODE_PATTERN),
+    (HolderKind.SOURCES, ATTRIBUTE_PATTERN),
+    (HolderKind.SOURCES, FIELD_SET_PATTERN),
+)
 
 
 def holder_edge_patterns() -> Iterator[tuple[HolderKind, str, DatabaseEdgeType]]:
@@ -32,7 +37,7 @@ def holder_edge_patterns() -> Iterator[tuple[HolderKind, str, DatabaseEdgeType]]
 
     The vertex is `holder` in the path, and the node `n` when the path has no `holder`.
     """
-    for holder_kind, pattern in HOLDER_PATTERNS.items():
+    for holder_kind, pattern in HOLDER_PATTERNS:
         edge_types = (DatabaseEdgeType.HAS_SOURCE,) if holder_kind is HolderKind.SOURCES else OWNER_STATE_EDGE_TYPES
         for edge_type in edge_types:
             yield holder_kind, pattern, edge_type
@@ -40,7 +45,7 @@ def holder_edge_patterns() -> Iterator[tuple[HolderKind, str, DatabaseEdgeType]]
 
 def template_mark_patterns() -> Iterator[tuple[HolderKind, str]]:
     """Yield each kind of holder that can hold the mark of a copy from an object template, with the path to its vertex."""
-    for holder_kind, pattern in HOLDER_PATTERNS.items():
+    for holder_kind, pattern in HOLDER_PATTERNS:
         if holder_kind not in {HolderKind.TARGET_SET, HolderKind.SOURCES}:
             yield holder_kind, pattern
 
@@ -52,7 +57,7 @@ class OwnerHolderChange:
     node_db_id: str
     holder: HolderKey
     holder_uuid: str
-    """The UUID of the attribute for the owners of an attribute, else the UUID of the node."""
+    """The UUID of the attribute for the owners or the sources of an attribute, else the UUID of the node."""
 
     changed_at: Timestamp
 
@@ -136,10 +141,10 @@ WITH n, holder_kind, holder, r
 WHERE (linked IS NULL OR linked = n) AND (vertex IS NULL OR vertex = n)
 WITH n, holder_kind, holder,
     CASE WHEN r.to IS NOT NULL AND $from_time <= r.to < $to_time THEN r.to ELSE r.from END AS changed_at
-WHERE (holder_kind = "attribute" OR n.branch_support = "aware")
+WHERE (holder:Attribute OR n.branch_support = "aware")
 AND ($node_kinds IS NULL OR n.kind IN $node_kinds)
 RETURN n.uuid AS node_uuid, n.kind AS node_kind, %(id_func)s(n) AS node_db_id, holder_kind,
-    CASE holder_kind WHEN "attribute" THEN holder.name ELSE holder.attribute END AS attribute_name,
+    CASE WHEN holder:Attribute THEN holder.name ELSE holder.attribute END AS attribute_name,
     holder.identifier AS identifier, holder.direction AS direction,
     coalesce(holder.uuid, n.uuid) AS holder_uuid, max(changed_at) AS changed_at
         """ % {

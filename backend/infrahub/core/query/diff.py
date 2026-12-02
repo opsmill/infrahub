@@ -930,8 +930,6 @@ ORDER BY
     r_node.branch = diff_rel.branch DESC,
     r_root.branch = diff_rel.branch DESC,
     diff_rel.from DESC,
-    // a write that replaces a source hides the old source and adds the new one at the same time
-    diff_rel.status ASC,
     r_node.from DESC,
     r_root.from DESC
 WITH n, p, row_from_time, diff_rel, diff_rel_path, has_more_data

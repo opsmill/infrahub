@@ -209,7 +209,9 @@ relationship.
 - It adds the old and the new owner IDs to the changelog of the node. The reserved field names are in
   [Diff Conflicts](diff-conflicts.md). For the owners of an attribute, the write and the merge use the same rule
   (`attribute_owners_change`): a change between one owner and none gives the `owner` property with the owner IDs, as
-  the save of the `owner` property does. Any other change gives the `owners` property with the owner lists.
+  the save of the `owner` property does. Any other change gives the `owners` property with the owner lists. The
+  sources of an attribute follow the same rule with the `source` and the `sources` properties, also for a clear of
+  several sources through the `source` property.
 - It records `updated_at` and `updated_by` on the node vertex only when the write branch is the default branch or
   the global branch.
 - `copy_from_template` gives a new node the owners that its object template gives, with the `HAS_OWNER_SOURCE` mark.
@@ -299,8 +301,10 @@ gives.
 
 ## Diff and Merge
 
-Each holder is one property of the diff, and its value is the sorted list of owner IDs. The reserved field names of
-the holders that are not attributes are in `core/ownership/fields.py` (see [Diff Conflicts](diff-conflicts.md)).
+Each holder is one property of the diff, and its value is a JSON list of the sorted owner IDs or source IDs. The
+owners of an attribute are the `HAS_OWNER` property of the attribute, and its sources are the `HAS_SOURCE` property.
+The reserved names of the holders that are not attributes are in `core/ownership/fields.py` (see
+[Diff Conflicts](diff-conflicts.md)).
 
 - `DiffOwnerHoldersQuery` (`core/diff/query/ownership.py`) lists the holders whose owner edges changed on a branch.
   A kind migration links the old and the new `Node` vertex of a UUID to the same attribute or set. So the query keeps
@@ -310,10 +314,14 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
   the queried branch. So the diff gives one node for each UUID. The query skips the `HAS_OWNER` edges to a
   repository: from the upgrade (`m086`), the reads hide a repository owner, so these edges give no change on any
   branch.
+- `DiffOwnerHoldersQuery` reads the `HAS_SOURCE` edges of a node, of its branch-aware attributes and of the
+  `LineageSet` of each relationship (`HOLDER_PATTERNS` in `core/diff/query/ownership.py`). `DiffQueryParser` skips
+  the `HAS_OWNER` and `HAS_SOURCE` paths of an attribute, so only the differ gives these properties.
 - `OwnershipDiffer` (`core/diff/ownership_differ.py`) takes the field name of a set or of a node holder from the
   schema of the diff branch. For a change of the base branch, it uses the schema of the base branch when the schema
   of the diff branch does not have the kind. So after a kind migration on the base branch, different owner changes on
-  both branches still give a conflict.
+  both branches still give a conflict. An attribute whose only change is its owners or its sources shows as updated,
+  because the attribute itself stays.
 - `BulkMergeOwnershipEdgesQuery` (`core/diff/query/bulk_merge.py`) copies the owner edges of the branch as a set for
   each holder, edge type and owner. It writes the edges of a node to the `Node` vertex that is active on the target
   branch, which a kind migration on the target branch replaces. A `deleted` edge of the branch from a `Node` vertex
@@ -321,6 +329,10 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
   the branch) also closes the open edges of the set on the target branch, as the merge closes the properties of a
   removed link. So an owner that the target branch added after the start of the branch does not stay open on a set
   that no node holds.
+- The merge of the property edges of an attribute (`BulkMergeAttributePropertyEdgesQuery`) does not read
+  `HAS_SOURCE`: `BulkMergeOwnershipEdgesQuery` copies the sources of an attribute as a set. It copies a `HAS_SOURCE`
+  edge of an attribute only when the source is active on the target branch, because the delete of a node closes
+  each edge from an attribute to it as a source. A deleted source of a node or of a relationship stays in the list.
 - `ConflictsEnricher._have_same_value` (`core/diff/conflicts_enricher.py`) gives no conflict for an owner list or a
   source list with the same owner IDs on both branches, or with an update that keeps the same list.
 - `core/graph/index.py` has a range index on `branch`, on `from` and on `to` of each of `HAS_OWNER_SOURCE`,
@@ -331,7 +343,8 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
 - `OwnerDiffResolution` (`core/diff/merger/exclusion_plan.py`) is a holder whose owner conflict the branch side won.
   `DiffMerger._apply_owner_diff_resolutions` (`core/diff/merger/merger.py`) then writes the list of the branch on the
   holder, with `keep_deleted_owners` and `skip_inactive`. When the node is not active on the target branch, the merge
-  skips the holder and logs a warning.
+  skips the holder and logs a warning. For an attribute, this write records the user of the merge as the last change
+  of the attribute. `DiffMergeMetadataQuery` runs after it and records the user of the change on the branch.
 
 ## Schema Changes and Kind Changes
 
@@ -362,9 +375,9 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
 - The attribute removal (`AttributeRemoveQuery`) ends each edge type between the attribute and each other vertex,
   so it ends a source and an owner that are the same node.
   On a branch, the query cannot read an owner that the default branch gave to the attribute after the start of the
-  branch. So the merge of a deleted `HAS_ATTRIBUTE` edge closes each active owner edge of the attribute on the
-  default branch (`BulkMergeNodeExistenceQuery`). An attribute that a kind migration of the branch moved to
-  another `Node` vertex keeps its owners.
+  branch. So the merge of a deleted `HAS_ATTRIBUTE` edge closes each active owner edge and source edge of the
+  attribute on the default branch (`BulkMergeNodeExistenceQuery`). An attribute that a kind migration of the branch
+  moved to another `Node` vertex keeps its owners.
 - The object conversion (`convert_object_type`) reads the owner states of the node in the transaction of the
   conversion, before the delete, and writes them on the new node. It takes the lock on the node (`NodeLockQuery`)
   before the read, so it also reads an owner write that commits while the conversion waits for the lock. The owners of an attribute or of a relationship go
@@ -427,15 +440,10 @@ the row of that branch, and a peer that another branch added shows in it too.
   changed its owner on the global branch after the start of the branch. That release gave the old global edge a
   `to` time and no `deleted` edge. `m085` reads only the owner edges of a branch, and `m086` only the edges to
   repositories.
-- The diff, the merge and the changelog have no path for the list of sources of an attribute. They handle the
-  `HAS_SOURCE` edges of an attribute as the single `source` property. When a write on a branch replaces a source that
-  the branch inherits, it adds a `deleted` edge to the old source and an active edge to the new one at the same time,
-  and the diff keeps the active edge (`DiffPropertyPathsQuery`).
 - The object conversion does not copy the sources of an attribute or of a relationship to the new node.
-- The diff, the merge, the rebase and the changelog have no path for the sources of a relationship. The diff does
-  not show them, and the merge does not copy a source edge of a `LineageSet` from the branch to the default branch.
-  The diff and the changelog give no reserved field name to the sources of an attribute or of a relationship
-  (`stored_holder_field_name` returns `None`).
+- When a branch gives a branch-agnostic source to an attribute and the source is then deleted, the attribute on that
+  branch keeps the source, and the diff shows it. The merge does not copy this edge, so the default branch reads the
+  list without the deleted source (`test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged`).
 - A rebase stops on a conflict of owners or sources until both branches hold the same list. See
   [Diff Conflicts](diff-conflicts.md).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.
@@ -462,10 +470,11 @@ the row of that branch, and a peer that another branch added shows in it too.
 - On a branch other than the default branch, an owner write does not change `updated_at` and `updated_by` on the
   node vertex. The vertex holds them for the default and the global branch only.
 - The merge of a change of the owners of a node, of a relationship field or of a profile or object template target,
-  or of the sources of a node, with no other change of the node, does not change `updated_at` and `updated_by` on
-  the node vertex. `DiffMergeMetadataQuery` reads them only from the attributes and the relationships that have an
-  edge at the time of the merge, and the owner resolution of a merge does not record them. A change of the owners of
-  an attribute changes them, because the attribute has an owner edge at the time of the merge.
+  or of the sources of a node or of a relationship, with no other change of the node, does not change
+  `updated_at` and `updated_by` on the node vertex. `DiffMergeMetadataQuery` reads them only from the attributes and
+  the relationships that have an edge at the time of the merge, and the owner resolution of a merge does not record
+  them. A change of the owners or of the sources of an attribute changes them, because the attribute has an owner
+  edge or a source edge at the time of the merge.
 - After a rename of an attribute on a branch other than the default branch, a write of owners on that branch cannot
   replace the owners that a branch-agnostic profile or object template gives to the attribute. The write goes to
   the global branch and the copy of the rename is on the branch.

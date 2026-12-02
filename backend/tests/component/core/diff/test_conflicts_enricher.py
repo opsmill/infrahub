@@ -1089,7 +1089,7 @@ class TestConflictsEnricher:
             pytest.param("smell", DatabaseEdgeType.HAS_OWNER, False, id="owner_list"),
             pytest.param(NODE_SOURCES_FIELD, DatabaseEdgeType.HAS_SOURCE, False, id="source_list"),
             pytest.param("smell", DatabaseEdgeType.HAS_VALUE, True, id="value"),
-            pytest.param("smell", DatabaseEdgeType.HAS_SOURCE, True, id="source_of_an_attribute"),
+            pytest.param("smell", DatabaseEdgeType.HAS_SOURCE, False, id="sources_of_an_attribute"),
         ],
     )
     async def test_update_that_keeps_the_value_clears_the_conflict_only_for_a_list(

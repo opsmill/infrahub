@@ -735,9 +735,10 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         previous = stored[node_id].get(holder) if node_id in stored else None
         if previous is None or previous.owner_ids is None:
             return True
-        if prop_name == NodeProperty.OWNER.value:
-            name, value, value_previous = attribute_owners_change(owner_ids=None, previous_owner_ids=previous.owner_ids)
-            changelog.add_property(name=name, value_current=value, value_previous=value_previous)
+        name, value, value_previous = attribute_owners_change(
+            owner_ids=None, previous_owner_ids=previous.owner_ids, is_source=prop_name == NodeProperty.SOURCE.value
+        )
+        changelog.add_property(name=name, value_current=value, value_previous=value_previous)
         await self._replace_list(
             db=db, prop_name=prop_name, peer_id=None, write_branch=write_branch, at=at, user_id=user_id
         )

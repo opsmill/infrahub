@@ -16,6 +16,7 @@ from infrahub.core.ownership.fields import (
     diff_field_name,
     is_list_property,
     is_owners_field_name,
+    list_property_type,
     owner_list_value,
     stored_owner_ids,
 )
@@ -77,7 +78,7 @@ class DiffChangelogCollector:
         self._diff_nodes: dict[str, NodeInDiff]
         self.migration = migration_tracker or MigrationTracker()
         self._merge_at = merge_at
-        self._owner_lists_held: set[tuple[str, str]] = set()
+        self._owner_lists_held: set[tuple[str, str, DatabaseEdgeType]] = set()
 
     def _populate_diff_nodes(self) -> None:
         self._diff_nodes = {
@@ -151,14 +152,7 @@ class DiffChangelogCollector:
                             value_current=self._convert_string_boolean_value(value=attr_property.new_value),
                             value_previous=self._convert_string_boolean_value(value=attr_property.previous_value),
                         )
-                case DatabaseEdgeType.HAS_SOURCE:
-                    if _keep_branch_update(diff_property=attr_property):
-                        changelog_attribute.add_property(
-                            name="source",
-                            value_current=attr_property.new_value,
-                            value_previous=attr_property.previous_value,
-                        )
-                case DatabaseEdgeType.HAS_OWNER:
+                case DatabaseEdgeType.HAS_OWNER | DatabaseEdgeType.HAS_SOURCE:
                     if self._is_owner_list_change(node=node, field_name=attribute.name, owner_list=attr_property):
                         _add_owners_property(attribute=changelog_attribute, diff_property=attr_property)
 
@@ -166,9 +160,9 @@ class DiffChangelogCollector:
 
     def _process_owner_list(self, node: NodeChangelog, attribute: EnrichedDiffAttribute) -> None:
         for owner_list in attribute.properties:
-            if is_list_property(
-                field_name=attribute.name, property_type=owner_list.property_type
-            ) and self._is_owner_list_change(node=node, field_name=attribute.name, owner_list=owner_list):
+            if is_list_property(property_type=owner_list.property_type) and self._is_owner_list_change(
+                node=node, field_name=attribute.name, owner_list=owner_list
+            ):
                 node.add_attribute(
                     attribute=AttributeChangelog(
                         name=attribute.name,
@@ -180,11 +174,12 @@ class DiffChangelogCollector:
 
     def _is_owner_list_change(self, node: NodeChangelog, field_name: str, owner_list: EnrichedDiffProperty) -> bool:
         return (
-            _keep_branch_update(diff_property=owner_list) and (node.node_id, field_name) not in self._owner_lists_held
+            _keep_branch_update(diff_property=owner_list)
+            and (node.node_id, field_name, owner_list.property_type) not in self._owner_lists_held
         )
 
-    async def _read_owner_lists_held(self, nodes: list[EnrichedDiffNode]) -> set[tuple[str, str]]:
-        """Return the node ID and the field name of each owner list of the diff that the branch held before the merge.
+    async def _read_owner_lists_held(self, nodes: list[EnrichedDiffNode]) -> set[tuple[str, str, DatabaseEdgeType]]:
+        """Return the node ID, the name and the property type of each list that the branch held before the merge.
 
         The merge writes no edge for such a list.
         """
@@ -193,7 +188,7 @@ class DiffChangelogCollector:
             for node in nodes
             for attribute in node.attributes
             for diff_property in attribute.properties
-            if is_list_property(field_name=attribute.name, property_type=diff_property.property_type)
+            if is_list_property(property_type=diff_property.property_type)
         ]
         if self._merge_at is None or not owner_lists:
             return set()
@@ -211,15 +206,16 @@ class DiffChangelogCollector:
         for (node_id, holder), state in states.items():
             kind = self.get_node(node_id=node_id).kind
             if field_name := diff_field_name(holder=holder, kind=kind, schema_branches=schema_branches):
-                field_states[node_id, field_name] = state
+                # The owners and the sources of an attribute show under the name of the attribute.
+                field_states[node_id, field_name, list_property_type(holder=holder)] = state
         held = set()
         for node, field_name, diff_property in owner_lists:
-            state = field_states.get((node.uuid, field_name), INHERIT)
+            state = field_states.get((node.uuid, field_name, diff_property.property_type), INHERIT)
             # A template mark that the branch closes is a change also when the owners stay the same.
             if state.template_id is None and owner_list_value(owner_ids=state.owner_ids) == owner_list_value(
                 owner_ids=stored_owner_ids(value=diff_property.new_value)
             ):
-                held.add((node.uuid, field_name))
+                held.add((node.uuid, field_name, diff_property.property_type))
         return held
 
     def _process_node_relationship(self, node: NodeChangelog, relationship: EnrichedDiffRelationship) -> None:
@@ -357,6 +353,7 @@ def _add_owners_property(attribute: AttributeChangelog, diff_property: EnrichedD
     name, value, value_previous = attribute_owners_change(
         owner_ids=stored_owner_ids(value=diff_property.new_value),
         previous_owner_ids=stored_owner_ids(value=diff_property.previous_value),
+        is_source=diff_property.property_type is DatabaseEdgeType.HAS_SOURCE,
     )
     attribute.add_property(name=name, value_current=value, value_previous=value_previous)
 
