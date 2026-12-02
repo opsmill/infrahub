@@ -108,13 +108,14 @@ Stores boolean values for Boolean attributes and `IS_PROTECTED` metadata edges. 
 
 ### LineageSet / NoOwner
 
-A `LineageSet` holds the owners that have no `Node` or `Attribute` vertex to start from. `NoOwner` holds no owner: it
+A `LineageSet` holds the owners that have no `Node` or `Attribute` vertex to start from, and the sources of a
+relationship of a node. `NoOwner` holds no owner: it
 is the end vertex of every `HAS_OWNER` edge that means "no owner". They have no `IS_PART_OF` edge and no branch data: the edges to and
 from them carry the branch and the time. See [Owners and Sources](ownership.md).
 
 | Vertex | Property | Description |
 |--------|----------|-------------|
-| `LineageSet` | `identifier`, `direction` | The relationship whose owners the set holds |
+| `LineageSet` | `identifier`, `direction` | The relationship whose owners and sources the set holds |
 | `LineageSet` | `attribute` | The attribute that a profile or an object template gives owners to |
 | `LineageSet` | none | The owners that a profile or an object template gives to its nodes |
 | `NoOwner` | `uuid` | Always `"no-owner"`. One vertex for the whole database |
@@ -146,9 +147,9 @@ Some edge types carry payload properties beyond these (`IS_RESERVED` holds the r
 | `HAS_ATTRIBUTE` | `(:Node)-[:HAS_ATTRIBUTE]->(:Attribute)` | Links Node to Attribute (one per schema-defined attribute) |
 | `HAS_VALUE` | `(:Attribute)-[:HAS_VALUE]->(:AttributeValue)` | Links Attribute to value (exactly one active per branch/time) |
 | `IS_PROTECTED` | `(:Attribute)-[:IS_PROTECTED]->(:Boolean)` | Protection flag for Attribute or Relationship (default: `false`) |
-| `HAS_SOURCE` | `(:Node\|Attribute\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links a Relationship to its source Node (optional, for provenance). From a `Node` or an `Attribute`: one edge for each source |
+| `HAS_SOURCE` | `(:Node\|Attribute\|LineageSet\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links a Relationship to its source Node (optional, for provenance). From a `Node`, an `Attribute` or the `LineageSet` of a relationship: one edge for each source |
 | `HAS_OWNER` | `(:Node\|Attribute\|LineageSet\|Relationship)-[:HAS_OWNER]->(:Node\|NoOwner)` | Links an Attribute, a Relationship, a Node or a `LineageSet` to an owner Node (optional). A Relationship has at most one; the others have one edge for each own owner, or one edge to `NoOwner` when they have no owner and do not inherit owners |
-| `HAS_LINEAGE_SET` | `(:Node)-[:HAS_LINEAGE_SET]->(:LineageSet)` | Links a Node to the owners of one of its relationships |
+| `HAS_LINEAGE_SET` | `(:Node)-[:HAS_LINEAGE_SET]->(:LineageSet)` | Links a Node to the owners and the sources of one of its relationships |
 | `HAS_TARGET_LINEAGE_SET` | `(:Node)-[:HAS_TARGET_LINEAGE_SET]->(:LineageSet)` | Links a profile or an object template to the owners that it gives |
 | `HAS_OWNER_SOURCE` | `(:Node\|Attribute\|LineageSet)-[:HAS_OWNER_SOURCE]->(:Node)` | The owners of the `Node`, `Attribute` or `LineageSet` are a copy from this object template |
 | `IS_RESERVED` | `(:Node)-[:IS_RESERVED]->(:Attribute)` | Links a resource pool to what it accounts for (see [Resource Pool Reservations](#resource-pool-reservations)) |
@@ -184,8 +185,8 @@ A `Relationship` vertex has at most one active `HAS_OWNER` edge. An `Attribute` 
 edge to `NoOwner` for "no owner": a query that reads "the owner" of an attribute ends the edge at `(:Node)`, and
 returns the owner only when exactly one such edge is active. An `Attribute` vertex can also have several active
 `HAS_SOURCE` edges, and a query that reads "the source" of an attribute returns it only when exactly one is active.
-The owner edges of nodes, attributes and `LineageSet` vertices, and the `HAS_SOURCE` edges of nodes and attributes,
-are described in [Owners and Sources](ownership.md).
+The owner edges of nodes, attributes and `LineageSet` vertices, and the `HAS_SOURCE` edges of nodes, attributes and
+`LineageSet` vertices, are described in [Owners and Sources](ownership.md).
 
 ### Resource Pool Reservations
 

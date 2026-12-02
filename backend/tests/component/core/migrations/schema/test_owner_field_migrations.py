@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -138,9 +138,9 @@ async def _open_edges_of_removed_attributes(db: InfrahubDatabase) -> int:
 
 
 async def _open_edges_of_detached_sets(db: InfrahubDatabase) -> int:
-    """Count the open owner edges and template marks of the sets of owners that no node holds."""
+    """Count the open owner edges, source edges and template marks of the sets that no node holds."""
     query = """
-    MATCH (s:LineageSet)-[r:HAS_OWNER|HAS_OWNER_SOURCE]->()
+    MATCH (s:LineageSet)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
     WHERE r.status = "active" AND r.to IS NULL
     AND NOT EXISTS {
         MATCH (:Node)-[held:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s)
@@ -445,6 +445,35 @@ async def test_removal_of_one_side_of_a_relationship_ends_the_owners_of_that_sid
     assert {holder: state.owner_ids for holder, state in stored[person_john_main.id].holders.items()} == {
         person_holder: (security_id,)
     }
+    await verify_graph(db=db)
+
+
+async def test_relationship_removal_closes_the_sources_of_the_relationship(
+    db: InfrahubDatabase, default_branch: Branch, field_owners: FieldOwners, person_john_main: Node
+) -> None:
+    source_ids = tuple(sorted(field_owners.group_ids[name] for name in ("dc-emea", "security")))
+    car_with_sources = await Node.init(db=db, schema=CAR_KIND)
+    await car_with_sources.new(db=db, name="car-with-sources", owner=person_john_main)
+    await car_with_sources.save(db=db)
+    owners_holder = field_holder(
+        schema=registry.schema.get(name=CAR_KIND, branch=default_branch, duplicate=False), field_name=RELATIONSHIP
+    )
+    assert owners_holder is not None
+    holder = replace(owners_holder, kind=HolderKind.SOURCES)
+    # The set of the first car also holds owners, and the set of the other car holds only sources.
+    car_ids = (field_owners.node_ids["car"], car_with_sources.id)
+    for car_id in car_ids:
+        await set_owners(db=db, branch=default_branch, node_id=car_id, owner_ids=source_ids, holder=holder)
+        assert await read_owners(db=db, branch=default_branch, node_id=car_id, holder=holder) == source_ids
+
+    result = await _remove_relationship(default_branch).execute(
+        migration_input=MigrationInput(db=db), branch=default_branch
+    )
+
+    assert not result.errors
+    for car_id in car_ids:
+        assert await read_owners(db=db, branch=default_branch, node_id=car_id, holder=holder) is None
+    assert await _open_edges_of_detached_sets(db=db) == 0
     await verify_graph(db=db)
 
 

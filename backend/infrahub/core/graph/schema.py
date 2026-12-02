@@ -62,7 +62,7 @@ class GraphNodeRelationships(BaseModel):
     )
     # for the properties
     HAS_SOURCE: GraphRelationship = Field(
-        GraphRelationship(peer="Attribute|Relationship|Node", direction=GraphRelDirection.EITHER),
+        GraphRelationship(peer="Attribute|Relationship|Node|LineageSet", direction=GraphRelDirection.EITHER),
         description="Outbound: a source of the node. Inbound: the node is the source of the object on the other side",
     )
     HAS_OWNER: GraphRelationship = Field(
@@ -74,7 +74,7 @@ class GraphNodeRelationships(BaseModel):
     )
     HAS_LINEAGE_SET: GraphRelationship = Field(
         GraphRelationship(peer="LineageSet", direction=GraphRelDirection.OUTBOUND),
-        description="Attach the owners of one relationship of the node",
+        description="Attach the owners and the sources of one relationship of the node",
     )
     HAS_TARGET_LINEAGE_SET: GraphRelationship = Field(
         GraphRelationship(peer="LineageSet", direction=GraphRelDirection.OUTBOUND),
@@ -267,7 +267,7 @@ class GraphLineageSetProperties(BaseModel):
 class GraphLineageSetRelationships(BaseModel):
     HAS_LINEAGE_SET: GraphRelationship = Field(
         GraphRelationship(peer="Node", direction=GraphRelDirection.INBOUND),
-        description="Identify the node whose relationship has these owners",
+        description="Identify the node whose relationship has these owners and sources",
     )
     HAS_TARGET_LINEAGE_SET: GraphRelationship = Field(
         GraphRelationship(peer="Node", direction=GraphRelDirection.INBOUND),
@@ -280,6 +280,10 @@ class GraphLineageSetRelationships(BaseModel):
     HAS_OWNER_SOURCE: GraphRelationship = Field(
         GraphRelationship(peer="Node", direction=GraphRelDirection.OUTBOUND),
         description="Identify the object template that the owners of the set are a copy from",
+    )
+    HAS_SOURCE: GraphRelationship = Field(
+        GraphRelationship(peer="Node", direction=GraphRelDirection.OUTBOUND),
+        description="Attach a source of the relationship that the set is for",
     )
 
 

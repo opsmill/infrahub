@@ -8,7 +8,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID, BranchSupportType, RelationshipCardinality
 from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node
-from infrahub.core.ownership.models import HolderKind, StoredOwnerState, field_holder
+from infrahub.core.ownership.models import NODE_SOURCES_HOLDER, HolderKind, StoredOwnerState, field_holder
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import store_owner_states
 from infrahub.core.query.node import NodeLockQuery
@@ -173,8 +173,8 @@ async def _converted_owner_states(
         holder: state
         for holder, state in holders.items()
         if holder.kind not in {HolderKind.ATTRIBUTE, HolderKind.FIELD_SET}
-        # The new node gets only the values of the attributes, not their sources.
-        and not (holder.kind == HolderKind.SOURCES and holder.attribute is not None)
+        # The new node gets only the values of its attributes and relationships, not their sources.
+        and not (holder.kind == HolderKind.SOURCES and holder != NODE_SOURCES_HOLDER)
     }
     for field_name, field_input in mapping.items():
         if field_input.source_field is None:

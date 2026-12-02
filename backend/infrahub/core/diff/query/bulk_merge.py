@@ -198,7 +198,7 @@ CALL (n, tgt_n, src) {
     SET rel1.to = $at, rel1.to_user_id = src.from_user_id
     SET rel2.to = $at, rel2.to_user_id = src.from_user_id
     // ------------------------------
-    // close the owner edges and the source edges that start at this deleted node, and the owner edges of its sets
+    // close the owner edges and the source edges that start at this deleted node and at its sets
     // ------------------------------
     WITH DISTINCT tgt_n, src
     CALL (tgt_n, src) {
@@ -209,7 +209,7 @@ CALL (n, tgt_n, src) {
         SET own_rel.to = $at, own_rel.to_user_id = src.from_user_id
     }
     CALL (tgt_n, src) {
-        MATCH (tgt_n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(:LineageSet)-[set_rel:HAS_OWNER|HAS_OWNER_SOURCE]->()
+        MATCH (tgt_n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(:LineageSet)-[set_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
         WHERE set_rel.branch = $target_branch
         AND set_rel.status = "active"
         AND set_rel.to IS NULL

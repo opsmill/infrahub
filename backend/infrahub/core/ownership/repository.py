@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants.database import DatabaseEdgeType
@@ -88,7 +89,7 @@ class OwnershipRepository:
             holders: dict[HolderKey, StoredOwnerState] = {}
             for holder, held in ((NODE_HOLDER, row.held), *row.field_holders):
                 if sources := stored_sources(held=held):
-                    holders[HolderKey(kind=HolderKind.SOURCES, attribute=holder.attribute)] = sources
+                    holders[replace(holder, kind=HolderKind.SOURCES)] = sources
                 owner_held = [edge for edge in held if edge[0] != SOURCE_EDGE_TYPE]
                 # The mark of a copy from an object template gives no state without an owner edge.
                 if any(edge_type != DatabaseEdgeType.HAS_OWNER_SOURCE.value for edge_type, _ in owner_held):
