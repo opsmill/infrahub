@@ -1035,9 +1035,10 @@ WITH n.uuid AS node_uuid, collect({
             node_uuid = result.get_as_type(label="node_uuid", return_type=str)
             node_attributes = attributes_by_node.setdefault(node_uuid, {})
             seen: set[str] = set()
-            for attribute in result.get_as_list_of_type(label="attributes", return_type=dict):
+            attributes: list[dict[str, Any]] = result.get_as_list_of_type(label="attributes", return_type=dict)
+            for attribute in attributes:
                 name = attribute["name"]
-                if name in seen:
+                if not isinstance(name, str) or name in seen:
                     return None
                 seen.add(name)
                 if attribute["deleted"]:
