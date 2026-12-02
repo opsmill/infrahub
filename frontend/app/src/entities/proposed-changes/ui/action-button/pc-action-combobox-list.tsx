@@ -7,7 +7,6 @@ import type { PcActionAvailability } from "@/entities/proposed-changes/ui/pc-act
 export interface PcActionComboboxItem<TValue extends string> {
   value: TValue;
   name: string;
-  /** Without it the item is always selectable. */
   availability?: PcActionAvailability;
 }
 

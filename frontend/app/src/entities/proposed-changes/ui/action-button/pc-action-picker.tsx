@@ -16,7 +16,6 @@ export interface PcActionPickerListProps<TAction extends string> {
 }
 
 interface PcActionPickerProps<TAction extends string> {
-  /** True while the available actions load. */
   isLoading: boolean;
   defaultAction: NoInfer<TAction>;
   buttons: Record<TAction, ComponentType<ProposedChangeActionButtonProps>>;

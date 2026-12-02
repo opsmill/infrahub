@@ -40,7 +40,6 @@ export const generateProposedChange = (
   };
 };
 
-/** Every action is available unless an override says otherwise. */
 export const generateProposedChangeActions = (
   overrides: Partial<Record<ProposedChangeActionKey, Partial<ActionAvailability>>> = {}
 ): Record<ProposedChangeActionKey, ActionAvailability> => {

@@ -11,13 +11,10 @@ interface PcSplitActionButtonProps {
   onPress?: () => void;
   type?: ButtonProps["type"];
   isPending?: boolean;
-  /** Disables both buttons. */
   isDisabled?: boolean;
   /** Backend availability of the action; an unavailable action blocks the main button but keeps it hoverable and focusable for its reason tooltip. */
   availability?: PcActionAvailability;
-  /** Opens the action picker; without it the chevron is disabled. */
   onOpenMenu?: () => void;
-  /** Leaves the chevron without an accessible name. */
   isMenuUnnamed?: boolean;
   /** "fill" stretches the buttons across the picker trigger; "fit" keeps the standard button height. */
   layout?: "fill" | "fit";
