@@ -72,7 +72,7 @@ async def may_store_artifact_encryption(
     """Whether the caller may update artifacts on the branch and the branch accepts writes."""
     permission_decision = (
         PermissionDecisionFlag.ALLOW_DEFAULT
-        if branch.name in (GLOBAL_BRANCH_NAME, registry.default_branch)
+        if branch.name in {GLOBAL_BRANCH_NAME, registry.default_branch}
         else PermissionDecisionFlag.ALLOW_OTHER
     )
     permission = ObjectPermission(
