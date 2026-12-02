@@ -189,7 +189,9 @@ still holds it.
 - `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py` reads the three
   phase methods with `ast` and fails for a step they call, a method of the schema or a call that
   receives it, that does not return `list[SchemaDerivation]` and is not in
-  `STEPS_THAT_DERIVE_NOTHING`, and for a listed step that no phase calls or that returns records.
+  `STEPS_THAT_DERIVE_NOTHING`, for a listed step that no phase calls or that returns records, and
+  for a call to a step that returns records whose result the phase neither assigns to `derivations`
+  nor passes to `derivations.extend`.
 
 None of them catches a missing record for a value that no matrix case makes the step write, so a
 changed step adds a case for the property it reads. The step guard reads only the return annotation
