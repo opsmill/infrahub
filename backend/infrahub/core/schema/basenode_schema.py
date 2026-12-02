@@ -682,17 +682,14 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         """
         updated_element_list = []
         for schema_path in schema_paths_list:
-            split_path = schema_path.split("__", maxsplit=1)
-            current_field_name = split_path[0]
+            current_field_name = schema_path_field_name(schema_path=schema_path)
             if current_field_name in deleted_field_names:
                 continue
             new_field_name = field_name_update_map.get(current_field_name)
             if not new_field_name:
                 updated_element_list.append(schema_path)
                 continue
-            rest_of_path = f"__{split_path[1]}" if len(split_path) > 1 else ""
-            new_element_str = f"{new_field_name}{rest_of_path}"
-            updated_element_list.append(new_element_str)
+            updated_element_list.append(f"{new_field_name}{schema_path[len(current_field_name) :]}")
         return updated_element_list
 
     def handle_field_renames_and_deletes(self, other: BaseNodeSchema) -> None:
