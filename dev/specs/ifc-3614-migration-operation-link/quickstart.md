@@ -15,7 +15,7 @@ to expect. The contracts hold the exact shapes.
 ## 1. A step of schema processing returns its records
 
 ```bash
-uv run pytest backend/tests/unit/core/schema/test_schema_derivations.py
+uv run pytest backend/tests/unit/core/schema/test_schema_branch_derivations.py
 ```
 
 Expect: each test calls one step on a schema built in memory and gets the records of
@@ -56,12 +56,13 @@ Expect:
 - the tests of the exact causes of the scenarios of User Story 1 and of the edge cases pass.
 
 ```bash
-uv run pytest backend/tests/unit/core/schema_change/test_processing_step_guard.py
+uv run pytest backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py
 ```
 
 Expect: every step that the three phases of processing call returns `list[SchemaDerivation]` or is
-in the list of steps that derive nothing, and every step of the list is a step of processing that
-returns no record.
+in the list of steps that derive nothing, every call to a step that returns records adds them to
+the records of its phase, and every step of the list is a step of processing that returns no
+record.
 
 To view the matrix fail as SC-003 describes, remove the record from one step, for example in
 `sync_uniqueness_constraints_and_unique_attributes`, and run the command again. The failure names
@@ -80,10 +81,11 @@ uv run pytest backend/tests/integration/schema_lifecycle/test_number_pool_scope_
 Expect:
 
 - the unit tests give each form of [contracts/refusal-text.md](contracts/refusal-text.md): one
-  cause, several causes, a derived cause, no cause, each operation type;
-- the component test checks then loads a file that sets `unique: true` on an attribute whose value
-  two nodes share, and both refusals hold the two lines of the contract's first example (SC-002,
-  second part, and User Story 2, scenarios 1, 2 and 4);
+  cause, several causes, a derived cause, no cause, each operation type, the names after the load;
+- the component test checks a file that sets `unique: true` on an attribute whose value two nodes
+  share, and the refusal holds the two lines of the contract's first example (SC-002, second part,
+  and User Story 2, scenarios 2 and 4). The functional test of section 6 asserts the same two
+  lines for a load of such a file (scenario 1);
 - the three integration files pass with the expected text of
   [contracts/refusal-text.md](contracts/refusal-text.md). They hold ten of the thirteen tests that
   asserted the text before this work.
@@ -115,7 +117,10 @@ Expect: after a load that sets `unique: true` on an attribute, the operation lis
 `attribute.unique.update` as `STATED` and `node.uniqueness_constraints.update` as `DERIVED`
 (User Story 1, scenario 1). In this tier the migration flow runs in the process of the test, so
 the causes do not travel in the payload of the flow. Section 7 covers the payload that a task
-worker receives.
+worker receives. In the same file,
+`test_step05_load_refused_for_a_constraint_the_nodes_fail_stores_nothing` loads a file that makes
+an attribute unique while two nodes share its value, and asserts the two lines of the refusal and
+that the schema change history is unchanged.
 
 ## 7. The causes reach a task worker
 
@@ -165,4 +170,4 @@ uv run invoke docs.validate
   `uv run invoke docs.lint` after the change.
 - A changelog fragment, made with the `creating-changelog-entries` skill, for the changed refusal
   text. The new GraphQL field gets none while the schema change history has no fragment
-  (`pr-notes.md`, "Changelog").
+  (`pr-notes.md`, "Changelog"; decision of the owner, [research.md](research.md), R10).

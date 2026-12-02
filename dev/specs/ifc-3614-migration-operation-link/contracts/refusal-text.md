@@ -3,7 +3,8 @@
 **Spec**: FR-005, User Story 2 | **Research**: R11
 
 A user who loads or checks a schema file reads, before the messages of each failed validation,
-which change of the file caused it. The form was chosen by the owner on 2026-12-01.
+which change of the file caused it. The form was chosen by the owner on 2026-12-01, and the names
+in a cause on 2026-12-02 (research, R11).
 
 ## Endpoints
 
@@ -76,15 +77,21 @@ The phrase of an operation:
 | `element_add` | `the added attribute 'serial' of InfraDevice` |
 | `element_remove` | `the removed attribute 'serial' of InfraDevice` |
 | `element_property` | `the change of 'unique' on the attribute 'serial' of InfraDevice` |
+| `element_property` on `name` | `the rename of the attribute 'serial' of InfraDevice to 'sn'` |
 
 - `attribute` is `relationship` for an operation on a relationship.
-- The kind and the element name of a phrase are those of the operation. For a change, a removal
-  and a rename they are the names before the load, which the branch still has when the user reads
-  the refusal, because a refused load changes nothing. For an add they are the names of the file.
-- `<target>` is the schema path of the validation, which holds the names after the load. In a load
-  that renames an attribute and changes another property of it, one line therefore holds both
-  names of the attribute: the new name in the target and the name before the load in the phrase.
-- A phrase holds no value of the operation. The names come from the user's own file.
+- A phrase names the kind and the element by their names after the load, as `<target>` does, so
+  one line names each kind and element one way. After the rename of the attribute `serial` to `sn`,
+  a change of its `optional` reads `the change of 'optional' on the attribute 'sn' of InfraDevice`.
+- A rename names the name before and the name after: `the rename of InfraDevice to InfraSwitch` for
+  a kind, and `the rename of the attribute 'serial' of InfraDevice to 'sn'` for an attribute or a
+  relationship, on the kind after the load.
+- A removed kind, attribute or relationship keeps its name, because it has no name after the load.
+  A removed attribute or relationship is named on the kind after the load.
+- `operation_names_after_load` of `core/schema_change/operation_names.py` gives the names after the
+  load. The linker uses the same function, so a cause is linked and named by the same names.
+- A phrase holds no value of the operation other than the new name of a rename. The names come from
+  the user's own file.
 
 ## Examples
 
@@ -105,11 +112,11 @@ share a role:
 node.uniqueness_constraints.update on InfraDevice failed. Causes: the change of 'uniqueness_constraints' on InfraDevice; the change of 'unique' on the attribute 'role' of InfraDevice (derived by schema processing).
 ```
 
-A file renames the attribute `serial` to `sn` and changes `regex` of the same attribute, and a node
-fails the new expression. The target holds the new name and the phrase the name before the load:
+A file renames the attribute `serial` to `sn` and sets `optional: false` on the same attribute, and
+a node has no serial. The target and the phrase both hold the name after the load:
 
 ```text
-attribute.regex.update on InfraDevice.sn failed. Cause: the change of 'regex' on the attribute 'serial' of InfraDevice.
+attribute.optional.update on InfraDevice.sn failed. Cause: the change of 'optional' on the attribute 'sn' of InfraDevice.
 ```
 
 A validation with no recorded cause:
@@ -117,6 +124,10 @@ A validation with no recorded cause:
 ```text
 node.uniqueness_constraints.update on InfraDevice failed. No cause is recorded for this validation.
 ```
+
+A failed validation whose response matches no validation of the candidate gets the same line, and
+the renderer logs the warning `A failed validation matches no validation of the schema candidate`
+with the validation name and the schema path.
 
 ## Tests that assert the text of today
 
