@@ -11,10 +11,10 @@ from infrahub.core.constants.schema import (
     UNIQUE_PROPERTY,
     UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
-from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, rewrite_schema_paths
+from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_path_field_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping
+    from collections.abc import Callable, Iterable
 
     from infrahub.core.schema.basenode_schema import BaseNodeSchema
 
@@ -138,7 +138,60 @@ def element_property_derivation(
     )
 
 
-def uniqueness_constraints_derivations(
+def path_property_derivations(
+    *,
+    before: BaseNodeSchema,
+    after: BaseNodeSchema,
+    rewritten_constraints: list[list[str]],
+    sources: Callable[[list[str]], tuple[SchemaValueRef, ...]],
+) -> list[SchemaDerivation]:
+    """Return the records of the path properties that a rewrite of the paths of a kind changed, in the order of the properties.
+
+    `after` holds the paths of `before` rewritten to new attribute and relationship names, and `rewritten_constraints`
+    the paths that the rewrite made of each uniqueness constraint of `before`, in the same order. A record takes the
+    sources that `sources` gives for the paths of its property in `before`. The uniqueness constraints give one record
+    for each constraint that is in only one version, from the paths of the constraints that it comes from.
+
+    Raises:
+        ValueError: When `rewritten_constraints` does not hold one item for each uniqueness constraint of `before`.
+
+    """
+    derivations: list[SchemaDerivation] = []
+    for property_name in SCHEMA_PATH_PROPERTIES:
+        if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY:
+            derivations.extend(
+                _uniqueness_constraints_derivations(
+                    kind=after.kind,
+                    before=before.uniqueness_constraints,
+                    rewritten=rewritten_constraints,
+                    after=after.uniqueness_constraints,
+                    sources=sources,
+                )
+            )
+            continue
+        value_before = getattr(before, property_name)
+        if value_before != getattr(after, property_name):
+            derivations.append(
+                SchemaDerivation(
+                    derived=node_property_value(kind=after.kind, property_name=property_name),
+                    sources=sources(_schema_paths(value=value_before)),
+                )
+            )
+    return derivations
+
+
+def changed_fields_named_by(paths: Iterable[str], changed_field_names: Iterable[str]) -> set[str]:
+    """Return the changed attribute and relationship names that start one of the paths, or all of them when none does.
+
+    Only the removal of a duplicate uniqueness constraint changes a path property whose paths name no changed attribute
+    or relationship, and its record takes every changed one as a source.
+    """
+    named = {schema_path_field_name(schema_path=path) for path in paths}
+    changed = set(changed_field_names)
+    return (named & changed) or changed
+
+
+def _uniqueness_constraints_derivations(
     *,
     kind: str,
     before: list[list[str]] | None,
@@ -185,52 +238,6 @@ def _uniqueness_constraints_derivation(
         ),
         sources=sources,
     )
-
-
-def path_property_derivations(
-    *,
-    before: BaseNodeSchema,
-    after: BaseNodeSchema,
-    deleted_field_names: Collection[str],
-    renamed_field_names: Mapping[str, str],
-    sources: Callable[[list[str]], tuple[SchemaValueRef, ...]],
-) -> list[SchemaDerivation]:
-    """Return the records of the path properties that differ between two versions of a kind, in the order of the properties.
-
-    The second version holds the paths of the first, rewritten to the new names of the renamed fields and without the
-    paths of the deleted fields. A record takes the sources that `sources` gives for the paths of its property in the
-    first version. The uniqueness constraints give one record for each constraint that is in only one version, from the
-    paths of the constraints that it comes from.
-    """
-    derivations: list[SchemaDerivation] = []
-    for property_name in SCHEMA_PATH_PROPERTIES:
-        if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY:
-            derivations.extend(
-                uniqueness_constraints_derivations(
-                    kind=after.kind,
-                    before=before.uniqueness_constraints,
-                    rewritten=[
-                        rewrite_schema_paths(
-                            schema_paths=constraint_paths,
-                            renamed_field_names=renamed_field_names,
-                            deleted_field_names=deleted_field_names,
-                        )
-                        for constraint_paths in before.uniqueness_constraints or []
-                    ],
-                    after=after.uniqueness_constraints,
-                    sources=sources,
-                )
-            )
-            continue
-        value_before = getattr(before, property_name)
-        if value_before != getattr(after, property_name):
-            derivations.append(
-                SchemaDerivation(
-                    derived=node_property_value(kind=after.kind, property_name=property_name),
-                    sources=sources(_schema_paths(value=value_before)),
-                )
-            )
-    return derivations
 
 
 def _schema_paths(value: list[str] | str | None) -> list[str]:

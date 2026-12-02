@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import RelationshipSchema
-from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_path_field_name
-from infrahub.core.schema.derivation import SchemaValueRef, path_property_derivations
+from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
+from infrahub.core.schema.derivation import SchemaValueRef, changed_fields_named_by, path_property_derivations
 
 if TYPE_CHECKING:
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
@@ -70,7 +70,7 @@ class FieldNameChanges:
         if not self.removed and not self.renamed:
             return []
         node_before = node.duplicate()
-        node.apply_schema_path_updates(
+        rewritten_constraints = node.apply_schema_path_updates(
             deleted_field_names=self.removed,
             renamed_field_name_map=self.renamed,
             kept_properties=self.set_path_properties,
@@ -78,21 +78,12 @@ class FieldNameChanges:
         return path_property_derivations(
             before=node_before,
             after=node,
-            deleted_field_names=self.removed,
-            renamed_field_names=self.renamed,
+            rewritten_constraints=rewritten_constraints,
             sources=partial(self._sources, kind=node.kind),
         )
 
     def _sources(self, paths: list[str], kind: str) -> tuple[SchemaValueRef, ...]:
-        named = {schema_path_field_name(schema_path=path) for path in paths}
-        renamed = [
-            (original_name, new_name) for original_name, new_name in self.renamed.items() if original_name in named
-        ]
-        removed = sorted(name for name in self.removed if name in named)
-        if not renamed and not removed:
-            # Only the removal of a duplicate uniqueness constraint changes a value that names no changed element.
-            renamed = list(self.renamed.items())
-            removed = sorted(self.removed)
+        named = changed_fields_named_by(paths=paths, changed_field_names=[*self.renamed, *self.removed])
         return (
             *(
                 SchemaValueRef(
@@ -101,9 +92,14 @@ class FieldNameChanges:
                     element_name=new_name,
                     property_name=SCHEMA_ELEMENT_NAME_PROPERTY,
                 )
-                for original_name, new_name in renamed
+                for original_name, new_name in self.renamed.items()
+                if original_name in named
             ),
-            *(SchemaValueRef(kind=kind, path_type=self.path_types[name], element_name=name) for name in removed),
+            *(
+                SchemaValueRef(kind=kind, path_type=self.path_types[name], element_name=name)
+                for name in sorted(self.removed)
+                if name in named
+            ),
         )
 
     def _path_type(self, element: AttributeSchema | RelationshipSchema) -> SchemaPathType:

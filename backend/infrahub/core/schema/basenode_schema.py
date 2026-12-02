@@ -30,7 +30,7 @@ from .generated.base_node_schema import GeneratedBaseNodeSchema
 from .relationship_schema import RelationshipSchema
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping
+    from collections.abc import Callable, Collection, Iterable
     from typing import Self
 
     from pydantic.config import JsonDict
@@ -77,23 +77,6 @@ OPTIONAL_TEXT_FIELDS: dict[str, EmptyTextUpdate] = {
 def schema_path_field_name(schema_path: str) -> str:
     """Return the name of the attribute or the relationship that a schema path starts with."""
     return schema_path.split(SCHEMA_PATH_FIELD_SEPARATOR, maxsplit=1)[0]
-
-
-def rewrite_schema_paths(
-    schema_paths: list[str], renamed_field_names: Mapping[str, str], deleted_field_names: Collection[str]
-) -> list[str]:
-    """Return the schema paths with the new name of each renamed field, without the paths of a deleted field."""
-    rewritten_paths: list[str] = []
-    for schema_path in schema_paths:
-        field_name = schema_path_field_name(schema_path=schema_path)
-        if field_name in deleted_field_names:
-            continue
-        new_field_name = renamed_field_names.get(field_name)
-        if not new_field_name:
-            rewritten_paths.append(schema_path)
-            continue
-        rewritten_paths.append(f"{new_field_name}{schema_path[len(field_name) :]}")
-    return rewritten_paths
 
 
 def _json_schema_extra(schema: JsonDict) -> None:
@@ -689,6 +672,29 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
             return UniquenessConstraintType.SUBSET_OF_HFID
         return UniquenessConstraintType.STANDARD
 
+    def _update_schema_paths(
+        self, schema_paths_list: list[str], field_name_update_map: dict[str, str], deleted_field_names: set[str]
+    ) -> list[str]:
+        """For each schema_path (eg name__value, device__name_value), update the field name or remove the path.
+
+        Updates the field name if the current name is in field_name_update_map. Removes the path
+        if the field name is in deleted_field_names.
+        """
+        updated_element_list = []
+        for schema_path in schema_paths_list:
+            split_path = schema_path.split("__", maxsplit=1)
+            current_field_name = split_path[0]
+            if current_field_name in deleted_field_names:
+                continue
+            new_field_name = field_name_update_map.get(current_field_name)
+            if not new_field_name:
+                updated_element_list.append(schema_path)
+                continue
+            rest_of_path = f"__{split_path[1]}" if len(split_path) > 1 else ""
+            new_element_str = f"{new_field_name}{rest_of_path}"
+            updated_element_list.append(new_element_str)
+        return updated_element_list
+
     def handle_field_renames_and_deletes(self, other: BaseNodeSchema) -> None:
         properties_to_update = [
             self.uniqueness_constraints,
@@ -724,7 +730,7 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         deleted_field_names: set[str],
         renamed_field_name_map: dict[str, str],
         kept_properties: Collection[str] = (),
-    ) -> None:
+    ) -> list[list[str]]:
         """Strip deleted/renamed field names from schema-path properties.
 
         Applies to `uniqueness_constraints`, `human_friendly_id`, `display_labels`, `order_by`, `default_filter`,
@@ -732,18 +738,25 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
         Compound constraints with at least one surviving path are kept with surviving paths only;
         constraints that become empty are dropped. `default_filter` (single string) becomes None
         when its path references a deleted field.
+
+        Returns the paths that the rewrite made of each uniqueness constraint, in order, with an empty list for a
+        constraint that lost every path; a constraint that is not rewritten keeps its paths.
         """
+        rewritten_constraints = list(self.uniqueness_constraints or [])
         if not deleted_field_names and not renamed_field_name_map:
-            return
+            return rewritten_constraints
         if self.uniqueness_constraints and "uniqueness_constraints" not in kept_properties:
-            # deduplicate in case field-deletion causes duplicate entries. list instead of set preserves order
-            updated_constraints: list[list[str]] = []
-            for constraint in self.uniqueness_constraints:
-                updated_constraint = rewrite_schema_paths(
-                    schema_paths=constraint,
-                    renamed_field_names=renamed_field_name_map,
+            rewritten_constraints = [
+                self._update_schema_paths(
+                    schema_paths_list=constraint,
+                    field_name_update_map=renamed_field_name_map,
                     deleted_field_names=deleted_field_names,
                 )
+                for constraint in self.uniqueness_constraints
+            ]
+            # deduplicate in case field-deletion causes duplicate entries. list instead of set preserves order
+            updated_constraints: list[list[str]] = []
+            for updated_constraint in rewritten_constraints:
                 if not updated_constraint:
                     continue
                 if updated_constraint in updated_constraints:
@@ -751,30 +764,31 @@ class BaseNodeSchema(GeneratedBaseNodeSchema):
                 updated_constraints.append(updated_constraint)
             self.uniqueness_constraints = updated_constraints
         if self.human_friendly_id and "human_friendly_id" not in kept_properties:
-            self.human_friendly_id = rewrite_schema_paths(
-                schema_paths=self.human_friendly_id,
-                renamed_field_names=renamed_field_name_map,
+            self.human_friendly_id = self._update_schema_paths(
+                schema_paths_list=self.human_friendly_id,
+                field_name_update_map=renamed_field_name_map,
                 deleted_field_names=deleted_field_names,
             )
         if self.display_labels and "display_labels" not in kept_properties:
-            self.display_labels = rewrite_schema_paths(
-                schema_paths=self.display_labels,
-                renamed_field_names=renamed_field_name_map,
+            self.display_labels = self._update_schema_paths(
+                schema_paths_list=self.display_labels,
+                field_name_update_map=renamed_field_name_map,
                 deleted_field_names=deleted_field_names,
             )
         if self.order_by and "order_by" not in kept_properties:
-            self.order_by = rewrite_schema_paths(
-                schema_paths=self.order_by,
-                renamed_field_names=renamed_field_name_map,
+            self.order_by = self._update_schema_paths(
+                schema_paths_list=self.order_by,
+                field_name_update_map=renamed_field_name_map,
                 deleted_field_names=deleted_field_names,
             )
         if self.default_filter and "default_filter" not in kept_properties:
-            updated = rewrite_schema_paths(
-                schema_paths=[self.default_filter],
-                renamed_field_names=renamed_field_name_map,
+            updated = self._update_schema_paths(
+                schema_paths_list=[self.default_filter],
+                field_name_update_map=renamed_field_name_map,
                 deleted_field_names=deleted_field_names,
             )
             self.default_filter = updated[0] if updated else None
+        return rewritten_constraints
 
     def update(self, other: HashableModel) -> Self:
         # handle renamed/deleted field updates for schema properties here

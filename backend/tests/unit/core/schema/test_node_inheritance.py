@@ -296,9 +296,9 @@ INHERIT_FROM_INTERFACE_TEST_CASES: list[InheritFromInterfaceTestCase] = [
                 sources=TITLE_RENAMED_ON_GENERIC,
             ),
             SchemaDerivation(derived=_node_value(NODE_KIND, "human_friendly_id"), sources=TITLE_RENAMED_ON_GENERIC),
+            SchemaDerivation(derived=_node_value(NODE_KIND, "display_labels"), sources=TITLE_RENAMED_ON_GENERIC),
             SchemaDerivation(derived=_node_value(NODE_KIND, "order_by"), sources=TITLE_RENAMED_ON_GENERIC),
             SchemaDerivation(derived=_node_value(NODE_KIND, "default_filter"), sources=TITLE_RENAMED_ON_GENERIC),
-            SchemaDerivation(derived=_node_value(NODE_KIND, "display_labels"), sources=TITLE_RENAMED_ON_GENERIC),
         ],
     ),
     InheritFromInterfaceTestCase(
