@@ -1346,15 +1346,17 @@ const css = `
 .djh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 
 /* Segmented control: one object, so the directions read as alternatives, not as four
-   unrelated buttons. Inner radius = outer (7) − padding (2). */
+   unrelated buttons. Inner radius = outer (7) − padding (2). Names wrap to a new row
+   instead of being cut, because a cut name hides which direction is which. */
 .djh-seg {
-  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  display: flex; flex-wrap: wrap;
   gap: 2px; padding: 2px; border-radius: 8px;
   background: rgba(255,255,255,.06);
 }
 .djh-seg-btn {
-  font: inherit; cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1 1 auto; min-width: 0;
+  font: inherit; cursor: pointer; text-align: center;
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
   min-height: 24px; padding: 3px 8px; border-radius: 6px;
   color: var(--dim); background: transparent; border: none;
 }
