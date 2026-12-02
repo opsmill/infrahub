@@ -1,0 +1,21 @@
+backend/infrahub/core/merge/orchestrator.py
+  s_fb93ba73175985::t_7f9a1dbb5c0618 3,9,155,284-319
+backend/tests/component/core/merge/test_orchestrator.py
+  s_fb93ba73175985::t_17c4357c5508c1 12,36,38-39,63-78,131,142,248,252-253,324,366-459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e44bbc9124d238f9a92365218c8f3354a84a45a",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
