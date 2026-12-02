@@ -45,6 +45,8 @@ What the new view needs:
 
 ## Split rev 6: a "Retry" button on each failed check again (2026-12-02)
 
+**Chosen direction.** On 2026-12-02 the user chose split rev 6 ("we'll go with that"). The Claude Design canvas https://claude.ai/artifact/Mnbfp3jXS6rvGMKHRoDv3M shows it in its top row.
+
 The user's note on rev 5: put individual retry actions back on the items of the main list. Rev 6 reads "the main list" as the list of checks in the detail panel, because the user calls the list on the left "the left menu". Rev 6 is in `frontend/app/src/pages/_proto/artifact-check-retry/split/rev-06.tsx`.
 
 | Check | Rev 5 | Rev 6 |
@@ -162,6 +164,7 @@ The knob exists because the request about the detail header can be read as "on h
 
 ## Direction
 
+- **Chosen direction from 2026-12-02: "List and detail" (`split`) rev 6**, chosen by the user. The notes below record the earlier choice of "At every level".
 - **Lead direction: "At every level" (`inline`)**, chosen by the user. The other two stay in the prototype as alternatives. At the user's request they were simplified in rev 2 and moved closer to today's view.
 - **"Failures first" rev 2** keeps today's list. The summary above it names each definition with failures, with a link that opens and scrolls to its row and a "Retry failed" button. The panel of failed artifact rows from rev 1 is gone, so failures no longer appear twice.
 - **"List and detail" rev 2** uses the same summary, actions and check cards as the lead direction. The "Failed / All" filter from rev 1 is gone, because failed checks are listed first anyway.
@@ -281,6 +284,7 @@ Not applied, because only the fixes were approved; each is still open:
 - **Failures shown per definition in "Failures first" rev 1**: fixed at 5. Rev 2 has no use for it.
 - **Check cards per page**: 10, as today.
 - **Actions in "List and detail"**: one ⋮ menu with "Run all" and "Retry failed" (rev 5, the user's note of 2026-12-02). Rev 4 showed buttons on hover; its knob keeps "Always shown" and "In a menu" for comparison.
+- **Actions on a check card in "List and detail"**: a "Retry" button on each failed check, always visible, and "Run again" on hover on a passed check (rev 6, the user's note of 2026-12-02).
 - **Name of the tab**: "CI Pipeline" (the user's request of 2026-12-02).
 
 ## One action model for every scope (rev 3, lead direction)
