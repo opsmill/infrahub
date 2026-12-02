@@ -107,13 +107,13 @@ RUNS_INSIDE_A_PROPOSED_CHANGE: RunCounts = {
     ("git-repository-run-user-check", "COMPLETED"): 3,
 }
 PIPELINE_RUNS: RunCounts = {("proposed-changed-pipeline", "COMPLETED"): 1}
-# One validator starts for each definition that runs inside a proposed change and one for the repository, and
-# the data and schema integrity validators send no started event.
+# One validator starts for each definition that runs inside a proposed change, the repository validator starts
+# only when the source branch syncs with Git, and the data and schema integrity validators send no started event.
 STARTED_VALIDATORS: dict[str, int | None] = {
     "CoreArtifactValidator": 6,
     "CoreDataValidator": 0,
     "CoreGeneratorValidator": 4,
-    "CoreRepositoryValidator": 1,
+    "CoreRepositoryValidator": 0,
     "CoreSchemaValidator": 0,
     "CoreUserValidator": 2,
 }
