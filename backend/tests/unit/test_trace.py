@@ -33,6 +33,7 @@ from infrahub.trace import (
     get_traceid,
     set_temporary_sample_ratio,
 )
+from infrahub.worker import WORKER_IDENTITY
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -344,8 +345,12 @@ def test_tracer_provider_resource_holds_the_attributes_set_in_the_environment(
     finally:
         provider.shutdown()
 
-    assert attributes.pop("worker.id")
-    assert attributes == {"service.name": "infrahub-test", "service.version": "1.0", **test_case.expected}
+    assert attributes == {
+        "service.name": "infrahub-test",
+        "service.version": "1.0",
+        "worker.id": WORKER_IDENTITY,
+        **test_case.expected,
+    }
 
 
 def test_resource_attribute_entry_without_a_separator_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
