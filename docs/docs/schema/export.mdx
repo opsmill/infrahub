@@ -158,7 +158,7 @@ Both modes leave out:
 - IDs, which match nothing on another instance.
 - The `state` of nodes, generics, attributes, relationships and dropdown choices. An element that the schema stores is always `present`.
 - An attribute or a relationship that a node takes from its generic. It is written only on the generic.
-- Extensions to a node in a reserved namespace or to `IpamNamespace`. An attribute or a relationship you added with an extension to one of your own nodes is written on that node, not in an `extensions` section.
+- Extensions to `IpamNamespace`, and extensions to a node in a reserved namespace that an earlier Infrahub release stored. An attribute or a relationship you added with an extension to one of your own nodes is written on that node, not in an `extensions` section.
 
 Both modes write a relationship that Infrahub adds when it has other values than the ones Infrahub gives it. This is the case when you wrote the relationship yourself with other values, for example `parent` with `optional: true` or a label of your own. It is also the case when an earlier Infrahub release stored the relationship with values that Infrahub no longer gives it, so an instance created with an older release can export `parent` or `children` although you never wrote them. To find these relationships, Infrahub loads the export into a copy of the schema of an empty instance and compares each one with the relationship that Infrahub adds there.
 
@@ -171,7 +171,7 @@ A load of the export gives the same validation settings and pool ranges on the t
 
 ## Known limitations
 
-- **Extensions to reserved nodes are not exported.** An attribute or a relationship you added to a node in a reserved namespace, such as `CoreStandardGroup`, is left out with no warning. Load the extension file on the target as well.
+- **Extensions to reserved nodes that an earlier release stored are not exported.** Infrahub 1.12.4 and later reject a schema file that extends a node in a reserved namespace, such as `BuiltinTag`, but an instance can still hold such an extension from an earlier release. The export leaves it out with no warning. See [remove extensions of built-in kinds](../release-notes/deprecation-guides/restricted-namespace-extensions.mdx).
 - **`IpamNamespace` is not exported.** A change or an extension you made to `IpamNamespace` is left out with no warning.
 - **A value you wrote that equals the derived value is left out in `BRIEF`.** The stored schema does not record which values you wrote, so the export cannot tell them apart from derived values. For example, when you wrote `label: Name` on the attribute `name`, a `BRIEF` export leaves the label out, and the schema files you keep from the export no longer show it. Infrahub derives the same label on the target.
 - **A derived value can be written in `BRIEF` next to the value it comes from.** When leaving out a derived value and its source together gives a different result on load, the export writes both. The export can then be longer than the files you wrote, and it loads to the same schema.

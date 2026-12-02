@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-from itertools import starmap
 from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
 from infrahub.core.graph.schema import GraphAttributeRelationships
 from infrahub.core.migrations.query.selection import MigrationSelectionQuery
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
+from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 
 if TYPE_CHECKING:
-    from pydantic.fields import FieldInfo
-
     from infrahub.database import InfrahubDatabase
 
 
@@ -28,7 +26,7 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
     ) -> None:
         self.attribute_name = attribute_name
         self.node_kinds = node_kinds
-        self.selection_kinds = ""
+        self.selection_kinds: list[str] = []
         super().__init__(**kwargs)
 
     def render_selection(self) -> str:
@@ -37,9 +35,7 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         // ------------
         // Find all the active nodes
         // ------------
-        MATCH (node:%(node_kinds)s)
-        WHERE (size($kinds_to_ignore) = 0 OR NOT any(l IN labels(node) WHERE l IN $kinds_to_ignore))
-        AND exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $attr_name }))
+        %(node_match)s
         CALL (node) {
             MATCH (root:Root)<-[r:IS_PART_OF]-(node)
             WHERE %(branch_filter)s
@@ -61,13 +57,23 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         }
         WITH n1 as active_node, r1 as rb, attr1 as active_attr
         WHERE rb.status = "active"
-        """ % {"node_kinds": self.selection_kinds, "branch_filter": branch_filter}
+        """ % {
+            "node_match": self.render_node_match(
+                "node",
+                self.selection_kinds,
+                conditions=[
+                    "size($kinds_to_ignore) = 0 OR NOT any(l IN labels(node) WHERE l IN $kinds_to_ignore)",
+                    "exists((node)-[:HAS_ATTRIBUTE]-(:Attribute { name: $attr_name }))",
+                ],
+            ),
+            "branch_filter": branch_filter,
+        }
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
 
-        kinds_to_ignore = []
+        kinds_to_ignore: list[str] = []
         profile_kinds_to_update = []
         template_kinds_to_update = []
 
@@ -85,8 +91,7 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
                     )
                     attr_schema = node_schema.get_attribute_or_none(name=self.attribute_name)
                     if attr_schema and not attr_schema.inherited:
-                        kinds_to_ignore.append(inheriting_schema_kind)
-                        kinds_to_ignore.append(f"Template{inheriting_schema_kind}")
+                        kinds_to_ignore.extend((inheriting_schema_kind, f"Template{inheriting_schema_kind}"))
                     else:
                         profile_kinds_to_update.append(f"Profile{inheriting_schema_kind}")
                         template_kinds_to_update.append(f"Template{inheriting_schema_kind}")
@@ -110,26 +115,14 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         # Set metadata for vertex properties on default/global branch
         self.params["set_metadata"] = self.branch.is_default or self.branch.is_global
 
-        def render_sub_query_per_rel_type(rel_type: str, rel_def: FieldInfo) -> str:
-            subquery = [
-                "WITH peer_node, rb, active_attr",
-                f'WHERE type(rb) = "{rel_type}"',
-            ]
-            if rel_def.default.direction.value == "outbound":
-                subquery.append(f"CREATE (active_attr)-[:{rel_type} $rel_props ]->(peer_node)")
-            elif rel_def.default.direction.value == "inbound":
-                subquery.append(f"CREATE (active_attr)<-[:{rel_type} $rel_props ]-(peer_node)")
-            else:
-                subquery.append(f"CREATE (active_attr)-[:{rel_type} $rel_props ]-(peer_node)")
+        self.params["attribute_edge_types"] = list(GraphAttributeRelationships.model_fields)
 
-            subquery.append("RETURN peer_node as p2")
-            return "\n".join(subquery)
-
-        sub_queries = list(starmap(render_sub_query_per_rel_type, GraphAttributeRelationships.model_fields.items()))
-        sub_query_all = "\nUNION\n".join(sub_queries)
-
-        self.selection_kinds = "|".join(self.node_kinds + profile_kinds_to_update + template_kinds_to_update)
+        self.selection_kinds = self.node_kinds + profile_kinds_to_update + template_kinds_to_update
         self.add_to_query(self.render_selection())
+        stamp_attr, stamp_params = stamp_vertex_metadata("active_attr", at=self.at, operation_ats=self.operation_ats)
+        self.params.update(stamp_params)
+        stamp_node, stamp_params = stamp_vertex_metadata("active_node", at=self.at, operation_ats=self.operation_ats)
+        self.params.update(stamp_params)
         query = """
         WITH active_node, active_attr
         MATCH (active_attr)-[]-(peer)
@@ -142,11 +135,20 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
             LIMIT 1
         }
         WITH active_node, a1 as active_attr, r1 as rb, p1 as peer_node
-        WHERE rb.status = "active"
-        CALL (peer_node, rb, active_attr) {
-            %(sub_query_all)s
+        WHERE rb.status = "active" AND type(rb) IN $attribute_edge_types
+        WITH active_node, active_attr, rb, peer_node, rb.branch = $branch_name AND rb.from = $at AS created_by_this_load
+        // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+        // from the same timestamp would duplicate its path.
+        CALL (peer_node, rb, active_attr, created_by_this_load) {
+            WITH peer_node, rb, active_attr, created_by_this_load
+            WHERE NOT created_by_this_load AND startNode(rb) = peer_node
+            CREATE (active_attr)<-[:$(type(rb)) $rel_props ]-(peer_node)
         }
-        WITH p2 as peer_node, rb, active_node, active_attr
+        CALL (peer_node, rb, active_attr, created_by_this_load) {
+            WITH peer_node, rb, active_attr, created_by_this_load
+            WHERE NOT created_by_this_load AND endNode(rb) = peer_node
+            CREATE (active_attr)-[:$(type(rb)) $rel_props ]->(peer_node)
+        }
         FOREACH (i in CASE WHEN rb.branch = $branch_name THEN [1] ELSE [] END |
             SET rb.to = $at, rb.to_user_id = $user_id
         )
@@ -157,24 +159,8 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         CALL (active_attr, active_node) {
             WITH active_attr, active_node
             WHERE $set_metadata
-            SET active_attr.previous_updated_at = CASE
-                    WHEN active_attr.updated_at IS NULL OR active_attr.updated_at <> $at THEN active_attr.updated_at
-                    ELSE active_attr.previous_updated_at
-                END,
-                active_attr.previous_updated_by = CASE
-                    WHEN active_attr.updated_at IS NULL OR active_attr.updated_at <> $at THEN active_attr.updated_by
-                    ELSE active_attr.previous_updated_by
-                END
-            SET active_attr.updated_at = $at, active_attr.updated_by = $user_id
-            SET active_node.previous_updated_at = CASE
-                    WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $at THEN active_node.updated_at
-                    ELSE active_node.previous_updated_at
-                END,
-                active_node.previous_updated_by = CASE
-                    WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $at THEN active_node.updated_by
-                    ELSE active_node.previous_updated_by
-                END
-            SET active_node.updated_at = $at, active_node.updated_by = $user_id
+            %(stamp_attr)s
+            %(stamp_node)s
         }
         // ------------
         // Clean up branch-agnostic edges when they become unreachable
@@ -185,7 +171,8 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         RETURN DISTINCT active_attr
         """ % {
             "branch_filter": branch_filter,
-            "sub_query_all": sub_query_all,
             "close_unretained_agnostic_fields": CLOSE_UNRETAINED_AGNOSTIC_FIELDS,
+            "stamp_attr": stamp_attr,
+            "stamp_node": stamp_node,
         }
         self.add_to_query(query)

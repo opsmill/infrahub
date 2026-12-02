@@ -274,7 +274,10 @@ RESTRICTED_NAMESPACE_EXTENSION = VariationSchema(
         },
     },
 )
-"""An extension to a kind Infrahub defines in a restricted namespace."""
+"""An extension to a kind Infrahub defines in a restricted namespace, which only an earlier release stored.
+
+A schema load rejects this extension, so only tests that build a schema branch directly can use it.
+"""
 
 BRANCH_OVERRIDE = VariationSchema(
     name="branch_override",
@@ -682,6 +685,11 @@ VARIATION_SCHEMAS: tuple[VariationSchema, ...] = (
     ATTRIBUTE_SETTINGS,
     RELATIONSHIP_SETTINGS,
 )
+
+LOADABLE_VARIATION_SCHEMAS: tuple[VariationSchema, ...] = tuple(
+    variation for variation in VARIATION_SCHEMAS if variation is not RESTRICTED_NAMESPACE_EXTENSION
+)
+"""The variation schemas a schema load accepts."""
 
 
 def merge_variation_schemas(variations: Iterable[VariationSchema]) -> dict[str, Any]:

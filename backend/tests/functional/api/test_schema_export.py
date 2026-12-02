@@ -18,7 +18,7 @@ from structlog.testing import capture_logs
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.query import QueryType
 from infrahub.core.registry import registry
-from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema import core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.graphql.registry import registry as graphql_registry
@@ -26,11 +26,9 @@ from infrahub.schema.export.exporter import convert_deprecated_attribute_fields
 from infrahub.schema.export.models import SchemaExportMode
 from infrahub.utils import format_label
 from tests.helpers.fixtures import get_repository_dir
-from tests.helpers.schema import load_schema
 from tests.helpers.schema.export_variations import (
     DERIVED_FROM_UNIQUE_ATTRIBUTE,
-    RESTRICTED_NAMESPACE_EXTENSION,
-    VARIATION_SCHEMAS,
+    LOADABLE_VARIATION_SCHEMAS,
     comparable_elements,
     merge_variation_schemas,
 )
@@ -140,33 +138,15 @@ async def assert_holds_only_the_core_schema(test_client: InfrahubTestClient, tok
     assert sorted(kinds - core_schema_kinds()) == []
 
 
-def _tag_field_names(schema: dict[str, Any]) -> set[str]:
-    tag = next(node for node in schema["nodes"] if node["namespace"] + node["name"] == InfrahubKind.TAG)
-    return {field["name"] for field in tag["attributes"] + tag["relationships"]}
-
-
-async def store_core_schema_of(db: InfrahubDatabase, kinds: list[str]) -> None:
-    """Store the core schema of the given kinds in the database, as an instance does for every core kind.
-
-    The test app keeps the core schema in memory only, and a schema extension can only reach a stored kind.
-    """
-    await load_schema(db=db, schema=SchemaRoot(), update_db=True, limit=kinds)
-
-
 class TestResetToCoreSchema(TestInfrahubApp):
     @pytest.fixture(scope="class")
     def user_schema(self) -> dict[str, Any]:
-        return merge_variation_schemas([DERIVED_FROM_UNIQUE_ATTRIBUTE, RESTRICTED_NAMESPACE_EXTENSION])
-
-    @pytest.fixture(scope="class")
-    async def stored_tag_schema(self, db: InfrahubDatabase, initialize_registry: None) -> None:
-        await store_core_schema_of(db=db, kinds=[InfrahubKind.TAG])
+        return merge_variation_schemas([DERIVED_FROM_UNIQUE_ATTRIBUTE])
 
     async def test_reset_removes_the_user_schema_and_its_objects(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
-        stored_tag_schema: None,
         client: InfrahubClient,
         test_client: InfrahubTestClient,
         api_admin_token: str,
@@ -180,13 +160,10 @@ class TestResetToCoreSchema(TestInfrahubApp):
         assert load.errors == {}
         device = await client.create(kind="DerivedDevice", data={"name": "edge01"})
         await device.save()
-        owner = await client.create(kind="TaggedOwner", data={"name": "network-team"})
-        await owner.save()
-        tag = await client.create(kind=InfrahubKind.TAG, data={"name": "blue", "owner": owner})
+        tag = await client.create(kind=InfrahubKind.TAG, data={"name": "blue"})
         await tag.save()
         loaded_schema = await fetch_schema(test_client=test_client, token=api_admin_token, branch=default_branch.name)
-        assert schema_kinds(loaded_schema) - core_kinds_before_load == {"DerivedDevice", "TaggedOwner"}
-        assert _tag_field_names(loaded_schema) - _tag_field_names(schema_before_load) == {"external_code", "owner"}
+        assert schema_kinds(loaded_schema) - core_kinds_before_load == {"DerivedDevice"}
 
         await reset_to_core_schema(db=db, branch=default_branch)
 
@@ -195,10 +172,7 @@ class TestResetToCoreSchema(TestInfrahubApp):
         await assert_holds_only_the_core_schema(
             test_client=test_client, token=api_admin_token, branch=default_branch.name
         )
-        assert _tag_field_names(schema) == _tag_field_names(schema_before_load)
-        objects = await db.execute_query(
-            query=COUNT_OBJECTS_OF_KINDS_QUERY, params={"kinds": ["DerivedDevice", "TaggedOwner"]}
-        )
+        objects = await db.execute_query(query=COUNT_OBJECTS_OF_KINDS_QUERY, params={"kinds": ["DerivedDevice"]})
         assert objects[0]["objects"] == 0
 
         await client.schema.all(refresh=True)
@@ -671,8 +645,7 @@ class TestSchemaExportOfVariationSchemas(SchemaExportRoundTripTests):
 
     @pytest.fixture(scope="class")
     async def source_schemas(self, db: InfrahubDatabase, initialize_registry: None) -> list[dict[str, Any]]:
-        await store_core_schema_of(db=db, kinds=[InfrahubKind.TAG])
-        return [merge_variation_schemas(VARIATION_SCHEMAS)]
+        return [merge_variation_schemas(LOADABLE_VARIATION_SCHEMAS)]
 
     def test_number_pool_keeps_its_range(self, round_trip: SchemaExportRoundTrip) -> None:
         circuit = next(node for node in round_trip.target_schema["nodes"] if _kind(node) == "PoolCircuit")

@@ -304,11 +304,15 @@ class NodeCreateAllQuery(NodeQuery):
             "{ branch: rel.branch, branch_level: rel.branch_level, "
             "status: rel.status, hierarchy: rel.hierarchical, from: $at, from_user_id: $user_id }"
         )
+        stamp_pool, stamp_params = stamp_vertex_metadata("pool", at=at, operation_ats=self.operation_ats)
+        self.params.update(stamp_params)
         pool_reservation_subquery = """
             WITH *
             CALL (a, attr) {
                 UNWIND attr.pool_prop AS prop
-                MATCH (pool:%(number_pool)s { uuid: prop.peer_id })
+                // Without the hint, Neo4j can plan a read of the whole uuid index instead of a seek
+                MATCH (pool:Node:%(number_pool)s { uuid: prop.peer_id })
+                USING INDEX SEEK pool:Node(uuid)
                 // -------------------
                 // Lock the NumberPool vertex, so concurrent writes do not deadlock adding IS_RESERVED
                 // -------------------
@@ -317,7 +321,7 @@ class NodeCreateAllQuery(NodeQuery):
                 CREATE (pool)-[reserved:IS_RESERVED $pool_rel_prop]->(a)
                 SET reserved.allocated_values = CASE WHEN prop.allocated_value IS NULL THEN [] ELSE [prop.allocated_value] END
                 %(stamp_pool)s
-            }""" % {"number_pool": InfrahubKind.NUMBERPOOL, "stamp_pool": stamp_vertex_metadata("pool")}
+            }""" % {"number_pool": InfrahubKind.NUMBERPOOL, "stamp_pool": stamp_pool}
 
         rel_vertex_prop_str = "{ uuid: rel.uuid, name: rel.name, branch_support: rel.branch_support"
         if self.branch.is_default or self.branch.is_global:
@@ -345,22 +349,11 @@ class NodeCreateAllQuery(NodeQuery):
         attrs_nonindexed_query = """
         WITH DISTINCT n
         UNWIND $attrs AS attr
-        // Try to find a matching vertex
+        // One seek of the key index per value, as two seeks in one query can fail on Neo4j 2026.05 enterprise
         CALL (attr) {
-            OPTIONAL MATCH (existing_av:AttributeValue {value: attr.content.value, is_default: attr.content.is_default})
-            WHERE NOT existing_av:AttributeValueIndexed
-            RETURN existing_av
-            LIMIT 1
-        }
-        CALL (attr, existing_av) {
-            // If none found, create a new one
-            WITH existing_av
-            WHERE existing_av IS NULL
-            CREATE (:AttributeValue {value: attr.content.value, is_default: attr.content.is_default})
-        }
-        CALL (attr) {
-            MATCH (av:AttributeValue {value: attr.content.value, is_default: attr.content.is_default})
-            WHERE NOT av:AttributeValueIndexed
+            MERGE (av:AttributeValue {
+                value_key: attr.content.value_key, value: attr.content.value, is_default: attr.content.is_default
+            })
             RETURN av
             LIMIT 1
         }
@@ -597,9 +590,10 @@ class NodeCreateAllQuery(NodeQuery):
             "dest_node_subquery": dest_node_subquery,
         }
 
+        labels = ":".join(self.node.get_labels())
         query = f"""
         MATCH (root:Root)
-        CREATE (n:Node:%(labels)s $node_prop )
+        CREATE (n:Node:{labels} $node_prop )
         CREATE (n)-[r:IS_PART_OF $node_branch_prop ]->(root)
         {attrs_nonindexed_query if self.params["attrs"] else ""}
         {attrs_indexed_query if self.params["attrs_indexed"] else ""}
@@ -610,9 +604,7 @@ class NodeCreateAllQuery(NodeQuery):
         {rels_in_query if self.params["rels_in"] else ""}
         WITH distinct n
         MATCH (n)-[:HAS_ATTRIBUTE|IS_RELATED]-(rn)-[:HAS_VALUE|IS_RELATED]-(rv)
-        """ % {
-            "labels": ":".join(self.node.get_labels()),
-        }
+        """
 
         self.params["at"] = at.to_string()
 
@@ -2278,10 +2270,7 @@ WITH %(tracked_vars)s,
             )
 
             filter_params.update(subquery_params)
-            filter_query.append("CALL (n) {")
-            filter_query.append(subquery)
-            filter_query.append("}")
-            filter_query.append(f"WITH {with_str}")
+            filter_query.extend(("CALL (n) {", subquery, "}", f"WITH {with_str}"))
 
             # Add WHERE clause immediately after the filter subquery for better performance
             where_clause = self._build_filter_where_clause(far)
@@ -2636,7 +2625,7 @@ class NodeGetListByAttributeValueQuery(Query):
 
         self.add_to_query(query)
 
-    def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult, None, None]:
+    def get_data(self) -> Generator[NodeGetListByAttributeValueQueryResult]:
         """Yield results as typed dataclass instances."""
         for result in self.get_results():
             yield NodeGetListByAttributeValueQueryResult(
@@ -2848,11 +2837,11 @@ class NodeGetHierarchyQuery(Query):
             self.params.update(subquery_params)
             self.add_subquery(subquery=subquery, node_alias="peer")
 
-    def get_peer_ids(self) -> Generator[str, None, None]:
+    def get_peer_ids(self) -> Generator[str]:
         for result in self.get_results_group_by(("peer", "uuid")):
             yield result.get_node("peer").get("uuid")
 
-    def get_relatives(self) -> Generator[PeerInfo, None, None]:
+    def get_relatives(self) -> Generator[PeerInfo]:
         for result in self.get_results_group_by(("peer", "uuid")):
             peer_node = result.get_node("peer")
             yield PeerInfo(

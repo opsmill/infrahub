@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 class TestGlobalPermissionsCrud:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI) -> AsyncGenerator[str]:
         name = generate_random_branch_name("global-permissions-")
         await branch_api.create(name)
         yield name

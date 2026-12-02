@@ -23,6 +23,7 @@ from infrahub.exceptions import (
     BranchNotFoundError,
     CommitNotFoundError,
     FileOutOfRepositoryError,
+    RepositoryBrokenLocalCopyError,
     RepositoryConnectionError,
     RepositoryCredentialsError,
     RepositoryError,
@@ -428,8 +429,8 @@ class InfrahubRepositoryBase(BaseModel, ABC):
 
         Raises:
             RepositoryInvalidFileSystemError: When one of the expected repository directories does not exist.
-            RepositoryError: When the on-disk data is not a valid Git repository, the initial commit is
-                missing or the main commit worktree directory is missing.
+            RepositoryBrokenLocalCopyError: When the on-disk data is not a valid Git repository, the initial
+                commit is missing or the main commit worktree directory is missing.
 
         """
         directories_to_validate = [
@@ -454,7 +455,7 @@ class InfrahubRepositoryBase(BaseModel, ABC):
                 self.has_origin = True
 
         except InvalidGitRepositoryError as exc:
-            raise RepositoryError(
+            raise RepositoryBrokenLocalCopyError(
                 identifier=self.name, message=f"The data on disk is not a valid Git repository for {self.name}."
             ) from exc
 
@@ -462,12 +463,12 @@ class InfrahubRepositoryBase(BaseModel, ABC):
         try:
             commit = str(repo.head.commit)
         except ValueError as exc:
-            raise RepositoryError(
+            raise RepositoryBrokenLocalCopyError(
                 identifier=self.name, message="The initial commit is missing for {self.name}"
             ) from exc
 
         if not (self.directory_commits / commit).is_dir():
-            raise RepositoryError(
+            raise RepositoryBrokenLocalCopyError(
                 identifier=self.name, message=f"The directory for the main commit is missing for {self.name}"
             )
 
@@ -549,11 +550,7 @@ class InfrahubRepositoryBase(BaseModel, ABC):
         """Return True if a worktree with a given identifier already exist."""
         worktrees = self.get_worktrees(timeout_seconds=timeout_seconds)
 
-        for worktree in worktrees:
-            if worktree.identifier == identifier:
-                return True
-
-        return False
+        return any(worktree.identifier == identifier for worktree in worktrees)
 
     def get_worktree(self, identifier: str, timeout_seconds: float | None = None) -> Worktree:
         """Access a specific worktree by its identifier.
@@ -1070,15 +1067,13 @@ class InfrahubRepositoryBase(BaseModel, ABC):
         new_branches = set(remote_branches.keys()) - set(local_branches.keys())
         existing_branches = set(local_branches.keys()) - new_branches
 
-        updated_branches = []
-
-        for branch_name in existing_branches:
-            if (
-                branch_name in remote_branches
-                and branch_name in local_branches
-                and remote_branches[branch_name].commit != local_branches[branch_name].commit
-            ):
-                updated_branches.append(branch_name)
+        updated_branches = [
+            branch_name
+            for branch_name in existing_branches
+            if branch_name in remote_branches
+            and branch_name in local_branches
+            and remote_branches[branch_name].commit != local_branches[branch_name].commit
+        ]
 
         return sorted(new_branches), sorted(updated_branches)
 

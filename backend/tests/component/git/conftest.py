@@ -82,7 +82,7 @@ def git_upstream_repo_03(git_upstream_repo_01: dict[str, str | Path]) -> dict[st
     repo = Repo(git_upstream_repo_01["path"])
 
     for local_branch in repo.refs:
-        if local_branch.is_remote() or str(local_branch) in ["main", "branch01"]:
+        if local_branch.is_remote() or str(local_branch) in {"main", "branch01"}:
             continue
 
         repo.git.branch("-D", str(local_branch))
@@ -810,7 +810,7 @@ async def schema_02(client: InfrahubClient, helper: TestHelper, car_data_01: dic
 
 @pytest.fixture
 async def gql_query_node_03(client: InfrahubClient, gql_query_data_03: dict[str, Any]) -> InfrahubNode:
-    backend_schema = [model for model in SchemaRoot(**core_models).nodes if model.kind == InfrahubKind.GRAPHQLQUERY][0]
+    backend_schema = next(model for model in SchemaRoot(**core_models).nodes if model.kind == InfrahubKind.GRAPHQLQUERY)
     schema = NodeSchemaAPI(**backend_schema.model_dump())
     return InfrahubNode(client=client, schema=schema, data=gql_query_data_03)
 
@@ -838,6 +838,17 @@ async def mock_upload_content(httpx_mock: HTTPXMock) -> HTTPXMock:
     response = {"identifier": "ee04f134-a68c-4158-a3c8-3ba5e9cc0c9a", "checksum": "9f60b79b76a902ab130c1313de6a8ac0"}
     httpx_mock.add_response(
         method="POST", json=response, match_headers={"X-Infrahub-Tracker": "artifact-upload-content"}
+    )
+    return httpx_mock
+
+
+@pytest.fixture
+async def mock_artifact_encryption_check(httpx_mock: HTTPXMock) -> HTTPXMock:
+    httpx_mock.add_response(
+        method="POST",
+        url=re.compile(r".*/api/artifact/[^/]+/encryption\?branch=main$"),
+        json={"encryption": "plaintext", "reason": None, "updated": False},
+        match_headers={"X-Infrahub-Tracker": "artifact-encryption-check"},
     )
     return httpx_mock
 
@@ -880,7 +891,7 @@ async def artifact_definition_data_01() -> dict[str, Any]:
 async def artifact_definition_node_01(
     client: InfrahubClient, schema_02: ClientSchemaRoot, artifact_definition_data_01: dict[str, Any]
 ) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACTDEFINITION][0]
+    schema = next(model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACTDEFINITION)
     return InfrahubNode(client=client, schema=schema, data=artifact_definition_data_01)
 
 
@@ -922,7 +933,7 @@ async def artifact_definition_data_02() -> dict[str, Any]:
 async def artifact_definition_node_02(
     client: InfrahubClient, schema_02: ClientSchemaRoot, artifact_definition_data_02: dict[str, Any]
 ) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACTDEFINITION][0]
+    schema = next(model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACTDEFINITION)
     return InfrahubNode(client=client, schema=schema, data=artifact_definition_data_02)
 
 
@@ -955,7 +966,7 @@ async def artifact_data_01() -> dict[str, Any]:
 async def artifact_node_01(
     client: InfrahubClient, schema_02: ClientSchemaRoot, artifact_data_01: dict[str, Any]
 ) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACT][0]
+    schema = next(model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACT)
     return InfrahubNode(client=client, schema=schema, data=artifact_data_01)
 
 
@@ -990,7 +1001,7 @@ async def artifact_data_02() -> dict[str, Any]:
 async def artifact_node_02(
     client: InfrahubClient, schema_02: ClientSchemaRoot, artifact_data_02: dict[str, Any]
 ) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACT][0]
+    schema = next(model for model in schema_02.nodes if model.kind == InfrahubKind.ARTIFACT)
     return InfrahubNode(client=client, schema=schema, data=artifact_data_02)
 
 
@@ -1071,7 +1082,7 @@ async def transformation_data_01() -> dict:
 async def transformation_node_01(
     client: InfrahubClient, schema_02: ClientSchemaRoot, transformation_data_01: dict
 ) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.kind == "CoreTransformPython"][0]
+    schema = next(model for model in schema_02.nodes if model.kind == "CoreTransformPython")
     return InfrahubNode(client=client, schema=schema, data=transformation_data_01)
 
 
@@ -1109,7 +1120,7 @@ async def transformation_data_02() -> dict:
 async def transformation_node_02(
     client: InfrahubClient, schema_02: ClientSchemaRoot, transformation_data_02: dict
 ) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.kind == InfrahubKind.TRANSFORMJINJA2][0]
+    schema = next(model for model in schema_02.nodes if model.kind == InfrahubKind.TRANSFORMJINJA2)
     return InfrahubNode(client=client, schema=schema, data=transformation_data_02)
 
 
@@ -1157,7 +1168,7 @@ async def car_data_01() -> dict:
 
 @pytest.fixture
 async def car_node_01(client: InfrahubClient, schema_02: ClientSchemaRoot, car_data_01: dict) -> InfrahubNode:
-    schema = [model for model in schema_02.nodes if model.name == "ElectricCar"][0]
+    schema = next(model for model in schema_02.nodes if model.name == "ElectricCar")
     return InfrahubNode(client=client, schema=schema, data=car_data_01)
 
 
@@ -1172,7 +1183,7 @@ async def mock_update_artifact(httpx_mock: HTTPXMock) -> HTTPXMock:
 
 
 @pytest.fixture
-def import_sync_branch_names() -> Generator[None, None, None]:
+def import_sync_branch_names() -> Generator[None]:
     initial_import_sync_branch_names = config.SETTINGS.git.import_sync_branch_names
     config.SETTINGS.git.import_sync_branch_names = ["branch.*"]
     yield
@@ -1180,7 +1191,7 @@ def import_sync_branch_names() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def no_import_sync_branch_names() -> Generator[None, None, None]:
+def no_import_sync_branch_names() -> Generator[None]:
     initial_import_sync_branch_names = config.SETTINGS.git.import_sync_branch_names
     config.SETTINGS.git.import_sync_branch_names = []
     yield
@@ -1200,7 +1211,7 @@ async def mock_create_branch_git_repo_03(db: InfrahubDatabase, default_branch: B
 
 
 @pytest.fixture
-def git_use_explicit_merge_commit_config() -> Generator[None, None, None]:
+def git_use_explicit_merge_commit_config() -> Generator[None]:
     initial_use_explicit_merge_commit = config.SETTINGS.git.use_explicit_merge_commit
     config.SETTINGS.git.use_explicit_merge_commit = True
     yield

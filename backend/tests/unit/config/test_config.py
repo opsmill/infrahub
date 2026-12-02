@@ -27,6 +27,8 @@ from infrahub.config import (
     default_cors_allow_headers,
     load,
 )
+from infrahub.constants.database import DatabaseType
+from infrahub.workflows.constants import WorkflowPriority
 from tests.conftest import TestHelper
 
 
@@ -89,8 +91,8 @@ def test_backstop_multipliers_keep_the_caps_ordered_by_priority() -> None:
 
     # A cap equal to the base is the boundary and stays legal for both classes.
     settings = ApiSettings(backpressure_backstop_high_multiplier=1.0, backpressure_backstop_low_multiplier=1.0)
-    assert settings.backpressure_backstop_high_multiplier == 1.0
-    assert settings.backpressure_backstop_low_multiplier == 1.0
+    assert settings.backpressure_backstop_high_multiplier == pytest.approx(1.0)
+    assert settings.backpressure_backstop_low_multiplier == pytest.approx(1.0)
 
 
 def test_shed_stress_ratios_must_be_ordered_by_priority() -> None:
@@ -110,7 +112,7 @@ def test_shed_stress_ratios_may_be_equal() -> None:
         backpressure_shed_medium_stress_ratio=20.0,
         backpressure_shed_high_stress_ratio=20.0,
     )
-    assert settings.backpressure_shed_medium_stress_ratio == 20.0
+    assert settings.backpressure_shed_medium_stress_ratio == pytest.approx(20.0)
 
 
 def test_shipped_backpressure_defaults_satisfy_the_priority_ordering() -> None:
@@ -186,6 +188,48 @@ def test_database_address_ipv6_member() -> None:
 def test_database_uri_with_policy() -> None:
     settings = DatabaseSettings(address="member1,member2", policy="europe")
     assert settings.database_uri == "bolt://member1:7687?policy=europe"
+
+
+def test_database_writer_read_priorities_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INFRAHUB_DB_PROTOCOL", "neo4j")
+    monkeypatch.setenv("INFRAHUB_DB_WRITER_READ_PRIORITIES", " High , medium")
+
+    settings = DatabaseSettings()
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.MEDIUM]
+
+
+def test_database_writer_read_priorities_from_a_configuration_file() -> None:
+    settings = DatabaseSettings.model_validate({"protocol": "neo4j", "writer_read_priorities": ["High", "low"]})
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.LOW]
+
+
+@dataclass
+class WriterReadTransportCase:
+    name: str
+    db_type: DatabaseType
+    protocol: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(case, id=case.name)
+        for case in [
+            WriterReadTransportCase(name="bolt_protocol", db_type=DatabaseType.NEO4J, protocol="bolt"),
+            WriterReadTransportCase(name="memgraph", db_type=DatabaseType.MEMGRAPH, protocol="neo4j"),
+        ]
+    ],
+)
+def test_database_writer_read_priorities_require_neo4j_routing(case: WriterReadTransportCase) -> None:
+    with pytest.raises(
+        ValidationError,
+        match=re.escape(
+            "The writer_read_priorities setting requires the 'neo4j' database type and the 'neo4j' protocol"
+        ),
+    ):
+        DatabaseSettings(db_type=case.db_type, protocol=case.protocol, writer_read_priorities="high")
 
 
 def test_database_pool_timeout_defaults() -> None:

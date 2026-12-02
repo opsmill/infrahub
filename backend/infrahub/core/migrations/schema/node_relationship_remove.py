@@ -2,21 +2,24 @@ from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
+from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.query import QueryType
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
+from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.database import retry_db_transaction
 
 from ..query import MigrationBaseQuery
-from ..query.selection import MigrationSelectionQuery
 from ..shared import MigrationResult, RelationshipSchemaMigration
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
+    from infrahub.core.path import SchemaPath
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
     from ..shared import MigrationInput
@@ -39,7 +42,7 @@ class RelationshipMigrationQuery(MigrationBaseQuery):
         super().__init__(**kwargs)
 
 
-class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery, MigrationSelectionQuery):
+class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
     """Close the graph data for a relationship, given a precomputed set of parameters.
 
     For every node of the given kinds, every ``Relationship`` vertex carrying one of the given
@@ -69,8 +72,7 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery, Migration
         // ----------------------------------------------------------
         // Find all active nodes of the kind the relationship was removed from
         // ----------------------------------------------------------
-        MATCH (node:%(node_kinds)s)
-        WHERE none(label IN labels(node) WHERE label IN $kinds_to_skip)
+        %(node_match)s
         CALL (node) {
             MATCH (root:Root)<-[r:IS_PART_OF]-(node)
             WHERE %(branch_filter)s
@@ -111,7 +113,14 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery, Migration
         WITH active_node, rel, far_peer, far_edge
         WHERE far_edge.status = "active"
           AND none(label IN labels(far_peer) WHERE label IN $kinds_to_skip)
-        """ % {"node_kinds": "|".join(self.query_params.node_kinds), "branch_filter": branch_filter}
+        """ % {
+            "node_match": self.render_node_match(
+                "node",
+                self.query_params.node_kinds,
+                conditions=["none(label IN labels(node) WHERE label IN $kinds_to_skip)"],
+            ),
+            "branch_filter": branch_filter,
+        }
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         params = self.query_params
@@ -142,24 +151,8 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery, Migration
         CALL (active_node, rel) {
             WITH active_node, rel
             WHERE $set_metadata
-            SET rel.previous_updated_at = CASE
-                    WHEN rel.updated_at IS NULL OR rel.updated_at <> $at THEN rel.updated_at
-                    ELSE rel.previous_updated_at
-                END,
-                rel.previous_updated_by = CASE
-                    WHEN rel.updated_at IS NULL OR rel.updated_at <> $at THEN rel.updated_by
-                    ELSE rel.previous_updated_by
-                END
-            SET rel.updated_at = $at, rel.updated_by = $user_id
-            SET active_node.previous_updated_at = CASE
-                    WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $at THEN active_node.updated_at
-                    ELSE active_node.previous_updated_at
-                END,
-                active_node.previous_updated_by = CASE
-                    WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $at THEN active_node.updated_by
-                    ELSE active_node.previous_updated_by
-                END
-            SET active_node.updated_at = $at, active_node.updated_by = $user_id
+            %(stamp_rel)s
+            %(stamp_active_node)s
         }
 
         // ----------------------------------------------------------
@@ -201,15 +194,7 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery, Migration
         CALL (peer) {
             WITH peer
             WHERE $set_metadata AND peer:Node
-            SET peer.previous_updated_at = CASE
-                    WHEN peer.updated_at IS NULL OR peer.updated_at <> $at THEN peer.updated_at
-                    ELSE peer.previous_updated_at
-                END,
-                peer.previous_updated_by = CASE
-                    WHEN peer.updated_at IS NULL OR peer.updated_at <> $at THEN peer.updated_by
-                    ELSE peer.previous_updated_by
-                END
-            SET peer.updated_at = $at, peer.updated_by = $user_id
+            %(stamp_peer)s
         }
 
         // ----------------------------------------------------------
@@ -220,17 +205,51 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery, Migration
         UNWIND agnostic_candidates AS rel
         RETURN DISTINCT rel
         """
+        stamp_rel, stamp_params = stamp_vertex_metadata("rel", at=self.at, operation_ats=self.operation_ats)
+        self.params.update(stamp_params)
+        stamp_active_node, stamp_params = stamp_vertex_metadata(
+            "active_node", at=self.at, operation_ats=self.operation_ats
+        )
+        self.params.update(stamp_params)
+        stamp_peer, stamp_params = stamp_vertex_metadata("peer", at=self.at, operation_ats=self.operation_ats)
+        self.params.update(stamp_params)
         query = query_template % {
             "branch_filter": branch_filter,
             "selection": self.render_selection(),
             "close_unretained_agnostic_fields": CLOSE_UNRETAINED_AGNOSTIC_FIELDS,
+            "stamp_rel": stamp_rel,
+            "stamp_active_node": stamp_active_node,
+            "stamp_peer": stamp_peer,
         }
         self.add_to_query(query)
 
 
 class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
+    phase: ClassVar[MigrationPhase] = MigrationPhase.FIELD_REMOVE
     name: str = "node.relationship.remove"
     queries: Sequence[type[RelationshipMigrationQuery]] = [NodeRelationshipRemoveMigrationQuery]
+
+    @classmethod
+    def get_changed_kinds(
+        cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
+    ) -> frozenset[str]:
+        """Add the kinds of the peer, because both sides of a relationship share its Relationship vertices."""
+        changed_kinds = super().get_changed_kinds(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        previous_node_schema = cls.get_previous_node_schema(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        if not schema_path.field_name or previous_node_schema is None:
+            return changed_kinds
+        relationship = previous_node_schema.get_relationship_or_none(name=schema_path.field_name)
+        if relationship is None:
+            return changed_kinds
+        return (
+            changed_kinds
+            | previous_schema.get_dependent_kinds(name=relationship.peer)
+            | new_schema.get_dependent_kinds(name=relationship.peer)
+        )
 
     def _build_query_params(self, db: InfrahubDatabase, branch: Branch) -> RelationshipRemoveQueryParams | None:
         """Analyse the schema and return the query parameters, or None if there is nothing to close.
@@ -242,7 +261,8 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
         migration short-circuits and runs no query.
         """
         previous_relationship = self.previous_relationship_schema
-        node_kind = self.previous_schema.kind
+        # The kind rename runs in an earlier phase, so the nodes already carry the new kind
+        node_kind = self.new_schema.kind
         identifier = previous_relationship.get_identifier()
 
         # Kinds that still declare the identifier in the (post-update) schema keep the relationship data
@@ -302,7 +322,9 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
                 at=migration_input.at,
                 migration=self,
                 user_id=migration_input.user_id,
+                operation_ats=migration_input.operation_ats,
                 query_params=query_params,
+                node_ids=migration_input.node_ids,
             )
             await query.execute(db=ts)
             result.nbr_migrations_executed += query.get_nbr_migrations_executed()

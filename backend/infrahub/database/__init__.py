@@ -25,7 +25,7 @@ from neo4j import (
     TrustCustomCAs,
     TrustSystemCAs,
 )
-from neo4j.exceptions import ClientError, Neo4jError, ServiceUnavailable, TransientError
+from neo4j.exceptions import ClientError, Neo4jError, ServiceUnavailable, SessionExpired, TransientError
 from opentelemetry import trace
 
 from infrahub import config, lock
@@ -37,6 +37,7 @@ from infrahub.core.constants import (
 from infrahub.core.query import QueryType
 from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.exceptions import DatabaseError, QueryTimeoutError
+from infrahub.execution_priority import get_execution_priority
 from infrahub.log import get_logger
 from infrahub.utils import InfrahubStringEnum
 
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.workflows.constants import WorkflowPriority
 
 validated_database: dict[str, bool] = {}
 R = TypeVar("R")
@@ -170,13 +172,17 @@ class InfrahubDatabase:
         default_neo4j_runtime: Neo4jRuntime = Neo4jRuntime.DEFAULT,
         schemas: list[SchemaBranch] | None = None,
         session: AsyncSession | None = None,
+        session_access_mode: str | None = None,
         session_mode: InfrahubDatabaseSessionMode = InfrahubDatabaseSessionMode.WRITE,
         transaction: AsyncTransaction | None = None,
         queries_names_to_config: dict[str, QueryConfig] | None = None,
+        writer_read_priorities: frozenset[WorkflowPriority] = frozenset(),
     ) -> None:
         self._mode: InfrahubDatabaseMode = mode
         self._driver: AsyncDriver = driver
+        self._writer_read_priorities = writer_read_priorities
         self._session: AsyncSession | None = session
+        self._session_access_mode: str | None = session_access_mode
         self._session_mode: InfrahubDatabaseSessionMode = session_mode
         self._is_session_local: bool = False
         self._transaction: AsyncTransaction | None = transaction
@@ -245,6 +251,7 @@ class InfrahubDatabase:
             driver=self._driver,
             session_mode=session_mode,
             queries_names_to_config=self.queries_names_to_config,
+            writer_read_priorities=self._writer_read_priorities,
             **context,
         )
 
@@ -258,26 +265,43 @@ class InfrahubDatabase:
             schemas=schemas or list(self._schemas.values()),
             driver=self._driver,
             session=self._session,
+            session_access_mode=self._session_access_mode,
             session_mode=self._session_mode,
             queries_names_to_config=self.queries_names_to_config,
+            writer_read_priorities=self._writer_read_priorities,
             **context,
         )
+
+    def _access_mode(self) -> str:
+        # A cluster runs a write-mode session on its leader, which is where writer-read priorities must read.
+        if (
+            self._session_mode == InfrahubDatabaseSessionMode.READ
+            and get_execution_priority() not in self._writer_read_priorities
+        ):
+            return READ_ACCESS
+        return WRITE_ACCESS
+
+    def _reads_on_writer(self) -> bool:
+        """Whether this is a read-only session whose open session runs on the writer."""
+        return self._session_mode == InfrahubDatabaseSessionMode.READ and self._session_access_mode == WRITE_ACCESS
+
+    def _open_session(self, access_mode: str) -> AsyncSession:
+        self._session = self._driver.session(
+            database=config.SETTINGS.database.database_name, default_access_mode=access_mode
+        )
+        self._session_access_mode = access_mode
+        return self._session
+
+    async def _reopen_session_on_reader(self) -> None:
+        await self._get_open_session().close()
+        self._open_session(access_mode=READ_ACCESS)
 
     async def session(self) -> AsyncSession:
         if self._session:
             return self._session
 
-        if self._session_mode == InfrahubDatabaseSessionMode.READ:
-            self._session = self._driver.session(
-                database=config.SETTINGS.database.database_name, default_access_mode=READ_ACCESS
-            )
-        else:
-            self._session = self._driver.session(
-                database=config.SETTINGS.database.database_name, default_access_mode=WRITE_ACCESS
-            )
-
         self._is_session_local = True
-        return self._session
+        return self._open_session(access_mode=self._access_mode())
 
     async def transaction(self, name: str | None) -> AsyncTransaction:
         if self._transaction:
@@ -291,14 +315,7 @@ class InfrahubDatabase:
 
     async def __aenter__(self) -> Self:
         if self._mode == InfrahubDatabaseMode.SESSION:
-            if self._session_mode == InfrahubDatabaseSessionMode.READ:
-                self._session = self._driver.session(
-                    database=config.SETTINGS.database.database_name, default_access_mode=READ_ACCESS
-                )
-            else:
-                self._session = self._driver.session(
-                    database=config.SETTINGS.database.database_name, default_access_mode=WRITE_ACCESS
-                )
+            self._open_session(access_mode=self._access_mode())
 
         elif self._mode == InfrahubDatabaseMode.TRANSACTION:
             session = await self.session()
@@ -423,13 +440,13 @@ class InfrahubDatabase:
             if self.db_type == DatabaseType.NEO4J:
                 query_config = self.queries_names_to_config.get(name, None)
 
-                if query_config and query_config.neo4j_runtime not in [Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED]:
+                if query_config and query_config.neo4j_runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}:
                     runtime = query_config.neo4j_runtime
 
                 if (
                     type
                     and type == QueryType.READ
-                    and runtime not in [Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED]
+                    and runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}
                     and not (self.is_transaction and runtime == Neo4jRuntime.PARALLEL)
                 ):
                     query = f"CYPHER runtime = {runtime.value}\n" + query
@@ -458,13 +475,12 @@ class InfrahubDatabase:
             with QUERY_EXECUTION_METRICS.labels(**labels).time():
                 execution_start = time.monotonic()
                 try:
-                    response = await self.run_query(
+                    response, results = await self._run_and_fetch(
                         query=query, params=params, name=name, timeout_seconds=timeout_seconds
                     )
                     if response is None:
                         span.set_attribute("rows", "empty")
                         return [], {}
-                    results = [item async for item in response]
                 except ClientError as exc:
                     # A server-side transaction timeout surfaces as a ClientError while the
                     # result is consumed; translate it into a domain error callers can handle.
@@ -475,12 +491,44 @@ class InfrahubDatabase:
                     raise
                 # Time the query ourselves (submission through row drain). Only READ executions of
                 # the reference query feed the database-stress signal, so a write sharing the name
-                # cannot pollute the floor or the window.
-                if name == REFERENCE_QUERY_NAME and type == QueryType.READ:
+                # cannot pollute the floor or the window, and neither can a read that its priority
+                # moved from a cluster's readers to its leader.
+                if name == REFERENCE_QUERY_NAME and type == QueryType.READ and not self._reads_on_writer():
                     get_reference_query_load_tracker().record(time.monotonic() - execution_start)
                 metadata = response._metadata or {}
                 span.set_attribute("rows", len(results))
                 return results, metadata
+
+    async def _run_and_fetch(
+        self, query: str, params: dict[str, Any] | None, name: str, timeout_seconds: float | None
+    ) -> tuple[AsyncResult | None, list[Record]]:
+        """Run the query and read all its rows; a read moved to the writer runs again on a reader if its session expires.
+
+        Raises:
+            SessionExpired: If the session expires outside of a read moved to the writer, or again on the reader.
+
+        """
+        try:
+            return await self._run_and_fetch_once(
+                query=query, params=params, name=name, timeout_seconds=timeout_seconds
+            )
+        except SessionExpired:
+            # A cluster has no writer during a leader election, while its followers still serve reads.
+            if self.is_transaction or not self._reads_on_writer():
+                raise
+            log.warning("No database writer is available, running the read on a reader", query=name)
+            await self._reopen_session_on_reader()
+            return await self._run_and_fetch_once(
+                query=query, params=params, name=name, timeout_seconds=timeout_seconds
+            )
+
+    async def _run_and_fetch_once(
+        self, query: str, params: dict[str, Any] | None, name: str, timeout_seconds: float | None
+    ) -> tuple[AsyncResult | None, list[Record]]:
+        response = await self.run_query(query=query, params=params, name=name, timeout_seconds=timeout_seconds)
+        if response is None:
+            return None, []
+        return response, [item async for item in response]
 
     async def run_query(
         self,

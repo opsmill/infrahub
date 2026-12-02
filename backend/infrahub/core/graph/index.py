@@ -15,6 +15,7 @@ node_indexes: list[IndexItem] = [
     IndexItem(name="attr_value_indexed", label="AttributeValueIndexed", properties=["value"], type=IndexType.RANGE),
     # TEXT index for efficient CONTAINS/STARTS WITH/ENDS WITH searches on attribute values
     IndexItem(name="attr_value_indexed_text", label="AttributeValueIndexed", properties=["value"], type=IndexType.TEXT),
+    IndexItem(name="attr_value_key", label="AttributeValue", properties=["value_key"], type=IndexType.RANGE),
     IndexItem(name="branch_name", label="Branch", properties=["name"], type=IndexType.RANGE),
     # diff indices
     IndexItem(name="diff_uuid", label="DiffRoot", properties=["uuid"], type=IndexType.RANGE),
@@ -27,6 +28,15 @@ node_indexes: list[IndexItem] = [
     ),
     IndexItem(name="diff_branch", label="DiffRoot", properties=["diff_branch"], type=IndexType.RANGE),
     IndexItem(name="diff_tracking_id", label="DiffRoot", properties=["tracking_id"], type=IndexType.RANGE),
+    # schema change indices
+    IndexItem(name="schema_change_uuid", label="SchemaChange", properties=["uuid"], type=IndexType.RANGE),
+    IndexItem(name="schema_change_branch", label="SchemaChange", properties=["branch"], type=IndexType.RANGE),
+    IndexItem(
+        name="schema_change_application_uuid",
+        label="SchemaChangeApplication",
+        properties=["uuid"],
+        type=IndexType.RANGE,
+    ),
 ]
 
 rel_indexes: list[IndexItem] = [
@@ -53,4 +63,5 @@ rel_indexes: list[IndexItem] = [
     IndexItem(name="is_part_of_branch", label="IS_PART_OF", properties=["branch"], type=IndexType.RANGE),
     IndexItem(name="reserved_from", label="IS_RESERVED", properties=["from"], type=IndexType.RANGE),
     IndexItem(name="reserved_to", label="IS_RESERVED", properties=["to"], type=IndexType.RANGE),
+    IndexItem(name="reserved_branch", label="IS_RESERVED", properties=["branch"], type=IndexType.RANGE),
 ]

@@ -35,9 +35,7 @@ if TYPE_CHECKING:
 
 class TestVerifiesObjectCreation:
     @pytest.fixture(scope="class")
-    async def select_branch(
-        self, infrahub_client: InfrahubClient, data_sites: SitesHandle
-    ) -> AsyncGenerator[str, None]:
+    async def select_branch(self, infrahub_client: InfrahubClient, data_sites: SitesHandle) -> AsyncGenerator[str]:
         name = generate_random_branch_name("select-2-steps")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

@@ -337,6 +337,7 @@ const sidebars: SidebarsConfig = {
           link: { type: 'doc', id: 'artifact-file-storage/overview' }, // hub (renamed from "Object Storage")
           items: [
             { type: 'doc', id: 'artifact-file-storage/configure', label: 'Configure storage' },
+            { type: 'doc', id: 'artifact-file-storage/encryption', label: 'Encrypt stored files' },
           ],
         },
         {
@@ -716,6 +717,7 @@ const sidebars: SidebarsConfig = {
               items: [
                 'release-notes/deprecation-guides/display_labels',
                 'release-notes/deprecation-guides/number-pool-ranges',
+                'release-notes/deprecation-guides/restricted-namespace-extensions',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
               ],
