@@ -1072,7 +1072,6 @@ invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
 no-matching-overload = "ignore"
 unresolved-attribute = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
