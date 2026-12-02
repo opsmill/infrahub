@@ -748,6 +748,59 @@ async def test_redis_worked_stream_trimmed(redis_api: RedisManager, fake_log: Fa
     assert await conn.xlen(rpcs_stream) <= 1
 
 
+@dataclass
+class TrimCase:
+    name: str
+    acknowledged: list[int]
+    pending: list[int]
+    kept: list[int]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        TrimCase(name="pending_entries", acknowledged=[0, 2], pending=[1, 3], kept=[1, 2, 3, 4]),
+        TrimCase(name="nothing_pending", acknowledged=[0, 1, 2], pending=[], kept=[2, 3, 4]),
+        TrimCase(name="nothing_delivered", acknowledged=[], pending=[], kept=[0, 1, 2, 3, 4]),
+    ],
+    ids=lambda case: case.name,
+)
+async def test_redis_worked_stream_trim_keeps_unacknowledged_entries(case: TrimCase, redis_api: RedisManager) -> None:
+    """Trimming the work queue removes only the acknowledged entries older than every pending or undelivered one."""
+    conn = await redis_api.get_connection()
+    rpcs_stream = f"{redis_api.namespace}:rpcs"
+    await conn.xgroup_create(rpcs_stream, RedisMessageBus.RPCS_GROUP, id="0", mkstream=True)
+    entry_ids = [await conn.xadd(rpcs_stream, {"index": str(index)}) for index in range(5)]
+    # Two workers read the entries in stream order, and each acknowledges only the entries the case lists.
+    for index in sorted(case.acknowledged + case.pending):
+        await conn.xreadgroup(
+            groupname=RedisMessageBus.RPCS_GROUP,
+            consumername=f"worker-{index % 2}",
+            streams={rpcs_stream: ">"},
+            count=1,
+        )
+        if index in case.acknowledged:
+            await conn.xack(rpcs_stream, RedisMessageBus.RPCS_GROUP, entry_ids[index])
+
+    async def ignore(entry: StreamEntry) -> None:
+        return None
+
+    bus = await RedisMessageBus.new(settings=redis_api.settings, component_type=ComponentType.NONE)
+    try:
+        await bus._trim_worked_stream(
+            StreamSubscription(
+                stream=rpcs_stream, consumer="trimmer", callback=ignore, group=RedisMessageBus.RPCS_GROUP
+            )
+        )
+    finally:
+        await bus.shutdown()
+
+    entries = await conn.xrange(rpcs_stream)
+    assert isinstance(entries, list)
+    remaining = [entry_id for entry_id, _fields in entries]
+    assert remaining == [entry_ids[index] for index in case.kept]
+
+
 async def test_redis_consumer_deregistered_on_shutdown(redis_api: RedisManager) -> None:
     """Validates that a worker removes its work queue consumer when shutting down."""
     bus = await RedisMessageBus.new(settings=redis_api.settings, component_type=ComponentType.GIT_AGENT)
