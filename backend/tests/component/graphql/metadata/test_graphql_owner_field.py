@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -134,7 +134,7 @@ class TestDeprecatedOwnerField:
             "color": {"value": "#111111", "owner": {"id": security_team}, "ownership": own(car_id, security_team)}
         }
 
-    async def test_owners_of_a_relationship_without_peers_leave_the_owners_of_its_later_links_unchanged(
+    async def test_owners_of_a_relationship_without_peers_stay_and_a_link_owner_has_no_effect(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, groups: dict[str, str]
     ) -> None:
         branch = default_branch_scope_class
@@ -166,9 +166,12 @@ class TestDeprecatedOwnerField:
         field_owners = own(person.id, network_team)
         assert without_peers == {"cars": {"count": 0, "ownership": field_owners, "edges": []}}
 
-        def cars(link_owner: str) -> dict[str, Any]:
-            edge = {"ownership": field_owners, "properties": {"owner": {"id": link_owner}}, "node": {"id": car_id}}
-            return {"cars": {"count": 1, "ownership": field_owners, "edges": [edge]}}
-
-        assert with_link == cars(server_team)
-        assert after_link_change == cars(security_team)
+        one_car = {
+            "cars": {
+                "count": 1,
+                "ownership": field_owners,
+                "edges": [{"ownership": field_owners, "properties": {"owner": None}, "node": {"id": car_id}}],
+            }
+        }
+        assert with_link == one_car
+        assert after_link_change == one_car
