@@ -100,6 +100,7 @@ from ... import config
 from ..constants.schema import (
     CARDINALITY_PROPERTY,
     CHILDREN_PROPERTY,
+    CHOICES_PROPERTY,
     DEFAULT_VALUE_PROPERTY,
     DEPRECATION_PROPERTY,
     GENERATE_TEMPLATE_PROPERTY,
@@ -944,7 +945,7 @@ class SchemaBranch:
         self.add_groups()
         self.generate_weight()
         self.process_labels()
-        self.process_dropdowns()
+        derivations.extend(self.process_dropdowns())
         self.process_relationships()
         derivations.extend(self.process_human_friendly_id())
         self.register_human_friendly_id()
@@ -1913,7 +1914,12 @@ class SchemaBranch:
                 return False, _property
         return True, None
 
-    def process_dropdowns(self) -> None:
+    def process_dropdowns(self) -> list[SchemaDerivation]:
+        """Sort the choices of each dropdown attribute and complete their colors, labels and descriptions.
+
+        Returns one record for each attribute whose choices it changed, with the choices as given as its source.
+        """
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             stored_node = self.get(name=name, duplicate=False)
 
@@ -1941,12 +1947,22 @@ class SchemaBranch:
                 if previous_choices != sorted_choices:
                     attr.choices = sorted_choices
                     changed = True
+                    derivations.append(
+                        element_property_derivation(
+                            kind=name,
+                            path_type=SchemaPathType.ATTRIBUTE,
+                            element_name=attr.name,
+                            derived_property=CHOICES_PROPERTY,
+                            source_properties=(CHOICES_PROPERTY,),
+                        )
+                    )
 
             if changed:
                 schema_hash = self.set(name=name, schema=node)
                 # The hash leaves out the order of the choices, so a copy that only sorts them replaces the cached node.
                 if self._cache[schema_hash] is stored_node:
                     self._cache[schema_hash] = node
+        return derivations
 
     def process_labels(self) -> None:
         def check_if_need_to_update_label(node: MainSchemaTypes) -> bool:

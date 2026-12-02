@@ -32,9 +32,13 @@ operation states it.
   an attribute or a relationship), or when another step reads the value to calculate such a value.
   The human-friendly ID of a kind has no migration, but `_propagate_human_friendly_id_to_constraints`
   calculates a uniqueness constraint from it.
-- Return no record for a value that ends the step as it started, for a value written from a
-  constant, or for a value calculated from itself, such as the choices that `process_dropdowns`
-  sorts. A step that assigns without reading the value first compares the two before it records.
+- Return no record for a value that ends the step as it started, or for a value written from a
+  constant. A step that assigns without reading the value first compares the two before it records.
+- A value calculated from itself takes itself as its source, such as the choices that
+  `process_dropdowns` sorts and completes with colors, labels and descriptions. The record links no
+  other operation, because the operation that set the value is already its stated cause, but the
+  check of the cause matrix finds every value with a migration or a validation that processing
+  changes without a record.
 - The `sources` of a record are every value the step read to decide what to write in the value that
   the record derives. A source that no operation set and no record derived is ignored, so an extra
   source costs nothing. A value that the step read for another value it wrote gives a cause that is

@@ -12,7 +12,14 @@ from infrahub.core.constants import (
     RelationshipKind,
     SchemaPathType,
 )
-from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema import (
+    AttributeSchema,
+    DropdownChoice,
+    GenericSchema,
+    NodeSchema,
+    RelationshipSchema,
+    SchemaRoot,
+)
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 
@@ -287,6 +294,82 @@ def _person() -> NodeSchema:
     return NodeSchema(
         name="Person", namespace="Testing", attributes=[AttributeSchema(name="name", kind="Text", unique=True)]
     )
+
+
+def _complete_choice(name: str) -> DropdownChoice:
+    return DropdownChoice(name=name, label=name.capitalize(), color="#ed6a5a", description="")
+
+
+PROCESS_DROPDOWNS_TEST_CASES: list[StepDerivationsTestCase] = [
+    StepDerivationsTestCase(
+        name="choices_sorted_and_completed",
+        nodes=lambda: [
+            NodeSchema(
+                name="Car",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(
+                        name="status",
+                        kind="Dropdown",
+                        choices=[DropdownChoice(name="active"), DropdownChoice(name="planned")],
+                    )
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_attribute_value(element_name="status", property_name="choices"),
+                sources=(_attribute_value(element_name="status", property_name="choices"),),
+            )
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="complete_choices_only_sorted",
+        nodes=lambda: [
+            NodeSchema(
+                name="Car",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(
+                        name="status",
+                        kind="Dropdown",
+                        choices=[_complete_choice(name="active"), _complete_choice(name="planned")],
+                    )
+                ],
+            )
+        ],
+        expected=[
+            SchemaDerivation(
+                derived=_attribute_value(element_name="status", property_name="choices"),
+                sources=(_attribute_value(element_name="status", property_name="choices"),),
+            )
+        ],
+    ),
+    StepDerivationsTestCase(
+        name="sorted_complete_choices_are_left_as_they_are",
+        nodes=lambda: [
+            NodeSchema(
+                name="Car",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(
+                        name="status",
+                        kind="Dropdown",
+                        choices=[_complete_choice(name="planned"), _complete_choice(name="active")],
+                    )
+                ],
+            )
+        ],
+        expected=[],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PROCESS_DROPDOWNS_TEST_CASES])
+def test_process_dropdowns_returns_the_choices_it_changes(test_case: StepDerivationsTestCase) -> None:
+    schema = _load(nodes=test_case.nodes())
+
+    assert schema.process_dropdowns() == test_case.expected
 
 
 PROCESS_HUMAN_FRIENDLY_ID_TEST_CASES: list[StepDerivationsTestCase] = [

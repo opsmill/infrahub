@@ -24,7 +24,6 @@ STEPS_THAT_DERIVE_NOTHING = frozenset(
         "process_attributes_state",
         "process_branch_support",
         "process_dropdown_choices_state",
-        "process_dropdowns",
         "process_labels",
         "process_nodes_state",
         "process_relationships",

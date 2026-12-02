@@ -35,6 +35,7 @@ CARDINALITY_PROPERTY = "cardinality"
 MIN_COUNT_PROPERTY = "min_count"
 MAX_COUNT_PROPERTY = "max_count"
 PEER_PROPERTY = "peer"
+CHOICES_PROPERTY = "choices"
 
 
 class HierarchySide(InfrahubStringEnum):
