@@ -84,30 +84,17 @@ def _is_self(node: ast.expr) -> bool:
     return isinstance(node, ast.Name) and node.id == "self"
 
 
-def _is_phase_records(node: ast.expr) -> bool:
-    return isinstance(node, ast.Name) and node.id == PHASE_RECORDS_NAME
-
-
 def _calls_whose_records_are_kept(phase: ast.FunctionDef) -> set[ast.Call]:
     """Return the calls whose result is assigned to the list of records of the phase, or extends it."""
     kept: set[ast.Call] = set()
     for node in ast.walk(phase):
-        if (
-            isinstance(node, ast.Assign)
-            and len(node.targets) == 1
-            and _is_phase_records(node.targets[0])
-            and isinstance(node.value, ast.Call)
-        ):
-            kept.add(node.value)
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "extend"
-            and _is_phase_records(node.func.value)
-            and len(node.args) == 1
-            and isinstance(node.args[0], ast.Call)
-        ):
-            kept.add(node.args[0])
+        match node:
+            case ast.Assign(targets=[ast.Name(id=name)], value=ast.Call() as call) if name == PHASE_RECORDS_NAME:
+                kept.add(call)
+            case ast.Call(func=ast.Attribute(value=ast.Name(id=name), attr="extend"), args=[ast.Call() as call]) if (
+                name == PHASE_RECORDS_NAME
+            ):
+                kept.add(call)
     return kept
 
 
