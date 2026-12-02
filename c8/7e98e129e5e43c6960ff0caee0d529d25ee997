@@ -1,0 +1,63 @@
+backend/tests/unit/core/schema_change/test_field_name_changes.py
+  s_25875543778106::t_73da099021df21 169
+  s_25875543778106::t_9db9d026d23868 145-155
+  s_25875543778106::t_5c2e5424a1da9b 284-329
+  s_25875543778106::t_a109f3b48b394c 251,255,261
+backend/infrahub/core/schema/schema_branch.py
+  s_25875543778106::t_c48072b8fb5925 175
+  s_25875543778106::t_30726a2995acd5 182
+  s_25875543778106::t_3cb0f66df438be 66
+  s_25875543778106::t_0c5394a0476110 2735-2736,2741-2747
+  s_25875543778106::t_8c73af9d323e07 8
+  s_25875543778106::t_9d130c4274b043 172-174,176-181,183-198
+backend/infrahub/core/schema/derivation.py
+  s_25875543778106::t_fd3d7f2ff2e6b0 83
+  s_25875543778106::t_c8cacdddb34731 79,81,85-92,97-101,104-121,125-130,134-137,146-153,158-160,164,168-175
+  s_25875543778106::t_c6ea2c022caf45 3,8,11
+  s_25875543778106::t_a09c12d3fa4128 84
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_25875543778106::t_0146b322634bc2 760-783,786
+  s_25875543778106::t_abb28c2c487b5d 183
+  s_25875543778106::t_563971c0840801 856-858
+  s_25875543778106::t_b0a1c3ec4efaa3 510-513
+  s_25875543778106::t_1fd4933f793ffd 784-785,835-855,859-888
+  s_25875543778106::t_d88c24561d52ce 316
+  s_25875543778106::t_30d927ef0abef1 787
+  s_25875543778106::t_7f98251ba46b24 889-890
+backend/tests/unit/core/schema/test_node_inheritance.py
+  s_25875543778106::t_0307b5155f6af2 305-324
+  s_25875543778106::t_a8542af69b34e8 197-222,227-228,325
+  s_25875543778106::t_88cbc9c52a953b 229-230
+  s_25875543778106::t_11e39f5d07f541 304
+  s_25875543778106::t_a4b897aae1dad7 326
+backend/infrahub/core/schema_change/field_name_changes.py
+  s_25875543778106::t_f28a22b59237ff 67-68,70-72,78-84,86-87
+  s_25875543778106::t_74b0d08efe859d 4,9-10,15
+backend/tests/unit/core/schema_change/cause_matrix_cases.py
+  s_25875543778106::t_cd6c96240cc906 345-347,352-357
+  s_25875543778106::t_eb7b9654cc4350 285-290
+  s_25875543778106::t_7d3752447323db 19-21
+  s_25875543778106::t_4aba7a7ff748dd 369
+  s_25875543778106::t_6318fafcfc8885 358
+backend/tests/unit/core/schema/test_schema_derivations.py
+  s_25875543778106::t_bf72b8fe5d7a40 1025-1053,1058-1066
+  s_25875543778106::t_70a357527d2ec5 1106-1141
+backend/infrahub/core/schema/node_inheritance_handler.py
+  s_25875543778106::t_39d01b507964b8 1-2,202,331,333-334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c87e98e129e5e43c6960ff0caee0d529d25ee997",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
