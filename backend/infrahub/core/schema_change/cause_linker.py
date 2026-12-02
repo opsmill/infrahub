@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
-from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
+from infrahub.core.constants.schema import SCHEMA_KIND_NAME_PROPERTIES
 from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema.derivation import SchemaValueRef, property_entries
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
-from infrahub.core.schema_change.operations import read_kind_name
+from infrahub.core.schema_change.operation_names import operation_names_after_load
 from infrahub.core.schema_change.schema_elements import section_path_type
 
 if TYPE_CHECKING:
@@ -28,14 +28,6 @@ class _ValueKey(NamedTuple):
     path_type: SchemaPathType
     element_name: str | None
     property_name: str | None
-
-
-class _ElementKey(NamedTuple):
-    """An attribute or a relationship of a kind, named as an operation holds it, before the load."""
-
-    kind: str
-    section: SchemaOperationSection | None
-    element_name: str | None
 
 
 @dataclass(frozen=True)
@@ -71,7 +63,7 @@ class SchemaCauseLinker:
         for derivation in derivations:
             derivations_by_value.setdefault(self._key(value=derivation.derived), []).append(derivation)
         index = _CauseIndex(
-            operations_by_kind=self._translate(operations=operations), derivations_by_value=derivations_by_value
+            operations_by_kind=self._group_by_kind(operations=operations), derivations_by_value=derivations_by_value
         )
 
         migrations = [
@@ -88,48 +80,20 @@ class SchemaCauseLinker:
         ]
         return validation.model_copy(update={"migrations": migrations, "constraints": constraints})
 
-    def _translate(self, operations: Sequence[SchemaOperation]) -> dict[str, list[_TranslatedOperation]]:
-        """Group the operations by the kind of their target after the load, with the names after the load.
-
-        The kind and the element name of an operation are translated through the renames of the load, except the kind
-        of an added kind and the name of an added element: they already hold their names after the load, which another
-        target can have held before it.
-        """
-        kinds_after: dict[str, str] = {}
-        element_names_after: dict[_ElementKey, str] = {}
-        for operation in operations:
-            if operation.operation_type == SchemaOperationType.NODE_RENAME:
-                kind_name = read_kind_name(value=operation.value)
-                if kind_name is not None:
-                    kinds_after[operation.kind] = kind_name.kind
-            elif (
-                operation.operation_type == SchemaOperationType.ELEMENT_PROPERTY
-                and operation.property_name == SCHEMA_ELEMENT_NAME_PROPERTY
-                and isinstance(operation.value, str)
-            ):
-                element_names_after[self._element_key(operation=operation)] = operation.value
-
+    def _group_by_kind(self, operations: Sequence[SchemaOperation]) -> dict[str, list[_TranslatedOperation]]:
+        """Group the operations by the kind of their target after the load, with the names after the load."""
         operations_by_kind: dict[str, list[_TranslatedOperation]] = {}
-        for position, operation in enumerate(operations):
-            kind = operation.kind
-            if operation.operation_type != SchemaOperationType.NODE_ADD:
-                kind = kinds_after.get(operation.kind, operation.kind)
-            element_name = operation.element_name
-            if operation.operation_type in {SchemaOperationType.ELEMENT_PROPERTY, SchemaOperationType.ELEMENT_REMOVE}:
-                element_name = element_names_after.get(self._element_key(operation=operation), operation.element_name)
-            operations_by_kind.setdefault(kind, []).append(
+        for position, names in enumerate(operation_names_after_load(operations=operations)):
+            operations_by_kind.setdefault(names.kind, []).append(
                 _TranslatedOperation(
                     position=position,
-                    operation=operation,
-                    kind=kind,
-                    path_type=self._path_type(section=operation.section),
-                    element_name=element_name,
+                    operation=names.operation,
+                    kind=names.kind,
+                    path_type=self._path_type(section=names.operation.section),
+                    element_name=names.element_name,
                 )
             )
         return operations_by_kind
-
-    def _element_key(self, operation: SchemaOperation) -> _ElementKey:
-        return _ElementKey(kind=operation.kind, section=operation.section, element_name=operation.element_name)
 
     def _path_type(self, section: SchemaOperationSection | None) -> SchemaPathType | None:
         if section is None:
