@@ -1,0 +1,21 @@
+backend/tests/integration_docker/test_schema_migration.py
+  s_25875543778106::t_744ff2949badca 184-203
+  s_25875543778106::t_fcfb9686df1807 26-35
+  s_25875543778106::t_da0a287b97e204 132-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccff6b33ef7b379c31c2a4d2e74e1d0b7fb4bee6",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

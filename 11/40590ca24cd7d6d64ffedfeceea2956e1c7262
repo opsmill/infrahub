@@ -1,0 +1,19 @@
+backend/infrahub/core/validators/node/hierarchy.py
+  s_a7581f196e2fe2::t_672fa98f8e1faa 253,258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1140590ca24cd7d6d64ffedfeceea2956e1c7262",
+  "prompts": {},
+  "sessions": {
+    "s_a7581f196e2fe2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8894418-8f78-438b-bdfb-b2b951a762a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

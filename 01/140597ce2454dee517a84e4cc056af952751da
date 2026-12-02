@@ -1,0 +1,19 @@
+python_sdk
+  s_df0107888d0561::t_6fed6335a65a01 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "01140597ce2454dee517a84e4cc056af952751da",
+  "prompts": {},
+  "sessions": {
+    "s_df0107888d0561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e163fce-5d2d-4137-866f-b0cd1d1dc3c9",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
