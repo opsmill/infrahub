@@ -32,7 +32,9 @@ class NodeInheritanceHandler:
         """Extend a node with the attributes, the relationships and the unset properties of a generic.
 
         Returns the values of the node that it changed: an added attribute or relationship, a copied property, and a
-        path property rewritten after a rename on the generic.
+        path property rewritten after a rename on the generic. The record of an added attribute or relationship also
+        takes the entry of the generic in `inherit_from` of the node as a source, so that a node that starts to inherit
+        from the generic links the element to that change of `inherit_from`.
         """
         derivations: list[SchemaDerivation] = []
         existing_inherited_attributes: dict[str, int] = {
