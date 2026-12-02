@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from neo4j.exceptions import ClientError
+
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
 
 if TYPE_CHECKING:
-    from neo4j import Record
+    from neo4j import AsyncResult, Record
 
     from infrahub.core.query import QueryType
 
@@ -52,3 +54,33 @@ class FailingQueryInfrahubDatabase(InfrahubDatabase):
         return await super().execute_query_with_metadata(
             query=query, params=params, name=name, context=context, type=type, timeout_seconds=timeout_seconds
         )
+
+
+class TimingOutQueryInfrahubDatabase(FailingQueryInfrahubDatabase):
+    """Simulate a server timeout only when the selected query has the telemetry's 60-second budget."""
+
+    async def execute_query_with_metadata(
+        self,
+        query: str,
+        params: dict[str, Any] | None = None,
+        name: str = "undefined",
+        context: dict[str, str] | None = None,
+        type: QueryType | None = None,
+        timeout_seconds: float | None = None,
+    ) -> tuple[list[Record], dict[str, Any]]:
+        return await InfrahubDatabase.execute_query_with_metadata(
+            self, query=query, params=params, name=name, context=context, type=type, timeout_seconds=timeout_seconds
+        )
+
+    async def run_query(
+        self,
+        query: str,
+        params: dict[str, Any] | None = None,
+        name: str | None = "undefined",
+        timeout_seconds: float | None = None,
+    ) -> AsyncResult:
+        if name in self.failing_query_names and timeout_seconds == 60:
+            error = ClientError("Query exceeded its execution time budget")
+            error._neo4j_code = "Neo.ClientError.Transaction.TransactionTimedOut"
+            raise error
+        return await super().run_query(query=query, params=params, name=name, timeout_seconds=timeout_seconds)

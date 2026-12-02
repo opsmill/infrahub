@@ -40,6 +40,7 @@ dependencies = [
     # Dependencies specific to the API Server
     "fastapi==0.141.1",
     "fastapi-storages>=0.3,<0.4",
+    "cryptography>=50,<51",
     "graphene>=3.4,<3.5",
     "gunicorn>=23.0.0,<24",
     "lunr>=0.7.0.post1,<0.8",
@@ -1071,7 +1072,6 @@ invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
 no-matching-overload = "ignore"
 unresolved-attribute = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1568,16 +1568,6 @@ include = ["backend/infrahub/transformations/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 no-matching-overload = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/api/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/actions/tasks.py"]

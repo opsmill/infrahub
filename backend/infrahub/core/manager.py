@@ -218,6 +218,7 @@ class NodeManager:
         branch: Branch | str | None = None,
         partial_match: bool = False,
         branch_agnostic: bool = False,
+        timeout_seconds: float | None = None,
     ) -> int:
         """Return the total number of nodes using a given filter.
 
@@ -245,7 +246,7 @@ class NodeManager:
             branch_agnostic=branch_agnostic,
             order=OrderModel(disable=True),
         )
-        return await query.count(db=db)
+        return await query.count(db=db, timeout_seconds=timeout_seconds)
 
     @classmethod
     async def count_peers(
