@@ -12,7 +12,7 @@ import { usePcActionsContext } from "@/entities/proposed-changes/ui/pc-actions-p
 
 import type { ProposedChangeActionButtonProps } from "./types";
 
-export const CloseButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
+export const CloseButton = ({ onOpenMenu }: ProposedChangeActionButtonProps) => {
   const { close } = usePcActionsContext();
 
   const proposedChangesDetails = useProposedChange();
@@ -48,9 +48,7 @@ export const CloseButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
       onPress={handleAction}
       isPending={isPending}
       availability={close}
-      onOpenMenu={() => {
-        setOpen(true);
-      }}
+      onOpenMenu={onOpenMenu}
     />
   );
 };

@@ -41,7 +41,7 @@ export function PcActionPicker<TAction extends string>({
         <div className={classNames(inputStyle, "flex border-0 p-0")}>
           {isLoading && <LoadingIndicator />}
           {!isLoading && auth?.user?.id ? (
-            <ActionButton setOpen={setOpen} />
+            <ActionButton onOpenMenu={() => setOpen(true)} />
           ) : (
             <PcPlaceholderButton />
           )}

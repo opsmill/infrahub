@@ -14,7 +14,7 @@ import { usePcActionsContext } from "@/entities/proposed-changes/ui/pc-actions-p
 
 import type { ProposedChangeActionButtonProps } from "./types";
 
-export const MergeButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
+export const MergeButton = ({ onOpenMenu }: ProposedChangeActionButtonProps) => {
   const { merge } = usePcActionsContext();
 
   const proposedChangesDetails = useProposedChange();
@@ -64,9 +64,7 @@ export const MergeButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
       onPress={handleAction}
       isPending={isPending}
       availability={merge}
-      onOpenMenu={() => {
-        setOpen(true);
-      }}
+      onOpenMenu={onOpenMenu}
     />
   );
 };

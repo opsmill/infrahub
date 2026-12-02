@@ -50,7 +50,7 @@ describe("ApproveButton", () => {
     const component = await render(
       <AuthContext value={signedIn}>
         <PcActionsContext value={actions}>
-          <ApproveButton setOpen={vi.fn()} />
+          <ApproveButton onOpenMenu={vi.fn()} />
         </PcActionsContext>
       </AuthContext>
     );

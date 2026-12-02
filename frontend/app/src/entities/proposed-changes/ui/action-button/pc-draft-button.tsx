@@ -11,7 +11,7 @@ import { usePcActionsContext } from "@/entities/proposed-changes/ui/pc-actions-p
 
 import type { ProposedChangeActionButtonProps } from "./types";
 
-export const DraftButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
+export const DraftButton = ({ onOpenMenu }: ProposedChangeActionButtonProps) => {
   const { setDraft, unsetDraft } = usePcActionsContext();
 
   const proposedChangesDetails = useProposedChange();
@@ -54,9 +54,7 @@ export const DraftButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
       onPress={handleAction}
       isPending={isPending}
       availability={isDraft ? unsetDraft : setDraft}
-      onOpenMenu={() => {
-        setOpen(true);
-      }}
+      onOpenMenu={onOpenMenu}
     />
   );
 };

@@ -35,7 +35,7 @@ describe("CloseButton", () => {
     // WHEN
     const component = await render(
       <PcActionsContext value={actions}>
-        <CloseButton setOpen={vi.fn()} />
+        <CloseButton onOpenMenu={vi.fn()} />
       </PcActionsContext>
     );
 

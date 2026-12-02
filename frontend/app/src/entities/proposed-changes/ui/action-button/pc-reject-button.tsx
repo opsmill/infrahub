@@ -15,7 +15,7 @@ import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-prop
 import { usePcActionsContext } from "@/entities/proposed-changes/ui/pc-actions-permissions-context";
 import { useUpdateProposedChangeReview } from "@/entities/proposed-changes/ui/queries/update-review.mutation";
 
-export const RejectButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
+export const RejectButton = ({ onOpenMenu }: ProposedChangeActionButtonProps) => {
   const auth = useAuth();
   const { reject, cancelReject } = usePcActionsContext();
   const proposedChangesDetails = useProposedChange();
@@ -53,9 +53,7 @@ export const RejectButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
       onPress={handleAction}
       isPending={isPending}
       availability={hasRejected ? cancelReject : reject}
-      onOpenMenu={() => {
-        setOpen(true);
-      }}
+      onOpenMenu={onOpenMenu}
     />
   );
 };

@@ -16,7 +16,7 @@ import { useUpdateProposedChangeReview } from "@/entities/proposed-changes/ui/qu
 
 import type { ProposedChangeActionButtonProps } from "./types";
 
-export const ApproveButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
+export const ApproveButton = ({ onOpenMenu }: ProposedChangeActionButtonProps) => {
   const auth = useAuth();
   const { approve, cancelApprove } = usePcActionsContext();
 
@@ -55,9 +55,7 @@ export const ApproveButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
       onPress={handleAction}
       isPending={isPending}
       availability={hasApproved ? cancelApprove : approve}
-      onOpenMenu={() => {
-        setOpen(true);
-      }}
+      onOpenMenu={onOpenMenu}
     />
   );
 };
