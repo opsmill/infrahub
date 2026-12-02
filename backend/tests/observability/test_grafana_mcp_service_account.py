@@ -113,7 +113,7 @@ class Grafana:
 
 
 @pytest.fixture(scope="module", params=["11.1.5", "11.4.0"])
-def grafana_container(request: pytest.FixtureRequest) -> Generator[DockerContainer, None, None]:
+def grafana_container(request: pytest.FixtureRequest) -> Generator[DockerContainer]:
     if not INFRAHUB_USE_TEST_CONTAINERS:
         pytest.skip("Needs a Grafana container, and test containers are turned off")
     container = (
@@ -129,7 +129,7 @@ def grafana_container(request: pytest.FixtureRequest) -> Generator[DockerContain
 
 
 @pytest.fixture
-def grafana(grafana_container: DockerContainer) -> Generator[Grafana, None, None]:
+def grafana(grafana_container: DockerContainer) -> Generator[Grafana]:
     server = Grafana(container=grafana_container)
     server.delete_accounts()
     server.remove_token_file()
