@@ -233,7 +233,10 @@ class RatioSampler(Sampler):
 
 
 class ExcludeServerPathsSampler(Sampler):
-    """Drop server spans for the given request paths and leave every other decision to `delegate`."""
+    """Drop server spans whose `url.path` attribute is one of `paths` and leave every other decision to `delegate`.
+
+    A span that has no `url.path` attribute when it starts is never dropped.
+    """
 
     def __init__(self, delegate: Sampler, paths: frozenset[str]) -> None:
         self._delegate = delegate

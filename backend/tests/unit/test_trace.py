@@ -489,7 +489,7 @@ class ServerPathSamplingTestCase:
     expected: Decision
 
 
-SERVER_PATH_SAMPLING_TEST_CASES = [
+SERVER_PATH_SAMPLING_TEST_CASES: list[ServerPathSamplingTestCase] = [
     ServerPathSamplingTestCase(
         name="server-span-on-excluded-path", kind=SpanKind.SERVER, path=HEALTH_PATH, expected=Decision.DROP
     ),
@@ -510,7 +510,7 @@ class TracedRequestTestCase:
     expected_span_names: list[str]
 
 
-TRACED_REQUEST_TEST_CASES = [
+TRACED_REQUEST_TEST_CASES: list[TracedRequestTestCase] = [
     TracedRequestTestCase(
         name="excluded-path-records-no-span",
         excluded_server_paths=frozenset({HEALTH_PATH}),
