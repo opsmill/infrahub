@@ -5,9 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.core.constants import SchemaOperationCause
 from infrahub.core.initialization import create_branch
-from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -26,8 +24,10 @@ from tests.helpers.schema_change import (
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
+    derived_cause,
     seed_application,
     seed_schema_change_history,
+    stated_cause,
 )
 
 if TYPE_CHECKING:
@@ -373,14 +373,6 @@ NESTED_PAGE_CASES: list[NestedPageCase] = [
 ]
 
 
-def _stated_by(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
-
-
-def _derived_from(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
-
-
 @dataclass(frozen=True)
 class LaterApplication:
     id: str
@@ -415,7 +407,7 @@ async def seeded_query_history(
                 nbr_operations=NBR_OPERATIONS,
                 migrations=[
                     MigrationSeed(
-                        migration=attribute_migration(causes=[_stated_by(0)]),
+                        migration=attribute_migration(causes=[stated_cause(position=0)]),
                         status=SchemaChangeMigrationStatus.APPLIED,
                         nbr_migrations_executed=0,
                     ),
@@ -423,7 +415,7 @@ async def seeded_query_history(
                         migration=attribute_migration(
                             migration_name="attribute.kind.update",
                             field_name="name",
-                            causes=[_derived_from(0), _stated_by(1)],
+                            causes=[derived_cause(position=0), stated_cause(position=1)],
                         ),
                         status=SchemaChangeMigrationStatus.FAILED,
                         nbr_migrations_executed=1,
@@ -442,7 +434,9 @@ async def seeded_query_history(
                 first_version=3,
                 first_parent_id=main_history.applied_on_branch(default_branch_scope_class.name)[-1].id,
                 migrations=[
-                    MigrationSeed(migration=attribute_migration(field_name=f"field_{index}", causes=[_stated_by(0)]))
+                    MigrationSeed(
+                        migration=attribute_migration(field_name=f"field_{index}", causes=[stated_cause(position=0)])
+                    )
                     for index in range(NBR_BRANCH_MIGRATIONS)
                 ],
             )

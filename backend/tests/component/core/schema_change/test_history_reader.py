@@ -6,8 +6,6 @@ from typing import TYPE_CHECKING
 import pytest
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import SchemaOperationCause
-from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeEdgeType,
@@ -23,9 +21,11 @@ from tests.helpers.schema_change import (
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
+    derived_cause,
     seed_application,
     seed_schema_change_history,
     seeded_operation_value,
+    stated_cause,
 )
 
 if TYPE_CHECKING:
@@ -49,14 +49,6 @@ MIGRATION_ERROR = "The migration found an attribute it cannot convert"
 
 def _ids(page: SchemaChangeHistoryPage) -> list[str]:
     return [str(entry.schema_change.uuid) for entry in page.entries]
-
-
-def _stated_by(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
-
-
-def _derived_from(position: int) -> SchemaItemCause:
-    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
 
 
 def _describe_links(page: SchemaOperationMigrationPage) -> tuple[int, list[tuple[str | None, str, int, str, str]]]:
@@ -89,7 +81,7 @@ async def seeded_history(db: InfrahubDatabase, empty_database_scope_class: None)
                 nbr_operations=NBR_OPERATIONS,
                 migrations=[
                     MigrationSeed(
-                        migration=attribute_migration(causes=[_stated_by(0)]),
+                        migration=attribute_migration(causes=[stated_cause(position=0)]),
                         status=SchemaChangeMigrationStatus.APPLIED,
                         nbr_migrations_executed=0,
                     ),
@@ -97,12 +89,14 @@ async def seeded_history(db: InfrahubDatabase, empty_database_scope_class: None)
                         migration=attribute_migration(
                             migration_name="attribute.kind.update",
                             field_name="name",
-                            causes=[_derived_from(0), _stated_by(2)],
+                            causes=[derived_cause(position=0), stated_cause(position=2)],
                         ),
                         status=SchemaChangeMigrationStatus.FAILED,
                         errors=(MIGRATION_ERROR,),
                     ),
-                    MigrationSeed(migration=attribute_migration(field_name="description", causes=[_stated_by(0)])),
+                    MigrationSeed(
+                        migration=attribute_migration(field_name="description", causes=[stated_cause(position=0)])
+                    ),
                 ],
             )
         ],
@@ -172,19 +166,19 @@ async def applications_linked_to_the_first_operation(
         (
             lowest_id,
             last_main_change.at.add(minutes=2),
-            [attribute_migration(field_name="last", causes=[_stated_by(0)])],
+            [attribute_migration(field_name="last", causes=[stated_cause(position=0)])],
         ),
         (
             highest_id,
             last_main_change.at.add(minutes=1),
-            [attribute_migration(field_name="tied_highest_id", causes=[_derived_from(0)])],
+            [attribute_migration(field_name="tied_highest_id", causes=[derived_cause(position=0)])],
         ),
         (
             middle_id,
             last_main_change.at.add(minutes=1),
             [
-                attribute_migration(field_name="tied_middle_id_first", causes=[_stated_by(0)]),
-                attribute_migration(field_name="tied_middle_id_second", causes=[_derived_from(0)]),
+                attribute_migration(field_name="tied_middle_id_first", causes=[stated_cause(position=0)]),
+                attribute_migration(field_name="tied_middle_id_second", causes=[derived_cause(position=0)]),
             ],
         ),
     ]

@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
-from infrahub.core.models import SchemaUpdateMigrationInfo
+from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, SchemaPathType
+from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
@@ -31,7 +31,6 @@ from infrahub.core.timestamp import Timestamp
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.repository import SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
@@ -64,6 +63,14 @@ def build_seeded_operations(nbr_operations: int) -> list[SchemaOperation]:
         )
         for position in range(nbr_operations)
     ]
+
+
+def stated_cause(*, position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
+
+
+def derived_cause(*, position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
 
 
 def attribute_migration(

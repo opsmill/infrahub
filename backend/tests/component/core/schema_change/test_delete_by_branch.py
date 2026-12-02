@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.branch.data_deleter import BranchDataDeleter
-from infrahub.core.constants import SchemaOperationCause
-from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema_change.enums import (
     SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
@@ -26,8 +24,10 @@ from tests.helpers.schema_change import (
     count_schema_change_record_edges_to_root,
     count_schema_change_records,
     count_schema_operation_migration_links,
+    derived_cause,
     read_branch_schema_change_records,
     seed_schema_change_history,
+    stated_cause,
 )
 
 if TYPE_CHECKING:
@@ -50,8 +50,8 @@ MIGRATIONS = (
     MigrationSeed(
         migration=attribute_migration(
             causes=[
-                SchemaItemCause(operation_position=0, cause=SchemaOperationCause.STATED),
-                SchemaItemCause(operation_position=2, cause=SchemaOperationCause.DERIVED),
+                stated_cause(position=0),
+                derived_cause(position=2),
             ]
         ),
         status=SchemaChangeMigrationStatus.APPLIED,
@@ -61,7 +61,7 @@ MIGRATIONS = (
         migration=attribute_migration(
             migration_name="attribute.kind.update",
             field_name="name",
-            causes=[SchemaItemCause(operation_position=1, cause=SchemaOperationCause.STATED)],
+            causes=[stated_cause(position=1)],
         )
     ),
 )
