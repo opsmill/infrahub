@@ -4,14 +4,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
-from infrahub.core.constants.schema import (
-    INHERIT_FROM_PROPERTY,
-    SCHEMA_ELEMENT_NAME_PROPERTY,
-    SCHEMA_KIND_NAME_PROPERTIES,
-    UNIQUENESS_CONSTRAINTS_PROPERTY,
-)
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
 from infrahub.core.models import SchemaItemCause
-from infrahub.core.schema.derivation import SchemaValueRef, inherit_from_entry, uniqueness_constraint_entry
+from infrahub.core.schema.derivation import SchemaValueRef, property_entries
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import read_kind_name
@@ -19,8 +14,6 @@ from infrahub.core.schema_change.schema_elements import section_path_type
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-    from pydantic import JsonValue
 
     from infrahub.core.models import SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
@@ -215,27 +208,8 @@ class SchemaCauseLinker:
         )
 
     def _sets_entry(self, operation: SchemaOperation, entry: str) -> bool:
-        entries = self._entries(property_name=operation.property_name, value=operation.value)
-        previous_entries = self._entries(property_name=operation.property_name, value=operation.previous_value)
+        entries = property_entries(property_name=operation.property_name, value=operation.value)
+        previous_entries = property_entries(property_name=operation.property_name, value=operation.previous_value)
         if entries is None or previous_entries is None:
             return True
         return (entry in entries) != (entry in previous_entries)
-
-    def _entries(self, property_name: str | None, value: JsonValue) -> set[str] | None:
-        if not isinstance(value, list):
-            return None
-        entries: set[str] = set()
-        for item in value:
-            entry = self._entry(property_name=property_name, item=item)
-            if entry is None:
-                return None
-            entries.add(entry)
-        return entries
-
-    def _entry(self, property_name: str | None, item: JsonValue) -> str | None:
-        if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY and isinstance(item, list):
-            paths = [path for path in item if isinstance(path, str)]
-            return uniqueness_constraint_entry(paths=paths) if len(paths) == len(item) else None
-        if property_name == INHERIT_FROM_PROPERTY and isinstance(item, str):
-            return inherit_from_entry(generic_kind=item)
-        return None

@@ -16,6 +16,8 @@ from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
+    from pydantic import JsonValue
+
     from infrahub.core.schema.basenode_schema import BaseNodeSchema
 
 
@@ -72,6 +74,31 @@ def uniqueness_constraint_entry(paths: Iterable[str]) -> str:
 def inherit_from_entry(generic_kind: str) -> str:
     """Return the entry text of one generic in the list of generics that a kind inherits from."""
     return generic_kind
+
+
+def property_entries(*, property_name: str | None, value: JsonValue) -> set[str] | None:
+    """Return the entry texts of a value of `uniqueness_constraints` or `inherit_from`.
+
+    Returns `None` when the value is not a list of entries of one of these two properties.
+    """
+    if not isinstance(value, list):
+        return None
+    entries: set[str] = set()
+    for item in value:
+        entry = _entry(property_name=property_name, item=item)
+        if entry is None:
+            return None
+        entries.add(entry)
+    return entries
+
+
+def _entry(*, property_name: str | None, item: JsonValue) -> str | None:
+    if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY and isinstance(item, list):
+        paths = [path for path in item if isinstance(path, str)]
+        return uniqueness_constraint_entry(paths=paths) if len(paths) == len(item) else None
+    if property_name == INHERIT_FROM_PROPERTY and isinstance(item, str):
+        return inherit_from_entry(generic_kind=item)
+    return None
 
 
 def node_property_value(*, kind: str, property_name: str) -> SchemaValueRef:
