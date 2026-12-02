@@ -1,5 +1,5 @@
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 import pytest
 
@@ -56,7 +56,7 @@ def test_a_path_property_that_an_operation_set_keeps_the_value_it_was_set_to() -
     changes = FieldNameChanges()
     _swap_alpha_and_beta(node=node, changes=changes)
     node.order_by = ["alpha__value"]
-    changes.set_property("order_by")
+    changes.set_property(property_name="order_by")
 
     changes.rewrite_paths(node=node)
 
@@ -135,7 +135,7 @@ def _rename_delta(node: NodeSchema, changes: FieldNameChanges) -> None:
 def _rename_alpha_and_set_the_human_friendly_id(node: NodeSchema, changes: FieldNameChanges) -> None:
     _rename_alpha(node=node, changes=changes)
     node.human_friendly_id = ["hostname__value"]
-    changes.set_property("human_friendly_id")
+    changes.set_property(property_name="human_friendly_id")
 
 
 def _rename_delta_beside_a_duplicate_constraint(node: NodeSchema, changes: FieldNameChanges) -> None:
@@ -172,10 +172,14 @@ GAMMA_REMOVED = _removed_element(path_type=SchemaPathType.ATTRIBUTE, name="gamma
 OWNER_REMOVED = _removed_element(path_type=SchemaPathType.RELATIONSHIP, name="owner")
 
 
+class FieldNameChange(Protocol):
+    def __call__(self, *, node: NodeSchema, changes: FieldNameChanges) -> None: ...
+
+
 @dataclass(frozen=True)
 class RewriteRecordsCase:
     name: str
-    change: Callable[[NodeSchema, FieldNameChanges], None]
+    change: FieldNameChange
     expected: list[SchemaDerivation]
 
 
@@ -383,6 +387,6 @@ REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
 def test_the_rewrite_returns_one_record_for_each_path_property_that_it_changed(test_case: RewriteRecordsCase) -> None:
     node = _widget()
     changes = FieldNameChanges()
-    test_case.change(node, changes)
+    test_case.change(node=node, changes=changes)
 
     assert changes.rewrite_paths(node=node) == test_case.expected
