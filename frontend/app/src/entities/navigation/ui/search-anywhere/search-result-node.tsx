@@ -62,7 +62,7 @@ export function SearchResultNodeSummary({ schema, object }: SearchResultNodeSumm
 
       <div className="min-w-0 grow text-sm">
         <div className="flex justify-between gap-2">
-          <span title={label} className="min-w-0 truncate font-semibold text-accent">
+          <span title={label} className="min-w-24 truncate font-semibold text-accent">
             {label}
           </span>
 
@@ -117,12 +117,15 @@ const SearchResultNodeIcon = ({ schema }: { schema: ModelSchema }) => (
   />
 );
 
+// The kind gives way before the node name, which identifies the row.
 const SearchResultNodeKind = ({ schema }: { schema: ModelSchema }) => (
-  <div className="inline-flex shrink-0 items-center gap-1">
-    <Badge variant="blue" className="py-0 text-xxs">
+  <div className="inline-flex min-w-0 max-w-1/2 items-center gap-1">
+    <Badge variant="blue" className="shrink-0 py-0 text-xxs">
       {schema.namespace}
     </Badge>
-    <span className="mr-2 font-medium text-xxs">{schema.label}</span>
+    <span title={schema.label ?? undefined} className="mr-2 truncate font-medium text-xxs">
+      {schema.label}
+    </span>
   </div>
 );
 
@@ -217,7 +220,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       : undefined;
 
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden whitespace-nowrap text-xxs leading-3">
+    <div className="flex min-w-0 max-w-48 flex-col overflow-hidden whitespace-nowrap text-xxs leading-3">
       <span title={title} className="truncate">
         {title}
       </span>

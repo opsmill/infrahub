@@ -16,19 +16,22 @@ import {
   useGetSearchResults,
 } from "@/entities/navigation/ui/queries/get-search-results.query";
 import { useGetSearchResultsCount } from "@/entities/navigation/ui/queries/get-search-results-count.query";
+import { SearchResultNodeSummarySkeleton } from "@/entities/navigation/ui/search-anywhere/search-result-node";
 import { SearchResultLink } from "@/entities/navigation/ui/search-results/search-result-link";
+
+const SKELETON_ROWS = 8;
 
 interface SearchResultsListProps {
   search: string;
   caseSensitive: boolean;
-  listRef: React.RefObject<HTMLUListElement | null>;
+  resultsRef: React.RefObject<HTMLDivElement | null>;
   onExitTop: () => void;
 }
 
 export function SearchResultsList({
   search,
   caseSensitive,
-  listRef,
+  resultsRef,
   onExitTop,
 }: SearchResultsListProps) {
   const viewportRef = React.useRef<HTMLDivElement>(null);
@@ -55,12 +58,26 @@ export function SearchResultsList({
     );
   }
 
-  if (isPending) return <LoadingIndicator className="p-8" />;
+  if (isPending) {
+    return (
+      <Col aria-busy className="items-stretch p-4">
+        <SearchResultsCard title="Objects" count={totalCount}>
+          <ul>
+            {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+              <li key={index} className="flex min-h-16 items-center gap-2 px-2 py-1.5">
+                <SearchResultNodeSummarySkeleton />
+              </li>
+            ))}
+          </ul>
+        </SearchResultsCard>
+      </Col>
+    );
+  }
 
   if (error && !data) {
     return (
       <Col role="alert" className="items-center gap-2 p-8 text-sm">
-        <span>
+        <span className="wrap-anywhere">
           Could not search for “{search}”: {error.message}
         </span>
         <Button variant="outline" size="xs" onPress={() => refetch()}>
@@ -76,7 +93,9 @@ export function SearchResultsList({
   return (
     <ScrollArea ref={viewportRef} className="min-h-0 grow">
       <Col
+        ref={resultsRef}
         aria-busy={isPlaceholderData}
+        onKeyDown={(event) => moveFocusBetweenResults(event, onExitTop)}
         className={classNames("items-stretch gap-4 p-4", isPlaceholderData && "opacity-60")}
       >
         {parentPrefixes && (
@@ -84,7 +103,7 @@ export function SearchResultsList({
             {parentPrefixes.length === 0 ? (
               <EmptyMessage>No prefix contains this address.</EmptyMessage>
             ) : (
-              <SearchResultsLinks nodes={parentPrefixes} onExitTop={onExitTop} />
+              <SearchResultsLinks nodes={parentPrefixes} />
             )}
           </SearchResultsCard>
         )}
@@ -99,11 +118,7 @@ export function SearchResultsList({
             </EmptyMessage>
           ) : (
             <>
-              <SearchResultsLinks
-                nodes={matchingObjects}
-                listRef={listRef}
-                onExitTop={parentPrefixes ? undefined : onExitTop}
-              />
+              <SearchResultsLinks nodes={matchingObjects} />
 
               <InfiniteTrigger
                 hasNextPage={hasNextPage && !isFetchingNextPage && !isFetchNextPageError}
@@ -149,45 +164,33 @@ function SearchResultsCard({ title, count, children }: SearchResultsCardProps) {
 }
 
 const EmptyMessage = ({ children }: { children: React.ReactNode }) => (
-  <p className="px-2 py-3 text-foreground-muted text-sm">{children}</p>
+  <p className="wrap-anywhere px-2 py-3 text-foreground-muted text-sm">{children}</p>
 );
 
-interface SearchResultsLinksProps {
-  nodes: ObjectResult[];
-  listRef?: React.Ref<HTMLUListElement>;
-  onExitTop?: () => void;
-}
+const SearchResultsLinks = ({ nodes }: { nodes: ObjectResult[] }) => (
+  <ul>
+    {nodes.map((node) => (
+      <SearchResultLink key={node.id} node={node} />
+    ))}
+  </ul>
+);
 
-// Arrow keys move between the rows, which stay links so that a row opens in a new tab with Cmd+Enter or Ctrl+Enter.
-function SearchResultsLinks({ nodes, listRef, onExitTop }: SearchResultsLinksProps) {
-  const moveFocus = (event: React.KeyboardEvent<HTMLUListElement>) => {
-    const links = Array.from(event.currentTarget.querySelectorAll("a"));
-    const index = links.indexOf(document.activeElement as HTMLAnchorElement);
-    if (index === -1) return;
+const RESULT_STEP_BY_KEY: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
-    const nextIndex = {
-      ArrowDown: index + 1,
-      ArrowUp: index - 1,
-      Home: 0,
-      End: links.length - 1,
-    }[event.key];
-    if (nextIndex === undefined) return;
+// Arrow keys move through the rows of every card in order; the rows stay links so that Cmd+Enter or Ctrl+Enter opens one in a new tab.
+function moveFocusBetweenResults(event: React.KeyboardEvent<HTMLElement>, onExitTop: () => void) {
+  const links = Array.from(event.currentTarget.querySelectorAll("a"));
+  const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+  const step = RESULT_STEP_BY_KEY[event.key];
+  if (index === -1 || step === undefined) return;
 
-    event.preventDefault();
-    if (nextIndex < 0) {
-      onExitTop?.();
-      return;
-    }
-    links[Math.min(nextIndex, links.length - 1)]?.focus();
-  };
-
-  return (
-    <ul ref={listRef} onKeyDown={moveFocus}>
-      {nodes.map((node) => (
-        <SearchResultLink key={node.id} node={node} />
-      ))}
-    </ul>
-  );
+  event.preventDefault();
+  const nextIndex = index + step;
+  if (nextIndex < 0) {
+    onExitTop();
+    return;
+  }
+  links[Math.min(nextIndex, links.length - 1)]?.focus();
 }
 
 interface SearchResultsListEndProps {
@@ -209,7 +212,10 @@ function SearchResultsListEnd({
 }: SearchResultsListEndProps) {
   if (isLoadingMore) {
     return (
-      <LoadingIndicator role="status" message="Loading more objects…" className="h-10 text-xs" />
+      <LoadingIndicator
+        message="Loading more objects…"
+        className="h-10 text-foreground-muted text-xs"
+      />
     );
   }
 
@@ -227,7 +233,7 @@ function SearchResultsListEnd({
   if (hasMore || loadedCount <= SEARCH_RESULTS_BATCH_SIZE) return null;
 
   return (
-    <Row className="h-10 justify-center text-subtle-muted text-xs">
+    <Row className="h-10 justify-center text-foreground-muted text-xs">
       End of results · {formatNumberDisplay(count)} objects
     </Row>
   );

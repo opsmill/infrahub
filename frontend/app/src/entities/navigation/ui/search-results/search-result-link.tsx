@@ -36,7 +36,8 @@ function SearchResultLinkWithSchema({ node, schema }: SearchResultLinkWithSchema
       <Link
         to={getObjectDetailsUrl(node.kind, node.id)}
         className={classNames(
-          "flex min-h-14 items-center gap-2 rounded-md px-2 py-1.5",
+          // The transparent border carries the focus ring, and the height fits a loaded row so it does not grow.
+          "flex min-h-16 items-center gap-2 rounded-md border border-transparent px-2 py-1.5",
           focusVisibleStyle,
           "hover:bg-highlight hover:text-highlight-foreground focus-visible:bg-highlight"
         )}

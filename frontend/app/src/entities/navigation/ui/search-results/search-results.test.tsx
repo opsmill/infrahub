@@ -298,4 +298,27 @@ describe("SearchResults", () => {
     // THEN
     await expect.element(component.getByRole("textbox", { name: "Search" })).toHaveFocus();
   });
+
+  test("moves from the parent prefixes to the objects with the arrow keys", async () => {
+    // GIVEN
+    respondWith({
+      batches: [
+        { matchingObjects: [tag(1)], parentPrefixes: [{ id: "prefix-1", kind: "IpamIPPrefix" }] },
+      ],
+    });
+    const component = await renderAt("/search?q=10.0.0.1");
+    await expect.element(component.getByRole("link", { name: /^tag-1/ })).toBeVisible();
+
+    // WHEN
+    await userEvent.keyboard("{ArrowDown}");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^prefix-1/ })).toHaveFocus();
+
+    // WHEN
+    await userEvent.keyboard("{ArrowDown}");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: /^tag-1/ })).toHaveFocus();
+  });
 });

@@ -3,8 +3,8 @@ import { useAtomValue } from "jotai";
 import React from "react";
 
 import { CountBadge } from "@/shared/components/display/count-badge";
-import { Icon } from "@/shared/components/display/icon";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
+import Kbd from "@/shared/components/ui/kbd";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { formatNumberDisplay } from "@/shared/utils/number";
@@ -92,6 +92,8 @@ export const SearchNodes = () => {
   );
 };
 
+const MODIFIER_KEY = navigator.userAgent.includes("Macintosh") ? "command" : "ctrl";
+
 interface ViewAllSearchResultsProps {
   search: string;
   caseSensitive: boolean;
@@ -107,7 +109,7 @@ const ViewAllSearchResults = ({ search, caseSensitive }: ViewAllSearchResultsPro
     <span className="min-w-0 truncate">
       View all results for <q className="font-medium text-foreground">{search}</q>
     </span>
-    <Icon icon="mdi:arrow-right" className="shrink-0 text-base" />
+    <Kbd keys={[MODIFIER_KEY, "enter"]} className="shrink-0" />
   </SearchAnywhereItem>
 );
 

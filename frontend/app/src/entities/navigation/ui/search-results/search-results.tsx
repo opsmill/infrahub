@@ -17,7 +17,7 @@ export function SearchResults() {
   const setCaseSensitivePreference = useSetAtom(searchCaseSensitiveAtom);
   const searchDebounced = useDebounce(search.trim(), SEARCH_RESULTS_DEBOUNCE_MS);
   const fieldRef = React.useRef<HTMLInputElement>(null);
-  const listRef = React.useRef<HTMLUListElement>(null);
+  const resultsRef = React.useRef<HTMLDivElement>(null);
 
   useTitle(searchDebounced ? `Search results for "${searchDebounced}"` : "Search");
 
@@ -30,7 +30,7 @@ export function SearchResults() {
   const focusFirstResult = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "ArrowDown") return;
 
-    const firstResult = listRef.current?.querySelector("a");
+    const firstResult = resultsRef.current?.querySelector("a");
     if (!firstResult) return;
 
     event.preventDefault();
@@ -56,7 +56,7 @@ export function SearchResults() {
       <SearchResultsList
         search={searchDebounced}
         caseSensitive={caseSensitive}
-        listRef={listRef}
+        resultsRef={resultsRef}
         onExitTop={() => fieldRef.current?.focus()}
       />
     </Content.Card>
