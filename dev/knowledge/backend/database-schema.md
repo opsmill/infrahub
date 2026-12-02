@@ -146,7 +146,7 @@ Some edge types carry payload properties beyond these (`IS_RESERVED` holds the r
 | `HAS_ATTRIBUTE` | `(:Node)-[:HAS_ATTRIBUTE]->(:Attribute)` | Links Node to Attribute (one per schema-defined attribute) |
 | `HAS_VALUE` | `(:Attribute)-[:HAS_VALUE]->(:AttributeValue)` | Links Attribute to value (exactly one active per branch/time) |
 | `IS_PROTECTED` | `(:Attribute)-[:IS_PROTECTED]->(:Boolean)` | Protection flag for Attribute or Relationship (default: `false`) |
-| `HAS_SOURCE` | `(:Node\|Attribute\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links Attribute or Relationship to its source Node (optional, for provenance). From a `Node`: one edge for each source of the node |
+| `HAS_SOURCE` | `(:Node\|Attribute\|Relationship)-[:HAS_SOURCE]->(:Node)` | Links a Relationship to its source Node (optional, for provenance). From a `Node` or an `Attribute`: one edge for each source |
 | `HAS_OWNER` | `(:Node\|Attribute\|LineageSet\|Relationship)-[:HAS_OWNER]->(:Node\|NoOwner)` | Links an Attribute, a Relationship, a Node or a `LineageSet` to an owner Node (optional). A Relationship has at most one; the others have one edge for each own owner, or one edge to `NoOwner` when they have no owner and do not inherit owners |
 | `HAS_LINEAGE_SET` | `(:Node)-[:HAS_LINEAGE_SET]->(:LineageSet)` | Links a Node to the owners of one of its relationships |
 | `HAS_TARGET_LINEAGE_SET` | `(:Node)-[:HAS_TARGET_LINEAGE_SET]->(:LineageSet)` | Links a profile or an object template to the owners that it gives |
@@ -182,8 +182,10 @@ Same patterns apply to `Relationship` vertices:
 
 A `Relationship` vertex has at most one active `HAS_OWNER` edge. An `Attribute` vertex can have several, or one
 edge to `NoOwner` for "no owner": a query that reads "the owner" of an attribute ends the edge at `(:Node)`, and
-returns the owner only when exactly one such edge is active. The owner edges of nodes, attributes and `LineageSet` vertices, and the `HAS_SOURCE` edges of nodes, are
-described in [Owners and Sources](ownership.md).
+returns the owner only when exactly one such edge is active. An `Attribute` vertex can also have several active
+`HAS_SOURCE` edges, and a query that reads "the source" of an attribute returns it only when exactly one is active.
+The owner edges of nodes, attributes and `LineageSet` vertices, and the `HAS_SOURCE` edges of nodes and attributes,
+are described in [Owners and Sources](ownership.md).
 
 ### Resource Pool Reservations
 

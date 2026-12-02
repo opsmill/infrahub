@@ -6,7 +6,7 @@ from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.node import NodeUpdateMetadataQuery
 
 from .constants import NO_OWNER_VERTEX_UUID
-from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, StoredNodeOwnership, StoredOwnerState
+from .models import NODE_HOLDER, HolderKey, HolderKind, StoredNodeOwnership, StoredOwnerState
 from .queries import (
     NodeLabelsReadQuery,
     NodeOwnerEdgesCloseQuery,
@@ -62,7 +62,7 @@ class OwnershipRepository:
 
         Args:
             node_ids: The nodes to read.
-            attributes: True to read the states of the attributes of each node also.
+            attributes: True to read the owner states and the sources of the attributes of each node also.
             lineage: True to return also the parents above each node and the profiles that give them owners, as far
                 as the query finds them.
 
@@ -86,13 +86,13 @@ class OwnershipRepository:
         stored: dict[str, StoredNodeOwnership] = {}
         for row in query.get_data():
             holders: dict[HolderKey, StoredOwnerState] = {}
-            if sources := stored_sources(held=row.held):
-                holders[NODE_SOURCES_HOLDER] = sources
-            owner_held = tuple(edge for edge in row.held if edge[0] != SOURCE_EDGE_TYPE)
-            for holder, held in ((NODE_HOLDER, owner_held), *row.field_holders):
+            for holder, held in ((NODE_HOLDER, row.held), *row.field_holders):
+                if sources := stored_sources(held=held):
+                    holders[HolderKey(kind=HolderKind.SOURCES, attribute=holder.attribute)] = sources
+                owner_held = [edge for edge in held if edge[0] != SOURCE_EDGE_TYPE]
                 # The mark of a copy from an object template gives no state without an owner edge.
-                if any(edge_type != DatabaseEdgeType.HAS_OWNER_SOURCE.value for edge_type, _ in held):
-                    holders[holder] = _stored_state(held=held, known=holders.get(holder))
+                if any(edge_type != DatabaseEdgeType.HAS_OWNER_SOURCE.value for edge_type, _ in owner_held):
+                    holders[holder] = _stored_state(held=tuple(owner_held), known=holders.get(holder))
             stored[row.node_id] = StoredNodeOwnership(
                 node_id=row.node_id, kind=row.kind, holders=holders, parent_id=row.parent_id, profiles=row.profiles
             )
@@ -109,7 +109,7 @@ class OwnershipRepository:
         skip_inactive: bool = False,
         keep_deleted_owners: bool = False,
     ) -> bool:
-        """Replace the owner state of one holder, or the sources of the node for the holder of the sources.
+        """Replace the owner state of one holder, or the sources of the node or of an attribute for a holder of sources.
 
         Args:
             write_branch: The branch that gets the edge changes: the global branch for a node that all branches share.
@@ -125,7 +125,7 @@ class OwnershipRepository:
             QueryError: When the node is not active at the write time, and `skip_inactive` is False.
 
         """
-        query_class = NodeSourcesWriteQuery if holder == NODE_SOURCES_HOLDER else OwnerStateWriteQuery
+        query_class = NodeSourcesWriteQuery if holder.kind == HolderKind.SOURCES else OwnerStateWriteQuery
         query = await query_class.init(
             db=self.db,
             branch=self.branch,

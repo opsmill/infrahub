@@ -35,13 +35,7 @@ from infrahub.core.ownership.input import check_owner_kinds
 from infrahub.core.ownership.models import HolderKey, HolderKind, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.property import FlagPropertyMixin, NodePropertyData, NodePropertyMixin
-from infrahub.core.query.attribute import (
-    AttributeClearNodePropertyQuery,
-    AttributeDeleteQuery,
-    AttributeUpdateFlagQuery,
-    AttributeUpdateNodePropertyQuery,
-    AttributeUpdateValueQuery,
-)
+from infrahub.core.query.attribute import AttributeDeleteQuery, AttributeUpdateFlagQuery, AttributeUpdateValueQuery
 from infrahub.core.query.node import AttributeFromDB, NodeListGetAttributeQuery
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import convert_ip_to_binary_str
@@ -576,7 +570,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             needs_update = current_prop_id is not None and current_prop_id != database_prop_id
             needs_clear = self.is_clear(prop_name) and database_prop_id
 
-            if await self._clear_stored_owners(
+            if await self._clear_stored_list(
                 db=db,
                 prop_name=prop_name,
                 database_prop_id=database_prop_id,
@@ -595,39 +589,14 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
                 value_current=current_prop_id,
                 value_previous=database_prop_id,
             )
-
-            if prop_name == NodeProperty.OWNER.value:
-                await self._replace_own_owners(
-                    db=db,
-                    owner_id=str(current_prop_id) if needs_update else None,
-                    write_branch=branch,
-                    at=update_at,
-                    user_id=user_id,
-                )
-                continue
-
-            if needs_update:
-                query = await AttributeUpdateNodePropertyQuery.init(
-                    db=db,
-                    branch=branch,
-                    attr=self,
-                    user_id=user_id,
-                    at=update_at,
-                    prop_name=prop_name,
-                    prop_id=current_prop_id,
-                )
-                await query.execute(db=db)
-
-            if needs_clear:
-                query = await AttributeClearNodePropertyQuery.init(
-                    db=db,
-                    branch=branch,
-                    attr=self,
-                    user_id=user_id,
-                    at=update_at,
-                    prop_name=prop_name,
-                )
-                await query.execute(db=db)
+            await self._replace_list(
+                db=db,
+                prop_name=prop_name,
+                peer_id=str(current_prop_id) if needs_update else None,
+                write_branch=branch,
+                at=update_at,
+                user_id=user_id,
+            )
 
         if changelog.has_updates:
             return changelog
@@ -707,28 +676,41 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
         return response
 
-    async def _replace_own_owners(
-        self, db: InfrahubDatabase, owner_id: str | None, write_branch: Branch, at: Timestamp, user_id: str
+    def _list_holder(self, prop_name: str) -> HolderKey:
+        """Return the holder of the list that a single property of the attribute is one entry of."""
+        kind = HolderKind.ATTRIBUTE if prop_name == NodeProperty.OWNER.value else HolderKind.SOURCES
+        return HolderKey(kind=kind, attribute=self.name)
+
+    async def _replace_list(
+        self,
+        db: InfrahubDatabase,
+        prop_name: str,
+        peer_id: str | None,
+        write_branch: Branch,
+        at: Timestamp,
+        user_id: str,
     ) -> None:
-        """Replace all own owners of the attribute with one owner, or set the attribute to inherit without an owner.
+        """Replace all own owners or all sources of the attribute with one node, or clear them without a node.
+
+        Without a node, the attribute inherits its owners.
 
         Raises:
             ValidationError: When the owner is not found, or is not an account or an account group.
 
         """
         repository = OwnershipRepository(db=db, branch=self.branch, at=None)
-        if owner_id is not None:
-            await check_owner_kinds(lookup=repository, owner_ids=[owner_id], path=f"{self.name}.owner")
+        if peer_id is not None and prop_name == NodeProperty.OWNER.value:
+            await check_owner_kinds(lookup=repository, owner_ids=[peer_id], path=f"{self.name}.owner")
         await repository.write(
             node_id=self.node.get_id(),
-            holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute=self.name),
-            state=StoredOwnerState(owner_ids=(owner_id,) if owner_id is not None else None),
+            holder=self._list_holder(prop_name=prop_name),
+            state=StoredOwnerState(owner_ids=(peer_id,) if peer_id is not None else None),
             write_branch=write_branch,
             at=at,
             user_id=user_id,
         )
 
-    async def _clear_stored_owners(
+    async def _clear_stored_list(
         self,
         db: InfrahubDatabase,
         prop_name: str,
@@ -738,24 +720,27 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         user_id: str,
         changelog: AttributeChangelog,
     ) -> bool:
-        """Set the attribute to inherit when a clear of its owner meets a state that the single owner read does not give.
+        """Clear the owners or the sources of the attribute when the single property read does not give the list.
 
         Returns:
-            True when the clear is handled here: the read gave no single owner, for several own owners, "no owner"
-            or a copy from an object template.
+            True when the clear is handled here: the read gave no single entry, for several entries, "no owner" or
+            a copy from an object template.
 
         """
-        if prop_name != NodeProperty.OWNER.value or not self.is_clear(prop_name) or database_prop_id:
+        if not self.is_clear(prop_name) or database_prop_id:
             return False
-        holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute=self.name)
+        holder = self._list_holder(prop_name=prop_name)
         node_id = self.node.get_id()
         stored = await OwnershipRepository(db=db, branch=self.branch, at=None).read(node_ids=[node_id], attributes=True)
         previous = stored[node_id].get(holder) if node_id in stored else None
         if previous is None or previous.owner_ids is None:
             return True
-        name, value, value_previous = attribute_owners_change(owner_ids=None, previous_owner_ids=previous.owner_ids)
-        changelog.add_property(name=name, value_current=value, value_previous=value_previous)
-        await self._replace_own_owners(db=db, owner_id=None, write_branch=write_branch, at=at, user_id=user_id)
+        if prop_name == NodeProperty.OWNER.value:
+            name, value, value_previous = attribute_owners_change(owner_ids=None, previous_owner_ids=previous.owner_ids)
+            changelog.add_property(name=name, value_current=value, value_previous=value_previous)
+        await self._replace_list(
+            db=db, prop_name=prop_name, peer_id=None, write_branch=write_branch, at=at, user_id=user_id
+        )
         return True
 
     def _owner_reference_for_graphql(self) -> dict[str, Any] | None:

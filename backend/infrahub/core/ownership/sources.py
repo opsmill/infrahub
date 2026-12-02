@@ -1,4 +1,4 @@
-"""The sources of a node: one `HAS_SOURCE` edge from the node vertex to each source."""
+"""The sources of a node or of an attribute: one `HAS_SOURCE` edge from its vertex to each source."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ SOURCE_EDGE_TYPE = DatabaseEdgeType.HAS_SOURCE.value
 
 
 def stored_sources(held: Iterable[tuple[str, str]]) -> StoredOwnerState | None:
-    """Return the sources that the active edges of a node vertex give, and None when the node has no source.
+    """Return the sources that the active edges of a vertex give, and None when the vertex has no source edge.
 
     Args:
         held: The type and the peer ID of each edge.
@@ -27,7 +27,10 @@ def stored_sources(held: Iterable[tuple[str, str]]) -> StoredOwnerState | None:
 
 
 class NodeSourcesWriteQuery(OwnerStateWriteQuery):
-    """Replace the sources of an active node, given as `owner_ids`. Without source, the node keeps no source edge."""
+    """Replace the sources of an active node or of one of its attributes, given as `owner_ids`.
+
+    Without source, the holder keeps no source edge.
+    """
 
     name = "ownership_node_sources_write"
     closed_edge_types = SOURCE_EDGE_TYPE
@@ -36,6 +39,3 @@ class NodeSourcesWriteQuery(OwnerStateWriteQuery):
     def __init__(self, owner_ids: list[str] | None, **kwargs: Any) -> None:
         # An empty list of owners is the "no owner" state, which sources do not have.
         super().__init__(owner_ids=owner_ids or None, **kwargs)
-
-    def _holders_query(self, branch_filter: str) -> str:  # noqa: ARG002
-        return "WITH n, n AS h"
