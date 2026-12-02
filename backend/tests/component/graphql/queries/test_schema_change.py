@@ -186,6 +186,26 @@ query($limit: Int, $operations_limit: Int, $migrations_limit: Int, $migrations_o
 }
 """
 
+OPERATION_MIGRATIONS_TWO_PAGES_QUERY = """
+query {
+  InfrahubSchemaChange(limit: 1, offset: 0) {
+    edges {
+      node {
+        id
+        operations(limit: 1) {
+          edges {
+            node {
+              first_page: migrations(limit: 2) { count edges { node { position } } }
+              second_page: migrations(limit: 2, offset: 2) { count edges { node { position } } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
 OPERATION_MIGRATION_COUNT_QUERY = """
 query {
   InfrahubSchemaChange(offset: 0) {
@@ -322,9 +342,15 @@ class OperationMigrationPageCase:
 
 
 OPERATION_MIGRATION_PAGE_CASES: list[OperationMigrationPageCase] = [
-    OperationMigrationPageCase(name="default_limit", variables={}, expected_positions=list(range(50))),
     OperationMigrationPageCase(
-        name="page_after_the_first", variables={"migrations_offset": 50}, expected_positions=[50]
+        name="default_limit",
+        variables={},
+        expected_positions=list(range(SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT)),
+    ),
+    OperationMigrationPageCase(
+        name="page_after_the_first",
+        variables={"migrations_offset": SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT},
+        expected_positions=[SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT],
     ),
     OperationMigrationPageCase(
         name="limit_and_offset", variables={"migrations_limit": 3, "migrations_offset": 2}, expected_positions=[2, 3, 4]
@@ -1066,7 +1092,32 @@ class TestSchemaChangeHistoryQuery:
         assert (
             migrations["count"],
             [(migration["cause"], migration["node"]["position"]) for migration in migrations["edges"]],
-        ) == (51, [("STATED", position) for position in test_case.expected_positions])
+        ) == (NBR_BRANCH_MIGRATIONS, [("STATED", position) for position in test_case.expected_positions])
+
+    async def test_two_pages_of_the_migrations_of_an_operation_in_one_request_each_get_their_own_records(
+        self,
+        db: InfrahubDatabase,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+    ) -> None:
+        latest_branch_change = seeded_query_history.history.on_branch(BRANCH_WITH_CHANGES)[-1]
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+        data = await self._query_data(
+            db=counting_db,
+            branch=seeded_query_history.branches[BRANCH_WITH_CHANGES],
+            account_session=session_admin_scope_class,
+            query=OPERATION_MIGRATIONS_TWO_PAGES_QUERY,
+        )
+
+        (edge,) = data["edges"]
+        (operation,) = edge["node"]["operations"]["edges"]
+        assert edge["node"]["id"] == latest_branch_change.id
+        assert {
+            alias: (page["count"], [migration["node"]["position"] for migration in page["edges"]])
+            for alias, page in operation["node"].items()
+        } == {"first_page": (NBR_BRANCH_MIGRATIONS, [0, 1]), "second_page": (NBR_BRANCH_MIGRATIONS, [2, 3])}
+        assert counting_db.count_for(name=SchemaOperationMigrationPageQuery.name) == 2
 
     async def test_the_migrations_of_every_operation_of_a_page_come_from_one_query_whatever_the_fields_selected(
         self,
