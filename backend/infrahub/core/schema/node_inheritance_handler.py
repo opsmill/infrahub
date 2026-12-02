@@ -1,6 +1,7 @@
 from functools import partial
 
 from infrahub.core.constants import OBJECT_TEMPLATE_RELATIONSHIP_NAME, PROFILES_RELATIONSHIP_NAME, SchemaPathType
+from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
 
 from .derivation import (
     INHERIT_FROM_PROPERTY,
@@ -208,7 +209,10 @@ class NodeInheritanceHandler:
         return (
             *(
                 SchemaValueRef(
-                    kind=interface.kind, path_type=SchemaPathType.ATTRIBUTE, element_name=new_name, property_name="name"
+                    kind=interface.kind,
+                    path_type=SchemaPathType.ATTRIBUTE,
+                    element_name=new_name,
+                    property_name=SCHEMA_ELEMENT_NAME_PROPERTY,
                 )
                 for new_name in named_new_names
             ),

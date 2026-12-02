@@ -76,6 +76,7 @@ from infrahub.core.schema.derivation import (
 )
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
+from infrahub.core.schema_change.constants import SCHEMA_KIND_NAME_PROPERTIES, SCHEMA_KIND_NAMESPACE_PROPERTY
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
 from infrahub.core.validators.schema_branch.hierarchical_nodes_restricted_words_validator import (
@@ -3238,9 +3239,9 @@ class SchemaBranch:
                                 relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
                                 property_name="peer",
                             ),
-                            sources=(
-                                _node_property_value(kind=node_name, property_name="name"),
-                                _node_property_value(kind=node_name, property_name="namespace"),
+                            sources=tuple(
+                                _node_property_value(kind=node_name, property_name=property_name)
+                                for property_name in SCHEMA_KIND_NAME_PROPERTIES
                             ),
                         )
                     )
@@ -3564,7 +3565,10 @@ class SchemaBranch:
 
     def _object_template_removal_sources(self, node: NodeSchema) -> tuple[SchemaValueRef, ...]:
         reasons = (
-            (node.namespace in RESTRICTED_NAMESPACES, _node_property_value(kind=node.kind, property_name="namespace")),
+            (
+                node.namespace in RESTRICTED_NAMESPACES,
+                _node_property_value(kind=node.kind, property_name=SCHEMA_KIND_NAMESPACE_PROPERTY),
+            ),
             (not node.generate_template, _node_property_value(kind=node.kind, property_name="generate_template")),
             (node.state == HashableModelState.ABSENT, SchemaValueRef(kind=node.kind, path_type=SchemaPathType.NODE)),
         )
