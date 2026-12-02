@@ -77,13 +77,13 @@ def stored_holder_field_name(holder: HolderKey, schema: MainSchemaTypes, schema_
         schema_branch: The schema of the branch of the node.
 
     Returns:
-        None for the owners of an attribute, which have no reserved name, and when the kind has no field for the
-        holder.
+        None for the owners of an attribute and for the sources of an attribute or of a relationship, which have no
+        reserved name, and when the kind has no field for the holder.
 
     """
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
-    if holder.kind == HolderKind.ATTRIBUTE:
+    if holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}:
         return None
     if holder.kind == HolderKind.TARGET_SET:
         # A profile or an object template gives owners to the fields of the kind that it is for.
@@ -170,7 +170,7 @@ def is_owners_field_name(field_name: str) -> bool:
 
 def list_property_type(holder: HolderKey) -> DatabaseEdgeType:
     """Return the property type that the diff shows the owner list or the source list of a holder under."""
-    return DatabaseEdgeType.HAS_SOURCE if holder == NODE_SOURCES_HOLDER else DatabaseEdgeType.HAS_OWNER
+    return DatabaseEdgeType.HAS_SOURCE if holder.kind == HolderKind.SOURCES else DatabaseEdgeType.HAS_OWNER
 
 
 def is_list_property(field_name: str, property_type: DatabaseEdgeType) -> bool:

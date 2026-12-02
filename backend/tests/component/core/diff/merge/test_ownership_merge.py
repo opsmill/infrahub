@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -529,6 +529,79 @@ async def test_merge_changelog_records_the_owner_change_of_the_changed_node_only
             "value_update_status": DiffAction.UPDATED,
         }
     }
+
+
+def _rack_sources_holder(branch: Branch) -> HolderKey:
+    holder = field_holder(
+        schema=registry.schema.get(name="TestDevice", branch=branch, duplicate=False), field_name="rack"
+    )
+    assert holder is not None
+    return replace(holder, kind=HolderKind.SOURCES)
+
+
+@pytest.mark.parametrize("field_name", [pytest.param("name", id="attribute"), pytest.param("rack", id="relationship")])
+async def test_merge_changelog_records_the_owner_change_of_a_node_whose_field_has_sources(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    diff_repository: DiffRepository,
+    dataset: OwnerDataset,
+    field_name: str,
+) -> None:
+    device_id = dataset.ids["device-a"]
+    sources_holder = (
+        _rack_sources_holder(branch=default_branch)
+        if field_name == "rack"
+        else HolderKey(kind=HolderKind.SOURCES, attribute=field_name)
+    )
+    await set_owners(
+        db=db,
+        branch=default_branch,
+        node_id=device_id,
+        owner_ids=dataset.owners(("security",)),
+        holder=sources_holder,
+    )
+    branch = await create_branch(db=db, branch_name="owner-changelog")
+    await set_owners(db=db, branch=branch, node_id=device_id, owner_ids=dataset.owners(("dc-emea",)))
+    diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    at = Timestamp()
+    await merge(db=db, branch=branch, at=at)
+
+    changelogs = await build_diff_changelog_collector(
+        diff=diff, db=db, branch=default_branch, merge_at=at
+    ).collect_changelogs()
+
+    assert [(action, changelog.node_id) for action, changelog in changelogs] == [(DiffAction.UPDATED, device_id)]
+    assert changelogs[0][1].model_dump()["attributes"][OWNERS_FIELD]["value"] == dataset.owner_list(("dc-emea",))
+
+
+async def test_merge_closes_the_sources_of_a_relationship_of_a_node_that_the_branch_deleted(
+    db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
+) -> None:
+    device_id = dataset.ids["device-a"]
+    holder = _rack_sources_holder(branch=default_branch)
+    await set_owners(
+        db=db,
+        branch=default_branch,
+        node_id=device_id,
+        owner_ids=dataset.owners(("dc-emea", "security")),
+        holder=holder,
+    )
+    branch = await create_branch(db=db, branch_name="node-deleted")
+    device = await NodeManager.get_one(db=db, branch=branch, id=device_id, raise_on_error=True)
+    await device.delete(db=db)
+    await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
+    sources_edges = (DatabaseEdgeType.HAS_SOURCE.value,)
+    assert (
+        await count_active_holder_edges(db=db, branch=default_branch, node_id=device_id, edge_types=sources_edges) == 2
+    )
+
+    await merge(db=db, branch=branch)
+
+    assert await NodeManager.get_one(db=db, branch=default_branch, id=device_id) is None
+    assert (
+        await count_active_holder_edges(db=db, branch=default_branch, node_id=device_id, edge_types=sources_edges) == 0
+    )
+    await verify_graph(db=db)
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LINEAGE_SET_MERGE_TEST_CASES])

@@ -16,10 +16,11 @@ each kind:
 | `ATTRIBUTE` | the `Attribute` vertex | `HAS_ATTRIBUTE` |
 | `FIELD_SET` | a `LineageSet` vertex with `identifier` and `direction` | `HAS_LINEAGE_SET` |
 | `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` |
-| `SOURCES` | the `Node` vertex, or with `attribute` the `Attribute` vertex | the node itself, or `HAS_ATTRIBUTE` |
+| `SOURCES` | the `Node` vertex, with `attribute` the `Attribute` vertex, or with `identifier` and `direction` the `LineageSet` of a relationship | the node itself, `HAS_ATTRIBUTE`, or `HAS_LINEAGE_SET` |
 
-- A relationship field has no vertex of its own, so its owners go on a `LineageSet`. The key of the set is the
-  `identifier` and the `direction` of the relationship.
+- A relationship field has no vertex of its own, so its owners and its sources go on a `LineageSet`. The key of the
+  set is the `identifier` and the `direction` of the relationship. The owners (`FIELD_SET`) and the sources
+  (`SOURCES`) of one relationship use the same set. The sources belong to the whole relationship, not to each peer.
 - A `TARGET_SET` holds the owners that a profile or an object template gives. Without a key, the owners go to the
   nodes. With `attribute`, or with `identifier` and `direction`, the owners go to that field of the nodes.
 
@@ -49,20 +50,24 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   state. The delete of the template, and the merge of a branch that deletes it, close the mark. The copied
   `HAS_OWNER` edges stay, so the holder then reads as its own state: `OWNERS`, or `NO_OWNER` for a
   copy of "no owner", with the origin `SELF`.
-- The sources of a node are `HAS_SOURCE` edges from the `Node` vertex, and the sources of an attribute are
-  `HAS_SOURCE` edges from the `Attribute` vertex. Sources have no "no owner" state: an empty list closes all source
-  edges.
+- The sources of a node are `HAS_SOURCE` edges from the `Node` vertex, the sources of an attribute are
+  `HAS_SOURCE` edges from the `Attribute` vertex, and the sources of a relationship are `HAS_SOURCE` edges from its
+  `LineageSet`. Sources have no "no owner" state: an empty list closes all source edges.
+- The read gives the owner state of a `LineageSet` from its `HAS_OWNER` edges only. A set that holds only
+  `HAS_SOURCE` edges gives no owner state, so the relationship inherits its owners
+  (`OwnershipRepository.read`).
 - The `HAS_OWNER` and `HAS_SOURCE` edges of a `Relationship` vertex (the properties of one link) keep one target
   and are not part of this model.
   The merge of a branch that deletes a node closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship`
   vertex to that node, and the `HAS_SOURCE` edges from an `Attribute` vertex. The `HAS_OWNER` edges from a `Node`,
-  `Attribute` or `LineageSet` vertex and the `HAS_SOURCE` edges from a `Node` vertex stay, so that a list shows a
-  deleted owner or a deleted source.
+  `Attribute` or `LineageSet` vertex and the `HAS_SOURCE` edges from a `Node` or `LineageSet` vertex stay, so that a
+  list shows a deleted owner or a deleted source.
+  The merge of a branch that deletes a node closes the owner edges and the source edges of its sets on the default
+  branch (`BulkMergeNodeExistenceQuery`).
 - A read applies one of two rules to the `HAS_OWNER` and `HAS_SOURCE` edges of a vertex:
   - From a `Node`, `Attribute` or `LineageSet` vertex, the read takes the latest edge for each peer, so several
     owners can be active together (`NodeOwnerStateReadQuery`, and the `owner` and `source` properties in
-    `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of a `Node` vertex and of an `Attribute` vertex use this
-    rule too.
+    `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of these vertices use this rule too.
   - From a `Relationship` vertex, the read takes the latest edge for each edge type, so the link has one owner and
     one source at most (`core/query/relationship.py`).
 - The merge copies an owner edge or a source edge of the branch also when its owner or source is deleted, so the
@@ -77,7 +82,8 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
 ## Writes
 
 `OwnerStateWriteQuery` (`core/ownership/queries.py`) replaces the state of one holder. `NodeSourcesWriteQuery`
-(`core/ownership/sources.py`) is the same query for the source edges of a node or of an attribute.
+(`core/ownership/sources.py`) is the same query for the source edges of a node, of an attribute or of a
+relationship.
 
 - The query reads the edges with the branch of the request and writes on the write branch. The write branch is the
   global branch for a branch-agnostic node. For the owners and the sources of an attribute, the branch support of
@@ -105,7 +111,9 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
     this rule.
 - The query looks for the `LineageSet` with the same key on all branches and on each `Node` vertex of the UUID, and
   reuses it. So after a kind migration on one branch, the two branches write to the same set. It creates a set only
-  for the first owner or the first "no owner". When the set goes back to inherit, its edges close and the vertex stays.
+  for the first owner, the first "no owner" or the first source of the relationship. When the set goes back to
+  inherit, or its sources are cleared, its edges close and the vertex stays. The sources stay when the relationship
+  loses its last peer: only a write of `None` or of an empty list clears them.
 - The query compares only the key properties of a set (`lineage_set_key_filter`), so another property on the vertex
   does not hide the set.
 - Before the query checks that the node is active, it takes a write lock on the node vertex in the database
@@ -227,8 +235,8 @@ copy reads as inherit, so it is not an own owner. The read of the `source` prope
 attribute when it has exactly one, and nothing when it has several sources or none.
 
 `Node.delete` closes the owner edges of the node, of its attributes and of its sets, and the edges to those sets, with
-`NodeOwnerEdgesCloseQuery`. The query closes a `HAS_SOURCE` edge only when the edge starts at the node vertex: the
-delete of an attribute (`AttributeDeleteQuery`) closes each source edge of the attribute. The query also closes each
+`NodeOwnerEdgesCloseQuery`. The query closes the `HAS_SOURCE` edges of the node vertex and of its sets, but not of
+its attributes: the delete of an attribute (`AttributeDeleteQuery`) closes each source edge of the attribute. The query also closes each
 `HAS_OWNER_SOURCE` edge that ends at the node, with the branch rules of a write: a `to` time for an edge of the write
 branch, a `deleted` edge for an edge that the branch inherits. The write branch of the owner edges of a branch-aware
 attribute is the branch of the query, as for a write, also when the node is branch-agnostic. A branch-agnostic
@@ -330,7 +338,7 @@ the holders that are not attributes are in `core/ownership/fields.py` (see [Diff
 - The kind migration (`core/migrations/query/node_duplicate.py`) copies each edge type between the node and each
   other vertex, so the owner edges and the source edges follow the node.
 - A rename or a removal of an attribute, and a removal of a relationship, close or move the `LineageSet` vertices with
-  that key (`LineageSetKeyMigrationQuery`). The key is a vertex property that all branches share, so a rename gives the
+  that key, with their owner edges and their source edges (`LineageSetKeyMigrationQuery`). The key is a vertex property that all branches share, so a rename gives the
   branch an edge to another set and changes no key. For an attribute of a generic, the query also reads the
   profiles and the templates of each kind that inherits the attribute (`profile_and_template_kinds`). It skips the
   template of a kind that declares its own attribute with the same name, because that template also has the label of
@@ -423,7 +431,11 @@ the row of that branch, and a peer that another branch added shows in it too.
   `HAS_SOURCE` edges of an attribute as the single `source` property. When a write on a branch replaces a source that
   the branch inherits, it adds a `deleted` edge to the old source and an active edge to the new one at the same time,
   and the diff keeps the active edge (`DiffPropertyPathsQuery`).
-- The object conversion does not copy the sources of an attribute to the new node.
+- The object conversion does not copy the sources of an attribute or of a relationship to the new node.
+- The diff, the merge, the rebase and the changelog have no path for the sources of a relationship. The diff does
+  not show them, and the merge does not copy a source edge of a `LineageSet` from the branch to the default branch.
+  The diff and the changelog give no reserved field name to the sources of an attribute or of a relationship
+  (`stored_holder_field_name` returns `None`).
 - A rebase stops on a conflict of owners or sources until both branches hold the same list. See
   [Diff Conflicts](diff-conflicts.md).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.

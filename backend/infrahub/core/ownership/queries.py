@@ -153,7 +153,7 @@ class ProfilePriority(TypedDict):
 
 
 class HeldEdges(TypedDict):
-    """The active owner edges of one vertex that holds owners for a node."""
+    """The active owner edges and source edges of one vertex that holds owners or sources for a node."""
 
     set_type: str | None
     """The type of the edge from the node to a `LineageSet`. None for an attribute."""
@@ -173,7 +173,7 @@ class NodeOwnerStateReadQueryResult:
     """The type and the peer ID of each active owner edge and source edge of the node vertex."""
 
     field_holders: tuple[tuple[HolderKey, tuple[tuple[str, str], ...]], ...]
-    """The active owner edges of each `LineageSet` of the node, and the owner and source edges of each attribute."""
+    """The active owner edges and source edges of each `LineageSet` and of each attribute of the node."""
 
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
@@ -267,7 +267,7 @@ CALL (n) {
     ORDER BY attached.branch_level DESC, attached.from DESC, attached.status ASC
     WITH s, set_type, head(collect(attached)) AS latest_attached
     WHERE latest_attached.status = "active"
-    MATCH (s)-[r:HAS_OWNER|HAS_OWNER_SOURCE]->(peer)
+    MATCH (s)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
     WHERE %(branch_filter)s
     WITH s, set_type, peer, type(r) AS edge_type, r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -445,6 +445,11 @@ class OwnerStateWriteQuery(Query):
     def _holder_is_attribute(self) -> bool:
         return self.holder.attribute is not None and self.holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
 
+    @property
+    def _set_edge(self) -> str:
+        """Return the type of the edge from the node to the `LineageSet` of the holder."""
+        return "HAS_TARGET_LINEAGE_SET" if self.holder.kind == HolderKind.TARGET_SET else "HAS_LINEAGE_SET"
+
     def _holders_query(self, branch_filter: str) -> str:
         """Return the Cypher that binds `h` to each holder of the node `n` that the query writes."""
         if self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
@@ -513,7 +518,7 @@ CALL (n, h) {
 }
 """ % {
             "branch_filter": branch_filter,
-            "set_edge": "HAS_LINEAGE_SET" if self.holder.kind == HolderKind.FIELD_SET else "HAS_TARGET_LINEAGE_SET",
+            "set_edge": self._set_edge,
             "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
         }
 
@@ -527,13 +532,12 @@ CALL (n, h) {
         if self._holder_is_attribute:
             holder = "(n)-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})"
             condition = ""
-        elif self.holder.kind in {HolderKind.FIELD_SET, HolderKind.TARGET_SET}:
-            set_edge = "HAS_LINEAGE_SET" if self.holder.kind == HolderKind.FIELD_SET else "HAS_TARGET_LINEAGE_SET"
-            holder = f"(:Node {{uuid: n.uuid}})-[:{set_edge}]->(s:LineageSet)"
-            condition = f"AND {lineage_set_key_filter(vertex='s', key='set_key')}"
-        else:
+        elif self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
             holder = "(n)"
             condition = ""
+        else:
+            holder = f"(:Node {{uuid: n.uuid}})-[:{self._set_edge}]->(s:LineageSet)"
+            condition = f"AND {lineage_set_key_filter(vertex='s', key='set_key')}"
         return """AND NOT EXISTS {
     // A write that commits while this write waits for the lock can have a later time than this write
     MATCH %(holder)s-[later_edge:%(edge_types)s]->()
@@ -711,8 +715,8 @@ class NoOwnerVertexCreateQuery(Query):
 class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
     """Close the owner edges of a node, of its attributes and of its sets of owners, and the edges to those sets.
 
-    The query also closes the source edges of the node, and each mark of a copy from an object template that ends
-    at the node. The copied owners stay. It changes nothing when the node is not active.
+    The query also closes the source edges of the node and of its relationships, and each mark of a copy from an
+    object template that ends at the node. The copied owners stay. It changes nothing when the node is not active.
     """
 
     name = "ownership_node_owner_edges_close"
@@ -721,7 +725,7 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
     raise_error_if_empty = False
     closed_edge_types = f"{OwnerStateWriteQuery.closed_edge_types}|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_SOURCE"
     # The delete of an attribute closes the edge to the source of the attribute.
-    edge_condition = """AND (type(r) <> "HAS_SOURCE" OR h:Node)
+    edge_condition = """AND (type(r) <> "HAS_SOURCE" OR NOT h:Attribute)
     AND (
         h = n
         OR EXISTS { (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_ATTRIBUTE]->(h) }

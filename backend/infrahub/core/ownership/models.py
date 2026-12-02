@@ -35,7 +35,8 @@ class HolderKind(StrEnum):
     """A `LineageSet` vertex for the owners that a profile or an object template gives to its nodes."""
 
     SOURCES = "sources"
-    """The node vertex for the list of sources of the node, or the attribute vertex with `attribute`."""
+    """The node vertex for the list of sources of the node, the attribute vertex with `attribute`, or the
+    `LineageSet` vertex of a relationship with `identifier` and `direction`."""
 
 
 @dataclass(frozen=True)

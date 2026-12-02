@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -555,13 +556,14 @@ async def test_convert_object_type_gives_the_owners_of_a_relationship_to_the_rel
         schema=registry.schema.get(name=source_kind, branch=default_branch, duplicate=False), field_name=source_field
     )
     assert holder is not None
-    await OwnershipRepository(db=db, branch=default_branch, at=None).write(
+    await _write_owners(
+        db=db,
+        branch=default_branch,
         node_id=person.id,
-        holder=holder,
-        state=StoredOwnerState(owner_ids=(group.id,)),
-        write_branch=default_branch,
-        at=Timestamp(),
-        user_id="test-user-id",
+        states={
+            holder: StoredOwnerState(owner_ids=(group.id,)),
+            replace(holder, kind=HolderKind.SOURCES): StoredOwnerState(owner_ids=(group.id,)),
+        },
     )
     gql_params = await prepare_graphql_params(db=db, branch=default_branch)
 
@@ -579,6 +581,9 @@ async def test_convert_object_type_gives_the_owners_of_a_relationship_to_the_rel
     assert await _field_owners(db=db, branch=default_branch, node_id=new_id) == dict.fromkeys(
         expected_identifiers, (group.id,)
     )
+    # The new node gets the owners of the relationship but not its sources.
+    stored = await OwnershipRepository(db=db, branch=default_branch, at=None).read(node_ids=[new_id])
+    assert [holder for holder in stored[new_id].holders if holder.kind == HolderKind.SOURCES] == []
 
 
 CONVERT_OBJECT_TYPE_MUTATION = """
