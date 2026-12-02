@@ -159,13 +159,24 @@ def find_items_changed_by_processing_without_record(
     ]
 
 
-@pytest.fixture(scope="session")
-def cause_matrix_base_schemas() -> dict[str, SchemaBranch]:
-    """The processed internal and core schema with the kinds of one context, with IDs, by context name.
+def _kind_hashes(schema: SchemaBranch) -> dict[str, str]:
+    # The hash of the content, not the hash a kind was stored under, so a kind changed in place is seen too.
+    return {name: schema.get(name=name, duplicate=False).get_hash() for name in schema.all_names}
 
-    Built once for the session, so no test may change them.
-    """
-    base_schemas: dict[str, SchemaBranch] = {}
+
+@dataclass(frozen=True)
+class CauseMatrixBaseSchemas:
+    schemas: dict[str, SchemaBranch]
+    """The processed internal and core schema with the kinds of one context, with IDs, by context name."""
+
+    kind_hashes: dict[str, dict[str, str]]
+    """The hash of each kind of each base schema when it was built, by context name."""
+
+
+@pytest.fixture(scope="session")
+def cause_matrix_base_schema_build() -> CauseMatrixBaseSchemas:
+    """The base schemas of the contexts, built once for the session, with the hashes that show a change to them."""
+    schemas: dict[str, SchemaBranch] = {}
     for context in MATRIX_CONTEXTS:
         schema = SchemaBranch(cache={}, name="main")
         for schema_root in (SchemaRoot(**internal_schema), SchemaRoot(**core_models)):
@@ -173,8 +184,16 @@ def cause_matrix_base_schemas() -> dict[str, SchemaBranch]:
             schema.load_schema(schema=schema_root)
         schema.load_schema(schema=context.base_schema_file())
         schema.process()
-        base_schemas[context.name] = schema
-    return base_schemas
+        schemas[context.name] = schema
+    return CauseMatrixBaseSchemas(
+        schemas=schemas, kind_hashes={name: _kind_hashes(schema=schema) for name, schema in schemas.items()}
+    )
+
+
+@pytest.fixture(scope="session")
+def cause_matrix_base_schemas(cause_matrix_base_schema_build: CauseMatrixBaseSchemas) -> dict[str, SchemaBranch]:
+    """The base schemas of the contexts by context name, shared by the session, so no test may change them."""
+    return cause_matrix_base_schema_build.schemas
 
 
 def _build_candidate_builder(applier: SchemaChangeApplier) -> SchemaCandidateBuilder:
@@ -193,8 +212,10 @@ class MatrixRun:
 
 
 @pytest.fixture(scope="module", params=[pytest.param(pair, id=pair.name) for pair in CAUSE_MATRIX_PAIRS])
-def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schemas: dict[str, SchemaBranch]) -> MatrixRun:
+def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schema_build: CauseMatrixBaseSchemas) -> MatrixRun:
     """The candidate of one pair of the matrix and its processing run, built once for every test of the pair.
+
+    The build of a pair that changes the base schema of its context fails, so the change does not reach later pairs.
 
     Raises:
         TypeError: When the parameter is not a pair of the matrix.
@@ -203,11 +224,14 @@ def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schemas: dict[s
     pair = request.param
     if not isinstance(pair, CauseMatrixPair):
         raise TypeError(f"{pair!r} is not a pair of the matrix")
-    base_schema = cause_matrix_base_schemas[pair.context.name]
+    base_schema = cause_matrix_base_schema_build.schemas[pair.context.name]
     applier = ProcessingRunRecordingApplier()
 
     candidate = _build_candidate_builder(applier=applier).from_schema_root(
         branch_schema=base_schema, schema_root=pair.schema_file(), default_branch_schema=base_schema
+    )
+    assert _kind_hashes(schema=base_schema) == cause_matrix_base_schema_build.kind_hashes[pair.context.name], (
+        f"building the candidate changed the base schema of the context {pair.context.name}"
     )
     return MatrixRun(candidate=candidate, processing_runs=applier.processing_runs)
 
