@@ -461,6 +461,63 @@ async def test_convert_object_type_keeps_the_owners_of_mapped_attributes(
     } == {"name": (group.id,), "height": ()}
 
 
+@pytest.mark.parametrize("on_a_branch", [False, True], ids=["default-branch", "branch"])
+async def test_convert_object_type_gives_the_sources_of_an_attribute_to_the_attribute_mapped_from_it(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    schemas_conversion: dict[str, Any],
+    on_a_branch: bool,
+) -> None:
+    registry.schema.register_schema(schema=SchemaRoot(**schemas_conversion), branch=default_branch.name)
+    default_branch.update_schema_hash()
+    group_ids: list[str] = []
+    for name in ("dc-emea", "network-emea"):
+        group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP)
+        await group.new(db=db, name=name)
+        await group.save(db=db)
+        group_ids.append(group.id)
+    person = await Node.init(db=db, schema="TestconvPerson1")
+    await person.new(db=db, name="with-attribute-sources", height=180, favorite_color="red")
+    await person.save(db=db)
+    color_sources = HolderKey(kind=HolderKind.SOURCES, attribute="favorite_color")
+    height_sources = HolderKey(kind=HolderKind.SOURCES, attribute="height")
+    await _write_owners(
+        db=db,
+        branch=default_branch,
+        node_id=person.id,
+        states={
+            color_sources: StoredOwnerState(owner_ids=tuple(group_ids)),
+            height_sources: StoredOwnerState(owner_ids=(group_ids[0],)),
+        },
+    )
+    branch = await create_branch(db=db, branch_name="conversion") if on_a_branch else default_branch
+
+    new_id = await _convert_person(
+        db=db,
+        branch=branch,
+        node_id=person.id,
+        fields_mapping={
+            "age": {"data": {"attribute_value": 30}},
+            "citizenship": {"source_field": "favorite_color"},
+            "favorite_color": {"data": {"attribute_value": "green"}},
+            "height": {"data": {"attribute_value": 170}},
+        },
+    )
+
+    stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=[new_id], attributes=True)
+    assert {
+        holder.attribute: set(state.owner_ids or ())
+        for holder, state in stored[new_id].holders.items()
+        if holder.kind == HolderKind.SOURCES and holder.attribute is not None
+    } == {"citizenship": set(group_ids)}
+    if on_a_branch:
+        on_default_branch = await OwnershipRepository(db=db, branch=default_branch, at=None).read(
+            node_ids=[person.id], attributes=True
+        )
+        assert set(on_default_branch[person.id].get(color_sources).owner_ids or ()) == set(group_ids)
+
+
 async def test_convert_object_type_on_a_branch_keeps_the_owners_of_the_branch(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -529,7 +586,8 @@ async def _field_owners(db: InfrahubDatabase, branch: Branch, node_id: str) -> d
         ),
     ],
 )
-async def test_convert_object_type_gives_the_owners_of_a_relationship_to_the_relationships_mapped_from_it(
+@pytest.mark.parametrize("with_owners", [True, False], ids=["owners-and-sources", "only-sources"])
+async def test_convert_object_type_gives_the_owners_and_sources_of_a_relationship_to_the_relationships_mapped_from_it(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
@@ -540,6 +598,7 @@ async def test_convert_object_type_gives_the_owners_of_a_relationship_to_the_rel
     target_kind: str,
     fields_mapping: dict[str, Any],
     expected_identifiers: set[str],
+    with_owners: bool,
 ) -> None:
     registry.schema.register_schema(schema=SchemaRoot(**schemas_conversion), branch=default_branch.name)
     default_branch.update_schema_hash()
@@ -561,8 +620,8 @@ async def test_convert_object_type_gives_the_owners_of_a_relationship_to_the_rel
         branch=default_branch,
         node_id=person.id,
         states={
-            holder: StoredOwnerState(owner_ids=(group.id,)),
             replace(holder, kind=HolderKind.SOURCES): StoredOwnerState(owner_ids=(group.id,)),
+            **({holder: StoredOwnerState(owner_ids=(group.id,))} if with_owners else {}),
         },
     )
     gql_params = await prepare_graphql_params(db=db, branch=default_branch)
@@ -579,11 +638,14 @@ async def test_convert_object_type_gives_the_owners_of_a_relationship_to_the_rel
     assert result.data
     new_id = result.data["ConvertObjectType"]["node"]["id"]
     assert await _field_owners(db=db, branch=default_branch, node_id=new_id) == dict.fromkeys(
-        expected_identifiers, (group.id,)
+        expected_identifiers if with_owners else (), (group.id,)
     )
-    # The new node gets the owners of the relationship but not its sources.
     stored = await OwnershipRepository(db=db, branch=default_branch, at=None).read(node_ids=[new_id])
-    assert [holder for holder in stored[new_id].holders if holder.kind == HolderKind.SOURCES] == []
+    assert {
+        holder.identifier: state.owner_ids
+        for holder, state in stored[new_id].holders.items()
+        if holder.kind == HolderKind.SOURCES and holder.identifier is not None
+    } == dict.fromkeys(expected_identifiers, (group.id,))
 
 
 CONVERT_OBJECT_TYPE_MUTATION = """

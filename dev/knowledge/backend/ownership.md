@@ -388,6 +388,8 @@ The reserved names of the holders that are not attributes are in `core/ownership
   before the read, so it also reads an owner write that commits while the conversion waits for the lock. The owners of an attribute or of a relationship go
   to each field of the new kind that the mapping fills from it. A field that the mapping fills with a value or with
   the default gets no owner state. The owners of a relationship that fills no field of the new kind are not copied.
+  The sources of an attribute or of a relationship follow the same mapping, also when the relationship has sources and no
+  owners. The sources of the node go to the new node.
   The conversion does not copy the `HAS_OWNER_SOURCE` mark, because the object template is of the old kind. So the
   new node reads the owners of a template copy as its own owners: the state `OWNERS` with the origin `SELF`, as
   after the delete of the template.
@@ -443,7 +445,8 @@ the row of that branch, and a peer that another branch added shows in it too.
   release before changed its owner or its source on the global branch after the start of the branch. That release
   gave the old global edge a `to` time and no `deleted` edge. `m085` reads only the owner and source edges of a
   branch, and `m086` only the owner edges to repositories.
-- The object conversion does not copy the sources of an attribute or of a relationship to the new node.
+- The object conversion does not copy the source of one link (`_relation__source`), because the new node gets only
+  the peer IDs of each relationship.
 - When a branch gives a branch-agnostic source to an attribute and the source is then deleted, the attribute on that
   branch keeps the source, and the diff shows it. The merge does not copy this edge, so the default branch reads the
   list without the deleted source (`test_source_of_an_attribute_added_on_a_branch_and_then_deleted_is_not_merged`).
