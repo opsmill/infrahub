@@ -19,7 +19,7 @@ cd python_sdk && uv run pytest tests/unit/sdk/test_schema_export.py tests/unit/c
 Expected:
 
 - Unit tests: every variation schema round-trips in `BRIEF` and `FULL` mode, the field coverage test passes, and an export whose processing fails returns the `FULL` document without raising.
-- Functional tests: `models/base/` and the combined variation schema load into an empty instance with no errors and no warnings other than `display_labels` and `default_filter` deprecations, and a second export is identical apart from `infrahub_version`.
+- Functional tests: `models/base/` and the combined variation schema load into an empty instance with no errors and no warnings other than `display_labels` deprecations and, in `FULL` mode, `default_filter` deprecations, and a second export is identical apart from `infrahub_version`.
 - SDK tests: the CLI writes one file per namespace, or one file with `--single-file`, reports the error for a server without the endpoint, and reports any other error response as the server returned it.
 
 ## Manual scenario 1: copy the schema to an empty instance (User Story 1)
@@ -27,11 +27,11 @@ Expected:
 1. Start an instance: `uv run invoke dev.start`
 2. Load the base schema: `infrahubctl schema load models/base`
 3. Export: `infrahubctl schema export --directory /tmp/export-brief`
-4. Check the files: no `id`, no `inherited` attributes, no `member_of_groups`, `profiles` or `object_template` relationships, no `Core` namespace file, no `IpamNamespace` node.
+4. Check the files: no `id`, no `inherited` attributes, no `member_of_groups`, `profiles` or `object_template` relationships, no `Core` namespace file, no `IpamNamespace` node, no `default_filter`, no `state`. `infrahubctl schema format --check /tmp/export-brief` reports every file as unchanged.
 5. Destroy and start an empty instance: `uv run invoke dev.destroy dev.start`
 6. Load the export: `infrahubctl schema load /tmp/export-brief`
 
-Expected: the load succeeds with no warnings other than `display_labels` and `default_filter` deprecations. `infrahubctl schema export --directory /tmp/export-again` gives files identical to the first export apart from `infrahub_version`.
+Expected: the load succeeds with no warnings other than `display_labels` deprecations. `infrahubctl schema export --directory /tmp/export-again` gives files identical to the first export apart from `infrahub_version`.
 
 ## Manual scenario 2: `FULL` mode (User Story 2)
 
