@@ -31,8 +31,11 @@ operation states it.
 - Return no record for a value that ends the step as it started, for a value written from a
   constant, or for a value calculated from itself, such as the choices that `process_dropdowns`
   sorts. A step that assigns without reading the value first compares the two before it records.
-- The `sources` of a record are every value the step read to decide what to write. A source that no
-  operation set and no record derived is ignored, so an extra source costs nothing.
+- The `sources` of a record are every value the step read to decide what to write in the value that
+  the record derives. A source that no operation set and no record derived is ignored, so an extra
+  source costs nothing. A value that the step read for another value it wrote gives a cause that is
+  not the reason: the record of one uniqueness constraint takes the elements that this constraint
+  named, not those that another constraint named.
 - Name one entry of `uniqueness_constraints` or `inherit_from` when the step knows it, with
   `uniqueness_constraint_entry` and `inherit_from_entry` of `core/schema/derivation.py`; otherwise
   name the whole property. A wider reference gives a cause that is not the reason.
@@ -76,9 +79,25 @@ rewrite, then those of processing.
 
 A step that rewrites `uniqueness_constraints` returns one record for each constraint that is in only
 one of the lists before and after, and one record for the whole list when the list changes with the
-same constraints, such as a removed duplicate (`uniqueness_constraints_derivations`).
-`path_property_derivations` compares the five path properties of two versions of a kind and gives
-every record the same sources.
+same constraints, such as a removed duplicate (`uniqueness_constraints_derivations`). The step passes
+the constraint that its rewrite made of each constraint before, and a record takes the sources of the
+paths of the constraints it comes from:
+
+- a constraint that only the list before holds: its own paths;
+- a constraint that only the list after holds: the paths of each constraint before that the rewrite
+  turned into it, such as `[serial__value, legacy_code__value]` for `[legacy_code__value]` after the
+  removal of `serial`;
+- the whole list: every path before.
+
+`path_property_derivations` compares the five path properties of two versions of a kind, where the
+second holds the paths of the first rewritten with the given deleted and renamed names. Each record
+takes the sources of the paths of its own property, and of its own constraints for
+`uniqueness_constraints`. `FieldNameChanges.rewrite_paths` and `cleanup_inherited_elements` use it.
+
+`cleanup_inherited_elements` names a removed inherited attribute or relationship on each generic of
+`inherit_from` of the node, whether the generic still holds it or not, then `inherit_from` whole. The
+applier deletes a removed element from its generic before processing, so a source filtered by the
+elements that the generic holds would leave the path properties of the node with no cause.
 
 Every processing run builds the records. Only the applier reads them; every other caller of
 `process` discards them. A load that applies operations processes the schema twice and reads the
@@ -136,14 +155,22 @@ once, because an operation never holds a name between two renames. Translating a
 would be wrong: a load can rename a relationship and give its old name to a new relationship.
 
 A removed attribute or relationship has no name after the load, so a record names it by its name
-before the load, as its `element_remove` operation does.
+before the load, as its `element_remove` operation does, with no property. The schema that the
+applier processes no longer holds the element, so a step names it without checking that its kind
+still holds it.
 
 ## Tests that catch a missing record
 
 - `backend/tests/unit/core/schema_change/test_cause_matrix.py` builds a candidate with
   `SchemaCandidateBuilder.from_schema_root`, in memory, for each case of `MATRIX_CASES` in each
   context of `MATRIX_CONTEXTS` (except `LEFT_OUT_PAIRS`), and fails for a migration or validation
-  without a cause, by name and schema path.
+  without a cause, by name and schema path. The base schema of a context can hold a value that no
+  schema file of the context states (`MatrixContext.base_change`), which the load keeps and the steps
+  rewrite: the generic of `generic_with_inheriting_node` has the uniqueness constraint
+  `[serial__value, role__value]`.
+- The matrix does not detect a cause that is not the reason.
+  `test_each_item_of_a_schema_change_has_its_exact_causes` and the tests beside it assert the exact
+  causes of each item of a load.
 - `test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record`, in the same module,
   diffs the schema that `apply_without_processing` returns with the processed schema and fails for a
   migration or validation of that diff whose value no record of the processing run derives. It also
