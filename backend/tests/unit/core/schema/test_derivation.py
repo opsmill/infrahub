@@ -5,7 +5,14 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef, uniqueness_constraint_entry
+from infrahub.core.schema import AttributeSchema, NodeSchema
+from infrahub.core.schema.derivation import (
+    SchemaDerivation,
+    SchemaValueRef,
+    path_property_derivations,
+    uniqueness_constraint_entry,
+)
+from infrahub.exceptions import SchemaDerivationError
 
 
 @dataclass(frozen=True)
@@ -56,7 +63,7 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name="name",
         property_name=None,
         entry=None,
-        error=r"^A reference to the kind 'TestingCar' names no element$",
+        error=r"^A reference to the kind 'TestingCar' names no element\. This is an error in Infrahub, not in the schema\.$",
     ),
     InvalidValueRefTestCase(
         name="attribute_without_an_element",
@@ -64,7 +71,7 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name=None,
         property_name="unique",
         entry=None,
-        error=r"^A reference of the type 'attribute' names an element$",
+        error=r"^A reference of the type 'attribute' names an element\. This is an error in Infrahub, not in the schema\.$",
     ),
     InvalidValueRefTestCase(
         name="relationship_without_an_element",
@@ -72,7 +79,7 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name=None,
         property_name=None,
         entry=None,
-        error=r"^A reference of the type 'relationship' names an element$",
+        error=r"^A reference of the type 'relationship' names an element\. This is an error in Infrahub, not in the schema\.$",
     ),
     InvalidValueRefTestCase(
         name="entry_without_a_property",
@@ -80,7 +87,7 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name=None,
         property_name=None,
         entry="name__value",
-        error=r"^Only a reference to a list property of a kind names an entry$",
+        error=r"^Only a reference to a list property of a kind names an entry\. This is an error in Infrahub, not in the schema\.$",
     ),
     InvalidValueRefTestCase(
         name="entry_of_an_attribute_property",
@@ -88,14 +95,14 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name="name",
         property_name="unique",
         entry="name__value",
-        error=r"^Only a reference to a list property of a kind names an entry$",
+        error=r"^Only a reference to a list property of a kind names an entry\. This is an error in Infrahub, not in the schema\.$",
     ),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_VALUE_REF_TEST_CASES])
 def test_value_ref_refuses_a_form_that_names_no_value(test_case: InvalidValueRefTestCase) -> None:
-    with pytest.raises(ValueError, match=test_case.error):
+    with pytest.raises(SchemaDerivationError, match=test_case.error):
         SchemaValueRef(
             kind="TestingCar",
             path_type=test_case.path_type,
@@ -110,5 +117,35 @@ def test_derivation_refuses_no_source() -> None:
         kind="TestingCar", path_type=SchemaPathType.ATTRIBUTE, element_name="name", property_name="unique"
     )
 
-    with pytest.raises(ValueError, match=r"^A derivation names at least one source$"):
+    with pytest.raises(
+        SchemaDerivationError,
+        match=r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\.$",
+    ):
         SchemaDerivation(derived=derived, sources=())
+
+
+def _car(uniqueness_constraints: list[list[str]]) -> NodeSchema:
+    return NodeSchema(
+        name="Car",
+        namespace="Testing",
+        uniqueness_constraints=uniqueness_constraints,
+        attributes=[AttributeSchema(name="name", kind="Text"), AttributeSchema(name="serial", kind="Text")],
+    )
+
+
+def test_path_property_derivations_refuses_rewritten_paths_that_do_not_match_the_constraints_before() -> None:
+    with pytest.raises(
+        SchemaDerivationError,
+        match=(
+            r"^The rewrite of the uniqueness constraints of TestingCar counts 1 constraints before it, not 2\. This is "
+            r"an error in Infrahub, not in the schema\.$"
+        ),
+    ):
+        path_property_derivations(
+            before=_car(uniqueness_constraints=[["name__value"], ["serial__value"]]),
+            after=_car(uniqueness_constraints=[["name__value"]]),
+            rewritten_constraints=[["name__value"]],
+            sources=lambda paths: (
+                SchemaValueRef(kind="TestingCar", path_type=SchemaPathType.ATTRIBUTE, element_name=paths[0]),
+            ),
+        )

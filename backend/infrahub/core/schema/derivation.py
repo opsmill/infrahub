@@ -12,6 +12,7 @@ from infrahub.core.constants.schema import (
     UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_path_field_name
+from infrahub.exceptions import SchemaDerivationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -26,7 +27,7 @@ class SchemaValueRef:
     """The address of one value of a schema, with the names that the schema holds after a load.
 
     Raises:
-        ValueError: When the fields do not form a kind, an element, a property of either, or an entry
+        SchemaDerivationError: When the fields do not form a kind, an element, a property of either, or an entry
             of a list property of a kind.
 
     """
@@ -42,11 +43,11 @@ class SchemaValueRef:
 
     def __post_init__(self) -> None:
         if self.path_type == SchemaPathType.NODE and self.element_name is not None:
-            raise ValueError(f"A reference to the kind {self.kind!r} names no element")
+            raise SchemaDerivationError(rule=f"A reference to the kind {self.kind!r} names no element")
         if self.path_type != SchemaPathType.NODE and self.element_name is None:
-            raise ValueError(f"A reference of the type {self.path_type.value!r} names an element")
+            raise SchemaDerivationError(rule=f"A reference of the type {self.path_type.value!r} names an element")
         if self.entry is not None and (self.path_type != SchemaPathType.NODE or self.property_name is None):
-            raise ValueError("Only a reference to a list property of a kind names an entry")
+            raise SchemaDerivationError(rule="Only a reference to a list property of a kind names an entry")
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class SchemaDerivation:
     """A value that a step of schema processing wrote, and the values that it read to calculate it.
 
     Raises:
-        ValueError: When no source is given.
+        SchemaDerivationError: When no source is given.
 
     """
 
@@ -63,7 +64,7 @@ class SchemaDerivation:
 
     def __post_init__(self) -> None:
         if not self.sources:
-            raise ValueError("A derivation names at least one source")
+            raise SchemaDerivationError(rule="A derivation names at least one source")
 
 
 def uniqueness_constraint_entry(paths: Iterable[str]) -> str:
@@ -180,7 +181,8 @@ def path_property_derivations(
     for each constraint that is in only one version, from the paths of the constraints that it comes from.
 
     Raises:
-        ValueError: When `rewritten_constraints` does not hold one item for each uniqueness constraint of `before`.
+        SchemaDerivationError: When `rewritten_constraints` does not hold one item for each uniqueness constraint of
+            `before`.
 
     """
     derivations: list[SchemaDerivation] = []
@@ -235,11 +237,18 @@ def _uniqueness_constraints_derivations(
     removed duplicate, gives one record for the whole list, with the sources of every path before.
 
     Raises:
-        ValueError: When `rewritten` does not hold one item for each constraint before.
+        SchemaDerivationError: When `rewritten` does not hold one item for each constraint before.
 
     """
     if (before or []) == (after or []):
         return []
+    if len(rewritten) != len(before or []):
+        raise SchemaDerivationError(
+            rule=(
+                f"The rewrite of the uniqueness constraints of {kind} counts {len(rewritten)} constraints before it, "
+                f"not {len(before or [])}"
+            )
+        )
     paths_by_entry: defaultdict[str, list[str]] = defaultdict(list)
     for constraint_paths, rewritten_paths in zip(before or [], rewritten, strict=True):
         paths_by_entry[uniqueness_constraint_entry(paths=constraint_paths)].extend(constraint_paths)

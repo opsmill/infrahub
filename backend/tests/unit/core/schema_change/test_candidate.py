@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import pytest
 
+from infrahub.api.schema import build_candidate_from_schemas
 from infrahub.core.constants import (
     BranchSupportType,
     HashableModelState,
@@ -25,6 +26,7 @@ from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.exceptions import (
+    SchemaDerivationError,
     SchemaNameReusedError,
     SchemaNotFoundError,
     SchemaOperationsRebuildError,
@@ -36,6 +38,8 @@ from tests.unit.core.schema_change.helpers import (
     BASE_NAMESPACE,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
+    BrokenRecordApplier,
+    BrokenRecordOperationBuilder,
     FixedDerivationsApplier,
     FixedOperationsBuilder,
     RecordingSchemaChangeApplier,
@@ -370,6 +374,50 @@ def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
 
     cause = exc_info.value.__cause__
     assert (None if cause is None else type(cause)) is test_case.expected_cause
+
+
+@dataclass(frozen=True)
+class BrokenRecordCase:
+    name: str
+    operation_builder: SchemaOperationBuilder
+    applier: SchemaChangeApplier
+
+
+BROKEN_RECORD_CASES: list[BrokenRecordCase] = [
+    BrokenRecordCase(
+        name="record_broken_while_the_schema_file_is_processed",
+        operation_builder=BrokenRecordOperationBuilder(),
+        applier=SchemaChangeApplier(),
+    ),
+    BrokenRecordCase(
+        name="record_broken_while_the_operations_are_applied",
+        operation_builder=SchemaOperationBuilder(),
+        applier=BrokenRecordApplier(),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BROKEN_RECORD_CASES])
+def test_a_record_that_breaks_its_rules_is_raised_as_itself_and_not_as_a_fault_of_the_schema_file(
+    equivalence_base_schema: SchemaBranch, test_case: BrokenRecordCase
+) -> None:
+    builder = SchemaCandidateBuilder(
+        operation_builder=test_case.operation_builder,
+        applier=test_case.applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
+    )
+
+    with pytest.raises(
+        SchemaDerivationError,
+        match=r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\.$",
+    ):
+        build_candidate_from_schemas(
+            candidate_builder=builder,
+            branch_schema=equivalence_base_schema,
+            default_branch_schema=equivalence_base_schema,
+            schemas=[_relabel_attribute()],
+        )
 
 
 def _stated_node(schema: SchemaBranch, kind: str) -> NodeSchema:

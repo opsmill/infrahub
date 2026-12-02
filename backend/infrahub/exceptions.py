@@ -536,6 +536,17 @@ class SchemaOperationsRebuildError(Error):
         super().__init__(self.message)
 
 
+class SchemaDerivationError(Error):
+    """A reference to a value of a schema, or a record of a value that schema processing derived, breaks its rules.
+
+    It is an error in Infrahub, not in the schema, so a schema load does not report it as an invalid schema.
+    """
+
+    def __init__(self, *, rule: str) -> None:
+        self.message = f"{rule}. This is an error in Infrahub, not in the schema."
+        super().__init__(self.message)
+
+
 class SchemaChangeRecordNotFoundError(Error):
     """The records of a schema change were deleted before the schema update that created them completed."""
 

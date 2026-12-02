@@ -13,6 +13,7 @@ from infrahub.core.constants import (
     RelationshipCardinality,
     RelationshipKind,
     SchemaOperationCause,
+    SchemaPathType,
 )
 from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema import (
@@ -24,6 +25,7 @@ from infrahub.core.schema import (
     SchemaExtension,
     SchemaRoot,
 )
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import AppliedSchema, SchemaChangeApplier
@@ -44,7 +46,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.query import QueryType
-    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateFinalStep
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
@@ -822,6 +823,26 @@ class FixedDerivationsApplier(SchemaChangeApplier):
         return AppliedSchema(schema=applied.schema, derivations=self.derivations)
 
 
+def build_record_without_source() -> SchemaDerivation:
+    """Build a derivation record without a source, which the record refuses."""
+    derived = SchemaValueRef(kind=TestKind.DEVICE, path_type=SchemaPathType.NODE, property_name="label")
+    return SchemaDerivation(derived=derived, sources=())
+
+
+class BrokenRecordApplier(SchemaChangeApplier):
+    """An applier whose processing run builds a derivation record without a source."""
+
+    @override
+    def apply(
+        self,
+        *,
+        target_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+        default_branch_schema: SchemaBranch,
+    ) -> AppliedSchema:
+        return AppliedSchema(schema=target_schema, derivations=[build_record_without_source()])
+
+
 @dataclass(frozen=True)
 class ProcessingRun:
     unprocessed_schema: SchemaBranch
@@ -900,6 +921,20 @@ class FixedOperationsBuilder(SchemaOperationBuilder):
         return SchemaOperationBuildResult(
             operations=self.operations, direct_load_schema=result.direct_load_schema, diff=result.diff
         )
+
+
+class BrokenRecordOperationBuilder(SchemaOperationBuilder):
+    """An operation builder whose processing of the schema file builds a derivation record without a source."""
+
+    @override
+    def build(
+        self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot, default_branch_schema: SchemaBranch
+    ) -> SchemaOperationBuildResult:
+        result = super().build(
+            branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=default_branch_schema
+        )
+        build_record_without_source()
+        return result
 
 
 RECORDER_START = "start"
