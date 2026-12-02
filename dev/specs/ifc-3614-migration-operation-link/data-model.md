@@ -67,7 +67,7 @@ The forms a reference takes:
 | --- | --- | --- | --- | --- |
 | a kind | `node` | not set | not set | not set |
 | a property of a kind | `node` | not set | set | not set |
-| one entry of a list property of a kind | `node` | not set | set | set |
+| one entry of `uniqueness_constraints` or `inherit_from` of a kind | `node` | not set | set | set |
 | an attribute or a relationship | `attribute` or `relationship` | set | not set | not set |
 | a property of an attribute or a relationship | `attribute` or `relationship` | set | set | not set |
 
@@ -85,13 +85,13 @@ through these functions. `core/constants/schema.py` names the two list propertie
 constants `UNIQUENESS_CONSTRAINTS_PROPERTY` and `INHERIT_FROM_PROPERTY`, and the other properties
 that a record names, which a step uses as the `property_name` of a reference. `derivation.py` also
 holds the builders of the references (`node_property_value`, `relationship_value`,
-`inherit_from_value`, `uniqueness_constraint_value` and the others). `SchemaValueRef` raises
-`ValueError` for a form outside the table above, and `SchemaDerivation` raises `ValueError` when
-`sources` is empty. The module also holds `path_property_derivations`, which builds the records of a
-rewrite of the path properties of a kind from the version before, the version after and the paths
-that the rewrite made of each uniqueness constraint: one record for each constraint that is in only
-one of the two lists, and one record for each other path property that differs. The applier,
-`cleanup_inherited_elements` and the inheritance handler call it.
+`inherit_from_value`, `uniqueness_constraint_value` and the others).
+
+`SchemaValueRef` raises `SchemaDerivationError` (`exceptions.py`) for a form outside the table above,
+which includes an `entry` on any property other than `uniqueness_constraints` and `inherit_from` of a
+kind. `SchemaDerivation` raises it when `sources` is empty. `SchemaDerivationError` is not a
+`ValueError`, and its message says that the error is in Infrahub, not in the schema, so a schema
+load does not report a broken record as an invalid schema.
 
 ### Derivation record (`SchemaDerivation`, new)
 
@@ -111,17 +111,53 @@ Rules:
 - The records of one processing run are a list, in the order the steps ran. Nothing reads the
   order.
 
-### Applied schema (`AppliedSchema`, new)
+### Rewrite of the path properties of a kind (`SchemaPathRewrite`, new)
 
-The result of `SchemaChangeApplier.apply` and of its private step
-`SchemaChangeApplier._apply_without_processing`. A frozen dataclass in
-`core/schema_change/applier.py`. `apply` calls `_apply_without_processing`, processes its schema, and
-returns the records of both.
+What a rewrite of attribute and relationship names gives the path properties of one kind. Frozen
+dataclasses in `core/schema/basenode_schema.py`. `BaseNodeSchema.rewrite_schema_paths` returns it
+and leaves the kind unchanged. The caller writes the values after with
+`BaseNodeSchema.set_rewritten_paths` and passes the same result to `path_property_derivations`.
+After a rename on a generic, `NodeInheritanceHandler` builds the same type with its own rules.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `schema` | `SchemaBranch` | the copy with the operations applied and the path properties rewritten. Processed when `apply` returned it, as today; not processed when `_apply_without_processing` returned it |
-| `derivations` | list of `SchemaDerivation` | the records of the rewrite of path properties, then those of the processing run. `_apply_without_processing` returns the records of the rewrite only |
+| `kind` | text | the kind whose path properties the rewrite changed |
+| `uniqueness_constraints` | `UniquenessConstraintsChange`, optional | the constraints before, and each constraint after (`RewrittenUniquenessConstraint`) with the constraints before that the rewrite made it from |
+| `human_friendly_id`, `display_labels`, `order_by` | `SchemaPathListChange`, optional | the list before and the list after |
+| `default_filter` | `DefaultFilterChange`, optional | the filter before, and the filter after, `None` when the rewrite removed the attribute or the relationship that the filter starts with |
+
+Rules:
+
+- A property that the rewrite left as it was, or did not rewrite, is `None`.
+- `rewrite_schema_paths` drops a uniqueness constraint that loses every path or repeats an earlier
+  constraint. The rewrite of the inheritance handler keeps every constraint.
+- Each change type raises `SchemaDerivationError` when its value before equals its value after.
+  `UniquenessConstraintsChange` also raises it for a constraint after that is made from no
+  constraint, or from a constraint that is not in the list before.
+
+`core/schema/path_rewrite_derivation.py::path_property_derivations(*, rewrite, sources)` builds the
+records of a rewrite, in the order of the properties: one record for each uniqueness constraint that
+is in only one of the lists before and after, one record for the whole list when it changes and
+keeps the same constraints (a removed duplicate), and one record for each other path property that
+the rewrite changed. `sources` gives the sources of the paths of the value before. The applier,
+`cleanup_inherited_elements` and the inheritance handler call it.
+
+### Applied schema (`AppliedSchema`, new)
+
+The result of `SchemaChangeApplier.apply`. A frozen dataclass in `core/schema_change/applier.py`.
+`apply` applies the operations to a copy of the schema, rewrites its path properties, then
+processes it through the processor that the applier receives in its constructor. The processor is
+typed by the protocol `SchemaProcessor` of `applier.py`. The factory passes
+`core/schema_change/schema_processor.py::SchemaBranchProcessor`, which calls `SchemaBranch.process`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `schema` | `SchemaBranch` | the copy with the operations applied and the path properties rewritten, always processed |
+| `rewrite_derivations` | list of `SchemaDerivation` | the records of the rewrite of path properties, made before processing |
+| `processing_derivations` | list of `SchemaDerivation` | the records of the processing run |
+
+The property `derivations` returns the records of the rewrite, then those of processing. The
+candidate builder passes it to the linker.
 
 ### Cause of an item (`SchemaItemCause`, new)
 
@@ -141,7 +177,8 @@ enumeration: `SCHEMA_UPDATE_NODE_REMOVE`, `SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDAT
 `SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD`, `SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD`,
 `SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE` and `SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE` (research, R5).
 `MIGRATION_MAP`, `CONSTRAINT_VALIDATOR_MAP`, the `name` of the migrations and checkers of these
-names, `INHERIT_FROM_CONSTRAINT` and `REMOVE_CONSTRAINTS` reference them.
+names, the number pool rename checker (`core/validators/pool/rename.py`) and `REMOVE_CONSTRAINTS` of
+the number pool scope checker reference them.
 
 ### Migration and validation of the diff (changed)
 
@@ -181,7 +218,7 @@ What the history reader returns for one operation. Frozen dataclasses: the page 
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `count` | integer | the number of links of the operation, on all pages |
+| `count` | integer | the number of links of the operation whose migration record hangs from an application, on all pages. The page reads the same links |
 | `links` | list of `SchemaOperationMigrationLink` | one page, ordered by the `at` of the application, the `uuid` of the application, then the position of the migration |
 
 The key of a page is `SchemaOperationKey`: the ID of the schema change and the position of the

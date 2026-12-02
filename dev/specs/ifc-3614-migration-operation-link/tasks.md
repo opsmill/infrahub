@@ -101,7 +101,12 @@ stories read them.
     least one");
   - the text of an entry: for `uniqueness_constraints`, "the paths of the constraint, sorted,
     joined by a comma"; for `inherit_from`, "the kind of the generic".
-  Add unit tests of the entry text in `backend/tests/unit/core/schema/test_schema_derivations.py`
+  Add unit tests of the entry text in `backend/tests/unit/core/schema/test_derivation.py`.
+  As built: `SchemaValueRef` and `SchemaDerivation` raise `SchemaDerivationError`
+  (`backend/infrahub/exceptions.py`), not `ValueError`, for a form outside the table of
+  [data-model.md](data-model.md), an `entry` on a property other than `uniqueness_constraints` and
+  `inherit_from` of a kind, or no source, so a schema load does not report a broken record as an
+  invalid schema (R2)
 - [X] T003 [P] In `backend/infrahub/core/constants/__init__.py`, add the enumeration
   `SchemaOperationCause` with the values `stated` and `derived`, and named constants for the six
   item names that `process_diff` writes by hand: `node.remove`, `node.inherit_from.update`,
@@ -118,10 +123,11 @@ stories read them.
   `backend/infrahub/core/validators/models/validate_migration.py::SchemaValidateMigrationData.serialize_model`,
   dump each constraint without `causes`, so the payload of the validation workflow does not change
   (R7)
-- [X] T006 [P] Write `backend/tests/unit/core/migrations/schema/test_apply_migration_payload.py`:
+- [X] T006 [P] Write the payload tests beside the models they cover:
   `SchemaApplyMigrationData` with a migration that holds two causes is dumped to JSON and read
-  back with the same causes; `SchemaValidateMigrationData` dumps a constraint that holds causes
-  without the field (R13)
+  back with the same causes, in `backend/tests/unit/core/migrations/schema/test_models.py`;
+  `SchemaValidateMigrationData` dumps a constraint that holds causes without the field, in
+  `backend/tests/unit/core/validators/models/test_validate_migration.py` (R13)
 
 ### The linker
 
@@ -168,11 +174,16 @@ stories read them.
   `conftest.py`, `test_applier.py`, `test_applier_changed_target.py`, `test_applier_known_bugs.py`,
   `test_candidate.py` and `test_operation_builder.py` of the same directory, and
   `backend/tests/component/cli/test_core_schema_update.py`.
-  As built: the method is `SchemaChangeApplier.apply_without_processing(*, target_schema,
-  operations)`, and it returns an `AppliedSchema` whose schema is not processed and whose
-  `derivations` hold the records of the rewrite only. `test_candidate.py` (except through
-  `RecordingSchemaChangeApplier`) and `test_core_schema_update.py` do not read the result of
-  `apply`, so they changed only in T011, for the linker argument
+  As built: no method applies without processing. `SchemaChangeApplier` receives its processing
+  step through its constructor, a `SchemaProcessor` (the protocol of `applier.py`), and
+  `backend/infrahub/core/schema_change/factory.py` passes `SchemaBranchProcessor` of
+  `backend/infrahub/core/schema_change/schema_processor.py`. `apply` applies the operations,
+  rewrites the path properties, then calls the processor, and returns an `AppliedSchema` that
+  always holds a processed schema, with `rewrite_derivations`, `processing_derivations` and the
+  property `derivations` that joins them, the records of the rewrite first (R13, decision of the
+  owner on notes 6 to 8). `test_candidate.py` (except through `RecordingSchemaChangeApplier`) and
+  `test_core_schema_update.py` do not read the result of `apply`, so they changed only in T011, for
+  the linker argument
 - [X] T011 In `backend/infrahub/core/schema_change/candidate.py`, give `SchemaCandidateBuilder`
   the linker as a required constructor argument and call it in `_validate`, with the operations,
   the validation result and the derivations of the applied schema (an empty list when no operation
@@ -223,7 +234,7 @@ stories read them.
 ### The records of each step
 
 Each task writes the unit tests of the step in
-`backend/tests/unit/core/schema/test_schema_derivations.py` (a step that derives returns the
+`backend/tests/unit/core/schema/test_schema_branch_derivations.py` (a step that derives returns the
 records of the table of R4; a step that changes nothing returns an empty list), then changes the
 step in `backend/infrahub/core/schema/schema_branch.py`. A step returns a record only for a value
 that differs after the step from what it was before
@@ -233,12 +244,12 @@ and run one after another.
 - [X] T014 `process_default_values` (`optional` of an attribute, from its `default_value`) and
   `process_deprecations` (`optional` of an attribute or a relationship, from its `deprecation`)
   (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`)
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`)
 - [X] T015 `_reconcile_legacy_attribute_parameters` and `_reconcile_legacy_attr_params`:
   `parameters.regex`, `parameters.min_length` and `parameters.max_length` from the field outside
   `parameters`, and the other direction. Add the comparison with the value before, because the
   helper assigns without comparing (R2) (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
   First run of the matrix: the two steps derive no value with an item, and R4 moved them to its list
   of steps that need no record (`matrix-first-run.md`). They return no record
   and need no comparison. T028 names `_reconcile_legacy_attribute_parameters` in its list of steps
@@ -250,12 +261,12 @@ and run one after another.
   out of `process_diff`. Both steps keep the return type `None`
 - [X] T016 `process_cardinality_counts`: `min_count` and `max_count` of a relationship, from its
   `cardinality` and `optional` (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`)
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`)
 - [X] T017 `process_human_friendly_id`, `_derive_human_friendly_id` (`human_friendly_id` of a kind,
   from `unique` of the first unique attribute, or from one entry of `uniqueness_constraints`) and
   `_propagate_human_friendly_id_to_constraints` (one entry of `uniqueness_constraints`, from
   `human_friendly_id`) (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
   As built: the two helpers return `list[SchemaDerivation]`, and `process_human_friendly_id` returns
   their records in the order it calls them. Its three calls in `process_pre_validation` (twice) and
   `process_post_validation` add their records to the phase sum
@@ -263,7 +274,7 @@ and run one after another.
   entry of `uniqueness_constraints`, and one entry from `unique` of an attribute. Add the comparison
   for an inherited attribute that a constraint names, which the step sets in every run (R2)
   (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
   As built: the comparison decides the record only; the step still assigns `unique` as before. The
   step now visits the attributes it makes unique in sorted order, so the records come in a fixed
   order. Its three calls (in `process_pre_validation` twice and in `process_validate`) add their
@@ -283,25 +294,29 @@ and run one after another.
   as sources `name` of each renamed attribute that the value before named, then the entry of
   `inherit_from`; a rewritten `uniqueness_constraints` gives one record for each constraint that is
   in only one of the lists before and after (R4, "As built"). An update of an attribute or a
-  relationship that the node already inherits gives no record (R4). Tests of `process_inheritance`
-  in `backend/tests/unit/core/schema/test_schema_derivations.py`. Commit `b1447c4865`, with T020
+  relationship that the node already inherits gives no record (R4). The rename helpers return a
+  `SchemaPathRewrite` (`_rewrite_paths_for_renamed_attributes`), which the handler writes with
+  `set_rewritten_paths` and passes to `path_property_derivations` (R2, decision of the owner on
+  note 17). Tests of `process_inheritance` in
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`. Commit `b1447c4865`, with
+  T020
 - [X] T020 `process_hierarchy`: one entry of `inherit_from`, `parent` and `children`, from
   `hierarchy` of the node (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
   As built: the order of the steps does not change (R4, decision of the owner on finding 1). After
   T019 and T020, the matrix gives 248 passing pairs of 277, and the 32 items of these two steps have
   a cause
 - [X] T021 `manage_object_template_schemas` and `manage_object_template_relationships`: the
   `object_template` relationship of a node, from `generate_template`; its `peer`, from `name` and
   `namespace` of the node (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
   As built: a removal takes as sources each reason that applies (`generate_template`, `namespace`
   in a restricted namespace, the kind itself when it is removed). A setting reset to a constant on
   an existing relationship gives no record. Commit `2a6567e2a4`; the matrix gives 256 passing pairs
 - [X] T022 `add_hierarchy_generic` and `add_hierarchy_node`: the `parent` and `children`
   relationships and their `peer`, from `hierarchical` of the generic, and from `parent`, `children`
   and `hierarchy` of the node (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
   As built: the records of a node's `parent` take `parent` and `hierarchy` of the node as sources,
   those of `children` take `children` and `hierarchy`. Commit `cae611d1ae`; the matrix gives 267
   passing pairs, and the 10 pairs that fail are those of T024
@@ -309,11 +324,14 @@ and run one after another.
   attribute or relationship taken out, from the attribute or the relationship of each generic of the
   node and from `inherit_from` as a whole list (R3). Compare each path property before and after
   `apply_schema_path_updates` (`backend/infrahub/core/schema/schema_branch.py`, tests in
-  `backend/tests/unit/core/schema/test_schema_derivations.py`).
-  As built: `core/schema/derivation.py::path_property_derivations` compares the five path
-  properties of the node before and after; a changed `uniqueness_constraints` gives one record for
-  each constraint that is in only one version. Each record takes the removed elements that its own
-  property, or its own constraints, named, on each generic of the node.
+  `backend/tests/unit/core/schema/test_schema_branch_derivations.py`).
+  As built: the step takes the `SchemaPathRewrite` that `BaseNodeSchema.rewrite_schema_paths`
+  returns for a copy of the node, which replaces `apply_schema_path_updates`, writes it with
+  `set_rewritten_paths`, and passes it to
+  `core/schema/path_rewrite_derivation.py::path_property_derivations`. A changed
+  `uniqueness_constraints` gives one record for each constraint that is in only one version. Each
+  record takes the removed elements that its own property, or its own constraints, named, on each
+  generic of the node.
   `process_post_validation` adds them before those of `process_human_friendly_id`. The step gives
   no item in the matrix (R4). The strict expected-failure test of decision 3 stays an expected
   failure. Commit `9bfb0fcc7c`
@@ -324,14 +342,14 @@ and run one after another.
   `backend/infrahub/core/schema_change/applier.py`. Tests in
   `backend/tests/unit/core/schema_change/test_field_name_changes.py` and `test_applier.py`.
   As built: a changed `uniqueness_constraints` gives one record for each constraint that is in only
-  one of the lists, through `uniqueness_constraints_derivations`. A removed element is a reference
+  one of the lists, through `path_property_derivations`. A removed element is a reference
   to the element with the name before the load, which `element_remove` holds; `FieldNameChanges.remove`
   takes the element, so that the reference says whether it is an attribute or a relationship. A
   changed value that names no renamed or removed element, which only the removal of a duplicate
   constraint gives, takes every renamed and removed element of the kind as sources (R4, "As built
-  for the row of the rewrite of the applier"). `SchemaChangeApplier.apply_without_processing` is the
-  only caller of `rewrite_paths`. After T024, the matrix gives 277 pairs run, 277 pass
-  (`matrix-first-run.md`, "Run after T024"). Commit `59aa709f9b`
+  for the row of the rewrite of the applier"). `SchemaChangeApplier.apply` is the only caller of
+  `rewrite_paths`, before it calls its processor. After T024, the matrix gives 277 pairs run, 277
+  pass (`matrix-first-run.md`, "Run after T024"). Commit `59aa709f9b`
 - [X] T025 For each step that `matrix-first-run.md` lists and T014 to T024 do not cover, add its
   unit tests and its records in the same two files as T014, and add its row to the table of R4.
   As built: no step is left. Every step that `matrix-first-run.md` lists is covered by T014 to T024
@@ -345,7 +363,7 @@ and run one after another.
   acceptance scenarios 1, 2, 3 and 5 of User Story 1 and of each edge case of
   [spec.md](spec.md), "Edge Cases" that names a cause.
   As built: the matrix passes, 277 of 277 pairs. `test_each_item_of_a_schema_change_has_its_exact_causes`
-  has 10 cases that assert the operations of the load and every item with its exact causes; with
+  has 11 cases that assert the operations of the load and every item with its exact causes; with
   `test_an_item_that_no_operation_of_the_load_explains_has_no_cause`, they cover (R13, "As built"):
   - scenario 1: `unique_set_on_an_attribute`; scenario 2: `label_and_human_friendly_id_changed`;
     scenario 3: `uniqueness_constraints_set_and_unique_set_on_another_attribute`, in the context
@@ -356,7 +374,11 @@ and run one after another.
     `existing_generic_adopted_by_a_node` (its exact items also show that `used_by` of the generic
     gives no item), `attribute_added_and_named_in_uniqueness_constraints`,
     `attribute_named_by_the_path_properties_renamed` and `_removed`, and the migration that no
-    operation explains (a branch schema that lacks a value that processing derives today).
+    operation explains (a branch schema that lacks a value that processing derives today);
+  - `attribute_of_an_inherited_uniqueness_constraint_removed_from_the_generic`: the removal of
+    `role` from the generic, whose uniqueness constraint names it. The uniqueness constraint items
+    of the generic and of the node, and `attribute.unique.update` on `serial` of the generic, are
+    derived from the removal.
   - Edge cases judged as naming no cause of a candidate item: `used_by` (no item; covered by the
     exact items above), a link that cannot be written and a deleted branch (storage: T031, T033,
     T034)
@@ -370,25 +392,29 @@ and run one after another.
     `SchemaBranch.diff` and `SchemaBranch.validate_update`, and assert that each matches the
     derived value of a record of that run. When `SchemaBranch.diff` refuses a schema that is not
     processed, stop and report it.
-  As built: `SchemaBranch.diff` and `validate_update` accept the schema that
-  `apply_without_processing` returns, in all 277 pairs. The guard is
+  As built: `SchemaBranch.diff` and `validate_update` accept the schema before processing, in all
+  277 pairs. The guard is
   `test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record`. It shares the
-  candidate of each pair with the matrix test through the module-scoped fixture `matrix_run` and
-  `ProcessingRunRecordingApplier` of `helpers.py`, which keeps a copy of the schema before
-  processing and the records of the processing run. It leaves out the items of a kind that the load
-  adds or removes (R13, "As built"). It adds 15.9 s to the module (132.1 s before, 153.5 s with the
+  candidate of each pair with the matrix test through the module-scoped fixture `matrix_run`. The
+  matrix builds the applier with `RecordingSchemaProcessor` of `helpers.py`, the processor that
+  keeps a copy of the schema it receives, before processing, and the records of the processing run
+  (R13, decision of the owner on notes 6 to 8). The method of T010 that does not process is gone. It
+  leaves out the items of a kind that the load adds or removes (R13, "As built"). It added 15.9 s to
+  the module (132.1 s before, 153.5 s with the
   13 other new tests). `test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no_record`
   is the first part; `test_the_items_that_processing_changes_are_those_of_the_values_it_derives`
   shows that the guard reads the changes of processing
-- [X] T028 [P] Write `backend/tests/unit/core/schema_change/test_processing_step_guard.py`: read
-  `process_pre_validation`, `process_validate` and `process_post_validation` of
+- [X] T028 [P] Write `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py`:
+  read `process_pre_validation`, `process_validate` and `process_post_validation` of
   `backend/infrahub/core/schema/schema_branch.py` with `ast`, and fail for a called step whose
   return type is not `list[SchemaDerivation]` and whose name is not in the list of steps that
   derive nothing, a constant of the test (R13).
   As built: a step is a call of a method of the schema, or a call that receives the schema
   (`validator.check` and `DisplayLabelValidator().check` in `process_validate`, which the list
-  names as written). `STEPS_THAT_DERIVE_NOTHING` lists 33 steps. A second test fails for a listed
-  step that no phase calls or that returns records
+  names as written). `STEPS_THAT_DERIVE_NOTHING` lists 32 steps; `process_dropdowns` is not one of
+  them, because it returns records (R4). A second test fails for a listed step that no phase calls
+  or that returns records. A third test fails for a call to a step that returns records whose
+  result the phase neither assigns to `derivations` nor passes to `derivations.extend`
 
 **Checkpoint**: every migration and every validation of every matrix scenario has a cause, the two
 guards pass, and the schema unit tests
@@ -429,9 +455,11 @@ caused, each with `STATED` or `DERIVED`.
   edges; a cause whose operation position is not stored leaves the migration record without that
   link; a migration with no cause gets its record and no edge.
   As built: `test_create_migration_records_links_each_record_to_the_stored_operations_that_caused_it`,
-  four cases. Each first stores a schema change with 8 operations on the same branch, so a cause
-  matched outside the schema change of the application would find an operation; the count of all
-  links in the database is asserted
+  four cases in the class `TestCreateMigrationRecordsLinks`. Its class-scoped fixture
+  `earlier_schema_change` first stores a schema change with 8 operations on the same branch, so a
+  cause matched outside the schema change of the application would find an operation. Each case
+  stores one schema change of its own, and the count of all links in the database is compared
+  before and after the case creates its records
 - [X] T032 [US1] In `backend/infrahub/core/schema_change/record_serializer.py`, turn the causes of
   a migration into the parameter that the create query reads, beside the properties of the
   record, and turn the properties of a stored link back into a `SchemaOperationMigrationLink`.
@@ -439,8 +467,8 @@ caused, each with `STATED` or `DERIVED`.
   `MigrationCreateParameter` (`properties`, `causes`, each cause an `operation_position` and a
   `cause`); `migration_link_from_properties(link_properties=..., migration_properties=...)` reads
   `cause` from the edge. `SchemaOperationMigrationLink` is defined in
-  `backend/infrahub/core/schema_change/history_reader.py`, where [data-model.md](data-model.md)
-  places it, so T037 does not add it again. Unit tests of the link in
+  `backend/infrahub/core/schema_change/models.py`, beside `SchemaChangeMigration`, where
+  [data-model.md](data-model.md) places it, so T037 does not add it. Unit tests of the link in
   `backend/tests/unit/core/schema_change/test_record_serializer.py`
 - [X] T033 [US1] In `backend/infrahub/core/schema_change/repository.py`, make
   `SchemaChangeMigrationCreateQuery` and `SchemaChangeRepository.create_migration_records` create
@@ -465,8 +493,9 @@ caused, each with `STATED` or `DERIVED`.
   `backend/tests/unit/core/schema_change/test_application_runner.py`, including that a candidate
   with no operation logs none.
   As built: the event is `A migration of the schema change has no recorded cause`, with the fields
-  `branch`, `migration_name` and `schema_path` (`SchemaPath.get_path()`, which leaves out the
-  property of a node path). A third test, with `FailingStartApplicationRecorder` of `helpers.py`,
+  `branch`, `schema_change_id` (the ID of the stored schema change, which `start` returns),
+  `migration_name` and `schema_path` (`SchemaPath.get_path()`, which leaves out the property of a
+  node path). A third test, with `FailingStartApplicationRecorder` of `helpers.py`,
   shows that a `start` that raises logs no such warning. [call-chains.md](call-chains.md), diagram
   3, now shows the warning after `start`
 
@@ -485,18 +514,24 @@ caused, each with `STATED` or `DERIVED`.
   `application.at` or `application.uuid` removed from the `ORDER BY`, two of the three page cases
   fail. A key whose operation is not stored gets no page
 - [X] T037 [US1] In `backend/infrahub/core/schema_change/history_reader.py`, add
-  `SchemaOperationKey` and `SchemaOperationMigrationPage` (`SchemaOperationMigrationLink` is there
-  since T032, and `SchemaChangeRecordSerializer.migration_link_from_properties` builds it)
+  `SchemaOperationKey` and `SchemaOperationMigrationPage` (`SchemaOperationMigrationLink` is in
+  `backend/infrahub/core/schema_change/models.py` since T032, and
+  `SchemaChangeRecordSerializer.migration_link_from_properties` builds it)
   ([data-model.md](data-model.md)), the query `SchemaOperationMigrationPageQuery`, which starts
   from `SchemaChange.uuid` and takes one list of positions for each schema change, and
   `SchemaChangeHistoryReader.list_operation_migrations` (R9). Make T036 pass.
   As built: `list_operation_migrations(*, operations, limit, offset)` returns a page for each key
   whose operation is stored, an operation with no link included (count 0). The query is built in
   `__init__` (`UNWIND $operations`, a `uuid` seek on `SchemaChange`, the operations at the
-  positions given, `COUNT { }` of the edges, and a `CALL` subquery that orders, skips, limits and
-  collects the edge and record properties). `EXPLAIN` on Neo4j 2026.10 starts with a
-  `NodeIndexSeek` on `SchemaChange(uuid)` under the `Unwind`, reads the count with `getDegree`
-  and has no label scan; no index is needed
+  positions given, a `CALL` subquery that counts the links whose migration record hangs from an
+  application, and a second `CALL` subquery that matches the same pattern, orders, skips, limits
+  and collects the edge and record properties). The count reads the pattern of the page, so the
+  two cannot disagree when a migration record is stored somewhere else (R9);
+  `test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted` in
+  `test_history_reader.py` detaches a record from its application. `EXPLAIN` on Neo4j
+  2026.10, run when the count was a `COUNT { }` of every edge of the operation, started with a
+  `NodeIndexSeek` on `SchemaChange(uuid)` under the `Unwind`, read the count with `getDegree` and
+  had no label scan. No `EXPLAIN` of the current count is recorded
 - [X] T038 [US1] Write the failing component tests of the GraphQL field in
   `backend/tests/component/graphql/queries/test_schema_change.py`, against
   [contracts/graphql-operation-migrations.md](contracts/graphql-operation-migrations.md): the
@@ -580,13 +615,18 @@ involved.
   causes, with a derived cause, with no cause; the phrase of each of the seven operation types,
   for an attribute and for a relationship; the target for a kind and for a field; two failed
   validations as two blocks, in the order of the contract; a response with no violation gives no
-  block; a load that renames an attribute and changes another property of it gives both names in
-  one line.
+  block; a load that renames an attribute and changes another property of it names the attribute
+  by its name after the load in the target and in the cause.
   As built: 25 tests in four parametrized groups and two single tests. Against a stub `render` that
   returned `None`, 23 failed and the 2 cases that expect no refusal passed. The cases include the
   target of a kind whose path names no field, a response matched by its name and its path among
   validations that share one of the two, and a response that matches no validation of the
-  candidate, which gets "No cause is recorded for this validation."
+  candidate, which gets "No cause is recorded for this validation." and logs the warning
+  `A failed validation matches no validation of the schema candidate`
+  (`test_a_failed_response_that_matches_no_validation_has_no_cause_and_logs_a_warning`).
+  `test_the_causes_name_each_kind_and_element_by_its_name_after_the_load` pins the names after the
+  load, the two names of a rename and the name of a removed element (R11, decision of the owner on
+  note 14)
 - [X] T046 [US2] Implement `ValidationRefusalRenderer` in
   `backend/infrahub/core/schema_change/validation_refusal.py`, with the single method
   `render(*, responses, constraints, operations)`. It finds the validation of a response by its
@@ -600,9 +640,11 @@ involved.
   name, the property name and the validation name as the path holds them, an absent field or
   property name sorting first; with the property name of a kind in the field name, the first
   example of the contract comes out in its order (`serial` before `uniqueness_constraints`). The
-  causes are sorted by operation position. A `node_type`, a `section` or a kind name after a
-  rename that the operation lacks raises `ValueError`; the model validator of `SchemaOperation`
-  already refuses such an operation
+  causes are named in the order that the validation holds them, which the linker sets to the order
+  of the operations. The kind and the element of a phrase are named by
+  `operation_names_after_load` of `backend/infrahub/core/schema_change/operation_names.py`, which
+  the linker also uses. A `node_type` or a `section` that the operation lacks raises `ValueError`;
+  the model validator of `SchemaOperation` already refuses such an operation
 - [X] T047 [US2] In `backend/tests/unit/core/schema_change/test_cause_matrix.py`, for every
   validation of every pair, render the line of the refusal and assert that it names an operation
   of the load (SC-002, first part). For the case of the `regex` that an attribute states outside
@@ -610,9 +652,12 @@ involved.
   user reads ([critiques/critique-20261201-0601.md](critiques/critique-20261201-0601.md), P1b).
   As built: `test_the_refusal_line_of_every_validation_of_a_schema_change_names_an_operation_of_the_load`
   reads the candidate of `matrix_run` and renders each validation with one failing node. A line
-  names its operations when the part after "failed." starts with "Cause: " or "Causes: " and holds,
-  for each cause of the validation, the kind, the quoted element name and the quoted property name
-  of its operation. 381 validations in the 277 pairs; every line names its operations. The test
+  names its operations when the part after "failed." starts with "Cause: " or "Causes: " and holds
+  one phrase for each cause of the validation, in order, with the derived label only on a derived
+  cause. A phrase must name the kind and the element by their names after the load, which the check
+  finds through the IDs of the branch schema and the candidate schema, not through the operations,
+  and a rename must also name the name before. 381 validations in the 277 pairs; every line names
+  its operations. The test
   fails when the renderer names the operation at position 0 for every cause (the 3
   `attribute_name` pairs of the subset run) and when it writes no cause (every pair of the subset).
   It adds 0.8 s to the module with `-n 0` (155.0 s and 567 tests before, 155.8 s and 845 tests
@@ -631,11 +676,13 @@ involved.
   operations and build its error text with the renderer, and make `load_schema` and
   `check_schema` pass the operations of the candidate. The status code and the fields of both
   responses stay as they are.
-  As built: `_validate_migrations` takes `operations` and `renderer: ValidationRefusalRenderer`,
-  and raises `SchemaNotValidError` with the text of `render` when it returns one. `load_schema` and
-  `check_schema` build `ValidationRefusalRenderer()` beside `build_schema_candidate_builder()` and
-  pass `candidate.operations`. A grep of the repository for assertions on the text found a fifth
-  file, `backend/tests/integration/schema_lifecycle/test_number_pool_scope_schema.py`, with seven
+  As built: `_validate_migrations` became `SchemaMigrationValidator.validate(*, branch, candidate,
+  context)`, a component built with the workflow adapter and a `ValidationRefusalRenderer`. It
+  passes the responses, the validations and `candidate.operations` to `render`, and raises
+  `SchemaNotValidError` with the text when `render` returns one. `load_schema` and `check_schema`
+  build the validator with `ValidationRefusalRenderer()`. A grep of the repository for
+  assertions on the text found a fifth file,
+  `backend/tests/integration/schema_lifecycle/test_number_pool_scope_schema.py`, with seven
   tests that compare the text exactly; they are updated with T048 and listed in
   [contracts/refusal-text.md](contracts/refusal-text.md). Eleven tests of
   `backend/tests/integration/schema_lifecycle/` assert a substring and pass unchanged. Nothing in
@@ -646,9 +693,12 @@ involved.
   (stated) and one for `node.uniqueness_constraints.update` (derived) (SC-002, second part).
   Update the expected text of `test_schema_load_endpoint_constraints_not_valid` and
   `test_schema_load_absent_choice_rejected_while_in_use`.
-  As built: `test_schema_check_and_load_refusal_names_the_change_that_caused_each_failed_validation`,
-  on `TestPerson.height`, which John and Jane share (180); it also asserts that `height` is not
-  unique after the refused load. It failed on the old text before T048. The regex of
+  As built: `test_schema_check_refusal_names_the_change_that_caused_each_failed_validation`, on
+  `TestPerson.height`, which John and Jane share (180). It sends the check request only: the load
+  of such a file is asserted by
+  `test_step05_load_refused_for_a_constraint_the_nodes_fail_stores_nothing` of the functional test
+  (T050), with the same two lines. It also asserts that `height` is not unique and the stored
+  schema hash is unchanged after the refused check. It failed on the old text before T048. The regex of
   `test_schema_load_endpoint_constraints_not_valid` is stated outside `parameters`, so its line is
   `attribute.parameters.regex.update on TestPerson.name failed. Cause: the change of
   'parameters.regex' on the attribute 'name' of TestPerson.`
@@ -678,9 +728,10 @@ involved.
   As built: `### Find the change that caused a failed validation` under `## Check a schema`. The
   example is the refusal that the check endpoint returned, in a scratch component test that was not
   kept, for two `InfraDevice` nodes that share the serial `SN1001` and a file that sets
-  `unique: true` on `serial`. The section also covers a rename (new name after `on`, current name in
-  the cause), the legacy `regex`, `min_length` and `max_length` (read as `parameters.*`), and states
-  that a merge, a rebase and a Proposed Change report the messages without the line. The subject and
+  `unique: true` on `serial`. The section also covers a rename (the new name after `on` and in the
+  cause, and the current and the new name in the cause of the rename itself), the legacy `regex`,
+  `min_length` and `max_length` (read as `parameters.*`), and states that a merge, a rebase and a
+  Proposed Change report the messages without the line. The subject and
   verb walks are in `docs-refusal-section.checks.md` of this directory. Markdownlint and Vale pass
   on the page; `uv run invoke docs.lint` reports one Vale error, in
   `docs/docs/release-notes/infrahub/release-1_12_0.mdx` (`SDK's`), which this work does not touch
@@ -721,7 +772,9 @@ validation.
   As built: one fragment, `changelog/+schema-load-refusal-cause.changed.md` (commit `e8ba72db5d`).
   The field gets none: commit `f476721143` dropped the fragment of the schema change history until
   the epic is complete, the query is in no release, and the skill gives an unreleased feature no
-  fragment. The text for later is in `pr-notes.md`, "Changelog"
+  fragment. The text for later is in `pr-notes.md`, "Changelog". The owner confirmed after the
+  code review of 2026-12-02: the query will be public in the next release, but gets no fragment now,
+  because it will probably change before that release (R10)
 - [X] T057 Run the three benchmarks of R14 on the last commit, on the machine of T001, and add
   the three results beside those of T001 in
   `dev/specs/ifc-3614-migration-operation-link/pr-notes.md`. Add to the same file, for the pull

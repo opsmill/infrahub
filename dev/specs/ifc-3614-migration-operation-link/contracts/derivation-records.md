@@ -23,9 +23,13 @@ A step returns no record:
 
 - for a value that is the same after the step as before it. A step that assigns a value without
   reading the value before compares the two first;
-- for a value that it writes from a constant, with no other value of the schema as its reason;
-- for a value that it calculates from that same value, such as the choices of a dropdown that
-  `process_dropdowns` sorts and gives a colour and a label.
+- for a value that it writes from a constant, with no other value of the schema as its reason.
+
+A value that a step calculates from that same value takes itself as its source, such as the
+choices of a dropdown that `process_dropdowns` sorts and completes with a colour, a label and a
+description. The record links no other operation, because the operation that set the value is
+already its stated cause, but without it the guard on derived values below fails in every matrix
+scenario where processing changes such a value and the value has a migration or a validation.
 
 ## What a record holds
 
@@ -37,6 +41,11 @@ A step returns no record:
 
 A reference names one entry of a list when the step knows the entry, for `uniqueness_constraints`
 and `inherit_from`. Otherwise it names the property.
+
+A reference that names an entry of another property, or that takes another form outside the table
+of [data-model.md](../data-model.md), raises `SchemaDerivationError`, and so does a record with no
+source. The error says that it is an error in Infrahub, not in the schema, so a schema load does
+not report it as an invalid schema.
 
 ## What a step method returns
 
@@ -75,7 +84,8 @@ Two guards add to the matrix (research, R13):
   the derived value of a record;
 - a step that schema processing calls must return records or be named in the list of steps that
   derive nothing, which is a constant of the guard's test. A developer who adds a step changes that
-  test in the same pull request.
+  test in the same pull request. Each call to a step that returns records must add them to the
+  records of its phase.
 
 A new derivation inside an existing step, on a value that no scenario makes the step write, is not
 detected. The developer who adds it adds a scenario for the property that the step reads. The
