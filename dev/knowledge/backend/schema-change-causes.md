@@ -63,7 +63,10 @@ derivations.append(
 `process_pre_validation`, `process_validate` and `process_post_validation` each return the records
 of their steps, and `process` returns the three lists in the order the steps ran.
 `process_inheritance` adds the records that `NodeInheritanceHandler.inherit_from_interface` returns
-for what a node inherits from a generic.
+for what a node inherits from a generic. The copy of an attribute or relationship that a node
+inherits gets no record when the generic changes it, because the schema diff reports a change of an
+inherited element on the generic only (`SchemaUpdateValidationResult._process_attrs_rels` in
+`core/models.py`).
 
 The rewrite of the path properties of a kind to the names after the operations runs before
 processing. `FieldNameChanges.rewrite_paths` returns one record for each path property it changes,

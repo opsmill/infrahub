@@ -93,6 +93,7 @@ class NodeInheritanceHandler:
                 )
             else:
                 # Existing inherited attribute that has not been renamed
+                # No record, because the schema diff reports a change of an inherited element on the generic only.
                 item_idx = existing_inherited_attributes[attribute.name]
                 node.attributes[item_idx].update_from_generic(other=new_attribute)
                 node.attributes[item_idx].source_attribute_id = new_attribute.source_attribute_id
@@ -118,6 +119,7 @@ class NodeInheritanceHandler:
                     )
                 )
             else:
+                # No record, because the schema diff reports a change of an inherited element on the generic only.
                 item_idx = existing_inherited_relationships[relationship.name]
                 node.relationships[item_idx].update_from_generic(other=new_relationship)
 
