@@ -49,8 +49,9 @@ class OwnershipDiffer:
 
     The owner edges of a holder form a set, so the owners at each end of the time range are read from the graph and
     not replayed from the edges that changed. A holder that is not an attribute shows as an attribute with a
-    reserved name, which the schema of the diff branch gives for the owners of a field. The sources of a node, of an
-    attribute and of a relationship show in the same way, as one HAS_SOURCE property with the whole list of sources.
+    reserved name, which the schema of the diff branch gives for the owners of a relationship or an attribute. The
+    sources of a node, of an attribute and of a relationship show in the same way, as one HAS_SOURCE property with
+    the whole list of sources.
     """
 
     def __init__(self, db: InfrahubDatabase) -> None:

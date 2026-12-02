@@ -867,7 +867,7 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
             "property_edges": _source_branch_property_edges(
                 field_label="Attribute",
                 # The sources of an attribute are a set of edges, which the merge of owner edges copies
-                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_SOURCE.value}),
+                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES),
             )
         }
         self.add_to_query(query=query)
@@ -1043,7 +1043,8 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
         """ % {
             "property_edges": _source_branch_property_edges(
                 field_label="Relationship",
-                edge_types=sorted(VERSIONED_VALUE_EDGE_TYPES - {DatabaseEdgeType.HAS_VALUE.value}),
+                # A link holds one source, which a branch replaces with its own edge
+                edge_types=[DatabaseEdgeType.HAS_SOURCE.value, DatabaseEdgeType.IS_PROTECTED.value],
             )
         }
         self.add_to_query(query=query)

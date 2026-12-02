@@ -209,3 +209,26 @@ async def test_branch_made_before_the_upgrade_reads_no_global_link_owner_after_t
         )
     hidden = [(edge["peer_id"], edge["branch"]) for edge in edges_after if edge["status"] == "deleted"]
     assert hidden == [(owner.id, global_branch.name)]
+
+
+async def test_link_owner_that_the_default_branch_closed_after_the_branch_start_is_hidden_on_the_branch(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+) -> None:
+    group = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="network-team")
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    car = await add_node(db=db, kind="TestCar", name="volt", color={"value": "#000000"}, owner=person.id)
+    await add_owner_edge(db=db, query=ADD_LINK_OWNER, branch=default_branch, node_id=car.id, owner_id=group.id)
+    branch = await create_branch(db=db, branch_name="branch1")
+    await _close_link_owner(db=db, branch=default_branch, node_id=car.id, owner_id=group.id)
+    before_upgrade = Timestamp()
+    assert await _link(db=db, branch=default_branch, node_id=car.id, field_name="owner") == (None, None)
+    assert await _link(db=db, branch=branch, node_id=car.id, field_name="owner") == (group.id, None)
+
+    result = await Migration088().execute(migration_input=MigrationInput(db=db))
+
+    assert result.errors == []
+    assert await _link(db=db, branch=branch, node_id=car.id, field_name="owner") == (None, None)
+    assert await _link(db=db, branch=branch, node_id=car.id, field_name="owner", at=before_upgrade) == (group.id, None)

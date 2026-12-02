@@ -184,6 +184,28 @@ async def test_filter_by_each_owner_of_an_attribute_with_two_owners_on_a_branch_
     assert found == {owner_id: [person.id] for owner_id in owner_ids}
 
 
+async def test_filter_by_each_source_of_an_attribute_with_two_sources_on_a_branch_finds_the_node(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    await _write(db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=(groups[0],))
+    branch = await create_branch(db=db, branch_name="two-sources")
+    source_ids = (groups[0], groups[1])
+    await _write(db=db, branch=branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=source_ids)
+
+    found = {
+        source_id: [
+            node.id
+            for node in await NodeManager.query(
+                db=db, schema="TestPerson", branch=branch, filters={"name__source__id": source_id}
+            )
+        ]
+        for source_id in source_ids
+    }
+
+    assert found == {source_id: [person.id] for source_id in source_ids}
+
+
 async def test_attribute_holds_several_sources_and_gives_a_single_source_only_when_it_has_exactly_one(
     db: InfrahubDatabase, default_branch: Branch, groups: list[str]
 ) -> None:

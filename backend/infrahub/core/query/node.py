@@ -778,7 +778,7 @@ class NodeCheckIDQuery(Query):
 
 
 def _updated_edges_filter(branch_filter: str, branch_agnostic: bool) -> str:
-    """Return the condition on the edges `r` whose times give the last update of a field on a branch.
+    """Return the condition on the edges `r` whose times give the last update of an attribute or a relationship.
 
     A clear on a branch gives the edge of the branch a `to` time and creates no edge, so closed edges count too.
     """
