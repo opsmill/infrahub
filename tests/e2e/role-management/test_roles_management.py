@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 class TestRolesCrud:
     @pytest.fixture
-    async def branch(self, branch_api: BranchAPI, data_rbac: RbacHandle) -> AsyncGenerator[str, None]:
+    async def branch(self, branch_api: BranchAPI, data_rbac: RbacHandle) -> AsyncGenerator[str]:
         # The "Administrator" role is created by the rbac slice, not bootstrap.
         name = generate_random_branch_name("role-crud-")
         await branch_api.create(name)

@@ -325,11 +325,19 @@ def _scalar_type_from_any_of(schema: dict) -> str | None:
     return None
 
 
+def _optional_ref_from_any_of(schema: dict) -> str | None:
+    """Return the reference of an optional field whose only non-null option is a ``$ref``, such as ``Enum | None``."""
+    options = [option for option in schema.get("anyOf", []) if option.get("type") != "null"]
+    if len(options) == 1:
+        return options[0].get("$ref")
+    return None
+
+
 def _extract_nested_parameters(
     prop_schema: dict,
     model_fields: dict,
     env_source: EnvSettingsSource,
-    defs: dict[str, object],
+    defs: dict[str, dict],
     parent_default: dict | None = None,
     env_prefix: str | None = None,
     object_model_fields: dict | None = None,
@@ -499,7 +507,7 @@ def _process_section_parameters(
         default = param_schema.get("default")
         if default is None and param_name in model_fields:
             default = _factory_default(model_fields[param_name])
-        ref = param_schema.get("$ref")
+        ref = param_schema.get("$ref") or _optional_ref_from_any_of(param_schema)
         definition = None
 
         if "properties" in param_schema or ref:
@@ -616,7 +624,7 @@ def _generate_infrahub_config_documentation() -> None:
     print(f"Docs saved to: {output_label}")
 
 
-def _get_env_vars() -> dict[str, str]:
+def _get_env_vars() -> dict[str, list[str]]:
     from infrahub_sdk.config import ConfigBase
 
     env_vars: dict[str, list[str]] = defaultdict(list[str])
@@ -747,9 +755,9 @@ def _generate_infrahub_bus_events_documentation() -> None:
     def group_classes_by_category(
         classes: dict[str, type[InfrahubMessage | InfrahubResponse]],
         priority_map: dict[str, int] | None = None,
-    ) -> dict[str, dict[str, list[dict[str, any]]]]:
+    ) -> dict[str, dict[str, list[dict[str, Any]]]]:
         """Group classes into a nested dictionary by primary and secondary categories, including priority."""
-        grouped = defaultdict(lambda: defaultdict(list))
+        grouped: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
         for event_name, cls in classes.items():
             parts = event_name.split(".")
             primary, secondary = parts[0], ".".join(parts[:2])

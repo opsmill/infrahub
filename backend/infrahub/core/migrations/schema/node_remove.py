@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
+from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 from ..query import MigrationQuery
 from ..shared import SchemaMigration
 
 if TYPE_CHECKING:
+    from infrahub.core.path import SchemaPath
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 
@@ -139,8 +142,12 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a "deleted" edge of the same type and direction
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (peer_node, active_node, rel_inbound, new_branch, new_branch_level) {
+        WITH peer_node, active_node, rel_inbound, new_branch, new_branch_level
+        WHERE NOT (rel_inbound.branch = $branch AND rel_inbound.from = $current_time)
         CREATE (peer_node)-[new_edge:$(type(rel_inbound))]->(active_node)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -182,8 +189,12 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a deleted sub-edge of the same type and direction
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (sub_start, sub_end, sub_edge, new_branch, new_branch_level) {
+        WITH sub_start, sub_end, sub_edge, new_branch, new_branch_level
+        WHERE NOT (sub_edge.branch = $branch AND sub_edge.from = $current_time)
         CREATE (sub_start)-[new_edge:$(type(sub_edge))]->(sub_end)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -283,8 +294,12 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a "deleted" edge of the same type and direction
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (active_node, peer_node, rel_outbound, new_branch, new_branch_level) {
+        WITH active_node, peer_node, rel_outbound, new_branch, new_branch_level
+        WHERE NOT (rel_outbound.branch = $branch AND rel_outbound.from = $current_time)
         CREATE (active_node)-[new_edge:$(type(rel_outbound))]->(peer_node)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -321,8 +336,12 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a deleted sub-edge of the same type and direction.
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (sub_start, sub_end, sub_edge, new_branch, new_branch_level) {
+        WITH sub_start, sub_end, sub_edge, new_branch, new_branch_level
+        WHERE NOT (sub_edge.branch = $branch AND sub_edge.from = $current_time)
         CREATE (sub_start)-[new_edge:$(type(sub_edge))]->(sub_end)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -352,5 +371,24 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
 
 class NodeRemoveMigration(SchemaMigration):
+    phase: ClassVar[MigrationPhase] = MigrationPhase.NODE_REMOVE
     name: str = "node.remove"
     queries: Sequence[type[MigrationQuery]] = [NodeRemoveMigrationQueryIn, NodeRemoveMigrationQueryOut]
+
+    @classmethod
+    def get_changed_kinds(
+        cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
+    ) -> frozenset[str]:
+        """Add the kinds of the peers, because the removal closes the Relationship vertices it shares with them."""
+        changed_kinds = super().get_changed_kinds(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        if not previous_schema.has(name=schema_path.schema_kind):
+            return changed_kinds
+        removed_schema = previous_schema.get(name=schema_path.schema_kind, duplicate=False)
+        return changed_kinds.union(
+            *(
+                previous_schema.get_dependent_kinds(name=relationship.peer)
+                for relationship in removed_schema.relationships
+            )
+        )

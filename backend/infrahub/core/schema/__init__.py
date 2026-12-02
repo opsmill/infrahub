@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from infrahub.core.constants import RESTRICTED_NAMESPACES
 from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX
 from infrahub.core.models import HashableModel
+from infrahub.core.utils import parse_node_kind
 from infrahub.exceptions import SchemaNotFoundError
 
 from .attribute_parameters import NumberPoolParameters
@@ -114,6 +115,15 @@ class SchemaRoot(BaseModel):
             if model.namespace in RESTRICTED_NAMESPACES
         ]
 
+        for extension in self.extensions.nodes:
+            try:
+                namespace = parse_node_kind(extension.kind).namespace
+            except ValueError:
+                # A kind that does not parse matches no existing node, so merging the extension rejects it.
+                continue
+            if namespace in RESTRICTED_NAMESPACES:
+                errors.append(f"Restricted namespace '{namespace}' used on extension of '{extension.kind}'")
+
         return errors
 
     def _validate_reserved_suffixes(self) -> list[str]:
@@ -200,12 +210,14 @@ class SchemaRoot(BaseModel):
                     item.id = str(uuid.uuid4())
 
     def merge(self, schema: SchemaRoot) -> SchemaRoot:
-        """Return a new `SchemaRoot` after merging `self` with `schema`."""
-        return SchemaRoot.model_validate(deep_merge_dict(dicta=self.model_dump(), dictb=schema.model_dump()))
+        """Return a new `SchemaRoot` after merging `self` with `schema`; a field that neither of them states stays unset."""
+        return SchemaRoot.model_validate(
+            deep_merge_dict(dicta=self.model_dump(exclude_unset=True), dictb=schema.model_dump(exclude_unset=True))
+        )
 
     def duplicate(self) -> SchemaRoot:
-        """Return a duplicate of the current schema."""
-        return SchemaRoot.model_validate(self.model_dump())
+        """Return a duplicate of the current schema, which states the same fields."""
+        return SchemaRoot.model_validate(self.model_dump(exclude_unset=True))
 
 
 internal_schema = internal.to_dict()

@@ -63,6 +63,7 @@ from infrahub.core.schema.attribute_parameters import (
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
 from infrahub.core.schema.definitions.core import core_profile_schema_definition
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
 from infrahub.core.validators.schema_branch.hierarchical_nodes_restricted_words_validator import (
@@ -539,6 +540,26 @@ class SchemaBranch:
             message=f"Unable to find the schema with the id {id!r} in the registry",
         )
 
+    def get_schema_element_ids(self) -> dict[str, StoredSchemaElement]:
+        """Map the stored ID of every node, generic and non-inherited attribute or relationship to what it is."""
+        element_ids: dict[str, StoredSchemaElement] = {}
+        for schemas, element_type in ((self.nodes, SchemaElementType.NODE), (self.generics, SchemaElementType.GENERIC)):
+            for kind in schemas:
+                schema = self.get(name=kind, duplicate=False)
+                if schema.id is not None:
+                    element_ids[schema.id] = StoredSchemaElement(element_type=element_type, kind=kind)
+                for attribute in schema.local_attributes:
+                    if attribute.id is not None:
+                        element_ids[attribute.id] = StoredSchemaElement(
+                            element_type=SchemaElementType.ATTRIBUTE, kind=kind, field_name=attribute.name
+                        )
+                for relationship in schema.local_relationships:
+                    if relationship.id is not None:
+                        element_ids[relationship.id] = StoredSchemaElement(
+                            element_type=SchemaElementType.RELATIONSHIP, kind=kind, field_name=relationship.name
+                        )
+        return element_ids
+
     def get_by_any_id(self, id: str) -> MainSchemaTypes:
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
@@ -571,6 +592,24 @@ class SchemaBranch:
             return True
         except SchemaNotFoundError:
             return False
+
+    def get_dependent_kinds(self, name: str) -> frozenset[str]:
+        """Return the kinds whose vertices hold the data of a kind: the kind, the kinds that inherit from it, and their profile and template kinds."""
+        if not self.has(name=name):
+            return frozenset()
+        schema = self.get(name=name, duplicate=False)
+        node_kinds = [name]
+        if isinstance(schema, GenericSchema):
+            node_kinds.extend(schema.used_by)
+        return frozenset(
+            kind
+            for node_kind in node_kinds
+            for kind in (
+                node_kind,
+                get_profile_kind(node_kind=node_kind),
+                get_object_template_kind(node_kind=node_kind),
+            )
+        )
 
     def get_all(self, include_internal: bool = False, duplicate: bool = True) -> dict[str, MainSchemaTypes]:
         """Retrieve everything in a single dictionary."""
@@ -1394,7 +1433,7 @@ class SchemaBranch:
                             ) from None
 
     def validate_attribute_parameters(self, default_branch_schema: SchemaBranch | None = None) -> None:
-        for name in self.generics.keys():
+        for name in self.generics:
             generic_schema = self.get_generic(name=name, duplicate=False)
             for attribute in generic_schema.attributes:
                 if attribute.kind == "NumberPool":
@@ -1404,7 +1443,7 @@ class SchemaBranch:
                         default_branch_schema=default_branch_schema,
                     )
 
-        for name in self.nodes.keys():
+        for name in self.nodes:
             node_schema = self.get_node(name=name, duplicate=False)
             for attribute in node_schema.attributes:
                 if attribute.kind == "NumberPool":
@@ -1557,7 +1596,7 @@ class SchemaBranch:
 
     def _validate_node_computed_attributes(self) -> None:
         """Validate and register computed attributes defined directly on nodes."""
-        for name in self.nodes.keys():
+        for name in self.nodes:
             node_schema = self.get_node(name=name, duplicate=False)
             for attribute in node_schema.attributes:
                 self._validate_computed_attribute(node=node_schema, attribute=attribute)
@@ -1570,7 +1609,7 @@ class SchemaBranch:
 
         """
         defined_from_generic: dict[str, str] = {}
-        for name in self.generics.keys():
+        for name in self.generics:
             generic_schema = self.get_generic(name=name, duplicate=False)
             for attribute in generic_schema.attributes:
                 if attribute.computed_attribute and attribute.computed_attribute.kind != ComputedAttributeKind.USER:
@@ -1959,7 +1998,7 @@ class SchemaBranch:
                     )
 
     def process_hierarchy(self) -> None:
-        for name in self.nodes.keys():
+        for name in self.nodes:
             node = self.get_node(name=name, duplicate=False)
 
             if not node.hierarchy and not node.parent and not node.children:
@@ -1968,7 +2007,7 @@ class SchemaBranch:
             if not node.hierarchy and (node.parent is not None or node.children is not None):
                 raise ValueError(f"{node.kind} Hierarchy must be provided if either parent or children is defined.")
 
-            if node.hierarchy not in self.generics.keys():
+            if node.hierarchy not in self.generics:
                 # TODO add a proper exception for all schema related issue
                 raise ValueError(f"{node.kind} Unable to find the generic {node.hierarchy!r} provided in 'hierarchy'.")
 
@@ -2024,7 +2063,7 @@ class SchemaBranch:
         node_inheritance_handler = NodeInheritanceHandler()
 
         # For all node_schema, add the attributes & relationships from the generic / interface
-        for name in self.nodes.keys():
+        for name in self.nodes:
             node = self.get_node(name=name, duplicate=False)
 
             if node.inherit_from or node.namespace == "Builtin" or node.namespace not in RESTRICTED_NAMESPACES:
@@ -2042,7 +2081,7 @@ class SchemaBranch:
 
             generic_with_hierarchical_support = []
             for generic_kind in node.inherit_from:
-                if generic_kind not in self.generics.keys():
+                if generic_kind not in self.generics:
                     # TODO add a proper exception for all schema related issue
                     raise ValueError(f"{node.kind} Unable to find the generic {generic_kind}")
 
@@ -2068,7 +2107,7 @@ class SchemaBranch:
             self.set(name=name, schema=node)
 
         # Update all generics with the list of nodes referrencing them.
-        for generic_name in self.generics.keys():
+        for generic_name in self.generics:
             generic = self.get_generic(name=generic_name)
 
             if generic.kind in generics_used_by:
@@ -2561,7 +2600,7 @@ class SchemaBranch:
         )
 
     def add_hierarchy_generic(self) -> None:
-        for generic_name in self.generics.keys():
+        for generic_name in self.generics:
             generic = self.get_generic(name=generic_name, duplicate=False)
 
             if not generic.hierarchical:
@@ -2584,7 +2623,7 @@ class SchemaBranch:
             self.set(name=generic_name, schema=generic)
 
     def add_hierarchy_node(self) -> None:
-        for node_name in self.nodes.keys():
+        for node_name in self.nodes:
             node = self.get_node(name=node_name, duplicate=False)
 
             if node.parent is None and node.children is None:

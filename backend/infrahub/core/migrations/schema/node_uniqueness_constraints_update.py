@@ -1,16 +1,23 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.validators.enum import ConstraintIdentifier
 
 from ..query import MigrationBaseQuery  # noqa: TC001
-from ..shared import AttributeSchemaMigration, MigrationInput, MigrationResult, SchemaMigration
+from ..shared import (
+    AttributeSchemaMigration,
+    MigrationInput,
+    MigrationResult,
+    SchemaMigration,
+    find_previous_attribute_schema,
+)
 from .attribute_supports_generated_schema import (
     ProfilesAttributeAddMigrationQuery,
     ProfilesAttributeRemoveMigrationQuery,
@@ -21,6 +28,7 @@ if TYPE_CHECKING:
 
 
 class NodeUniquenessConstraintsUpdateMigration(SchemaMigration):
+    phase: ClassVar[MigrationPhase] = MigrationPhase.PROPERTY_UPDATE
     name: str = ConstraintIdentifier.NODE_UNIQUENESS_CONSTRAINTS_UPDATE.value
     queries: Sequence[type[MigrationBaseQuery]] = []
 
@@ -36,7 +44,7 @@ class NodeUniquenessConstraintsUpdateMigration(SchemaMigration):
             return result
 
         for attr in self.new_schema.attributes:
-            prev_attr = self.previous_schema.get_attribute_or_none(name=attr.name) or attr
+            prev_attr = find_previous_attribute_schema(previous_schema=self.previous_schema, attribute=attr) or attr
             previous_supports_profiles = self.previous_schema.check_if_attr_supports_profiles(
                 attribute_schema=prev_attr
             )

@@ -185,14 +185,14 @@ def start_time() -> Timestamp:
     return Timestamp()
 
 
-@pytest.fixture(scope="function")
+@pytest.fixture
 async def ip_dataset_01(
     db: InfrahubDatabase,
     default_branch: Branch,
     ip_dataset_01_load: dict[str, Node],
     diff_repository: DiffRepository,
     start_time: Timestamp,
-) -> Generator[dict[str, Node], None, None]:
+) -> Generator[dict[str, Node]]:
     yield ip_dataset_01_load
 
     all_diff_roots = await diff_repository.get_roots_metadata()
