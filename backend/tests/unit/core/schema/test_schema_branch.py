@@ -1,8 +1,11 @@
+from dataclasses import dataclass
+
 import pytest
 
 from infrahub.core.constants import BranchSupportType
 from infrahub.core.schema import (
     AttributeSchema,
+    DropdownChoice,
     GenericSchema,
     NodeSchema,
     RelationshipSchema,
@@ -458,6 +461,95 @@ def test_malformed_hfid_is_not_propagated_to_constraints(car_person_schema_root:
         match=r"^TestCar\.human_friendly_id: name__value__color__value has too many segments on schema TestCar$",
     ):
         schema_branch.validate_human_friendly_id()
+
+
+def _widget_schema(choices: list[DropdownChoice], unique_name: bool = False) -> SchemaRoot:
+    return SchemaRoot(
+        nodes=[
+            NodeSchema(
+                name="Widget",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(name="name", kind="Text", unique=unique_name),
+                    AttributeSchema(name="status", kind="Dropdown", choices=choices),
+                ],
+            )
+        ]
+    )
+
+
+def _processed_status_choices() -> list[DropdownChoice]:
+    return [
+        DropdownChoice(name="planned", color="#ed6a5a", label="Planned", description=""),
+        DropdownChoice(name="decom", color="#f4f1bb", label="Decom", description=""),
+        DropdownChoice(name="active", color="#9bc1bc", label="Active", description=""),
+    ]
+
+
+@dataclass
+class DropdownChoicesTestCase:
+    name: str
+    loaded_choices: list[dict[str, str]]
+    """Built into new choice objects for each use, so the expected values never share an object with the schema."""
+
+
+DROPDOWN_CHOICES_TEST_CASES: list[DropdownChoicesTestCase] = [
+    DropdownChoicesTestCase(
+        name="unsorted_choices_without_colors",
+        loaded_choices=[{"name": "active"}, {"name": "planned"}, {"name": "decom"}],
+    ),
+    DropdownChoicesTestCase(
+        name="sorted_choices_without_colors",
+        loaded_choices=[{"name": "planned"}, {"name": "decom"}, {"name": "active"}],
+    ),
+    DropdownChoicesTestCase(
+        name="unsorted_choices_with_every_value_set",
+        loaded_choices=[
+            {"name": "active", "color": "#9bc1bc", "label": "Active", "description": ""},
+            {"name": "planned", "color": "#ed6a5a", "label": "Planned", "description": ""},
+            {"name": "decom", "color": "#f4f1bb", "label": "Decom", "description": ""},
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in DROPDOWN_CHOICES_TEST_CASES])
+def test_dropdown_processing_stores_a_processed_copy_of_the_node(test_case: DropdownChoicesTestCase) -> None:
+    """Processing sorts the choices and fills in their values on a copy, and leaves the node stored before as loaded."""
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(
+        schema=_widget_schema(choices=[DropdownChoice(**choice) for choice in test_case.loaded_choices])
+    )
+    node_stored_before = schema_branch.get(name="TestingWidget", duplicate=False)
+
+    schema_branch.process_dropdowns()
+
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == _processed_status_choices()
+    assert schema_branch.nodes["TestingWidget"] == stored_node.get_hash()
+    assert node_stored_before.get_attribute(name="status").choices == [
+        DropdownChoice(**choice) for choice in test_case.loaded_choices
+    ]
+
+
+@pytest.mark.parametrize(
+    "unique_name",
+    [pytest.param(False, id="without_human_friendly_id"), pytest.param(True, id="with_human_friendly_id")],
+)
+def test_processing_an_added_dropdown_choice_stores_the_hash_of_the_processed_node(unique_name: bool) -> None:
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=_widget_schema(choices=[DropdownChoice(name="active")], unique_name=unique_name))
+    schema_branch.process()
+
+    schema_branch.load_schema(schema=_widget_schema(choices=[DropdownChoice(name="planned")], unique_name=unique_name))
+    schema_branch.process()
+
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == [
+        DropdownChoice(name="planned", color="#f4f1bb", label="Planned", description=""),
+        DropdownChoice(name="active", color="#ed6a5a", label="Active", description=""),
+    ]
+    assert schema_branch.nodes["TestingWidget"] == stored_node.get_hash()
 
 
 class TestGetSchemaElementIds:
