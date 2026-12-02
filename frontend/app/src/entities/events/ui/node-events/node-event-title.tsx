@@ -35,21 +35,23 @@ const NodeEventTitleContent = ({ primary_node, event, payload, branch }: NodeMut
 export const NodeEventTitle = (props: NodeMutatedEvent) => {
   const schemaLabels = useAtomValue(schemaKindLabelState);
 
-  const { event, account_id, payload, branch } = props;
+  const { event, account_id, payload } = props;
 
   return (
     <div className="flex w-full min-w-0 items-center gap-1 overflow-hidden text-sm">
       {account_id ? (
-        <span className="max-w-[200px] shrink-0 truncate">
-          <NodeLabel id={account_id} kind="CoreAccount" branch={branch} />
+        <span className="max-w-50 shrink-0 truncate">
+          <NodeLabel id={account_id} kind="CoreAccount" />
         </span>
       ) : (
         "-"
       )}
 
-      <span className="whitespace-nowrap text-gray-600">{NODE_EVENTS_MAPPING[event] ?? event}</span>
+      <span className="whitespace-nowrap text-foreground-muted">
+        {NODE_EVENTS_MAPPING[event] ?? event}
+      </span>
 
-      <div className="whitespace-nowrap text-gray-600">
+      <div className="whitespace-nowrap text-foreground-muted">
         {schemaLabels[payload.data.node_kind] ?? "-"}
       </div>
 

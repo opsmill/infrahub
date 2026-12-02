@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Self
 
 from infrahub_sdk.utils import generate_uuid
 from pydantic import (
@@ -17,20 +17,27 @@ from pydantic import (
     EmailStr,
     Field,
     PrivateAttr,
+    SecretStr,
     ValidationError,
     computed_field,
     field_validator,
     model_validator,
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from typing_extensions import Self
 
 from infrahub.constants.database import DatabaseType
 from infrahub.exceptions import InitializationError, ProcessingError
+from infrahub.exceptions import ValidationError as InfrahubValidationError
+from infrahub.instance_identity import InstanceColor, validate_instance_label
 from infrahub.log import get_logger
+from infrahub.redis_connection import pool_size_from_url, validate_redis_url
 from infrahub.tls.bundle import resolve_ca_bundle
+from infrahub.workflows.constants import (
+    WorkflowPriority,  # noqa: TC001  (pydantic needs it at runtime for the writer_read_priorities field)
+)
 
 if TYPE_CHECKING:
+    from infrahub.git.state.reader import RepositoryGitStateReader
     from infrahub.services.adapters.cache import InfrahubCache
     from infrahub.services.adapters.message_bus import InfrahubMessageBus
     from infrahub.services.adapters.workflow import InfrahubWorkflow
@@ -73,14 +80,21 @@ def _resolve_ca_bundle_setting(setting_name: str, value: str) -> str:
         raise ValueError(f"{setting_name}: {exc}") from exc
 
 
-def _blank_ca_bundle_setting_as_unset(value: Any) -> Any:
-    """Read an empty or whitespace-only CA setting as unset, since a blanked environment variable is one."""
+def _blank_setting_as_unset(value: Any) -> Any:
+    """Read an empty or whitespace-only setting as unset, since a blanked environment variable is one."""
     if isinstance(value, str) and not value.strip():
         return None
     return value
 
 
-CaBundleSetting = Annotated[str | None, BeforeValidator(_blank_ca_bundle_setting_as_unset)]
+CaBundleSetting = Annotated[str | None, BeforeValidator(_blank_setting_as_unset)]
+
+
+def _split_comma_separated(value: Any) -> Any:
+    """Read a comma-separated string, such as an environment variable, as the list of its non-blank items."""
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
 
 
 class EnterpriseFeatures(StrEnum):
@@ -155,42 +169,37 @@ class TraceTransportProtocol(StrEnum):
 
 class BrokerDriver(StrEnum):
     RabbitMQ = "rabbitmq"
-    NATS = "nats"
 
     @property
     def driver_module_path(self) -> str:
         match self:
-            case BrokerDriver.NATS:
-                return "infrahub.services.adapters.message_bus.nats"
             case BrokerDriver.RabbitMQ:
                 return "infrahub.services.adapters.message_bus.rabbitmq"
 
     @property
     def driver_class_name(self) -> str:
         match self:
-            case BrokerDriver.NATS:
-                return "NATSMessageBus"
             case BrokerDriver.RabbitMQ:
                 return "RabbitMQMessageBus"
 
 
+class BrokerQueueType(StrEnum):
+    CLASSIC = "classic"
+    QUORUM = "quorum"
+
+
 class CacheDriver(StrEnum):
     Redis = "redis"
-    NATS = "nats"
 
     @property
     def driver_module_path(self) -> str:
         match self:
-            case CacheDriver.NATS:
-                return "infrahub.services.adapters.cache.nats"
             case CacheDriver.Redis:
                 return "infrahub.services.adapters.cache.redis"
 
     @property
     def driver_class_name(self) -> str:
         match self:
-            case CacheDriver.NATS:
-                return "NATSCache"
             case CacheDriver.Redis:
                 return "RedisCache"
 
@@ -395,6 +404,18 @@ class DatabaseSettings(BaseSettings):
     port: int = 7687
     database: str | None = Field(default=None, pattern=VALID_DATABASE_NAME_REGEX, description="Name of the database")
     policy: str | None = Field(default=None, description="Routing policy for database connections")
+    writer_read_priorities: Annotated[list[WorkflowPriority], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Comma-separated list of priorities (high, medium, low) whose read sessions run on the writer of "
+            "the database, the cluster leader. The read sessions of the other priorities, and all read sessions "
+            "when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing "
+            "policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no "
+            "other member is present. Write sessions run on the leader for every priority. API requests that "
+            "send no priority are medium. While the cluster has no leader, the reads of the listed priorities run "
+            "on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol."
+        ),
+    )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
     tls_insecure: bool = Field(default=False, description="Indicates if TLS certificates are verified")
     tls_ca_file: CaBundleSetting = Field(
@@ -404,7 +425,8 @@ class DatabaseSettings(BaseSettings):
     query_size_limit: int = Field(
         default=5_000,
         ge=1,
-        description="The max number of records to fetch in a single query before performing internal pagination.",
+        description="Batch size of the operations that read or write records in batches: diff calculation and "
+        "storage, deletion of branch data, changelog enrichment and some migrations.",
     )
     max_depth_search_hierarchy: int = Field(
         default=5,
@@ -484,10 +506,27 @@ class DatabaseSettings(BaseSettings):
         ),
     )
 
+    @field_validator("writer_read_priorities", mode="before")
+    @classmethod
+    def _split_writer_read_priorities(cls, value: Any) -> Any:
+        items = _split_comma_separated(value)
+        if isinstance(items, list):
+            return [item.lower() if isinstance(item, str) else item for item in items]
+        return items
+
     @model_validator(mode="after")
     def validate_tls_configuration(self) -> Self:
         if self.tls_ca_file is not None:
             self.tls_ca_file = _resolve_ca_bundle_setting("database.tls_ca_file", self.tls_ca_file)
+        return self
+
+    @model_validator(mode="after")
+    def validate_writer_read_priorities(self) -> Self:
+        # Only the 'neo4j' scheme fetches the routing table that sends a read session elsewhere than the writer.
+        if self.writer_read_priorities and (self.db_type != DatabaseType.NEO4J or self.protocol != "neo4j"):
+            raise ValueError(
+                "The writer_read_priorities setting requires the 'neo4j' database type and the 'neo4j' protocol"
+            )
         return self
 
     @property
@@ -571,12 +610,19 @@ class BrokerSettings(BaseSettings):
         default=2, description="The maximum number of concurrent messages fetched by each worker", ge=1
     )
     virtualhost: str = Field(default="/", description="The virtual host to connect to")
+    rpc_timeout: int = Field(
+        default=120, ge=1, description="The maximum number of seconds to wait for a worker to answer an RPC request"
+    )
     driver: BrokerDriver = Field(
         default=BrokerDriver.RabbitMQ,
+        description="Message bus implementation. RabbitMQ is the only supported value.",
+    )
+    queue_type: BrokerQueueType = Field(
+        default=BrokerQueueType.CLASSIC,
         description=(
-            "Message bus implementation. RabbitMQ is the recommended and fully supported driver. "
-            "NATS JetStream is experimental and not feature-complete: some functionality does not currently "
-            "work, so it is not recommended for production."
+            "RabbitMQ type of the durable queues. Use quorum on a RabbitMQ cluster to replicate these queues across "
+            "nodes; a classic queue is stored on a single node. RabbitMQ does not change the type of an existing "
+            "queue, so the durable queues must be deleted before this setting is changed."
         ),
     )
 
@@ -589,13 +635,19 @@ class BrokerSettings(BaseSettings):
     @property
     def service_port(self) -> int:
         default_ports: dict[bool, int] = {True: 5671, False: 5672}
-        if self.driver == BrokerDriver.NATS:
-            return self.port or 4222
         return self.port or default_ports[self.tls_enabled]
 
 
+# tls_ca_file is absent because a TLS URL that names no CA bundle still verifies against it.
+CACHE_URL_SUPERSEDED_FIELDS = frozenset(
+    {"address", "port", "database", "username", "password", "tls_enabled", "tls_insecure"}
+)
+
+
 class CacheSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="INFRAHUB_CACHE_")
+    # hide_input_in_errors keeps a connection URL (which may embed credentials) out of any
+    # ValidationError raised for this section.
+    model_config = SettingsConfigDict(env_prefix="INFRAHUB_CACHE_", hide_input_in_errors=True)
     address: str = "localhost"
     port: int | None = Field(
         default=None, ge=1, le=65535, description="Specified if running on a non default port (6379)"
@@ -603,19 +655,42 @@ class CacheSettings(BaseSettings):
     database: int = Field(default=0, ge=0, le=15, description="Id of the database to use")
     driver: CacheDriver = Field(
         default=CacheDriver.Redis,
-        description=(
-            "Cache implementation. Redis is the recommended and fully supported driver. "
-            "NATS JetStream is experimental and not feature-complete: some functionality does not currently "
-            "work, so it is not recommended for production."
-        ),
+        description="Cache implementation. Redis is the only supported value.",
     )
     username: str = ""
     password: str = ""
+    url: Annotated[SecretStr | None, BeforeValidator(_blank_setting_as_unset)] = Field(
+        default=None,
+        description=(
+            "Full Redis connection URL, authoritative over the scalar connection settings when set. "
+            "Supports the redis://, rediss://, redis+sentinel:// and rediss+sentinel:// schemes; the "
+            "Sentinel schemes accept a comma-separated list of members and a master group name, e.g. "
+            "redis+sentinel://sentinel-a:26379,sentinel-b:26379/mymaster. TLS is enabled by the rediss:// "
+            "and rediss+sentinel:// schemes, not by a query parameter, and is then tuned with the redis-py "
+            "query parameters ssl_cert_reqs, ssl_check_hostname and ssl_ca_certs; on a rediss+sentinel:// "
+            "URL these ssl_* options are shared with the Sentinel daemon connections, so ?ssl_cert_reqs=none (or "
+            "?ssl_ca_certs=/path/ca.pem for a private CA) covers the whole topology. A TLS URL without "
+            "?ssl_ca_certs= verifies against cache.tls_ca_file, which the global tls.ca_bundle fills. "
+            "The Sentinel daemons "
+            "can be authenticated separately with the sentinel_username and sentinel_password query "
+            "parameters. See the high availability guide for details."
+        ),
+    )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
     tls_insecure: bool = Field(default=False, description="Indicates if TLS certificates are verified")
     tls_ca_file: CaBundleSetting = Field(
         default=None,
         description="File path to a CA cert or bundle in PEM format, or the PEM text itself.",
+    )
+    max_connections: int = Field(
+        default=1000,
+        ge=1,
+        description=(
+            "Maximum number of connections in each Redis connection pool that an Infrahub process opens for the "
+            "cache and the locks; with a Sentinel URL, the pools to the Sentinel daemons get the same size. A "
+            "command that finds every connection of its pool in use fails with MaxConnectionsError. A "
+            "max_connections query parameter in the cache URL takes precedence."
+        ),
     )
     clean_up_deadlocks_interval_mins: int = Field(
         default=15,
@@ -627,8 +702,24 @@ class CacheSettings(BaseSettings):
         ge=1,
         description=(
             "Time-to-live in minutes for the global initialization locks. If a worker dies while holding one, "
-            "the lock auto-expires after this period so Infrahub can recover on its own. "
-            "Only enforced with the Redis cache driver."
+            "the lock auto-expires after this period so Infrahub can recover on its own."
+        ),
+    )
+    shared_lock_ttl_secs: int = Field(
+        default=60,
+        ge=1,
+        description=(
+            "Time-to-live in seconds of the record that each holder of a lock in shared mode writes. The holder "
+            "renews the record while it runs, so the record expires when the worker stops, or when every renewal "
+            "fails for this long."
+        ),
+    )
+    exclusive_lock_wait_secs: int = Field(
+        default=30,
+        ge=1,
+        description=(
+            "Time in seconds that a request for a lock in exclusive mode waits for the holders of the lock in "
+            "shared mode to finish before it fails."
         ),
     )
 
@@ -641,9 +732,43 @@ class CacheSettings(BaseSettings):
     @property
     def service_port(self) -> int:
         default_ports: int = 6379
-        if self.driver == CacheDriver.NATS:
-            return self.port or 4222
         return self.port or default_ports
+
+    @model_validator(mode="after")
+    def validate_url(self) -> Self:
+        url = self.url
+        if url is None:
+            return self
+
+        validate_redis_url(url.get_secret_value())
+
+        # The URL supersedes rather than excludes the scalars because the shipped Compose files set every one of them.
+        fields = type(self).model_fields
+        superseded = {
+            name
+            for name in self.model_fields_set & CACHE_URL_SUPERSEDED_FIELDS
+            if getattr(self, name) != fields[name].get_default()
+        }
+        # The pool size is superseded only when the URL sets one, so the check reads the pool that redis-py builds.
+        if (
+            "max_connections" in self.model_fields_set
+            and self.max_connections != fields["max_connections"].get_default()
+            and pool_size_from_url(url.get_secret_value(), max_connections=self.max_connections) != self.max_connections
+        ):
+            superseded.add("max_connections")
+        if superseded:
+            log.warning(
+                "INFRAHUB_CACHE_URL is set and supersedes the scalar cache connection settings",
+                superseded_settings=[f"INFRAHUB_CACHE_{name.upper()}" for name in sorted(superseded)],
+            )
+        return self
+
+    @model_validator(mode="after")
+    def validate_credentials(self) -> Self:
+        # A URL carries its own credentials, so only the scalar settings are checked.
+        if self.url is None and self.username and not self.password:
+            raise ValueError("INFRAHUB_CACHE_USERNAME is set but INFRAHUB_CACHE_PASSWORD is not. Both are required.")
+        return self
 
 
 class WorkflowSettings(BaseSettings):
@@ -874,6 +999,12 @@ class GitSettings(BaseSettings):
         description="When enabled, the corresponding Git branch is deleted after the Infrahub branch is deleted. "
         "Requires delete_branch_after_merge to be enabled.",
     )
+    read_only_refs_check_interval_mins: int = Field(
+        default=15,
+        ge=1,
+        le=1440,
+        description="Time (in minutes) between two checks of a read-only repository's remote for movement of its tracked refs.",
+    )
     tls_insecure: bool = Field(
         default=False,
         description=(
@@ -922,10 +1053,10 @@ class TLSSettings(BaseSettings):
             "LDAP. PEM text is written to a file under the system temporary directory at startup, so components "
             "that only read a file can use it. A component with its "
             "own `tls_ca_file` or `tls_ca_bundle` keeps that value, and a component with `tls_insecure` enabled or "
-            "a plaintext connection (S3 with `use_ssl` disabled, a trace exporter without TLS) is left alone. The "
-            "bundle replaces the system trust store for the components it applies to, so include the "
-            "public root certificates in the file when those components must keep reaching public services. When "
-            "unset, each component uses the system trust store."
+            "a plaintext connection (S3 with `use_ssl` disabled, a trace exporter without TLS) is left alone. Git "
+            "and Redis trust the bundle in addition to the system trust store. Every other component trusts "
+            "only the bundle, so include the public root certificates in the file when one of them must reach "
+            "public services. When unset, each component uses the system trust store."
         ),
     )
 
@@ -1187,6 +1318,40 @@ class ExperimentalFeaturesSettings(BaseSettings):
     )
 
 
+class InstanceSettings(BaseSettings):
+    """Default instance label and color, used when no value is saved in the global preferences."""
+
+    model_config = SettingsConfigDict(env_prefix="INFRAHUB_INSTANCE_")
+    label: str | None = Field(
+        default=None,
+        description="Default instance label, shown when no label is saved in the global preferences.",
+    )
+    color: InstanceColor | None = Field(
+        default=None,
+        description="Default instance color, used when no color is saved in the global preferences.",
+    )
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str | None) -> str | None:
+        try:
+            return validate_instance_label(value, field_name="INFRAHUB_INSTANCE_LABEL")
+        except InfrahubValidationError as exc:
+            raise ValueError(exc.message) from exc
+
+    @field_validator("color", mode="before")
+    @classmethod
+    def normalize_color(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        color = value.strip().upper()
+        if not color:
+            return None
+        if color not in InstanceColor.available_types():
+            raise ValueError(f"INFRAHUB_INSTANCE_COLOR must be one of {', '.join(InstanceColor.available_types())}")
+        return color
+
+
 class SecuritySettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_SECURITY_")
     access_token_lifetime: int = Field(default=3600, description="Lifetime of access token in seconds")
@@ -1286,14 +1451,25 @@ class SecuritySettings(BaseSettings):
         return len(self._auto_create_groups_filter_patterns) > 0
 
     sso_account_name_fallback: bool = Field(
-        default=True,
+        default=False,
         description=(
             "When enabled, an SSO login that has no linked identity and matches an existing account by "
             "display name claims that account, as long as it has not already been linked to another "
             "identity. When disabled, such a login always provisions a separate account instead of "
-            "reusing an existing one."
+            "reusing an existing one. Deprecated: this setting will be removed in Infrahub 1.13."
         ),
     )
+
+    @model_validator(mode="after")
+    def warn_when_sso_account_name_fallback_enabled(self) -> Self:
+        if self.sso_account_name_fallback:
+            log.warning(
+                "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
+                "a first SSO login can claim an existing "
+                "unlinked account whose name matches the display name sent by the identity provider. "
+                "This setting is deprecated and will be removed in Infrahub 1.13."
+            )
+        return self
 
     @model_validator(mode="after")
     def check_oauth2_provider_settings(self) -> Self:
@@ -1417,6 +1593,16 @@ class TraceSettings(BaseSettings):
         default=TraceTransportProtocol.GRPC, description="Protocol to be used for exporting traces"
     )
     exporter_endpoint: str | None = Field(default=None, description="OTLP endpoint for exporting traces")
+    sample_ratio: float = Field(
+        default=0.1,
+        ge=0,
+        le=1,
+        allow_inf_nan=False,
+        description=(
+            "Share of new traces to record, from 0 (none) to 1 (all). A request or task that arrives with a trace "
+            "context follows the sampling decision of its caller."
+        ),
+    )
 
     @property
     def uses_tls(self) -> bool:
@@ -1592,9 +1778,7 @@ class LogForwardingSettings(BaseSettings):
     @field_validator("destination_names", mode="before")
     @classmethod
     def _split_destination_names(cls, v: Any) -> Any:
-        if isinstance(v, str):
-            return [n.strip() for n in v.split(",") if n.strip()]
-        return v
+        return _split_comma_separated(v)
 
     @model_validator(mode="after")
     def _materialize_destinations_from_env(self) -> Self:
@@ -1893,9 +2077,7 @@ class LDAPSettings(BaseSettings):
     @field_validator("servers", mode="before")
     @classmethod
     def _split_servers(cls, v: Any) -> Any:
-        if isinstance(v, str):
-            return [s.strip() for s in v.split(",") if s.strip()]
-        return v
+        return _split_comma_separated(v)
 
     @field_validator("servers")
     @classmethod
@@ -1965,6 +2147,7 @@ class Override:
     message_bus: InfrahubMessageBus | None = None
     cache: InfrahubCache | None = None
     workflow: InfrahubWorkflow | None = None
+    repository_git_state_reader: RepositoryGitStateReader | None = None
 
 
 @dataclass
@@ -2080,6 +2263,10 @@ class ConfiguredSettings:
         return self.active_settings.experimental_features
 
     @property
+    def instance(self) -> InstanceSettings:
+        return self.active_settings.instance
+
+    @property
     def enterprise_features(self) -> list[EnterpriseFeatures]:
         """Returns a list of enterprise features that are enabled based on the settings."""
         return self.active_settings.enterprise_features
@@ -2087,6 +2274,10 @@ class ConfiguredSettings:
 
 class Settings(BaseSettings):
     """Main Settings Class for the project."""
+
+    # hide_input_in_errors keeps provided secrets (e.g. a cache connection URL) out of the
+    # input echoed by a ValidationError raised while loading any nested section.
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
 
     main: MainSettings = MainSettings()
     tls: TLSSettings = TLSSettings()
@@ -2096,19 +2287,23 @@ class Settings(BaseSettings):
     http: HTTPSettings = HTTPSettings()
     database: DatabaseSettings = DatabaseSettings()
     broker: BrokerSettings = BrokerSettings()
-    cache: CacheSettings = CacheSettings()
+    # A factory so the URL is validated, and a superseded scalar reported, when the settings load rather than on import.
+    cache: CacheSettings = Field(default_factory=CacheSettings)
     workflow: WorkflowSettings = WorkflowSettings()
     miscellaneous: MiscellaneousSettings = MiscellaneousSettings()
     logging: LoggingSettings = LoggingSettings()
     analytics: AnalyticsSettings = AnalyticsSettings()
     initial: InitialSettings = InitialSettings()
     policy: PolicySettings = PolicySettings()
-    security: SecuritySettings = SecuritySettings()
+    # A factory so the account-name fallback warning reflects the loaded settings rather than the environment at import.
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
     ldap: LDAPSettings = LDAPSettings()
     storage: StorageSettings = StorageSettings()
     trace: TraceSettings = TraceSettings()
     experimental_features: ExperimentalFeaturesSettings = ExperimentalFeaturesSettings()
     log_forwarding: LogForwardingSettings = LogForwardingSettings()
+    # A factory so an invalid label or color is reported when the settings load rather than on import.
+    instance: InstanceSettings = Field(default_factory=InstanceSettings)
 
     @model_validator(mode="after")
     def validate_git_branch_deletion_requires_branch_deletion(self) -> Self:
@@ -2144,7 +2339,11 @@ class Settings(BaseSettings):
             components.append((self.trace, "tls_ca_bundle"))
 
         for component, field_name in components:
-            if getattr(component, "tls_insecure", False) or getattr(component, field_name) is not None:
+            if getattr(component, field_name) is not None:
+                continue
+            # A cache URL supersedes cache.tls_insecure, so only the URL's own ssl_cert_reqs turns verification off.
+            superseded = component is self.cache and self.cache.url is not None
+            if getattr(component, "tls_insecure", False) and not superseded:
                 continue
             setattr(component, field_name, ca_bundle)
         return self

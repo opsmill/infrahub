@@ -3,11 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from opentelemetry import trace
 from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -16,10 +18,13 @@ from opentelemetry.trace import ProxyTracer, SpanKind
 from opentelemetry.util._once import Once
 from starlette.middleware.errors import ServerErrorMiddleware
 
-from infrahub.server import app
+from infrahub.server import app, server_request_hook
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+CLIENT_IP = "192.0.2.10"
+SECRETS = ("SECRETCODE", "SECRETSTATE")
 
 
 @dataclass
@@ -33,6 +38,30 @@ REQUEST_CASES = [
     RequestCase(name="openapi-route", path="/api/openapi.json", status_code=200),
     RequestCase(name="no-route", path="/api/no-such-route", status_code=404),
 ]
+
+
+@pytest.fixture
+def exporter() -> InMemorySpanExporter:
+    return InMemorySpanExporter()
+
+
+@pytest.fixture
+def instrumented_app(exporter: InMemorySpanExporter) -> Iterator[FastAPI]:
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    oidc_app = FastAPI()
+
+    @oidc_app.get("/api/oidc/{provider_name}/token")
+    async def token(provider_name: str) -> dict[str, str]:
+        return {"provider_name": provider_name}
+
+    FastAPIInstrumentor().instrument_app(
+        oidc_app, server_request_hook=server_request_hook, tracer_provider=tracer_provider
+    )
+    try:
+        yield oidc_app
+    finally:
+        FastAPIInstrumentor().uninstrument_app(oidc_app)
 
 
 @pytest.fixture
@@ -72,6 +101,24 @@ def _all_scope_names(exporter: InMemorySpanExporter) -> set[str | None]:
         span.instrumentation_scope.name if span.instrumentation_scope else None
         for span in exporter.get_finished_spans()
     }
+
+
+async def test_request_span_holds_no_query_string_or_client_address(
+    instrumented_app: FastAPI, exporter: InMemorySpanExporter
+) -> None:
+    transport = httpx.ASGITransport(app=instrumented_app, client=(CLIENT_IP, 50000))
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/api/oidc/p1/token?code=SECRETCODE&state=SECRETSTATE")
+    assert response.status_code == 200
+
+    spans = exporter.get_finished_spans()
+    (server_span,) = [span for span in spans if span.kind == SpanKind.SERVER]
+    attributes = dict(server_span.attributes or {})
+    assert attributes["http.url"] == "http://testserver/api/oidc/p1/token?[MASKED]"
+    assert attributes["net.peer.ip"] == "[MASKED]"
+
+    recorded_values = [str(value) for span in spans for value in (span.attributes or {}).values()]
+    assert [value for value in recorded_values if any(secret in value for secret in (*SECRETS, CLIENT_IP))] == []
 
 
 @pytest.mark.parametrize("case", [pytest.param(tc, id=tc.name) for tc in REQUEST_CASES])

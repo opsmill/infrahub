@@ -1,7 +1,7 @@
-import { Icon } from "@iconify-icon/react";
 import { Button, type ButtonProps, Sheet } from "@infrahub/ui";
 import React from "react";
 
+import { Icon } from "@/shared/components/display/icon";
 import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import DynamicForm from "@/shared/components/form/dynamic-form";
 import { isRequired } from "@/shared/components/form/utils/validation";
@@ -57,7 +57,7 @@ export const EnumDeleteButton = ({
         excludeFromTabOrder
         variant="ghost"
         size="sm"
-        className="ml-auto h-6 text-red-800"
+        className="ml-auto h-6 text-danger"
         onPress={() => {
           setShowDeleteModal(true);
         }}
@@ -70,7 +70,7 @@ export const EnumDeleteButton = ({
         description={
           <>
             Are you sure you want to delete the enum{" "}
-            <span className="font-semibold text-gray-800">{value}</span>?
+            <span className="font-semibold text-foreground">{value}</span>?
           </>
         }
         isOpen={showDeleteModal}
@@ -98,10 +98,7 @@ export const EnumAddAction = ({ schema, field, addOption }: EnumAddActionProps) 
   return (
     <div className="p-2 pt-0">
       {namespace?.user_editable && (
-        <Button
-          className="w-full border border-custom-blue-700/20 bg-custom-blue-700/10 text-custom-blue-700 not-data-disabled:data-hovered:bg-custom-blue-700/20"
-          onPress={() => setOpen(!open)}
-        >
+        <Button variant="primary-outline" className="w-full" onPress={() => setOpen(!open)}>
           + Add option
         </Button>
       )}

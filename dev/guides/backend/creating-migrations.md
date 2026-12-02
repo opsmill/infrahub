@@ -9,7 +9,7 @@ Step-by-step guide for adding a new graph migration that transforms existing Neo
 Create a migration when you need to:
 
 - Modify node/relationship properties or labels
-- Add or remove indexes / constraints
+- Drop or replace an index, or add or remove a constraint (adding an index needs no migration: the API server creates every declared index when it starts — see [Database Indexes](../../knowledge/backend/database-indexes.md))
 - Normalize stored values to a new format
 - Backfill data after a schema change
 - Clean up orphaned or malformed data
@@ -133,6 +133,8 @@ node deletes everything attached to it), the per-transaction cost is unbounded n
 `n` is. Batch over the fan-out unit where possible, and cap a fan-out-prone batch with
 `min(configured_size, ceiling)` rather than inheriting `query_size_limit` unchanged.
 
+**Pitfall — don't carry candidate ids across phases in application memory.** A multi-phase migration (phase 1 computes candidate node/edge ids, phase 2 acts on them — e.g. deleting orphans or restoring metadata for what phase 1 touched) must not hold those candidates in a Python list to drive the later phase. A crash between phases loses that in-memory list, and a resumed run can no longer tell what still needs cleanup. Keep candidate selection and its dependent cleanup database-side: re-derive candidates by the same filter inside the same `CALL ... IN TRANSACTIONS` pass as the write that produces them, rather than collecting ids in Python. Distinct logical phases (e.g. reopening edges vs. deleting edges) can and should stay as separate passes when planner or transaction-memory limits require it — each pass just needs to clean up after its own candidates rather than depending on ids collected by an earlier pass. See [Merge Failure Recovery](../../knowledge/backend/merge-failure-recovery.md) for a worked example.
+
 **Pitfall — one bad item must not hide the rest.** An `ArbitraryMigration` that owns its `execute`
 and iterates independent items (branches, nodes, kinds) as auto-commit statements wraps each item in
 its own `try`, collects per-item failures into `MigrationResult.errors`, and keeps going —
@@ -172,6 +174,21 @@ uv run pytest backend/tests/unit/core/graph/test_graph_version.py
 ```
 
 This verifies `GRAPH_VERSION` matches the last migration number and that `minimum_version` is set correctly.
+
+## Renumbering a Migration After a Rebase
+
+If the base branch gained a migration with your number, keep the base branch's migration and move
+yours to the next free number. Git often merges the clash without a conflict, because the file
+names differ and an identical `GRAPH_VERSION` bump merges cleanly, so it shows up only as
+`ImportError: Duplicate migration number` when the migrations load.
+
+1. `git mv` the migration (file or package) and its component test to the new number.
+2. Rename the class to `Migration{NNN}`, update the number in its `name`, and set
+   `minimum_version` to the new number minus one.
+3. `git grep` the old number and update every hit: a package's `__init__.py` re-exports the
+   class, and tests and docs name the migration by its number.
+4. Set `GRAPH_VERSION` to the new number and rerun
+   `uv run pytest backend/tests/unit/core/graph/test_graph_version.py`.
 
 ## See Also
 

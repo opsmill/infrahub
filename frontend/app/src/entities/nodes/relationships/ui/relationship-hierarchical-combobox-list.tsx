@@ -166,7 +166,7 @@ const HierarchicalExplorer = ({
                     onSelect={() => handleSelect(node)}
                   >
                     <span className="truncate">{getNodeLabel(node)}</span>
-                    <span className="ml-auto text-gray-500 text-xs">{schema?.label}</span>
+                    <span className="ml-auto text-subtle-muted text-xs">{schema?.label}</span>
                   </ComboboxItem>
                 );
               });
@@ -179,7 +179,7 @@ const HierarchicalExplorer = ({
             value="Load more"
             onSelect={() => fetchNextPage()}
             disabled={!hasNextPage || isFetchingNextPage}
-            className="justify-center text-custom-blue-700"
+            className="justify-center text-accent"
           >
             {isFetchingNextPage ? "Loading more..." : "Load more"}
           </ComboboxItem>

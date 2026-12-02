@@ -1,6 +1,6 @@
-import { Icon } from "@iconify-icon/react";
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "@infrahub/ui";
 
+import { Icon } from "@/shared/components/display/icon";
 import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
 
 import { MENU_EXCLUDELIST } from "@/entities/navigation/domain/model/menu";
@@ -15,7 +15,9 @@ export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
   const isListViewDisabled = MENU_EXCLUDELIST.includes(schema.kind as string);
 
   const documentationUrl = schema.documentation
-    ? `${INFRAHUB_DOC_LOCAL}${schema.documentation}`
+    ? schema.documentation.startsWith("http")
+      ? schema.documentation
+      : `${INFRAHUB_DOC_LOCAL}${schema.documentation}`
     : INFRAHUB_DOC_LOCAL;
 
   return (
@@ -27,7 +29,7 @@ export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
       <Popover placement="bottom end">
         <Menu data-testid="schema-help-menu-content">
           <MenuItem isDisabled={!schema.documentation} href={documentationUrl} target="_blank">
-            <Icon icon="mdi:book-open-variant-outline" className="text-custom-blue-700 text-lg" />
+            <Icon icon="mdi:book-open-variant-outline" className="text-accent text-lg" />
             Documentation
             <Icon icon="mdi:open-in-new" />
           </MenuItem>
@@ -36,7 +38,7 @@ export const SchemaHelpMenu = ({ schema }: SchemaHelpMenuProps) => {
             isDisabled={isListViewDisabled}
             href={getObjectDetailsUrl(schema.kind as string)}
           >
-            <Icon icon="mdi:table-eye" className="text-custom-blue-700 text-lg" />
+            <Icon icon="mdi:table-eye" className="text-accent text-lg" />
             Open list view
           </MenuItem>
         </Menu>

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Self
 
 from infrahub.core.constants import NULL_VALUE, InfrahubKind, PermissionDecision
 from infrahub.core.query import Query, QueryType
@@ -71,7 +69,7 @@ class AccountGlobalPermissionQuery(Query):
         self.params.update(branch_params)
 
         query = """
-        MATCH (account:%(generic_account_node)s)
+        MATCH (account:Node:%(generic_account_node)s)
         WHERE account.uuid = $account_id
         CALL (account) {
             MATCH (account)-[r:IS_PART_OF]-(root:Root)
@@ -180,7 +178,7 @@ class AccountObjectPermissionQuery(Query):
         self.params.update(branch_params)
 
         query = """
-        MATCH (account:%(generic_account_node)s)
+        MATCH (account:Node:%(generic_account_node)s)
         WHERE account.uuid = $account_id
         CALL (account) {
             MATCH (account)-[r:IS_PART_OF]-(root:Root)
@@ -296,7 +294,8 @@ class AccountObjectPermissionQuery(Query):
 
 
 async def fetch_permissions(account_id: str, db: InfrahubDatabase, branch: Branch) -> AssignedPermissions:
-    query1 = AccountGlobalPermissionQuery(branch=branch, account_id=account_id, branch_agnostic=True)
+    default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+    query1 = AccountGlobalPermissionQuery(branch=default_branch, account_id=account_id)
     await query1.execute(db=db)
     global_permissions = query1.get_permissions()
 
@@ -325,7 +324,7 @@ class AccountRoleGlobalPermissionQuery(Query):
 
         # ruff: noqa: E501
         query = """
-        MATCH (account_role:%(account_role_node)s)
+        MATCH (account_role:Node:%(account_role_node)s)
         WHERE account_role.uuid = $role_id
         CALL (account_role) {
             MATCH (account_role)-[r:IS_PART_OF]-(root:Root)
@@ -410,7 +409,7 @@ class AccountRoleObjectPermissionQuery(Query):
         self.params.update(branch_params)
 
         query = """
-        MATCH (account_role:%(account_role_node)s)
+        MATCH (account_role:Node:%(account_role_node)s)
         WHERE account_role.uuid = $role_id
         CALL (account_role) {
             MATCH (account_role)-[r:IS_PART_OF]-(root:Root)
@@ -503,7 +502,8 @@ class AccountRoleObjectPermissionQuery(Query):
 
 
 async def fetch_role_permissions(role_id: str, db: InfrahubDatabase, branch: Branch) -> AssignedPermissions:
-    query1 = await AccountRoleGlobalPermissionQuery.init(db=db, branch=branch, role_id=role_id, branch_agnostic=True)
+    default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+    query1 = await AccountRoleGlobalPermissionQuery.init(db=db, branch=default_branch, role_id=role_id)
     await query1.execute(db=db)
     global_permissions = query1.get_permissions()
 

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from graphene import Boolean, InputObjectType, Mutation, String
 from graphql import GraphQLResolveInfo
 from opentelemetry import trace
-from typing_extensions import Self
 
 from infrahub.core.constants import MetadataOptions
 from infrahub.core.manager import NodeManager
@@ -15,6 +14,7 @@ from infrahub.dependencies.registry import get_component_registry
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.types.context import ContextInput
 from infrahub.log import get_logger
+from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.node_applier import NodeProfilesApplier
 from infrahub.workflows.catalogue import PROFILE_REFRESH_MULTIPLE
 
@@ -77,8 +77,9 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
             # Handle both single relationships and lists
             items = [rel_data] if not isinstance(rel_data, list) else rel_data
             for item in items:
-                # Check if from_pool is present and has a non-None value
-                # (graphene InputObjectType may include keys with None values for unset fields)
+                # An unset field is absent from the input rather than present as a None value, and
+                # an explicit null names no pool either, so only a `from_pool` carrying an actual
+                # pool reference reaches the raise.
                 if isinstance(item, dict) and item.get("from_pool") is not None:
                     raise ValidationError(
                         {rel_name: "Resource pools cannot be used as the source for relationship values in Profiles"}
@@ -94,7 +95,8 @@ class InfrahubProfileMutation(InfrahubMutationMixin, Mutation):
         node_ids: list[str] | None = None,
     ) -> None:
         if not node_ids:
-            related_nodes = await obj.related_nodes.get_relationships(db=db)  # type: ignore[attr-defined]
+            # A copy, so that the templates do not join the peers held by the manager.
+            related_nodes = list(await obj.related_nodes.get_relationships(db=db))  # type: ignore[attr-defined]
             if hasattr(obj, "related_templates"):
                 related_nodes.extend(await obj.related_templates.get_relationships(db=db))  # type: ignore[attr-defined]
             node_ids = [rel.peer_id for rel in related_nodes]
@@ -229,7 +231,9 @@ class InfrahubProfilesRefresh(Mutation):
             include_metadata=MetadataOptions.SOURCE,
             raise_on_error=True,
         )
-        node_profiles_applier = NodeProfilesApplier(db=db, branch=branch)
+        node_profiles_applier = NodeProfilesApplier(
+            db=db, branch=branch, profile_data_reader=ProfileDataReader(db=db, branch=branch)
+        )
         updated_fields = await node_profiles_applier.apply_profiles(node=obj)
         if updated_fields:
             await obj.save(db=db, fields=updated_fields, user_id=graphql_context.assigned_user_id)

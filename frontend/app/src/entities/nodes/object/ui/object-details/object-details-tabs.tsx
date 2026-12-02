@@ -8,6 +8,8 @@ import { getRelationshipsVisibleInTab } from "@/entities/nodes/object/domain/rul
 import { ObjectTaskTab, RelationshipTab } from "@/entities/nodes/object/ui/object-tabs";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { GENERIC_REPOSITORY_KIND } from "@/entities/repository/domain/model/repository";
+import { getRepositoryInternalStatus } from "@/entities/repository/domain/rules/get-repository-internal-status";
+import { RepositoryCommitsTab } from "@/entities/repository/ui/repository-commits-tab";
 import { RepositoryObjectsTab } from "@/entities/repository/ui/repository-objects-tab";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
@@ -26,8 +28,8 @@ export function ObjectDetailsTabs({ objectSchema, objectData }: ObjectDetailsTab
   const isRepository = isOfKind(GENERIC_REPOSITORY_KIND, objectSchema);
 
   return (
-    <ScrollArea scrollX scrollY={false} scrollBarClassName="hidden" className="shrink-0">
-      <nav aria-label="Tabs">
+    <ScrollArea type="auto" scrollX scrollY={false} className="shrink-0">
+      <nav aria-label="Tabs" className="pb-1">
         <Row className="items-end gap-4 px-4" data-testid="object-details-tabs">
           <LinkTab to={getObjectDetailsUrl(objectKind, objectId)} scrollIntoViewOnActive>
             Details
@@ -42,6 +44,13 @@ export function ObjectDetailsTabs({ objectSchema, objectData }: ObjectDetailsTab
           ))}
           {isTaskTarget && <ObjectTaskTab objectKind={objectKind} objectId={objectId} />}
           {isRepository && <RepositoryObjectsTab objectKind={objectKind} objectId={objectId} />}
+          {isRepository && (
+            <RepositoryCommitsTab
+              objectKind={objectKind}
+              objectId={objectId}
+              internalStatus={getRepositoryInternalStatus(objectData)}
+            />
+          )}
         </Row>
       </nav>
     </ScrollArea>

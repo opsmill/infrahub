@@ -71,12 +71,12 @@ query GetSourceOnlyDevice($ids: [ID!]!) {
 # Each closure is set by hand rather than built by an import: these scenarios drive the
 # selection gate, and the closure builder has its own tests. The shape matches what an import
 # persists for a generator that declared its containing directory in `watch.files` - its own
-# source file plus that directory's contents - together with the repository manifest, which is
-# part of every closure. The closures are disjoint so a file edit selects exactly one generator.
-DEPENDENCIES_A = [".infrahub.yml", "generators/a/__init__.py", "generators/a/a.py", "generators/a/helpers.py"]
-DEPENDENCIES_A2 = [".infrahub.yml", "generators/a2/__init__.py", "generators/a2/a2.py"]
-DEPENDENCIES_B = [".infrahub.yml", "generators/b/__init__.py", "generators/b/b.py"]
-DEPENDENCIES_SOURCE_ONLY = [".infrahub.yml", "generators/new/__init__.py", "generators/new/new.py"]
+# source file plus that directory's contents. The closures are disjoint so a file edit selects
+# exactly one generator.
+DEPENDENCIES_A = ["generators/a/__init__.py", "generators/a/a.py", "generators/a/helpers.py"]
+DEPENDENCIES_A2 = ["generators/a2/__init__.py", "generators/a2/a2.py"]
+DEPENDENCIES_B = ["generators/b/__init__.py", "generators/b/b.py"]
+DEPENDENCIES_SOURCE_ONLY = ["generators/new/__init__.py", "generators/new/new.py"]
 
 GENERATOR_SCHEMA = SchemaRoot(
     nodes=[
@@ -265,21 +265,16 @@ class TestGeneratorRegenSelection(GeneratorRegenTestBase):
         await repo.new(db=db, name="generator-regen-repo", location="https://github.com/test/generator-regen-repo.git")
         await repo.save(db=db)
 
-        # ``models`` is populated by the GraphQL mutation analyzer in production; nodes created
-        # directly against the database must set it explicitly so the data-change (MODIFIED_KINDS)
-        # path has the queried kinds to match against.
         query_a = await Node.init(db=db, schema="CoreGraphQLQuery")
-        await query_a.new(db=db, name="GetADevice", query=QUERY_A, models=["TestNetworkDevice"])
+        await query_a.new(db=db, name="GetADevice", query=QUERY_A)
         await query_a.save(db=db)
 
         query_b = await Node.init(db=db, schema="CoreGraphQLQuery")
-        await query_b.new(db=db, name="GetBDevice", query=QUERY_B, models=["TestNetworkDevice"])
+        await query_b.new(db=db, name="GetBDevice", query=QUERY_B)
         await query_b.save(db=db)
 
         query_source_only = await Node.init(db=db, schema="CoreGraphQLQuery")
-        await query_source_only.new(
-            db=db, name="GetSourceOnlyDevice", query=QUERY_SOURCE_ONLY, models=["TestNetworkDevice"]
-        )
+        await query_source_only.new(db=db, name="GetSourceOnlyDevice", query=QUERY_SOURCE_ONLY)
         await query_source_only.save(db=db)
 
         group = await Node.init(db=db, schema=InfrahubKind.STANDARDGROUP)
@@ -634,7 +629,7 @@ class TestGeneratorRegenLegacyFallback(GeneratorRegenTestBase):
         await repo.save(db=db)
 
         query = await Node.init(db=db, schema="CoreGraphQLQuery")
-        await query.new(db=db, name="GetLegacyDevice", query=QUERY_A, models=["TestNetworkDevice"])
+        await query.new(db=db, name="GetLegacyDevice", query=QUERY_A)
         await query.save(db=db)
 
         group = await Node.init(db=db, schema=InfrahubKind.STANDARDGROUP)

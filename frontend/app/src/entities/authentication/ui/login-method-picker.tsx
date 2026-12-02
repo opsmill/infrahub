@@ -22,7 +22,7 @@ export const LoginMethodPicker = () => {
   const [active, setActive] = useLastUsedMethod(methods, preferredDefault(methods));
 
   if (methods.length === 0 || !active) {
-    return <p className="text-red-500 text-sm">No authentication method available.</p>;
+    return <p className="text-danger text-sm">No authentication method available.</p>;
   }
 
   const others = methods.filter((m) => m.kind !== active.kind);
@@ -36,8 +36,8 @@ export const LoginMethodPicker = () => {
           variant="ghost"
           onPress={() => setActive(m)}
           className={classNames(
-            "text-cyan-900 text-sm",
-            "data-hovered:bg-transparent data-hovered:underline"
+            "text-accent text-sm",
+            "data-hovered:bg-transparent data-pressed:bg-transparent data-hovered:underline"
           )}
         >
           {getAuthMethodToggleLabel(m)}

@@ -10,6 +10,7 @@ from infrahub.core.preferences.permissions import MANAGE_GLOBAL_PREFERENCES_PERM
 from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.graphql.types.preferences import (
     EffectivePreferencesType,
+    GlobalPreferencesType,
     RawPreferencesType,
 )
 
@@ -44,8 +45,8 @@ async def resolve_effective_preferences(root: dict, info: GraphQLResolveInfo) ->
     global_id = GLOBAL_OWNER_ID
 
     # StandardNode reads carry no branch filter, so this is branch-agnostic.
-    repository = PreferenceRepository(db=graphql_context.db)
-    preferences = await repository.get_for_owners(owner_ids={account_id, global_id})
+    async with graphql_context.db.start_session(read_only=True) as db:
+        preferences = await PreferenceRepository(db=db).get_for_owners(owner_ids={account_id, global_id})
     effective = EffectivePreferences(user=preferences.get(account_id), global_=preferences.get(global_id))
     return {
         "date_format": _effective_field(
@@ -64,7 +65,8 @@ async def resolve_user_preferences(root: dict, info: GraphQLResolveInfo) -> dict
     graphql_context: GraphqlContext = info.context
     account_id = graphql_context.active_account_session.account_id
 
-    user = await PreferenceRepository(db=graphql_context.db).get_for_owner(owner_id=account_id)
+    async with graphql_context.db.start_session(read_only=True) as db:
+        user = await PreferenceRepository(db=db).get_for_owner(owner_id=account_id)
     return {
         "date_format": user.date_format if user else None,
         "timezone": user.timezone if user else None,
@@ -79,13 +81,16 @@ async def resolve_global_preferences(root: dict, info: GraphQLResolveInfo) -> di
     graphql_context: GraphqlContext = info.context
     graphql_context.active_permissions.raise_for_permission(permission=MANAGE_GLOBAL_PREFERENCES_PERMISSION)
 
-    global_ = await PreferenceRepository(db=graphql_context.db).get_for_owner(owner_id=GLOBAL_OWNER_ID)
+    async with graphql_context.db.start_session(read_only=True) as db:
+        global_ = await PreferenceRepository(db=db).get_for_owner(owner_id=GLOBAL_OWNER_ID)
     return {
         "date_format": global_.date_format if global_ else None,
         "timezone": global_.timezone if global_ else None,
+        "instance_label": global_.instance_label if global_ else None,
+        "instance_color": global_.instance_color if global_ else None,
     }
 
 
 InfrahubEffectivePreferences = Field(EffectivePreferencesType, resolver=resolve_effective_preferences, required=True)
 InfrahubUserPreferences = Field(RawPreferencesType, resolver=resolve_user_preferences, required=True)
-InfrahubGlobalPreferences = Field(RawPreferencesType, resolver=resolve_global_preferences, required=True)
+InfrahubGlobalPreferences = Field(GlobalPreferencesType, resolver=resolve_global_preferences, required=True)
