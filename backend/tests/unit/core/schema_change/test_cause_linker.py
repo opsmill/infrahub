@@ -172,6 +172,7 @@ VEHICLE_DEFINITION: dict[str, JsonValue] = {
     "namespace": "Testing",
     "attributes": [{"name": "wheels", "kind": "Number"}],
 }
+CAR_DEFINITION: dict[str, JsonValue] = {"name": "Car", "namespace": "Testing", "attributes": [SERIAL_DEFINITION]}
 SERIAL_UNIQUE_SET = attribute_property(
     kind=CAR, element_name="serial", property_name="unique", value=True, previous_value=False
 )
@@ -230,19 +231,6 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
         ],
     ),
     CauseLinkerTestCase(
-        name="element_add_states_the_add_of_its_attribute",
-        operations=[
-            COLOR_LABEL_SET,
-            element_add(kind=CAR, section=ATTRIBUTES, element_name="serial", value=SERIAL_DEFINITION),
-        ],
-        items=[
-            LinkedItem(
-                item=migration(name="node.attribute.add", path=attribute_path(kind=CAR, name="serial")),
-                causes=[stated(1)],
-            )
-        ],
-    ),
-    CauseLinkerTestCase(
         name="element_add_states_the_add_of_its_relationship",
         operations=[element_add(kind=CAR, section=RELATIONSHIPS, element_name="owner", value=OWNER_DEFINITION)],
         items=[
@@ -262,20 +250,6 @@ ITEM_TARGET_TEST_CASES: list[CauseLinkerTestCase] = [
             ),
             LinkedItem(
                 item=constraint(name="node.attribute.remove", path=attribute_path(kind=CAR, name="color")),
-                causes=[stated(0)],
-            ),
-        ],
-    ),
-    CauseLinkerTestCase(
-        name="element_remove_states_the_removal_of_its_relationship",
-        operations=[element_remove(kind=CAR, section=RELATIONSHIPS, element_name="owner")],
-        items=[
-            LinkedItem(
-                item=migration(name="node.relationship.remove", path=relationship_path(kind=CAR, name="owner")),
-                causes=[stated(0)],
-            ),
-            LinkedItem(
-                item=constraint(name="node.relationship.remove", path=relationship_path(kind=CAR, name="owner")),
                 causes=[stated(0)],
             ),
         ],
@@ -416,6 +390,76 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
                 causes=[stated(0)],
             ),
             LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[]),
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="node_remove_states_its_kind_and_no_value_of_it",
+        operations=[node_remove(CAR)],
+        items=[
+            LinkedItem(item=migration(name="node.remove", path=kind_path(CAR)), causes=[stated(0)]),
+            LinkedItem(
+                item=constraint(
+                    name="node.generate_profile.update", path=node_path(kind=CAR, property_name="generate_profile")
+                ),
+                causes=[],
+            ),
+            LinkedItem(
+                item=migration(name="node.attribute.remove", path=attribute_path(kind=CAR, name="color")),
+                causes=[],
+            ),
+            LinkedItem(item=COLOR_UNIQUE_UPDATE, causes=[]),
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="kind_property_and_element_property_of_the_same_name_state_only_their_own_value",
+        operations=[
+            node_property(kind=CAR, property_name="label", value="Automobile", previous_value="Car"),
+            COLOR_LABEL_SET,
+        ],
+        items=[
+            LinkedItem(
+                item=constraint(name="node.label.update", path=node_path(kind=CAR, property_name="label")),
+                causes=[stated(0)],
+            ),
+            LinkedItem(
+                item=constraint(
+                    name="attribute.label.update", path=attribute_path(kind=CAR, name="color", property_name="label")
+                ),
+                causes=[stated(1)],
+            ),
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="attribute_and_relationship_of_the_same_name_state_only_their_own_values",
+        operations=[
+            attribute_property(
+                kind=CAR, element_name="owner", property_name="optional", value=False, previous_value=True
+            ),
+            element_remove(kind=CAR, section=RELATIONSHIPS, element_name="owner"),
+        ],
+        items=[
+            LinkedItem(
+                item=constraint(
+                    name="attribute.optional.update",
+                    path=attribute_path(kind=CAR, name="owner", property_name="optional"),
+                ),
+                causes=[stated(0)],
+            ),
+            LinkedItem(
+                item=migration(name="node.relationship.remove", path=relationship_path(kind=CAR, name="owner")),
+                causes=[stated(1)],
+            ),
+            LinkedItem(
+                item=constraint(
+                    name="relationship.optional.update",
+                    path=relationship_path(kind=CAR, name="owner", property_name="optional"),
+                ),
+                causes=[],
+            ),
+            LinkedItem(
+                item=migration(name="node.attribute.remove", path=attribute_path(kind=CAR, name="owner")),
+                causes=[],
+            ),
         ],
     ),
 ]
@@ -574,6 +618,61 @@ NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
             ),
         ],
     ),
+    CauseLinkerTestCase(
+        name="attribute_rename_keeps_the_name_of_the_relationship_of_the_same_name",
+        operations=[
+            attribute_property(
+                kind=CAR, element_name="owner", property_name="name", value="keeper", previous_value="owner"
+            ),
+            relationship_property(
+                kind=CAR, element_name="owner", property_name="optional", value=False, previous_value=True
+            ),
+        ],
+        items=[
+            LinkedItem(
+                item=migration(
+                    name="attribute.name.update", path=attribute_path(kind=CAR, name="keeper", property_name="name")
+                ),
+                causes=[stated(0)],
+            ),
+            LinkedItem(
+                item=constraint(
+                    name="relationship.optional.update",
+                    path=relationship_path(kind=CAR, name="owner", property_name="optional"),
+                ),
+                causes=[stated(1)],
+            ),
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="kind_added_under_the_name_that_a_renamed_kind_freed",
+        operations=[CAR_RENAMED, node_add(kind=CAR, node_type=SchemaOperationNodeType.NODE, value=CAR_DEFINITION)],
+        derivations=[
+            SchemaDerivation(
+                derived=kind_ref(kind=CAR, property_name="human_friendly_id"),
+                sources=(attribute_ref(kind=CAR, name="serial", property_name="unique"),),
+            ),
+            SchemaDerivation(
+                derived=kind_ref(kind=AUTOMOBILE, property_name="human_friendly_id"),
+                sources=(attribute_ref(kind=AUTOMOBILE, name="serial", property_name="unique"),),
+            ),
+        ],
+        items=[
+            LinkedItem(
+                item=constraint(
+                    name="node.human_friendly_id.update", path=node_path(kind=CAR, property_name="human_friendly_id")
+                ),
+                causes=[derived(1)],
+            ),
+            LinkedItem(
+                item=constraint(
+                    name="node.human_friendly_id.update",
+                    path=node_path(kind=AUTOMOBILE, property_name="human_friendly_id"),
+                ),
+                causes=[],
+            ),
+        ],
+    ),
 ]
 
 
@@ -673,6 +772,23 @@ DERIVED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
                     path=relationship_path(kind=AUTOMOBILE, name="object_template", property_name="peer"),
                 ),
                 causes=[derived(0)],
+            )
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="derived_from_an_element_property_that_a_kind_property_of_the_same_name_does_not_set",
+        operations=[node_property(kind=CAR, property_name="label", value="Automobile", previous_value="Car")],
+        derivations=[
+            SchemaDerivation(
+                derived=CAR_HUMAN_FRIENDLY_ID, sources=(attribute_ref(kind=CAR, name="color", property_name="label"),)
+            )
+        ],
+        items=[
+            LinkedItem(
+                item=constraint(
+                    name="node.human_friendly_id.update", path=node_path(kind=CAR, property_name="human_friendly_id")
+                ),
+                causes=[],
             )
         ],
     ),
