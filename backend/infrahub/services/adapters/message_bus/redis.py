@@ -559,7 +559,7 @@ class RedisMessageBus(InfrahubMessageBus):
 
             # The cursor returns to 0-0 once the scan has covered every pending entry, so one pass never claims an
             # entry whose handler it has just started.
-            if start_id in (b"0-0", "0-0"):
+            if start_id in {b"0-0", "0-0"}:
                 break
 
     async def _start_claimed_entry(
@@ -675,11 +675,11 @@ class RedisMessageBus(InfrahubMessageBus):
             group_name = subscription.group.encode()
             groups = await self.connection.xinfo_groups(subscription.stream)
             for group_info in groups:
-                if group_info.get("name") in (group_name, subscription.group):
+                if group_info.get("name") in {group_name, subscription.group}:
                     threshold = group_info.get("last-delivered-id")
                     break
 
-        if threshold in (None, b"0-0", "0-0"):
+        if threshold in {None, b"0-0", "0-0"}:
             return
 
         await self.connection.xtrim(subscription.stream, minid=threshold, approximate=False)
@@ -716,7 +716,7 @@ class RedisMessageBus(InfrahubMessageBus):
         """
         if not subscription.owns_stream or subscription.group:
             return
-        if last_id not in ("0", b"0"):
+        if last_id not in {"0", b"0"}:
             await self.connection.xtrim(subscription.stream, minid=last_id, approximate=False)
         await self.connection.expire(subscription.stream, self.CALLBACK_STREAM_TTL)
 
