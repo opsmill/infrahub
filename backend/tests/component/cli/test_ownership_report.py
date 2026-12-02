@@ -5,6 +5,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch, get_root_node
 from infrahub.core.migrations.graph.m086_close_repository_owner_edges import Migration086
+from infrahub.core.migrations.graph.m088_close_link_owner_edges import Migration088
 from infrahub.core.migrations.query.node_duplicate import NodeDuplicateQuery, SchemaNodeInfo
 from infrahub.core.node import Node
 from infrahub.core.ownership.report import (
@@ -133,7 +134,7 @@ async def test_command_prints_each_section_with_its_rows(
         " (the upgrade keeps these owners): 1",
         "  TestPerson owns TestCar.color, branch main: 1",
         "",
-        "Relationships whose links have owners (the upgrade keeps these owners): 1",
+        "Relationships whose links have owners (the upgrade removes these owners): 1",
         "  testcar__testperson (TestCar, TestPerson), owner kind CoreAccountGroup, branch main: 1",
         "  testcar__testperson (TestCar, TestPerson), owner kind CoreRepository, branch main: 1",
         "",
@@ -142,27 +143,27 @@ async def test_command_prints_each_section_with_its_rows(
     ]
 
 
-async def test_command_after_the_upgrade_warns_that_the_first_section_is_empty(
+async def test_command_after_the_upgrade_warns_that_the_closed_owners_are_not_listed(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
     car_person_schema: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    await _set_graph_version(db=db, graph_version=Migration086.init().number)
+    await _set_graph_version(db=db, graph_version=Migration088.init().number)
 
     await ownership_report(db=db)
 
     assert capsys.readouterr().out.splitlines() == [
-        "The upgrade already ran on this database. It closed the owner edges from attributes to repositories, so the"
-        " first section lists none of them.",
+        "The upgrade already ran on this database. It closed the owner edges from attributes to repositories and"
+        " from links, so the first section and the section on links list none of them.",
         "",
         "Attributes that a repository owns (the upgrade removes these owners): 0",
         "",
         "Attributes that a node other than an account, an account group or a repository owns"
         " (the upgrade keeps these owners): 0",
         "",
-        "Relationships whose links have owners (the upgrade keeps these owners): 0",
+        "Relationships whose links have owners (the upgrade removes these owners): 0",
         "",
         "Attributes with values that have is_protected set (is_protected is deprecated): 0",
     ]
