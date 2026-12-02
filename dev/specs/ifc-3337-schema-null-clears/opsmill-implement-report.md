@@ -28,7 +28,11 @@
 ## Tasks not completed
 
 - **T005.** Waits for the SDK pull request to merge. After that, the `python_sdk` pointer moves to the merged commit.
-- **T042.** All changed tests pass. The walk of quickstart Scenarios 1 to 7 against a development instance did not run, for the same disk reason. Component tests cover each scenario, but not the `infrahubctl` console output of Scenarios 3, 5 and 7.
+- **T042.** All changed tests pass. On 2026-12-02, quickstart Scenarios 1, 2, 3, 5, 6 and 7 were walked with `infrahubctl` from the submodule against a development instance built from this branch (`opsmill/infrahub:local-x`). Results:
+  - Scenarios 1, 2, 3, 5 and 6 give the expected results, including the schema integrity check of the proposed change (`success`), the merge, and the `ignored_value` warnings.
+  - Scenario 7 gives the expected result (regex kept, one `kept_value` warning) when the `regex` line is removed and when the whole `parameters` key is removed. It does not when the `parameters` key is kept with nothing under it, as step 2 also allows: in YAML that key is `null`, so the load clears every parameter with no warning, as FR-001 specifies for `parameters: null`. The quickstart step is wrong, and the customer docs do not say that an empty key is `null`. Decision needed.
+  - Scenario 7 was walked on a new kind, because after Scenario 1's merge main holds `router-1`, which the restored regex `^dev-` rejects; that load is refused, which is the expected constraint check.
+  - Scenario 4 (Git repository sync) was not walked. `backend/tests/component/git/test_import_schema_warnings.py` covers it.
 
 ## Local-pass evidence
 
