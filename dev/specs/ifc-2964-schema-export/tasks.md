@@ -278,6 +278,7 @@ All tasks in this phase change the SDK repository and use `httpx_mock` for the H
 - [X] T060 In `backend/infrahub/schema/export/exporter.py`, write a relationship with the kind, name and identifier of a generated one when processing does not give it again with its stored values, in both modes (spec FR-003). Add the variation schema `OWNER_DEFINED_GENERATED_RELATIONSHIPS`, and test that both modes write the changed relationships and leave out one written as processing gives it
 - [X] T061 Move the export into `backend/infrahub/schema/export/runner.py::SchemaExportRunner`, which runs it in a thread pool of its own with `SCHEMA_EXPORT_MAX_CONCURRENT` threads, built in `server.py::app_initialization`. Test the queue, a cancelled running export, a cancelled queued export, the error of the export and the log context in `backend/tests/unit/schema/export/test_runner.py`
 - [X] T062 Update `docs/docs/schema/export.mdx`, `dev/knowledge/backend/schema-export.md`, the spec documents, the changelog fragments of both repositories and the implementation report
+- [X] T063 In `SchemaExportRunner`, take one of `SCHEMA_EXPORT_MAX_CONCURRENT` slots before copying the branch schema, so a request that waits holds no copy; keep the slot until the export thread ends, and cancel the requests that wait for a slot on shutdown. Test that a waiting export does not read the branch schema in `backend/tests/unit/schema/export/test_runner.py`
 
 ---
 

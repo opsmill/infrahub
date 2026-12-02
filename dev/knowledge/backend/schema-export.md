@@ -15,8 +15,9 @@ The endpoint is `backend/infrahub/api/schema.py::export_schema`. It hands the re
 ## The runner runs the export in a thread pool of its own
 
 A `BRIEF` export processes the schema once or more, which took 1.1 to 1.6 seconds for `models/base/` in local
-runs once the processed core schema was built. A `FULL` export processes it once, plus once more after each
-pass that adds generated relationships (see below), which took about 0.5 seconds for `models/base/`.
+runs once the processed core schema was built. A `FULL` export processes it only when a stored node or generic
+holds a generated relationship: once, plus once more after each pass that adds generated relationships (see
+below), which took about 0.5 seconds for `models/base/`.
 
 `server.py::app_initialization` builds one `SchemaExportRunner` per API worker with
 `runner.py::build_schema_export_runner` and stores it on `app.state`; the route reads it through
@@ -25,11 +26,14 @@ registry, not its `SchemaManager`, because migrations and test fixtures replace 
 
 The runner runs each export in a `ThreadPoolExecutor` of `SCHEMA_EXPORT_MAX_CONCURRENT` (2) threads that only
 exports use, so the API worker keeps answering other requests and at most two exports run at the same time.
-Further requests wait in the pool's queue. The limit exists because nothing else bounds the exports: the
-admission middleware does not shed `/api/schema` paths (`EXCLUDED_PATHS` in `api/admission/middleware.py`).
-An export that has started runs to the end when its request is cancelled, because the pool cannot stop a
-running thread, so a cancelled request keeps its thread until its export ends. An export whose request is
-cancelled while it waits in the queue never runs. The runner runs the export in a copy of the request's
+Further requests wait for one of `SCHEMA_EXPORT_MAX_CONCURRENT` slots, an `asyncio.Semaphore`, before the
+runner copies the branch schema, so a waiting request holds no copy. The copy stays on the event loop because
+a schema refresh changes the registry's schema branch and its cache there. The limit exists because nothing
+else bounds the exports: the admission middleware does not shed `/api/schema` paths (`EXCLUDED_PATHS` in
+`api/admission/middleware.py`). An export that has started runs to the end when its request is cancelled,
+because the pool cannot stop a running thread, so a cancelled request keeps its slot until its export ends. An
+export whose request is cancelled while it waits for a slot never runs, and `shutdown` cancels the requests
+that wait for one. The runner runs the export in a copy of the request's
 `contextvars`, so the thread logs with the request's log context, as `asyncio.to_thread` would.
 
 The export still slows down the other requests of the worker while it runs, because the thread holds the

@@ -28,6 +28,8 @@ THREAD_WAIT_SECONDS = 10
 NOT_STARTED_WAIT_SECONDS = 0.2
 """Time a test gives an export that must wait for a thread to start anyway; a correct runner never starts it."""
 
+ONE_THREAD = 1
+
 EMPTY_DOCUMENT = SchemaExportDocument(
     version=SCHEMA_FILE_FORMAT_VERSION, infrahub_version=__version__, generics=[], nodes=[]
 )
@@ -75,9 +77,26 @@ def schema_registry() -> Registry:
     return schema_registry
 
 
+class BranchReadCountingSchemaManager(SchemaManager):
+    def __init__(self) -> None:
+        super().__init__()
+        self.branch_reads = 0
+
+    def get_schema_branch(self, name: str) -> SchemaBranch:
+        self.branch_reads += 1
+        return super().get_schema_branch(name=name)
+
+
+@pytest.fixture
+def branch_read_counting_manager() -> BranchReadCountingSchemaManager:
+    manager = BranchReadCountingSchemaManager()
+    manager.set_schema_branch(name=BRANCH_NAME, schema=copy_core_schema_baseline(BRANCH_NAME))
+    return manager
+
+
 @pytest.fixture
 def one_thread() -> Iterator[ThreadPoolExecutor]:
-    executor = ThreadPoolExecutor(max_workers=1)
+    executor = ThreadPoolExecutor(max_workers=ONE_THREAD)
     yield executor
     executor.shutdown(wait=True, cancel_futures=True)
 
@@ -94,7 +113,9 @@ async def test_runner_starts_an_export_only_when_a_thread_is_free(
     schema_registry: Registry, one_thread: ThreadPoolExecutor
 ) -> None:
     exporter = GatedSchemaExporter(exports=2)
-    runner = SchemaExportRunner(exporter=exporter, schema_registry=schema_registry, executor=one_thread)
+    runner = SchemaExportRunner(
+        exporter=exporter, schema_registry=schema_registry, executor=one_thread, max_concurrent=ONE_THREAD
+    )
 
     first = asyncio.create_task(runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.FULL, namespaces=None))
     await _wait_until_started(exporter.started[0])
@@ -110,11 +131,37 @@ async def test_runner_starts_an_export_only_when_a_thread_is_free(
     assert exporter.modes == [SchemaExportMode.FULL, SchemaExportMode.BRIEF]
 
 
+async def test_runner_reads_the_branch_schema_only_for_an_export_that_has_a_slot(
+    branch_read_counting_manager: BranchReadCountingSchemaManager, one_thread: ThreadPoolExecutor
+) -> None:
+    schema_registry = Registry()
+    schema_registry.schema = branch_read_counting_manager
+    exporter = GatedSchemaExporter(exports=2)
+    runner = SchemaExportRunner(
+        exporter=exporter, schema_registry=schema_registry, executor=one_thread, max_concurrent=ONE_THREAD
+    )
+
+    first = asyncio.create_task(runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.FULL, namespaces=None))
+    await _wait_until_started(exporter.started[0])
+    second = asyncio.create_task(runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.BRIEF, namespaces=None))
+    await _assert_not_started(exporter.started[1])
+    assert branch_read_counting_manager.branch_reads == 1
+
+    exporter.finish[0].set()
+    assert await first == EMPTY_DOCUMENT
+    await _wait_until_started(exporter.started[1])
+    assert branch_read_counting_manager.branch_reads == 2
+    exporter.finish[1].set()
+    assert await second == EMPTY_DOCUMENT
+
+
 async def test_runner_keeps_the_thread_of_a_cancelled_export_until_the_export_ends(
     schema_registry: Registry, one_thread: ThreadPoolExecutor
 ) -> None:
     exporter = GatedSchemaExporter(exports=2)
-    runner = SchemaExportRunner(exporter=exporter, schema_registry=schema_registry, executor=one_thread)
+    runner = SchemaExportRunner(
+        exporter=exporter, schema_registry=schema_registry, executor=one_thread, max_concurrent=ONE_THREAD
+    )
 
     cancelled = asyncio.create_task(runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.FULL, namespaces=None))
     await _wait_until_started(exporter.started[0])
@@ -136,7 +183,9 @@ async def test_runner_never_starts_an_export_cancelled_while_it_waits_for_a_thre
     schema_registry: Registry, one_thread: ThreadPoolExecutor
 ) -> None:
     exporter = GatedSchemaExporter(exports=2)
-    runner = SchemaExportRunner(exporter=exporter, schema_registry=schema_registry, executor=one_thread)
+    runner = SchemaExportRunner(
+        exporter=exporter, schema_registry=schema_registry, executor=one_thread, max_concurrent=ONE_THREAD
+    )
 
     running = asyncio.create_task(runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.FULL, namespaces=None))
     await _wait_until_started(exporter.started[0])
@@ -159,7 +208,9 @@ async def test_runner_shutdown_lets_the_running_export_end_and_drops_the_waiting
     schema_registry: Registry, one_thread: ThreadPoolExecutor
 ) -> None:
     exporter = GatedSchemaExporter(exports=2)
-    runner = SchemaExportRunner(exporter=exporter, schema_registry=schema_registry, executor=one_thread)
+    runner = SchemaExportRunner(
+        exporter=exporter, schema_registry=schema_registry, executor=one_thread, max_concurrent=ONE_THREAD
+    )
 
     running = asyncio.create_task(runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.FULL, namespaces=None))
     await _wait_until_started(exporter.started[0])
@@ -180,6 +231,7 @@ async def test_runner_raises_the_error_of_the_export(schema_registry: Registry, 
         exporter=SchemaExporter(baseline_factory=copy_core_schema_baseline),
         schema_registry=schema_registry,
         executor=one_thread,
+        max_concurrent=ONE_THREAD,
     )
 
     with pytest.raises(
@@ -192,7 +244,9 @@ async def test_runner_gives_the_export_thread_the_log_context_of_the_request(
     schema_registry: Registry, one_thread: ThreadPoolExecutor
 ) -> None:
     exporter = LogContextRecordingExporter()
-    runner = SchemaExportRunner(exporter=exporter, schema_registry=schema_registry, executor=one_thread)
+    runner = SchemaExportRunner(
+        exporter=exporter, schema_registry=schema_registry, executor=one_thread, max_concurrent=ONE_THREAD
+    )
 
     with structlog.contextvars.bound_contextvars(request_id="export-request"):
         await runner.export(branch_name=BRANCH_NAME, mode=SchemaExportMode.BRIEF, namespaces=None)

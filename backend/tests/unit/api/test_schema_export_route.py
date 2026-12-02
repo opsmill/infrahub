@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 BRANCH_NAME = "main"
+EXPORT_THREADS = 1
 DEVICE_SCHEMA: dict[str, Any] = {
     "version": "1.0",
     "nodes": [
@@ -45,11 +46,12 @@ def schema_api_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     manager.set_schema_branch(name=BRANCH_NAME, schema=schema_branch)
     monkeypatch.setattr(registry, "_schema", manager)
 
-    executor = ThreadPoolExecutor(max_workers=1)
+    executor = ThreadPoolExecutor(max_workers=EXPORT_THREADS)
     runner = SchemaExportRunner(
         exporter=SchemaExporter(baseline_factory=copy_core_schema_baseline),
         schema_registry=registry,
         executor=executor,
+        max_concurrent=EXPORT_THREADS,
     )
     app = FastAPI()
     app.include_router(router, prefix="/api")

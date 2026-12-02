@@ -154,11 +154,13 @@ Both modes leave out:
 - Nodes and generics in the reserved namespaces, such as `Core` and `Builtin`. See [Namespaces](./namespaces#reserved-namespaces) for the list.
 - Nodes and generics that Infrahub defines in a namespace that is not reserved. Today this is `IpamNamespace`, in the `Ipam` namespace. Nodes and generics you defined in `Ipam` are exported.
 - Profile and template schemas, which Infrahub generates for your nodes.
-- Relationships that Infrahub adds to your nodes and generics: `member_of_groups`, `subscriber_of_groups`, `profiles`, `object_template`, `parent` and `children`. When you wrote one of these relationships yourself with other values, for example `parent` with `optional: true` or a label of your own, the export writes it. The export also writes one that an earlier Infrahub release stored with values that Infrahub no longer gives it, so an instance created with an older release can export `parent` or `children` although you never wrote them. To find these relationships, Infrahub loads the export into a copy of the schema of an empty instance and compares each one with the relationship that Infrahub adds there. This is why a `FULL` export also processes the schema.
+- Relationships that Infrahub adds to your nodes and generics: `member_of_groups`, `subscriber_of_groups`, `profiles`, `object_template`, `parent` and `children`, unless one of them has other values (see below).
 - IDs, which match nothing on another instance.
 - The `state` of nodes, generics, attributes, relationships and dropdown choices. An element that the schema stores is always `present`.
 - An attribute or a relationship that a node takes from its generic. It is written only on the generic.
 - Extensions to a node in a reserved namespace or to `IpamNamespace`. An attribute or a relationship you added with an extension to one of your own nodes is written on that node, not in an `extensions` section.
+
+Both modes write a relationship that Infrahub adds when it has other values than the ones Infrahub gives it. This is the case when you wrote the relationship yourself with other values, for example `parent` with `optional: true` or a label of your own. It is also the case when an earlier Infrahub release stored the relationship with values that Infrahub no longer gives it, so an instance created with an older release can export `parent` or `children` although you never wrote them. To find these relationships, Infrahub loads the export into a copy of the schema of an empty instance and compares each one with the relationship that Infrahub adds there.
 
 The export also writes deprecated settings in their current form:
 
