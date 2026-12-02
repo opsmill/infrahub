@@ -4,15 +4,16 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING
 
-from infrahub.core.constants import SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
-from infrahub.core.schema import RelationshipSchema
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
 from infrahub.core.schema.derivation import SchemaValueRef, changed_fields_named_by, path_property_derivations
+from infrahub.core.schema_change.schema_elements import section_path_type
 
 if TYPE_CHECKING:
-    from infrahub.core.schema import AttributeSchema, MainSchemaTypes
+    from infrahub.core.constants import SchemaPathType
+    from infrahub.core.schema import AttributeSchema, MainSchemaTypes, RelationshipSchema
     from infrahub.core.schema.derivation import SchemaDerivation
+    from infrahub.core.schema_change.enums import SchemaOperationSection
 
 
 @dataclass
@@ -37,23 +38,29 @@ class FieldNameChanges:
 
     set_path_properties: set[str] = field(default_factory=set)
 
-    def rename(self, element: AttributeSchema | RelationshipSchema, old_name: str, position: int) -> None:
+    def rename(
+        self,
+        element: AttributeSchema | RelationshipSchema,
+        section: SchemaOperationSection,
+        old_name: str,
+        position: int,
+    ) -> None:
         if element.id is None:
             original_name = self._original_name(name=old_name)
         else:
             original_name = self.original_names.setdefault(element.id, old_name)
             self.rename_positions[element.id] = position
         self.renamed[original_name] = element.name
-        self.path_types[original_name] = self._path_type(element=element)
+        self.path_types[original_name] = section_path_type(section=section)
 
     def was_renamed(self, element: AttributeSchema | RelationshipSchema) -> bool:
         return element.id is not None and element.id in self.rename_positions
 
-    def remove(self, element: AttributeSchema | RelationshipSchema) -> None:
+    def remove(self, element: AttributeSchema | RelationshipSchema, section: SchemaOperationSection) -> None:
         original_name = self._original_name(name=element.name)
         self.renamed.pop(original_name, None)
         self.removed.add(original_name)
-        self.path_types[original_name] = self._path_type(element=element)
+        self.path_types[original_name] = section_path_type(section=section)
 
     def set_property(self, property_name: str) -> None:
         if property_name in SCHEMA_PATH_PROPERTIES:
@@ -101,11 +108,6 @@ class FieldNameChanges:
                 if name in named
             ),
         )
-
-    def _path_type(self, element: AttributeSchema | RelationshipSchema) -> SchemaPathType:
-        if isinstance(element, RelationshipSchema):
-            return SchemaPathType.RELATIONSHIP
-        return SchemaPathType.ATTRIBUTE
 
     def _original_name(self, name: str) -> str:
         for original_name, new_name in self.renamed.items():

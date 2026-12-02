@@ -24,6 +24,7 @@ from infrahub.core.schema.derivation import SchemaValueRef, inherit_from_entry, 
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import read_kind_name
+from infrahub.core.schema_change.schema_elements import section_path_type
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -144,13 +145,9 @@ class SchemaCauseLinker:
         return operations_by_kind
 
     def _path_type(self, section: SchemaOperationSection | None) -> SchemaPathType | None:
-        match section:
-            case None:
-                return None
-            case SchemaOperationSection.ATTRIBUTES:
-                return SchemaPathType.ATTRIBUTE
-            case SchemaOperationSection.RELATIONSHIPS:
-                return SchemaPathType.RELATIONSHIP
+        if section is None:
+            return None
+        return section_path_type(section=section)
 
     def _target(self, item_name: str, path: SchemaPath) -> SchemaValueRef:
         # The path of these items names the kind or the element, not the property that they act on.

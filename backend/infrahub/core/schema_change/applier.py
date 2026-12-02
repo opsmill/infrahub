@@ -137,7 +137,9 @@ class SchemaChangeApplier:
                     node.attributes = [item for item in node.attributes if item is not element]
                 else:
                     node.relationships = [item for item in node.relationships if item is not element]
-                field_name_changes.setdefault(operation.kind, FieldNameChanges()).remove(element=element)
+                field_name_changes.setdefault(operation.kind, FieldNameChanges()).remove(
+                    element=element, section=section
+                )
                 schema.set(name=operation.kind, schema=node)
             case SchemaOperationType.ELEMENT_PROPERTY:
                 node = self._get_kind(schema=schema, position=position, operation=operation)
@@ -149,7 +151,10 @@ class SchemaChangeApplier:
                 self._set_property(holder=element, property_name=property_name, value=operation.value)
                 if property_name == SCHEMA_ELEMENT_NAME_PROPERTY and element.name != name_before:
                     field_name_changes.setdefault(operation.kind, FieldNameChanges()).rename(
-                        element=element, old_name=name_before, position=position
+                        element=element,
+                        section=self._section(operation=operation),
+                        old_name=name_before,
+                        position=position,
                     )
                 schema.set(name=operation.kind, schema=node)
             case _ as unreachable:

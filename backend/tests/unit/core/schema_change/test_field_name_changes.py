@@ -6,6 +6,7 @@ import pytest
 from infrahub.core.constants import RelationshipCardinality, SchemaPathType
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
+from infrahub.core.schema_change.enums import SchemaOperationSection
 from infrahub.core.schema_change.field_name_changes import FieldNameChanges
 
 ALPHA_ID = "6f0c3a52-8d1e-4b7a-9c2f-1e5d7a3b9c40"
@@ -34,9 +35,9 @@ def _swap_alpha_and_beta(node: NodeSchema, changes: FieldNameChanges) -> None:
     alpha = node.get_attribute(name="alpha")
     beta = node.get_attribute(name="beta")
     alpha.name = "beta"
-    changes.rename(element=alpha, old_name="alpha", position=0)
+    changes.rename(element=alpha, section=SchemaOperationSection.ATTRIBUTES, old_name="alpha", position=0)
     beta.name = "alpha"
-    changes.rename(element=beta, old_name="beta", position=1)
+    changes.rename(element=beta, section=SchemaOperationSection.ATTRIBUTES, old_name="beta", position=1)
 
 
 def test_a_path_property_that_no_operation_set_takes_the_names_after_a_swap() -> None:
@@ -93,13 +94,13 @@ def _widget() -> NodeSchema:
 def _rename_attribute(node: NodeSchema, changes: FieldNameChanges, old_name: str, new_name: str) -> None:
     attribute = node.get_attribute(name=old_name)
     attribute.name = new_name
-    changes.rename(element=attribute, old_name=old_name, position=0)
+    changes.rename(element=attribute, section=SchemaOperationSection.ATTRIBUTES, old_name=old_name, position=0)
 
 
 def _remove_attribute(node: NodeSchema, changes: FieldNameChanges, name: str) -> None:
     attribute = node.get_attribute(name=name)
     node.attributes = [item for item in node.attributes if item is not attribute]
-    changes.remove(element=attribute)
+    changes.remove(element=attribute, section=SchemaOperationSection.ATTRIBUTES)
 
 
 def _rename_alpha(node: NodeSchema, changes: FieldNameChanges) -> None:
@@ -118,13 +119,13 @@ def _rename_alpha_and_remove_gamma(node: NodeSchema, changes: FieldNameChanges) 
 def _remove_owner(node: NodeSchema, changes: FieldNameChanges) -> None:
     owner = node.get_relationship(name="owner")
     node.relationships = [item for item in node.relationships if item is not owner]
-    changes.remove(element=owner)
+    changes.remove(element=owner, section=SchemaOperationSection.RELATIONSHIPS)
 
 
 def _rename_owner(node: NodeSchema, changes: FieldNameChanges) -> None:
     owner = node.get_relationship(name="owner")
     owner.name = "manager"
-    changes.rename(element=owner, old_name="owner", position=0)
+    changes.rename(element=owner, section=SchemaOperationSection.RELATIONSHIPS, old_name="owner", position=0)
 
 
 def _rename_delta(node: NodeSchema, changes: FieldNameChanges) -> None:
