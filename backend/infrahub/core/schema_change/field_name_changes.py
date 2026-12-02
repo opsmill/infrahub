@@ -1,25 +1,18 @@
 from __future__ import annotations
 
-import copy
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema import RelationshipSchema
-from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
-from infrahub.core.schema.derivation import (
-    UNIQUENESS_CONSTRAINTS_PROPERTY,
-    SchemaDerivation,
-    SchemaValueRef,
-    uniqueness_constraints_derivations,
-)
+from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_path_field_name
+from infrahub.core.schema.derivation import SchemaValueRef, path_property_derivations
 from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
 
 if TYPE_CHECKING:
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
-
-SCHEMA_PATH_FIELD_SEPARATOR = "__"
-"""The separator after the name of the attribute or the relationship that a schema path starts with."""
+    from infrahub.core.schema.derivation import SchemaDerivation
 
 
 @dataclass
@@ -71,42 +64,27 @@ class FieldNameChanges:
 
         Returns one record for each path property that the rewrite changed, and one for each uniqueness constraint
         that is in only one of the lists before and after. The sources of a record are `name` of each renamed element
-        and each removed element that the value before named.
+        and each removed element that the value before named; the value of a uniqueness constraint is the constraints
+        before that it comes from.
         """
-        values_before = {
-            property_name: copy.deepcopy(getattr(node, property_name)) for property_name in SCHEMA_PATH_PROPERTIES
-        }
+        if not self.removed and not self.renamed:
+            return []
+        node_before = node.duplicate()
         node.apply_schema_path_updates(
             deleted_field_names=self.removed,
             renamed_field_name_map=self.renamed,
             kept_properties=self.set_path_properties,
         )
+        return path_property_derivations(
+            before=node_before,
+            after=node,
+            deleted_field_names=self.removed,
+            renamed_field_names=self.renamed,
+            sources=partial(self._sources, kind=node.kind),
+        )
 
-        derivations: list[SchemaDerivation] = []
-        for property_name, value_before in values_before.items():
-            value_after = getattr(node, property_name)
-            if value_after == value_before:
-                continue
-            sources = self._sources(kind=node.kind, paths=self._paths(value=value_before))
-            if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY:
-                derivations.extend(
-                    uniqueness_constraints_derivations(
-                        kind=node.kind, before=value_before, after=value_after, sources=sources
-                    )
-                )
-            else:
-                derivations.append(
-                    SchemaDerivation(
-                        derived=SchemaValueRef(
-                            kind=node.kind, path_type=SchemaPathType.NODE, property_name=property_name
-                        ),
-                        sources=sources,
-                    )
-                )
-        return derivations
-
-    def _sources(self, kind: str, paths: list[str]) -> tuple[SchemaValueRef, ...]:
-        named = {path.split(SCHEMA_PATH_FIELD_SEPARATOR, maxsplit=1)[0] for path in paths}
+    def _sources(self, paths: list[str], kind: str) -> tuple[SchemaValueRef, ...]:
+        named = {schema_path_field_name(schema_path=path) for path in paths}
         renamed = [
             (original_name, new_name) for original_name, new_name in self.renamed.items() if original_name in named
         ]
@@ -127,13 +105,6 @@ class FieldNameChanges:
             ),
             *(SchemaValueRef(kind=kind, path_type=self.path_types[name], element_name=name) for name in removed),
         )
-
-    def _paths(self, value: list[list[str]] | list[str] | str | None) -> list[str]:
-        if value is None:
-            return []
-        if isinstance(value, str):
-            return [value]
-        return [path for item in value for path in ([item] if isinstance(item, str) else item)]
 
     def _path_type(self, element: AttributeSchema | RelationshipSchema) -> SchemaPathType:
         if isinstance(element, RelationshipSchema):

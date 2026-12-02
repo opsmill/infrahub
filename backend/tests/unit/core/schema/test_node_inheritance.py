@@ -194,8 +194,38 @@ def _generic_with_name() -> GenericSchema:
     return interface
 
 
+def _generic_with_renamed_title_and_code() -> GenericSchema:
+    interface = GenericSchema(
+        name="Item",
+        namespace="Testing",
+        attributes=[AttributeSchema(name="title", kind="Text"), AttributeSchema(name="code", kind="Text")],
+    )
+    interface.attributes[0].id = "attr-title"
+    interface.attributes[1].id = "attr-code"
+    return interface
+
+
+def _note_with_a_constraint_on_each_inherited_attribute() -> NodeSchema:
+    node = NodeSchema(
+        name="Note",
+        namespace="Testing",
+        attributes=[
+            AttributeSchema(name="name", kind="Text", inherited=True),
+            AttributeSchema(name="serial", kind="Text", inherited=True),
+        ],
+        uniqueness_constraints=[["name__value"], ["serial__value"]],
+    )
+    node.attributes[0].source_attribute_id = "attr-title"
+    node.attributes[1].source_attribute_id = "attr-code"
+    return node
+
+
 TITLE_RENAMED_ON_GENERIC = (
     SchemaValueRef(kind=GENERIC_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="title", property_name="name"),
+    INHERIT_FROM_GENERIC,
+)
+CODE_RENAMED_ON_GENERIC = (
+    SchemaValueRef(kind=GENERIC_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="code", property_name="name"),
     INHERIT_FROM_GENERIC,
 )
 
@@ -269,6 +299,29 @@ INHERIT_FROM_INTERFACE_TEST_CASES: list[InheritFromInterfaceTestCase] = [
             SchemaDerivation(derived=_node_value(NODE_KIND, "order_by"), sources=TITLE_RENAMED_ON_GENERIC),
             SchemaDerivation(derived=_node_value(NODE_KIND, "default_filter"), sources=TITLE_RENAMED_ON_GENERIC),
             SchemaDerivation(derived=_node_value(NODE_KIND, "display_labels"), sources=TITLE_RENAMED_ON_GENERIC),
+        ],
+    ),
+    InheritFromInterfaceTestCase(
+        name="each_uniqueness_constraint_of_the_node_rewritten_after_the_rename_that_it_names",
+        interface=_generic_with_renamed_title_and_code,
+        node=_note_with_a_constraint_on_each_inherited_attribute,
+        expected=[
+            SchemaDerivation(
+                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="code__value"),
+                sources=CODE_RENAMED_ON_GENERIC,
+            ),
+            SchemaDerivation(
+                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="name__value"),
+                sources=TITLE_RENAMED_ON_GENERIC,
+            ),
+            SchemaDerivation(
+                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="serial__value"),
+                sources=CODE_RENAMED_ON_GENERIC,
+            ),
+            SchemaDerivation(
+                derived=_node_value(NODE_KIND, "uniqueness_constraints", entry="title__value"),
+                sources=TITLE_RENAMED_ON_GENERIC,
+            ),
         ],
     ),
     InheritFromInterfaceTestCase(

@@ -180,7 +180,7 @@ def cause_matrix_base_schemas() -> dict[str, SchemaBranch]:
         for schema_root in (SchemaRoot(**internal_schema), SchemaRoot(**core_models)):
             schema_root.generate_uuid()
             schema.load_schema(schema=schema_root)
-        schema.load_schema(schema=context.schema_file())
+        schema.load_schema(schema=context.base_schema_file())
         schema.process()
         base_schemas[context.name] = schema
     return base_schemas
@@ -313,6 +313,7 @@ def test_the_refusal_line_of_every_validation_of_a_schema_change_names_an_operat
 
 ASSET_TAG_ATTRIBUTE = "asset_tag"
 HOSTNAME_ATTRIBUTE = "hostname"
+LABEL_ATTRIBUTE = "label"
 BAY_ATTRIBUTE = "bay"
 MOUNTED_NAME = "Mounted"
 MOUNTED_KIND = f"{MATRIX_NAMESPACE}{MOUNTED_NAME}"
@@ -504,6 +505,10 @@ def _remove_the_attribute_of_the_human_friendly_id(schema_file: MatrixFile) -> N
     subject = schema_file.subject
     subject.get_attribute(name=NAME_ATTRIBUTE).state = HashableModelState.ABSENT
     subject.human_friendly_id = []
+
+
+def _remove_role(schema_file: MatrixFile) -> None:
+    schema_file.subject.get_attribute(name=ROLE_ATTRIBUTE).state = HashableModelState.ABSENT
 
 
 @dataclass(frozen=True)
@@ -752,6 +757,34 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
+    ExactCausesCase(
+        name="attribute_of_an_inherited_uniqueness_constraint_removed_from_the_generic",
+        context=GENERIC_CONTEXT,
+        change=_remove_role,
+        expected_operations=[
+            OperationTarget(
+                operation_type=SchemaOperationType.ELEMENT_REMOVE, kind=EQUIPMENT_KIND, element_name=ROLE_ATTRIBUTE
+            ),
+        ],
+        expected_items=[
+            *_migration_and_validation(
+                name="attribute.unique.update", schema_path="schema/MatrixEquipment/serial/unique", causes=[_derived(0)]
+            ),
+            *_migration_and_validation(
+                name="node.attribute.remove", schema_path="schema/MatrixEquipment/role", causes=[_stated(0)]
+            ),
+            *_migration_and_validation(
+                name="node.uniqueness_constraints.update",
+                schema_path="schema/MatrixDevice/uniqueness_constraints",
+                causes=[_derived(0)],
+            ),
+            *_migration_and_validation(
+                name="node.uniqueness_constraints.update",
+                schema_path="schema/MatrixEquipment/uniqueness_constraints",
+                causes=[_derived(0)],
+            ),
+        ],
+    ),
 ]
 
 
@@ -796,6 +829,62 @@ def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
             schema_path="schema/MatrixDevice/uniqueness_constraints",
             causes=[],
         )
+    )
+
+
+def test_a_rename_that_one_uniqueness_constraint_names_is_no_cause_of_the_change_of_another(
+    cause_matrix_base_schemas: dict[str, SchemaBranch],
+) -> None:
+    branch_schema = cause_matrix_base_schemas[NODE_CONTEXT.name].duplicate()
+    device = branch_schema.get(name=DEVICE_KIND)
+    device.uniqueness_constraints = [
+        [f"{SERIAL_ATTRIBUTE}__value", f"{LEGACY_CODE_ATTRIBUTE}__value"],
+        [f"{NAME_ATTRIBUTE}__value"],
+    ]
+    branch_schema.set(name=DEVICE_KIND, schema=device)
+    schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
+    subject = schema_file.subject
+    subject.get_attribute(name=SERIAL_ATTRIBUTE).state = HashableModelState.ABSENT
+    subject.get_attribute(name=NAME_ATTRIBUTE).name = LABEL_ATTRIBUTE
+    subject.human_friendly_id = [f"{LABEL_ATTRIBUTE}__value"]
+
+    candidate = build_schema_candidate_builder().from_schema_root(
+        branch_schema=branch_schema, schema_root=schema_file.root, default_branch_schema=branch_schema
+    )
+
+    assert _operation_targets(candidate) == [
+        OperationTarget(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE, kind=DEVICE_KIND, element_name=SERIAL_ATTRIBUTE
+        ),
+        OperationTarget(
+            operation_type=SchemaOperationType.NODE_PROPERTY, kind=DEVICE_KIND, property_name="human_friendly_id"
+        ),
+        OperationTarget(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=DEVICE_KIND,
+            element_name=NAME_ATTRIBUTE,
+            property_name="name",
+        ),
+    ]
+    assert _item_causes(candidate) == _sorted_item_causes(
+        [
+            *_migration_and_validation(
+                name="attribute.name.update", schema_path="schema/MatrixDevice/label/name", causes=[_stated(2)]
+            ),
+            *_migration_and_validation(
+                name="attribute.unique.update",
+                schema_path="schema/MatrixDevice/legacy_code/unique",
+                causes=[_derived(0)],
+            ),
+            *_migration_and_validation(
+                name="node.attribute.remove", schema_path="schema/MatrixDevice/serial", causes=[_stated(0)]
+            ),
+            *_migration_and_validation(
+                name="node.uniqueness_constraints.update",
+                schema_path="schema/MatrixDevice/uniqueness_constraints",
+                causes=[_derived(0), _derived(2)],
+            ),
+        ]
     )
 
 

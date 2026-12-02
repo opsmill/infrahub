@@ -142,6 +142,17 @@ def _rename_delta_beside_a_duplicate_constraint(node: NodeSchema, changes: Field
     _rename_delta(node=node, changes=changes)
 
 
+def _remove_owner_and_rename_gamma(node: NodeSchema, changes: FieldNameChanges) -> None:
+    _remove_owner(node=node, changes=changes)
+    _rename_attribute(node=node, changes=changes, old_name="gamma", new_name="label")
+
+
+def _remove_gamma_and_owner_of_two_constraints_that_become_one(node: NodeSchema, changes: FieldNameChanges) -> None:
+    node.uniqueness_constraints = [["alpha__value", "gamma__value"], ["alpha__value", "owner__name__value"]]
+    _remove_gamma(node=node, changes=changes)
+    _remove_owner(node=node, changes=changes)
+
+
 def _widget_property(property_name: str, entry: str | None = None) -> SchemaValueRef:
     return SchemaValueRef(kind=WIDGET_KIND, path_type=SchemaPathType.NODE, property_name=property_name, entry=entry)
 
@@ -155,6 +166,7 @@ def _removed_element(path_type: SchemaPathType, name: str) -> SchemaValueRef:
 
 
 HOSTNAME_RENAMED = _renamed_element(path_type=SchemaPathType.ATTRIBUTE, name_after="hostname")
+LABEL_RENAMED = _renamed_element(path_type=SchemaPathType.ATTRIBUTE, name_after="label")
 GAMMA_REMOVED = _removed_element(path_type=SchemaPathType.ATTRIBUTE, name="gamma")
 OWNER_REMOVED = _removed_element(path_type=SchemaPathType.RELATIONSHIP, name="owner")
 
@@ -236,17 +248,17 @@ REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
                 derived=_widget_property(
                     property_name="uniqueness_constraints", entry="alpha__value,owner__name__value"
                 ),
-                sources=(HOSTNAME_RENAMED, GAMMA_REMOVED),
+                sources=(HOSTNAME_RENAMED,),
             ),
             SchemaDerivation(
                 derived=_widget_property(property_name="uniqueness_constraints", entry="gamma__value"),
-                sources=(HOSTNAME_RENAMED, GAMMA_REMOVED),
+                sources=(GAMMA_REMOVED,),
             ),
             SchemaDerivation(
                 derived=_widget_property(
                     property_name="uniqueness_constraints", entry="hostname__value,owner__name__value"
                 ),
-                sources=(HOSTNAME_RENAMED, GAMMA_REMOVED),
+                sources=(HOSTNAME_RENAMED,),
             ),
             SchemaDerivation(derived=_widget_property(property_name="human_friendly_id"), sources=(HOSTNAME_RENAMED,)),
             SchemaDerivation(derived=_widget_property(property_name="display_labels"), sources=(GAMMA_REMOVED,)),
@@ -267,6 +279,52 @@ REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
                 ),
                 sources=(OWNER_REMOVED,),
             ),
+        ],
+    ),
+    RewriteRecordsCase(
+        name="relationship_of_a_constraint_removed_and_attribute_of_another_constraint_renamed",
+        change=_remove_owner_and_rename_gamma,
+        expected=[
+            SchemaDerivation(
+                derived=_widget_property(property_name="uniqueness_constraints", entry="alpha__value"),
+                sources=(OWNER_REMOVED,),
+            ),
+            SchemaDerivation(
+                derived=_widget_property(
+                    property_name="uniqueness_constraints", entry="alpha__value,owner__name__value"
+                ),
+                sources=(OWNER_REMOVED,),
+            ),
+            SchemaDerivation(
+                derived=_widget_property(property_name="uniqueness_constraints", entry="gamma__value"),
+                sources=(LABEL_RENAMED,),
+            ),
+            SchemaDerivation(
+                derived=_widget_property(property_name="uniqueness_constraints", entry="label__value"),
+                sources=(LABEL_RENAMED,),
+            ),
+            SchemaDerivation(derived=_widget_property(property_name="display_labels"), sources=(LABEL_RENAMED,)),
+        ],
+    ),
+    RewriteRecordsCase(
+        name="two_constraints_that_become_one_after_a_removal_in_each",
+        change=_remove_gamma_and_owner_of_two_constraints_that_become_one,
+        expected=[
+            SchemaDerivation(
+                derived=_widget_property(property_name="uniqueness_constraints", entry="alpha__value"),
+                sources=(GAMMA_REMOVED, OWNER_REMOVED),
+            ),
+            SchemaDerivation(
+                derived=_widget_property(property_name="uniqueness_constraints", entry="alpha__value,gamma__value"),
+                sources=(GAMMA_REMOVED,),
+            ),
+            SchemaDerivation(
+                derived=_widget_property(
+                    property_name="uniqueness_constraints", entry="alpha__value,owner__name__value"
+                ),
+                sources=(OWNER_REMOVED,),
+            ),
+            SchemaDerivation(derived=_widget_property(property_name="display_labels"), sources=(GAMMA_REMOVED,)),
         ],
     ),
     RewriteRecordsCase(

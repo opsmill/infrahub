@@ -16,6 +16,9 @@ A case changes one of three kinds of a context: the kind under test, which holds
 relationships; the node, which takes the properties that only a node has; or the generic, which takes the properties
 that only a generic has. In the context of a node, the kind under test and the node are the same kind.
 
+The base schema of a context can hold a value that no schema file of the context states, which the load keeps: the
+generic of `generic_with_inheriting_node` has a uniqueness constraint of `serial` and `role`, which the node inherits.
+
 The legacy `regex`, `min_length` and `max_length` that an attribute states outside `parameters` are the
 `attribute_regex`, `attribute_min_length` and `attribute_max_length` cases. A change of `parameters` whole is a change
 of the attribute kind that changes the class of its parameters. The rename of a kind that has a template is the pair
@@ -279,6 +282,12 @@ def _generic_context() -> SchemaRoot:
     return _with_surrounding_kinds(generics=[equipment], nodes=[device])
 
 
+def _constrain_serial_and_role_of_the_generic(root: SchemaRoot) -> None:
+    for generic in root.generics:
+        if generic.kind == EQUIPMENT_KIND:
+            generic.uniqueness_constraints = [[f"{SERIAL_ATTRIBUTE}__value", f"{ROLE_ATTRIBUTE}__value"]]
+
+
 def _profile_context() -> SchemaRoot:
     return _with_surrounding_kinds(generics=[], nodes=[_device(generate_profile=True)])
 
@@ -333,9 +342,19 @@ class MatrixContext:
     generic_kind: str | None
     """The generic whose properties that only a generic has a case changes, when the context has one."""
 
+    base_change: Callable[[SchemaRoot], None] | None = None
+    """Changes the kinds that the base schema is loaded from, for a value that the branch holds and no file states."""
+
     def schema_file(self) -> SchemaRoot:
         """Return a new copy of the kinds of the context, with the IDs that the base schema holds."""
         return _with_stable_ids(self.definitions())
+
+    def base_schema_file(self) -> SchemaRoot:
+        """Return a new copy of the kinds that the base schema of the context is loaded from."""
+        schema_file = self.schema_file()
+        if self.base_change is not None:
+            self.base_change(schema_file)
+        return schema_file
 
 
 NODE_CONTEXT = MatrixContext(
@@ -347,6 +366,7 @@ GENERIC_CONTEXT = MatrixContext(
     subject_kind=EQUIPMENT_KIND,
     node_kind=DEVICE_KIND,
     generic_kind=EQUIPMENT_KIND,
+    base_change=_constrain_serial_and_role_of_the_generic,
 )
 PROFILE_CONTEXT = MatrixContext(
     name="node_with_profile",

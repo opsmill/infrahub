@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaPathType
-from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
+from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, rewrite_schema_paths
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Collection, Iterable, Mapping
 
     from infrahub.core.schema.basenode_schema import BaseNodeSchema
 
@@ -75,35 +76,65 @@ def uniqueness_constraints_derivations(
     *,
     kind: str,
     before: list[list[str]] | None,
+    rewritten: list[list[str]],
     after: list[list[str]] | None,
-    sources: tuple[SchemaValueRef, ...],
+    sources: Callable[[list[str]], tuple[SchemaValueRef, ...]],
 ) -> list[SchemaDerivation]:
-    """Return one record for each uniqueness constraint of a kind that is in only one of the two lists.
+    """Return one record for each uniqueness constraint that a rewrite of the paths put in only one of the two lists.
 
-    A change that keeps the same constraints, such as a removed duplicate, gives one record for the whole list.
+    `rewritten` holds the paths that the rewrite made of each constraint before, in the same order, and an empty list
+    for a constraint that lost every path. A record takes the sources that `sources` gives for the paths of the
+    constraints it comes from: the constraint itself when it is only in the list before, and each constraint that the
+    rewrite turned into it when it is only in the list after. A change that keeps the same constraints, such as a
+    removed duplicate, gives one record for the whole list, with the sources of every path before.
+
+    Raises:
+        ValueError: When `rewritten` does not hold one item for each constraint before.
+
     """
     if (before or []) == (after or []):
         return []
+    paths_by_entry: defaultdict[str, list[str]] = defaultdict(list)
+    for constraint_paths, rewritten_paths in zip(before or [], rewritten, strict=True):
+        paths_by_entry[uniqueness_constraint_entry(paths=constraint_paths)].extend(constraint_paths)
+        if rewritten_paths:
+            paths_by_entry[uniqueness_constraint_entry(paths=rewritten_paths)].extend(constraint_paths)
     entries_before = {uniqueness_constraint_entry(paths=paths) for paths in before or []}
     entries_after = {uniqueness_constraint_entry(paths=paths) for paths in after or []}
-    changed_entries: list[str | None] = [*sorted(entries_before ^ entries_after)] or [None]
-    return [
-        SchemaDerivation(
-            derived=SchemaValueRef(
-                kind=kind, path_type=SchemaPathType.NODE, property_name=UNIQUENESS_CONSTRAINTS_PROPERTY, entry=entry
-            ),
-            sources=sources,
-        )
-        for entry in changed_entries
-    ]
+    if changed_entries := sorted(entries_before ^ entries_after):
+        return [
+            _uniqueness_constraints_derivation(kind=kind, entry=entry, sources=sources(paths_by_entry[entry]))
+            for entry in changed_entries
+        ]
+    every_path_before = [path for paths in before or [] for path in paths]
+    return [_uniqueness_constraints_derivation(kind=kind, entry=None, sources=sources(every_path_before))]
+
+
+def _uniqueness_constraints_derivation(
+    *, kind: str, entry: str | None, sources: tuple[SchemaValueRef, ...]
+) -> SchemaDerivation:
+    return SchemaDerivation(
+        derived=SchemaValueRef(
+            kind=kind, path_type=SchemaPathType.NODE, property_name=UNIQUENESS_CONSTRAINTS_PROPERTY, entry=entry
+        ),
+        sources=sources,
+    )
 
 
 def path_property_derivations(
-    *, before: BaseNodeSchema, after: BaseNodeSchema, sources: tuple[SchemaValueRef, ...]
+    *,
+    before: BaseNodeSchema,
+    after: BaseNodeSchema,
+    deleted_field_names: Collection[str],
+    renamed_field_names: Mapping[str, str],
+    sources: Callable[[list[str]], tuple[SchemaValueRef, ...]],
 ) -> list[SchemaDerivation]:
     """Return the records of the path properties that differ between two versions of a kind, in the order of the properties.
 
-    The uniqueness constraints give one record for each constraint that is in only one version.
+    The second version holds the paths of the first, rewritten to the new names of the renamed fields and without the
+    paths of the deleted fields. A record takes the sources that `sources` gives for the paths of its property in the
+    first version. The uniqueness constraints give one record for each constraint that is in only one version, from the
+    paths of the constraints that it comes from.
     """
     derivations: list[SchemaDerivation] = []
     for property_name in SCHEMA_PATH_PROPERTIES:
@@ -112,15 +143,33 @@ def path_property_derivations(
                 uniqueness_constraints_derivations(
                     kind=after.kind,
                     before=before.uniqueness_constraints,
+                    rewritten=[
+                        rewrite_schema_paths(
+                            schema_paths=constraint_paths,
+                            renamed_field_names=renamed_field_names,
+                            deleted_field_names=deleted_field_names,
+                        )
+                        for constraint_paths in before.uniqueness_constraints or []
+                    ],
                     after=after.uniqueness_constraints,
                     sources=sources,
                 )
             )
-        elif getattr(before, property_name) != getattr(after, property_name):
+            continue
+        value_before = getattr(before, property_name)
+        if value_before != getattr(after, property_name):
             derivations.append(
                 SchemaDerivation(
                     derived=SchemaValueRef(kind=after.kind, path_type=SchemaPathType.NODE, property_name=property_name),
-                    sources=sources,
+                    sources=sources(_schema_paths(value=value_before)),
                 )
             )
     return derivations
+
+
+def _schema_paths(value: list[str] | str | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return value

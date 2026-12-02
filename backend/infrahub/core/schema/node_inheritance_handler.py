@@ -1,3 +1,5 @@
+from functools import partial
+
 from infrahub.core.constants import OBJECT_TEMPLATE_RELATIONSHIP_NAME, PROFILES_RELATIONSHIP_NAME, SchemaPathType
 
 from .derivation import (
@@ -196,7 +198,7 @@ class NodeInheritanceHandler:
         ]
 
     def _renamed_attribute_sources(
-        self, node: NodeSchema, interface: GenericSchema, renamed_attrs: dict[str, str], paths: list[str]
+        self, paths: list[str], node: NodeSchema, interface: GenericSchema, renamed_attrs: dict[str, str]
     ) -> tuple[SchemaValueRef, ...]:
         named_new_names = [
             new_name
@@ -322,17 +324,13 @@ class NodeInheritanceHandler:
             for constraint_paths in node.uniqueness_constraints
         ]
         node.uniqueness_constraints = updated_constraints
-        if updated_constraints == constraints_before:
-            return []
         return uniqueness_constraints_derivations(
             kind=node.kind,
             before=constraints_before,
+            rewritten=updated_constraints,
             after=updated_constraints,
-            sources=self._renamed_attribute_sources(
-                node=node,
-                interface=interface,
-                renamed_attrs=renamed_attrs,
-                paths=[path for constraint_paths in constraints_before for path in constraint_paths],
+            sources=partial(
+                self._renamed_attribute_sources, node=node, interface=interface, renamed_attrs=renamed_attrs
             ),
         )
 

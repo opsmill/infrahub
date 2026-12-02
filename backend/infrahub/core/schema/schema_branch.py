@@ -5,6 +5,7 @@ import copy
 import hashlib
 import keyword
 from collections import defaultdict
+from functools import partial
 from itertools import chain, combinations
 from typing import TYPE_CHECKING, Any, Self, TypedDict
 
@@ -62,6 +63,7 @@ from infrahub.core.schema.attribute_parameters import (
     TextAttributeParameters,
 )
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
+from infrahub.core.schema.basenode_schema import schema_path_field_name
 from infrahub.core.schema.definitions.core import core_profile_schema_definition
 from infrahub.core.schema.derivation import (
     INHERIT_FROM_PROPERTY,
@@ -164,6 +166,33 @@ def _uniqueness_constraint_value(*, kind: str, paths: list[str]) -> SchemaValueR
         path_type=SchemaPathType.NODE,
         property_name=UNIQUENESS_CONSTRAINTS_PROPERTY,
         entry=uniqueness_constraint_entry(paths=paths),
+    )
+
+
+def _removed_inherited_element_sources(
+    paths: list[str], *, node: NodeSchema, attribute_names: list[str], relationship_names: list[str]
+) -> tuple[SchemaValueRef, ...]:
+    """Return the sources of a path property of a node whose value named these paths before the removal."""
+    named = {schema_path_field_name(schema_path=path) for path in paths}
+    named_attribute_names = sorted(name for name in attribute_names if name in named)
+    named_relationship_names = sorted(name for name in relationship_names if name in named)
+    if not named_attribute_names and not named_relationship_names:
+        # Only the removal of a duplicate uniqueness constraint changes a value that names no removed element.
+        named_attribute_names, named_relationship_names = sorted(attribute_names), sorted(relationship_names)
+    # A load deletes a removed element from its generic before processing, so the generic may no longer hold it.
+    return (
+        *(
+            SchemaValueRef(kind=generic_kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name)
+            for attribute_name in named_attribute_names
+            for generic_kind in node.inherit_from
+        ),
+        *(
+            _relationship_value(kind=generic_kind, relationship_name=relationship_name)
+            for relationship_name in named_relationship_names
+            for generic_kind in node.inherit_from
+        ),
+        # The generic that the node stopped inheriting from is no longer in the list, so no entry names it.
+        _node_property_value(kind=node.kind, property_name=INHERIT_FROM_PROPERTY),
     )
 
 
@@ -2642,27 +2671,6 @@ class SchemaBranch:
         self._generate_weight_templates()
         self._generate_generics_templates_weight()
 
-    def _removed_inherited_element_sources(
-        self, node: NodeSchema, attribute_names: list[str], relationship_names: list[str]
-    ) -> tuple[SchemaValueRef, ...]:
-        generics = [self.get_generic(name=generic_name, duplicate=False) for generic_name in node.inherit_from]
-        return (
-            *(
-                SchemaValueRef(kind=generic.kind, path_type=SchemaPathType.ATTRIBUTE, element_name=attribute_name)
-                for attribute_name in sorted(attribute_names)
-                for generic in generics
-                if attribute_name in generic.attribute_names
-            ),
-            *(
-                _relationship_value(kind=generic.kind, relationship_name=relationship_name)
-                for relationship_name in sorted(relationship_names)
-                for generic in generics
-                if relationship_name in generic.relationship_names
-            ),
-            # The generic that the node stopped inheriting from is no longer in the list, so no entry names it.
-            _node_property_value(kind=node.kind, property_name=INHERIT_FROM_PROPERTY),
-        )
-
     def cleanup_inherited_elements(self) -> list[SchemaDerivation]:
         """Mark absent each inherited element that no generic of a node holds, and take its name out of the path properties.
 
@@ -2713,16 +2721,19 @@ class SchemaBranch:
                     rel = node_copy.get_relationship(name=item_name)
                     rel.state = HashableModelState.ABSENT
                 # Expects that field renames are handled elsewhere
-                node_copy.apply_schema_path_updates(
-                    deleted_field_names=set(attributes_to_delete) | set(relationships_to_delete),
-                    renamed_field_name_map={},
-                )
+                deleted_field_names = set(attributes_to_delete) | set(relationships_to_delete)
+                node_copy.apply_schema_path_updates(deleted_field_names=deleted_field_names, renamed_field_name_map={})
                 derivations.extend(
                     path_property_derivations(
                         before=node,
                         after=node_copy,
-                        sources=self._removed_inherited_element_sources(
-                            node=node, attribute_names=attributes_to_delete, relationship_names=relationships_to_delete
+                        deleted_field_names=deleted_field_names,
+                        renamed_field_names={},
+                        sources=partial(
+                            _removed_inherited_element_sources,
+                            node=node,
+                            attribute_names=attributes_to_delete,
+                            relationship_names=relationships_to_delete,
                         ),
                     )
                 )

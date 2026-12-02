@@ -1022,8 +1022,46 @@ def _site_with_every_path_property_on_name() -> NodeSchema:
     return site
 
 
+PLACE_KIND = "TestingPlace"
+
+
+def _location_after_a_load_removed_name() -> GenericSchema:
+    location = _location_without()
+    location.attributes = [attribute for attribute in location.attributes if attribute.name != "name"]
+    return location
+
+
+def _place() -> GenericSchema:
+    return GenericSchema(name="Place", namespace="Testing")
+
+
+def _site_with_a_constraint_on_name_and_shortname(*, inherit_from: list[str]) -> NodeSchema:
+    return _site_with_inherited_elements(
+        inherit_from=inherit_from, uniqueness_constraints=[["name__value", "shortname__value"]]
+    )
+
+
+def _site_with_path_properties_on_name_and_on_owner() -> NodeSchema:
+    site = _site_with_inherited_elements(
+        inherit_from=[LOCATION_KIND],
+        uniqueness_constraints=[["name__value", "shortname__value"], ["owner__name__value"]],
+        order_by=["owner__name__value"],
+    )
+    site.human_friendly_id = ["name__value"]
+    return site
+
+
 NAME_REMOVED_ON_LOCATION = (
     SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="name"),
+    SITE_INHERIT_FROM,
+)
+OWNER_REMOVED_ON_LOCATION = (
+    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.RELATIONSHIP, element_name="owner"),
+    SITE_INHERIT_FROM,
+)
+NAME_REMOVED_ON_EVERY_GENERIC = (
+    SchemaValueRef(kind=LOCATION_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="name"),
+    SchemaValueRef(kind=PLACE_KIND, path_type=SchemaPathType.ATTRIBUTE, element_name="name"),
     SITE_INHERIT_FROM,
 )
 
@@ -1063,6 +1101,42 @@ CLEANUP_INHERITED_ELEMENTS_TEST_CASES: list[StepWithGenericsDerivationsTestCase]
                     SITE_INHERIT_FROM,
                 ),
             ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="path_properties_lose_an_attribute_that_the_load_deleted_from_the_generic",
+        generics=[_location_after_a_load_removed_name(), _place()],
+        nodes=[_site_with_a_constraint_on_name_and_shortname(inherit_from=[LOCATION_KIND, PLACE_KIND])],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="name__value,shortname__value"),
+                sources=NAME_REMOVED_ON_EVERY_GENERIC,
+            ),
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="shortname__value"),
+                sources=NAME_REMOVED_ON_EVERY_GENERIC,
+            ),
+        ],
+    ),
+    StepWithGenericsDerivationsTestCase(
+        name="each_path_property_and_constraint_takes_the_removed_elements_that_it_named",
+        generics=[_location_without(attribute="name", relationship="owner")],
+        nodes=[_site_with_path_properties_on_name_and_on_owner()],
+        expected=[
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="name__value,shortname__value"),
+                sources=NAME_REMOVED_ON_LOCATION,
+            ),
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="owner__name__value"),
+                sources=OWNER_REMOVED_ON_LOCATION,
+            ),
+            SchemaDerivation(
+                derived=_site_value("uniqueness_constraints", entry="shortname__value"),
+                sources=NAME_REMOVED_ON_LOCATION,
+            ),
+            SchemaDerivation(derived=_site_value("human_friendly_id"), sources=NAME_REMOVED_ON_LOCATION),
+            SchemaDerivation(derived=_site_value("order_by"), sources=OWNER_REMOVED_ON_LOCATION),
         ],
     ),
     StepWithGenericsDerivationsTestCase(
