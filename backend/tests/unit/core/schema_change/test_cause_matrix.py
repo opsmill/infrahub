@@ -113,13 +113,15 @@ def _value_at(target_path: SchemaPath) -> SchemaValueRef:
 
 
 @dataclass(frozen=True)
-class _ItemOfProcessing:
+class _ValueChangedByProcessing:
     item: CandidateItem
     value: SchemaValueRef
 
 
-def _items_of_processing(*, processing_run: ProcessingRun, load_diff: SchemaDiff) -> list[_ItemOfProcessing]:
-    # The load gives a kind that it adds no item, and a kind that it removes is absent before processing as after it.
+def _values_changed_by_processing(
+    *, processing_run: ProcessingRun, load_diff: SchemaDiff
+) -> list[_ValueChangedByProcessing]:
+    # The load gives no item for a kind that it adds, and a kind that it removes is absent both before and after processing.
     kinds_added_or_removed = {*load_diff.added, *load_diff.removed}
     unprocessed_schema = processing_run.unprocessed_schema
     diff = unprocessed_schema.diff(other=processing_run.processed_schema)
@@ -135,7 +137,7 @@ def _items_of_processing(*, processing_run: ProcessingRun, load_diff: SchemaDiff
         ),
     ]
     return [
-        _ItemOfProcessing(
+        _ValueChangedByProcessing(
             item=CandidateItem(item_type=item_type, name=name, schema_path=path.get_path()),
             value=_value_at(target_path=target_path),
         )
@@ -146,7 +148,7 @@ def _items_of_processing(*, processing_run: ProcessingRun, load_diff: SchemaDiff
 
 def find_items_changed_by_processing(*, processing_run: ProcessingRun, load_diff: SchemaDiff) -> list[CandidateItem]:
     """Return the migrations, then the validations, of the values that processing changed after the operations."""
-    return [item.item for item in _items_of_processing(processing_run=processing_run, load_diff=load_diff)]
+    return [item.item for item in _values_changed_by_processing(processing_run=processing_run, load_diff=load_diff)]
 
 
 def find_items_changed_by_processing_without_record(
@@ -159,7 +161,7 @@ def find_items_changed_by_processing_without_record(
     derived_values = {replace(derivation.derived, entry=None) for derivation in processing_run.derivations}
     return [
         item.item
-        for item in _items_of_processing(processing_run=processing_run, load_diff=load_diff)
+        for item in _values_changed_by_processing(processing_run=processing_run, load_diff=load_diff)
         if item.value not in derived_values
     ]
 
@@ -621,7 +623,7 @@ def _add_asset_tag_named_in_uniqueness_constraints(schema_file: MatrixFile) -> N
 
 
 @dataclass(frozen=True)
-class ExactCausesCase:
+class ExactCausesTestCase:
     name: str
     context: MatrixContext
     change: Callable[[MatrixFile], None]
@@ -629,8 +631,8 @@ class ExactCausesCase:
     expected_items: list[ItemCauses]
 
 
-EXACT_CAUSES_CASES: list[ExactCausesCase] = [
-    ExactCausesCase(
+EXACT_CAUSES_TEST_CASES: list[ExactCausesTestCase] = [
+    ExactCausesTestCase(
         name="unique_set_on_an_attribute",
         context=NODE_CONTEXT,
         change=make_attribute_unique,
@@ -653,7 +655,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="label_and_human_friendly_id_changed",
         context=NODE_CONTEXT,
         change=_relabel_and_identify_by_serial,
@@ -674,7 +676,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="uniqueness_constraints_set_and_unique_set_on_another_attribute",
         context=NO_HUMAN_FRIENDLY_ID_CONTEXT,
         change=_constrain_name_and_make_role_unique,
@@ -705,7 +707,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="attribute_added_to_a_generic_that_a_node_inherits_from",
         context=GENERIC_CONTEXT,
         change=add_attribute,
@@ -723,7 +725,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="attribute_added_with_unique",
         context=NODE_CONTEXT,
         change=_add_unique_asset_tag,
@@ -743,7 +745,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="new_generic_with_an_attribute_adopted_by_a_node",
         context=NODE_CONTEXT,
         change=_add_new_generic_to_inherit_from,
@@ -768,7 +770,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="existing_generic_adopted_by_a_node",
         context=NODE_CONTEXT,
         change=add_generic_to_inherit_from,
@@ -792,7 +794,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="attribute_added_and_named_in_uniqueness_constraints",
         context=NODE_CONTEXT,
         change=_add_asset_tag_named_in_uniqueness_constraints,
@@ -817,7 +819,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="attribute_named_by_the_path_properties_renamed",
         context=NODE_CONTEXT,
         change=rename_attribute_named_by_path_properties,
@@ -843,7 +845,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="attribute_named_by_the_path_properties_removed",
         context=NODE_CONTEXT,
         change=remove_attribute_named_by_path_properties,
@@ -866,7 +868,7 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
             ),
         ],
     ),
-    ExactCausesCase(
+    ExactCausesTestCase(
         name="attribute_of_an_inherited_uniqueness_constraint_removed_from_the_generic",
         context=GENERIC_CONTEXT,
         change=remove_attribute,
@@ -897,9 +899,9 @@ EXACT_CAUSES_CASES: list[ExactCausesCase] = [
 ]
 
 
-@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in EXACT_CAUSES_CASES])
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in EXACT_CAUSES_TEST_CASES])
 def test_each_item_of_a_schema_change_has_its_exact_causes(
-    test_case: ExactCausesCase, cause_matrix_base_schemas: dict[str, SchemaBranch]
+    test_case: ExactCausesTestCase, cause_matrix_base_schemas: dict[str, SchemaBranch]
 ) -> None:
     base_schema = cause_matrix_base_schemas[test_case.context.name]
     schema_file = MatrixFile(root=test_case.context.schema_file(), context=test_case.context)
