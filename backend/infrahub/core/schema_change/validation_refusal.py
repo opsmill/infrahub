@@ -3,14 +3,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, assert_never
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
-from infrahub.core.schema_change.operations import read_kind_name
+from infrahub.core.schema_change.operation_names import operation_names_after_load
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
     from infrahub.core.path import SchemaPath
+    from infrahub.core.schema_change.operation_names import OperationNames
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 
@@ -44,13 +46,14 @@ class ValidationRefusalRenderer:
         failed = sorted((response for response in responses if response.violations), key=self._order)
         if not failed:
             return None
+        named_operations = operation_names_after_load(operations=operations)
         return "\n".join(
             self._block(
                 response=response,
                 causes=causes_by_validation.get(
                     self._key(name=response.constraint_name, path=response.schema_path), []
                 ),
-                operations=operations,
+                operations=named_operations,
             )
             for response in failed
         )
@@ -66,7 +69,7 @@ class ValidationRefusalRenderer:
         self,
         response: SchemaValidatorPathResponseData,
         causes: Sequence[SchemaItemCause],
-        operations: Sequence[SchemaOperation],
+        operations: Sequence[OperationNames],
     ) -> str:
         line = (
             f"{response.constraint_name} on {self._target(path=response.schema_path)} failed. "
@@ -79,9 +82,9 @@ class ValidationRefusalRenderer:
             return path.schema_kind
         return f"{path.schema_kind}.{path.field_name}"
 
-    def _causes(self, causes: Sequence[SchemaItemCause], operations: Sequence[SchemaOperation]) -> str:
+    def _causes(self, causes: Sequence[SchemaItemCause], operations: Sequence[OperationNames]) -> str:
         phrases = [
-            self._cause(cause=cause, operation=operations[cause.operation_position])
+            self._cause(cause=cause, names=operations[cause.operation_position])
             for cause in sorted(causes, key=lambda cause: cause.operation_position)
         ]
         if not phrases:
@@ -90,35 +93,40 @@ class ValidationRefusalRenderer:
             return f"Cause: {phrases[0]}."
         return f"Causes: {'; '.join(phrases)}."
 
-    def _cause(self, cause: SchemaItemCause, operation: SchemaOperation) -> str:
-        phrase = self._phrase(operation=operation)
+    def _cause(self, cause: SchemaItemCause, names: OperationNames) -> str:
+        phrase = self._phrase(names=names)
         if cause.cause == SchemaOperationCause.DERIVED:
             return f"{phrase} (derived by schema processing)"
         return phrase
 
-    def _phrase(self, operation: SchemaOperation) -> str:
-        # The names come from the operation, so a renamed kind or element appears under its name before the load.
+    def _phrase(self, names: OperationNames) -> str:
+        operation = names.operation
         match operation.operation_type:
             case SchemaOperationType.NODE_ADD:
-                phrase = f"the added {self._node_type(operation=operation)} {operation.kind}"
+                phrase = f"the added {self._node_type(operation=operation)} {names.kind}"
             case SchemaOperationType.NODE_REMOVE:
-                phrase = f"the removal of {operation.kind}"
+                phrase = f"the removal of {names.kind}"
             case SchemaOperationType.NODE_RENAME:
-                phrase = f"the rename of {operation.kind} to {self._kind_after_rename(operation=operation)}"
+                phrase = f"the rename of {operation.kind} to {names.kind}"
             case SchemaOperationType.NODE_PROPERTY:
-                phrase = f"the change of '{operation.property_name}' on {operation.kind}"
+                phrase = f"the change of '{operation.property_name}' on {names.kind}"
             case SchemaOperationType.ELEMENT_ADD:
-                phrase = f"the added {self._element(operation=operation)}"
+                phrase = f"the added {self._element(names=names)}"
             case SchemaOperationType.ELEMENT_REMOVE:
-                phrase = f"the removed {self._element(operation=operation)}"
+                phrase = f"the removed {self._element(names=names)}"
+            case SchemaOperationType.ELEMENT_PROPERTY if operation.property_name == SCHEMA_ELEMENT_NAME_PROPERTY:
+                phrase = (
+                    f"the rename of the {self._element_type(operation=operation)} '{operation.element_name}' "
+                    f"of {names.kind} to '{names.element_name}'"
+                )
             case SchemaOperationType.ELEMENT_PROPERTY:
-                phrase = f"the change of '{operation.property_name}' on the {self._element(operation=operation)}"
+                phrase = f"the change of '{operation.property_name}' on the {self._element(names=names)}"
             case _ as unreachable:
                 assert_never(unreachable)
         return phrase
 
-    def _element(self, operation: SchemaOperation) -> str:
-        return f"{self._element_type(operation=operation)} '{operation.element_name}' of {operation.kind}"
+    def _element(self, names: OperationNames) -> str:
+        return f"{self._element_type(operation=names.operation)} '{names.element_name}' of {names.kind}"
 
     def _node_type(self, operation: SchemaOperation) -> str:
         match operation.node_type:
@@ -130,12 +138,6 @@ class ValidationRefusalRenderer:
                 raise ValueError(f"Operation {operation.operation_type.value} requires 'node_type'")
             case _ as unreachable:
                 assert_never(unreachable)
-
-    def _kind_after_rename(self, operation: SchemaOperation) -> str:
-        kind_name = read_kind_name(value=operation.value)
-        if kind_name is None:
-            raise ValueError(f"Operation {operation.operation_type.value} requires the kind name after the rename")
-        return kind_name.kind
 
     def _element_type(self, operation: SchemaOperation) -> str:
         match operation.section:

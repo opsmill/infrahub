@@ -209,7 +209,7 @@ ALLOCATION_SCOPE_CHANGED = (
 )
 SITE_RENAMED = (
     "relationship.name.update on ScopeDevice.location failed."
-    " Cause: the change of 'name' on the relationship 'site' of ScopeDevice."
+    " Cause: the rename of the relationship 'site' of ScopeDevice to 'location'."
 )
 
 

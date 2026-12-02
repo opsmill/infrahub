@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.constants import HashableModelState, SchemaOperationCause, SchemaPathType
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import GenericSchema, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
 from infrahub.core.schema.derivation import SchemaValueRef
@@ -19,6 +20,7 @@ from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOper
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_elements import find_element, find_element_by_id
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
@@ -217,6 +219,8 @@ def _build_candidate_builder(processor: SchemaProcessor) -> SchemaCandidateBuild
 class MatrixRun:
     candidate: SchemaCandidate
     processing_runs: list[ProcessingRun]
+    branch_schema: SchemaBranch
+    """The schema that the candidate was built from, shared by the session."""
 
 
 @pytest.fixture(scope="module", params=[pytest.param(pair, id=pair.name) for pair in CAUSE_MATRIX_PAIRS])
@@ -241,7 +245,7 @@ def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schema_build: C
     assert _kind_hashes(schema=base_schema) == cause_matrix_base_schema_build.kind_hashes[pair.context.name], (
         f"building the candidate changed the base schema of the context {pair.context.name}"
     )
-    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs)
+    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs, branch_schema=base_schema)
 
 
 def test_every_migration_and_validation_of_a_schema_change_has_a_cause(matrix_run: MatrixRun) -> None:
@@ -317,19 +321,40 @@ def refusal_lines(candidate: SchemaCandidate) -> list[RefusalLine]:
 class OperationCause:
     operation: SchemaOperation
     cause: SchemaOperationCause
+    kind: str
+    """The kind that the operation acts on, by its name after the load."""
+
+    element_name: str | None
+    """The attribute or relationship that the operation acts on, by its name after the load."""
 
 
-def _phrase_names_the_operation(phrase: str, operation: SchemaOperation) -> bool:
+def cause_without_rename(operation: SchemaOperation, cause: SchemaOperationCause) -> OperationCause:
+    """Return the cause of an operation on a kind and an element that the load does not rename."""
+    return OperationCause(operation=operation, cause=cause, kind=operation.kind, element_name=operation.element_name)
+
+
+def _phrase_names_the_operation(phrase: str, cause: OperationCause) -> bool:
+    operation = cause.operation
+    kinds = [cause.kind]
+    quoted_names = [cause.element_name, operation.property_name]
+    if operation.operation_type == SchemaOperationType.NODE_RENAME:
+        kinds.append(operation.kind)
+    elif (
+        operation.operation_type == SchemaOperationType.ELEMENT_PROPERTY
+        and operation.property_name == SCHEMA_ELEMENT_NAME_PROPERTY
+    ):
+        quoted_names = [operation.element_name, cause.element_name]
     # A whole word, because the kind of a template, a profile or a renamed kind holds the kind it comes from.
-    if re.search(rf"\b{re.escape(operation.kind)}\b", phrase) is None:
+    if any(re.search(rf"\b{re.escape(kind)}\b", phrase) is None for kind in kinds):
         return False
-    return all(f"'{name}'" in phrase for name in (operation.element_name, operation.property_name) if name)
+    return all(f"'{name}'" in phrase for name in quoted_names if name)
 
 
 def causes_text_names_each_cause(causes_text: str, causes: Sequence[OperationCause]) -> bool:
     """Return whether the causes of a refusal line hold one phrase for each cause, in order, that names its operation.
 
-    A phrase carries the derived label when its cause is derived, and only then.
+    A phrase names the kind and the element by their names after the load, and a rename names the name before too. A
+    phrase carries the derived label when its cause is derived, and only then.
     """
     prefix = ONE_CAUSE_PREFIX if len(causes) == 1 else SEVERAL_CAUSES_PREFIX
     if not causes or not causes_text.startswith(prefix) or not causes_text.endswith("."):
@@ -339,18 +364,61 @@ def causes_text_names_each_cause(causes_text: str, causes: Sequence[OperationCau
         return False
     return all(
         phrase.endswith(DERIVED_LABEL) == (cause.cause == SchemaOperationCause.DERIVED)
-        and _phrase_names_the_operation(phrase=phrase.removesuffix(DERIVED_LABEL), operation=cause.operation)
+        and _phrase_names_the_operation(phrase=phrase.removesuffix(DERIVED_LABEL), cause=cause)
         for phrase, cause in zip(phrases, causes, strict=True)
     )
 
 
-def find_refusal_lines_without_their_operations(candidate: SchemaCandidate) -> list[RefusalLine]:
+class _NamesByID:
+    """Names what an operation acts on as after the load, through the IDs of the two schemas, not the renames of the load."""
+
+    def __init__(self, branch_schema: SchemaBranch, candidate_schema: SchemaBranch) -> None:
+        self.branch_schema = branch_schema
+        self.candidate_schema = candidate_schema
+        self.kinds_after_by_id = {
+            kind_id: name
+            for name, kind_id in candidate_schema.get_all_kind_id_map(nodes_and_generics_only=True).items()
+            if kind_id is not None
+        }
+
+    def cause(self, operation: SchemaOperation, cause: SchemaOperationCause) -> OperationCause:
+        """Return the cause of the operation, which keeps the names of an added or removed kind or element."""
+        kept = cause_without_rename(operation=operation, cause=cause)
+        if operation.operation_type == SchemaOperationType.NODE_ADD or not self.branch_schema.has(name=operation.kind):
+            return kept
+        kind_before = self.branch_schema.get(name=operation.kind, duplicate=False)
+        kind = self.kinds_after_by_id.get(kind_before.id) if kind_before.id is not None else None
+        if kind is None:
+            return kept
+        if (
+            operation.operation_type == SchemaOperationType.ELEMENT_ADD
+            or operation.section is None
+            or operation.element_name is None
+        ):
+            return replace(kept, kind=kind)
+        element_before = find_element(node=kind_before, section=operation.section, name=operation.element_name)
+        if element_before is None or element_before.id is None:
+            return replace(kept, kind=kind)
+        element_after = find_element_by_id(
+            node=self.candidate_schema.get(name=kind, duplicate=False),
+            section=operation.section,
+            element_id=element_before.id,
+        )
+        if element_after is None:
+            return replace(kept, kind=kind)
+        return replace(kept, kind=kind, element_name=element_after.name)
+
+
+def find_refusal_lines_without_their_operations(
+    candidate: SchemaCandidate, branch_schema: SchemaBranch
+) -> list[RefusalLine]:
     """Return the refusal lines of the validations of a candidate that do not name each operation that caused them."""
+    names = _NamesByID(branch_schema=branch_schema, candidate_schema=candidate.schema)
     lines: list[RefusalLine] = []
     for constraint in candidate.validation.constraints:
         line = _refusal_line(candidate=candidate, constraint=constraint)
         causes = [
-            OperationCause(operation=candidate.operations[cause.operation_position], cause=cause.cause)
+            names.cause(operation=candidate.operations[cause.operation_position], cause=cause.cause)
             for cause in sorted(constraint.causes, key=lambda cause: cause.operation_position)
         ]
         if not causes_text_names_each_cause(causes_text=line.causes_text, causes=causes):
@@ -361,7 +429,12 @@ def find_refusal_lines_without_their_operations(candidate: SchemaCandidate) -> l
 def test_the_refusal_line_of_every_validation_of_a_schema_change_names_an_operation_of_the_load(
     matrix_run: MatrixRun,
 ) -> None:
-    assert find_refusal_lines_without_their_operations(matrix_run.candidate) == []
+    assert (
+        find_refusal_lines_without_their_operations(
+            candidate=matrix_run.candidate, branch_schema=matrix_run.branch_schema
+        )
+        == []
+    )
 
 
 LABEL_ATTRIBUTE = "label"
@@ -393,6 +466,32 @@ DEVICE_LABEL_SET = SchemaOperation(
     value=DEVICE_LABEL,
     previous_value="Device",
 )
+BOX_KIND = f"{MATRIX_NAMESPACE}Box"
+FUNCTION_ATTRIBUTE = "function"
+DEVICE_RENAMED = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_RENAME,
+    kind=DEVICE_KIND,
+    value={"name": "Box", "namespace": MATRIX_NAMESPACE},
+    previous_value={"name": "Device", "namespace": MATRIX_NAMESPACE},
+)
+ROLE_RENAMED = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=DEVICE_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name=ROLE_ATTRIBUTE,
+    property_name="name",
+    value=FUNCTION_ATTRIBUTE,
+    previous_value=ROLE_ATTRIBUTE,
+)
+ROLE_OPTIONAL_SET = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=DEVICE_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name=ROLE_ATTRIBUTE,
+    property_name="optional",
+    value=False,
+    previous_value=True,
+)
 
 
 @dataclass(frozen=True)
@@ -411,15 +510,15 @@ CAUSES_TEXT_TEST_CASES: list[CausesTextTestCase] = [
             "the change of 'uniqueness_constraints' on MatrixDevice (derived by schema processing)."
         ),
         causes=[
-            OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
-            OperationCause(operation=DEVICE_CONSTRAINTS_SET, cause=SchemaOperationCause.DERIVED),
+            cause_without_rename(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
+            cause_without_rename(operation=DEVICE_CONSTRAINTS_SET, cause=SchemaOperationCause.DERIVED),
         ],
         expected=True,
     ),
     CausesTextTestCase(
         name="kind_named_only_inside_a_longer_kind",
         causes_text="Cause: the change of 'label' on TemplateMatrixDevice.",
-        causes=[OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED)],
+        causes=[cause_without_rename(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED)],
         expected=False,
     ),
     CausesTextTestCase(
@@ -429,15 +528,15 @@ CAUSES_TEXT_TEST_CASES: list[CausesTextTestCase] = [
             "the change of 'unique' on the attribute 'serial' of MatrixDevice."
         ),
         causes=[
-            OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
-            OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED),
+            cause_without_rename(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
+            cause_without_rename(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED),
         ],
         expected=False,
     ),
     CausesTextTestCase(
         name="derived_cause_without_the_derived_label",
         causes_text="Cause: the change of 'unique' on the attribute 'serial' of MatrixDevice.",
-        causes=[OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.DERIVED)],
+        causes=[cause_without_rename(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.DERIVED)],
         expected=False,
     ),
     CausesTextTestCase(
@@ -445,22 +544,104 @@ CAUSES_TEXT_TEST_CASES: list[CausesTextTestCase] = [
         causes_text=(
             "Cause: the change of 'unique' on the attribute 'serial' of MatrixDevice (derived by schema processing)."
         ),
-        causes=[OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED)],
+        causes=[cause_without_rename(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED)],
         expected=False,
     ),
     CausesTextTestCase(
         name="fewer_phrases_than_causes",
         causes_text="Causes: the change of 'unique' on the attribute 'serial' of MatrixDevice.",
         causes=[
-            OperationCause(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
-            OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED),
+            cause_without_rename(operation=SERIAL_UNIQUE_SET, cause=SchemaOperationCause.STATED),
+            cause_without_rename(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED),
         ],
         expected=False,
     ),
     CausesTextTestCase(
         name="one_cause_after_the_prefix_of_several",
         causes_text="Causes: the change of 'label' on MatrixDevice.",
-        causes=[OperationCause(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED)],
+        causes=[cause_without_rename(operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED)],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="renamed_attribute_named_after_the_load",
+        causes_text="Cause: the change of 'optional' on the attribute 'function' of MatrixDevice.",
+        causes=[
+            OperationCause(
+                operation=ROLE_OPTIONAL_SET,
+                cause=SchemaOperationCause.STATED,
+                kind=DEVICE_KIND,
+                element_name=FUNCTION_ATTRIBUTE,
+            )
+        ],
+        expected=True,
+    ),
+    CausesTextTestCase(
+        name="renamed_attribute_named_before_the_load",
+        causes_text="Cause: the change of 'optional' on the attribute 'role' of MatrixDevice.",
+        causes=[
+            OperationCause(
+                operation=ROLE_OPTIONAL_SET,
+                cause=SchemaOperationCause.STATED,
+                kind=DEVICE_KIND,
+                element_name=FUNCTION_ATTRIBUTE,
+            )
+        ],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="renamed_kind_named_before_the_load",
+        causes_text="Cause: the change of 'label' on MatrixDevice.",
+        causes=[
+            OperationCause(
+                operation=DEVICE_LABEL_SET, cause=SchemaOperationCause.STATED, kind=BOX_KIND, element_name=None
+            )
+        ],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="kind_rename_with_the_kind_before_and_after",
+        causes_text="Cause: the rename of MatrixDevice to MatrixBox.",
+        causes=[
+            OperationCause(
+                operation=DEVICE_RENAMED, cause=SchemaOperationCause.STATED, kind=BOX_KIND, element_name=None
+            )
+        ],
+        expected=True,
+    ),
+    CausesTextTestCase(
+        name="kind_rename_without_the_kind_before",
+        causes_text="Cause: the change of the name of MatrixBox.",
+        causes=[
+            OperationCause(
+                operation=DEVICE_RENAMED, cause=SchemaOperationCause.STATED, kind=BOX_KIND, element_name=None
+            )
+        ],
+        expected=False,
+    ),
+    CausesTextTestCase(
+        name="attribute_rename_with_the_attribute_before_and_after",
+        causes_text="Cause: the rename of the attribute 'role' of MatrixDevice to 'function'.",
+        causes=[
+            OperationCause(
+                operation=ROLE_RENAMED,
+                cause=SchemaOperationCause.STATED,
+                kind=DEVICE_KIND,
+                element_name=FUNCTION_ATTRIBUTE,
+            )
+        ],
+        expected=True,
+    ),
+    CausesTextTestCase(
+        name="attribute_rename_without_the_attribute_before",
+        causes_text="Cause: the change of 'name' on the attribute 'function' of MatrixDevice.",
+        causes=[
+            OperationCause(
+                operation=ROLE_RENAMED,
+                cause=SchemaOperationCause.STATED,
+                kind=DEVICE_KIND,
+                element_name=FUNCTION_ATTRIBUTE,
+            )
+        ],
         expected=False,
     ),
     CausesTextTestCase(
@@ -515,7 +696,7 @@ def serial_made_unique_run(cause_matrix_base_schemas: dict[str, SchemaBranch]) -
     candidate = _build_candidate_builder(processor=processor).from_schema_root(
         branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
     )
-    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs)
+    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs, branch_schema=base_schema)
 
 
 UNIQUENESS_CONSTRAINTS_ITEMS_OF_THE_DEVICE = [

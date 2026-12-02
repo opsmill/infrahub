@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
 DEVICE = "InfraDevice"
+SWITCH = "InfraSwitch"
 CIRCUIT = "InfraCircuit"
 GENERIC = "InfraGeneric"
 
@@ -111,6 +112,15 @@ SERIAL_UNIQUE = element_property(
 )
 ROLE_UNIQUE = element_property(kind=DEVICE, section=ATTRIBUTES, element_name="role", property_name="unique", value=True)
 NAME_CONSTRAINT = node_property(kind=DEVICE, property_name="uniqueness_constraints", value=[["name__value"]])
+DEVICE_RENAMED = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_RENAME,
+    kind=DEVICE,
+    value={"name": "Switch", "namespace": "Infra"},
+    previous_value={"name": "Device", "namespace": "Infra"},
+)
+SERIAL_RENAMED = element_property(
+    kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="name", value="sn"
+)
 
 
 def render_one(*, operations: list[SchemaOperation], validation: SchemaUpdateConstraintInfo) -> str | None:
@@ -210,29 +220,112 @@ REFUSAL_LINE_TEST_CASES: list[RefusalLineTestCase] = [
             "Cause: the change of 'optional' on the relationship 'site' of InfraDevice."
         ),
     ),
-    RefusalLineTestCase(
-        name="attribute_renamed_and_another_property_of_it_changed",
-        operations=[
-            element_property(kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="name", value="sn"),
-            element_property(
-                kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="regex", value="^[A-Z]+$"
-            ),
-        ],
-        validation=constraint(
-            name="attribute.regex.update",
-            path=attribute_path(kind=DEVICE, name="sn", property_name="regex"),
-            causes=[stated(1)],
-        ),
-        expected_line=(
-            "attribute.regex.update on InfraDevice.sn failed. "
-            "Cause: the change of 'regex' on the attribute 'serial' of InfraDevice."
-        ),
-    ),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in REFUSAL_LINE_TEST_CASES])
 def test_the_line_of_a_failed_validation_names_its_target_and_its_causes(test_case: RefusalLineTestCase) -> None:
+    refusal = render_one(operations=test_case.operations, validation=test_case.validation)
+
+    assert refusal == f"{test_case.expected_line}\n{FIRST_MESSAGE}"
+
+
+NAMES_AFTER_THE_LOAD_TEST_CASES: list[RefusalLineTestCase] = [
+    RefusalLineTestCase(
+        name="attribute_renamed_and_another_property_of_it_changed",
+        operations=[
+            SERIAL_RENAMED,
+            element_property(
+                kind=DEVICE, section=ATTRIBUTES, element_name="serial", property_name="optional", value=False
+            ),
+        ],
+        validation=constraint(
+            name="attribute.optional.update",
+            path=attribute_path(kind=DEVICE, name="sn", property_name="optional"),
+            causes=[stated(position=1)],
+        ),
+        expected_line=(
+            "attribute.optional.update on InfraDevice.sn failed. "
+            "Cause: the change of 'optional' on the attribute 'sn' of InfraDevice."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="kind_renamed_and_its_uniqueness_constraints_changed",
+        operations=[DEVICE_RENAMED, NAME_CONSTRAINT],
+        validation=constraint(
+            name=UNIQUENESS_CONSTRAINTS,
+            path=node_path(kind=SWITCH, property_name="uniqueness_constraints"),
+            causes=[stated(position=1)],
+        ),
+        expected_line=(
+            "node.uniqueness_constraints.update on InfraSwitch failed. "
+            "Cause: the change of 'uniqueness_constraints' on InfraSwitch."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="kind_rename_names_the_kind_before_and_after",
+        operations=[DEVICE_RENAMED],
+        validation=constraint(
+            name="node.name.update", path=node_path(kind=SWITCH, property_name="name"), causes=[stated(position=0)]
+        ),
+        expected_line="node.name.update on InfraSwitch failed. Cause: the rename of InfraDevice to InfraSwitch.",
+    ),
+    RefusalLineTestCase(
+        name="attribute_rename_names_the_attribute_before_and_after",
+        operations=[SERIAL_RENAMED],
+        validation=constraint(
+            name="attribute.name.update",
+            path=attribute_path(kind=DEVICE, name="sn", property_name="name"),
+            causes=[stated(position=0)],
+        ),
+        expected_line=(
+            "attribute.name.update on InfraDevice.sn failed. "
+            "Cause: the rename of the attribute 'serial' of InfraDevice to 'sn'."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="attribute_rename_on_a_renamed_kind_names_the_kind_after",
+        operations=[DEVICE_RENAMED, SERIAL_RENAMED],
+        validation=constraint(
+            name="attribute.name.update",
+            path=attribute_path(kind=SWITCH, name="sn", property_name="name"),
+            causes=[stated(position=1)],
+        ),
+        expected_line=(
+            "attribute.name.update on InfraSwitch.sn failed. "
+            "Cause: the rename of the attribute 'serial' of InfraSwitch to 'sn'."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="attribute_added_to_a_renamed_kind",
+        operations=[DEVICE_RENAMED, element_add(kind=DEVICE, section=ATTRIBUTES, element_name="serial")],
+        validation=constraint(
+            name="node.attribute.add",
+            path=SchemaPath(schema_kind=SWITCH, path_type=SchemaPathType.ATTRIBUTE, field_name="serial"),
+            causes=[stated(position=1)],
+        ),
+        expected_line=(
+            "node.attribute.add on InfraSwitch.serial failed. Cause: the added attribute 'serial' of InfraSwitch."
+        ),
+    ),
+    RefusalLineTestCase(
+        name="removed_relationship_of_a_renamed_kind_keeps_its_name",
+        operations=[DEVICE_RENAMED, element_remove(kind=DEVICE, section=RELATIONSHIPS, element_name="site")],
+        validation=constraint(
+            name="node.relationship.remove",
+            path=SchemaPath(schema_kind=SWITCH, path_type=SchemaPathType.RELATIONSHIP, field_name="site"),
+            causes=[stated(position=1)],
+        ),
+        expected_line=(
+            "node.relationship.remove on InfraSwitch.site failed. "
+            "Cause: the removed relationship 'site' of InfraSwitch."
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in NAMES_AFTER_THE_LOAD_TEST_CASES])
+def test_the_causes_name_each_kind_and_element_by_its_name_after_the_load(test_case: RefusalLineTestCase) -> None:
     refusal = render_one(operations=test_case.operations, validation=test_case.validation)
 
     assert refusal == f"{test_case.expected_line}\n{FIRST_MESSAGE}"
@@ -273,12 +366,7 @@ OPERATION_PHRASE_TEST_CASES: list[OperationPhraseTestCase] = [
     ),
     OperationPhraseTestCase(
         name="node_rename",
-        operation=SchemaOperation(
-            operation_type=SchemaOperationType.NODE_RENAME,
-            kind=DEVICE,
-            value={"name": "Switch", "namespace": "Infra"},
-            previous_value={"name": "Device", "namespace": "Infra"},
-        ),
+        operation=DEVICE_RENAMED,
         expected_phrase="the rename of InfraDevice to InfraSwitch",
     ),
     OperationPhraseTestCase(
@@ -317,6 +405,18 @@ OPERATION_PHRASE_TEST_CASES: list[OperationPhraseTestCase] = [
             kind=DEVICE, section=RELATIONSHIPS, element_name="site", property_name="cardinality", value="many"
         ),
         expected_phrase="the change of 'cardinality' on the relationship 'site' of InfraDevice",
+    ),
+    OperationPhraseTestCase(
+        name="element_property_on_the_name_of_an_attribute",
+        operation=SERIAL_RENAMED,
+        expected_phrase="the rename of the attribute 'serial' of InfraDevice to 'sn'",
+    ),
+    OperationPhraseTestCase(
+        name="element_property_on_the_name_of_a_relationship",
+        operation=element_property(
+            kind=DEVICE, section=RELATIONSHIPS, element_name="site", property_name="name", value="location"
+        ),
+        expected_phrase="the rename of the relationship 'site' of InfraDevice to 'location'",
     ),
 ]
 
