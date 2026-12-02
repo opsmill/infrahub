@@ -280,6 +280,8 @@ class SchemaBranch:
 
         # Process of the one that have been updated to identify the list of impacted fields
         for key in present_both:
+            if self._stores_same_hash(other=other, local_key=key, other_key=key):
+                continue
             diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=key, other_key=key)
             if diff_node.has_diff:
                 schema_diff.changed[key] = diff_node
@@ -290,13 +292,22 @@ class SchemaBranch:
         for shared_id in shared_ids:
             local_key = reversed_map_local[shared_id]
             other_key = reversed_map_other[shared_id]
-            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
             if other.get(name=other_key, duplicate=False).state == HashableModelState.ABSENT:
                 schema_diff.removed[other_key] = None
-            elif diff_node.has_diff:
+                continue
+            if self._stores_same_hash(other=other, local_key=local_key, other_key=other_key):
+                continue
+            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
+            if diff_node.has_diff:
                 schema_diff.changed[other_key] = diff_node
 
         return schema_diff
+
+    def _stores_same_hash(self, other: SchemaBranch, local_key: str, other_key: str) -> bool:
+        # The hash leaves out the fields the diff leaves out, so the same stored hash means an empty diff.
+        local_hash = self.nodes.get(local_key) or self.generics.get(local_key)
+        other_hash = other.nodes.get(other_key) or other.generics.get(other_key)
+        return local_hash is not None and local_hash == other_hash
 
     def _diff_node_or_generic(
         self, other_schema_branch: SchemaBranch, local_key: str, other_key: str

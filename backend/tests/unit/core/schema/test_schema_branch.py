@@ -2,7 +2,8 @@ from dataclasses import dataclass
 
 import pytest
 
-from infrahub.core.constants import BranchSupportType
+from infrahub.core.constants import BranchSupportType, HashableModelState
+from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
@@ -207,6 +208,85 @@ class TestDiffIdenticalBranches:
         candidate_schema.update(schema=source_schema)
 
         assert dest_schema.diff(other=candidate_schema).all == []
+
+
+def _processed_car_person_branch(schema_root: SchemaRoot, with_ids: bool) -> SchemaBranch:
+    if with_ids:
+        for node in schema_root.nodes:
+            node.id = f"{node.kind}-id"
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(schema=schema_root)
+    schema_branch.process()
+    return schema_branch
+
+
+def _with_another_car_description(schema_branch: SchemaBranch) -> SchemaBranch:
+    other = schema_branch.duplicate()
+    car = other.get(name="TestCar")
+    car.description = "Another description"
+    other.set(name="TestCar", schema=car)
+    return other
+
+
+MATCHED_BY_NAME_OR_ID = pytest.mark.parametrize(
+    "with_ids", [pytest.param(False, id="kinds_matched_by_name"), pytest.param(True, id="kinds_matched_by_id")]
+)
+
+
+@MATCHED_BY_NAME_OR_ID
+def test_diff_reports_only_the_kind_whose_stored_hash_differs(
+    car_person_schema_root: SchemaRoot, with_ids: bool
+) -> None:
+    schema_branch = _processed_car_person_branch(schema_root=car_person_schema_root, with_ids=with_ids)
+    other = _with_another_car_description(schema_branch=schema_branch)
+    assert other.nodes["TestPerson"] == schema_branch.nodes["TestPerson"]
+    assert other.nodes["TestCar"] != schema_branch.nodes["TestCar"]
+
+    schema_diff = schema_branch.diff(other=other)
+
+    assert schema_diff == SchemaDiff(changed={"TestCar": HashableModelDiff(changed={"description": None})})
+
+
+@MATCHED_BY_NAME_OR_ID
+def test_diff_compares_only_the_kinds_stored_under_different_hashes(
+    car_person_schema_root: SchemaRoot, with_ids: bool
+) -> None:
+    compared_kinds: list[str] = []
+
+    class ComparisonRecordingNodeSchema(NodeSchema):
+        """Records its kind each time a comparison of two nodes reads the fields it compares."""
+
+        def _get_field_names_for_diff(self) -> list[str]:
+            compared_kinds.append(self.kind)
+            return super()._get_field_names_for_diff()
+
+    schema_branch = _processed_car_person_branch(schema_root=car_person_schema_root, with_ids=with_ids)
+    # Only one side holds recording nodes, so each comparison is recorded once.
+    recording_branch = SchemaBranch(cache={}, name="test")
+    for kind in schema_branch.all_names:
+        stored = schema_branch.get(name=kind, duplicate=False)
+        if kind in {"TestCar", "TestPerson"}:
+            stored = ComparisonRecordingNodeSchema.model_validate(stored.model_dump())
+        recording_branch.set(name=kind, schema=stored)
+    other = _with_another_car_description(schema_branch=recording_branch)
+
+    schema_branch.diff(other=other)
+
+    assert compared_kinds == ["TestCar"]
+
+
+def test_diff_reports_a_kind_absent_on_both_sides_as_removed(car_person_schema_root: SchemaRoot) -> None:
+    schema_branch = _processed_car_person_branch(schema_root=car_person_schema_root, with_ids=True)
+    car = schema_branch.get(name="TestCar")
+    car.state = HashableModelState.ABSENT
+    schema_branch.set(name="TestCar", schema=car)
+    other = schema_branch.duplicate()
+
+    schema_diff = schema_branch.diff(other=other)
+
+    assert schema_diff.removed == {"TestCar": None}
+    assert schema_diff.changed == {}
+    assert schema_diff.added == {}
 
 
 class TestDeleteRemovesGeneratedKinds:
