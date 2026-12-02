@@ -17,10 +17,11 @@ from infrahub.core.constants import (
     SchemaOperationCause,
     SchemaPathType,
 )
+from infrahub.core.constants.schema import INHERIT_FROM_PROPERTY
 from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema import GenericSchema, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
-from infrahub.core.schema.derivation import INHERIT_FROM_PROPERTY, SchemaValueRef
+from infrahub.core.schema.derivation import SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer

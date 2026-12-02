@@ -5,10 +5,10 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import RelationshipSchema
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, schema_path_field_name
 from infrahub.core.schema.derivation import SchemaValueRef, path_property_derivations
-from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
 
 if TYPE_CHECKING:
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes

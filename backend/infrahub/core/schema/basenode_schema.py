@@ -13,10 +13,15 @@ from pydantic import ConfigDict, ValidationError, field_validator
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core.constants import HashableModelState, RelationshipCardinality, RelationshipKind
 from infrahub.core.constants.schema import (
+    DEFAULT_FILTER_PROPERTY,
     DISPLAY_LABEL_ATTRIBUTE_NAME,
+    DISPLAY_LABELS_PROPERTY,
     HFID_ATTRIBUTE_NAME,
+    HUMAN_FRIENDLY_ID_PROPERTY,
+    ORDER_BY_PROPERTY,
     SCHEMA_ATTRIBUTE_PATH_MAX_SEGMENTS,
     SCHEMA_RELATIONSHIP_PATH_MAX_SEGMENTS,
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
 from infrahub.core.models import HashableModel, HashableModelDiff
 
@@ -39,11 +44,11 @@ NODE_PROPERTY_ATTRIBUTES = [DISPLAY_LABEL_ATTRIBUTE_NAME, HFID_ATTRIBUTE_NAME]
 INHERITED = "INHERITED"
 
 SCHEMA_PATH_PROPERTIES = (
-    "uniqueness_constraints",
-    "human_friendly_id",
-    "display_labels",
-    "order_by",
-    "default_filter",
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
+    HUMAN_FRIENDLY_ID_PROPERTY,
+    DISPLAY_LABELS_PROPERTY,
+    ORDER_BY_PROPERTY,
+    DEFAULT_FILTER_PROPERTY,
 )
 """The properties of a kind whose values are paths that start with the name of an attribute or a relationship."""
 

@@ -13,19 +13,15 @@ from infrahub.core.constants import (
     SchemaOperationCause,
     SchemaPathType,
 )
-from infrahub.core.models import SchemaItemCause
-from infrahub.core.schema.derivation import (
+from infrahub.core.constants.schema import (
     INHERIT_FROM_PROPERTY,
-    UNIQUENESS_CONSTRAINTS_PROPERTY,
-    SchemaValueRef,
-    inherit_from_entry,
-    uniqueness_constraint_entry,
-)
-from infrahub.core.schema_change.constants import (
     SCHEMA_ELEMENT_NAME_PROPERTY,
     SCHEMA_KIND_NAME_PROPERTIES,
-    SCHEMA_PROPERTY_PATH_SEPARATOR,
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
 )
+from infrahub.core.models import SchemaItemCause
+from infrahub.core.schema.derivation import SchemaValueRef, inherit_from_entry, uniqueness_constraint_entry
+from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import read_kind_name
 

@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING, assert_never
 from pydantic import BaseModel, TypeAdapter
 
 from infrahub.core.constants import HashableModelState
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import GenericSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
-from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.field_name_changes import FieldNameChanges
 from infrahub.core.schema_change.operations import read_kind_name

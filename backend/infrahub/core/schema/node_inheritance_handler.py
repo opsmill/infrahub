@@ -1,11 +1,17 @@
 from functools import partial
 
 from infrahub.core.constants import OBJECT_TEMPLATE_RELATIONSHIP_NAME, PROFILES_RELATIONSHIP_NAME, SchemaPathType
-from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
+from infrahub.core.constants.schema import (
+    DEFAULT_FILTER_PROPERTY,
+    DISPLAY_LABELS_PROPERTY,
+    HUMAN_FRIENDLY_ID_PROPERTY,
+    INHERIT_FROM_PROPERTY,
+    ORDER_BY_PROPERTY,
+    SCHEMA_ELEMENT_NAME_PROPERTY,
+    UNIQUENESS_CONSTRAINTS_PROPERTY,
+)
 
 from .derivation import (
-    INHERIT_FROM_PROPERTY,
-    UNIQUENESS_CONSTRAINTS_PROPERTY,
     SchemaDerivation,
     SchemaValueRef,
     inherit_from_entry,
@@ -251,7 +257,7 @@ class NodeInheritanceHandler:
                 node=node,
                 interface=interface,
                 renamed_attrs=renamed_attrs,
-                property_name="default_filter",
+                property_name=DEFAULT_FILTER_PROPERTY,
                 paths_before=[default_filter_before],
             )
         ]
@@ -270,7 +276,7 @@ class NodeInheritanceHandler:
                 node=node,
                 interface=interface,
                 renamed_attrs=renamed_attrs,
-                property_name="order_by",
+                property_name=ORDER_BY_PROPERTY,
                 paths_before=order_by_before,
             )
         ]
@@ -291,7 +297,7 @@ class NodeInheritanceHandler:
                 node=node,
                 interface=interface,
                 renamed_attrs=renamed_attrs,
-                property_name="human_friendly_id",
+                property_name=HUMAN_FRIENDLY_ID_PROPERTY,
                 paths_before=human_friendly_id_before,
             )
         ]
@@ -312,7 +318,7 @@ class NodeInheritanceHandler:
                 node=node,
                 interface=interface,
                 renamed_attrs=renamed_attrs,
-                property_name="display_labels",
+                property_name=DISPLAY_LABELS_PROPERTY,
                 paths_before=display_labels_before,
             )
         ]

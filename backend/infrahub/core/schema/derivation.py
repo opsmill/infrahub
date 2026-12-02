@@ -5,16 +5,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants.schema import UNIQUENESS_CONSTRAINTS_PROPERTY
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES, rewrite_schema_paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
 
     from infrahub.core.schema.basenode_schema import BaseNodeSchema
-
-# The only list properties of a kind whose entries a reference can name one by one.
-UNIQUENESS_CONSTRAINTS_PROPERTY = "uniqueness_constraints"
-INHERIT_FROM_PROPERTY = "inherit_from"
 
 
 @dataclass(frozen=True)
@@ -34,7 +31,7 @@ class SchemaValueRef:
     """Dotted when nested, such as `parameters.regex`."""
 
     entry: str | None = None
-    """One entry of a list property of the kind; not set when the reference names the whole list."""
+    """One entry of `uniqueness_constraints` or `inherit_from`; not set when the reference names the whole list."""
 
     def __post_init__(self) -> None:
         if self.path_type == SchemaPathType.NODE and self.element_name is not None:
