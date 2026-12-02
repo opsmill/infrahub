@@ -1,0 +1,45 @@
+dev/specs/ifc-3614-migration-operation-link/alignment-check.md
+  s_25875543778106::t_b84918c0b6fa80 1-63
+dev/specs/ifc-3614-migration-operation-link/call-chains.md
+  s_25875543778106::t_536b0bf44241ba 1-168
+dev/specs/ifc-3614-migration-operation-link/checklists/requirements.md
+  s_25875543778106::t_e30207b83a1204 1-55
+dev/specs/ifc-3614-migration-operation-link/contracts/derivation-records.md
+  s_25875543778106::t_4259e633ba111a 1-83
+dev/specs/ifc-3614-migration-operation-link/contracts/graphql-operation-migrations.md
+  s_25875543778106::t_368450195ea214 1-142
+dev/specs/ifc-3614-migration-operation-link/contracts/refusal-text.md
+  s_25875543778106::t_acfbf810161571 1-156
+dev/specs/ifc-3614-migration-operation-link/critiques/critique-20261201-0601.md
+  s_25875543778106::t_90b2791a638332 1-202
+dev/specs/ifc-3614-migration-operation-link/data-model.md
+  s_25875543778106::t_a763b74ff126e7 1-206
+dev/specs/ifc-3614-migration-operation-link/idea-brief.md
+  s_25875543778106::t_3716af3352f081 1-306
+dev/specs/ifc-3614-migration-operation-link/plan.md
+  s_25875543778106::t_977886f0c95af3 1-387
+dev/specs/ifc-3614-migration-operation-link/quickstart.md
+  s_25875543778106::t_fe60e5282184a6 1-168
+dev/specs/ifc-3614-migration-operation-link/research.md
+  s_25875543778106::t_c8ee83af8418bc 1-900
+dev/specs/ifc-3614-migration-operation-link/spec.md
+  s_25875543778106::t_751a1c6e964d49 1-496
+dev/specs/ifc-3614-migration-operation-link/tasks.md
+  s_25875543778106::t_32d11cdc51c246 1-810
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4458eeb05a9d18bd0622508f943d30e12b383a4b",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
