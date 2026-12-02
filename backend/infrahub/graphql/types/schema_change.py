@@ -75,11 +75,14 @@ def _describe_migration_cause(value: SchemaOperationCauseEnum | None) -> str:
         case None:
             return "How an operation of a schema change caused a migration."
         case SchemaOperationCauseEnum.STATED:
-            return "The operation changes the value that the migration acts on."
+            return (
+                "The operation changes the value that the migration acts on, including when schema processing also "
+                "calculated that value from a value that the operation changes."
+            )
         case SchemaOperationCauseEnum.DERIVED:
             return (
                 "Schema processing calculated the value that the migration acts on from the value that the operation "
-                "changes."
+                "changes, and the operation does not change that value itself."
             )
 
 

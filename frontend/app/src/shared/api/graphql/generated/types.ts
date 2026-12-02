@@ -40317,9 +40317,9 @@ export const SchemaChangeApplicationStatus = {
 export type SchemaChangeApplicationStatus = typeof SchemaChangeApplicationStatus[keyof typeof SchemaChangeApplicationStatus];
 /** How an operation of a schema change caused a migration. */
 export const SchemaChangeMigrationCause = {
-  /** Schema processing calculated the value that the migration acts on from the value that the operation changes. */
+  /** Schema processing calculated the value that the migration acts on from the value that the operation changes, and the operation does not change that value itself. */
   DERIVED: 'DERIVED',
-  /** The operation changes the value that the migration acts on. */
+  /** The operation changes the value that the migration acts on, including when schema processing also calculated that value from a value that the operation changes. */
   STATED: 'STATED'
 } as const;
 

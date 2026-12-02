@@ -364,7 +364,7 @@ class SchemaPathType(InfrahubStringEnum):
 
 
 class SchemaOperationCause(InfrahubStringEnum):
-    """Whether an operation sets the value that a schema update acts on, or a value that the schema derives it from."""
+    """Whether an operation sets the value that a schema update acts on, or only a value that the schema derives it from."""
 
     STATED = "stated"
     DERIVED = "derived"
