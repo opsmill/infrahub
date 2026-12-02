@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.core.attribute import BaseAttribute
@@ -168,21 +169,28 @@ async def _converted_owner_states(
         holder: StoredOwnerState(owner_ids=state.owner_ids)
         for holder, state in (stored[node.id].holders.items() if node.id in stored else ())
     }
-    # A field of the new kind takes the owners of the field that its value comes from.
+    # An attribute or a relationship of the new kind takes the owners and the sources of the one its value comes from.
     owner_states = {
         holder: state
         for holder, state in holders.items()
         if holder.kind not in {HolderKind.ATTRIBUTE, HolderKind.FIELD_SET}
-        # The new node gets only the values of its attributes and relationships, not their sources.
-        and not (holder.kind == HolderKind.SOURCES and holder != NODE_SOURCES_HOLDER)
+        and (holder.kind != HolderKind.SOURCES or holder == NODE_SOURCES_HOLDER)
     }
     for field_name, field_input in mapping.items():
         if field_input.source_field is None:
             continue
         source_holder = field_holder(schema=node.get_schema(), field_name=field_input.source_field)
         target_holder = field_holder(schema=target_schema, field_name=field_name)
-        if source_holder is not None and target_holder is not None and source_holder in holders:
-            owner_states[target_holder] = holders[source_holder]
+        if source_holder is None or target_holder is None:
+            continue
+        # A relationship can hold sources without owners, so each kind of holder is copied on its own.
+        sources_holders = (
+            replace(source_holder, kind=HolderKind.SOURCES),
+            replace(target_holder, kind=HolderKind.SOURCES),
+        )
+        for source_key, target_key in ((source_holder, target_holder), sources_holders):
+            if source_key in holders:
+                owner_states[target_key] = holders[source_key]
     return owner_states
 
 
