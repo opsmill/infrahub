@@ -468,7 +468,7 @@ class MigrationLinkCase:
     """The links of each operation by its position, as the position of the migration record and the cause."""
 
 
-MIGRATION_LINK_CASES = [
+MIGRATION_LINK_CASES: list[MigrationLinkCase] = [
     MigrationLinkCase(
         name="each_cause_is_one_edge_with_its_cause",
         causes=[[_stated(0)], [_derived(1)], [_stated(2)]],
@@ -540,13 +540,15 @@ async def test_create_migration_records_links_each_record_to_the_stored_operatio
         _position(records[migration_id])
         for migration_id in _peers(record=application, edge_type=SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION)
     ) == list(range(len(test_case.causes)))
+    operation_ids = _peers(
+        record=records[created.schema_change_id], edge_type=SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION
+    )
+    assert len(operation_ids) == NBR_LINKED_OPERATIONS
     assert {
         _position(records[operation_id]): sorted(
             (_position(records[migration_id]), cause) for migration_id, cause in records[operation_id].links
         )
-        for operation_id in _peers(
-            record=records[created.schema_change_id], edge_type=SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION
-        )
+        for operation_id in operation_ids
     } == test_case.expected_links
     assert await count_schema_operation_migration_links(db=db) == sum(
         len(links) for links in test_case.expected_links.values()

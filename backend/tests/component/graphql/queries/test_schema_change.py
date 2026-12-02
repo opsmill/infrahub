@@ -1030,6 +1030,11 @@ class TestSchemaChangeHistoryQuery:
                 2: {"count": 0, "edges": []},
             }
 
+        assert [len(edge["node"]["operations"]["edges"]) for edge in data["edges"]] == [
+            NBR_OPERATIONS,
+            NBR_OPERATIONS,
+            NBR_OPERATIONS,
+        ]
         assert {edge["node"]["id"]: describe(operations=edge["node"]["operations"]) for edge in data["edges"]} == {
             applied_1.id: operations(color_addition_status="APPLIED"),
             failed.id: operations(color_addition_status="ROLLED_BACK"),
@@ -1105,6 +1110,12 @@ class TestSchemaChangeHistoryQuery:
             }
 
         expected_counts = {0: 2, 1: 1, 2: 0}
+        for page in (edges_data, count_data):
+            assert [len(edge["node"]["operations"]["edges"]) for edge in page["edges"]] == [
+                NBR_OPERATIONS,
+                NBR_OPERATIONS,
+                NBR_OPERATIONS,
+            ]
         assert counts(data=edges_data) == {
             applied_1.id: expected_counts,
             failed.id: expected_counts,
