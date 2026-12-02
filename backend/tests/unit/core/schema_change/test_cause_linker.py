@@ -192,6 +192,14 @@ SERIAL_PARAMETERS_SET = attribute_property(
     value={"regex": "^[A-Z0-9]+$", "min_length": 4, "max_length": None},
     previous_value={"min_value": None, "max_value": None, "excluded_values": None},
 )
+MACHINE_PART_LABEL_SETS = [
+    attribute_property(
+        kind=MACHINE, element_name=f"part_{index}", property_name="label", value=f"Part {index}", previous_value=None
+    )
+    for index in range(7)
+]
+"""Operations that cause no item of the cases that use them, so that the causes of a case lie far apart in its load."""
+
 VEHICLE_ADOPTED = node_property(kind=CAR, property_name="inherit_from", value=[VEHICLE], previous_value=[])
 VEHICLE_ADDED = node_add(kind=VEHICLE, node_type=SchemaOperationNodeType.GENERIC, value=VEHICLE_DEFINITION)
 CAR_RENAMED = car_rename(name="Automobile", namespace="Testing")
@@ -1036,6 +1044,22 @@ SEARCH_TEST_CASES: list[CauseLinkerTestCase] = [
             SchemaDerivation(derived=SERIAL_CONSTRAINT, sources=(CAR_HUMAN_FRIENDLY_ID,)),
         ],
         items=[LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(0), stated(1), derived(2)])],
+    ),
+    CauseLinkerTestCase(
+        name="causes_far_apart_in_a_long_load_are_ordered_by_operation_position",
+        operations=[
+            MACHINE_PART_LABEL_SETS[0],
+            COLOR_UNIQUE_SET,
+            *MACHINE_PART_LABEL_SETS[1:],
+            node_property(
+                kind=CAR,
+                property_name="uniqueness_constraints",
+                value=[["name__value"], ["serial__value"]],
+                previous_value=[["name__value"]],
+            ),
+        ],
+        derivations=[SchemaDerivation(derived=COLOR_CONSTRAINT, sources=(COLOR_UNIQUE,))],
+        items=[LinkedItem(item=CAR_CONSTRAINTS_UPDATE, causes=[derived(position=1), stated(position=8)])],
     ),
 ]
 
