@@ -1,0 +1,1 @@
+Fixed requests missing from traces when their path contains `/metrics`, such as a GraphQL request on a branch whose name starts with `metrics`, or when the host name of the request starts with `metrics`.

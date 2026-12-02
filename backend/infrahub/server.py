@@ -165,7 +165,10 @@ def server_request_hook(span: Span, scope: dict) -> None:  # noqa: ARG001
         mask_recording_span_attributes(span=span)
 
 
-FastAPIInstrumentor().instrument_app(app, excluded_urls=".*/metrics", server_request_hook=server_request_hook)
+# The instrumentation searches this pattern in the request URL, which starts with the scheme and the Host header.
+TRACE_EXCLUDED_URLS = r"^https?://[^/]*/metrics$"
+
+FastAPIInstrumentor().instrument_app(app, excluded_urls=TRACE_EXCLUDED_URLS, server_request_hook=server_request_hook)
 
 FRONTEND_DIRECTORY = Path(os.environ.get("INFRAHUB_FRONTEND_DIRECTORY", "frontend/app")).resolve()
 FRONTEND_ASSET_DIRECTORY = FRONTEND_DIRECTORY / "dist" / "assets"
