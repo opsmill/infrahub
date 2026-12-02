@@ -339,6 +339,8 @@ class SchemaBranch:
 
         # Process of the one that have been updated to identify the list of impacted fields
         for key in present_both:
+            if self._stores_same_hash(other=other, local_key=key, other_key=key):
+                continue
             diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=key, other_key=key)
             if diff_node.has_diff:
                 schema_diff.changed[key] = diff_node
@@ -349,13 +351,22 @@ class SchemaBranch:
         for shared_id in shared_ids:
             local_key = reversed_map_local[shared_id]
             other_key = reversed_map_other[shared_id]
-            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
             if other.get(name=other_key, duplicate=False).state == HashableModelState.ABSENT:
                 schema_diff.removed[other_key] = None
-            elif diff_node.has_diff:
+                continue
+            if self._stores_same_hash(other=other, local_key=local_key, other_key=other_key):
+                continue
+            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
+            if diff_node.has_diff:
                 schema_diff.changed[other_key] = diff_node
 
         return schema_diff
+
+    def _stores_same_hash(self, other: SchemaBranch, local_key: str, other_key: str) -> bool:
+        # The hash leaves out the fields the diff leaves out, so the same stored hash means an empty diff.
+        local_hash = self.nodes.get(local_key) or self.generics.get(local_key)
+        other_hash = other.nodes.get(other_key) or other.generics.get(other_key)
+        return local_hash is not None and local_hash == other_hash
 
     def _diff_node_or_generic(
         self, other_schema_branch: SchemaBranch, local_key: str, other_key: str
@@ -1904,20 +1915,20 @@ class SchemaBranch:
 
     def process_dropdowns(self) -> None:
         for name in self.all_names:
-            node = self.get(name=name, duplicate=False)
+            stored_node = self.get(name=name, duplicate=False)
 
-            attributes = [attr for attr in node.attributes if attr.kind == "Dropdown"]
-            if not attributes:
+            if not any(attr.kind == "Dropdown" and attr.choices for attr in stored_node.attributes):
                 continue
 
-            node = node.duplicate()
+            node = stored_node.duplicate()
             changed = False
 
-            for attr in attributes:
-                if not attr.choices:
+            for attr in node.attributes:
+                if attr.kind != "Dropdown" or not attr.choices:
                     continue
 
-                sorted_choices = sorted(attr.choices or [], key=lambda x: x.name, reverse=True)
+                previous_choices = [choice.duplicate() for choice in attr.choices]
+                sorted_choices = sorted(attr.choices, key=lambda x: x.name, reverse=True)
                 defined_colors = [choice.color for choice in sorted_choices if choice.color]
                 for choice in sorted_choices:
                     if not choice.color:
@@ -1927,12 +1938,15 @@ class SchemaBranch:
                     if not choice.description:
                         choice.description = ""
 
-                if attr.choices != sorted_choices:
+                if previous_choices != sorted_choices:
                     attr.choices = sorted_choices
                     changed = True
 
             if changed:
-                self.set(name=name, schema=node)
+                schema_hash = self.set(name=name, schema=node)
+                # The hash leaves out the order of the choices, so a copy that only sorts them replaces the cached node.
+                if self._cache[schema_hash] is stored_node:
+                    self._cache[schema_hash] = node
 
     def process_labels(self) -> None:
         def check_if_need_to_update_label(node: MainSchemaTypes) -> bool:
@@ -2084,20 +2098,13 @@ class SchemaBranch:
         if not hfid_uniqueness_constraint:
             return []
 
-        node = self.get(name=name, duplicate=True)
         # Make sure there is no duplicate regarding generics values.
         hfid_fields = set(hfid_uniqueness_constraint)
-        constraint_added = False
-        if node.uniqueness_constraints:
-            if not any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints):
-                node.uniqueness_constraints.append(hfid_uniqueness_constraint)
-                constraint_added = True
-        else:
-            node.uniqueness_constraints = [hfid_uniqueness_constraint]
-            constraint_added = True
-        self.set(name=node.kind, schema=node)
-        if not constraint_added:
+        if any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints or []):
             return []
+        node = self.get(name=name, duplicate=True)
+        node.uniqueness_constraints = [*(node.uniqueness_constraints or []), hfid_uniqueness_constraint]
+        self.set(name=node.kind, schema=node)
         return [
             SchemaDerivation(
                 derived=uniqueness_constraint_value(kind=name, paths=hfid_uniqueness_constraint),
