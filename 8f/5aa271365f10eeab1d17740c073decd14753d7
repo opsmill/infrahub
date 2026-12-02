@@ -1,0 +1,22 @@
+backend/infrahub/core/schema/basenode_schema.py
+  s_25875543778106::t_f898b261e309c3 50-52
+  s_25875543778106::t_62be33bdec32d3 28
+  s_25875543778106::t_fc5276f8ee9a90 737-739,749-751,755-757,761-763,767-769
+  s_25875543778106::t_938c4a5ac56507 72-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f5aa271365f10eeab1d17740c073decd14753d7",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
