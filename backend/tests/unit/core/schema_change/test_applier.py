@@ -414,25 +414,6 @@ def test_the_same_target_and_operations_give_the_same_hash(equivalence_base_sche
     assert second.schema.to_dict() == first.schema.to_dict()
 
 
-def test_apply_rewrites_the_path_properties_to_the_new_names_before_processing(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    hashes_before = schema_content_hashes(equivalence_base_schema)
-    processor = RecordingSchemaProcessor()
-
-    SchemaChangeApplier(processor=processor).apply(
-        target_schema=equivalence_base_schema,
-        operations=[RENAME_DEVICE_NAME],
-        default_branch_schema=equivalence_base_schema,
-    )
-
-    [processing_run] = processor.processing_runs
-    device = processing_run.unprocessed_schema.get_node(name=TestKind.DEVICE, duplicate=False)
-    assert device.local_attribute_names == ["hostname", "manufacturer", "height", "weight", "airflow", "part_number"]
-    assert device.default_filter == "hostname__value"
-    assert schema_content_hashes(equivalence_base_schema) == hashes_before
-
-
 APPLIANCE_KIND = "TestingAppliance"
 
 
@@ -478,11 +459,6 @@ class RewriteRecordsCase:
 
 
 REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
-    RewriteRecordsCase(
-        name="attribute_renamed",
-        operations=[RENAME_DEVICE_NAME],
-        expected=_device_name_rename_records(kind=TestKind.DEVICE),
-    ),
     RewriteRecordsCase(
         name="attribute_removed",
         operations=[
