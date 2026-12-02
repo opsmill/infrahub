@@ -94,6 +94,11 @@ def find_items_without_cause(candidate: SchemaCandidate) -> list[CandidateItem]:
 
 
 def _value_at(target_path: SchemaPath) -> SchemaValueRef:
+    """Return the reference to the value at a target path, by the rule the cause linker applies.
+
+    The record check compares the records with values built by this same rule, so a wrong rule does not fail it; only
+    the test that every migration and validation has a cause guards the rule.
+    """
     # A path of a kind can repeat the property in its field name, and a reference to a kind names no element.
     if target_path.path_type == SchemaPathType.NODE:
         return SchemaValueRef(
