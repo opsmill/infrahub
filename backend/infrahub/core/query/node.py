@@ -789,6 +789,14 @@ class NodeCheckIDQuery(Query):
         self.return_labels = ["n"]
 
 
+def _updated_edges_filter(branch_filter: str, branch_agnostic: bool) -> str:
+    """Return the condition on the edges `r` whose times give the last update of a field on a branch.
+
+    A clear on a branch gives the edge of the branch a `to` time and creates no edge, so closed edges count too.
+    """
+    return branch_filter if branch_agnostic else "r.branch IN $branch0 OR r.branch IN $branch1"
+
+
 class NodeListGetAttributeQuery(Query):
     name = "node_list_get_attribute"
     type = QueryType.READ
@@ -847,17 +855,19 @@ class NodeListGetAttributeQuery(Query):
         """Resolve the source a user set on the attribute; the number pool tracking it is read separately."""
         if not self._include_source:
             return
+        # An attribute with several sources, or with none, has no single source to give.
         source_query = """
 CALL (a) {
-    OPTIONAL MATCH (a)-[rel_source:HAS_SOURCE]-(source)
+    MATCH (a)-[rel_source:HAS_SOURCE]->(source)
     WHERE all(r IN [rel_source] WHERE ( %(branch_filter)s ))
-    RETURN source, rel_source
+    WITH source, rel_source
     ORDER BY rel_source.branch_level DESC, rel_source.from DESC, rel_source.status ASC
-    LIMIT 1
+    WITH source, head(collect(rel_source)) AS rel_source
+    WHERE rel_source.status = "active"
+    WITH collect([source, rel_source]) AS sources
+    RETURN CASE WHEN size(sources) = 1 THEN sources[0][0] ELSE NULL END AS source,
+        CASE WHEN size(sources) = 1 THEN sources[0][1] ELSE NULL END AS rel_source
 }
-WITH *,
-    CASE WHEN rel_source.status = "active" THEN source ELSE NULL END AS source,
-    CASE WHEN rel_source.status = "active" THEN rel_source ELSE NULL END AS rel_source
         """ % {"branch_filter": branch_filter_str}
         self.add_to_query(source_query)
         self.return_labels.extend(["source", "rel_source"])
@@ -969,10 +979,11 @@ WITH *, a.updated_at AS updated_at, a.updated_by AS updated_by
         ELSE [NULL, NULL]
     END AS to_details
                 """
+            edge_filter = _updated_edges_filter(branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic)
             last_updated_query = """
 CALL (a) {
     MATCH (a)-[r]->(property)
-    WHERE %(branch_filter)s
+    WHERE %(edge_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -984,7 +995,7 @@ CALL (a) {
     LIMIT 1
     RETURN updated_at, updated_by
 }
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+            """ % {"edge_filter": edge_filter, "time_details": time_details}
         self.add_to_query(last_updated_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -1723,7 +1734,7 @@ WHERE %(branch_filter)s
 WITH DISTINCT n, r_is_part_of, field
 CALL (field) {
     MATCH (field)-[r]-(property)
-    WHERE %(branch_filter)s
+    WHERE %(edge_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -1739,7 +1750,13 @@ WITH n, r_is_part_of, updated_at, updated_by
 // updated_by ordering preferences non "__system__" users
 ORDER BY elementId(n), updated_at DESC, updated_by DESC
 WITH n, r_is_part_of, head(collect(updated_at)) AS updated_at, head(collect(updated_by)) AS updated_by
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+            """ % {
+                "branch_filter": branch_filter_str,
+                "edge_filter": _updated_edges_filter(
+                    branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic
+                ),
+                "time_details": time_details,
+            }
         self.add_to_query(last_update_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -2079,7 +2096,7 @@ WHERE %(branch_filter)s
 WITH DISTINCT %(tracked_vars)s, field
 CALL (field) {
     MATCH (field)-[r]-(property)
-    WHERE %(branch_filter)s
+    WHERE %(edge_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -2095,7 +2112,12 @@ ORDER BY elementId(n), updated_at_val DESC
 WITH %(tracked_vars)s,
      head(collect(updated_at_val)) AS updated_at,
      head(collect(updated_by_val)) AS updated_by
-            """ % {"branch_filter": branch_filter, "time_details": time_details, "tracked_vars": tracked_vars}
+            """ % {
+                "branch_filter": branch_filter,
+                "edge_filter": _updated_edges_filter(branch_filter=branch_filter, branch_agnostic=self.branch_agnostic),
+                "time_details": time_details,
+                "tracked_vars": tracked_vars,
+            }
 
         self.add_to_query(updated_query)
         self._track_variable("updated_at")

@@ -14,6 +14,7 @@ from infrahub.database.validation import verify_graph
 from tests.helpers.ownership import USER_ID, add_node, create_groups, set_owners
 
 NAME_HOLDER = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+NAME_SOURCES_HOLDER = HolderKey(kind=HolderKind.SOURCES, attribute="name")
 
 
 async def _write(
@@ -39,6 +40,13 @@ async def _single_owner_id(db: InfrahubDatabase, branch: Branch, node_id: str) -
         db=db, branch=branch, id=node_id, include_metadata=MetadataOptions.OWNER, raise_on_error=True
     )
     return person.name.owner_id
+
+
+async def _single_source_id(db: InfrahubDatabase, branch: Branch, node_id: str) -> str | None:
+    person = await NodeManager.get_one(
+        db=db, branch=branch, id=node_id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    return person.name.source_id
 
 
 @pytest.fixture
@@ -174,3 +182,128 @@ async def test_filter_by_each_owner_of_an_attribute_with_two_owners_on_a_branch_
     }
 
     assert found == {owner_id: [person.id] for owner_id in owner_ids}
+
+
+async def test_attribute_holds_several_sources_and_gives_a_single_source_only_when_it_has_exactly_one(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+
+    await _write(
+        db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=tuple(groups[:2])
+    )
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(
+        owner_ids=tuple(groups[:2])
+    )
+    assert await _stored(db, default_branch, person.id, NAME_HOLDER) == INHERIT
+    assert await _stored(db, default_branch, person.id, NODE_SOURCES_HOLDER) == INHERIT
+    assert await _single_source_id(db, default_branch, person.id) is None
+
+    await _write(db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=(groups[2],))
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(owner_ids=(groups[2],))
+    assert await _single_source_id(db, default_branch, person.id) == groups[2]
+
+    await _write(db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=())
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == INHERIT
+    assert await _single_source_id(db, default_branch, person.id) is None
+    await verify_graph(db=db)
+
+
+async def test_attribute_created_with_a_source_holds_it_as_the_only_entry_of_its_sources(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name={"value": "John", "source": groups[0]})
+
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(owner_ids=(groups[0],))
+    assert await _single_source_id(db, default_branch, person.id) == groups[0]
+
+
+async def test_write_of_the_single_source_replaces_all_sources_of_the_attribute(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    await _write(
+        db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=tuple(groups[:2])
+    )
+
+    person = await NodeManager.get_one(db=db, id=person.id, raise_on_error=True)
+    person.name.source = groups[2]
+    await person.save(db=db)
+
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(owner_ids=(groups[2],))
+    assert await _single_source_id(db, default_branch, person.id) == groups[2]
+    change = person.node_changelog.attributes["name"].properties["source"]
+    assert (change.value, change.value_previous) == (groups[2], None)
+    await verify_graph(db=db)
+
+
+@pytest.mark.parametrize("source_count", [pytest.param(1, id="one_source"), pytest.param(2, id="two_sources")])
+async def test_clear_of_the_single_source_removes_all_sources_of_the_attribute(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str], source_count: int
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    await _write(
+        db=db,
+        branch=default_branch,
+        node_id=person.id,
+        holder=NAME_SOURCES_HOLDER,
+        owner_ids=tuple(groups[:source_count]),
+    )
+
+    person = await NodeManager.get_one(
+        db=db, id=person.id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    person.name.clear_source()
+    await person.save(db=db)
+
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == INHERIT
+    assert await _single_source_id(db, default_branch, person.id) is None
+    await verify_graph(db=db)
+
+
+async def test_write_of_the_single_source_on_a_branch_hides_the_sources_of_the_default_branch_on_that_branch_only(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    await _write(
+        db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=tuple(groups[:2])
+    )
+    branch = await create_branch(branch_name="branch2", db=db)
+
+    person_on_branch = await NodeManager.get_one(db=db, branch=branch, id=person.id, raise_on_error=True)
+    person_on_branch.name.source = groups[2]
+    await person_on_branch.save(db=db)
+
+    assert await _stored(db, branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(owner_ids=(groups[2],))
+    assert await _single_source_id(db, branch, person.id) == groups[2]
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(
+        owner_ids=tuple(groups[:2])
+    )
+    assert await _single_source_id(db, default_branch, person.id) is None
+    await verify_graph(db=db)
+
+
+async def test_delete_of_a_node_closes_every_source_of_its_attributes(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    await _write(
+        db=db, branch=default_branch, node_id=person.id, holder=NAME_SOURCES_HOLDER, owner_ids=tuple(groups[:2])
+    )
+    branch = await create_branch(branch_name="branch2", db=db)
+
+    person_on_branch = await NodeManager.get_one(db=db, branch=branch, id=person.id, raise_on_error=True)
+    await person_on_branch.delete(db=db)
+    records = await db.execute_query(
+        query="""
+        MATCH (:Attribute {uuid: $attribute_id})-[r:HAS_SOURCE {branch: $branch, status: "deleted"}]->(source)
+        RETURN source.uuid AS source_id
+        ORDER BY source_id
+        """,
+        params={"attribute_id": person.name.id, "branch": branch.name},
+    )
+    assert [record["source_id"] for record in records] == groups[:2]
+
+    person = await NodeManager.get_one(db=db, id=person.id, raise_on_error=True)
+    await person.delete(db=db)
+    await verify_graph(db=db)

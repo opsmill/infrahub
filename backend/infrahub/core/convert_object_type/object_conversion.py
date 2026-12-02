@@ -173,6 +173,8 @@ async def _converted_owner_states(
         holder: state
         for holder, state in holders.items()
         if holder.kind not in {HolderKind.ATTRIBUTE, HolderKind.FIELD_SET}
+        # The new node gets only the values of the attributes, not their sources.
+        and not (holder.kind == HolderKind.SOURCES and holder.attribute is not None)
     }
     for field_name, field_input in mapping.items():
         if field_input.source_field is None:

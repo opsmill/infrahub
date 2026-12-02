@@ -110,8 +110,13 @@ async def _read(db: InfrahubDatabase, branch: Branch, field_owners: FieldOwners)
     stored = await OwnershipRepository(db=db, branch=branch, at=None).read(
         node_ids=list(field_owners.node_ids.values()), attributes=True
     )
+    # A copy from an object template has the template as the source of its attributes, which is not an owner.
     return {
-        name: {holder: (state.owner_ids, state.template_id) for holder, state in stored[node_id].holders.items()}
+        name: {
+            holder: (state.owner_ids, state.template_id)
+            for holder, state in stored[node_id].holders.items()
+            if holder.kind != HolderKind.SOURCES
+        }
         for name, node_id in field_owners.node_ids.items()
     }
 

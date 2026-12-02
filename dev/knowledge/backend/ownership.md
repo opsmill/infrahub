@@ -7,7 +7,8 @@ How Infrahub stores, writes and reads the owners and the sources of a node and o
 
 ## Holders
 
-A holder is the vertex that carries one list of owners. `HolderKind` (`core/ownership/models.py`) names each kind:
+A holder is the vertex that carries one list of owners or of sources. `HolderKind` (`core/ownership/models.py`) names
+each kind:
 
 | Holder | Vertex | Reached from the node by |
 |---|---|---|
@@ -15,7 +16,7 @@ A holder is the vertex that carries one list of owners. `HolderKind` (`core/owne
 | `ATTRIBUTE` | the `Attribute` vertex | `HAS_ATTRIBUTE` |
 | `FIELD_SET` | a `LineageSet` vertex with `identifier` and `direction` | `HAS_LINEAGE_SET` |
 | `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` |
-| `SOURCES` | the `Node` vertex | the node itself |
+| `SOURCES` | the `Node` vertex, or with `attribute` the `Attribute` vertex | the node itself, or `HAS_ATTRIBUTE` |
 
 - A relationship field has no vertex of its own, so its owners go on a `LineageSet`. The key of the set is the
   `identifier` and the `direction` of the relationship.
@@ -48,8 +49,9 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   state. The delete of the template, and the merge of a branch that deletes it, close the mark. The copied
   `HAS_OWNER` edges stay, so the holder then reads as its own state: `OWNERS`, or `NO_OWNER` for a
   copy of "no owner", with the origin `SELF`.
-- The sources of a node are `HAS_SOURCE` edges from the `Node` vertex. Sources have no "no owner" state: an empty
-  list closes all source edges.
+- The sources of a node are `HAS_SOURCE` edges from the `Node` vertex, and the sources of an attribute are
+  `HAS_SOURCE` edges from the `Attribute` vertex. Sources have no "no owner" state: an empty list closes all source
+  edges.
 - The `HAS_OWNER` and `HAS_SOURCE` edges of a `Relationship` vertex (the properties of one link) keep one target
   and are not part of this model.
   The merge of a branch that deletes a node closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship`
@@ -58,11 +60,11 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   deleted owner or a deleted source.
 - A read applies one of two rules to the `HAS_OWNER` and `HAS_SOURCE` edges of a vertex:
   - From a `Node`, `Attribute` or `LineageSet` vertex, the read takes the latest edge for each peer, so several
-    owners can be active together (`NodeOwnerStateReadQuery`, and the `owner` property in
-    `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of a `Node` vertex use this rule too.
+    owners can be active together (`NodeOwnerStateReadQuery`, and the `owner` and `source` properties in
+    `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of a `Node` vertex and of an `Attribute` vertex use this
+    rule too.
   - From a `Relationship` vertex, the read takes the latest edge for each edge type, so the link has one owner and
-    one source at most (`core/query/relationship.py`). The `HAS_SOURCE` edge of an `Attribute` vertex uses this rule
-    too (`NodeListGetAttributeQuery`).
+    one source at most (`core/query/relationship.py`).
 - The merge copies an owner edge or a source edge of the branch also when its owner or source is deleted, so the
   default branch reads the same list as the branch and the diff. Only the `HAS_OWNER_SOURCE` mark needs a live
   template.
@@ -75,11 +77,11 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
 ## Writes
 
 `OwnerStateWriteQuery` (`core/ownership/queries.py`) replaces the state of one holder. `NodeSourcesWriteQuery`
-(`core/ownership/sources.py`) is the same query for the source edges.
+(`core/ownership/sources.py`) is the same query for the source edges of a node or of an attribute.
 
 - The query reads the edges with the branch of the request and writes on the write branch. The write branch is the
-  global branch for a branch-agnostic node. For the owners of an attribute, the branch support of the attribute
-  gives the write branch, whatever the branch support of the node.
+  global branch for a branch-agnostic node. For the owners and the sources of an attribute, the branch support of
+  the attribute gives the write branch, whatever the branch support of the node.
 - An edge of the write branch that is no longer in the list gets a `to` time. An edge that has a `to` time keeps
   it. A branch can read a global edge that is closed after the start of the branch, and a later `to` time would
   show the old owner again on the default branch.
@@ -205,20 +207,33 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
 - `copy_from_template` gives a new node the owners that its object template gives, with the `HAS_OWNER_SOURCE` mark.
 
 The save of an attribute with a new `owner` property calls the same write with one owner, so it replaces all own
-owners of the attribute. A cleared `owner` property gives the inherit state.
+owners of the attribute. A cleared `owner` property gives the inherit state. The save of a new `source` property
+calls `NodeSourcesWriteQuery` with one source in the same way, so it replaces all sources of the attribute, and a
+cleared `source` property closes all of them. These saves call `OwnershipRepository.write`, not
+`OwnershipWriter`.
+
+- A profile that sets the value of an attribute sets its `source` property to the profile
+  (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. When the profile stops
+  giving the value, or a user changes the value, the clear of the `source` property closes all sources.
+- When the clear meets an attribute that has no single owner or no single source, the save reads the stored list
+  and clears it (`_clear_stored_list` in `core/attribute.py`).
+- On a branch, a clear can give an edge of the branch a `to` time and create no edge. The read of the update time of
+  an attribute and of a node on a branch counts the `to` time of a closed edge too, so such a clear changes it
+  (`_updated_edges_filter` in `core/query/node.py`).
 
 The read of the `owner` property (`NodeListGetAttributeQuery`) gives the own owner of the attribute when it has
 exactly one. It gives nothing when the attribute has several owners, no owner, or a copy from an object template: a
-copy reads as inherit, so it is not an own owner.
+copy reads as inherit, so it is not an own owner. The read of the `source` property gives the source of the
+attribute when it has exactly one, and nothing when it has several sources or none.
 
-`Node.delete` closes the owner edges of the node, of its attributes and of its sets, and the edges to those sets,
-with `NodeOwnerEdgesCloseQuery`. The query closes a `HAS_SOURCE` edge only when the edge starts at the node vertex:
-the delete of an attribute closes the source edge of the attribute. The query also closes each `HAS_OWNER_SOURCE`
-edge that ends at the node, with the branch rules of a write: a `to` time for an edge of the write branch, a
-`deleted` edge for an edge that the branch inherits. The write branch of the owner edges of a branch-aware attribute
-is the branch of the query, as for a write, also when the node is branch-agnostic. A branch-agnostic attribute of a
-branch-aware node uses the branch of the node, so its global owner edges stay open until the retirement of the
-branch-agnostic fields closes them. This is one more write query for each deleted node.
+`Node.delete` closes the owner edges of the node, of its attributes and of its sets, and the edges to those sets, with
+`NodeOwnerEdgesCloseQuery`. The query closes a `HAS_SOURCE` edge only when the edge starts at the node vertex: the
+delete of an attribute (`AttributeDeleteQuery`) closes each source edge of the attribute. The query also closes each
+`HAS_OWNER_SOURCE` edge that ends at the node, with the branch rules of a write: a `to` time for an edge of the write
+branch, a `deleted` edge for an edge that the branch inherits. The write branch of the owner edges of a branch-aware
+attribute is the branch of the query, as for a write, also when the node is branch-agnostic. A branch-agnostic
+attribute of a branch-aware node uses the branch of the node, so its global owner edges stay open until the retirement
+of the branch-agnostic fields closes them. This is one more write query for each deleted node.
 After the lock, the query reads no holder when the node, its attributes and its sets have no owner edge, no source
 edge and no template mark, and no `HAS_OWNER_SOURCE` edge ends at the node. This check reads the edges on all
 branches and at all times, so a closed edge also makes the query read the holders.
@@ -404,9 +419,11 @@ the row of that branch, and a peer that another branch added shows in it too.
   changed its owner on the global branch after the start of the branch. That release gave the old global edge a
   `to` time and no `deleted` edge. `m085` reads only the owner edges of a branch, and `m086` only the edges to
   repositories.
-- The clear of the source of a branch-agnostic attribute (`AttributeClearNodePropertyQuery`) gives the global edge
-  a `to` time and no `deleted` edge. So a branch made before the clear still reads the old source. The release
-  before does the same.
+- The diff, the merge and the changelog have no path for the list of sources of an attribute. They handle the
+  `HAS_SOURCE` edges of an attribute as the single `source` property. When a write on a branch replaces a source that
+  the branch inherits, it adds a `deleted` edge to the old source and an active edge to the new one at the same time,
+  and the diff keeps the active edge (`DiffPropertyPathsQuery`).
+- The object conversion does not copy the sources of an attribute to the new node.
 - A rebase stops on a conflict of owners or sources until both branches hold the same list. See
   [Diff Conflicts](diff-conflicts.md).
 - The diff shows a holder that lost only its `HAS_OWNER_SOURCE` mark as an update with the same list at both ends.

@@ -16,6 +16,7 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
+    HolderKind,
     StoredNodeOwnership,
     StoredOwnerState,
     field_holder,
@@ -256,7 +257,10 @@ async def test_removal_of_a_kind_keeps_the_owners_and_sources_that_are_its_nodes
         (PERSON_KIND, "HAS_SOURCE", CAR_KIND),
     ]
     stored = await _read(db=db, branch=branch, node_id=person_id)
-    assert dict(stored[person_id].holders) == {holder: StoredOwnerState(owner_ids=(accord_id,)) for holder in holders}
+    name_sources = HolderKey(kind=HolderKind.SOURCES, attribute="name")
+    assert dict(stored[person_id].holders) == {
+        holder: StoredOwnerState(owner_ids=(accord_id,)) for holder in (*holders, name_sources)
+    }
     if on_branch:
         assert await _active_edges(db=db, branch=default_branch, node_ids=[person_id]) == person_edges
     await verify_graph(db=db)

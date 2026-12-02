@@ -9,7 +9,7 @@ from infrahub.core.query.subquery import ranks_latest_value
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 from .constants import MAX_INHERITANCE_DEPTH, NO_OWNER_VERTEX_UUID, PROFILE_PRIORITY_ATTRIBUTE
-from .models import NODE_HOLDER, HolderKey, HolderKind
+from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderKind
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -173,7 +173,7 @@ class NodeOwnerStateReadQueryResult:
     """The type and the peer ID of each active owner edge and source edge of the node vertex."""
 
     field_holders: tuple[tuple[HolderKey, tuple[tuple[str, str], ...]], ...]
-    """The active owner edges of each attribute and of each `LineageSet` of the node."""
+    """The active owner edges of each `LineageSet` of the node, and the owner and source edges of each attribute."""
 
     parent_id: str | None
     profiles: tuple[tuple[str, int | None], ...]
@@ -200,7 +200,7 @@ class NodeOwnerStateReadQuery(Query):
         """Give in `parent_by_kind` the `identifier` and the `direction` of the relationship to the parent of a kind.
 
         Args:
-            attributes: True to read the states of the attributes of each node of `node_ids` also.
+            attributes: True to read the owner states and the sources of the attributes of each node of `node_ids` also.
             lineage: True to read also the parents above each node, up to the depth limit or to the first node
                 with its own owners or with a copy from an object template, and the profiles of each node that
                 takes owners from its profiles.
@@ -281,7 +281,7 @@ CALL (n) {
 CALL (n) {
     WITH n
     WHERE $with_attributes AND n.uuid IN $node_ids
-    MATCH (n)-[r1:HAS_ATTRIBUTE]->(a:Attribute)-[r2:HAS_OWNER|HAS_OWNER_SOURCE]->(peer)
+    MATCH (n)-[r1:HAS_ATTRIBUTE]->(a:Attribute)-[r2:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
     WHERE all(r IN [r1, r2] WHERE %(branch_filter)s)
     WITH a, peer, type(r2) AS edge_type, r1, r2
     ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
@@ -441,11 +441,15 @@ class OwnerStateWriteQuery(Query):
         self.keep_deleted_owners = keep_deleted_owners
         super().__init__(**kwargs)
 
+    @property
+    def _holder_is_attribute(self) -> bool:
+        return self.holder.attribute is not None and self.holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
+
     def _holders_query(self, branch_filter: str) -> str:
         """Return the Cypher that binds `h` to each holder of the node `n` that the query writes."""
-        if self.holder == NODE_HOLDER:
+        if self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
             return "WITH n, n AS h"
-        if self.holder.kind == HolderKind.ATTRIBUTE:
+        if self._holder_is_attribute:
             self.params["attribute"] = self.holder.attribute
             stamp, stamp_params = stamp_vertex_metadata(variable="h", at=self.at, operation_ats=self.operation_ats)
             self.params.update(stamp_params)
@@ -520,7 +524,7 @@ CALL (n, h) {
         """
         if self.closes_later_edges:
             return ""
-        if self.holder.kind == HolderKind.ATTRIBUTE:
+        if self._holder_is_attribute:
             holder = "(n)-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})"
             condition = ""
         elif self.holder.kind in {HolderKind.FIELD_SET, HolderKind.TARGET_SET}:
