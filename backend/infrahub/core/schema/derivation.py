@@ -26,9 +26,12 @@ if TYPE_CHECKING:
 class SchemaValueRef:
     """The address of one value of a schema, with the names that the schema holds after a load.
 
+    A removed attribute or relationship has no name after the load, so a reference names it by its name before the
+    load.
+
     Raises:
         SchemaDerivationError: When the fields do not form a kind, an element, a property of either, or an entry
-            of a list property of a kind.
+            of `uniqueness_constraints` or `inherit_from` of a kind.
 
     """
 
@@ -46,8 +49,12 @@ class SchemaValueRef:
             raise SchemaDerivationError(rule=f"A reference to the kind {self.kind!r} names no element")
         if self.path_type != SchemaPathType.NODE and self.element_name is None:
             raise SchemaDerivationError(rule=f"A reference of the type {self.path_type.value!r} names an element")
-        if self.entry is not None and (self.path_type != SchemaPathType.NODE or self.property_name is None):
-            raise SchemaDerivationError(rule="Only a reference to a list property of a kind names an entry")
+        if self.entry is not None and (
+            self.path_type != SchemaPathType.NODE or self.property_name not in _ENTRY_OF_ITEM_BY_PROPERTY
+        ):
+            raise SchemaDerivationError(
+                rule=f"Only a reference to {' or '.join(sorted(_ENTRY_OF_ITEM_BY_PROPERTY))} of a kind names an entry"
+            )
 
 
 @dataclass(frozen=True)
@@ -77,29 +84,40 @@ def inherit_from_entry(generic_kind: str) -> str:
     return generic_kind
 
 
+def _uniqueness_constraint_item_entry(item: JsonValue) -> str | None:
+    if not isinstance(item, list):
+        return None
+    paths = [path for path in item if isinstance(path, str)]
+    return uniqueness_constraint_entry(paths=paths) if len(paths) == len(item) else None
+
+
+def _inherit_from_item_entry(item: JsonValue) -> str | None:
+    return inherit_from_entry(generic_kind=item) if isinstance(item, str) else None
+
+
+_ENTRY_OF_ITEM_BY_PROPERTY: dict[str, Callable[[JsonValue], str | None]] = {
+    UNIQUENESS_CONSTRAINTS_PROPERTY: _uniqueness_constraint_item_entry,
+    INHERIT_FROM_PROPERTY: _inherit_from_item_entry,
+}
+"""The properties of a kind that have entries, with the entry text of an item of their list, or `None` for an item
+that is not one."""
+
+
 def property_entries(*, property_name: str | None, value: JsonValue) -> set[str] | None:
     """Return the entry texts of a value of `uniqueness_constraints` or `inherit_from`.
 
     Returns `None` when the value is not a list of entries of one of these two properties.
     """
-    if not isinstance(value, list):
+    entry_of_item = _ENTRY_OF_ITEM_BY_PROPERTY.get(property_name) if property_name is not None else None
+    if entry_of_item is None or not isinstance(value, list):
         return None
     entries: set[str] = set()
     for item in value:
-        entry = _entry(property_name=property_name, item=item)
+        entry = entry_of_item(item)
         if entry is None:
             return None
         entries.add(entry)
     return entries
-
-
-def _entry(*, property_name: str | None, item: JsonValue) -> str | None:
-    if property_name == UNIQUENESS_CONSTRAINTS_PROPERTY and isinstance(item, list):
-        paths = [path for path in item if isinstance(path, str)]
-        return uniqueness_constraint_entry(paths=paths) if len(paths) == len(item) else None
-    if property_name == INHERIT_FROM_PROPERTY and isinstance(item, str):
-        return inherit_from_entry(generic_kind=item)
-    return None
 
 
 def node_property_value(*, kind: str, property_name: str) -> SchemaValueRef:

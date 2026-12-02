@@ -63,7 +63,10 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name="name",
         property_name=None,
         entry=None,
-        error=r"^A reference to the kind 'TestingCar' names no element\. This is an error in Infrahub, not in the schema\.$",
+        error=(
+            r"^A reference to the kind 'TestingCar' names no element\. "
+            r"This is an error in Infrahub, not in the schema\.$"
+        ),
     ),
     InvalidValueRefTestCase(
         name="attribute_without_an_element",
@@ -71,7 +74,10 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name=None,
         property_name="unique",
         entry=None,
-        error=r"^A reference of the type 'attribute' names an element\. This is an error in Infrahub, not in the schema\.$",
+        error=(
+            r"^A reference of the type 'attribute' names an element\. "
+            r"This is an error in Infrahub, not in the schema\.$"
+        ),
     ),
     InvalidValueRefTestCase(
         name="relationship_without_an_element",
@@ -79,7 +85,10 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name=None,
         property_name=None,
         entry=None,
-        error=r"^A reference of the type 'relationship' names an element\. This is an error in Infrahub, not in the schema\.$",
+        error=(
+            r"^A reference of the type 'relationship' names an element\. "
+            r"This is an error in Infrahub, not in the schema\.$"
+        ),
     ),
     InvalidValueRefTestCase(
         name="entry_without_a_property",
@@ -87,7 +96,21 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name=None,
         property_name=None,
         entry="name__value",
-        error=r"^Only a reference to a list property of a kind names an entry\. This is an error in Infrahub, not in the schema\.$",
+        error=(
+            r"^Only a reference to inherit_from or uniqueness_constraints of a kind names an entry\. This is an "
+            r"error in Infrahub, not in the schema\.$"
+        ),
+    ),
+    InvalidValueRefTestCase(
+        name="entry_of_a_property_without_entries",
+        path_type=SchemaPathType.NODE,
+        element_name=None,
+        property_name="human_friendly_id",
+        entry="name__value",
+        error=(
+            r"^Only a reference to inherit_from or uniqueness_constraints of a kind names an entry\. This is an "
+            r"error in Infrahub, not in the schema\.$"
+        ),
     ),
     InvalidValueRefTestCase(
         name="entry_of_an_attribute_property",
@@ -95,7 +118,10 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         element_name="name",
         property_name="unique",
         entry="name__value",
-        error=r"^Only a reference to a list property of a kind names an entry\. This is an error in Infrahub, not in the schema\.$",
+        error=(
+            r"^Only a reference to inherit_from or uniqueness_constraints of a kind names an entry\. This is an "
+            r"error in Infrahub, not in the schema\.$"
+        ),
     ),
 ]
 
