@@ -1974,14 +1974,12 @@ class SchemaBranch:
         if not hfid_uniqueness_constraint:
             return
 
-        node = self.get(name=name, duplicate=True)
         # Make sure there is no duplicate regarding generics values.
         hfid_fields = set(hfid_uniqueness_constraint)
-        if node.uniqueness_constraints:
-            if not any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints):
-                node.uniqueness_constraints.append(hfid_uniqueness_constraint)
-        else:
-            node.uniqueness_constraints = [hfid_uniqueness_constraint]
+        if any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints or []):
+            return
+        node = self.get(name=name, duplicate=True)
+        node.uniqueness_constraints = [*(node.uniqueness_constraints or []), hfid_uniqueness_constraint]
         self.set(name=node.kind, schema=node)
 
     def register_human_friendly_id(self) -> None:

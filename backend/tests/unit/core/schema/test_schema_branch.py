@@ -7,6 +7,7 @@ from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
     GenericSchema,
+    MainSchemaTypes,
     NodeSchema,
     RelationshipSchema,
     SchemaRoot,
@@ -431,6 +432,42 @@ def test_hfid_constraint_matches_existing_constraint_by_field_set(
     schema_branch.process()
 
     assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == expected
+
+
+class StoreRecordingCache(dict[str, MainSchemaTypes]):  # noqa: FURB189 - a schema branch takes its cache as a dict
+    """Schema cache that records the hash of every schema stored in it, also when the hash is already cached."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stored_hashes: list[str] = []
+
+    def __contains__(self, key: object) -> bool:
+        # A schema branch looks up the hash of every schema it stores before adding it.
+        self.stored_hashes.append(str(key))
+        return super().__contains__(key)
+
+    @property
+    def stored_kinds(self) -> list[str]:
+        return [self[schema_hash].kind for schema_hash in self.stored_hashes]
+
+
+def test_hfid_constraint_step_stores_only_the_nodes_it_adds_the_constraint_to(
+    car_person_schema_root: SchemaRoot,
+) -> None:
+    cache = StoreRecordingCache()
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=car_person_schema_root)
+    schema_branch.process()
+    person = schema_branch.get(name="TestPerson")
+    person.uniqueness_constraints = None
+    schema_branch.set(name="TestPerson", schema=person)
+    cache.stored_hashes.clear()
+
+    schema_branch.process_human_friendly_id()
+
+    assert cache.stored_kinds == ["TestPerson"]
+    assert schema_branch.get(name="TestPerson", duplicate=False).uniqueness_constraints == [["name__value"]]
+    assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == [["name__value"]]
 
 
 def test_rejects_malformed_existing_constraint_with_corrected_hfid(car_person_schema_root: SchemaRoot) -> None:
