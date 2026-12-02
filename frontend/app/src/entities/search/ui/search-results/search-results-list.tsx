@@ -40,7 +40,7 @@ export function SearchResultsList({
     return (
       <NoDataFound
         title="No search text"
-        message="Open the search with Ctrl+K (Cmd+K on macOS) or the Search button in the menu, then select Show all results."
+        message="Open the search with Ctrl+K (Cmd+K on macOS) or the Search button in the menu, type the search text, then select View all results."
         icon={<Icon icon="mdi:magnify" className="mb-2 text-3xl" />}
       />
     );

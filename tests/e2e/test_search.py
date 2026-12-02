@@ -204,7 +204,7 @@ class TestSearchAnywhere:
         # THEN
         await expect(objects).to_have_count(0)
 
-    async def test_show_all_results_lists_each_match_as_a_link(
+    async def test_view_all_results_lists_each_match_as_a_link(
         self, page: Page, branch_with_matching_tags: tuple[str, str]
     ) -> None:
         branch, search = branch_with_matching_tags
@@ -214,7 +214,7 @@ class TestSearchAnywhere:
         await page.get_by_test_id("search-anywhere-input").fill(search)
 
         # WHEN
-        await page.get_by_role("option", name=f"Show all results for {search}").click()
+        await page.get_by_role("option", name=re.compile(rf"^View all results for .?{re.escape(search)}")).click()
 
         # THEN
         await expect(page.get_by_test_id("search-anywhere")).not_to_be_visible()

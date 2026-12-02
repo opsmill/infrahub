@@ -1,9 +1,9 @@
 import { Command, useCommandState } from "cmdk";
 import { useAtomValue } from "jotai";
+import { ArrowRightIcon } from "lucide-react";
 import React from "react";
 
 import { CountBadge } from "@/shared/components/display/count-badge";
-import { Icon } from "@/shared/components/display/icon";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -61,51 +61,51 @@ export const SearchNodes = () => {
   if (rows.length === 0) return null;
 
   return (
-    <>
-      <SearchAnywhereGroup
-        heading={<SearchNodesHeading count={rows.length} hasMore={hasNextPage} />}
-        className="min-h-26 shrink"
-        viewportRef={viewportRef}
-      >
-        {rows.map((node) => (
-          <NodesOptions key={node.id} node={node} />
-        ))}
+    <SearchAnywhereGroup
+      heading={<SearchNodesHeading count={rows.length} hasMore={hasNextPage} />}
+      className="min-h-26 shrink"
+      viewportRef={viewportRef}
+      footer={<ViewAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />}
+    >
+      {rows.map((node) => (
+        <NodesOptions key={node.id} node={node} />
+      ))}
 
-        <InfiniteTrigger
-          hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
-          onLoadMore={fetchNextPage}
-          rootRef={viewportRef}
-        />
+      <InfiniteTrigger
+        hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
+        onLoadMore={fetchNextPage}
+        rootRef={viewportRef}
+      />
 
-        <SearchNodesListEnd
-          isLoadingMore={isFetchingNextPage}
-          hasMore={hasNextPage}
-          hasFailed={isFetchNextPageError}
-          count={rows.length}
-        />
-      </SearchAnywhereGroup>
-
-      <ShowAllSearchResults search={query.trim()} caseSensitive={caseSensitive} />
-    </>
+      <SearchNodesListEnd
+        isLoadingMore={isFetchingNextPage}
+        hasMore={hasNextPage}
+        hasFailed={isFetchNextPageError}
+        count={rows.length}
+      />
+    </SearchAnywhereGroup>
   );
 };
 
-interface ShowAllSearchResultsProps {
+interface ViewAllSearchResultsProps {
   search: string;
   caseSensitive: boolean;
 }
 
-const ShowAllSearchResults = ({ search, caseSensitive }: ShowAllSearchResultsProps) => (
-  <SearchAnywhereGroup>
+function ViewAllSearchResults({ search, caseSensitive }: ViewAllSearchResultsProps) {
+  return (
     <SearchAnywhereItem
       to={getSearchResultsUrl({ search, caseSensitive })}
-      value="show-all-search-results"
+      value="view-all-search-results"
+      className="text-foreground-muted"
     >
-      <Icon icon="mdi:format-list-bulleted" className="px-2 text-lg" />
-      Show all results for <span className="font-semibold">{search}</span>
+      <span className="truncate">
+        View all results for <q className="font-medium text-foreground">{search}</q>
+      </span>
+      <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0 ml-auto" />
     </SearchAnywhereItem>
-  </SearchAnywhereGroup>
-);
+  );
+}
 
 interface SearchNodesHeadingProps {
   count: number;
