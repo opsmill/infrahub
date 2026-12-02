@@ -58,6 +58,7 @@ PROJECT_ENV_VARIABLES: dict[str, str] = {
     "INFRAHUB_TESTING_ADDRESS": "http://infrahub-server-lb:8000",
     "INFRAHUB_TESTING_INTERNAL_ADDRESS": "http://infrahub-server-lb:8000",
     "INFRAHUB_TESTING_BROKER_ADDRESS": "message-queue",
+    "INFRAHUB_TESTING_BROKER_DRIVER": "rabbitmq",
     "INFRAHUB_TESTING_CACHE_ADDRESS": "cache",
     "INFRAHUB_TESTING_WORKFLOW_ADDRESS": "task-manager",
     "INFRAHUB_TESTING_WORKFLOW_DEFAULT_WORKER_TYPE": "infrahubasync",
@@ -215,8 +216,13 @@ class InfrahubDockerCompose(DockerCompose):
                 }
             )
 
+        variables = dict(PROJECT_ENV_VARIABLES)
+        if os.environ.get("INFRAHUB_TESTING_BROKER_DRIVER") == "redis":
+            # The stack has a single Redis service, the cache, so the Redis driver uses it as the broker.
+            variables["INFRAHUB_TESTING_BROKER_ADDRESS"] = variables["INFRAHUB_TESTING_CACHE_ADDRESS"]
+
         with env_file.open(mode="w", encoding="utf-8") as file:
-            for key, value in PROJECT_ENV_VARIABLES.items():
+            for key, value in variables.items():
                 env_var_value = os.environ.get(key, value)
                 file.write(f"{key}={env_var_value}\n")
                 self.env_vars[key] = env_var_value
