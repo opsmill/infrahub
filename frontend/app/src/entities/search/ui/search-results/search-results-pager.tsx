@@ -1,8 +1,7 @@
 import { Button } from "@infrahub/ui";
 
 import { Icon } from "@/shared/components/display/icon";
-
-import { formatSearchResultsWindow } from "@/entities/search/domain/rules/format-search-results-window";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
 interface SearchResultsPagerProps {
   page: number;
@@ -29,7 +28,12 @@ export function SearchResultsPager({
       className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 pr-4 pl-2 text-sm"
     >
       <p className="text-foreground-muted tabular-nums" role="status">
-        {isLoading ? `Loading page ${page}…` : formatSearchResultsWindow({ offset, rowCount })}
+        <SearchResultsPagerStatus
+          page={page}
+          offset={offset}
+          rowCount={rowCount}
+          isLoading={isLoading}
+        />
       </p>
 
       <div className="flex items-center gap-1">
@@ -54,4 +58,26 @@ export function SearchResultsPager({
       </div>
     </nav>
   );
+}
+
+interface SearchResultsPagerStatusProps {
+  page: number;
+  offset: number;
+  rowCount: number;
+  isLoading: boolean;
+}
+
+function SearchResultsPagerStatus({
+  page,
+  offset,
+  rowCount,
+  isLoading,
+}: SearchResultsPagerStatusProps) {
+  if (isLoading) return `Loading page ${page}…`;
+
+  const firstRow = formatNumberDisplay(offset + 1);
+
+  if (rowCount === 1) return `Showing result ${firstRow}`;
+
+  return `Showing results ${firstRow} to ${formatNumberDisplay(offset + rowCount)}`;
 }
