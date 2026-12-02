@@ -3,20 +3,20 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 
-import type { GetSearchResultsResult } from "@/entities/navigation/domain/use-cases/get-search-results";
-import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
+import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
+import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import type { GetSearchResultsResult } from "@/entities/search/domain/use-cases/get-search-results";
+import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
 import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
-} from "@/entities/navigation/ui/queries/get-search-results.query";
-import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+} from "@/entities/search/ui/queries/get-search-results.query";
 
 import { render } from "../../tests/components/render";
 import { generateNodeSchema } from "../../tests/fake/schema";
 import { Component as SearchPage } from "./search";
 
-vi.mock("@/entities/navigation/ui/queries/get-search-results.query", async (importOriginal) => ({
+vi.mock("@/entities/search/ui/queries/get-search-results.query", async (importOriginal) => ({
   ...(await importOriginal()),
   useGetSearchResults: vi.fn(),
 }));

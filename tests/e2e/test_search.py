@@ -109,7 +109,7 @@ class TestSearchAnywhere:
     @pytest.fixture
     async def branch_with_matching_tags(
         self, infrahub_client: InfrahubClient, branch_api: BranchAPI
-    ) -> AsyncGenerator[tuple[str, str], None]:
+    ) -> AsyncGenerator[tuple[str, str]]:
         """A throwaway branch holding more tags than the first batch, all named after one IP address."""
         branch = generate_random_branch_name("search-load-more-")
         search = TAG_SEARCH

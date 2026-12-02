@@ -45,7 +45,7 @@ class TestProfileOnGeneric:
         infrahub_client: InfrahubClient,
         data_sites: SitesHandle,
         data_profiles_groups: ProfilesGroupsHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name()
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

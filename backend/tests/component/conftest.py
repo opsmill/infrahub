@@ -157,7 +157,7 @@ def neo4j_factory() -> _GraphHydrator:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[None, None, None]:
+def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[None]:
     log_dir = tmp_path_factory.getbasetemp()
 
     def _run_uvicorn_command(self: Any) -> subprocess.Popen[Any]:
@@ -222,7 +222,7 @@ def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[
 
 
 @pytest.fixture
-async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 
@@ -3227,20 +3227,20 @@ async def prefix_pool_01(
 
 
 @pytest.fixture
-def workflow_local(dependency_provider: Provider) -> Generator[WorkflowLocalExecution, None, None]:
+def workflow_local(dependency_provider: Provider) -> Generator[WorkflowLocalExecution]:
     with override_workflow(WorkflowLocalExecution(), dependency_provider=dependency_provider) as workflow:
         yield workflow
 
 
 @pytest.fixture
-def workflow_recorder(dependency_provider: Provider) -> Generator[WorkflowRecorder, None, None]:
+def workflow_recorder(dependency_provider: Provider) -> Generator[WorkflowRecorder]:
     """Record workflow submissions instead of running them."""
     with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
         yield recorder
 
 
 @pytest.fixture
-def memory_cache(dependency_provider: Provider) -> Generator[MemoryCache, None, None]:
+def memory_cache(dependency_provider: Provider) -> Generator[MemoryCache]:
     """Serve the cache from one in-memory instance rather than from a cache another module's app left running."""
     cache = MemoryCache()
     with override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider):
@@ -3432,7 +3432,7 @@ _REGISTRY_FIELDS_BACKED_BY_DATABASE_ROWS = frozenset({"branch", "_schema", "_def
 @pytest.fixture(scope="module")
 async def repository_branch_status_branches(
     db: InfrahubDatabase,
-) -> AsyncGenerator[RepositoryBranchStatusBranches, None]:
+) -> AsyncGenerator[RepositoryBranchStatusBranches]:
     """Bootstrap a database holding every branch shape the cross-branch repository status read must cover.
 
     Creation timestamps are set explicitly and increase with the save order, so an ordering assertion

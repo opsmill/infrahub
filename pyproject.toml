@@ -3,14 +3,13 @@ name = "infrahub-server"
 dynamic = ["version"]
 description = "Infrahub is taking a new approach to Infrastructure Management by providing a new generation of datastore to organize and control all the data that defines how an infrastructure should run."
 authors = [{ name = "OpsMill", email = "info@opsmill.com" }]
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.13,<3.15"
 readme = "README.md"
 license = "Apache-2.0"
 
 classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
@@ -41,6 +40,7 @@ dependencies = [
     # Dependencies specific to the API Server
     "fastapi==0.141.1",
     "fastapi-storages>=0.3,<0.4",
+    "cryptography>=50,<51",
     "graphene>=3.4,<3.5",
     "gunicorn>=23.0.0,<24",
     "lunr>=0.7.0.post1,<0.8",
@@ -377,16 +377,9 @@ disable_error_code = [
     "union-attr",
 ]
 
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.types.standard_node"
-disable_error_code = [
-    "attr-defined",
-    "call-arg",
-]
-
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py313"
 
 exclude = [
     ".git",
@@ -1058,7 +1051,7 @@ showcontent = true
 [tool.ty]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.13"
 
 [tool.ty.src]
 exclude = [
@@ -1079,7 +1072,6 @@ invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
 no-matching-overload = "ignore"
 unresolved-attribute = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1128,7 +1120,6 @@ include = ["python_testcontainers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-too-many-positional-arguments = "ignore"
 unresolved-attribute = "ignore"
 
 ##################################################################################################
@@ -1419,12 +1410,6 @@ include = [
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
 
-[[tool.ty.overrides]]
-include = ["backend/infrahub/graphql/types/standard_node.py"]
-
-[tool.ty.overrides.rules]
-invalid-context-manager = "ignore"
-
 ##################################################################################################
 # backend/infrahub/git/** type-check debt, scoped per file instead of module-wide.               #
 #                                                                                                #
@@ -1495,16 +1480,6 @@ invalid-argument-type = "ignore"
 # IndexManagerBase and its subclasses define a `list` method, which shadows the builtin for every
 # `list[...]` annotation in those class bodies. To remove this the method has to be renamed.
 invalid-type-form = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/services/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-await = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/proposed_change/**"]
@@ -1707,7 +1682,6 @@ include = ["backend/tests/functional/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
 no-matching-overload = "ignore"
 not-iterable = "ignore"
 unresolved-attribute = "ignore"

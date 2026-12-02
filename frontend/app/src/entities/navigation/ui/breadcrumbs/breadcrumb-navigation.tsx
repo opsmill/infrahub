@@ -14,7 +14,7 @@ import { BreadcrumbRoleManagement } from "@/entities/navigation/ui/breadcrumbs/b
 import { BreadcrumbSchemaViewer } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-schema-viewer";
 import { BreadcrumbSearchResults } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-search-results";
 import { BreadcrumbTasks } from "@/entities/navigation/ui/breadcrumbs/breadcrumb-tasks";
-import { SEARCH_RESULTS_PATH } from "@/entities/navigation/ui/routing/search-results-urls";
+import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
 
 export function BreadcrumbNavigation() {
   const { pathname } = useLocation();

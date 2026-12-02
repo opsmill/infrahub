@@ -4,9 +4,9 @@ import Content from "@/shared/components/layout/content";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTitle } from "@/shared/hooks/useTitle";
 
-import { useSearchResultsParams } from "@/entities/navigation/ui/hooks/use-search-results-params";
-import { SearchResultsField } from "@/entities/navigation/ui/search-results/search-results-field";
-import { SearchResultsList } from "@/entities/navigation/ui/search-results/search-results-list";
+import { useSearchResultsParams } from "@/entities/search/ui/hooks/use-search-results-params";
+import { SearchResultsField } from "@/entities/search/ui/search-results/search-results-field";
+import { SearchResultsList } from "@/entities/search/ui/search-results/search-results-list";
 
 const SEARCH_RESULTS_DEBOUNCE_MS = 300;
 
