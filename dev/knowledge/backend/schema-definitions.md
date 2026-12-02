@@ -102,7 +102,7 @@ When `branch=None`, the branch support is resolved from both peers' settings. If
 
 All `AttributeSchema` entries must include a `description` field. This is enforced by `backend/tests/component/core/schema/test_schema_documentation.py`. Omitting `description` will cause a test failure.
 
-The value of an attribute of kind `Any`, `JSON` or `List` can be a list or a dict, so code that handles attribute values of every kind must not hash them: no set, no dict key. Compare with `value is None or value == NULL_VALUE`, not `value in {None, NULL_VALUE}`.
+The value of an attribute of kind `Any` or `JSON` can be a list or a dict, and the value of an attribute of kind `List` is a list, so code that handles attribute values of every kind must not hash them: no set, no dict key. Compare with `value is None or value == NULL_VALUE`, not `value in {None, NULL_VALUE}`.
 
 ## Read-only Attributes
 
