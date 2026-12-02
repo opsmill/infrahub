@@ -16,6 +16,7 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -91,11 +92,17 @@ type Props = {
   prUrl?: string;
 };
 
-export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl }: Props) {
+// One array for every render, so the knob lists built from it are not rebuilt each time.
+const NO_KNOBS: Knob[] = [];
+
+export function DesignHistory({ slug, variants, knobs: shared = NO_KNOBS, frame, prUrl }: Props) {
   const params = new URLSearchParams(window.location.search);
 
   /** Every knob any direction could show — so switching never lands on an undefined value. */
-  const allKnobs = [...shared, ...variants.flatMap((v) => v.knobs ?? [])];
+  const allKnobs = useMemo(
+    () => [...shared, ...variants.flatMap((v) => v.knobs ?? [])],
+    [shared, variants],
+  );
 
   // The casts and `.at(-1)` guards are for `noUncheckedIndexedAccess`, which this repo
   // enables — plain `variants[0]` does not typecheck here.
@@ -125,6 +132,7 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
   );
 
   const [open, setOpen] = useState(true);
+  const [hidden, setHidden] = useState(false);
   const [knobsOpen, setKnobsOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const [saved, setSaved] = useState("");
@@ -286,6 +294,9 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
     ? (variant.revisions.find((r) => r.rev === compareWith) ?? null)
     : null;
   const stale = current.rev !== latest;
+  const currentIndex = variant.revisions.indexOf(current);
+  const compareTarget =
+    current.rev === latest ? (variant.revisions[currentIndex - 1]?.rev ?? null) : latest;
   const scope = `${slug}:${variant.id}:rev${current.rev}`;
 
   // Local by default; switches to the Infrahub instance when the DesignJamNote kind is
@@ -294,9 +305,12 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
   const notes = store.notes;
   useEffect(() => {
     store.all().then((groups) =>
-      setAllCount(Object.values(groups).reduce((n, ns) => n + ns.length, 0)),
+      setAllCount(
+        Object.values(groups).reduce((n, ns) => n + ns.filter((x) => x.text.trim()).length, 0),
+      ),
     );
-  }, [store.all, notes.length]);
+    // The store object is rebuilt on every render; its backend and the notes change the count.
+  }, [store.backend, notes]);
 
   /**
    * Embed mode: this document is one side of a comparison, loaded in an iframe by the
@@ -315,10 +329,12 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
   };
 
   /** Only what this direction actually reads. A variant key shadows a shared one. */
-  const own = variant.knobs ?? [];
-  const ownKeys = new Set(own.map((k) => k.key));
-  const inherited = shared.filter((k) => !ownKeys.has(k.key));
-  const knobs = [...inherited, ...own];
+  const { own, ownKeys, inherited, knobs } = useMemo(() => {
+    const own = variant.knobs ?? [];
+    const ownKeys = new Set(own.map((k) => k.key));
+    const inherited = shared.filter((k) => !ownKeys.has(k.key));
+    return { own, ownKeys, inherited, knobs: [...inherited, ...own] };
+  }, [shared, variant]);
   /**
    * The render function receives only the active subset, never the whole map. If a
    * revision reaches for a knob belonging to another direction it gets `undefined` and
@@ -349,21 +365,26 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Cmd+C, Cmd+K and the like belong to the browser and the app, not to the panel.
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
-      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+      // Arrow keys move inside a focused tab list or menu of the design, so only step
+      // revisions when nothing in the design has focus.
+      const designFocused = el && el !== document.body && !el.closest(".djh-dock");
       if (e.key === "Escape") setArmed(false);
-      if (e.key === "ArrowLeft") setRev((r) => Math.max(1, r - 1));
-      if (e.key === "ArrowRight") setRev((r) => Math.min(latest, r + 1));
+      if (e.key === "ArrowLeft" && !designFocused) setRev((r) => Math.max(1, r - 1));
+      if (e.key === "ArrowRight" && !designFocused) setRev((r) => Math.min(latest, r + 1));
       if (e.key.toLowerCase() === "l") setRev(latest);
-      if (e.key.toLowerCase() === "h") setOpen((o) => !o);
+      if (e.key.toLowerCase() === "h") setHidden((h) => !h);
       if (e.key.toLowerCase() === "k") setKnobsOpen((k) => !k);
       if (e.key.toLowerCase() === "a") setArmed((a) => !a);
       if (e.key.toLowerCase() === "c")
-        setCompareWith((c) => (c === null ? latest : null));
+        setCompareWith((c) => (c === null ? compareTarget : null));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [latest]);
+  }, [latest, compareTarget]);
 
   const pickVariant = (id: string) => {
     const v = variants.find((x) => x.id === id);
@@ -399,14 +420,13 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
    * locally and triage. Includes the live scope's unsaved state so nothing is missed.
    */
   const allAsMarkdown = async ({ unsentOnly = false } = {}) => {
-    const keep = (ns: Note[]) => ns.filter((n) => n.text.trim() && !(unsentOnly && n.sentAt));
-    const groups = Object.fromEntries(
-      Object.entries({ ...(await store.all()), [scope]: notes }).map(([sc, ns]) => [sc, keep(ns)]),
-    );
+    const keep = (n: Note) => Boolean(n.text.trim()) && !(unsentOnly && n.sentAt);
+    const groups = { ...(await store.all()), [scope]: notes };
     const sections = Object.entries(groups)
-      .filter(([, ns]) => ns.length)
+      .filter(([, all]) => all.some(keep))
       .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-      .map(([sc, ns]) => {
+      .map(([sc, all]) => {
+        const ns = all.filter(keep);
         const [, vId, revPart] = sc.split(":");
         const r = Number((revPart ?? "").replace("rev", ""));
         const v = variants.find((x) => x.id === vId);
@@ -420,7 +440,7 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
           `### ${v?.label ?? vId} · rev ${r} — ${ns.length} note${ns.length === 1 ? "" : "s"}, ${open} open`,
           u.toString(),
           "",
-          notesToMarkdown(ns),
+          notesToMarkdown(all, keep),
         ].join("\n");
       });
     if (!sections.length) return "";
@@ -476,7 +496,9 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
       flash("No new notes since your last post");
       return;
     }
-    const command = `gh pr comment ${prUrl} --body-file - <<'DESIGN_JAM_NOTES'\n${md}\nDESIGN_JAM_NOTES\n`;
+    // A random delimiter, so no line of a note can end the heredoc and run as a command.
+    const eof = `DESIGN_JAM_${crypto.randomUUID().replaceAll("-", "")}`;
+    const command = `gh pr comment ${prUrl} --body-file - <<'${eof}'\n${md}\n${eof}\n`;
     try {
       await navigator.clipboard.writeText(command);
     } catch {
@@ -550,7 +572,7 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
       */}
       {/* Not in compare mode: there the side headers already name each revision, and
           looking at an old one is the point. The stale chip moves into the header. */}
-      {stale && !other && (
+      {stale && !other && !hidden && (
         <div className="djh-alert-layer">
           <div className="djh-alert" role="status">
             <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16">
@@ -606,7 +628,7 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
           must not own that attribute or it would overwrite the value on every render. */}
       {/* Portaled to the body: a transformed or zoomed ancestor would make `position: fixed`
           relative to it, and the drag would no longer follow the pointer. */}
-      {createPortal(
+      {!hidden && createPortal(
       <div
         ref={dockRef}
         className={`djh-dock djh-dock--${corner}${dragging ? " djh-dock--dragging" : ""}`}
@@ -777,7 +799,8 @@ export function DesignHistory({ slug, variants, knobs: shared = [], frame, prUrl
                     aria-pressed={Boolean(other)}
                     className={other ? "djh-btn djh-btn--sm djh-btn--on" : "djh-btn djh-btn--sm"}
                     title="Compare two revisions as two full apps (C)"
-                    onClick={() => setCompareWith(other ? null : latest)}
+                    disabled={!other && compareTarget === null}
+                    onClick={() => setCompareWith(other ? null : compareTarget)}
                   >
                     Compare
                   </button>

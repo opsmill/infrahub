@@ -1,6 +1,6 @@
 # Phase 6: Improve the skill and the docs
 
-Read this when phase 6 starts. The rules in `SKILL.md` still apply.
+Read this when phase 6 starts.
 
 Run this after the phase-5 checkpoint, and again at teardown if implementation found more.
 

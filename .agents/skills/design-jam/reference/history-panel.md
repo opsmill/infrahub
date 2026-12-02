@@ -22,7 +22,8 @@ design PR exists, pass its URL as `prUrl`, which turns on the *Design PR* sectio
 - **Float over the design** without changing it: never add padding to the design to make
   room for the panel. If the panel covers something, hide it.
 - **Collapse to a 44px circle** that shows the number of unsent notes, and **hide
-  completely** with one key, so handoff screenshots do not show it.
+  completely**, circle and amber pill included, with `H`, so handoff screenshots do not
+  show it.
 - **Snap to a corner** when dragged, and stay under the pointer while dragging. Pressing
   the grip cycles corners for keyboard users. The corner survives a reload.
 - **One header and four sections.** The header holds the run name, the grip and Hide.
@@ -38,8 +39,9 @@ design PR exists, pass its URL as `prUrl`, which turns on the *Design PR* sectio
   drawn on the screen, even when a skill such as `break-ui` or `emil-prototype` asks for
   one: a second control covers the design and shows up in screenshots.
 
-Keys: `←` `→` step revisions, `L` latest, `C` compare, `K` knobs, `A` annotate, `H` hide,
-`Esc` disarm.
+Keys: `←` `→` step revisions, `L` latest, `C` compare (with the previous revision when on
+the latest), `K` knobs, `A` annotate, `H` hide, `Esc` disarm. Keys pressed with Cmd, Ctrl
+or Alt are left to the browser and the app.
 
 ## Knobs
 
@@ -79,8 +81,9 @@ Design PR, in the *Design PR* section, only when `prUrl` is set:
 
 - **Copy gh command**: copies a `gh pr comment <prUrl> --body-file -` command with the
   reviewer's new notes. The reviewer runs it in a terminal (bash or zsh), so GitHub records
-  their own account as the author. Posted notes are marked `sent`, so the next post carries
-  only new ones.
+  their own account as the author. Notes are marked `sent` when the command is copied,
+  because the browser cannot see whether it ran, so the next post carries only new ones. If
+  the command fails, post *Copy all notes* by hand. Editing a sent note marks it unsent.
 - **Open PR**: for reviewers without `gh`, who paste *Copy all notes* by hand.
 
 Both use the same block: a `<!-- design-jam:<slug> -->` marker on the first line, the

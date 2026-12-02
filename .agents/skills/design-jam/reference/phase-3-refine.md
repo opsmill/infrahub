@@ -1,15 +1,20 @@
 # Phase 3: Refine
 
-Read this when phase 3 starts. The rules in `SKILL.md` still apply.
+Read this when phase 3 starts.
 
 Invoke `emil-design-eng`. Take the chosen direction to a finished screen: hierarchy,
 spacing, copy, keyboard behaviour, and every state it can be in, including loading,
-empty, error, permission denied and too much data. Add `emil-animations` (or `animate`) only under
-its condition in [`phase-2-explore.md`](phase-2-explore.md).
+empty, error, permission denied and too much data. Add `emil-animations` (or `animate`)
+only under its condition in [`phase-2-explore.md`](phase-2-explore.md).
 
 The chosen direction becomes `dj.variant=<pick>&dj.rev=1`. Keep the other directions
 reachable, and create each new revision as a copy of the last, as
 [`revisions.md`](revisions.md) describes.
+
+When the user picks parts of several directions, add a new direction for the combination
+(`dj.variant=<new name>`), build its rev 1 from those parts, and list in
+`03-decisions.md` which part comes from which direction. Never edit the source directions:
+they must still show what the user chose from.
 
 ## Rounds
 
@@ -37,4 +42,4 @@ Do not start rev N+1 while notes are untriaged. If a round gets no notes, write 
 and ask the owner whether nobody objected or nobody looked.
 
 Write `03-decisions.md`: every choice that is not obvious, one line each, with its reason.
-Record each knob's final value as a number.
+Record each knob's final value as a number, because `05-implement.md` turns it into a constant.

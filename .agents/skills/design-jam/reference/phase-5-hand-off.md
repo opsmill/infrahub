@@ -1,6 +1,6 @@
 # Phase 5: Hand off
 
-Read this when phase 5 starts. The rules in `SKILL.md` still apply.
+Read this when phase 5 starts.
 
 Write the design doc to `05-handoff.md`, publish it as an Artifact, and add the URL at the
 top of the file. The repo copy is the one that lasts; links can break or sit behind

@@ -5,8 +5,8 @@ description: >-
   approve, before any implementation starts. Seven phases, each writing one file: frame,
   inventory (what @infrahub/ui already covers), explore (3-4 directions behind a control
   panel, and a draft design PR), refine, review, hand off (a published design doc), improve
-  (fixes to this skill and the docs). Progress lives in `.design/<slug>/`, so a run can resume after a
-  crash, a `/clear` or a week away. TRIGGER when: the user wants to design a screen, flow
+  (fixes to this skill and the docs). Progress lives in `.design/<slug>/`, so a run can
+  resume after a crash, a `/clear` or a week away. TRIGGER when: the user wants to design a screen, flow
   or component before building it; says "design jam", "let's design this", "what should
   this look like"; or asks to resume a design-jam run. DO NOT TRIGGER when: the design is
   settled and only needs coding; the user wants one isolated step (only a prototype, only
@@ -89,7 +89,8 @@ it should work on, wait for its result, and continue the phase from it.
 - **No code before `00-brief.md` exists.** A prototype looks finished, so people assume
   the decisions behind it were made.
 - **Use `@infrahub/ui` first.** Every component built from scratch gets a line in
-  `01-system.md` that says why.
+  `01-system.md` that says why, because implementation copies the approved revision and
+  that component becomes production code.
 - **Render worst-case Infrahub data.** Long schema kind names, a branch with 300 changed
   nodes, deep relationships, a node with no display label, permission denied, an empty
   result. No lorem, no three tidy rows.
@@ -105,8 +106,9 @@ At the end of every phase:
    someone reads months later to learn why the UI works the way it does. For example
    `design(<slug>): phase 2, three directions for the change summary` or
    `design(<slug>): rev 3, filters moved into the header`. Use one plain `git` command per
-   step, never `-i`. If a hook blocks the commit, use `/usr/bin/git`. Never amend or squash
-   a design commit: superseded decisions must stay readable.
+   step, never `-i`. If a hook blocks the commit, stop and show the user its message: the
+   hook is a check someone set up on purpose. Never amend or squash a design commit:
+   superseded decisions must stay readable.
 3. Print the file path and short SHA, the two or three decisions someone could disagree
    with, the next step in one line, and any question only the user can answer.
 4. Stop. Do not start the next phase in the same turn. The checkpoint is where the user's

@@ -1,6 +1,6 @@
 # Phase 4: Review
 
-Read this when phase 4 starts. The rules in `SKILL.md` still apply.
+Read this when phase 4 starts.
 
 Run the passes on the running prototype, in this order. Tidy first, so the critique is
 about the design and not the padding.
@@ -20,8 +20,9 @@ first line of `04-review.md`.
 | 5. By hand | the list below | the list below |
 
 - **Tidy**: check repeated items (cards in a row, rows in a list) as one object: same
-  padding, edges and baselines. In the full review, if the findings keep pointing at
-  spacing or hierarchy across the screen, invoke `emil-design-foundations` once.
+  padding, edges and baselines. In the full review, when three or more findings are about
+  spacing or hierarchy, invoke `emil-design-foundations` once, because the cause is the
+  layout and not each element.
 - **Stress**: `break-ui` asks for a *Demo data / Worst case* toggle on the screen. Do not
   add it: put each dataset it builds (worst case, empty, one row, many rows) as an option
   of the panel's *Data* knob, because the panel is the only control on a prototype.
@@ -31,8 +32,10 @@ first line of `04-review.md`.
   - In a narrow desktop window, there is no sideways scroll.
   - Every state from phase 3 still renders.
 
-Fix each finding or accept it with a reason. Write `04-review.md`: the review level, then
-the findings by pass, each fixed or accepted, with reasons.
+Fix each finding or accept it with a reason. Make the fixes in a new revision copied from
+the reviewed one, so the reviewed revision still shows what the findings describe. Write
+`04-review.md`: the review level, the reviewed revision and the fixed revision on the
+first line, then the findings by pass, each fixed or accepted, with reasons.
 
 **Gate**: phase 5 does not start while a finding is unresolved. "Accepted: the empty state
 is out of scope, recorded as a gap" resolves one; silence does not. At the checkpoint, say

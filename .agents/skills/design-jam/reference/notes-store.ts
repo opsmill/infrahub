@@ -445,7 +445,13 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         await invalidate();
         return;
       }
-      commitLocal(localNotes.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+      // An edited note was posted with its old wording, so it goes out again.
+      const edited = patch.text !== undefined || patch.status !== undefined;
+      commitLocal(
+        localNotes.map((n) =>
+          n.id === id ? { ...n, ...(edited ? { sentAt: undefined } : {}), ...patch } : n,
+        ),
+      );
     },
 
     remove: async (id) => {
@@ -461,10 +467,8 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
       if (!shared) return readAllLocal(slug);
       const flat = await fetchInfrahub({ slug__value: slug });
       const out: Record<string, Note[]> = {};
-      for (const n of flat) {
-        if (!n.text.trim()) continue;
-        (out[n.scope] ??= []).push(n);
-      }
+      // Empty notes stay in, so positions match the pin numbers on screen.
+      for (const n of flat) (out[n.scope] ??= []).push(n);
       return out;
     },
 

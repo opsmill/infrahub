@@ -29,26 +29,29 @@ teardown checklist below.
    revision come with it:
    `git switch -c <your-prefix>-<slug> <your-prefix>-design/<slug>`.
 2. Follow `05-implement.md` on that branch.
-3. Open a normal feature PR against `base:` from `STATE.md`. `.design/<slug>/` merges with
+3. Run the teardown below on that branch, before opening the PR: the branch carries the
+   prototype route, and merging it would ship the prototype.
+4. Open a normal feature PR against `base:` from `STATE.md`. `.design/<slug>/` merges with
    the code.
-4. Close the design PR as "superseded by #N".
+5. When the feature PR merges, close the design PR as "superseded by #N". Until then its
+   preview is the working reference for the implementation.
 
 The design and the implementation get separate PRs because they are reviewed differently,
 and the people who approved the design should not have to review it again.
 
 ## Teardown
 
-Run this when the implementation merges, not before: until then the prototype is the only
-working reference.
+Run this on the implementation branch, before its PR opens. The prototype stays on the
+design branch and in the design PR's preview.
 
-- Delete the prototype route, every `rev-*.tsx`, the history panel and the pin layer.
+- Delete the prototype route, every `rev-*.tsx`, the history panel, the pin layer and the
+  notes store.
+- Search for `PROTOTYPE design-jam <slug>`: every prototype-only file and every line added
+  to shared config carries it from the moment it is created. The search must return
+  nothing.
 - Keep `.design/<slug>/`, screenshots included.
-- Add a line to `05-handoff.md` with the implementation PR and the date the prototype was
+- Once the PR opens, add a line to `05-handoff.md` with its URL and the date the prototype was
   removed.
-
-Every prototype-only file, and every line added to shared config, carries a
-`PROTOTYPE design-jam <slug>` comment from the moment it is created. Search for it before
-merging, so nothing is left behind.
 
 The final revision is the spec. If the implementation has to differ from it, record that
 in `.design/<slug>/` as a new revision or a line in `03-decisions.md`.

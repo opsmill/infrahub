@@ -20,7 +20,7 @@ export type { Note, NoteStatus } from "./notes-store";
 const pathFrom = (root: Element, el: Element): string => {
   const parts: string[] = [];
   let node: Element | null = el;
-  while (node && node !== root && parts.length < 8) {
+  while (node && node !== root) {
     const parent: Element | null = node.parentElement;
     if (!parent) break;
     const tag = node.tagName.toLowerCase();
@@ -327,12 +327,14 @@ const statusTag = (n: Note) => {
   return ` _[${s}${n.resolution ? `: ${n.resolution}` : ""}]_`;
 };
 
-export const notesToMarkdown = (notes: Note[]) =>
+/** Numbered by pin, not by position in the list, so "pin 3" in a comment is pin 3 on screen. */
+export const notesToMarkdown = (notes: Note[], include = (n: Note) => Boolean(n.text.trim())) =>
   notes
-    .filter((n) => n.text.trim())
+    .map((n, i) => ({ n, pin: i + 1 }))
+    .filter(({ n }) => include(n))
     .map(
-      (n, i) =>
-        `${i + 1}. **${n.snippet || n.selector || "element"}**${n.author ? ` (${n.author})` : ""} — ${n.text.trim()}${statusTag(n)}\n   \`${n.selector}\``,
+      ({ n, pin }) =>
+        `- **Pin ${pin}** · ${n.snippet || n.selector || "element"}${n.author ? ` (${n.author})` : ""} — ${n.text.trim()}${statusTag(n)}\n  \`${n.selector}\``,
     )
     .join("\n");
 

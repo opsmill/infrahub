@@ -1,6 +1,6 @@
 # Phase 2: Explore
 
-Read this when phase 2 starts. The rules in `SKILL.md` still apply.
+Read this when phase 2 starts.
 
 Invoke `emil-prototype` if it is installed. Otherwise ask the user to type `/prototype`
 with the brief, because the agent cannot start the public skill. Build 3 or 4 directions
@@ -16,12 +16,11 @@ happens. If they differ only in spacing and colour, they are one direction.
 - Read [`revisions.md`](revisions.md), then add the history panel, driving `dj.variant`.
   Every direction is `dj.rev=1` in this phase. The panel's picker replaces the picker that
   `prototype` and `emil-prototype` build: draw no other switcher on the screen.
-- Build from `@infrahub/ui`; justify anything new in `01-system.md` first.
 - Mark every prototype-only file, and every line added to shared config, with a
   `PROTOTYPE design-jam <slug>` comment when you create it. Teardown searches for it.
-- Use worst-case data in every direction.
 - Put any value you would otherwise be asked to change (a width, a threshold, a column
-  count) on a knob. Keep knobs few: each one says "not decided yet".
+  count) on a knob. Add at most three per direction, because each knob is a decision
+  the user still has to make; a fourth means the direction is not ready to show.
 
 Write `02-directions.md`: one section per direction, saying what it bets on, what it costs
 and who it suits. When a bet rests on a law from the *Usability* list in
@@ -32,7 +31,8 @@ Before the checkpoint, open the draft design PR (see
 [`design-pr.md`](design-pr.md)), pass its URL to the panel as
 `prUrl`, then commit and push. The PR's preview is the first link other reviewers can open.
 
-At the checkpoint the user picks a direction, or parts of several.
+At the checkpoint the user picks one direction, or parts of several. Phase 3 says how to
+build a choice that combines directions.
 
 ## Conditional skills
 
