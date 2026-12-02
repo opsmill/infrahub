@@ -40,7 +40,8 @@
   named.
 - SC-001 and SC-004 name Claude Code and single sign-on because the design document's tests for D10
   and D9 name them.
-- FR-021 (supported Infrahub versions) was answered on 2026-11-04: 1.13 and later.
+- FR-021 (supported Infrahub versions) was answered on 2026-11-04: 1.13 and later, then corrected to 1.12
+  and later, because the INFP-742 metrics are in 1.12.0.
 - FR-023 follows the INFP-742 decision of 2026-10-19 (log lines are not masked; a leak is fixed where
   the line is written). The INFP-745 card was updated on 2026-11-04 to say the same.
 - FR-006 was changed and FR-006a added on 2026-11-04: one setting opens the port to a network, and the

@@ -296,7 +296,7 @@ stack pulls no new image; a unit test checks that the two tags are equal. Helm u
 
 | Rule | What it checks | Requirement |
 |------|----------------|-------------|
-| `check-version-first` | Reads `infrahub_info{version}` and stops on a version before 1.13 | FR-021 |
+| `check-version-first` | Reads `infrahub_info{version}` and stops on a version before 1.12 | FR-021 |
 | `check-datasources-first` | Lists the Prometheus, Tempo and Loki data sources by type, not by UID, and names a missing one | FR-013 |
 | `follow-check-order` | Durations, then component, then trace, then logs | FR-014 |
 | `report-evidence-per-finding` | Each finding has a metric query, a trace ID or a log line | FR-015 |
@@ -430,9 +430,14 @@ runs. Each is part of the full audit (spec FR-022).
 
 ## R9. Infrahub version that the skill supports
 
-**Decision.** 1.13 and later (spec clarification of 2026-11-04). The skill reads `infrahub_info{version}`
-first (R6, rule `check-version-first`). `infrahub_info` exists before 1.13, so an older instance
-answers with its version and the skill can name it.
+**Decision.** 1.12 and later (spec clarification of 2026-11-04, corrected from 1.13). The skill reads
+`infrahub_info{version}` first (R6, rule `check-version-first`). `infrahub_info` exists before 1.12,
+so an older instance answers with its version and the skill can name it.
+
+**Facts.** Commit `3f438ca96c` (the INFP-742 metrics) is in the tag `infrahub-v1.12.0` and not in
+`infrahub-v1.11.0`. `infrahub-v1.11.0` does not define `infrahub_db_connection_pool_size`,
+`infrahub_db_connection_wait_seconds`, `infrahub_task_flow_run_start_delay_seconds` and
+`infrahub_task_flow_runs_in_progress`; `infrahub-v1.12.0` defines them.
 
 ## R10. Approvals and owners outside this repository
 

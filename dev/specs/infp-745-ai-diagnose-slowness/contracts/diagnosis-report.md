@@ -9,8 +9,8 @@ The skill `infrahub-diagnosing-performance` writes this report at the end of eac
 ## Sections, in this order
 
 1. **Instance.** Infrahub version from `infrahub_info{version}`, and the time window read. When the
-   version is before 1.13, the report has only this section and says that the operator must upgrade to
-   1.13 or later.
+   version is before 1.12, the report has only this section and says that the operator must upgrade to
+   1.12 or later.
 2. **Data sources.** The Prometheus, Tempo and Loki data sources found, by name and type. For each one
    that is missing: the checks that did not run.
 3. **Slow component.** One of: Neo4j, the API server, the task workers, the code of a generator, or
@@ -34,7 +34,7 @@ The skill `infrahub-diagnosing-performance` writes this report at the end of eac
 | Step | Reads | Stops the run when |
 |------|-------|--------------------|
 | 1. Data sources | Data source list, by type | No Prometheus data source |
-| 2. Version | `infrahub_info{version}`, on the Prometheus data source of step 1 | The version is before 1.13 |
+| 2. Version | `infrahub_info{version}`, on the Prometheus data source of step 1 | The version is before 1.12 |
 | 3. Durations | Request, GraphQL and flow run durations | Never |
 | 4. Component | Database, lock, connection pool, task worker and admission metrics | Never |
 | 5. Trace | A slow trace in Tempo for the component found | Never; "Not checked" when no trace is found |

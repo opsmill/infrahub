@@ -76,9 +76,10 @@ by OpsMill staff.
 
 ### Session 2026-11-04
 
-- Q: Which Infrahub versions does the skill support? → A: 1.13 and later. INFP-742 adds and changes
-  metrics in 1.13, so the checks find no data on earlier versions. On an earlier version, the skill
-  says that the version is not supported (FR-021).
+- Q: Which Infrahub versions does the skill support? → A: 1.12 and later. The first answer was 1.13
+  and later; it was corrected because the INFP-742 metrics (commit `3f438ca96c`) are in 1.12.0. The
+  checks find no data on earlier versions, so on an earlier version the skill says that the version
+  is not supported (FR-021).
 - Q: Which Grafana write tools does the server keep? D10 turns on all of them. → A: Only the tools for
   dashboards, folders and annotations, which the skill uses (D8). The tools for data sources, plugins,
   alert rules, silences and the tool that calls any Grafana API route are off, and the Grafana service
@@ -259,8 +260,8 @@ dashboard and offers to contribute it (design document, section 6, test for D8).
 - No slow trace is available, because tracing is off or the sampling ratio missed the slow requests:
   the report says that no trace was found and why, lists the findings from metrics alone, and gives
   the next step (story 2, scenario 5).
-- The instance runs Infrahub 1.12 or earlier: the skill says that the version is not supported and
-  that the operator must upgrade to 1.13 or later (FR-021).
+- The instance runs Infrahub 1.11 or earlier: the skill says that the version is not supported and
+  that the operator must upgrade to 1.12 or later (FR-021).
 - The slow trace is older than 24 hours: Loki keeps logs 24 hours
   ([INFP-742 spec](../infp-742-find-slow-component/spec.md), clarification of 2026-10-19), so the
   trace has no log lines. The report says so.
@@ -371,9 +372,10 @@ dashboard and offers to contribute it (design document, section 6, test for D8).
 - **FR-020**: [`development/grafana/AGENTS.md`](../../../development/grafana/AGENTS.md) MUST state that
   renaming a metric, a span or a dashboard UID updates the skill in the same change (design document,
   section 6, follow-ups).
-- **FR-021**: The skill MUST support Infrahub 1.13 and later, because INFP-742 adds and changes
-  metrics in 1.13. When the instance runs an earlier version, the skill MUST say that the version is
-  not supported and that the operator must upgrade to 1.13 or later (clarification of 2026-11-04).
+- **FR-021**: The skill MUST support Infrahub 1.12 and later, because the INFP-742 metrics that it
+  reads are in 1.12.0. When the instance runs an earlier version, the skill MUST say that the version
+  is not supported and that the operator must upgrade to 1.12 or later (clarification of 2026-11-04,
+  corrected from 1.13).
 
 #### Log audit and personal data in traces and logs (story 3)
 

@@ -11,7 +11,7 @@ and [contracts/helm-values.md](contracts/helm-values.md).
 - Docker with Compose 2.20 or later (profiles and `service_completed_successfully`).
 - Claude Code, or another AI assistant that speaks MCP over Streamable HTTP.
 - For the Helm checks: a kind cluster and Helm 3.
-- An Infrahub 1.13 instance with the observability stack, from this branch.
+- An Infrahub 1.12 or later instance with the observability stack, from this branch.
 
 ## 1. Off by default (FR-001, SC-002)
 
@@ -100,7 +100,7 @@ Expected: the report follows [contracts/diagnosis-report.md](contracts/diagnosis
 slow query and its component, and each finding has its evidence. Then remove the Tempo data source in
 Grafana and ask again: the report says that Tempo is missing and which checks did not run.
 
-On a 1.12 instance: the report says that the version is not supported (FR-021).
+On a 1.11 instance: the report says that the version is not supported (FR-021).
 
 ## 8. Missing panel (FR-017a, FR-010, SC-006)
 

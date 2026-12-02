@@ -62,7 +62,7 @@ The output of one run of the skill. The format is in
 
 | Field | Rule |
 |-------|------|
-| Infrahub version | From `infrahub_info{version}`. A version before 1.13 ends the run (FR-021). |
+| Infrahub version | From `infrahub_info{version}`. A version before 1.12 ends the run (FR-021). |
 | Data sources | The Prometheus, Tempo and Loki data sources found, and each one that is missing with the checks it stops (FR-013). |
 | Time window | The window that the skill read. |
 | Slow component | Neo4j, the API server, the task workers, the code of a generator, or "not found". |

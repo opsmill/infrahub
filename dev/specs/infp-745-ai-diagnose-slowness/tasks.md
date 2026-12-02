@@ -133,7 +133,7 @@ are in research R6, "Results".
 
 ### Implementation for User Story 2 (`opsmill/infrahub-skills`)
 
-- [x] T029 [P] [US2] Write `infrahub-skills: skills/infrahub-diagnosing-performance/rules/check-version-first.md`: read `infrahub_info{version}` first, stop before 1.13 and say to upgrade (FR-021)
+- [x] T029 [P] [US2] Write `infrahub-skills: skills/infrahub-diagnosing-performance/rules/check-version-first.md`: read `infrahub_info{version}` first, stop before 1.12 and say to upgrade (FR-021)
 - [x] T030 [P] [US2] Write `infrahub-skills: skills/infrahub-diagnosing-performance/rules/check-datasources-first.md`: list Prometheus, Tempo and Loki data sources by type, never by UID, and name a missing one with the checks it stops (FR-013)
 - [x] T031 [P] [US2] Write `infrahub-skills: skills/infrahub-diagnosing-performance/rules/follow-check-order.md`: data sources, version, durations, component, trace, logs, with the metrics and spans of research R7 (FR-014)
 - [x] T032 [P] [US2] Write `infrahub-skills: skills/infrahub-diagnosing-performance/rules/report-evidence-per-finding.md`: each finding has a metric query and value, a trace ID, or a log line with its time (FR-015)
