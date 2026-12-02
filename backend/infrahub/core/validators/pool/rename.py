@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE
 from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.exceptions import SchemaNotFoundError
 
@@ -30,7 +31,7 @@ class NumberPoolSource(Protocol):
 KIND_NAME_CONSTRAINT = "node.name.update"
 KIND_NAMESPACE_CONSTRAINT = "node.namespace.update"
 ATTRIBUTE_NAME_CONSTRAINT = "attribute.name.update"
-INHERIT_FROM_CONSTRAINT = "node.inherit_from.update"
+INHERIT_FROM_CONSTRAINT = SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE
 
 KIND_RENAME_REASON = "a kind cannot be renamed while a number pool allocates numbers for it"
 ATTRIBUTE_RENAME_REASON = "an attribute cannot be renamed while a number pool allocates numbers for it"

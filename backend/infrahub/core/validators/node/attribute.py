@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.constants import NULL_VALUE, PathType
+from infrahub.core.constants import NULL_VALUE, SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD, PathType
 from infrahub.core.path import DataPath, GroupedDataPaths
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
 
@@ -123,7 +123,7 @@ class NodeAttributeAddChecker(ConstraintCheckerInterface):
 
     @property
     def name(self) -> str:
-        return "node.attribute.add"
+        return SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
 
     def supports(self, request: SchemaConstraintValidatorRequest) -> bool:
         return request.constraint_name == self.name

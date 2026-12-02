@@ -1,3 +1,10 @@
+from infrahub.core.constants import (
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+    SCHEMA_UPDATE_NODE_REMOVE,
+)
 from infrahub.core.validators.enum import ConstraintIdentifier
 
 from .schema.attribute_kind_update import AttributeKindUpdateMigration
@@ -12,14 +19,14 @@ from .schema.node_uniqueness_constraints_update import NodeUniquenessConstraints
 from .shared import SchemaMigration
 
 MIGRATION_MAP: dict[str, type[SchemaMigration] | None] = {
-    "node.remove": NodeRemoveMigration,
+    SCHEMA_UPDATE_NODE_REMOVE: NodeRemoveMigration,
     "node.branch.update": None,
-    "node.attribute.add": NodeAttributeAddMigration,
-    "node.attribute.remove": NodeAttributeRemoveMigration,
-    "node.inherit_from.update": NodeKindUpdateMigration,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD: NodeAttributeAddMigration,
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE: NodeAttributeRemoveMigration,
+    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE: NodeKindUpdateMigration,
     "node.name.update": NodeKindUpdateMigration,
     "node.namespace.update": NodeKindUpdateMigration,
-    "node.relationship.remove": NodeRelationshipRemoveMigration,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE: NodeRelationshipRemoveMigration,
     ConstraintIdentifier.NODE_UNIQUENESS_CONSTRAINTS_UPDATE.value: NodeUniquenessConstraintsUpdateMigration,
     "attribute.name.update": AttributeNameUpdateMigration,
     "attribute.branch.update": None,

@@ -21,6 +21,7 @@ from infrahub.core.constants import (
     UpdateSupport,
     UpdateValidationErrorType,
 )
+from infrahub.core.constants.schema import INHERIT_FROM_PROPERTY
 from infrahub.core.path import SchemaPath
 
 if TYPE_CHECKING:
@@ -29,6 +30,9 @@ if TYPE_CHECKING:
 
 GENERIC_ATTRIBUTES_TO_IGNORE = ["namespace", "name", "branch"]
 PROPERTY_NAMES_TO_IGNORE = ["regex", "min_length", "max_length"]
+
+SCHEMA_UPDATE_TARGET_PROPERTIES: dict[str, str] = {SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE: INHERIT_FROM_PROPERTY}
+"""The property of the kind that a migration or a validation acts on, by name, when its path can name the kind only."""
 
 
 class NodeKind(BaseModel):
@@ -159,6 +163,13 @@ class SchemaItemCause(BaseModel):
     cause: SchemaOperationCause
 
 
+def _target_path(name: str, path: SchemaPath) -> SchemaPath:
+    property_name = SCHEMA_UPDATE_TARGET_PROPERTIES.get(name)
+    if property_name is None:
+        return path
+    return path.model_copy(update={"property_name": property_name})
+
+
 class SchemaUpdateMigrationInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: SchemaPath
@@ -169,6 +180,11 @@ class SchemaUpdateMigrationInfo(BaseModel):
     @property
     def routing_key(self) -> str:
         return "schema.migration.path"
+
+    @property
+    def target_path(self) -> SchemaPath:
+        """The schema path of the value that this migration acts on, which can name a property that `path` leaves out."""
+        return _target_path(name=self.migration_name, path=self.path)
 
 
 class SchemaUpdateConstraintInfo(BaseModel):
@@ -187,6 +203,11 @@ class SchemaUpdateConstraintInfo(BaseModel):
     @property
     def routing_key(self) -> str:
         return "schema.validator.path"
+
+    @property
+    def target_path(self) -> SchemaPath:
+        """The schema path of the value that this validation acts on, which can name a property that `path` leaves out."""
+        return _target_path(name=self.constraint_name, path=self.path)
 
     def __hash__(self) -> int:
         return hash((type(self),) + tuple(self.constraint_name + self.path.get_path()))

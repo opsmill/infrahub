@@ -3,16 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.constants import (
-    SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
-    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
-    SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE,
-    SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
-    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
-    SCHEMA_UPDATE_NODE_REMOVE,
-    SchemaOperationCause,
-    SchemaPathType,
-)
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import (
     INHERIT_FROM_PROPERTY,
     SCHEMA_ELEMENT_NAME_PROPERTY,
@@ -35,15 +26,6 @@ if TYPE_CHECKING:
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema_change.operations import SchemaOperation
-
-ELEMENT_ITEM_NAMES = frozenset(
-    {
-        SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD,
-        SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD,
-        SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
-        SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
-    }
-)
 
 type _ValueKey = tuple[str, SchemaPathType, str | None, str | None]
 type _ElementKey = tuple[str, SchemaOperationSection | None, str | None]
@@ -87,21 +69,13 @@ class SchemaCauseLinker:
 
         migrations = [
             migration.model_copy(
-                update={
-                    "causes": self._causes(
-                        target=self._target(item_name=migration.migration_name, path=migration.path), index=index
-                    )
-                }
+                update={"causes": self._causes(target=self._target(path=migration.target_path), index=index)}
             )
             for migration in validation.migrations
         ]
         constraints = [
             constraint.model_copy(
-                update={
-                    "causes": self._causes(
-                        target=self._target(item_name=constraint.constraint_name, path=constraint.path), index=index
-                    )
-                }
+                update={"causes": self._causes(target=self._target(path=constraint.target_path), index=index)}
             )
             for constraint in validation.constraints
         ]
@@ -149,17 +123,7 @@ class SchemaCauseLinker:
             return None
         return section_path_type(section=section)
 
-    def _target(self, item_name: str, path: SchemaPath) -> SchemaValueRef:
-        # The path of these items names the kind or the element, not the property that they act on.
-        if item_name == SCHEMA_UPDATE_NODE_REMOVE:
-            return SchemaValueRef(kind=path.schema_kind, path_type=SchemaPathType.NODE)
-        if item_name == SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE:
-            return SchemaValueRef(
-                kind=path.schema_kind, path_type=SchemaPathType.NODE, property_name=INHERIT_FROM_PROPERTY
-            )
-        if item_name in ELEMENT_ITEM_NAMES:
-            return SchemaValueRef(kind=path.schema_kind, path_type=path.path_type, element_name=path.field_name)
-
+    def _target(self, path: SchemaPath) -> SchemaValueRef:
         if path.path_type == SchemaPathType.NODE:
             return SchemaValueRef(
                 kind=path.schema_kind, path_type=SchemaPathType.NODE, property_name=path.property_name
