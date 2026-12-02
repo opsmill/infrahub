@@ -57,7 +57,8 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   `HAS_SOURCE` edges gives no owner state, so the relationship inherits its owners
   (`OwnershipRepository.read`).
 - The `HAS_OWNER` and `HAS_SOURCE` edges of a `Relationship` vertex (the properties of one link) keep one target
-  and are not part of this model.
+  and are not part of this model. The upgrade closes the `HAS_OWNER` edges of links on every branch (`m088`), and
+  keeps their `HAS_SOURCE` edges.
   The merge of a branch that deletes a node closes the `HAS_OWNER` and `HAS_SOURCE` edges from a `Relationship`
   vertex to that node, and the `HAS_SOURCE` edges from an `Attribute` vertex. The `HAS_OWNER` edges from a `Node`,
   `Attribute` or `LineageSet` vertex and the `HAS_SOURCE` edges from a `Node` or `LineageSet` vertex stay, so that a
@@ -396,6 +397,7 @@ The reserved names of the holders that are not attributes are in `core/ownership
 | `m085` | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner |
 | `m086` | Closes the `HAS_OWNER` edges from attributes to repositories, on every branch, for the attributes that `ownership-report` lists: those with an open `HAS_ATTRIBUTE` edge. The edges of a deleted node or of a vertex that a kind migration replaced stay open, and no read shows them. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch, as a write of owners on the global branch does. It deletes nothing, and prints the number of closed edges for each repository |
 | `m087` | Creates the `NoOwner` vertex |
+| `m088` | Closes the `HAS_OWNER` edges from `Relationship` vertices (the owners of links), on every branch, also for a link that a delete closed. The `HAS_SOURCE` edges of links stay. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch. It deletes nothing, and prints the number of closed edges for each relationship identifier and branch |
 
 `infrahub db ownership-report` (`core/ownership/report.py`) reads only vertices and edges that the release before
 holds, so it runs before the upgrade. When the graph version of the database is the number of `m086` or later, the
@@ -414,9 +416,9 @@ the row of that branch, and a peer that another branch added shows in it too.
 - Outside a transaction, a pool allocation for the peer of a link with an owner stays when the owner kind check
   then refuses the owner. The update resolves the peers of a relationship before the check, to compare each link
   with the database.
-- The upgrade ends only the attribute owners that are repositories (`m086`). An attribute owner of another kind that
+- Of the attribute owners, the upgrade ends only the repositories (`m086`). An attribute owner of another kind that
   is not an account or an account group stays readable. `infrahub db ownership-report` lists them, by kind, before
-  the upgrade.
+  the upgrade. The upgrade ends the owners of all links (`m088`).
 - Two transactions that write the same nodes in a different order deadlock, on every branch, because each one
   locks the nodes in its own order (see "Order of the nodes"). Only the cascade of `NodeManager.delete`, the profile
   refresh, the IPAM reconciler and the bulk recompute writer sort their nodes. Nothing retries a chunk of the bulk
