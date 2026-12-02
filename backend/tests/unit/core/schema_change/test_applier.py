@@ -13,6 +13,7 @@ from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     DEVICE_SPARE_SFPS_RELATIONSHIP,
     TAG_STATUS_ATTRIBUTE,
+    ProcessingRunRecordingApplier,
     schema_content_hashes,
 )
 
@@ -412,16 +413,20 @@ def test_the_same_target_and_operations_give_the_same_hash(equivalence_base_sche
     assert second.schema.to_dict() == first.schema.to_dict()
 
 
-def test_apply_without_processing_rewrites_the_path_properties_to_the_new_names(
+def test_apply_rewrites_the_path_properties_to_the_new_names_before_processing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     hashes_before = schema_content_hashes(equivalence_base_schema)
+    applier = ProcessingRunRecordingApplier()
 
-    applied = SchemaChangeApplier().apply_without_processing(
-        target_schema=equivalence_base_schema, operations=[RENAME_DEVICE_NAME]
+    applier.apply(
+        target_schema=equivalence_base_schema,
+        operations=[RENAME_DEVICE_NAME],
+        default_branch_schema=equivalence_base_schema,
     )
 
-    device = applied.schema.get_node(name=TestKind.DEVICE, duplicate=False)
+    [processing_run] = applier.processing_runs
+    device = processing_run.unprocessed_schema.get_node(name=TestKind.DEVICE, duplicate=False)
     assert device.local_attribute_names == ["hostname", "manufacturer", "height", "weight", "airflow", "part_number"]
     assert device.default_filter == "hostname__value"
     assert schema_content_hashes(equivalence_base_schema) == hashes_before
@@ -528,24 +533,25 @@ REWRITE_RECORDS_CASES: list[RewriteRecordsCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REWRITE_RECORDS_CASES])
-def test_apply_without_processing_returns_the_records_of_the_path_properties_that_it_rewrote(
+def test_apply_returns_the_records_of_the_path_properties_that_it_rewrote_before_processing(
     test_case: RewriteRecordsCase, equivalence_base_schema: SchemaBranch
 ) -> None:
-    applied = SchemaChangeApplier().apply_without_processing(
-        target_schema=equivalence_base_schema, operations=test_case.operations
+    applier = ProcessingRunRecordingApplier()
+
+    applier.apply(
+        target_schema=equivalence_base_schema,
+        operations=test_case.operations,
+        default_branch_schema=equivalence_base_schema,
     )
 
-    assert applied.derivations == test_case.expected
+    [processing_run] = applier.processing_runs
+    assert processing_run.rewrite_derivations == test_case.expected
 
 
 def test_apply_returns_the_records_of_the_rewrite_before_those_of_processing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = SchemaChangeApplier()
-    unprocessed = applier.apply_without_processing(
-        target_schema=equivalence_base_schema, operations=[RENAME_DEVICE_NAME]
-    )
-    processing_derivations = unprocessed.schema.process(default_branch_schema=equivalence_base_schema)
+    applier = ProcessingRunRecordingApplier()
 
     applied = applier.apply(
         target_schema=equivalence_base_schema,
@@ -553,6 +559,10 @@ def test_apply_returns_the_records_of_the_rewrite_before_those_of_processing(
         default_branch_schema=equivalence_base_schema,
     )
 
+    [processing_run] = applier.processing_runs
+    processing_derivations = processing_run.unprocessed_schema.duplicate().process(
+        default_branch_schema=equivalence_base_schema
+    )
     assert len(processing_derivations) > 0
     assert applied.derivations == [*_device_name_rename_records(kind=TestKind.DEVICE), *processing_derivations]
 
@@ -560,23 +570,21 @@ def test_apply_returns_the_records_of_the_rewrite_before_those_of_processing(
 def test_only_apply_copies_an_attribute_added_to_a_generic_to_the_nodes_that_inherit_from_it(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = SchemaChangeApplier()
+    applier = ProcessingRunRecordingApplier()
 
-    unprocessed = applier.apply_without_processing(
-        target_schema=equivalence_base_schema, operations=[INTERFACE_MTU_ADD]
-    )
-    processed = applier.apply(
+    applier.apply(
         target_schema=equivalence_base_schema,
         operations=[INTERFACE_MTU_ADD],
         default_branch_schema=equivalence_base_schema,
     )
 
+    [processing_run] = applier.processing_runs
     assert [
-        INTERFACE_MTU_ATTRIBUTE in applied.schema.get(name=kind, duplicate=False).attribute_names
-        for applied in (unprocessed, processed)
+        INTERFACE_MTU_ATTRIBUTE in schema.get(name=kind, duplicate=False).attribute_names
+        for schema in (processing_run.unprocessed_schema, processing_run.processed_schema)
         for kind in (TestKind.INTERFACE, TestKind.PHYSICAL_INTERFACE)
     ] == [True, False, True, True]
-    assert unprocessed.derivations == []
+    assert processing_run.rewrite_derivations == []
 
 
 def test_the_shared_schema_is_unchanged_after_the_module(

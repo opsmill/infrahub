@@ -769,6 +769,9 @@ class ProcessingRun:
     """A copy of the schema with the operations applied, before processing."""
 
     processed_schema: SchemaBranch
+    rewrite_derivations: list[SchemaDerivation]
+    """The records of the rewrite of path properties, which the applier makes before processing."""
+
     derivations: list[SchemaDerivation]
     """The records of the processing run, without those of the rewrite of path properties."""
 
@@ -781,10 +784,10 @@ class ProcessingRunRecordingApplier(SchemaChangeApplier):
         self._unprocessed: list[AppliedSchema] = []
 
     @override
-    def apply_without_processing(
+    def _apply_without_processing(
         self, *, target_schema: SchemaBranch, operations: Sequence[SchemaOperation]
     ) -> AppliedSchema:
-        applied = super().apply_without_processing(target_schema=target_schema, operations=operations)
+        applied = super()._apply_without_processing(target_schema=target_schema, operations=operations)
         self._unprocessed.append(
             AppliedSchema(schema=applied.schema.duplicate(), derivations=list(applied.derivations))
         )
@@ -815,6 +818,7 @@ class ProcessingRunRecordingApplier(SchemaChangeApplier):
             ProcessingRun(
                 unprocessed_schema=unprocessed.schema,
                 processed_schema=applied.schema,
+                rewrite_derivations=applied.derivations[:rewrite_count],
                 derivations=applied.derivations[rewrite_count:],
             )
         )

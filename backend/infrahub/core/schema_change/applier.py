@@ -57,25 +57,17 @@ class SchemaChangeApplier:
                 attributes or relationships of a kind with the same name after the last operation.
 
         """
-        applied = self.apply_without_processing(target_schema=target_schema, operations=operations)
+        applied = self._apply_without_processing(target_schema=target_schema, operations=operations)
         processing_derivations = applied.schema.process(default_branch_schema=default_branch_schema)
         return AppliedSchema(schema=applied.schema, derivations=[*applied.derivations, *processing_derivations])
 
-    def apply_without_processing(
+    def _apply_without_processing(
         self, *, target_schema: SchemaBranch, operations: Sequence[SchemaOperation]
     ) -> AppliedSchema:
-        """Return an unprocessed copy of `target_schema` with the operations applied in order; `target_schema` is unchanged.
+        """Return an unprocessed copy of `target_schema` with the operations applied and the paths rewritten.
 
         The path properties of each kind are rewritten to the names after the operations, and the copy holds the
         records of that rewrite.
-
-        Raises:
-            SchemaOperationTargetNotFoundError: When an operation names a kind, attribute or relationship that the
-                schema does not have at that step.
-            SchemaOperationTargetExistsError: When an operation adds a kind, or an attribute or relationship of a
-                kind, or renames a kind to one that the schema already has at that step, or when a rename leaves two
-                attributes or relationships of a kind with the same name after the last operation.
-
         """
         schema = target_schema.duplicate()
         field_name_changes: dict[str, FieldNameChanges] = {}
