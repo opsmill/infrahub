@@ -12,12 +12,14 @@ export const getObjectsCount: GetObjectsCount = async ({
   branchName,
   atDate,
   filters = [],
+  ids,
 }) => {
   const { data, errors } = await getObjectsCountFromApi({
     objectKind,
     branchName,
     atDate,
     filters,
+    ids,
   });
 
   if (errors?.[0]?.message) {

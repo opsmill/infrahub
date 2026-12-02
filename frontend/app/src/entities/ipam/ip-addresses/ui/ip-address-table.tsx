@@ -13,7 +13,7 @@ import { getObjectActionsColumn } from "@/entities/nodes/object/ui/object-table/
 import { useObjectsCount } from "@/entities/nodes/object/ui/queries/get-objects-count.query";
 import { useSort } from "@/entities/nodes/sort/ui/hooks/use-sort";
 
-const IP_ADDRESS_TABLE_COLUMN_ORDER = ["id", "objectKind", "ip_prefix", "description"];
+export const IP_ADDRESS_TABLE_COLUMN_ORDER = ["id", "objectKind", "ip_prefix", "description"];
 
 export interface IpAddressTableProps {
   baseFilters?: Array<Filter>;

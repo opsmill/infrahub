@@ -1,0 +1,1 @@
+Fixed the `BuiltinIPPrefix` and `BuiltinIPAddress` GraphQL queries, and the IP prefix and IP address lists that use them, repeating the last item of the previous page on a page that held a single item or that started at the total count.
