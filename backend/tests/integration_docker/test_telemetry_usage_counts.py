@@ -21,6 +21,7 @@ from prefect.client.schemas.filters import (
     FlowRunFilter,
     FlowRunFilterExpectedStartTime,
 )
+from prefect.types import DateTime
 
 from infrahub.core.constants import InfrahubKind
 from infrahub.telemetry.task_manager import (
@@ -359,7 +360,10 @@ class TestTelemetryUsageCounts(TestInfrahubDockerClient, SchemaCarPerson):
                 runs = await prefect.read_flow_runs(
                     flow_filter=FlowFilter(name=FlowFilterName(any_=[workflow])),
                     flow_run_filter=FlowRunFilter(
-                        expected_start_time=FlowRunFilterExpectedStartTime(after_=window_start, before_=window_end)
+                        expected_start_time=FlowRunFilterExpectedStartTime(
+                            after_=DateTime.fromisoformat(window_start.isoformat()),
+                            before_=DateTime.fromisoformat(window_end.isoformat()),
+                        )
                     ),
                 )
                 for run in runs:
