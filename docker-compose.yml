@@ -63,9 +63,12 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS: ${INFRAHUB_CACHE_CLEAN_UP_DEADLOCKS_INTERVAL_MINS:-15}
   INFRAHUB_CACHE_DATABASE: ${INFRAHUB_CACHE_DATABASE:-0}
   INFRAHUB_CACHE_DRIVER: ${INFRAHUB_CACHE_DRIVER:-redis}
+  INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS: ${INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS:-30}
   INFRAHUB_CACHE_INIT_LOCK_TTL_MINS: ${INFRAHUB_CACHE_INIT_LOCK_TTL_MINS:-20}
+  INFRAHUB_CACHE_MAX_CONNECTIONS: ${INFRAHUB_CACHE_MAX_CONNECTIONS:-1000}
   INFRAHUB_CACHE_PASSWORD: &cache_password ${INFRAHUB_CACHE_PASSWORD:-}
   INFRAHUB_CACHE_PORT:
+  INFRAHUB_CACHE_SHARED_LOCK_TTL_SECS: ${INFRAHUB_CACHE_SHARED_LOCK_TTL_SECS:-60}
   INFRAHUB_CACHE_TLS_CA_FILE:
   INFRAHUB_CACHE_TLS_ENABLED: ${INFRAHUB_CACHE_TLS_ENABLED:-false}
   INFRAHUB_CACHE_TLS_INSECURE: ${INFRAHUB_CACHE_TLS_INSECURE:-false}
@@ -97,6 +100,7 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_DB_TLS_INSECURE: ${INFRAHUB_DB_TLS_INSECURE:-false}
   INFRAHUB_DB_TYPE: ${INFRAHUB_DB_TYPE:-neo4j}
   INFRAHUB_DB_USERNAME: ${INFRAHUB_DB_USERNAME:-neo4j}
+  INFRAHUB_DB_WRITER_READ_PRIORITIES:
   INFRAHUB_DELETE_BRANCH_AFTER_MERGE: ${INFRAHUB_DELETE_BRANCH_AFTER_MERGE:-false}
   INFRAHUB_DIFF_UPDATE_AFTER_MERGE: ${INFRAHUB_DIFF_UPDATE_AFTER_MERGE:-true}
   INFRAHUB_DOCS_INDEX_PATH: ${INFRAHUB_DOCS_INDEX_PATH:-/opt/infrahub/docs/build/search-index.json}
@@ -122,6 +126,8 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_INITIAL_AGENT_PASSWORD:
   INFRAHUB_INITIAL_AGENT_TOKEN:
   INFRAHUB_INITIAL_DEFAULT_BRANCH: ${INFRAHUB_INITIAL_DEFAULT_BRANCH:-main}
+  INFRAHUB_INSTANCE_COLOR:
+  INFRAHUB_INSTANCE_LABEL:
   INFRAHUB_INTERNAL_ADDRESS:
   INFRAHUB_LDAP_ATTRIBUTE_DISABLED: ${INFRAHUB_LDAP_ATTRIBUTE_DISABLED:-userAccountControl}
   INFRAHUB_LDAP_ATTRIBUTE_DISABLED_BITMASK: ${INFRAHUB_LDAP_ATTRIBUTE_DISABLED_BITMASK:-2}
@@ -178,6 +184,10 @@ x-infrahub-config: &infrahub_config
   INFRAHUB_STORAGE_CUSTOM_DOMAIN:
   INFRAHUB_STORAGE_DEFAULT_ACL: ${INFRAHUB_STORAGE_DEFAULT_ACL:-private}
   INFRAHUB_STORAGE_DRIVER: ${INFRAHUB_STORAGE_DRIVER:-local}
+  INFRAHUB_STORAGE_ENCRYPTION_ENABLED: ${INFRAHUB_STORAGE_ENCRYPTION_ENABLED:-false}
+  INFRAHUB_STORAGE_ENCRYPTION_KEY:
+  INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MAX_SIZE: ${INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MAX_SIZE:-100}
+  INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MEMORY_BUDGET: ${INFRAHUB_STORAGE_ENCRYPTION_MIGRATION_MEMORY_BUDGET:-600}
   INFRAHUB_STORAGE_ENDPOINT_URL:
   INFRAHUB_STORAGE_LOCAL_PATH: ${INFRAHUB_STORAGE_LOCAL_PATH:-/opt/infrahub/storage}
   INFRAHUB_STORAGE_MAX_FILE_SIZE: ${INFRAHUB_STORAGE_MAX_FILE_SIZE:-50}
@@ -264,12 +274,14 @@ services:
       retries: 3
 
   database:
-    image: ${NEO4J_DOCKER_IMAGE:-neo4j:2026.05.0-community}
+    image: ${NEO4J_DOCKER_IMAGE:-neo4j:2026.10.1-community}
     restart: unless-stopped
     environment:
       NEO4J_AUTH: ${INFRAHUB_DB_USERNAME:-neo4j}/${INFRAHUB_DB_PASSWORD:-admin}
       NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
       NEO4J_dbms_security_auth__minimum__password__length: 4
+      # Mitigates CVE-2026-114938, which affects x86-64 CPUs with AVX-512 VBMI; remove it once the default image bundles a Java build with the fix.
+      NEO4J_server_jvm_additional: "-XX:-UseBASE64Intrinsics"
     volumes:
       - "database_data:/data"
       - "database_logs:/logs"
@@ -284,7 +296,7 @@ services:
       - 6362:6362
 
   task-manager:
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.11.10}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.5}"
     command: uvicorn --host 0.0.0.0 --port 4200 --factory infrahub.prefect_server.app:create_infrahub_prefect
     restart: unless-stopped
     depends_on:
@@ -317,7 +329,7 @@ services:
       retries: 5
 
   infrahub-server:
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.11.10}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.5}"
     restart: unless-stopped
     command: >
       gunicorn --config backend/infrahub/serve/gunicorn_config.py
@@ -363,7 +375,7 @@ services:
     deploy:
       mode: replicated
       replicas: 2
-    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.11.10}"
+    image: "${INFRAHUB_DOCKER_IMAGE:-registry.opsmill.io/opsmill/infrahub}:${VERSION:-1.12.5}"
     command: prefect worker start --type infrahubasync --pool infrahub-worker --with-healthcheck
     restart: unless-stopped
     depends_on:

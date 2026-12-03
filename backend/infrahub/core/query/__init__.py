@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import operator
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Callable, Generator, Iterator, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, TypedDict, TypeVar
 
 import ujson
 from neo4j.graph import Node as Neo4jNode
@@ -25,8 +25,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
-    from neo4j import Record
-    from typing_extensions import Self
+    from typing import Self
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
@@ -393,13 +392,13 @@ class QueryResult:
             raise ValueError(f"{label} holds a value that is not a Relationship")
         return rels
 
-    def get_rels(self) -> Generator[Neo4jRelationship, None, None]:
+    def get_rels(self) -> Generator[Neo4jRelationship]:
         """Return all relationships."""
         for item in self.data:
             if isinstance(item, Neo4jRelationship):
                 yield item
 
-    def get_nodes(self) -> Generator[Neo4jNode, None, None]:
+    def get_nodes(self) -> Generator[Neo4jNode]:
         """Return all nodes."""
         for item in self.data:
             if isinstance(item, Neo4jNode):
@@ -411,7 +410,7 @@ class QueryResult:
             return path
         raise ValueError(f"{label} is not a Path")
 
-    def get_paths(self, label: str) -> Generator[Neo4jPath, None, None]:
+    def get_paths(self, label: str) -> Generator[Neo4jPath]:
         for path in self.get_list(label=label):
             if isinstance(path, Neo4jPath):
                 yield path
@@ -496,6 +495,7 @@ class Query:
         order_by: list[str] | None = None,
         branch_agnostic: bool = False,
         user_id: str = SYSTEM_USER_ID,
+        operation_ats: Sequence[Timestamp] = (),
     ) -> None:
         if branch:
             self.branch = branch
@@ -512,6 +512,7 @@ class Query:
         self.offset = offset
         self.order_by = order_by
         self.user_id = user_id
+        self.operation_ats: list[Timestamp] = list(operation_ats)
 
         # Initialize internal variables
         self.params: dict = {}
@@ -614,8 +615,7 @@ class Query:
             tmp_query_lines.append("ORDER BY " + ",".join(self.order_by))
 
         # Bound as parameters rather than literals, a zero offset included, so every page of a
-        # paginated query shares one text, and with it one cached plan. A zero limit is no bound,
-        # the same reading `execute()` gives it when choosing how to run.
+        # paginated query shares one text, and with it one cached plan. A zero limit is no bound.
         if offset is not None and self.insert_limit:
             params[PAGINATION_OFFSET_PARAM] = offset
             tmp_query_lines.append(f"SKIP ${PAGINATION_OFFSET_PARAM}")
@@ -698,7 +698,7 @@ class Query:
 
         for key, value in params.items():
             if isinstance(value, int | list):
-                rendered.append(f"{key}: {str(value)}")
+                rendered.append(f"{key}: {value!s}")
             else:
                 rendered.append(f'{key}: "{value}"')
 
@@ -715,17 +715,14 @@ class Query:
         rendered = self.render()
 
         if self.type == QueryType.READ:
-            if self.limit or self.offset:
-                results = await db.execute_query(
-                    query=rendered.text,
-                    params=rendered.params,
-                    name=self.name,
-                    context=self.get_context(),
-                    type=self.type,
-                    timeout_seconds=timeout_seconds,
-                )
-            else:
-                results = await self.query_with_size_limit(db=db, timeout_seconds=timeout_seconds)
+            results = await db.execute_query(
+                query=rendered.text,
+                params=rendered.params,
+                name=self.name,
+                context=self.get_context(),
+                type=self.type,
+                timeout_seconds=timeout_seconds,
+            )
 
         elif self.type == QueryType.WRITE:
             results, metadata = await db.execute_query_with_metadata(
@@ -750,32 +747,7 @@ class Query:
 
         return self
 
-    async def query_with_size_limit(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> list[Record]:
-        query_limit = config.SETTINGS.database.query_size_limit
-        offset = 0
-        results: list[Record] = []
-        remaining = True
-        while remaining:
-            rendered = self.render(limit=query_limit, offset=offset)
-            offset_results, metadata = await db.execute_query_with_metadata(
-                query=rendered.text,
-                params=rendered.params,
-                name=self.name,
-                context=self.get_context(),
-                type=self.type,
-                timeout_seconds=timeout_seconds,
-            )
-            if "stats" in metadata:
-                self.stats.add(metadata.get("stats"))
-            results.extend(offset_results)
-            offset += query_limit
-
-            if len(offset_results) < query_limit:
-                remaining = False
-
-        return results
-
-    async def count(self, db: InfrahubDatabase) -> int:
+    async def count(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> int:
         """Count the number of results matching a READ query.
 
         OFFSET and LIMIT are automatically excluded when counting.
@@ -792,7 +764,11 @@ class Query:
             raise ValueError(f"unknown value for {self.type}")
 
         results = await db.execute_query(
-            query=self.get_count_query(), params=self.params, name=f"{self.name}_count", type=QueryType.READ
+            query=self.get_count_query(),
+            params=self.params,
+            name=f"{self.name}_count",
+            type=QueryType.READ,
+            timeout_seconds=timeout_seconds,
         )
 
         if not results and self.raise_error_if_empty:
@@ -813,7 +789,7 @@ class Query:
         except StopIteration:
             return None
 
-    def get_results(self) -> Generator[QueryResult, None, None]:
+    def get_results(self) -> Generator[QueryResult]:
         """Get all the results sorted by score."""
         score_idx = {}
         for idx, result in enumerate(self.results):
@@ -822,7 +798,7 @@ class Query:
         for idx, _ in sorted(score_idx.items(), key=operator.itemgetter(1), reverse=True):
             yield self.results[idx]
 
-    def get_results_group_by(self, *args: Any) -> Generator[QueryResult, None, None]:
+    def get_results_group_by(self, *args: Any) -> Generator[QueryResult]:
         """Return results group by the labels and attributes provided and filtered by scored.
 
         Examples:

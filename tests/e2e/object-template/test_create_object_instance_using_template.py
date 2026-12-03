@@ -32,7 +32,7 @@ class TestCreateObjectInstanceUsingTemplate:
         branch_api: BranchAPI,
         data_profiles_groups: ProfilesGroupsHandle,
         data_patch_template: PatchTemplateHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("object-template-")
         await branch_api.create(name)
         yield name

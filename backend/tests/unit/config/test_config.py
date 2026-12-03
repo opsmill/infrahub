@@ -27,6 +27,8 @@ from infrahub.config import (
     default_cors_allow_headers,
     load,
 )
+from infrahub.constants.database import DatabaseType
+from infrahub.workflows.constants import WorkflowPriority
 from tests.conftest import TestHelper
 
 
@@ -89,8 +91,8 @@ def test_backstop_multipliers_keep_the_caps_ordered_by_priority() -> None:
 
     # A cap equal to the base is the boundary and stays legal for both classes.
     settings = ApiSettings(backpressure_backstop_high_multiplier=1.0, backpressure_backstop_low_multiplier=1.0)
-    assert settings.backpressure_backstop_high_multiplier == 1.0
-    assert settings.backpressure_backstop_low_multiplier == 1.0
+    assert settings.backpressure_backstop_high_multiplier == pytest.approx(1.0)
+    assert settings.backpressure_backstop_low_multiplier == pytest.approx(1.0)
 
 
 def test_shed_stress_ratios_must_be_ordered_by_priority() -> None:
@@ -110,7 +112,7 @@ def test_shed_stress_ratios_may_be_equal() -> None:
         backpressure_shed_medium_stress_ratio=20.0,
         backpressure_shed_high_stress_ratio=20.0,
     )
-    assert settings.backpressure_shed_medium_stress_ratio == 20.0
+    assert settings.backpressure_shed_medium_stress_ratio == pytest.approx(20.0)
 
 
 def test_shipped_backpressure_defaults_satisfy_the_priority_ordering() -> None:
@@ -186,6 +188,48 @@ def test_database_address_ipv6_member() -> None:
 def test_database_uri_with_policy() -> None:
     settings = DatabaseSettings(address="member1,member2", policy="europe")
     assert settings.database_uri == "bolt://member1:7687?policy=europe"
+
+
+def test_database_writer_read_priorities_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INFRAHUB_DB_PROTOCOL", "neo4j")
+    monkeypatch.setenv("INFRAHUB_DB_WRITER_READ_PRIORITIES", " High , medium")
+
+    settings = DatabaseSettings()
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.MEDIUM]
+
+
+def test_database_writer_read_priorities_from_a_configuration_file() -> None:
+    settings = DatabaseSettings.model_validate({"protocol": "neo4j", "writer_read_priorities": ["High", "low"]})
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.LOW]
+
+
+@dataclass
+class WriterReadTransportCase:
+    name: str
+    db_type: DatabaseType
+    protocol: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(case, id=case.name)
+        for case in [
+            WriterReadTransportCase(name="bolt_protocol", db_type=DatabaseType.NEO4J, protocol="bolt"),
+            WriterReadTransportCase(name="memgraph", db_type=DatabaseType.MEMGRAPH, protocol="neo4j"),
+        ]
+    ],
+)
+def test_database_writer_read_priorities_require_neo4j_routing(case: WriterReadTransportCase) -> None:
+    with pytest.raises(
+        ValidationError,
+        match=re.escape(
+            "The writer_read_priorities setting requires the 'neo4j' database type and the 'neo4j' protocol"
+        ),
+    ):
+        DatabaseSettings(db_type=case.db_type, protocol=case.protocol, writer_read_priorities="high")
 
 
 def test_database_pool_timeout_defaults() -> None:
@@ -454,6 +498,7 @@ def test_cache_url_loads_under_the_compose_environment(monkeypatch: pytest.Monke
         "INFRAHUB_CACHE_USERNAME": "",
         "INFRAHUB_CACHE_TLS_ENABLED": "false",
         "INFRAHUB_CACHE_TLS_INSECURE": "false",
+        "INFRAHUB_CACHE_MAX_CONNECTIONS": "1000",
     }
     for name, value in compose_env.items():
         monkeypatch.setenv(name, value)
@@ -466,6 +511,42 @@ def test_cache_url_loads_under_the_compose_environment(monkeypatch: pytest.Monke
     assert records == [
         {"event": SUPERSEDED_WARNING, "log_level": "warning", "superseded_settings": ["INFRAHUB_CACHE_ADDRESS"]}
     ]
+
+
+@dataclass
+class PoolSizeOverrideCase:
+    name: str
+    url: str
+    superseded: bool
+
+
+POOL_SIZE_SUPERSEDED = {
+    "event": SUPERSEDED_WARNING,
+    "log_level": "warning",
+    "superseded_settings": ["INFRAHUB_CACHE_MAX_CONNECTIONS"],
+}
+
+POOL_SIZE_OVERRIDE_CASES = [
+    PoolSizeOverrideCase(name="url_size", url="redis://cache:6379/0?max_connections=7", superseded=True),
+    PoolSizeOverrideCase(
+        name="sentinel_url_size", url="redis+sentinel://s1:26379/mymaster?max_connections=7", superseded=True
+    ),
+    # redis-py reads 0 as its own default of 100 connections, so the setting is not applied either.
+    PoolSizeOverrideCase(name="zero", url="redis://cache:6379/0?max_connections=0", superseded=True),
+    # redis-py drops a blank option, so the setting still sizes the pool.
+    PoolSizeOverrideCase(name="blank", url="redis://cache:6379/0?max_connections=", superseded=False),
+    PoolSizeOverrideCase(name="no_size", url="redis://cache:6379/0?socket_timeout=3", superseded=False),
+]
+
+
+@pytest.mark.usefixtures("without_cache_environment")
+@pytest.mark.parametrize("case", POOL_SIZE_OVERRIDE_CASES, ids=lambda case: case.name)
+def test_cache_url_pool_size_supersedes_the_setting_only_when_it_applies(case: PoolSizeOverrideCase) -> None:
+    """The override is reported when the pool that the URL builds does not get the configured size."""
+    with capture_logs() as records:
+        CacheSettings(url=SecretStr(case.url), max_connections=250)
+
+    assert records == ([POOL_SIZE_SUPERSEDED] if case.superseded else [])
 
 
 @pytest.mark.usefixtures("without_cache_environment")

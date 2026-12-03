@@ -27,7 +27,6 @@ export default mergeConfig(
         "react-aria-components",
         "lucide-react",
         "tailwind-merge",
-        "@graphiql/plugin-explorer",
         "@tanstack/react-query-devtools",
         "graphiql",
         "graphql",
@@ -37,7 +36,6 @@ export default mergeConfig(
         "react-scan",
         "@headlessui/react",
         "dagre",
-        "@radix-ui/react-dropdown-menu",
         "@radix-ui/react-progress",
         "react-paginate",
         "react-diff-view",
@@ -45,6 +43,11 @@ export default mergeConfig(
         "sha1",
         "unidiff",
       ],
+      // react-aria's virtualizer reads `process.env.VIRT_ON` once NODE_ENV is "test", and the
+      // browser has no `process`; enabling it keeps the real-browser sizing the app uses.
+      rolldownOptions: {
+        transform: { define: { "process.env.VIRT_ON": JSON.stringify("true") } },
+      },
     },
     test: {
       browser: {

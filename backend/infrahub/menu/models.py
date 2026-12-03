@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from pydantic import BaseModel, Field, computed_field
-from typing_extensions import Self
 
 from infrahub.core.account import GlobalPermission
 from infrahub.core.node import Node
@@ -45,7 +44,7 @@ class MenuDict:
 
     @classmethod
     def _find_child_item(cls, name: str, children: dict[str, MenuItemDict]) -> tuple[list[str], MenuItemDict | None]:
-        if name in children.keys():
+        if name in children:
             return [], children[name]
 
         for child in children.values():
@@ -188,7 +187,7 @@ class MenuItemDict(MenuItem):
         return {
             key: value
             for key, value in other_attributes.items()
-            if value != self_attributes[key] and key not in ["id", "children"]
+            if value != self_attributes[key] and key not in {"id", "children"}
         }
 
     @classmethod

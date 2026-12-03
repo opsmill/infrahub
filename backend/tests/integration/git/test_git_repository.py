@@ -48,7 +48,7 @@ async def load_infrastructure_schema(db: InfrahubDatabase) -> None:
     for file_name in base_dir.iterdir():
         file_path = base_dir / file_name
 
-        if file_path.suffix in (".yml", ".yaml"):
+        if file_path.suffix in {".yml", ".yaml"}:
             schema_txt = file_path.read_text(encoding="utf-8")
             loaded_schema = yaml.safe_load(schema_txt)
             tmp_schema.load_schema(schema=SchemaRoot(**loaded_schema))
@@ -65,7 +65,7 @@ def git_repo_same_repo_trigger_rule(git_sources_dir: Path) -> FileRepo:
 
 class TestInfrahubClient:
     @pytest.fixture(scope="class")
-    async def workflow_local(self, prefect_test_fixture: None) -> AsyncGenerator[WorkflowLocalExecution, None]:
+    async def workflow_local(self, prefect_test_fixture: None) -> AsyncGenerator[WorkflowLocalExecution]:
         original = config.OVERRIDE.workflow
         workflow = WorkflowLocalExecution()
         await setup_task_manager_once()
@@ -86,7 +86,7 @@ class TestInfrahubClient:
         base_dataset: None,
         workflow_local: WorkflowLocalExecution,
         db_class: InfrahubDatabase,
-    ) -> AsyncGenerator[InfrahubTestClient, None]:
+    ) -> AsyncGenerator[InfrahubTestClient]:
         async def _db(singleton: bool = True) -> InfrahubDatabase:
             return db_class
 

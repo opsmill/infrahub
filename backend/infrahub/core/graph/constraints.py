@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, ForwardRef, Optional, Union, get_origin
+from typing import TYPE_CHECKING, ForwardRef, Optional, Self, Union, get_origin
 
 from pydantic import BaseModel
-from typing_extensions import Self
 
 from infrahub.core.query import QueryType
 
@@ -136,10 +135,15 @@ class ConstraintItemMemgraph(ConstraintItem):
     def get_query_exist_drop(self) -> str:
         raise NotImplementedError()
 
+    # Memgraph constraints can only require a property to exist, so an optional property gets none.
     def get_add_queries(self) -> list[str]:
+        if not self.mandatory:
+            return []
         return [self.get_query_exist_add()]
 
     def get_drop_queries(self) -> list[str]:
+        if not self.mandatory:
+            return []
         return [self.get_query_exist_drop()]
 
 
@@ -258,17 +262,14 @@ class ConstraintManagerNeo4j(ConstraintManagerBase):
     async def list(self) -> list[ConstraintInfo]:
         query = "SHOW CONSTRAINTS"
         records = await self.db.execute_query(query=query, params={}, name="constraint_show", type=QueryType.READ)
-        results = []
-        for record in records:
-            results.append(
-                ConstraintInfo(
-                    item_name=record["name"],
-                    item_label=", ".join(record["labelsOrTypes"]),
-                    property=", ".join(record["properties"]),
-                )
+        return [
+            ConstraintInfo(
+                item_name=record["name"],
+                item_label=", ".join(record["labelsOrTypes"]),
+                property=", ".join(record["properties"]),
             )
-
-        return results
+            for record in records
+        ]
 
 
 class ConstraintManagerMemgraph(ConstraintManagerBase):
@@ -288,8 +289,7 @@ class ConstraintManagerMemgraph(ConstraintManagerBase):
     async def list(self) -> list[ConstraintInfo]:
         query = "SHOW CONSTRAINT INFO"
         records = await self.db.execute_query(query=query, params={}, name="constraint_show", type=QueryType.READ)
-        results = []
-        for record in records:
-            results.append(ConstraintInfo(item_name="n_a", item_label=record["label"], property=record["properties"]))
-
-        return results
+        return [
+            ConstraintInfo(item_name="n_a", item_label=record["label"], property=record["properties"])
+            for record in records
+        ]

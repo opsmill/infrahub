@@ -33,7 +33,7 @@ import pytest
 from helpers import generate_random_branch_name
 from playwright.async_api import expect
 
-pytestmark = pytest.mark.shard_branches_repo
+pytestmark = pytest.mark.shard_sites_a
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -84,7 +84,7 @@ class TestProposedChangesOrdering:
         self,
         infrahub_client: InfrahubClient,
         schema_base: None,
-    ) -> AsyncGenerator[list[InfrahubNode], None]:
+    ) -> AsyncGenerator[list[InfrahubNode]]:
         """Create three proposed changes, oldest first, each on its own branch."""
         created: list[tuple[InfrahubNode, str]] = []
         try:

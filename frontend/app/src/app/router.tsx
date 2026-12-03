@@ -9,6 +9,7 @@ import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
 import { RequireAuth } from "@/entities/authentication/ui/require-auth";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
 import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
+import { SEARCH_RESULTS_PATH } from "@/entities/search/ui/routing/search-results-urls";
 
 export const router = createBrowserRouter([
   {
@@ -197,6 +198,10 @@ export const router = createBrowserRouter([
                 lazy: () => import("@/pages/global-preferences"),
               },
               {
+                path: SEARCH_RESULTS_PATH,
+                lazy: () => import("@/pages/search"),
+              },
+              {
                 path: "/proposed-changes",
                 children: [
                   {
@@ -305,7 +310,6 @@ export const router = createBrowserRouter([
                     children: [
                       {
                         path: "resources/:resourceId",
-                        lazy: () => import("@/pages/resource-manager/resource-allocation-details"),
                       },
                       {
                         path: "ranges/:rangeId",

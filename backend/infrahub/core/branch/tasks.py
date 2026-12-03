@@ -41,6 +41,7 @@ from infrahub.core.merge.builder import (
     build_default_branch_barrier,
     build_post_merge_regeneration_dispatcher,
 )
+from infrahub.core.merge.constraints import without_constraints
 from infrahub.core.merge.merge_locker import MergeLocker
 from infrahub.core.merge.python_target_sources import (
     UnavailablePythonTargetResolver,
@@ -61,6 +62,7 @@ from infrahub.core.migrations.runner import MigrationRunner
 from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -83,6 +85,7 @@ from infrahub.git.constants import (
 from infrahub.git.merge_readiness import RemoteHeadsMergeCheck
 from infrahub.git.remote_refs import GitRemoteHeadReader
 from infrahub.graphql.mutations.models import BranchCreateModel  # noqa: TC001
+from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.profiles.submission import submit_profile_refresh
 from infrahub.utils import log_exception_guard
 from infrahub.workers.dependencies import (
@@ -108,6 +111,7 @@ if TYPE_CHECKING:
     from infrahub.core.merge.recompute_coalescing import PythonTargetResolver
     from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
     from infrahub.database import InfrahubDatabase
 
 RETIREMENT_BATCH_SIZE = 500
@@ -166,7 +170,8 @@ async def migrate_branch(branch: str, context: InfrahubContext, send_events: boo
         if obj.status != BranchStatus.NEED_UPGRADE_REBASE:
             obj.status = BranchStatus.NEED_UPGRADE_REBASE
             await obj.save(db=db)
-            registry.refresh_cached_branch(obj)
+            # The migration goes on changing this object, so the cache gets a copy.
+            registry.refresh_cached_branch(obj.model_copy(deep=True))
 
         try:
             log.info(f"Running migrations for branch '{obj.name}'")
@@ -215,6 +220,37 @@ async def _collect_rebase_changelogs(
             migration_tracker=MigrationTracker(migrations=migrations),
         ).collect_changelogs()
     return branch_changelogs, default_branch_changelogs
+
+
+async def _validate_rebase_constraints(
+    branch: Branch,
+    candidate_schema: SchemaBranch,
+    constraints: list[SchemaUpdateConstraintInfo],
+    current_data_constraints: list[SchemaUpdateConstraintInfo],
+) -> None:
+    """Check the constraints, reading the default branch's current data for ``current_data_constraints``.
+
+    Raises:
+        ValidationError: When a node violates one of the constraints.
+
+    """
+    responses: list[SchemaValidatorPathResponseData] = []
+    for batch, is_isolated in ((constraints, True), (current_data_constraints, False)):
+        if batch:
+            responses.extend(
+                await schema_validate_migrations(
+                    message=SchemaValidateMigrationData(
+                        branch=branch, schema_branch=candidate_schema, constraints=batch, is_isolated=is_isolated
+                    )
+                )
+            )
+    error_messages = [
+        f"{violation.message} for constraint {response.constraint_name} {response.schema_path.field_name} {response.schema_path.property_name} and node {violation.node_id} {violation.node_kind}"  # noqa: E501
+        for response in responses
+        for violation in response.violations
+    ]
+    if error_messages:
+        raise ValidationError(",\n".join(error_messages))
 
 
 @flow(name="branch-rebase", flow_run_name="Rebase branch {branch}")
@@ -303,24 +339,22 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
         #  - Run all the validations to ensure everything is correct before rebasing the branch
         #  - Run all the migrations after the rebase
         schema_diff_constraints: list[SchemaUpdateConstraintInfo] = []
+        source_constraints: list[SchemaUpdateConstraintInfo] = []
         if user_branch.schema_differs_from_default_branch:
             schema_diff_constraints = await schema_analyzer.calculate_validations(target_schema=candidate_schema)
+            source_constraints = await schema_analyzer.calculate_source_validations(target_schema=candidate_schema)
         merger = build_constraint_info_merger()
-        constraints = merger.merge(candidate_schema, data_diff_constraints, schema_diff_constraints)
-        if constraints:
-            responses = await schema_validate_migrations(
-                message=SchemaValidateMigrationData(
-                    branch=user_branch, schema_branch=candidate_schema, constraints=constraints
-                )
-            )
-            error_messages = [
-                f"{violation.message} for constraint {response.constraint_name} {response.schema_path.field_name} {response.schema_path.property_name} and node {violation.node_id} {violation.node_kind}"  # noqa: E501
-                for response in responses
-                for violation in response.violations
-            ]
-
-            if error_messages:
-                raise ValidationError(",\n".join(error_messages))
+        current_data_constraints = merger.merge(candidate_schema, source_constraints)
+        constraints = without_constraints(
+            constraints=merger.merge(candidate_schema, data_diff_constraints, schema_diff_constraints),
+            excluded=current_data_constraints,
+        )
+        await _validate_rebase_constraints(
+            branch=user_branch,
+            candidate_schema=candidate_schema,
+            constraints=constraints,
+            current_data_constraints=current_data_constraints,
+        )
 
         migrations = []
         async with lock.registry.global_graph_lock():
@@ -351,33 +385,36 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
 
             # Only update registry after txn commit. Otherwise, branch status and branched_from
             # could diverge between registry and database during a failed txn commit.
-            registry.branch[user_branch.name] = user_branch
+            # The cache holds this object itself, since the schema update below changes its hash with the cached schema.
+            registry.refresh_cached_branch(user_branch)
 
             if migration_baseline_schema is not None and pre_rebase_schema is not None:
-                # Update the registry and run migrations after the rebase, with rollback on failure.
-                # Schema nodes were already written by the rebase, so load that schema and apply only
-                # the migrations it implies.
-                log.info("Running migrations")
-                rebased_schema = await registry.schema.load_schema_from_db(db=db, branch=user_branch)
-                migrations = await schema_analyzer.calculate_migrations(target_schema=rebased_schema)
-                # The schema migrations need a unique timestamp so that a rollback on failure will
-                # not try to erase changes made during the graph rebase and destroy the branch.
-                migration_at = rebase_at.add(microseconds=1)
-                await schema_update_coordinator.execute(
-                    branch=user_branch,
-                    origin_schema=migration_baseline_schema,
-                    rollback_schema=pre_rebase_schema,
-                    candidate_schema=rebased_schema,
-                    at=migration_at,
-                    context=context,
-                    migration_executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
-                    migrations=migrations,
-                    update_db=False,
-                    update_registry=True,
-                    user_id=user_id,
-                    manage_rollback=True,
-                )
-                log.info("Migrations completed")
+                # A registry refresh also writes this process's schema registry, so it must not run alongside.
+                async with lock.registry.local_schema_lock():
+                    # Update the registry and run migrations after the rebase, with rollback on failure.
+                    # Schema nodes were already written by the rebase, so load that schema and apply only
+                    # the migrations it implies.
+                    log.info("Running migrations")
+                    rebased_schema = await registry.schema.load_schema_from_db(db=db, branch=user_branch)
+                    migrations = await schema_analyzer.calculate_migrations(target_schema=rebased_schema)
+                    # The schema migrations need a unique timestamp so that a rollback on failure will
+                    # not try to erase changes made during the graph rebase and destroy the branch.
+                    migration_at = rebase_at.add(microseconds=1)
+                    await schema_update_coordinator.execute(
+                        branch=user_branch,
+                        origin_schema=migration_baseline_schema,
+                        rollback_schema=pre_rebase_schema,
+                        candidate_schema=rebased_schema,
+                        at=migration_at,
+                        context=context,
+                        migration_executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
+                        migrations=migrations,
+                        update_db=False,
+                        user_id=user_id,
+                        manage_rollback=True,
+                        application_id=None,
+                    )
+                    log.info("Migrations completed")
 
         # Replay the default branch's changes to the kinds whose schema this branch changed, so their derived values
         # are computed again with the branch's schema.
@@ -483,13 +520,11 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             log.exception("Widening the post-rebase Python recompute: its resolver could not be built")
             python_resolver = UnavailablePythonTargetResolver()
 
+        schema_name = (
+            user_branch.name if user_branch.name in registry.get_altered_schema_branches() else registry.default_branch
+        )
+        schema_branch = registry.schema.get_schema_branch(name=schema_name)
         with log_exception_guard(log, "Failed to submit the coalesced post-rebase recompute"):
-            schema_name = (
-                user_branch.name
-                if user_branch.name in registry.get_altered_schema_branches()
-                else registry.default_branch
-            )
-            schema_branch = registry.schema.get_schema_branch(name=schema_name)
             coordinator = MergeRecomputeCoordinator(
                 builder=CoalescedRecomputeBuilder(schema_branch=schema_branch, refresh_updated_nodes=True),
                 submitter=CoalescedRecomputeSubmitter(workflow=get_workflow()),
@@ -497,6 +532,14 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                 barrier=barrier,
             )
             await coordinator.run(changes=changes, branch=user_branch.name, context=event_context)
+
+    with log_exception_guard(log, "Failed to submit the post-rebase refresh of the replayed profiles"):
+        await ProfileReplayRefresher(workflow=workflow).refresh(
+            branch_name=user_branch.name,
+            schema_branch=schema_branch,
+            changelogs=[*default_branch_changelogs, *branch_changelogs],
+            context=low_context.to_event_context(),
+        )
 
     if profile_refresh_node_ids:
         with log_exception_guard(log, "Failed to submit the post-rebase profile refresh"):
@@ -583,7 +626,8 @@ async def _do_merge_branch(
 async def delete_branch(
     branch: str, context: InfrahubContext, delete_from_git: bool = False, proposed_change_id: str | None = None
 ) -> None:
-    await add_tags(branches=[branch], nodes=[proposed_change_id] if proposed_change_id else None)
+    # No branch tag: deleting the branch purges its settled runs, and a caller can still be waiting on this one.
+    await add_tags(nodes=[proposed_change_id] if proposed_change_id else None)
     database = await get_database()
     workflow = get_workflow()
     event_service = await get_event_service()
@@ -596,7 +640,12 @@ async def delete_branch(
 
         log = get_run_logger()
         orchestrator = BranchDeleteOrchestrator(
-            data_deleter=BranchDataDeleter(db=db, batch_size=config.SETTINGS.database.query_size_limit, log=log),
+            data_deleter=BranchDataDeleter(
+                db=db,
+                batch_size=config.SETTINGS.database.query_size_limit,
+                schema_change_records=build_schema_change_repository(db=db),
+                log=log,
+            ),
             diff_freezer=diff_repository,
             event_service=event_service,
             workflow=workflow,

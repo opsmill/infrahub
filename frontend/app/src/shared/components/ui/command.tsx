@@ -60,7 +60,7 @@ export function CommandItem({ className, ref, ...props }: CommandItemProps) {
     <CommandPrimitive.Item
       ref={ref}
       className={classNames(
-        "flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden",
+        "flex cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-hidden",
         "data-[disabled=true]:pointer-events-none data-[selected=true]:bg-highlight data-[selected=true]:text-highlight-foreground data-[disabled=true]:opacity-50",
         className
       )}

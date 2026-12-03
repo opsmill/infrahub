@@ -27,11 +27,13 @@ from infrahub.core.initialization import initialization
 from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import InitializationError
+from infrahub.execution_priority import bind_execution_priority
 from infrahub.git import initialize_repositories_directory
 from infrahub.git.global_config import apply_git_tls_config, set_git_global_setting
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
+from infrahub.services.adapters.workflow.priority import priority_of_work_queue
 from infrahub.trace import configure_trace
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import (
@@ -166,17 +168,19 @@ class InfrahubWorkerAsync(BaseWorker):
             self._logger.info(f"Starting metric endpoint on port {metric_port}")
             start_http_server(metric_port)
 
-        await super().setup(**kwargs)
-
+        # Entered before the base setup so that the polling client it creates also skips the CSRF token request,
+        # which the task manager refuses since it runs without CSRF protection.
         self._exit_stack.enter_context(
             prefect_settings.temporary_settings(
                 updates={
                     prefect_settings.PREFECT_WORKER_QUERY_SECONDS: config.SETTINGS.workflow.worker_polling_interval,
                     prefect_settings.PREFECT_RESULTS_PERSIST_BY_DEFAULT: True,
                     prefect_settings.PREFECT_DEFAULT_RESULT_STORAGE_BLOCK: WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
-                }
+                },
+                set_defaults={prefect_settings.PREFECT_CLIENT_CSRF_SUPPORT_ENABLED: False},
             )
         )
+        await super().setup(**kwargs)
 
         set_component_type(component_type=self.component_type)
         await self.set_git_global_config()
@@ -228,7 +232,10 @@ class InfrahubWorkerAsync(BaseWorker):
             expected_start_time=flow_run.expected_start_time,
             started_at=datetime.now(UTC),
         )
-        with track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name):
+        with (
+            track_flow_run(flow=flow_func.name, queue=flow_run.work_queue_name),
+            bind_execution_priority(priority_of_work_queue(work_queue_name=flow_run.work_queue_name)),
+        ):
             async with AsyncClientContext(httpx_settings={"verify": get_http().verify_tls()}) as ctx:
                 ctx._httpx_settings = None  # Hack to make all child task/flow runs use the same client
                 await run_flow_async(flow=flow_func, flow_run=flow_run, parameters=params, return_type="state")

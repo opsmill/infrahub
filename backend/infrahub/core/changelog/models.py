@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Self, Sequence, cast
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator, model_validator
 
@@ -8,6 +8,8 @@ from infrahub.core.constants import NULL_VALUE, DiffAction, RelationshipCardinal
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.attribute import BaseAttribute
     from infrahub.core.relationship.model import Relationship
 
@@ -60,7 +62,7 @@ class AttributeChangelog(BaseModel):
             return DiffAction.REMOVED
         if self.value_previous is None and self.value is not None:
             return DiffAction.ADDED
-        if self.kind in ["HashedPassword", "Password"] and self._sensitive_value_changed:
+        if self.kind in {"HashedPassword", "Password"} and self._sensitive_value_changed:
             return DiffAction.UPDATED
         if self.value == self.value_previous:
             return DiffAction.UNCHANGED
@@ -97,7 +99,7 @@ class AttributeChangelog(BaseModel):
 
     @model_validator(mode="after")
     def filter_sensitive(self) -> Self:
-        if self.kind in ["HashedPassword", "Password"]:
+        if self.kind in {"HashedPassword", "Password"}:
             self._sensitive_value_changed = self.value != self.value_previous
             if self.value is not None:
                 self.value = "***"
@@ -152,7 +154,7 @@ class RelationshipCardinalityOneChangelog(BaseModel):
     def set_parent_from_relationship(self, rel_kind: RelationshipKind) -> None:
         if rel_kind == RelationshipKind.PARENT:
             if (
-                self.peer_status in [DiffAction.ADDED, DiffAction.UNCHANGED, DiffAction.UPDATED]
+                self.peer_status in {DiffAction.ADDED, DiffAction.UNCHANGED, DiffAction.UPDATED}
                 and self.peer_id
                 and self.peer_kind
             ):

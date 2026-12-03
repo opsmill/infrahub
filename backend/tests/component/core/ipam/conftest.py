@@ -185,21 +185,18 @@ def start_time() -> Timestamp:
     return Timestamp()
 
 
-@pytest.fixture(scope="function")
+@pytest.fixture
 async def ip_dataset_01(
     db: InfrahubDatabase,
     default_branch: Branch,
     ip_dataset_01_load: dict[str, Node],
     diff_repository: DiffRepository,
     start_time: Timestamp,
-) -> Generator[dict[str, Node], None, None]:
+) -> Generator[dict[str, Node]]:
     yield ip_dataset_01_load
 
     all_diff_roots = await diff_repository.get_roots_metadata()
-    root_uuids_to_delete = []
-    for diff_root in all_diff_roots:
-        if start_time <= diff_root.from_time:
-            root_uuids_to_delete.append(diff_root.uuid)
+    root_uuids_to_delete = [diff_root.uuid for diff_root in all_diff_roots if start_time <= diff_root.from_time]
     await diff_repository.delete_diff_roots(diff_root_uuids=root_uuids_to_delete)
 
     query = await DeleteAfterTimeQuery.init(db=db, timestamp=start_time)
