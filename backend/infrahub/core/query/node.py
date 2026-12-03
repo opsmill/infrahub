@@ -2646,17 +2646,26 @@ class NodeGetHierarchyQuery(Query):
 
     def __init__(
         self,
-        node_id: str,
         direction: RelationshipHierarchyDirection,
         node_schema: NodeSchema | GenericSchema,
+        node_id: str | None = None,
+        node_ids: list[str] | None = None,
         filters: dict | None = None,
         hierarchical_ordering: bool = False,
         order: OrderModel | None = None,
         **kwargs: Any,
     ) -> None:
+        """Read the ancestors or descendants of one node (``node_id``) or of several nodes (``node_ids``).
+
+        Raises:
+            ValueError: When neither or both of ``node_id`` and ``node_ids`` are given.
+
+        """
+        if (node_id is None) == (node_ids is None):
+            raise ValueError("Exactly one of node_id and node_ids is required")
         self.filters = filters or {}
         self.direction = direction
-        self.node_id = node_id
+        self.node_ids = [node_id] if node_id is not None else list(node_ids or [])
         self.node_schema = node_schema
         self.hierarchical_ordering = hierarchical_ordering
         self.requested_order = order
@@ -2668,7 +2677,7 @@ class NodeGetHierarchyQuery(Query):
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
         self.order_by = []
-        self.params["uuid"] = self.node_id
+        self.params["uuids"] = self.node_ids
 
         filter_str = "[:IS_RELATED*2..%s { hierarchy: $hierarchy }]" % (
             config.SETTINGS.database.max_depth_search_hierarchy * 2,
@@ -2687,7 +2696,9 @@ class NodeGetHierarchyQuery(Query):
         )
 
         query = """
-        MATCH path = (n:Node { uuid: $uuid } )%(filter)s(peer:Node)
+        MATCH (n:Node)
+        WHERE n.uuid IN $uuids
+        MATCH path = (n)%(filter)s(peer:Node)
         WHERE $hierarchy IN LABELS(peer) AND all(r IN relationships(path) WHERE (%(branch_filter)s))
         """ % {"filter": filter_str, "branch_filter": branch_filter}
 
@@ -2702,12 +2713,12 @@ class NodeGetHierarchyQuery(Query):
             ORDER BY branch_level DESC, froms[-1] DESC, froms[-2] DESC, is_active DESC
             LIMIT 1
         }
-        WITH peer, is_active
+        WITH n.uuid AS source_uuid, peer, is_active
         """ % {"filter": filter_str, "branch_filter": branch_filter, "with_clause": with_clause}
         else:
             query += """
         WITH DISTINCT n, last(nodes(path)) AS peer, all(r IN relationships(path) WHERE (r.status = "active")) AS is_active
-        WITH peer, is_active
+        WITH n.uuid AS source_uuid, peer, is_active
             """
 
         self.add_to_query(query)
@@ -2722,7 +2733,7 @@ class NodeGetHierarchyQuery(Query):
 
         self.add_to_query("WHERE " + " AND ".join(where_clause))
 
-        self.return_labels = ["peer"]
+        self.return_labels = ["source_uuid", "peer"]
 
         # ----------------------------------------------------------------------------
         # FILTER Results
@@ -2847,6 +2858,19 @@ class NodeGetHierarchyQuery(Query):
         for result in self.get_results_group_by(("peer", "uuid")):
             data = result.get("peer").get("uuid")
             yield data
+
+    def get_peer_ids_by_source(self) -> dict[str, list[str]]:
+        """Return the IDs of the peers of each node the query started from, in the order of the query."""
+        peer_ids_by_source: dict[str, list[str]] = {node_id: [] for node_id in self.node_ids}
+        seen: set[tuple[str, str]] = set()
+        for result in self.get_results():
+            source_uuid = result.get_as_type("source_uuid", return_type=str)
+            peer_uuid = str(result.get_node("peer").get("uuid"))
+            if (source_uuid, peer_uuid) in seen:
+                continue
+            seen.add((source_uuid, peer_uuid))
+            peer_ids_by_source.setdefault(source_uuid, []).append(peer_uuid)
+        return peer_ids_by_source
 
     def get_relatives(self) -> Generator[PeerInfo, None, None]:
         for result in self.get_results_group_by(("peer", "uuid")):

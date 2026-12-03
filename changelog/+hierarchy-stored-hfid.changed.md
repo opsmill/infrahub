@@ -1,0 +1,1 @@
+Reading the `ancestors` and `descendants` of an object in a hierarchy, such as an IP prefix or a group, with their `hfid` is now faster: Infrahub returns the stored human-friendly ID of each one instead of computing it, as it already did for the objects of a list or of a relationship.
