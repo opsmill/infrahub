@@ -2,8 +2,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from infrahub_sdk.schema import NodeSchemaAPI
-from infrahub_sdk.schema.export import schema_to_export_dict
 
 from infrahub import lock
 from infrahub.core.branch import Branch
@@ -14,6 +12,7 @@ from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
 from infrahub.lock import InfrahubLockRegistry
 from infrahub.pools.number_pool_repository import NumberPoolRepository
+from infrahub.schema.export.models import SchemaExportMode
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.helpers.number_pool import provision_schema_number_pools
 
@@ -747,22 +746,29 @@ async def test_a_null_common_parent_removes_the_common_parent(
     assert second_body["schema_updated"] is False
 
 
-async def test_an_exported_required_attribute_is_required_after_the_export_is_loaded(
+def _export(client: TestClient, headers: dict[str, str], mode: SchemaExportMode) -> dict[str, Any]:
+    response = client.get("/api/schema/export", headers=headers, params={"mode": mode.value, "namespaces": ["Test"]})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_a_full_export_of_a_required_attribute_makes_it_required_where_the_export_is_loaded(
     db: InfrahubDatabase, load_client: TestClient, admin_headers: dict[str, str]
 ) -> None:
     with load_client:
         _load(load_client, admin_headers, _status_file(optional=False))
-        exported = schema_to_export_dict(NodeSchemaAPI(**_read_widget(load_client, admin_headers)))
+        export = _export(load_client, admin_headers, mode=SchemaExportMode.FULL)
         branch = await create_branch(branch_name="load-export", db=db)
         _load_on(load_client, admin_headers, branch.name, _status_file(optional=True))
         optional_before = _attribute(_read(load_client, admin_headers, WIDGET_KIND, branch=branch.name), "status")[
             "optional"
         ]
-        _load_on(load_client, admin_headers, branch.name, {"version": "1.0", "nodes": [exported]})
+        _load_on(load_client, admin_headers, branch.name, export)
         optional_after = _attribute(_read(load_client, admin_headers, WIDGET_KIND, branch=branch.name), "status")[
             "optional"
         ]
 
-    assert _attribute(exported, "status")["optional"] is False
+    exported_widget = next(node for node in export["nodes"] if node["name"] == "Widget")
+    assert _attribute(exported_widget, "status")["optional"] is False
     assert optional_before is True
     assert optional_after is False
