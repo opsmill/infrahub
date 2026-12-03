@@ -9,7 +9,7 @@ from infrahub.core.constants import (
 )
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.node import prefetch_graphql_fields
+from infrahub.core.node import Node, prefetch_graphql_fields
 from infrahub.core.order import OrderModel
 from infrahub.core.query.node import NodeGetHierarchyQuery
 from infrahub.core.relationship import Relationship
@@ -20,6 +20,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
+from ..loaders.hierarchy import HierarchyDataLoader, QueryHierarchyParams
 from ..loaders.peers import PeerRelationshipsDataLoader, QueryPeerParams
 from ..order import deserialize_order_input
 from ..types import RELATIONS_PROPERTY_MAP, RELATIONS_PROPERTY_MAP_REVERSED
@@ -34,6 +35,17 @@ if TYPE_CHECKING:
 class ManyRelationshipResolver:
     def __init__(self) -> None:
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
+        self._hierarchy_loader_instances: dict[QueryHierarchyParams, HierarchyDataLoader] = {}
+
+    async def load_hierarchy(
+        self, db: InfrahubDatabase, node_id: str, query_params: QueryHierarchyParams
+    ) -> list[Node]:
+        """Return the ancestors or the descendants of the node, read together with those of the other nodes of the request."""
+        loader = self._hierarchy_loader_instances.get(query_params)
+        if loader is None:
+            loader = HierarchyDataLoader(db=db, query_params=query_params)
+            self._hierarchy_loader_instances[query_params] = loader
+        return await loader.load(key=node_id)
 
     async def get_descendant_ids(
         self,

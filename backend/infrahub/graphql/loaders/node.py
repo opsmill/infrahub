@@ -6,7 +6,7 @@ from aiodataloader import DataLoader
 from infrahub.core.branch.models import Branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.node import Node
+from infrahub.core.node import Node, prefetch_graphql_fields
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 
@@ -59,6 +59,7 @@ class NodeDataLoader(DataLoader[str, Node | None]):
                 prefetch_relationships=self.query_params.prefetch_relationships,
                 branch_agnostic=self.query_params.branch_agnostic,
             )
+            await prefetch_graphql_fields(db=db, nodes=list(nodes_by_id.values()), fields=self.query_params.fields)
         results = []
         for node_id in keys:
             results.append(nodes_by_id.get(node_id, None))
