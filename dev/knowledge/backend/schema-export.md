@@ -164,7 +164,7 @@ produces again on load. It does not use a list of derived fields; it asks proces
    An empty field that the database stores with a default, today `include_in_menu`, is compared as that
    default (`exporter.py::ELEMENT_DATABASE_DEFAULTS`). Processing leaves the field empty, while a schema read
    back from the database holds the default, so a `BRIEF` export writes `include_in_menu` only when it is
-   `false`.
+   `false`, unless the export falls back to the `FULL` values.
 4. Copy each differing field that the candidate does not hold back from the `FULL` document.
 5. When step 4 copied no field, add each generated relationship that processing gives other values (see the
    previous section).

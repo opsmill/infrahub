@@ -194,7 +194,7 @@ RELATIONSHIP_DATABASE_DEFAULTS = _database_defaults_of_empty_fields(relationship
 def _fill_database_defaults(item: dict[str, Any], defaults: Mapping[str, Any]) -> None:
     for name, default in defaults.items():
         if item.get(name) is None:
-            item[name] = default
+            item[name] = copy.deepcopy(default)
 
 
 def normalize_element_for_comparison(
