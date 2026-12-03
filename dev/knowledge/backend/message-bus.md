@@ -177,7 +177,11 @@ Build the Redis driver's client with `build_broker_redis_connection` from `infra
 
 ## Redis Driver Message Handling
 
-The Redis driver requires Redis 6.2 or later, for `XAUTOCLAIM` and `XTRIM MINID`.
+The Redis driver requires Redis 7.2 or later. Do not lower the minimum without handling what earlier versions do differently:
+
+- Before 7.2, a blocking `XREADGROUP` that returns nothing leaves the consumer's idle time unchanged, so the maintenance pass deletes the consumers of live workers that have received no work item for 30 minutes.
+- 6.2 leaves an entry deleted while it is pending in the pending list, where it blocks the trim and keeps its consumer from being removed; 7.0 and later remove it.
+- 6.0 has neither `XAUTOCLAIM` nor `XTRIM MINID`.
 
 - **Concurrency**: each entry is handled in a task of its own, as the RabbitMQ client library (aiormq) does for each delivery. A task worker reads or claims a work item only while fewer than `broker.maximum_concurrent_messages` of its work items are running, so the entries it cannot start yet stay with the group for other workers. Events and RPC replies have no limit, as on RabbitMQ, and are read up to 100 at a time.
 - **Routing**: a routing key is matched against the event bindings with the AMQP topic rules (`*` is one word, `#` any number of words), so a routing key reaches the same stream as on RabbitMQ. An event that matches none of the worker's bindings is skipped before a task starts.

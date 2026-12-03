@@ -698,7 +698,7 @@ class BrokerSettings(BaseSettings):
     )
     driver: BrokerDriver = Field(
         default=BrokerDriver.RabbitMQ,
-        description="Message bus implementation. The redis driver is experimental and requires Redis 6.2 or later.",
+        description="Message bus implementation. The redis driver is experimental and requires Redis 7.2 or later.",
     )
     queue_type: BrokerQueueType = Field(
         default=BrokerQueueType.CLASSIC,
