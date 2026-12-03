@@ -3,14 +3,13 @@ name = "infrahub-server"
 dynamic = ["version"]
 description = "Infrahub is taking a new approach to Infrastructure Management by providing a new generation of datastore to organize and control all the data that defines how an infrastructure should run."
 authors = [{ name = "OpsMill", email = "info@opsmill.com" }]
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.13,<3.15"
 readme = "README.md"
 license = "Apache-2.0"
 
 classifiers = [
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
@@ -41,6 +40,7 @@ dependencies = [
     # Dependencies specific to the API Server
     "fastapi==0.141.1",
     "fastapi-storages>=0.3,<0.4",
+    "cryptography>=50,<51",
     "graphene>=3.4,<3.5",
     "gunicorn>=23.0.0,<24",
     "lunr>=0.7.0.post1,<0.8",
@@ -377,16 +377,9 @@ disable_error_code = [
     "union-attr",
 ]
 
-[[tool.mypy.overrides]]
-module = "infrahub.graphql.types.standard_node"
-disable_error_code = [
-    "attr-defined",
-    "call-arg",
-]
-
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py313"
 
 exclude = [
     ".git",
@@ -415,6 +408,7 @@ ignore = [
     "COM812",   # missing-trailing-comma
     "D203",     # incorrect-blank-line-before-class (incompatible with D211)
     "D213",     # multi-line-summary-second-line (incompatible with D212)
+    "SIM108",   # if-else-block-instead-of-if-exp (a ternary can be harder to read than an if-else block)
 
     ##################################################################################################
     # Rules below needs to be Investigated                                                           #
@@ -532,7 +526,6 @@ allow-dunder-method-names = [
     "S105",     # Possible hardcoded password
     "S311",     # Standard pseudo-random generators are not suitable for crypto
     "SIM103",   # Return the condition directly
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SIM114",   # Combine `if` branches using logical `or` operator
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
@@ -697,7 +690,6 @@ allow-dunder-method-names = [
     "N806",     # Variable in function should be lowercase
     "PLR6301",  # Method could be a function, class method, or static method
     "RUF029",   # Function is declared `async`, but doesn't `await`
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SLF001",   # Private member accessed
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
@@ -892,7 +884,6 @@ allow-dunder-method-names = [
     "RUF029",   # Function is declared `async`, but doesn't `await`
     "S108",     # Probable insecure usage of temporary file or directory
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SLF001",   # Private member accessed
     "TD",       # flake8-todos
     "TID252",   # Replace relative imports from parent modules with absolute imports
@@ -984,7 +975,6 @@ allow-dunder-method-names = [
     "PLR0917",  # Too many positional arguments
     "PT028",    # Test function parameter has default argument (these are not tests)
     "S701",     # Jinja2 sets `autoescape` to `False`
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "SIM401",   # Use `dict.get(key, default)` instead of an `if` block
     "SLF001",   # Private member accessed
 ]
@@ -1008,7 +998,6 @@ allow-dunder-method-names = [
     "PLR0917",  # Too many positional arguments
     "PLR6301",  # Method could be a function, class method, or static method
     "S311",     # Standard pseudo-random generators are not suitable for crypto
-    "SIM108",   # Use ternary operator instead of `if`-`else`-block
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
 
@@ -1062,7 +1051,7 @@ showcontent = true
 [tool.ty]
 
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.13"
 
 [tool.ty.src]
 exclude = [
@@ -1081,12 +1070,8 @@ include = ["tasks/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
-invalid-return-type = "ignore"
-invalid-type-form = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1101,7 +1086,6 @@ include = ["tests/e2e/**"]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 
 [[tool.ty.overrides]]
@@ -1112,7 +1096,6 @@ include = ["utilities/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-possibly-missing-submodule = "ignore"
 unresolved-import = "ignore"
 
 [[tool.ty.overrides]]
@@ -1125,7 +1108,6 @@ include = ["models/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unresolved-import = "ignore"
 
@@ -1138,8 +1120,6 @@ include = ["python_testcontainers/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 invalid-assignment = "ignore"
-possibly-missing-submodule = "ignore"
-too-many-positional-arguments = "ignore"
 unresolved-attribute = "ignore"
 
 ##################################################################################################
@@ -1430,12 +1410,6 @@ include = [
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
 
-[[tool.ty.overrides]]
-include = ["backend/infrahub/graphql/types/standard_node.py"]
-
-[tool.ty.overrides.rules]
-invalid-context-manager = "ignore"
-
 ##################################################################################################
 # backend/infrahub/git/** type-check debt, scoped per file instead of module-wide.               #
 #                                                                                                #
@@ -1506,16 +1480,6 @@ invalid-argument-type = "ignore"
 # IndexManagerBase and its subclasses define a `list` method, which shadows the builtin for every
 # `list[...]` annotation in those class bodies. To remove this the method has to be renamed.
 invalid-type-form = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/services/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-await = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/proposed_change/**"]
@@ -1606,16 +1570,6 @@ include = ["backend/infrahub/transformations/**"]
 no-matching-overload = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/api/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
-
-[[tool.ty.overrides]]
 include = ["backend/infrahub/actions/tasks.py"]
 
 [tool.ty.overrides.rules]
@@ -1704,9 +1658,7 @@ include = ["backend/tests/integration/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-await = "ignore"
 no-matching-overload = "ignore"
-not-subscriptable = "ignore"
 unresolved-attribute = "ignore"
 unsupported-operator = "ignore"
 
@@ -1720,7 +1672,6 @@ include = ["backend/tests/functional/**"]
 ##################################################################################################
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-return-type = "ignore"
 no-matching-overload = "ignore"
 not-iterable = "ignore"
 unresolved-attribute = "ignore"
@@ -1781,17 +1732,6 @@ include = ["backend/tests/test_data/**"]
 # The ignored rules below should be removed once the code has been updated, they are included    #
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
-unresolved-attribute = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/tests/query_benchmark/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
 unresolved-attribute = "ignore"
 
 [tool.hatch.build.targets.sdist]

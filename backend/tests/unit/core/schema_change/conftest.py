@@ -89,7 +89,7 @@ def combined_load(combined_base_schema: SchemaBranch) -> CombinedLoad:
 
 
 @pytest.fixture
-def fast_record_write_retries() -> Generator[None, None, None]:
+def fast_record_write_retries() -> Generator[None]:
     """Run a write that fails with a transient database error up to `RECORD_WRITE_RETRY_LIMIT` times, without waiting."""
     settings = config.SETTINGS.database
     original = (settings.retry_limit, settings.retry_base_delay, settings.retry_max_delay, settings.retry_jitter_max)

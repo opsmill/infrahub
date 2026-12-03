@@ -71,7 +71,7 @@ class TestDiffCoordinatorLocks:
     @asynccontextmanager
     async def requesting_coordinator(
         self, db: InfrahubDatabase, diff_branch: Branch
-    ) -> AsyncGenerator[DiffCoordinator, None]:
+    ) -> AsyncGenerator[DiffCoordinator]:
         """Build a coordinator on a database session of its own.
 
         A session carries a single connection that cannot serve two coroutines at once, so each
@@ -83,7 +83,7 @@ class TestDiffCoordinatorLocks:
     @asynccontextmanager
     async def requesting_merger(
         self, db: InfrahubDatabase, diff_branch: Branch, default_branch: Branch
-    ) -> AsyncGenerator[GraphMerger, None]:
+    ) -> AsyncGenerator[GraphMerger]:
         """Build a merger on a database session of its own."""
         async with db.start_session() as session_db:
             component_registry = get_component_registry()

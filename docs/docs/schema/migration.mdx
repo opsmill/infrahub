@@ -120,6 +120,8 @@ When several files of one load set the same field, Infrahub applies the value of
 - `infrahubctl schema load` sorts the files by their full path.
 - A Git repository sync follows the order of the `schemas` list in `.infrahub.yml`. The order of the files inside one directory of that list is not defined, so do not set the same field in two files of one directory.
 
+The `parent` and `children` fields of a hierarchical node are an exception: an empty string is a value that allows no parent or no children, as described in [Hierarchy](./hierarchy#specify-the-structure-of-the-hierarchy).
+
 ## Rename existing elements
 
 All elements of the schema are identified by a human-readable identifier that allows schemas to be reused across environments:

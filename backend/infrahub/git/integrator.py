@@ -54,6 +54,7 @@ from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from infrahub import config, lock
+from infrahub.artifacts.encryption import record_artifact_encryption
 from infrahub.auth.session import AnonymousSession
 from infrahub.context import InfrahubContext
 from infrahub.core.constants import ArtifactStatus, ContentType, InfrahubKind, RepositoryObjects, RepositorySyncStatus
@@ -657,12 +658,16 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if self.reinitialized:
             return
 
-        infrahub_branch = registry.get_branch_from_registry(branch=plan.infrahub_branch_name)
+        await self.announce_commit_update(infrahub_branch_name=plan.infrahub_branch_name, commit=plan.commit)
+
+    async def announce_commit_update(self, infrahub_branch_name: str, commit: str) -> None:
+        """Send the event that the repository's objects on the branch now come from `commit`."""
+        infrahub_branch = registry.get_branch_from_registry(branch=infrahub_branch_name)
         event_context = InfrahubContext.init(branch=infrahub_branch, account=AnonymousSession()).to_event_context()
         event_service = await get_event_service()
         await event_service.send(
             CommitUpdatedEvent(
-                commit=plan.commit,
+                commit=commit,
                 repository_name=self.name,
                 repository_id=str(self.id),
                 meta=EventMeta(branch=infrahub_branch, context=event_context),
@@ -687,15 +692,15 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         try:
             yield progress
         except (RepositoryConnectionError, RepositoryCredentialsError):
-            await self._mark_import_failed(branch_name=branch_name)
+            await self.mark_import_failed(branch_name=branch_name)
             raise
         except Exception as exc:
             import_error = log_import_failure(identifier=self.name, branch_name=branch_name, exc=exc)
             get_run_logger().warning(progress.summary(branch_name=branch_name))
-            await self._mark_import_failed(branch_name=branch_name)
+            await self.mark_import_failed(branch_name=branch_name)
             raise import_error from exc
 
-    async def _mark_import_failed(self, branch_name: str) -> None:
+    async def mark_import_failed(self, branch_name: str) -> None:
         """Set the branch to `ERROR_IMPORT`, logging the failure of the write instead of raising it."""
         try:
             await self._update_sync_status(branch_name=branch_name, status=RepositorySyncStatus.ERROR_IMPORT)
@@ -2625,6 +2630,7 @@ class InfrahubRepositoryIntegrator(InfrahubRepositoryBase):
         if artifact.name.value != message.artifact_name:
             artifact.name.value = message.artifact_name
         await artifact.save(request_context=message.context.to_request_context())
+        await record_artifact_encryption(sdk=self.sdk, artifact_id=artifact.id, branch_name=message.branch_name)
 
         event_class = ArtifactCreatedEvent if artifact_created else ArtifactUpdatedEvent
         event_context = message.context.to_event_context()

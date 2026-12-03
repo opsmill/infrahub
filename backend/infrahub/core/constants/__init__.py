@@ -10,6 +10,7 @@ from .schema import (
     DISPLAY_LABEL_ATTRIBUTE_NAME,
     HFID_ATTRIBUTE_NAME,
     FlagProperty,
+    HierarchySide,
     NodeProperty,
     SchemaElementPathType,
     UpdateSupport,
@@ -21,6 +22,7 @@ __all__ = [
     "DISPLAY_LABEL_ATTRIBUTE_NAME",
     "HFID_ATTRIBUTE_NAME",
     "FlagProperty",
+    "HierarchySide",
     "InfrahubKind",
     "NodeProperty",
     "SchemaElementPathType",
@@ -175,6 +177,12 @@ class ArtifactStatus(InfrahubStringEnum):
     PENDING = "Pending"
     PROCESSING = "Processing"
     READY = "Ready"
+
+
+class ArtifactEncryption(InfrahubStringEnum):
+    PLAINTEXT = "plaintext"
+    ENCRYPTED = "encrypted"
+    UNREADABLE = "unreadable"
 
 
 class BranchSupportType(InfrahubStringEnum):

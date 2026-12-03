@@ -34,7 +34,7 @@ def upload_file() -> UploadedFileData:
 
 
 @pytest.fixture
-def dummy_storage() -> Generator[DummyObjectStorage, None, None]:
+def dummy_storage() -> Generator[DummyObjectStorage]:
     storage = DummyObjectStorage()
     original_storage = registry._storage
     registry._storage = storage
@@ -43,7 +43,7 @@ def dummy_storage() -> Generator[DummyObjectStorage, None, None]:
 
 
 @pytest.fixture
-def max_file_size_50mb() -> Generator[None, None, None]:
+def max_file_size_50mb() -> Generator[None]:
     original_value = config.SETTINGS.storage.max_file_size
     config.SETTINGS.storage.max_file_size = 50
     yield
@@ -51,7 +51,7 @@ def max_file_size_50mb() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def max_file_size_1mb() -> Generator[None, None, None]:
+def max_file_size_1mb() -> Generator[None]:
     original_value = config.SETTINGS.storage.max_file_size
     config.SETTINGS.storage.max_file_size = 1
     yield
