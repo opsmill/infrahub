@@ -300,7 +300,7 @@ class NodeRelationshipRemoveMigration(RelationshipSchemaMigration):
 
         For a generic, the copies of the kinds that inherit it are added.
         """
-        node_kind = self.previous_schema.kind
+        node_kind = self.new_schema.kind
         node_kinds: list[str] = [node_kind, f"Profile{node_kind}", f"Template{node_kind}"]
         schema = db.schema.get(name=node_kind, branch=branch, duplicate=False)
         if isinstance(schema, GenericSchema):

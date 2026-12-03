@@ -68,7 +68,7 @@ class AttributeNameUpdateMigrationQuery02(AttributeMigrationQuery, LineageSetKey
         self.node_kinds, self.kinds_to_skip = profile_and_template_kinds(
             db=db,
             branch=self.branch,
-            node_kind=self.migration.previous_schema.kind,
+            node_kind=self.migration.new_schema.kind,
             attribute_name=self.set_key["attribute"],
         )
         await super().query_init(db=db, **kwargs)
