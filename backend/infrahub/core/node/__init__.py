@@ -110,7 +110,7 @@ def _build_peer_stub(relationship: Relationship) -> dict[str, Any]:
 
 
 async def prefetch_graphql_fields(db: InfrahubDatabase, nodes: Sequence[Node], fields: dict | None) -> None:
-    """Read, for each class of these nodes, the requested fields that its `to_graphql` would read one node at a time."""
+    """Read, for each class of these nodes, the requested GraphQL fields that rendering would read one node at a time."""
     nodes_by_class: dict[type[Node], list[Node]] = {}
     for node in nodes:
         nodes_by_class.setdefault(type(node), []).append(node)
@@ -1469,7 +1469,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
 
     @classmethod
     async def prefetch_graphql_fields(cls, db: InfrahubDatabase, nodes: Sequence[Node], fields: dict | None) -> None:
-        """Read, for all these nodes at once, the requested fields that `to_graphql` would read one node at a time."""
+        """Read, for all these nodes at once, the requested GraphQL fields that rendering would read one node at a time."""
 
     async def to_graphql(
         self,
