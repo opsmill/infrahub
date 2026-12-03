@@ -46,9 +46,9 @@ design branch and in the design PR's preview.
 
 - Delete the prototype route, every `rev-*.tsx`, the history panel, the pin layer and the
   notes store.
-- Run `git grep -n "PROTOTYPE design-jam <slug>" -- ':!.agents' ':!.design'`: every
-  prototype-only file and every line added to shared config carries it from the moment it
-  is created, and the skill's own files under `.agents/` contain it as an example. The
+- Run `git grep -n "PROTOTYPE design-jam <slug>" -- ':!.agents/skills/design-jam' ':!.design'`:
+  every prototype-only file and every line added to shared config carries it from the
+  moment it is created, and this skill's own files contain it as an example. The
   search must return nothing.
 - Remove each config line that `01-system.md` lists as a prototype change in a format
   without comments.

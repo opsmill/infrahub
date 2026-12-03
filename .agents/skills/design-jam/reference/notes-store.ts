@@ -23,7 +23,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { jsonToGraphQLQuery } from "json-to-graphql-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { graphql, graphqlClient } from "@/shared/api/graphql/client";
@@ -400,11 +400,16 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
   });
 
   const [localNotes, setLocalNotes] = useState<Note[]>(() => readLocal(scope));
+  // Writes start from the last list written, not from render state or storage: two quick
+  // writes then keep both, and blocked storage still holds notes for this page.
+  const latestLocal = useRef(localNotes);
   useEffect(() => {
-    setLocalNotes(readLocal(scope));
+    latestLocal.current = readLocal(scope);
+    setLocalNotes(latestLocal.current);
   }, [scope]);
 
   const commitLocal = (next: Note[]) => {
+    latestLocal.current = next;
     setLocalNotes(next);
     writeLocal(scope, next);
   };
@@ -429,7 +434,7 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         return;
       }
       commitLocal([
-        ...readLocal(scope),
+        ...latestLocal.current,
         {
           ...note,
           id: `n${Date.now().toString(36)}`,
@@ -451,7 +456,7 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
       const edited =
         patch.text !== undefined || patch.status !== undefined || patch.resolution !== undefined;
       commitLocal(
-        readLocal(scope).map((n) =>
+        latestLocal.current.map((n) =>
           n.id === id ? { ...n, ...(edited ? { sentAt: undefined } : {}), ...patch } : n,
         ),
       );
@@ -463,7 +468,7 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         await invalidate();
         return;
       }
-      commitLocal(readLocal(scope).filter((n) => n.id !== id));
+      commitLocal(latestLocal.current.filter((n) => n.id !== id));
     },
 
     all: async () => {
@@ -493,7 +498,9 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
       if (shared) return;
       const stamp = new Date().toISOString();
       markAllSentLocal(slug, stamp);
-      setLocalNotes(readLocal(scope));
+      commitLocal(
+        latestLocal.current.map((n) => (n.text.trim() && !n.sentAt ? { ...n, sentAt: stamp } : n)),
+      );
     },
 
     refresh: () => (shared ? query.refetch() : Promise.resolve()),
