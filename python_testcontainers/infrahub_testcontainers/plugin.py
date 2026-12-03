@@ -1,14 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
 from .performance_test import DEFAULT_UPLOAD_RETRIES, InfrahubPerformanceTest
-
-if TYPE_CHECKING:
-    import _pytest
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -184,7 +180,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_terminal_summary(
-    terminalreporter: _pytest.terminal.TerminalReporter,
+    terminalreporter: pytest.TerminalReporter,
     exitstatus: int,  # noqa: ARG001
     config: pytest.Config,
 ) -> None:

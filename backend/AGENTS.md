@@ -112,7 +112,7 @@ already exists.
 - `dev/guidelines/backend/testing.md` - Testing standards — load before adding, moving, or deleting a test (tier choice, what not to test, finding the coverage that already exists)
 - `dev/guidelines/backend/asgi-middleware.md` - ASGI middleware — load when adding, changing or reviewing middleware in `server.py`
 - `dev/guidelines/backend/prefect-payloads.md` - Prefect payloads — load when adding, changing or reviewing a `@flow` or `@task`, or passing data across one (return values, task arguments, subflow parameters)
-- `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
+- `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
 - `dev/guidelines/backend/checklist.md` - feature checklist — walk when planning, implementing or reviewing a backend feature (migrations, query efficiency, permissions)
 - Use the `creating-changelog-entries` skill - Changelog fragment creation
 
@@ -126,11 +126,13 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/database-schema.md` - Neo4j temporal graph (vertices, edges, branch/time metadata); read before writing Cypher
 - `dev/knowledge/backend/database-indexes.md` - Which indexes exist, how to add one (no migration needed) or drop one (migration needed), and the read shape that uses it; read before writing a query that selects vertices or edges by a property
 - `dev/knowledge/backend/schema-definitions.md` - Defining nodes/relationships (cardinality, `on_delete`, constraints); read before changing the core schema
+- `dev/knowledge/backend/schema-export.md` - How `GET /api/schema/export` builds a schema file (field visibility, the `BRIEF` reduction loop, `keep_in_export` marks, properties kept from generics); read before changing the exporter, schema processing, or a write-visible field definition
 - `dev/knowledge/backend/schema-changes.md` - Stored schema changes: the records, their edges and indexes, the repository and reader queries, how a load, a check and a dropdown/enum mutation build their schema, how a load records its schema change, the statuses and what leaves them `running`; read before changing the schema load, the migration flow, the branch deletion or the `InfrahubSchemaChange` query
 - `dev/knowledge/backend/graphql-execution.md` - How graphql-core resolves fields and why each query resolver opens its own database session; read before adding a GraphQL query resolver or middleware
 - `dev/knowledge/backend/mutations.md` - GraphQL mutation flow, upsert and HFID derivation; read before adding or overriding a mutation
 - `dev/knowledge/backend/permissions.md` - Global/object permission model and checker pipeline; read before touching authorization
 - `dev/knowledge/backend/api-backpressure.md` - Priority-aware load shedding (admission middleware, CoDel, slot pool) and the database-stress signal; read before touching the admission layer or request prioritization
+- `dev/knowledge/backend/database-priority-routing.md` - Whether the read sessions of each request priority run on the Neo4j cluster leader or on a reader (single driver, writer reads); read before changing how sessions open, the session mode of a code path, or how a request or flow run gets its priority
 - `dev/knowledge/backend/authentication.md` - Authentication flow, SSO group resolution, auto-create groups; read when touching login, SSO, or LDAP
 - `dev/knowledge/backend/branch-status.md` - Branch status enforcement (`BranchStatusChecker`, middleware allowlists, permission integration); read when touching branch lifecycle or write-protection
 - `dev/knowledge/backend/merge-failure-recovery.md` - Failed-merge detection and range rollback, and the invariants that make a blind range revert correct; read before changing merge locking, write scoping, timestamping, or vertex metadata handling
@@ -148,7 +150,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/display-labels-and-hfid.md` - Display-label and human-friendly-id derivation; read when touching either
 - `dev/knowledge/backend/templates.md` - Object template generation and application; read when touching templates
 - `dev/knowledge/backend/code-generation.md` - Generated-file pipeline (protocols, schema, SDK); read before/after changing event, schema, CLI, or config code
-- `dev/knowledge/backend/git-sync.md` - Remote branch import/mapping and git error surfacing; read when touching repository sync or debugging branch-import behavior
+- `dev/knowledge/backend/git-sync.md` - Remote branch import/mapping, the first import of a new repository, imports that stop partway, and git error surfacing; read when touching repository sync or debugging branch-import behavior
 - `dev/knowledge/backend/git-push-queue.md` - The push queue of a read-write repository: delivery, retry, abandon, the imports that wait, the regeneration barrier; read when touching the push of a merge or a path that imports the default branch
 - `dev/knowledge/backend/repository-git-state.md` - How the API server reads a repository's commit log from a worker's clone (reader protocol, factory, warm-up, `fetched_at`/`checked_at`, the git cache keys); read before changing the resolver, the reader or the read-only refs check
 

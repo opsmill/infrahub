@@ -48,7 +48,7 @@ class TestFailedMergeProtection(TestInfrahubApp):
     @pytest.fixture
     async def failed_merge_source(
         self, initial_dataset: None, client: InfrahubClient, db: InfrahubDatabase, service: InfrahubServices
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         """A source branch flipped to MERGE_FAILED with the write-protection key held.
 
         Simulates detection having marked a dead merge; resets the branch to OPEN and clears the key

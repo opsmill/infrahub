@@ -36,7 +36,7 @@ class TestCoreGraphQLQueryDetails:
         self,
         infrahub_client: InfrahubClient,
         demo_edge_repo: None,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("core-graphql-query")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

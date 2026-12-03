@@ -34,7 +34,7 @@ from tests.helpers.utils import find_available_prefect_port
 
 
 @pytest.fixture(scope="class", autouse=True)
-def _collect_cyclic_garbage() -> Generator[None, None, None]:
+def _collect_cyclic_garbage() -> Generator[None]:
     """Collect reference cycles and return freed pages to the OS after each test class.
 
     The async neo4j driver and the query machinery create cyclic garbage faster than the

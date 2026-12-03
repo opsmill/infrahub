@@ -65,7 +65,7 @@ def git_repo_same_repo_trigger_rule(git_sources_dir: Path) -> FileRepo:
 
 class TestInfrahubClient:
     @pytest.fixture(scope="class")
-    async def workflow_local(self, prefect_test_fixture: None) -> AsyncGenerator[WorkflowLocalExecution, None]:
+    async def workflow_local(self, prefect_test_fixture: None) -> AsyncGenerator[WorkflowLocalExecution]:
         original = config.OVERRIDE.workflow
         workflow = WorkflowLocalExecution()
         await setup_task_manager_once()
@@ -86,7 +86,7 @@ class TestInfrahubClient:
         base_dataset: None,
         workflow_local: WorkflowLocalExecution,
         db_class: InfrahubDatabase,
-    ) -> AsyncGenerator[InfrahubTestClient, None]:
+    ) -> AsyncGenerator[InfrahubTestClient]:
         async def _db(singleton: bool = True) -> InfrahubDatabase:
             return db_class
 

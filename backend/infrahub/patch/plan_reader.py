@@ -31,7 +31,7 @@ class PatchPlanReader:
             reverted_deleted_db_id_map=reverted_deleted_db_id_map or {},
         )
 
-    def _read_file_lines(self, patch_file: Path) -> Generator[str | None, None, None]:
+    def _read_file_lines(self, patch_file: Path) -> Generator[str | None]:
         if not patch_file.exists():
             return
         with patch_file.open() as f:
