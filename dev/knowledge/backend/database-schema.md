@@ -160,7 +160,7 @@ Same patterns apply to `Relationship` vertices:
 
 | Edge | Target | Default | Purpose |
 |------|--------|---------|---------|
-| `IS_PROTECTED` | `Boolean` | `false` | Prevents modification when `true` |
+| `IS_PROTECTED` | `Boolean` | `false` | Marks the value as protected; no permission or constraint check reads it |
 | `HAS_SOURCE` | `Node` | none | Tracks data provenance (where data came from) |
 | `HAS_OWNER` | `Node` | none | Tracks ownership (who is responsible for data) |
 

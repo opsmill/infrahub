@@ -134,6 +134,9 @@ Start them together.
   - a user-visible change has a `changelog/` fragment; a GraphQL schema change includes the
     regenerated SDK protocols and the frontend `gql.tada` cache
   - the base branch, against `dev/guidelines/git-workflow.md`
+- **Docs.** When the change touches `docs/` or behaviour a user can see, one reviewer applies the
+  "Docs" section of `REVIEW.md` to the changed docs and to the docs the change leaves out of date.
+  Each finding gives the corrected text, or the path of the page to update.
 
 ## Phase 2: One verified list
 
