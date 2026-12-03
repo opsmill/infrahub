@@ -1,76 +1,122 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.license.models import LicenseFailureReason, LicenseState, LicenseStatus, NoticeMode
-from infrahub.license.service import LicenseServiceCommunity, LicenseServiceUnavailable, read_license_status
+from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.service import (
+    LicenseServiceCommunity,
+    LicenseServiceUnavailable,
+    license_allows_start,
+    read_license_status,
+    run_license_startup,
+)
 from tests.adapters.license import FailingLicenseService, RecordingLicenseService
 from tests.helpers.log import find_logged_events
 
+if TYPE_CHECKING:
+    from infrahub.database import InfrahubDatabase
+
 NOW = datetime(2026, 6, 1, tzinfo=UTC)
-FAILURE_EVENT = "The license service failed; reporting the license as invalid with reason internal_error"
-INTERNAL_ERROR = LicenseStatus(state=LicenseState.INVALID, reason=LicenseFailureReason.INTERNAL_ERROR)
+START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; starting it"
+STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
+STATUS_FAILURE_EVENT = "The license service failed; reporting the license state as unknown"
+UNKNOWN = LicenseStatus(state=LicenseState.UNKNOWN)
+ACCEPTED = LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
 
 
-@pytest.mark.parametrize("now", [None, NOW], ids=["current_time", "fixed_time"])
-def test_community_service_reports_no_license_required(now: datetime | None) -> None:
-    assert LicenseServiceCommunity().status(now=now) == LicenseStatus(state=LicenseState.NOT_REQUIRED)
-
-
-def test_community_service_shows_notices_to_super_admins_only_with_no_enforcing_release() -> None:
+async def test_community_service_allows_start_and_requires_no_license(unconnected_db: InfrahubDatabase) -> None:
     service = LicenseServiceCommunity()
 
-    assert service.notice_mode is NoticeMode.QUIET
-    assert service.enforcing_release is None
+    assert license_allows_start(service=service) is True
+    await run_license_startup(service=service, db=unconnected_db)
+    assert await read_license_status(service=service, db=unconnected_db, now=NOW) == LicenseStatus(
+        state=LicenseState.NOT_REQUIRED
+    )
 
 
-def test_unavailable_service_reports_an_internal_error_to_super_admins_only() -> None:
+async def test_unavailable_service_allows_start_and_reports_unknown(unconnected_db: InfrahubDatabase) -> None:
     service = LicenseServiceUnavailable()
 
-    assert service.status(now=NOW) == LicenseStatus(
-        state=LicenseState.INVALID, reason=LicenseFailureReason.INTERNAL_ERROR
-    )
-    assert service.notice_mode is NoticeMode.QUIET
-    assert service.enforcing_release is None
+    assert license_allows_start(service=service) is True
+    await run_license_startup(service=service, db=unconnected_db)
+    assert await read_license_status(service=service, db=unconnected_db) == UNKNOWN
 
 
-def test_read_license_status_returns_the_service_status_for_the_given_time() -> None:
-    expected = LicenseStatus(state=LicenseState.UNLICENSED)
-    service = RecordingLicenseService(status=expected)
+@pytest.mark.parametrize("allows_start", [True, False], ids=["allowed", "refused"])
+def test_license_allows_start_returns_the_answer_of_the_service(allows_start: bool) -> None:
+    service = RecordingLicenseService(status=ACCEPTED, allows_start=allows_start)
 
-    assert read_license_status(service=service, now=NOW) == expected
+    assert license_allows_start(service=service) is allows_start
+
+
+def test_license_allows_start_counts_an_error_as_allowed_and_logs_it(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        allowed = license_allows_start(service=FailingLicenseService())
+
+    assert allowed is True
+    failures = find_logged_events(caplog, event=START_CHECK_FAILURE_EVENT)
+    assert [(failure["level"], failure["exc_info"]) for failure in failures] == [("error", True)]
+
+
+async def test_run_license_startup_runs_the_startup_step_with_the_database(unconnected_db: InfrahubDatabase) -> None:
+    service = RecordingLicenseService(status=ACCEPTED)
+
+    await run_license_startup(service=service, db=unconnected_db)
+
+    assert service.startup_runs == [unconnected_db]
+
+
+async def test_run_license_startup_logs_an_error_instead_of_raising_it(
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        await run_license_startup(service=FailingLicenseService(), db=unconnected_db)
+
+    failures = find_logged_events(caplog, event=STARTUP_FAILURE_EVENT)
+    assert [(failure["level"], failure["exc_info"]) for failure in failures] == [("error", True)]
+
+
+async def test_read_license_status_returns_the_service_status_for_the_given_time(
+    unconnected_db: InfrahubDatabase,
+) -> None:
+    service = RecordingLicenseService(status=ACCEPTED)
+
+    assert await read_license_status(service=service, db=unconnected_db, now=NOW) == ACCEPTED
     assert service.requested_at == [NOW]
 
 
-def test_read_license_status_reports_a_failing_service_as_invalid_and_logs_the_traceback(
-    caplog: pytest.LogCaptureFixture,
+async def test_read_license_status_reports_a_failing_service_as_unknown_and_logs_the_traceback(
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level("ERROR", logger="infrahub"):
-        status = read_license_status(service=FailingLicenseService(), now=NOW)
+        status = await read_license_status(service=FailingLicenseService(), db=unconnected_db, now=NOW)
 
-    assert status == INTERNAL_ERROR
-    failures = find_logged_events(caplog, event=FAILURE_EVENT)
-    assert len(failures) == 1
-    assert failures[0]["level"] == "error"
-    assert failures[0]["exc_info"] is True
+    assert status == UNKNOWN
+    failures = find_logged_events(caplog, event=STATUS_FAILURE_EVENT)
+    assert [(failure["level"], failure["exc_info"]) for failure in failures] == [("error", True)]
 
 
-def test_read_license_status_logs_a_repeated_failure_once(caplog: pytest.LogCaptureFixture) -> None:
+async def test_read_license_status_logs_a_repeated_failure_once(
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
     """A service failing on every request leaves one traceback, not one per request."""
     service = FailingLicenseService()
 
     with caplog.at_level("ERROR", logger="infrahub"):
-        statuses = [read_license_status(service=service, now=NOW) for _ in range(3)]
+        statuses = [await read_license_status(service=service, db=unconnected_db) for _ in range(3)]
 
-    assert statuses == [INTERNAL_ERROR, INTERNAL_ERROR, INTERNAL_ERROR]
-    assert len(find_logged_events(caplog, event=FAILURE_EVENT)) == 1
+    assert statuses == [UNKNOWN, UNKNOWN, UNKNOWN]
+    assert len(find_logged_events(caplog, event=STATUS_FAILURE_EVENT)) == 1
 
 
-def test_read_license_status_logs_each_kind_of_failure_once(caplog: pytest.LogCaptureFixture) -> None:
+async def test_read_license_status_logs_each_kind_of_failure_once(
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
     with caplog.at_level("ERROR", logger="infrahub"):
         for error_type in (RuntimeError, ValueError, RuntimeError, ValueError):
-            read_license_status(service=FailingLicenseService(error_type=error_type), now=NOW)
+            await read_license_status(service=FailingLicenseService(error_type=error_type), db=unconnected_db)
 
-    assert len(find_logged_events(caplog, event=FAILURE_EVENT)) == 2
+    assert len(find_logged_events(caplog, event=STATUS_FAILURE_EVENT)) == 2

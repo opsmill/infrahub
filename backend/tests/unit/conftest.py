@@ -1,7 +1,8 @@
 import os
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
 
 import pytest
+from neo4j import AsyncGraphDatabase
 
 from infrahub.core import registry
 from infrahub.core.constants import (
@@ -11,6 +12,7 @@ from infrahub.core.constants import (
     RelationshipKind,
 )
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
+from infrahub.database import InfrahubDatabase
 from infrahub.license import service as license_service
 
 
@@ -20,13 +22,21 @@ def set_registry_default_branch() -> None:
 
 
 @pytest.fixture(autouse=True)
-def unreported_license_failures() -> Generator[None, None, None]:
+def unreported_license_failures() -> Generator[None]:
     """Start with no license service failure reported and put the record back, so log assertions hold in any order."""
     saved = set(license_service._reported_failure_types)
     license_service._reported_failure_types.clear()
     yield
     license_service._reported_failure_types.clear()
     license_service._reported_failure_types.update(saved)
+
+
+@pytest.fixture
+async def unconnected_db() -> AsyncIterator[InfrahubDatabase]:
+    """A database whose driver never connects, for code that takes a database but sends it no query."""
+    driver = AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused"))
+    yield InfrahubDatabase(driver=driver)
+    await driver.close()
 
 
 @pytest.fixture

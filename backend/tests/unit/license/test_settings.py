@@ -2,39 +2,43 @@ from __future__ import annotations
 
 import pytest
 
-from infrahub.config import ConfiguredSettings, LicenseSettings, load
+from infrahub.config import LICENSE_AGREEMENT_ENV_VAR, ConfiguredSettings, LicenseSettings, load
 
 
-def test_license_key_is_unset_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("INFRAHUB_LICENSE_KEY", raising=False)
+def test_license_agreement_is_unset_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INFRAHUB_LICENSE_AGREEMENT", raising=False)
 
-    assert LicenseSettings().key is None
+    assert LicenseSettings().agreement is None
 
 
-def test_license_key_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("INFRAHUB_LICENSE_KEY", "signed-token")
+def test_license_agreement_is_read_from_its_prefixed_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INFRAHUB_LICENSE_AGREEMENT", "eval")
 
-    assert LicenseSettings().key == "signed-token"
+    assert LICENSE_AGREEMENT_ENV_VAR == "INFRAHUB_LICENSE_AGREEMENT"
+    assert load(config_data={"main": {}}).license.agreement == "eval"
 
 
 @pytest.mark.parametrize("blank", ["", "   ", "\n"], ids=["empty", "spaces", "newline"])
-def test_blank_license_key_counts_as_unset(monkeypatch: pytest.MonkeyPatch, blank: str) -> None:
-    """Deployment templates render an unset variable as an empty string, which must not count as a supplied key."""
-    monkeypatch.setenv("INFRAHUB_LICENSE_KEY", blank)
+def test_blank_license_agreement_counts_as_unset(monkeypatch: pytest.MonkeyPatch, blank: str) -> None:
+    """Deployment templates render an unset variable as an empty string, which must not count as a value."""
+    monkeypatch.setenv("INFRAHUB_LICENSE_AGREEMENT", blank)
 
-    assert LicenseSettings().key is None
+    assert LicenseSettings().agreement is None
 
 
 def test_license_section_of_the_configuration_reaches_the_settings() -> None:
-    configured = ConfiguredSettings(settings=load(config_data={"license": {"key": "signed-token"}}))
+    configured = ConfiguredSettings(settings=load(config_data={"license": {"agreement": "yes"}}))
 
-    assert configured.license.key == "signed-token"
+    assert configured.license.agreement == "yes"
 
 
-def test_license_key_enables_no_enterprise_feature() -> None:
-    """A key on Community must not trip the enterprise feature check that refuses to start."""
-    without_key = load(config_data={"license": {"key": None}})
-    with_key = load(config_data={"license": {"key": "signed-token"}})
+@pytest.mark.parametrize("name", ["LICENSE", "license"])
+def test_a_variable_named_after_the_license_section_does_not_stop_the_settings_from_loading(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "MIT")
+    monkeypatch.setenv("INFRAHUB_LICENSE_AGREEMENT", "yes")
 
-    assert with_key.license.key == "signed-token"
-    assert with_key.enterprise_features == without_key.enterprise_features
+    settings = load(config_data={"main": {}})
+
+    assert settings.license.agreement == "yes"

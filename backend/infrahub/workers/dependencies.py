@@ -241,16 +241,14 @@ def _resolve_license_service(
 
 
 def get_license_service() -> LicenseService:
-    """Return the license service, or a stand-in reporting an invalid license when it cannot be built; never raises."""
+    """Return the license service, or when it cannot be built a stand-in that allows every start and reports unknown."""
     if (unavailable := _singletons.get("license_service_unavailable")) is not None:
         return unavailable
     try:
         return _resolve_license_service()
     # Top-level boundary: a defect while building a replaceable license service must not fail a startup or a request.
     except Exception:
-        log.exception(
-            "The license service could not be built; reporting the license as invalid with reason internal_error"
-        )
+        log.exception("The license service could not be built; reporting the license state as unknown")
         unavailable = LicenseServiceUnavailable()
         _singletons["license_service_unavailable"] = unavailable
         return unavailable
