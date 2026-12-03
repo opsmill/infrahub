@@ -853,6 +853,44 @@ def test_processing_an_added_dropdown_choice_stores_the_hash_of_the_processed_no
     assert schema_branch.nodes["TestingWidget"] == stored_node.get_hash()
 
 
+def test_dropdown_processing_replaces_a_cached_node_that_holds_the_same_choices_in_another_order() -> None:
+    cache: dict[str, MainSchemaTypes] = {}
+    other_branch = SchemaBranch(cache=cache, name="other")
+    other_branch.load_schema(schema=_widget_schema(choices=list(reversed(_processed_status_choices()))))
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(
+        schema=_widget_schema(
+            choices=[DropdownChoice(name="active"), DropdownChoice(name="planned"), DropdownChoice(name="decom")]
+        )
+    )
+
+    schema_branch.process_dropdowns()
+
+    assert schema_branch.nodes["TestingWidget"] == other_branch.nodes["TestingWidget"]
+    stored_node = schema_branch.get(name="TestingWidget", duplicate=False)
+    assert stored_node.get_attribute(name="status").choices == _processed_status_choices()
+
+
+def test_dropdown_processing_keeps_a_cached_node_that_differs_in_more_than_the_choice_order() -> None:
+    cache: dict[str, MainSchemaTypes] = {}
+    other_branch = SchemaBranch(cache=cache, name="other")
+    other_schema = _widget_schema(choices=_processed_status_choices())
+    other_schema.nodes[0].human_friendly_id = ["status__value", "name__value"]
+    other_branch.load_schema(schema=other_schema)
+    other_node = other_branch.get(name="TestingWidget", duplicate=False)
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema = _widget_schema(
+        choices=[DropdownChoice(name="active"), DropdownChoice(name="planned"), DropdownChoice(name="decom")]
+    )
+    schema.nodes[0].human_friendly_id = ["name__value", "status__value"]
+    schema_branch.load_schema(schema=schema)
+
+    schema_branch.process_dropdowns()
+
+    assert schema_branch.nodes["TestingWidget"] == other_branch.nodes["TestingWidget"]
+    assert other_branch.get(name="TestingWidget", duplicate=False) is other_node
+
+
 class TestGetSchemaElementIds:
     def test_lists_ids_of_nodes_generics_and_their_own_fields(self) -> None:
         schema_branch = SchemaBranch(cache={}, name="test")
