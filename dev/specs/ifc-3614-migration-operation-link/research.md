@@ -145,8 +145,9 @@ absent when no generic of the node holds it any more. The generic that the node 
 from is no longer in `inherit_from`, so the step cannot name its entry.
 
 **How an operation matches an entry**: an operation on a list property sets an entry when the
-entry is in exactly one of the operation's `value` and `previous_value`. When either is not a
-list, the operation sets every entry.
+entry is in exactly one of the operation's `value` and `previous_value`. A missing value, as on a
+kind that had no `uniqueness_constraints` or `inherit_from` before the load, counts as an empty
+list. When either is otherwise not a list of entries, the operation sets every entry.
 
 ## R4. The steps expected to return records
 
