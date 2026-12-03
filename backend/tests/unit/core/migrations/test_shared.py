@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import pytest
@@ -9,20 +10,36 @@ from typing_extensions import Self
 from infrahub import config
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.query import MigrationQuery
-from infrahub.core.migrations.shared import GraphMigration, MigrationInput, SchemaMigration
+from infrahub.core.migrations.shared import (
+    GraphMigration,
+    MigrationInput,
+    SchemaMigration,
+    find_previous_attribute_schema,
+)
 from infrahub.core.path import SchemaPath
 from infrahub.core.query import Query, QueryType
+from infrahub.core.schema import AttributeSchema, NodeSchema
+from tests.unit.core.migrations.schema.helpers import (
+    AUTO_KINDS,
+    CAR_KINDS,
+    INTERFACE_KINDS,
+    full_schema_branch,
+    interface_used_by,
+    renamed_car_schema_branches,
+    schema_branch,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
     from infrahub.core.branch import Branch
     from infrahub.core.migrations.query import MigrationBaseQuery
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 
 @pytest.fixture
-def _fast_retry() -> Generator[None, None, None]:
+def _fast_retry() -> Generator[None]:
     original_retry_limit = config.SETTINGS.database.retry_limit
     original_base_delay = config.SETTINGS.database.retry_base_delay
     original_max_delay = config.SETTINGS.database.retry_max_delay
@@ -209,3 +226,121 @@ class TestMigrationTransientErrorRetry:
         assert not result.success
         assert result.errors == ["deadlock detected"]
         assert AlwaysDeadlockGraphQuery.calls == 1
+
+
+RENAMED_CAR_PREVIOUS_SCHEMA, RENAMED_CAR_NEW_SCHEMA = renamed_car_schema_branches()
+
+
+@dataclass(frozen=True, kw_only=True)
+class ChangedKindsCase:
+    name: str
+    schema_path: SchemaPath
+    previous_schema: SchemaBranch
+    new_schema: SchemaBranch
+    expected: frozenset[str]
+
+
+CHANGED_KINDS_CASES: list[ChangedKindsCase] = [
+    ChangedKindsCase(
+        name="node_attribute",
+        schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestingCar", field_name="color"),
+        previous_schema=full_schema_branch(),
+        new_schema=full_schema_branch(),
+        expected=CAR_KINDS,
+    ),
+    ChangedKindsCase(
+        name="generic_attribute",
+        schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestingInterface", field_name="serial"),
+        previous_schema=full_schema_branch(),
+        new_schema=full_schema_branch(),
+        expected=INTERFACE_KINDS,
+    ),
+    ChangedKindsCase(
+        name="generic_used_by_from_both_schemas",
+        schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestingInterface", field_name="serial"),
+        previous_schema=schema_branch(interface_used_by(used_by=["TestingPhysicalInterface"])),
+        new_schema=schema_branch(interface_used_by(used_by=["TestingVirtualInterface"])),
+        expected=INTERFACE_KINDS,
+    ),
+    ChangedKindsCase(
+        name="renamed_kind_includes_its_previous_name",
+        schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestingAuto", field_name="color"),
+        previous_schema=RENAMED_CAR_PREVIOUS_SCHEMA,
+        new_schema=RENAMED_CAR_NEW_SCHEMA,
+        expected=AUTO_KINDS | CAR_KINDS,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CHANGED_KINDS_CASES])
+def test_changed_kinds_are_the_dependent_kinds_in_both_schemas(case: ChangedKindsCase) -> None:
+    changed_kinds = SchemaMigration.get_changed_kinds(
+        schema_path=case.schema_path, previous_schema=case.previous_schema, new_schema=case.new_schema
+    )
+
+    assert changed_kinds == case.expected
+
+
+def _attribute(name: str, attribute_id: str | None = None, source_attribute_id: str | None = None) -> AttributeSchema:
+    attribute = AttributeSchema(id=attribute_id, name=name, kind="Text")
+    attribute.source_attribute_id = source_attribute_id
+    return attribute
+
+
+@dataclass(frozen=True, kw_only=True)
+class PreviousAttributeCase:
+    name: str
+    previous_attributes: list[AttributeSchema]
+    attribute: AttributeSchema
+    expected_previous_name: str | None
+
+
+PREVIOUS_ATTRIBUTE_CASES: list[PreviousAttributeCase] = [
+    PreviousAttributeCase(
+        name="renamed_attribute_found_by_its_id",
+        previous_attributes=[
+            _attribute(name="paint", attribute_id="attr-2"),
+            _attribute(name="color", attribute_id="attr-1"),
+        ],
+        attribute=_attribute(name="paint_code", attribute_id="attr-1"),
+        expected_previous_name="color",
+    ),
+    PreviousAttributeCase(
+        name="renamed_inherited_attribute_found_by_its_source_attribute_id",
+        previous_attributes=[
+            _attribute(name="serial_number", source_attribute_id="generic-attr-2"),
+            _attribute(name="serial", source_attribute_id="generic-attr-1"),
+        ],
+        attribute=_attribute(name="serial_number_v2", source_attribute_id="generic-attr-1"),
+        expected_previous_name="serial",
+    ),
+    PreviousAttributeCase(
+        name="attribute_with_an_unknown_id_found_by_its_name",
+        previous_attributes=[_attribute(name="color", attribute_id="attr-1")],
+        attribute=_attribute(name="color", attribute_id="attr-9"),
+        expected_previous_name="color",
+    ),
+    PreviousAttributeCase(
+        name="attribute_without_an_id_found_by_its_name",
+        previous_attributes=[_attribute(name="color", attribute_id="attr-1")],
+        attribute=_attribute(name="color"),
+        expected_previous_name="color",
+    ),
+    PreviousAttributeCase(
+        name="new_attribute_has_no_previous_version",
+        previous_attributes=[_attribute(name="color", attribute_id="attr-1")],
+        attribute=_attribute(name="paint", attribute_id="attr-9"),
+        expected_previous_name=None,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in PREVIOUS_ATTRIBUTE_CASES])
+def test_previous_attribute_schema_is_found_by_id_then_by_name(case: PreviousAttributeCase) -> None:
+    previous_schema = NodeSchema(name="Car", namespace="Testing")
+    # Assigned after construction, because validation copies the attributes and drops their source attribute ID
+    previous_schema.attributes = case.previous_attributes
+
+    previous_attribute = find_previous_attribute_schema(previous_schema=previous_schema, attribute=case.attribute)
+
+    assert (None if previous_attribute is None else previous_attribute.name) == case.expected_previous_name

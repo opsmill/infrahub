@@ -34,12 +34,11 @@ type Event = keyof typeof PROPOSED_CHANGE_EVENTS_MAPPING | typeof PROPOSED_CHANG
 interface ProposedChangeEventTitleProps {
   event: Event;
   account_id?: string | null;
-  branch?: string | null;
   related_nodes?: Array<{ id: string }>;
 }
 
 export const ProposedChangeEventTitle = (props: ProposedChangeEventTitleProps) => {
-  const { event, account_id, branch } = props;
+  const { event, account_id } = props;
 
   if (event === PROPOSED_CHANGE_APPROVALS_REVOKED) {
     return (
@@ -53,7 +52,7 @@ export const ProposedChangeEventTitle = (props: ProposedChangeEventTitleProps) =
     return (
       <div className="flex flex-col gap-2">
         <div className="flex gap-1 text-sm">
-          <NodeLabel id={account_id} kind="CoreAccount" branch={branch} />{" "}
+          <NodeLabel id={account_id} kind="CoreAccount" />{" "}
           <span className="text-foreground-muted">created a thread</span>
         </div>
 
@@ -64,7 +63,7 @@ export const ProposedChangeEventTitle = (props: ProposedChangeEventTitleProps) =
 
   return (
     <div className="flex flex-wrap items-center gap-1 text-sm">
-      <NodeLabel id={account_id} kind="CoreAccount" branch={branch} />
+      <NodeLabel id={account_id} kind="CoreAccount" />
 
       {PROPOSED_CHANGE_EVENTS_MAPPING[event] && PROPOSED_CHANGE_EVENTS_MAPPING[event]()}
     </div>

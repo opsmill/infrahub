@@ -4,6 +4,17 @@ from .generic_schema import GenericSchema
 from .node_schema import NodeSchema
 from .order_by import is_metadata_order_by_entry
 
+PROPERTIES_INHERITED_FROM_GENERIC: tuple[str, ...] = (
+    "human_friendly_id",
+    "display_label",
+    "display_labels",
+    "default_filter",
+    "menu_placement",
+    "uniqueness_constraints",
+    "icon",
+    "order_by",
+)
+
 
 class NodeInheritanceHandler:
     def inherit_from_interface(self, node: NodeSchema, interface: GenericSchema) -> None:
@@ -14,17 +25,7 @@ class NodeInheritanceHandler:
             item.name: idx for idx, item in enumerate(node.relationships) if item.inherited
         }
 
-        properties_to_inherit = [
-            "human_friendly_id",
-            "display_label",
-            "display_labels",
-            "default_filter",
-            "menu_placement",
-            "uniqueness_constraints",
-            "icon",
-            "order_by",
-        ]
-        for prop_name in properties_to_inherit:
+        for prop_name in PROPERTIES_INHERITED_FROM_GENERIC:
             if getattr(interface, prop_name) and not getattr(node, prop_name):
                 setattr(node, prop_name, getattr(interface, prop_name))
 
@@ -74,7 +75,7 @@ class NodeInheritanceHandler:
         for relationship in interface.relationships:
             if relationship.name in node.valid_local_names:
                 continue
-            if relationship.name in (PROFILES_RELATIONSHIP_NAME, OBJECT_TEMPLATE_RELATIONSHIP_NAME):
+            if relationship.name in {PROFILES_RELATIONSHIP_NAME, OBJECT_TEMPLATE_RELATIONSHIP_NAME}:
                 continue
 
             new_relationship = relationship.duplicate()
@@ -126,11 +127,10 @@ class NodeInheritanceHandler:
     ) -> None:
         if not node.uniqueness_constraints:
             return
-        updated_constraints = []
-        for constraint_paths in node.uniqueness_constraints:
-            updated_constraints.append(
-                self._get_updated_renamed_attrs_data(attr_data=constraint_paths, renamed_attrs=renamed_attrs)
-            )
+        updated_constraints = [
+            self._get_updated_renamed_attrs_data(attr_data=constraint_paths, renamed_attrs=renamed_attrs)
+            for constraint_paths in node.uniqueness_constraints
+        ]
         node.uniqueness_constraints = updated_constraints
 
     def _get_updated_renamed_attrs_data(self, attr_data: list[str], renamed_attrs: dict[str, str]) -> list[str]:

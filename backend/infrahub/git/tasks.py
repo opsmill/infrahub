@@ -90,6 +90,7 @@ from .activity.factory import ACTIVE_RUNS, build_repository_activity
 from .activity.models import RepositoryActivityBranchOutcome, RepositoryActivityOperation, RepositoryActivityPhase
 from .activity.recorder import ActivityRun, RepositoryActivity
 from .branch_status import accepts_commit_write
+from .commit_id import readable_commit
 from .constants import IMPORT_STATUS_CHECK_KIND, IMPORT_STATUS_CHECK_NAME, MERGE_CONFLICT_CHECK_KIND
 from .divergence.models import ReconciledBranch
 from .divergence.recorder import HistoryRewriteRecorder
@@ -430,6 +431,7 @@ async def sync_git_repo_with_origin_and_tag_on_failure(
     activity_run_id: str,
     staging_branch: str | None = None,
     graph_commits: dict[str, str | None] | None = None,
+    reimport_default_branch: bool = False,
 ) -> SyncOutcome:
     """Synchronize one repository, linking the run to it when there is something to see there.
 
@@ -439,6 +441,8 @@ async def sync_git_repo_with_origin_and_tag_on_failure(
 
     Args:
         activity_run_id: The run, started by the caller in this process, that the synchronization reports to.
+        reimport_default_branch: Import the default branch even when the graph records its remote head, unless another
+            run on the repository started since, or its import already stopped partway too often.
 
     Raises:
         RepositoryBranchesFailedError: When at least one branch failed to synchronize.
@@ -475,7 +479,11 @@ async def sync_git_repo_with_origin_and_tag_on_failure(
 
         try:
             outcome = await syncer.sync(
-                repo, activity=activity, staging_branch=staging_branch, graph_commits=graph_commits
+                repo,
+                activity=activity,
+                staging_branch=staging_branch,
+                graph_commits=graph_commits,
+                reimport_default_branch=reimport_default_branch,
             )
         except (RepositoryError, CommitNotFoundError):
             if online:
@@ -536,6 +544,16 @@ async def has_pending_pushes(state: DeliveryStatePort, repository_id: str) -> bo
     return (await state.read(repository_id=repository_id)).status is not RepositoryDeliveryStatus.NONE
 
 
+@dataclass(frozen=True)
+class BootstrappedRepository:
+    """This worker's local copy of a repository, and the commit its bootstrap left recorded on the seeded branch."""
+
+    repository: InfrahubRepository
+    recorded_commit: str | None
+    """The commit that the bootstrap imported, or found imported or being imported, on the seeded branch; None when it
+    imported none, its import failed or the branch refuses a commit write."""
+
+
 async def bootstrap_local_repository(
     repo_name: str,
     repository: CoreRepository,
@@ -544,7 +562,7 @@ async def bootstrap_local_repository(
     client: InfrahubClient,
     state: DeliveryStatePort,
     activity: ActivityRun,
-) -> InfrahubRepository | None:
+) -> BootstrappedRepository | None:
     """Ensure this worker has a usable local clone and seed the graph for a freshly created repo.
 
     The repository lock covers the git working-copy mutations.
@@ -554,7 +572,10 @@ async def bootstrap_local_repository(
     returned and its other branches still synchronize. A fresh clone records its commit before the
     seed import. While the repository has pending pushes, a fresh clone that seeds the default branch
     records no commit and skips the seed import, because the import would remove the objects of the
-    pending merges.
+    pending merges. A fresh clone of a commit the graph already holds imported, or is importing, skips
+    the seed import, because another worker or the add flow imports it. A seed import that records a
+    commit on a branch where the graph recorded none sends the event of that commit, which no other
+    flow then sends.
 
     Args:
         branch_accepts_commit: Whether `infrahub_branch` accepts a commit write. When it does not, the clone
@@ -563,6 +584,8 @@ async def bootstrap_local_repository(
     """
     log = get_run_logger()
     pending_import: PendingObjectImport | None = None
+    recorded_commit: str | None = None
+    announces_first_commit = False
     async with lock.registry.get(name=repo_name, namespace="repository"):
         await activity.set_phase(phase=RepositoryActivityPhase.FETCHING)
         init_failed = False
@@ -592,8 +615,8 @@ async def bootstrap_local_repository(
                     location=repository.location.value,
                     client=client,
                     infrahub_branch_name=infrahub_branch,
-                    # With the seed import skipped, the graph would record a commit whose objects it lacks.
-                    update_commit_value=branch_accepts_commit and not delivery_pending,
+                    # Recorded below, once the graph is known not to hold or import the commit already.
+                    update_commit_value=False,
                 )
             except RepositoryError as exc:
                 log.info(exc.message)
@@ -613,18 +636,30 @@ async def bootstrap_local_repository(
         elif default_import_git_branch is not None:
             # Pin the commit while the lock is held so the import below reads an immutable
             # worktree even though it is built after the lock is released.
-            pending_import = PendingObjectImport(
-                infrahub_branch_name=infrahub_branch,
-                git_branch_name=default_import_git_branch,
-                commit=repo.get_commit_value(branch_name=default_import_git_branch, remote=False),
-            )
-            # The flows that the import starts read the commit from the graph, and the clone recorded none.
-            if repo.reinitialized and branch_accepts_commit:
-                await repo.update_commit_value(branch_name=infrahub_branch, commit=pending_import.commit)
+            seed_commit = repo.get_commit_value(branch_name=default_import_git_branch, remote=False)
+            recorded = await repo.read_recorded_import(branch_name=infrahub_branch)
+            if recorded.covers(commit=seed_commit):
+                log.info(
+                    f"Skipped the import of the default branch {default_import_git_branch} of repository "
+                    f"{repo.name}: commit {seed_commit} is already imported or being imported"
+                )
+                recorded_commit = seed_commit
+            else:
+                pending_import = PendingObjectImport(
+                    infrahub_branch_name=infrahub_branch,
+                    git_branch_name=default_import_git_branch,
+                    commit=seed_commit,
+                )
+                # The flows that the import starts read the commit from the graph, and the clone recorded none.
+                if branch_accepts_commit:
+                    await repo.record_commit_for_import(branch_name=infrahub_branch, commit=seed_commit)
+                    recorded_commit = seed_commit
+                    # The import of a re-cloned copy sends no commit event, unlike that of the fallback clone.
+                    announces_first_commit = repo.reinitialized and recorded.commit is None
 
     if pending_import is not None:
         try:
-            await import_branch(
+            import_error = await import_branch(
                 lock_registry=lock.registry,
                 importer=RepositoryFileImporter(),
                 repo=repo,
@@ -634,8 +669,14 @@ async def bootstrap_local_repository(
         except (RepositoryConnectionError, RepositoryCredentialsError) as exc:
             log.info(exc.message)
             return None
+        # The syncer of this cycle compares against the recorded commit, so a failed import must not be recorded.
+        if import_error is not None:
+            recorded_commit = None
+        # A reinitialized copy announces no commit, and the add flow skips a commit this seed imports.
+        elif announces_first_commit:
+            await repo.announce_commit_update(infrahub_branch_name=infrahub_branch, commit=pending_import.commit)
 
-    return repo
+    return BootstrappedRepository(repository=repo, recorded_commit=recorded_commit)
 
 
 def build_cycle_fetch_message(
@@ -686,6 +727,7 @@ async def sync_repository_from_origin(
     client: InfrahubClient,
     activity: ActivityRun,
     graph_commits: dict[str, str | None] | None = None,
+    reimport_default_branch: bool = False,
 ) -> None:
     """Sync the repository from its origin and send the worker pool the commits of the cycle.
 
@@ -707,6 +749,7 @@ async def sync_repository_from_origin(
             infrahub_branch=infrahub_branch,
             activity_run_id=activity.run_id,
             graph_commits=graph_commits,
+            reimport_default_branch=reimport_default_branch,
         )
     except RepositoryBranchesFailedError as exc:
         outcome = exc.outcome
@@ -761,6 +804,25 @@ async def report_failed_branches(
         log.info(failure.message)
 
 
+async def import_stopped_partway(
+    repo: InfrahubRepository, branch_name: str, cycle_status: str | None, run: ActivityRun
+) -> bool:
+    """Whether the branch reads syncing while no other run works on the repository, so its import stopped partway.
+
+    `cycle_status` is the status the cycle read before the bootstrap. The bootstrap can import the branch, so a branch
+    the cycle read as syncing is read again.
+    """
+    if cycle_status != RepositorySyncStatus.SYNCING.value:
+        return False
+    try:
+        recorded = await repo.read_recorded_import(branch_name=branch_name)
+    # A status that cannot be read skips the repair for this cycle rather than the synchronization of the repository.
+    except SdkError as exc:
+        get_run_logger().warning(f"Unable to read the status of branch {branch_name} of repository {repo.name}: {exc}")
+        return False
+    return recorded.sync_status == RepositorySyncStatus.SYNCING.value and not await run.another_run_is_active()
+
+
 async def sync_remote_repository(
     repo_name: str,
     repository_data: RepositoryData,
@@ -780,7 +842,7 @@ async def sync_remote_repository(
     infrahub_branch = staging_branch or registry.default_branch
 
     async with activity.track(repository_id=repository.id, operation=RepositoryActivityOperation.SYNC) as run:
-        repo = await bootstrap_local_repository(
+        bootstrapped = await bootstrap_local_repository(
             repo_name=repo_name,
             repository=repository,
             infrahub_branch=infrahub_branch,
@@ -789,18 +851,41 @@ async def sync_remote_repository(
             state=state,
             activity=run,
         )
-        if repo is None:
+        if bootstrapped is None:
             return
+
+        graph_commits = select_writable_branch_commits(branch_commits=repository_data.branches, branches=branches)
+        # Only a missing commit is replaced: with it the syncer imports the seeded commit again, while an earlier
+        # commit is what the syncer classifies a rewrite of the remote against.
+        if (
+            bootstrapped.recorded_commit is not None
+            and infrahub_branch in graph_commits
+            and readable_commit(graph_commits[infrahub_branch]) is None
+        ):
+            graph_commits[infrahub_branch] = bootstrapped.recorded_commit
+
+        # In a repository that is not active, dropping the trunk's commit would import the trunk into the staging branch.
+        reimport_default_branch = (
+            default_internal_status == RepositoryInternalStatus.ACTIVE.value
+            and infrahub_branch in graph_commits
+            and await import_stopped_partway(
+                repo=bootstrapped.repository,
+                branch_name=infrahub_branch,
+                cycle_status=repository_data.branch_info[infrahub_branch].sync_status,
+                run=run,
+            )
+        )
 
         await sync_repository_from_origin(
             repository=repository,
-            repo=repo,
+            repo=bootstrapped.repository,
             staging_branch=staging_branch,
             infrahub_branch=infrahub_branch,
             default_branch_id=branches[registry.default_branch].id,
             client=client,
             activity=run,
-            graph_commits=select_writable_branch_commits(branch_commits=repository_data.branches, branches=branches),
+            graph_commits=graph_commits,
+            reimport_default_branch=reimport_default_branch,
         )
 
 
@@ -986,7 +1071,7 @@ async def git_branch_delete(
         try:
             await repo.delete_remote_branch(branch_name=branch)
         except Exception as exc:
-            log.exception(f"Failed to delete Git branch '{branch}' from repository '{repository_name}' - {str(exc)}")
+            log.exception(f"Failed to delete Git branch '{branch}' from repository '{repository_name}' - {exc!s}")
             return
 
         message_bus = await get_message_bus()
@@ -1087,7 +1172,7 @@ async def generate_request_artifact_definition(
 
     group = await fetch_artifact_definition_targets(client=client, branch=model.branch, definition=artifact_definition)
 
-    current_members = [member.id for member in group.members.peers]
+    current_members = {member.id for member in group.members.peers}
 
     artifacts_by_member = {}
     stale_artifacts = []
@@ -1119,10 +1204,11 @@ async def generate_request_artifact_definition(
         convert_query_response = transform.convert_query_response.value
 
     batch = await client.create_batch()
+    member_filter = model.get_member_filter()
     for relationship in group.members.peers:
         member = relationship.peer
         artifact_id = artifacts_by_member.get(member.id)
-        if not model.selects_member(member_id=member.id, artifact_id=artifact_id):
+        if not member_filter.selects(member_id=member.id, artifact_id=artifact_id):
             continue
 
         request_artifact_generate_model = RequestArtifactGenerate(

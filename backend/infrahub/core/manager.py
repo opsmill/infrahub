@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import copy
-from typing import TYPE_CHECKING, Any, Iterable, Literal, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
 from infrahub_sdk.utils import is_valid_uuid
 
@@ -23,7 +23,6 @@ from infrahub.core.query.node import (
     GroupedPeerNodes,
     NodeGetByHFIDQuery,
     NodeGetHierarchyQuery,
-    NodeGetListQuery,
     NodeListGetAttributeQuery,
     NodeListGetInfoQuery,
     NodeListGetRelationshipsQuery,
@@ -31,6 +30,7 @@ from infrahub.core.query.node import (
     NodeStoredLabels,
     NodeToProcess,
 )
+from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
 from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.registry import registry
 from infrahub.core.relationship import Relationship
@@ -48,6 +48,8 @@ from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFou
 from infrahub.utilities.chunks import chunked
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
     from infrahub.database import InfrahubDatabase
@@ -179,8 +181,7 @@ class NodeManager:
             return [node] if node else []
 
         # Query the list of nodes matching this Query
-        query = await NodeGetListQuery.init(
-            db=db,
+        query = await NodeGetListQueryBuilder(db=db).build(
             schema=node_schema,
             branch=branch,
             offset=offset,
@@ -217,6 +218,7 @@ class NodeManager:
         branch: Branch | str | None = None,
         partial_match: bool = False,
         branch_agnostic: bool = False,
+        timeout_seconds: float | None = None,
     ) -> int:
         """Return the total number of nodes using a given filter.
 
@@ -235,8 +237,7 @@ class NodeManager:
 
         node_schema = get_schema(db=db, branch=branch, node_schema=schema)
 
-        query = await NodeGetListQuery.init(
-            db=db,
+        query = await NodeGetListQueryBuilder(db=db).build(
             schema=node_schema,
             branch=branch,
             filters=filters,
@@ -245,7 +246,7 @@ class NodeManager:
             branch_agnostic=branch_agnostic,
             order=OrderModel(disable=True),
         )
-        return await query.count(db=db)
+        return await query.count(db=db, timeout_seconds=timeout_seconds)
 
     @classmethod
     async def count_peers(
@@ -1347,12 +1348,13 @@ class NodeManager:
                 include_metadata=include_metadata,
             )
 
+        nodes_and_peers_by_id = nodes_by_id | missing_peers
         for node in nodes_by_id.values():
             await cls._enrich_one_node_with_relationships(
                 db=db,
                 node=node,
                 grouped_peer_nodes=grouped_peer_nodes,
-                nodes_by_id=nodes_by_id | missing_peers,
+                nodes_by_id=nodes_and_peers_by_id,
                 cardinality_one_identifiers_by_kind=cardinality_one_identifiers_by_kind,
                 insert_peer_node=prefetch_relationships,
                 prefetch_relationship_names=prefetch_relationship_names,

@@ -1,4 +1,5 @@
-from typing import Any, Generator
+from collections.abc import Generator
+from typing import Any
 
 from neo4j.graph import Node as Neo4jNode
 
@@ -58,7 +59,7 @@ CALL (root) {
         self.return_labels = ["path_identifier", "conflict", "level"]
         self.add_to_query(query=query)
 
-    def get_conflict_paths_levels_and_nodes(self) -> Generator[tuple[str, ConflictLevel, Neo4jNode], None, None]:
+    def get_conflict_paths_levels_and_nodes(self) -> Generator[tuple[str, ConflictLevel, Neo4jNode]]:
         for result in self.get_results():
             yield (
                 result.get_as_type("path_identifier", str),

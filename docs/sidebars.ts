@@ -78,6 +78,7 @@ const sidebars: SidebarsConfig = {
           link: { type: 'doc', id: 'learn/tutorials/overview' }, // hub
           items: [
             'learn/tutorials/build-your-first-schema',
+            'learn/tutorials/review-and-merge-a-change',
             'learn/tutorials/groups',
             'learn/tutorials/build-a-check',
             'learn/tutorials/transformations/build-a-jinja2-transformation',
@@ -119,6 +120,7 @@ const sidebars: SidebarsConfig = {
           items: [
             { type: 'doc', id: 'schema/build-your-schema', label: 'Build your schema with AI' },
             { type: 'doc', id: 'schema/create-and-load', label: 'Create and load schema' },
+            { type: 'doc', id: 'schema/export', label: 'Export a schema' },
             { type: 'doc', id: 'schema/migration', label: 'Schema migration' },
             { type: 'doc', id: 'schema/marketplace/index', label: 'Marketplace' },
           ],
@@ -335,6 +337,7 @@ const sidebars: SidebarsConfig = {
           link: { type: 'doc', id: 'artifact-file-storage/overview' }, // hub (renamed from "Object Storage")
           items: [
             { type: 'doc', id: 'artifact-file-storage/configure', label: 'Configure storage' },
+            { type: 'doc', id: 'artifact-file-storage/encryption', label: 'Encrypt stored files' },
           ],
         },
         {
@@ -404,6 +407,7 @@ const sidebars: SidebarsConfig = {
               items: [
                 { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/high-availability', label: 'High availability' },
                 { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/private-ca', label: 'Private CA' },
+                { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/non-root', label: 'Non-root user' },
               ],
             },
             // Configure Infrahub (PR 4)
@@ -713,6 +717,7 @@ const sidebars: SidebarsConfig = {
               items: [
                 'release-notes/deprecation-guides/display_labels',
                 'release-notes/deprecation-guides/number-pool-ranges',
+                'release-notes/deprecation-guides/restricted-namespace-extensions',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
               ],

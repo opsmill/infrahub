@@ -1,10 +1,16 @@
-from typing import Any, AsyncGenerator
+from __future__ import annotations
 
-from graphene import Field, Int, ObjectType, Schema, String
+from typing import TYPE_CHECKING, Any
+
+from graphene import Field, Int, ObjectType, String
 from graphene.types.generic import GenericScalar
-from graphql import GraphQLResolveInfo
 
 from .graphql_query import resolver_graphql_query
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from graphql import GraphQLResolveInfo, GraphQLSchema
 
 GraphQLQuerySubscription = Field(
     GenericScalar(),
@@ -16,7 +22,7 @@ GraphQLQuerySubscription = Field(
 
 class InfrahubBaseSubscription(ObjectType):
     query = GraphQLQuerySubscription
-    graphql_schema: Schema | None = None
+    graphql_schema: GraphQLSchema | None = None
 
     @classmethod
     async def subscribe_query(
@@ -26,7 +32,7 @@ class InfrahubBaseSubscription(ObjectType):
         name: str,
         params: dict[str, Any] | None = None,
         interval: int | None = 10,
-    ) -> AsyncGenerator[dict[str, Any], None]:
+    ) -> AsyncGenerator[dict[str, Any]]:
         if not cls.graphql_schema:
             raise RuntimeError("Subscription initialized without graphql schema")
         if not interval:

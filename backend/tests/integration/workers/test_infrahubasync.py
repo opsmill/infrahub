@@ -6,7 +6,7 @@ from infrahub_sdk import InfrahubClient
 from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas import StateType
 from prefect.client.schemas.objects import WorkPool
-from prefect.deployments import run_deployment
+from prefect.deployments import arun_deployment
 from pydantic import ValidationError
 
 from infrahub import __version__ as infrahub_version
@@ -35,9 +35,9 @@ class TestWorker(TestWorkerInfrahubAsync):
         client: InfrahubClient,
     ) -> None:
         # Schedule the execution of the deployment from the server
-        flow: FlowRun = await run_deployment(
+        flow: FlowRun = await arun_deployment(
             name=DUMMY_FLOW.full_name, parameters={"data": DummyInput(firstname="John", lastname="Doe")}, timeout=0
-        )  # type: ignore[return-value, misc]
+        )
 
         # Prepare the execution of the flow, pull the information about the deployment
         assert flow.deployment_id
@@ -72,9 +72,9 @@ class TestWorker(TestWorkerInfrahubAsync):
         client: InfrahubClient,
     ) -> None:
         # Schedule the execution of the deployment from the server
-        flow: FlowRun = await run_deployment(
+        flow: FlowRun = await arun_deployment(
             name=DUMMY_FLOW.full_name, parameters={"data": DummyInput(firstname="John", lastname="Doe")}, timeout=0
-        )  # type: ignore[return-value, misc]
+        )
 
         result_worker = await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=flow)
         assert result_worker.status_code == 0
@@ -98,11 +98,11 @@ class TestWorker(TestWorkerInfrahubAsync):
         client: InfrahubClient,
     ) -> None:
         # Schedule the execution of the deployment from the server
-        flow: FlowRun = await run_deployment(
+        flow: FlowRun = await arun_deployment(
             name=DUMMY_FLOW_BROKEN.full_name,
             parameters={"data": DummyInput(firstname="John", lastname="Doe")},
             timeout=0,
-        )  # type: ignore[return-value, misc]
+        )
 
         result_worker = await self.worker_run_flow(worker=prefect_worker, client=prefect_client, flow=flow)
         assert result_worker.status_code == 0

@@ -80,7 +80,6 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
 from tests.conftest import TestHelper
 from tests.helpers.constants import (
-    PREFECT_EVENTS_PROACTIVE_GRANULARITY,
     PREFECT_FLOW_HEARTBEAT_FREQUENCY_SECONDS,
     PREFECT_SERVER_NONESSENTIAL_SERVICE_ENV_VARS,
     PREFECT_TEST_SERVER_PORT_RANGE,
@@ -88,13 +87,13 @@ from tests.helpers.constants import (
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.file_repo import FileRepo
 from tests.helpers.git import clone_repository
+from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import find_available_prefect_port
 from tests.helpers.workflow_override import override_workflow
-from tests.test_data import dataset01 as ds01
 
 COMPONENT_TESTS_DIR = Path(__file__).parent
 
@@ -134,7 +133,7 @@ def pytest_runtest_makereport(
     )
     if section is not None:
         report.sections.append(section)
-    return report  # noqa: B901 - a pytest wrapper hook yields, then returns the result it wrapped
+    return report
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -158,7 +157,7 @@ def neo4j_factory() -> _GraphHydrator:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[None, None, None]:
+def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[None]:
     log_dir = tmp_path_factory.getbasetemp()
 
     def _run_uvicorn_command(self: Any) -> subprocess.Popen[Any]:
@@ -211,7 +210,6 @@ def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[
         return process
 
     os.environ["PREFECT_FLOWS_HEARTBEAT_FREQUENCY"] = PREFECT_FLOW_HEARTBEAT_FREQUENCY_SECONDS
-    os.environ["PREFECT_SERVER_EVENTS_PROACTIVE_GRANULARITY"] = PREFECT_EVENTS_PROACTIVE_GRANULARITY
     os.environ.update(PREFECT_SERVER_NONESSENTIAL_SERVICE_ENV_VARS)
 
     with (
@@ -224,7 +222,7 @@ def prefect_test_fixture(tmp_path_factory: pytest.TempPathFactory) -> Generator[
 
 
 @pytest.fixture
-async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: None) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 
@@ -1112,6 +1110,17 @@ async def base_dataset_04(
 
 @pytest.fixture
 async def choices_schema(db: InfrahubDatabase, default_branch: Branch, node_group_schema: None) -> None:
+    do_choices_schema(branch=default_branch)
+
+
+@pytest.fixture(scope="class")
+async def choices_schema_scope_class(
+    db: InfrahubDatabase, default_branch_scope_class: Branch, node_group_schema_scope_class: None
+) -> None:
+    do_choices_schema(branch=default_branch_scope_class)
+
+
+def do_choices_schema(branch: Branch) -> None:
     SCHEMA: dict[str, Any] = {
         "generics": [
             {
@@ -1160,7 +1169,7 @@ async def choices_schema(db: InfrahubDatabase, default_branch: Branch, node_grou
     }
 
     schema = SchemaRoot(**SCHEMA)
-    registry.schema.register_schema(schema=schema, branch=default_branch.name)
+    registry.schema.register_schema(schema=schema, branch=branch.name)
 
 
 @pytest.fixture
@@ -2416,6 +2425,15 @@ async def empty_database(db: InfrahubDatabase, delete_all_nodes_in_db: None) -> 
 
 @pytest.fixture
 async def init_nodes_registry(db: InfrahubDatabase) -> None:
+    do_init_nodes_registry()
+
+
+@pytest.fixture(scope="class")
+async def init_nodes_registry_scope_class(db: InfrahubDatabase) -> None:
+    do_init_nodes_registry()
+
+
+def do_init_nodes_registry() -> None:
     registry.node["Node"] = Node
     registry.node[InfrahubKind.IPPREFIX] = BuiltinIPPrefix
     registry.node[InfrahubKind.IPPREFIXPOOL] = CoreIPPrefixPool
@@ -2618,8 +2636,17 @@ async def register_account_schema(db: InfrahubDatabase) -> None:
 
 @pytest.fixture
 async def register_ipam_schema(default_branch: Branch, ipam_schema: SchemaRoot) -> SchemaBranch:
-    schema_branch = registry.schema.register_schema(schema=ipam_schema, branch=default_branch.name)
-    default_branch.update_schema_hash()
+    return do_register_ipam_schema(branch=default_branch, ipam_schema=ipam_schema)
+
+
+@pytest.fixture(scope="class")
+async def register_ipam_schema_scope_class(default_branch_scope_class: Branch, ipam_schema: SchemaRoot) -> SchemaBranch:
+    return do_register_ipam_schema(branch=default_branch_scope_class, ipam_schema=ipam_schema)
+
+
+def do_register_ipam_schema(branch: Branch, ipam_schema: SchemaRoot) -> SchemaBranch:
+    schema_branch = registry.schema.register_schema(schema=ipam_schema, branch=branch.name)
+    branch.update_schema_hash()
     return schema_branch
 
 
@@ -2961,11 +2988,6 @@ async def mock_core_schema_01(helper: TestHelper, httpx_mock: HTTPXMock) -> HTTP
 
 
 @pytest.fixture
-def dataset01(init_db: Any) -> None:
-    ds01.load_data()
-
-
-@pytest.fixture
 async def ip_dataset_01(
     db: InfrahubDatabase,
     default_branch: Branch,
@@ -3205,24 +3227,32 @@ async def prefix_pool_01(
 
 
 @pytest.fixture
-def workflow_local(dependency_provider: Provider) -> Generator[WorkflowLocalExecution, None, None]:
+def workflow_local(dependency_provider: Provider) -> Generator[WorkflowLocalExecution]:
     with override_workflow(WorkflowLocalExecution(), dependency_provider=dependency_provider) as workflow:
         yield workflow
 
 
 @pytest.fixture
-def workflow_recorder(dependency_provider: Provider) -> Generator[WorkflowRecorder, None, None]:
+def workflow_recorder(dependency_provider: Provider) -> Generator[WorkflowRecorder]:
     """Record workflow submissions instead of running them."""
     with override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider) as recorder:
         yield recorder
 
 
 @pytest.fixture
-def memory_cache(dependency_provider: Provider) -> Generator[MemoryCache, None, None]:
+def memory_cache(dependency_provider: Provider) -> Generator[MemoryCache]:
     """Serve the cache from one in-memory instance rather than from a cache another module's app left running."""
     cache = MemoryCache()
     with override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider):
         yield cache
+
+
+@pytest.fixture
+def paused_branch_list(monkeypatch: pytest.MonkeyPatch) -> PausedBranchList:
+    """Serve the registry's branch lookups from one whose first list read waits after reading the database."""
+    branch_list = PausedBranchList()
+    monkeypatch.setattr(registry, "branch_object", branch_list)
+    return branch_list
 
 
 @pytest.fixture
@@ -3402,7 +3432,7 @@ _REGISTRY_FIELDS_BACKED_BY_DATABASE_ROWS = frozenset({"branch", "_schema", "_def
 @pytest.fixture(scope="module")
 async def repository_branch_status_branches(
     db: InfrahubDatabase,
-) -> AsyncGenerator[RepositoryBranchStatusBranches, None]:
+) -> AsyncGenerator[RepositoryBranchStatusBranches]:
     """Bootstrap a database holding every branch shape the cross-branch repository status read must cover.
 
     Creation timestamps are set explicitly and increase with the save order, so an ordering assertion
