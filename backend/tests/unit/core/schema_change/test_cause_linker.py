@@ -475,6 +475,21 @@ STATED_CAUSE_TEST_CASES: list[CauseLinkerTestCase] = [
 
 NAME_TRANSLATION_TEST_CASES: list[CauseLinkerTestCase] = [
     CauseLinkerTestCase(
+        name="attribute_renamed_and_removed_in_one_load_keeps_its_name_before_the_load",
+        operations=[
+            attribute_property(
+                kind=CAR, element_name="color", property_name="name", value="shade", previous_value="color"
+            ),
+            element_remove(kind=CAR, section=ATTRIBUTES, element_name="color"),
+        ],
+        items=[
+            LinkedItem(
+                item=migration(name="node.attribute.remove", path=attribute_path(kind=CAR, name="color")),
+                causes=[stated(1)],
+            ),
+        ],
+    ),
+    CauseLinkerTestCase(
         name="relationship_renamed_and_a_new_relationship_added_under_the_freed_name",
         operations=[
             relationship_property(

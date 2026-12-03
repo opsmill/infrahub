@@ -23,7 +23,10 @@ class _ElementKey(NamedTuple):
 
 @dataclass(frozen=True)
 class OperationNames:
-    """An operation, with the kind and the attribute or relationship that it acts on named as after the load."""
+    """An operation, with the kind and the attribute or relationship that it acts on named as after the load.
+
+    A removed attribute or relationship has no name after the load, so it keeps its name before the load.
+    """
 
     operation: SchemaOperation
     kind: str
@@ -52,7 +55,7 @@ def operation_names_after_load(*, operations: Sequence[SchemaOperation]) -> list
         if operation.operation_type != SchemaOperationType.NODE_ADD:
             kind = kinds_after.get(operation.kind, operation.kind)
         element_name = operation.element_name
-        if operation.operation_type in {SchemaOperationType.ELEMENT_PROPERTY, SchemaOperationType.ELEMENT_REMOVE}:
+        if operation.operation_type == SchemaOperationType.ELEMENT_PROPERTY:
             element_name = element_names_after.get(_element_key(operation=operation), operation.element_name)
         names.append(OperationNames(operation=operation, kind=kind, element_name=element_name))
     return names
