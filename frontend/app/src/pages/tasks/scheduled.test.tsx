@@ -86,6 +86,7 @@ describe("ScheduledFlowsPage", () => {
     await expect
       .element(component.getByText("The scheduled flows could not be refreshed."))
       .toBeVisible();
+    await expect.element(component.getByRole("button", { name: "Retry" })).toBeVisible();
     await expect
       .element(component.getByText("The scheduled flows could not be loaded."))
       .not.toBeInTheDocument();
