@@ -2,10 +2,10 @@
 name: reviewing-code
 description: >-
   Reviews a branch before it is pushed, or a pull request after it opens: bugs, the approach, the `.agents/rules/` files, design, cleanup, architecture and the claims of the PR, specs and changelog. Verifies each finding, fixes the approved ones and proposes changes to the rules, the docs and this skill. TRIGGER when: the user asks to review their branch or changes before pushing; this session has just opened a PR; the user asks for a review of a PR by URL or number; or a hook reports large pushes to a PR. DO NOT TRIGGER when: answering review threads already on a PR → `opsmill-product-addressing-review`; turning review threads into docs → `harvesting-review`; a bug hunt only → `code-review`; watching CI → `monitoring-pull-requests`.
-argument-hint: "[<PR number or URL> | <base branch>] [report] | compare <PR number>"
+argument-hint: "[<PR number or URL> | <base branch>] [<area>] [report] | compare <PR number>"
 compatibility: A Claude Code or Codex session started at the repository root, with `origin` fetched. PR mode reads the pull request with the `gh` CLI.
 metadata:
-  version: 6.0.0
+  version: 6.1.0
   author: OpsMill
 ---
 
@@ -18,6 +18,8 @@ metadata:
 - a branch name: the base
 - a pull request number or URL: PR mode. It fixes nothing and asks nothing, because a hook can
   start it while the user is away, so each Ask becomes a question in the report.
+- an area of the manifest (`frontend`, `backend`, `backend-tests`, `changelog`, `dev-docs`,
+  `dev-specs`): review only the files of that area
 - `report`: review without fixing
 - `compare <PR number>`: follow `references/compare.md` instead of the phases
 
@@ -75,6 +77,9 @@ the files read.
    uncommitted files, and ends with the "Reviewer context" block. Exit code 1: nothing to review.
    Exit code 2: report the git error and stop. To review a checkout that lacks this tooling, run
    the script from here with `--repo`; never copy `.agents/` or `AGENTS.md` into it.
+
+   With an area, run it again with an `--exclude` glob for each changed path outside the folders
+   that the script's `AREAS` table gives that area, and list the globs under "left out".
 3. **Uncommitted files**, except in PR mode. Ask per group whether to:
    - review them
    - leave them out: rerun with `--committed`, or `--exclude '<glob>'`
@@ -94,7 +99,8 @@ the files read.
 Start them together.
 
 - **Bugs.** Run `code-review` at level `high` against `<base>` on the manifest's files, without
-  `--fix`; in PR mode, with `xhigh <pull request URL>`. In Codex, start a subagent that follows
+  `--fix`; in PR mode, with `xhigh <pull request URL>`. With an area, add "only <area> files
+  (<folders>)" and the checkout path to its arguments. In Codex, start a subagent that follows
   `${CODEX_HOME:-$HOME/.codex}/skills/.system/review-agent/SKILL.md` on what the branch would
   merge into `origin/<base>`.
 - **Behaviour.** When the change touches a UI flow and a backend with the change can run, walk

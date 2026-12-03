@@ -33,6 +33,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Move pure helpers (formatters, mappers, aggregations, colour or icon resolvers) out of `.tsx` files into `utils.ts` or `domain/rules`, with a Vitest test.
 - Soft size budgets: pages about 250 lines, forms 300, pickers 200, primitives 150. Split a file over budget that mixes concerns.
 - Render several states with early returns in the order `isPending`, `error`, `isSuccess`, default, not with nested ternaries.
+- Render a query's error state only when it has no `data`. A failed refetch keeps the data and sets `error`, so keep the rows and show a notice with a retry while `isRefetchError` is true; never show the error next to the rows or the empty state.
 - Pass the open state of a react-aria overlay to `isOpen`; do not mount it conditionally (`{open && <Modal isOpen>}`), which skips the exit animation.
 - A tab badge does not use `count ?? 0`, which hides errors, and loads like its sibling tabs.
 - Render the end of a list that loads more rows as one `aria-live="polite"` region that stays mounted, so screen readers announce the loading, the failure and the end of the list. Give a `Spinner` inside it `aria-hidden`: the `Spinner` is its own status region and would announce "Loading..." a second time.
