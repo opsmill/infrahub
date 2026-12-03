@@ -1,0 +1,33 @@
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_25875543778106::t_5253d58cf4eaeb 172-174,182-183,194
+  s_d5dba0c1546e7b::t_9d54942e4c9580 185-189,196,198-199,206,208-211
+  s_d5dba0c1546e7b::t_4816a74a4d8c32 237-240,242-256,272-273,275,278
+  s_d5dba0c1546e7b::t_3aec0ee4f8f331 296-306,311-331
+  s_d5dba0c1546e7b::t_fc00897c4482d5 755
+  s_d5dba0c1546e7b::t_c9f2e8f24e8f21 11,241,307-310,759-760
+  s_d5dba0c1546e7b::t_7c52eac010fd8d 184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae482f2bd7fe36077bffdb18a4bda07db891f70b",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_d5dba0c1546e7b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f68599d8-6379-45cd-85bc-c134b955f4b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
