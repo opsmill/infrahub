@@ -31,9 +31,9 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 4: User Story 1 — startup step
 
-- [ ] T016 [US1] `backend/infrahub/license/startup.py`: `LicenseAgreementNotAcceptedError`, `apply_license_at_startup`; `backend/infrahub/license/reporting.py`: `log_license_state(status)`
-- [ ] T017 [US1] Call it in (start check before the database connection, the rest after `validate_graph_version`) `backend/infrahub/server.py` `app_initialization` and in `backend/infrahub/workers/infrahub_async.py` `setup`, inside a database session after `validate_graph_version`
-- [ ] T018 [US1] Unit tests `backend/tests/unit/license/test_startup.py` (no → error naming the variable; raising start check → starts and logs; raising startup step → logs; one state line per state); component test `backend/tests/component/api/test_license_startup.py` replacing `test_license_startup_log.py` (API server with a "no" service refuses; Community logs `not_required`); worker tests: setup logs the license line, and setup refuses with a "no" service (`backend/tests/integration/workers/test_infrahubasync.py`, `backend/tests/helpers/test_worker.py`, or a unit test of the worker setup step)
+- [X] T016 [US1] `backend/infrahub/license/startup.py`: `LicenseAgreementNotAcceptedError`, `apply_license_at_startup`; `backend/infrahub/license/reporting.py`: `log_license_state(status)`
+- [X] T017 [US1] Call it in (start check before the database connection, the rest after `validate_graph_version`) `backend/infrahub/server.py` `app_initialization` and in `backend/infrahub/workers/infrahub_async.py` `setup`, inside a database session after `validate_graph_version`
+- [X] T018 [US1] Unit tests `backend/tests/unit/license/test_startup.py` (no → error naming the variable; raising start check → starts and logs; raising startup step → logs; one state line per state); component test `backend/tests/component/api/test_license_startup.py` replacing `test_license_startup_log.py` (API server with a "no" service refuses; Community logs `not_required`); worker tests: setup logs the license line, and setup refuses with a "no" service (`backend/tests/integration/workers/test_infrahubasync.py`, `backend/tests/helpers/test_worker.py`, or a unit test of the worker setup step)
 
 ## Phase 5: User Story 4 — upgrade output and telemetry
 
