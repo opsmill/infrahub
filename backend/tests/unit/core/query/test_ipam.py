@@ -114,8 +114,6 @@ DIRECT_CHILDREN_CASES: list[DirectChildrenCase] = [
 def test_select_direct_children(test_case: DirectChildrenCase) -> None:
     reconciled = ipaddress.ip_network(test_case.reconciled_prefix)
 
-    direct_children = select_direct_children(
-        candidates=test_case.candidates, prefixlen=reconciled.prefixlen, max_prefixlen=reconciled.max_prefixlen
-    )
+    direct_children = select_direct_children(candidates=test_case.candidates, max_prefixlen=reconciled.max_prefixlen)
 
-    assert set(direct_children) == test_case.expected
+    assert sorted(direct_children) == sorted(test_case.expected)
