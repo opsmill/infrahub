@@ -550,6 +550,190 @@ def test_hfid_constraint_step_stores_only_the_nodes_it_adds_the_constraint_to(
     assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == [["name__value"]]
 
 
+def _labelled_device_schema(
+    node_attributes: list[AttributeSchema], node_constraints: list[list[str]] | None = None
+) -> SchemaRoot:
+    return SchemaRoot(
+        generics=[
+            GenericSchema(
+                name="Labelled",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(name="name", kind="Text", unique=True),
+                    AttributeSchema(name="serial", kind="Text", optional=True),
+                ],
+            )
+        ],
+        nodes=[
+            NodeSchema(
+                name="Device",
+                namespace="Testing",
+                inherit_from=["TestingLabelled"],
+                attributes=node_attributes,
+                uniqueness_constraints=node_constraints,
+            )
+        ],
+    )
+
+
+@dataclass
+class UniquenessSyncTestCase:
+    name: str
+    node_attributes: list[AttributeSchema]
+    node_constraints: list[list[str]] | None
+    expected_unique_attributes: list[str]
+    expected_constraints: list[list[str]]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UniquenessSyncTestCase(
+            name="inherited_unique_attribute_in_inherited_constraint",
+            node_attributes=[],
+            node_constraints=None,
+            expected_unique_attributes=["name"],
+            expected_constraints=[["name__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="inherited_attribute_made_unique_by_a_node_constraint",
+            node_attributes=[],
+            node_constraints=[["serial__value"]],
+            expected_unique_attributes=["name", "serial"],
+            expected_constraints=[["serial__value"], ["name__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="local_unique_attribute_added_to_the_constraints",
+            node_attributes=[AttributeSchema(name="asset_tag", kind="Text", unique=True)],
+            node_constraints=None,
+            expected_unique_attributes=["asset_tag", "name"],
+            expected_constraints=[["name__value"], ["asset_tag__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="local_attribute_made_unique_by_a_node_constraint",
+            node_attributes=[AttributeSchema(name="asset_tag", kind="Text")],
+            node_constraints=[["asset_tag__value"]],
+            expected_unique_attributes=["asset_tag", "name"],
+            expected_constraints=[["asset_tag__value"], ["name__value"]],
+        ),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_uniqueness_sync_of_a_node_that_inherits_a_unique_attribute(test_case: UniquenessSyncTestCase) -> None:
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(
+        schema=_labelled_device_schema(
+            node_attributes=test_case.node_attributes, node_constraints=test_case.node_constraints
+        )
+    )
+    schema_branch.process()
+
+    device = schema_branch.get(name="TestingDevice", duplicate=False)
+    assert sorted(attribute.name for attribute in device.unique_attributes) == test_case.expected_unique_attributes
+    assert device.uniqueness_constraints == test_case.expected_constraints
+
+
+def test_uniqueness_sync_stores_nothing_on_a_processed_node_that_inherits_a_unique_attribute() -> None:
+    cache = StoreRecordingCache()
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=_labelled_device_schema(node_attributes=[]))
+    schema_branch.process()
+    device = schema_branch.get(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="name").inherited is True
+    assert device.uniqueness_constraints == [["name__value"]]
+    cache.stored_hashes.clear()
+
+    schema_branch.sync_uniqueness_constraints_and_unique_attributes()
+
+    assert cache.stored_kinds == []
+
+
+def _twice_processed_device_branch(cache: dict[str, MainSchemaTypes]) -> SchemaBranch:
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=_labelled_device_schema(node_attributes=[]))
+    schema_branch.process()
+    schema_branch.process()
+    return schema_branch
+
+
+def test_inheritance_stores_nothing_on_a_processed_schema() -> None:
+    cache = StoreRecordingCache()
+    schema_branch = _twice_processed_device_branch(cache=cache)
+    cache.stored_hashes.clear()
+
+    schema_branch.process_inheritance()
+
+    # Profiles are not among the nodes, so the step empties the list of profiles that the profile step put on CoreProfile.
+    assert cache.stored_kinds == ["CoreProfile"]
+    assert schema_branch.get_generic(name="TestingLabelled", duplicate=False).used_by == ["TestingDevice"]
+
+
+def test_inheritance_stores_nothing_on_a_duplicate_of_a_processed_schema() -> None:
+    cache = StoreRecordingCache()
+    copy = _twice_processed_device_branch(cache=cache).duplicate()
+    cache.stored_hashes.clear()
+
+    copy.process_inheritance()
+
+    assert cache.stored_kinds == ["CoreProfile"]
+
+
+def test_inheritance_updates_an_inherited_attribute_after_the_generic_changes() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    generic = schema_branch.get_generic(name="TestingLabelled")
+    generic.get_attribute(name="serial").description = "Serial number"
+    schema_branch.set(name="TestingLabelled", schema=generic)
+
+    schema_branch.process()
+
+    device = schema_branch.get_node(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="serial").description == "Serial number"
+
+
+def test_inheritance_adds_an_attribute_added_to_the_generic() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    generic = schema_branch.get_generic(name="TestingLabelled")
+    generic.attributes.append(AttributeSchema(name="vendor", kind="Text", optional=True))
+    schema_branch.set(name="TestingLabelled", schema=generic)
+
+    schema_branch.process()
+
+    device = schema_branch.get_node(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="vendor").inherited is True
+
+
+def test_inheritance_rejects_a_node_attribute_of_another_kind_than_the_changed_generic() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    device = schema_branch.get_node(name="TestingDevice")
+    device.attributes.append(AttributeSchema(name="vendor", kind="Text", optional=True))
+    schema_branch.set(name="TestingDevice", schema=device)
+    schema_branch.process()
+    generic = schema_branch.get_generic(name="TestingLabelled")
+    generic.attributes.append(AttributeSchema(name="vendor", kind="Number", optional=True))
+    schema_branch.set(name="TestingLabelled", schema=generic)
+
+    with pytest.raises(
+        ValueError,
+        match=r'^TestingDevice\.vendor inherited from TestingLabelled must be the same kind \["Number", "Text"\]$',
+    ):
+        schema_branch.process_inheritance()
+
+
+def test_inheritance_lists_a_node_added_on_a_duplicate_in_the_generic_used_by() -> None:
+    schema_branch = _twice_processed_device_branch(cache={}).duplicate()
+    schema_branch.load_schema(
+        schema=SchemaRoot(nodes=[NodeSchema(name="Sensor", namespace="Testing", inherit_from=["TestingLabelled"])])
+    )
+
+    schema_branch.process()
+
+    assert schema_branch.get_generic(name="TestingLabelled", duplicate=False).used_by == [
+        "TestingDevice",
+        "TestingSensor",
+    ]
+    assert schema_branch.get_node(name="TestingSensor", duplicate=False).get_attribute(name="name").inherited is True
+
+
 def test_rejects_malformed_existing_constraint_with_corrected_hfid(car_person_schema_root: SchemaRoot) -> None:
     schema_branch = _load_processed_branch(schema_root=car_person_schema_root)
     node = schema_branch.get(name="TestCar", duplicate=False)
