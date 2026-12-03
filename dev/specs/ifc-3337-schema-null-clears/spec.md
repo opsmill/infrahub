@@ -12,7 +12,7 @@
 
 A schema author who set a value on an attribute or a relationship in a schema file, such as `parameters.regex` on a Text attribute, cannot remove it by loading the schema again, on main or on a branch. When they remove the key or set it to `null`, `infrahubctl` reports "already up to date". The workarounds each leave the loaded schema different from the file, or discard all the other work on the branch.
 
-After this change, a `null` on an attribute's `parameters` (or a field inside it), `default_value`, `computed_attribute` or `enum`, or on a relationship's `common_parent`, removes the stored value, and the schema loaded in Infrahub matches the file. A missing key keeps today's behavior, except for `optional` (FR-003), and the load response now warns when a missing key leaves a stored value in place (FR-012).
+After this change, a `null` on an attribute's `parameters` (or a field inside it), `default_value`, `computed_attribute` or `enum`, or on a relationship's `common_parent`, removes the stored value, and the schema loaded in Infrahub matches the file. A missing key keeps today's behavior, except for `optional` (FR-003), and the load response now warns when a missing key leaves a stored value in place (FR-012). In a schema file, a key with no value counts as a missing key, so only a written `null` clears a value (FR-013).
 
 ## Clarifications
 
@@ -25,6 +25,11 @@ After this change, a `null` on an attribute's `parameters` (or a field inside it
 ### Session 2026-11-30
 
 - Q: The load still keeps a value when its key is removed from the file, and reports that the schema is already up to date. Is a message about the kept value a warning or an information message? → A: A warning, in the existing `warnings` field, with its own type `kept_value` (FR-012). The load is valid, but the file no longer describes the stored schema, which IFC-3337 asks to be told about. An information message would need the new response field that Out of Scope defers.
+
+### Session 2026-12-03
+
+- Q: In YAML, a key with no value, such as `parameters:`, is read as `null`, so during the quickstart walk an empty `parameters:` key cleared every parameter with no warning. Should an empty key clear a value? → A: No, not for now. In a schema file that `infrahubctl` or a Git repository sync reads, a key with no value counts as a missing key, so only a written `null` clears a value (FR-013). Whether an empty key should also clear can be decided later.
+- Q: The schema export now runs on the server (`GET /api/schema/export`, #11745), and `infrahubctl schema export` calls it, so the SDK code that FR-011 changed no longer exists. What does FR-011 require of the export? → A: Nothing new. The `FULL` mode writes `optional: false` on a required attribute. The `BRIEF` mode, the default, leaves it out, and the export documentation already tells the schema author to use `FULL` for an instance that already holds the nodes, because a value that `BRIEF` leaves out does not replace a different value on the target. FR-011 keeps the requirement on `infrahubctl schema format --strip-defaults`, and SC-005 is checked with a `FULL` export.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -79,6 +84,9 @@ The schema author sets one of these fields to `null` and loads the schema.
 - A `null` deeper than the fields of an attribute or relationship and the fields directly inside `parameters`, such as `start: null` in a NumberPool range or a field inside `computed_attribute`, keeps today's meaning, and the load adds no warning for it.
 - A `null` on a field that does not accept `null`, such as `name`, an attribute's `kind`, `optional` or `attributes`, fails validation as today. This change does not alter that.
 - `parameters: null` on a NumberPool attribute is ignored with a warning, so the pool keeps its ranges and its link to the attribute (FR-004).
+- A key with no value, such as `parameters:` or `regex:`, in a schema file that `infrahubctl` or a Git repository sync reads counts as a missing key (FR-013). It keeps the stored value, and the load adds the FR-012 warning when the stored value is set. A schema author who wants to clear the value writes `null` or `~`.
+- A client that sends JSON to the schema load endpoint, or Python code that passes dictionaries to `client.schema.load`, has no empty key: a `None` or JSON `null` always clears an allow-listed field. FR-013 applies only where a schema file is read as YAML.
+- The schema export writes no `null`, in either mode, so an export loaded on an instance that holds the nodes does not carry a value cleared on the source: the target keeps its value and the load adds the FR-012 warning.
 
 ## Requirements *(mandatory)*
 
@@ -124,19 +132,19 @@ The schema author sets one of these fields to `null` and loads the schema.
   - Test: build the merge schema analyzer that the merge, the rebase and the proposed-change check share, and make the load of the common-ancestor schema fail. The analyzer uses the destination branch's value and logs the warning. The test runs on the analyzer, not through the proposed-change check, because the check reads the schemas from the global registry and a test cannot make that load fail there without a mock.
 - **FR-008**: The schema diff in the load response MUST name each field that the load cleared.
   - Test: clear a regex. The diff lists the change to `parameters` for that attribute.
-- **FR-009**: The release notes MUST state four changes:
+- **FR-009**: The release notes MUST state five changes:
   - A `null` on an allow-listed field now clears the stored value, and the next sync of a Git repository applies these clears.
+  - A key with no value in a schema file, such as `parameters:`, counts as a missing key and does not clear the value (FR-013).
   - A load now warns when the file leaves out a key whose stored value is kept (FR-012).
-  - Making an attribute required now needs an explicit `optional: false`.
-  - `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` now keep `optional: false` on attributes (FR-011).
+  - Making an attribute required now needs an explicit `optional: false`. To keep a required attribute required on an instance that already holds it, export with the `FULL` mode, because `BRIEF` leaves out `optional: false` (FR-011).
+  - `infrahubctl schema format` now keeps `optional: false` on attributes with `--strip-defaults`, and writes a `null` as `null` instead of an empty value (FR-011, FR-013).
 - **FR-010**: A Git repository sync MUST log, at warning level, every warning in the schema load response that the sync does not already log today. Each warning MUST appear in the task log of the repository sync, in the same place as the warnings that the sync's own schema validation logs before the load today (`backend/infrahub/git/integrator.py:1200-1202`). The sync's own validation already logs the read-only field warnings, and the server adds the same warnings to the response, so the sync MUST NOT log them a second time.
   - Test: sync a repository whose schema file sets `branch: null` on an attribute. The task log of the sync contains the FR-006 warning that names the field.
   - Test: sync a repository whose schema file sets a read-only field. The task log contains that warning once.
-- **FR-011**: The SDK tools that write schema files MUST keep the `optional` key on every attribute, because after FR-003 a missing key no longer means `optional: false`. Relationships are not affected, because FR-003 applies only to attributes.
-  - `infrahubctl schema export` MUST write `optional` on every attribute it exports, including `optional: false`. Today `python_sdk/infrahub_sdk/schema/export.py::_ATTR_EXPORT_DEFAULTS` leaves out `optional: false`, so a required attribute is exported without the key and stays optional when the file is loaded on an instance where the attribute is optional.
-  - `infrahubctl schema format --strip-defaults` MUST NOT remove `optional: false` from an attribute. Today `python_sdk/infrahub_sdk/ctl/schema_format.py::ATTRIBUTE_DEFAULTS` lists `optional: False`, so the formatter removes a line that, after FR-003, changes what the file does.
-  - Test: export a node with a required attribute. The exported attribute has `optional: false`.
+- **FR-011**: `infrahubctl schema format --strip-defaults` MUST NOT remove `optional: false` from an attribute, because after FR-003 a missing key no longer means `optional: false`. Before this change `python_sdk/infrahub_sdk/ctl/schema_format.py::ATTRIBUTE_DEFAULTS` listed `optional: False`, so the formatter removed a line that, after FR-003, changes what the file does. Relationships are not affected, because FR-003 applies only to attributes.
+  - The schema export (`GET /api/schema/export`, which `infrahubctl schema export` calls) needs no change. Its `FULL` mode writes `optional: false` on a required attribute. Its `BRIEF` mode leaves it out, as it leaves out every value that Infrahub derives again on an empty instance, and `docs/docs/schema/export.mdx` already tells the schema author to use `FULL` for an instance that already holds the nodes.
   - Test: format a file with `--strip-defaults` where an attribute has `optional: false`. The line stays, and the other attribute defaults are still removed.
+  - Test: export a node with a required attribute in the `FULL` mode, and load the export on a branch where the attribute is optional. The attribute is required (SC-005).
 - **FR-012**: When a schema file lists an attribute or a relationship but leaves out an allow-listed key whose stored value is set, the load MUST keep the stored value, as today (FR-002), and include a warning in `warnings` that names the field and says how to remove the value. Reason: IFC-3337 reports that the schema author "receives no signal that the file and the loaded schema now differ" when they remove a key.
   - Each field inside `parameters` is checked on its own, so a file that sets `parameters.max_length` and leaves out `regex` gets the warning for `parameters.regex`. A value on the deprecated top-level `regex`, `min_length` or `max_length` counts as stating the matching field inside `parameters`.
   - No warning for a node, generic, attribute or relationship that no file of the load lists, for an attribute that the node inherits from a generic, for a new attribute or relationship, for the `NumberPool` parameters, or for a key that the combined files of the load state, as a value or as `null`. The files are combined first, so a `parameters: null` that a later file's field inside `parameters` replaces (Edge Cases) does not state the other parameters.
@@ -144,10 +152,20 @@ The schema author sets one of these fields to `null` and loads the schema.
   - Test: load an attribute with `parameters.regex`, then load the file without the `regex` key. The regex stays, and the response holds one warning that names `parameters.regex`.
   - Test: load the same file twice without any removed key. The second response holds no such warning.
   - Test: two files in one load, where the first sets `default_value` and the second lists the same attribute without it. The response holds no such warning.
+- **FR-013**: When the SDK reads a schema file as YAML, it MUST drop every mapping key whose value is empty, at every depth of the file, before it sends the file to the load endpoint. A dropped key then counts as a missing key on the server (FR-002, FR-003, FR-012). Reason: YAML reads a key with no value as `null`, so without this rule a schema author who leaves a key empty while editing a file, such as `parameters:` after removing the last parameter, clears every value under it with no warning.
+  - A value is empty when the YAML text holds nothing after the colon. A written `null`, `Null`, `NULL` or `~` is a `null` and clears an allow-listed field as in FR-001. An empty string (`""`) is a string, not an empty value.
+  - The rule applies wherever the SDK reads a schema file into `infrahub_sdk.yaml.SchemaFile`: `infrahubctl schema load`, `infrahubctl schema check`, `infrahubctl validate schema` and `infrahubctl protocols --schemas`, and a Git repository sync (`backend/infrahub/git/integrator.py::InfrahubRepositoryIntegrator.import_schema_files`). It does not apply to the other files the SDK reads as YAML, such as object and menu files, nor to a JSON schema file, which cannot hold an empty value.
+  - The SDK prints nothing for a dropped key. When the dropped key held a stored allow-listed value, the load response holds the FR-012 `kept_value` warning, which tells the schema author to set the field to `null` to remove it.
+  - `infrahubctl schema format` MUST write a `null` as `null` and an empty value as an empty value, so that formatting a file never turns a clear into a missing key or the other way round. Before this change the formatter wrote `parameters: null` as `parameters:`.
+  - Test: read a schema file with `parameters:` on an attribute through `SchemaFile`. The payload has no `parameters` key for that attribute. The same with `regex:` inside `parameters`: the payload has `parameters` without `regex`.
+  - Test: read a schema file with `parameters: null`, `regex: ~` and `description: ""` through `SchemaFile`. The payload holds `None`, `None` and `""`.
+  - Test: read a schema file with several documents (`---`) through `SchemaFile`. Every document follows the rule.
+  - Test: format a file that holds `parameters: null` and `regex:`. The output holds `parameters: null` and `regex:`.
+  - Test: sync a repository whose schema file sets `parameters.regex`, then sync a commit where the attribute has an empty `parameters:` key. The regex stays, and the task log of the second sync holds the FR-012 `kept_value` warning.
 
 ### Key Entities *(all existing)*
 
-- **Schema file**: YAML that the schema author loads with `infrahubctl` or through a Git repository sync.
+- **Schema file**: YAML that the schema author loads with `infrahubctl` or through a Git repository sync. The SDK reads it into `infrahub_sdk.yaml.SchemaFile` and drops every key with no value (FR-013).
 - **Schema load endpoint** (`InfrahubSchemaWrite`): accepts only fields with WRITE visibility. A read-only field is ignored with a warning, and any other unknown key fails the load with an error.
 - **Attribute and relationship schema**: hold the values that a load clears.
 - **Common-ancestor schema**: the schema of the destination branch at the point the source branch was created. The merge and rebase checks already load it when the source and destination schemas differ. FR-007 requires the proposed-change check to load it too, under the same condition.
@@ -175,7 +193,8 @@ The schema author sets one of these fields to `null` and loads the schema.
   - A listed attribute or relationship that leaves out an allow-listed key whose stored value is set adds a warning (FR-012).
   - An attribute stored as optional stays optional when the file has no `optional` key (FR-003).
 - **SC-004**: An attribute that is optional before the upgrade is still optional after any number of loads of an unchanged file.
-- **SC-005**: A schema exported with `infrahubctl schema export` and loaded on another instance gives each exported attribute the same `optional` value as on the source instance.
+- **SC-005**: A schema exported with `infrahubctl schema export --mode FULL` and loaded on another instance gives each exported attribute the same `optional` value as on the source instance.
+- **SC-006**: A schema file in which a key is left empty, at any depth, loads with the same result as the same file without the key.
 
 ## Constitution Alignment
 
@@ -186,7 +205,7 @@ The schema author sets one of these fields to `null` and loads the schema.
 ## Governance Gates Crossed
 
 - [ ] Database schema or migration: no new migration. The change stores `None` in fields that already accept `None`, and a parameters object with no values for `parameters`.
-- [x] API change: the schema load endpoint now treats a `null` differently. The shape of the response does not change. The warning `type` gets two new values, `ignored_value` (FR-004, FR-006) and `kept_value` (FR-012), so `infrahubctl` and the SDK need the matching release to parse a response that contains them. `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` change their output (FR-011).
+- [x] API change: the schema load endpoint now treats a `null` differently. The shape of the response does not change. The warning `type` gets two new values, `ignored_value` (FR-004, FR-006) and `kept_value` (FR-012), so `infrahubctl` and the SDK need the matching release to parse a response that contains them. `infrahubctl schema format` changes its output (FR-011, FR-013), and `infrahubctl` and a Git repository sync no longer send a key that the file leaves empty (FR-013).
 - [x] GraphQL schema modification: only through `enum: null` with the `graphql_enums` experimental feature. Accepted.
 - [ ] New dependency: none.
 - [ ] CI/CD change: none.
@@ -195,7 +214,7 @@ The schema author sets one of these fields to `null` and loads the schema.
 ## Assumptions
 
 - Few existing schema files set an allow-listed field to `null`, because a `null` on those fields has never had an effect.
-- `infrahubctl` and the SDK send `null` values in the file unchanged. A Git repository sync loads the schema through the SDK and the same REST endpoint (`backend/infrahub/git/integrator.py:1210`).
+- `infrahubctl` and the SDK send a written `null` in the file unchanged, and drop a key with no value (FR-013). A Git repository sync loads the schema through the SDK and the same REST endpoint (`backend/infrahub/git/integrator.py:1210`).
 - The schema diff records a change from a value to `None`. The FR-008 test checks this.
 - Profile schemas are generated again from each node on every load, and copy the node's attributes except for fields such as `default_value`, `optional` and `read_only` (`backend/infrahub/core/schema/schema_branch.py:2856`). A clear on a node therefore reaches its profile. Template schemas are also generated from the node (`backend/infrahub/core/schema/schema_branch.py:3162`) and copy every attribute field except `id`, `unique`, `optional`, `read_only` and `order_weight`, so a clear on a node also reaches its template. Test: clear `parameters.regex` on a node with `generate_profile: true` and read the profile schema.
 - The branch diff already reports a conflict when both branches change the same field of a schema node, because the diff does not exclude schema node kinds. A change to `None` is reported in the same way. The fourth FR-007 test checks this.

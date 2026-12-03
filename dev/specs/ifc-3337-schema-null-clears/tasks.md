@@ -32,20 +32,20 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
   - FR-004 (`ignored_value`): `The parameters of the NumberPool attribute '<attribute>' cannot be cleared, the submitted value is ignored`
   - FR-012 (`kept_value`), one warning per field path such as `parameters.regex` or `default_value`, every `{kind, field}` in `kinds`: `'<field path>' is not in the file and keeps its stored value, set it to null to remove it`
 - New internal data types are frozen dataclasses (constitution Principle III). New components take collaborators through `__init__` as required parameters.
-- SDK version during the run: the backend returns the `ignored_value` and `kept_value` warning types from T006 onward, and an SDK without T001 fails to parse a load response that contains either type. Before the run starts, check out the head of the T004 SDK branch in the `python_sdk` submodule working tree, so tests that load a schema through the SDK (the Git repository sync, `client.schema.load`) parse the new types. Never stage or commit the `python_sdk` pointer during the run: T005 commits it after the SDK pull request merges. If a test that loads a schema through the SDK fails with a validation error on `SchemaWarning.type`, check the submodule commit first; with the old commit this failure is expected and is not a regression.
+- SDK version during the run: the backend returns the `ignored_value` and `kept_value` warning types from T006 onward, and an SDK without T001 fails to parse a load response that contains either type. Before the run starts, check out the head of the T004 SDK branch in the `python_sdk` submodule working tree, so tests that load a schema through the SDK (the Git repository sync, `client.schema.load`) parse the new types. During development the feature branch commits the pointer to the head of the SDK branch (decided 2026-12-02); T005 moves it to the merged commit on `origin/infrahub-develop` once the SDK pull request merges. If a test that loads a schema through the SDK fails with a validation error on `SchemaWarning.type`, check the submodule commit first; with the old commit this failure is expected and is not a regression.
 
 ---
 
 ## Phase 1: SDK pull request (outside the `/speckit-opsmill-implement` run)
 
-**Purpose**: The SDK parses the two new warning types, and the SDK tools that write schema files keep `optional: false` on attributes (FR-011, research Decisions 5 and 6).
+**Purpose**: The SDK parses the two new warning types, and the schema formatter keeps `optional: false` on attributes (FR-011, research Decisions 5 and 6). Phase 8 adds the FR-013 changes to the same SDK branch.
 
 **How to run**: Work in the `python_sdk` submodule on a new branch from `origin/infrahub-develop` (not the SDK's own `develop`). Do T001 to T004 by hand or with `speckit-implement` limited to these task IDs, and review the SDK diff inside the submodule before pushing. Tick T001 to T004 before starting `/speckit-opsmill-implement` in this repository. T005 is a manual step after the SDK pull request merges; the `/speckit-opsmill-implement` run leaves it open.
 
 - [x] T001 [P] Add `IGNORED_VALUE = "ignored_value"` and `KEPT_VALUE = "kept_value"` to `SchemaWarningType` in `python_sdk/infrahub_sdk/schema/__init__.py`, and add a test in `python_sdk/tests/unit/sdk/test_schema.py` that a `SchemaLoadResponse` with one warning of each type parses.
-- [x] T002 [P] Remove `"optional": False` from `_ATTR_EXPORT_DEFAULTS` in `python_sdk/infrahub_sdk/schema/export.py`, so `schema_to_export_dict` writes `optional` on every exported attribute. Keep `"optional": True` in `_REL_EXPORT_DEFAULTS`, because relationships are not affected. In `python_sdk/tests/unit/sdk/test_schema_export.py`, add a test that a required attribute is exported with `optional: false`, and update any existing assertion that expects the key to be missing.
+- [x] T002 [P] Dropped on 2026-12-03: #11745 moved the schema export to the server and removed `schema_to_export_dict`, so the rebase of the SDK branch onto `infrahub-develop` removed this change and its test (research Decision 6). Original task: remove `"optional": False` from `_ATTR_EXPORT_DEFAULTS` in `python_sdk/infrahub_sdk/schema/export.py`, so `schema_to_export_dict` writes `optional` on every exported attribute. Keep `"optional": True` in `_REL_EXPORT_DEFAULTS`, because relationships are not affected. In `python_sdk/tests/unit/sdk/test_schema_export.py`, add a test that a required attribute is exported with `optional: false`, and update any existing assertion that expects the key to be missing.
 - [x] T003 [P] Remove `"optional": False` from `ATTRIBUTE_DEFAULTS` in `python_sdk/infrahub_sdk/ctl/schema_format.py`, so `infrahubctl schema format --strip-defaults` keeps `optional: false` on attributes. Keep `"optional": True` in `RELATIONSHIP_DEFAULTS`. Update the module docstring, which gives `optional` on an attribute as an example of a stripped default. In `python_sdk/tests/unit/ctl/test_schema_format.py::test_strip_defaults_removes_only_default_values`, change the assertion that `optional` is removed from an attribute with `optional: false`, and check that the other attribute defaults are still removed.
-- [x] T004 Add changelog fragments in `python_sdk/changelog/` following that repository's towncrier convention: one for the two new warning types, one for the schema export and the schema formatter keeping `optional: false`. Run `uv run invoke format lint-code` and `uv run invoke docs-generate` in `python_sdk/`, and commit any generated doc change. Ask the user before pushing the branch to `opsmill/infrahub-sdk-python` and opening a pull request against `infrahub-develop` (depends on T001, T002, T003).
+- [x] T004 Add changelog fragments in `python_sdk/changelog/` following that repository's towncrier convention: one for the two new warning types, one for the schema formatter keeping `optional: false` (the export part was dropped with T002). Run `uv run invoke format lint-code` and `uv run invoke docs-generate` in `python_sdk/`, and commit any generated doc change. Ask the user before pushing the branch to `opsmill/infrahub-sdk-python` and opening a pull request against `infrahub-develop` (depends on T001, T002, T003).
 - [ ] T005 Manual, after the T004 pull request merges: move the `python_sdk` submodule pointer in this repository to the merged commit on `origin/infrahub-develop`, and commit the pointer change on the feature branch (depends on T004).
 
 **Checkpoint**: The SDK pull request is open. Phase 2 onward does not wait for it, except T037.
@@ -233,7 +233,7 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
   - Spec edge case, with `config.SETTINGS.experimental_features.graphql_enums` set to `True` as in `backend/tests/component/graphql/test_graphql_query.py`: load an attribute with `enum`, then load `enum: null`. The load succeeds, and a GraphQL query of a node returns the attribute's value as a plain value, not as an enum member. Moved to a separate bug (decided 2026-12-02): with `graphql_enums` on, the GraphQL schema cannot be built from the core Number enums of `CoreObjectPermission.decision` and `CoreGlobalPermission.decision`, so this case cannot run until that bug is fixed.
   - User Story 2 scenario 5: `common_parent: null` on a relationship removes the common parent.
   - Each field: loading the same file again reports no changes (SC-001).
-  - SC-005: export a node with a required attribute with `infrahub_sdk.schema.export.schema_to_export_dict`, load the exported schema on a new branch where the same attribute is stored as optional, and check that the attribute is required. This case needs the T002 export change in the submodule, so it waits for T005; if T005 is still open, report the case as blocked on it.
+  - SC-005: export the `Test` namespace with `GET /api/schema/export` in the `FULL` mode, load the export on a new branch where the required attribute is stored as optional, and check that the attribute is required. Rewritten on 2026-12-03, after #11745 removed `infrahub_sdk.schema.export.schema_to_export_dict`, which the first version of this case used.
 - [x] T033 [P] [US2] Add an integration Docker test for User Story 2 scenario 3 to `backend/tests/integration_docker/test_computed_attributes.py`: load an attribute with a Jinja2 `computed_attribute` and `read_only: true`, then load `computed_attribute: null` with `read_only` removed. The attribute has no computed attribute definition, and a node update no longer recomputes the value.
 
 ### Implementation for User Story 2
@@ -269,17 +269,47 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
   - a missing `optional` key keeps the stored value, and `optional: false` makes an attribute required;
   - removing a key keeps the stored value, and the load reports it with a `kept_value` warning; `null` removes the value;
   - loading `null` on a field inside `parameters` also replaces a value stored as an empty string, such as an earlier `regex: ""`;
-  - `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` keep `optional: false` on attributes (FR-011);
+  - `infrahubctl schema format --strip-defaults` keeps `optional: false` on attributes, and a `FULL` export keeps a required attribute required on an instance that holds the nodes, while `BRIEF` leaves `optional: false` out (FR-011); Phase 8 (T051) corrects the text written before #11745;
   - the file order of a load: `infrahubctl` sorts by full path, a repository sync follows the `schemas` list in `.infrahub.yml`, and the order inside one directory is not defined.
 - [x] T039 [P] Update the internal docs, following `dev/guidelines/documentation.md`:
   - Write a note in `dev/knowledge/backend/` (new file, for example `schema-load.md`, linked from `backend/AGENTS.md` under Knowledge) on how a schema load combines a file with the stored schema: where a `null` was lost, the payload walk, the clearer, the `optional` rule, and how the merge, rebase and proposed-change checks resolve cleared values.
   - In `dev/knowledge/backend/schema-changes.md`, *How a load, a check and a mutation build their schema*, state that the operation builder runs the clearer after laying the file over the branch schema and counts the cleared paths as stated.
   - In `dev/knowledge/backend/merge-schema-checks.md`, *Limits* and the paragraph on `SchemaBranch.update`, state that for an allow-listed field the candidate takes the source branch's cleared value when the default branch did not change the field since the branch was created.
-- [x] T040 [P] Add one towncrier fragment in `changelog/` with the `creating-changelog-entries` skill, stating the four FR-009 changes in words a schema author notices: a `null` on an allow-listed field now clears the stored value and the next repository sync applies these clears; a load now warns when the file leaves out a key whose stored value is kept; making an attribute required now needs an explicit `optional: false`; `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` now keep `optional: false` on attributes.
+- [x] T040 [P] Add one towncrier fragment in `changelog/` with the `creating-changelog-entries` skill, stating the FR-009 changes in words a schema author notices: a `null` on an allow-listed field now clears the stored value and the next repository sync applies these clears; a load now warns when the file leaves out a key whose stored value is kept; making an attribute required now needs an explicit `optional: false`. Phase 8 (T052) updates the fragment for the FR-009 list of 2026-12-03.
 - [x] T041 Run `uv run invoke format`, `uv run invoke lint`, `uv run invoke docs.lint` and `uv run invoke docs.validate`, and fix what they report.
-- [ ] T042 Run the unit tests and the component tests changed by this feature (with `INFRAHUB_USE_TEST_CONTAINERS=true`), including every test in `backend/tests/unit/core/schema_change/`, then walk quickstart.md Scenarios 1 to 7 against a development instance.
+- [ ] T042 Run the unit tests and the component tests changed by this feature (with `INFRAHUB_USE_TEST_CONTAINERS=true`), including every test in `backend/tests/unit/core/schema_change/`, then walk quickstart.md Scenarios 1 to 9 against a development instance. Scenario 8 needs the Phase 8 SDK change in the submodule.
 - [x] T043 Grep the diff for every claim in the changelog fragment, the docs page and the knowledge notes, and check that each matches what the code does.
 - [x] T044 Measure the common-ancestor schema load that T029 adds to the proposed-change check, so the user can decide whether its condition must be narrowed (plan, Performance Goals). Time `MergeSchemaAnalyzer.get_common_ancestor_schema` on the largest schema the benchmark fixtures in `backend/tests/benchmark/` provide, with a branch created before a schema change on main, and compare it with the time of the rest of `run_proposed_change_schema_integrity_check`. Report the numbers, the schema size and the command in the final report. Do not change the condition: a narrower one, such as whether the branch itself changed the schema, is the user's decision (depends on T029).
+
+---
+
+## Phase 8: Empty keys in schema files (FR-013) and the schema export from #11745 (FR-011)
+
+**Purpose**: A key with no value in a schema file counts as a missing key, so only a written `null` clears a value, and `infrahubctl schema format` keeps a `null` (spec FR-013, research Decision 10). Correct the texts that describe the SDK schema export, which #11745 moved to the server (FR-011, research Decision 6). Added on 2026-12-03.
+
+**How to run**: T045 to T048 run in the `python_sdk` submodule on `ifc-3676-schema-null-clears`, which is rebased on `origin/infrahub-develop`, as in Phase 1. Then commit the submodule pointer on the feature branch (T049) before the backend tasks.
+
+- [ ] T045 [P] In `python_sdk/tests/unit/sdk/test_yaml.py`, add tests for `SchemaFile`, read both with `load_content` and with `load_from_disk`:
+  - an attribute with `parameters:` has no `parameters` key in the payload;
+  - `regex:` inside `parameters` is left out, and the other parameters stay;
+  - `parameters: null`, `regex: ~`, `regex: NULL` and `description: ""` give `None`, `None`, `None` and `""`;
+  - an empty key at the top level and inside a list item of `nodes` is left out;
+  - a file with several documents follows the rule in every document;
+  - `InfrahubFile` still reads an empty key as `None`.
+- [ ] T046 In `python_sdk/infrahub_sdk/yaml.py`, give `SchemaFile` a loader of its own: a subclass of `yaml.SafeLoader` whose mapping constructor leaves out each key whose value node is a plain scalar with the tag `tag:yaml.org,2002:null` and the value `''`. Use it in `SchemaFile` for both reading paths, `load_content` and `load_file_from_disk` (single and multiple documents), without changing `YamlFile` or `InfrahubFile`. Make T045 pass (depends on T045).
+- [ ] T047 [P] In `python_sdk/infrahub_sdk/ctl/schema_format.py`, make `format_schema_text` write each `null` it read as `null` and keep an empty value empty. Add a test to `python_sdk/tests/unit/ctl/test_schema_format.py`: a file with `parameters: null` on one attribute and `regex:` on another is formatted with both lines unchanged, with and without `--strip-defaults`. The test compares the text, because the guard reads both forms as `None`.
+- [ ] T048 Add a changelog fragment in `python_sdk/changelog/` for FR-013: a key with no value in a schema file is now left out when `infrahubctl` or a repository sync reads the file, so only a written `null` clears a value, and `infrahubctl schema format` writes a `null` as `null`. Run `uv run invoke format lint-code` and the SDK unit tests. Ask the user before pushing (depends on T046, T047).
+- [ ] T049 Commit the `python_sdk` pointer at the head of the SDK branch on the feature branch (depends on T048).
+- [ ] T050 In `backend/tests/component/git/test_import_schema_warnings.py`, add a case: a repository synced with `parameters.regex` set on an attribute, then synced again after a commit that leaves `parameters:` empty on that attribute. The regex stays, and the task log of the second sync holds the FR-012 `kept_value` warning for `parameters.regex` (depends on T049).
+- [ ] T051 [P] Update `docs/docs/schema/migration.mdx` through the `opsmill-docs-writing-infrahub-docs` skill:
+  - replace the sentence that says `infrahubctl schema export` keeps `optional: false`: `infrahubctl schema format --strip-defaults` keeps it; a `FULL` export writes it and keeps a required attribute required on an instance that holds the nodes; `BRIEF` leaves it out (link to `docs/docs/schema/export.mdx`);
+  - a key with no value counts as a missing key and does not clear the value; write `null` or `~` to clear it;
+  - an export writes no `null`, so it does not carry a value cleared on the source to an instance that holds the nodes.
+- [ ] T052 [P] Update `changelog/+schema-load-null-clears.changed.md` with the `creating-changelog-entries` skill to state the five FR-009 changes of 2026-12-03. Grep the code for each claim (T043).
+- [ ] T053 [P] Update `dev/knowledge/backend/schema-load.md`: replace the sentence about `schema_to_export_dict` with the server export (`FULL` writes `optional: false`, `BRIEF` leaves it out), and add a paragraph on where the SDK drops empty keys and why the server cannot.
+- [ ] T054 Update `opsmill-implement-report.md` with Phase 8 and the 2026-12-03 merge of `develop` (depends on T045 to T053).
+
+**Checkpoint**: quickstart Scenarios 7, 8 and 9 pass, and no text in the diff names `schema_to_export_dict` except as history in research Decision 6 and T002.
 
 ---
 
@@ -294,6 +324,7 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
 - **Phase 5 (US2)**: Depends on Phase 3. Independent of Phase 4, except that T032 appends to the file T020 also changes.
 - **Phase 6 (Sync logging)**: Depends on Phase 3 and on T005, because the sync parses the response with the SDK.
 - **Phase 7 (Polish)**: Depends on the phases it describes. The Infrahub pull request merges only after T005.
+- **Phase 8 (FR-013 and the export from #11745)**: T045 to T048 in the SDK branch, then T049, then the backend test and the texts. T042 waits for T049 for Scenario 8.
 
 ### Within each phase
 
