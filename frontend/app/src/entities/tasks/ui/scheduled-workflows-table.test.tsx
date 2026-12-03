@@ -90,6 +90,13 @@ describe("ScheduledWorkflowsTable", () => {
     expect(href).toContain(`{"name":"expected_start_before__value","value":"${WINDOW_END}"}`);
   });
 
+  test("links the latest run to its details page", async () => {
+    const component = await render(<ScheduledWorkflowsTable workflows={[generateWorkflow()]} />);
+
+    const latestRunLink = component.getByRole("link").nth(2);
+    expect(latestRunLink.element().getAttribute("href")).toMatch(/\/tasks\/run-1$/);
+  });
+
   test("marks a paused schedule", async () => {
     const component = await render(
       <ScheduledWorkflowsTable workflows={[generateWorkflow({ paused: true })]} />

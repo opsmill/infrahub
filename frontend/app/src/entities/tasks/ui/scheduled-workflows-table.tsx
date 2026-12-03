@@ -4,7 +4,10 @@ import { Badge } from "@/shared/components/ui/badge";
 
 import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import type { TaskState } from "@/entities/tasks/domain/model/task";
-import { getScheduledWorkflowRunsUrl } from "@/entities/tasks/ui/routing/task-urls";
+import {
+  getScheduledWorkflowRunsUrl,
+  getTaskDetailsUrl,
+} from "@/entities/tasks/ui/routing/task-urls";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 
 const columns = [
@@ -42,6 +45,7 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
         },
         latest_state: {
           value: workflow.latestRun?.state ?? null,
+          link: workflow.latestRun ? getTaskDetailsUrl(workflow.latestRun.id) : undefined,
           display: workflow.latestRun ? (
             <LatestRunState state={workflow.latestRun.state} />
           ) : (

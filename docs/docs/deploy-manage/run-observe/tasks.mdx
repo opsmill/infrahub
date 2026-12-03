@@ -45,11 +45,11 @@ The workflow type filter combines with the other filters. For example, set **Wor
 Open the **Scheduled flows** tab of the Tasks page. It shows one row for each scheduled internal flow:
 
 * **Schedule**: the cron expression of the flow. **Paused** means that the schedule does not start new runs.
-* **Latest run** and **Latest run time**: the state and time of the most recent run that was due. A late run that has not started yet counts, so **SCHEDULED** with an old time means that the run did not start. **No run yet** means that the flow has not run.
-* **Failed (24h)** and **Cancelled (24h)**: the number of runs that failed, crashed or were cancelled in the last 24 hours.
+* **Latest run** and **Latest run time**: the state and time of the most recent run that was due. A late run that has not started yet counts, so **SCHEDULED** with an old time means that the run did not start. **No run yet** means that the flow has not run. Select the state to view the details and logs of that run.
+* **Failed (24h)** and **Cancelled (24h)**: the number of runs that were planned to start in the last 24 hours and that failed, crashed or were cancelled.
 
 Some scheduled flows cancel a new run while the previous run is still active. If a run hangs, every later run is cancelled, and the **Cancelled (24h)** count grows by one for each missed run. A growing cancelled count is a sign that the flow is stalled.
 
 The Git repository sync starts a separate flow to sync each repository. When the sync of a repository fails, that run appears in the default task list and under the **Internal** workflow type, like the sync that started it. It does not count in **Failed (24h)**.
 
-Select a row to view the runs of that flow from the last 24 hours. The list ends at the time the summary was read, so it leaves out the runs that are planned but not due yet. The line above the list names the flow and the period. Select **Clear** to remove these limits. If you change the workflow type to a type other than **Internal**, the list also drops these limits.
+Select a row to view the runs of that flow from the last 24 hours. The list ends at the start of the minute when the summary was read, so it leaves out the runs that are planned but not due yet. The line above the list names the flow and the period. Select **Clear** to remove these limits. If you change the workflow type to a type other than **Internal**, the list also drops these limits.
