@@ -8,10 +8,10 @@ import { Badge } from "@/shared/components/ui/badge";
 
 import type { MenuItem } from "@/entities/navigation/domain/model/menu";
 import { useMenu } from "@/entities/navigation/ui/queries/get-menu.query";
-import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
-import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
+import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";
+import { SearchAnywhereItem } from "@/entities/search/ui/search-anywhere/search-anywhere-item";
 
 export const SearchActions = () => {
   const query = useCommandState((state) => state.search);
