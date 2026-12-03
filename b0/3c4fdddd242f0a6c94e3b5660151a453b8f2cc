@@ -1,0 +1,21 @@
+backend/tests/helpers/schema/wheeled_car.py
+  s_fb93ba73175985::t_22602f5e896249 1-21
+backend/tests/helpers/schema_load.py
+  s_fb93ba73175985::t_773b99f87aa133 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b03c4fdddd242f0a6c94e3b5660151a453b8f2cc",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
