@@ -1,0 +1,21 @@
+backend/infrahub/core/merge/orchestrator.py
+  s_fb93ba73175985::t_24f761d6ed9c90 140-141,275-277,296
+backend/infrahub/core/merge/rollback_handler.py
+  s_fb93ba73175985::t_e36506812eb511 29-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0903c343f8a4aff2f93a149a3f4b719f83ed8911",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
