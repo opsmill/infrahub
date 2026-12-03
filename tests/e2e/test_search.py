@@ -4,10 +4,10 @@ Search-anywhere modal: open/close (click, Esc, Ctrl/Cmd+K), the Device menu
 link, the no-results message, node + IPAM results, lookup by UUID, loading
 more results on scroll, including after a failed request, Enter (a matching
 object) and Ctrl/Cmd+Enter (the search page) in the modal, and the search page,
-with its search field, its count and the return to it from a result. Runs anonymously; the
-result tests rely on data_sites (the atl1 site, the 10.x prefix/loopback tree,
-and AS174 transitively via org_registry) and the menu, except the tests that
-create their own tags on a throwaway branch.
+with its search field, its count, its close button and the return to it from a
+result. Runs anonymously; the result tests rely on data_sites (the atl1 site,
+the 10.x prefix/loopback tree, and AS174 transitively via org_registry) and the
+menu, except the tests that create their own tags on a throwaway branch.
 """
 
 from __future__ import annotations
@@ -243,6 +243,25 @@ class TestSearchAnywhere:
 
         # THEN
         await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
+
+    async def test_closing_the_search_page_returns_to_the_page_where_the_search_started(
+        self, page: Page, branch_with_matching_tags: tuple[str, str]
+    ) -> None:
+        branch, search = branch_with_matching_tags
+        # GIVEN
+        await page.goto(f"/objects/BuiltinTag?branch={branch}")
+        await page.get_by_test_id("search-anywhere-trigger").click()
+        await page.get_by_test_id("search-anywhere-input").fill(search)
+        objects = page.get_by_test_id("search-anywhere").get_by_role("group", name=re.compile(r"^Objects "))
+        await expect(objects.get_by_role("option", name=search).first).to_be_visible()
+        await page.get_by_test_id("search-anywhere-input").press("ControlOrMeta+Enter")
+        await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
+
+        # WHEN
+        await page.get_by_role("button", name="Close search").click()
+
+        # THEN
+        await expect(page).to_have_url(re.compile(rf"/objects/BuiltinTag\?branch={re.escape(branch)}$"))
 
     async def test_enter_in_the_dialog_opens_a_matching_object_instead_of_the_search_page(
         self, page: Page, branch_with_matching_tags: tuple[str, str]

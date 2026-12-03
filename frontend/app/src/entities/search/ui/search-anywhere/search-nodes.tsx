@@ -15,7 +15,10 @@ import {
   SEARCH_BATCH_SIZE,
   useGetSearchAnywhere,
 } from "@/entities/search/ui/queries/search-anywhere.query";
-import { getSearchResultsUrl } from "@/entities/search/ui/routing/search-results-urls";
+import {
+  getSearchResultsUrl,
+  OPENED_FROM_SEARCH_DIALOG_STATE,
+} from "@/entities/search/ui/routing/search-results-urls";
 import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/search/ui/search-anywhere/search-anywhere-item";
 import { SearchListEnd } from "@/entities/search/ui/search-list-end";
@@ -96,6 +99,7 @@ interface ViewAllSearchResultsProps {
 const ViewAllSearchResults = ({ search, caseSensitive }: ViewAllSearchResultsProps) => (
   <SearchAnywhereItem
     to={getSearchResultsUrl({ search, caseSensitive })}
+    state={OPENED_FROM_SEARCH_DIALOG_STATE}
     value="view-all-search-results"
     aria-keyshortcuts="Meta+Enter Control+Enter"
     className="justify-between text-foreground-muted"

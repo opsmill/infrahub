@@ -8,7 +8,10 @@ import { inputStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
-import { getSearchResultsUrl } from "@/entities/search/ui/routing/search-results-urls";
+import {
+  getSearchResultsUrl,
+  OPENED_FROM_SEARCH_DIALOG_STATE,
+} from "@/entities/search/ui/routing/search-results-urls";
 import { useSearchAnywhereContext } from "@/entities/search/ui/search-anywhere/search-anywhere-context";
 import { SearchCaseSensitiveToggle } from "@/entities/search/ui/search-case-sensitive-toggle";
 
@@ -28,7 +31,9 @@ export function SearchAnywhereInput({
     event.preventDefault();
     if (search === "") return;
 
-    navigate(getSearchResultsUrl({ search, caseSensitive }));
+    navigate(getSearchResultsUrl({ search, caseSensitive }), {
+      state: OPENED_FROM_SEARCH_DIALOG_STATE,
+    });
     closeDialog();
   };
 

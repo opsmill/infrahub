@@ -1,4 +1,5 @@
 import React from "react";
+import { Link, Route, Routes } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
@@ -11,6 +12,7 @@ import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
 } from "@/entities/search/ui/queries/get-search-results.query";
+import { OPENED_FROM_SEARCH_DIALOG_STATE } from "@/entities/search/ui/routing/search-results-urls";
 
 import { render } from "../../tests/components/render";
 import { generateNodeSchema } from "../../tests/fake/schema";
@@ -97,8 +99,7 @@ interface RenderOptions {
   height?: number;
 }
 
-const renderAt = (url: string, { failingIds = [], height }: RenderOptions = {}) => {
-  window.history.replaceState(null, "", url);
+const mockRowDetails = (failingIds: string[] = []) => {
   vi.mocked(useSchema).mockImplementation(
     (kind) =>
       ({ schema: generateNodeSchema({ kind: kind as string }) }) as unknown as ReturnType<
@@ -115,6 +116,11 @@ const renderAt = (url: string, { failingIds = [], height }: RenderOptions = {}) 
             error: null,
           }) as unknown as ReturnType<typeof useGetObject>
   );
+};
+
+const renderAt = (url: string, { failingIds = [], height }: RenderOptions = {}) => {
+  window.history.replaceState(null, "", url);
+  mockRowDetails(failingIds);
 
   return render(
     <div style={{ height, display: "flex", flexDirection: "column" }}>
@@ -195,6 +201,50 @@ describe("SearchPage", () => {
     await expect
       .poll(() => vi.mocked(useGetSearchResults).mock.lastCall?.[0])
       .toEqual({ search: "atl", caseSensitive: true });
+  });
+
+  test("returns to the page where the search dialog was opened when the user closes the search page", async () => {
+    // GIVEN
+    respondWith();
+    window.history.replaceState(null, "", "/objects/BuiltinTag");
+    mockRowDetails();
+    const component = await render(
+      <Routes>
+        <Route path="/search" element={<SearchPage />} />
+        <Route
+          path="*"
+          element={
+            <Link to="/search?q=atl" state={OPENED_FROM_SEARCH_DIALOG_STATE}>
+              Open the search page
+            </Link>
+          }
+        />
+      </Routes>
+    );
+    await component.getByRole("link", { name: "Open the search page" }).click();
+
+    // WHEN
+    await component.getByRole("button", { name: "Close search" }).click();
+
+    // THEN
+    await expect.poll(() => window.location.pathname).toBe("/objects/BuiltinTag");
+    await expect
+      .element(component.getByRole("link", { name: "Open the search page" }))
+      .toBeVisible();
+  });
+
+  test("opens the home page of the current branch when the user closes a search page opened from its address", async () => {
+    // GIVEN
+    respondWith();
+    const component = await renderAt("/search?q=atl&branch=feature");
+
+    // WHEN
+    await component.getByRole("button", { name: "Close search" }).click();
+
+    // THEN
+    await expect
+      .poll(() => `${window.location.pathname}${window.location.search}`)
+      .toBe("/?branch=feature");
   });
 
   test("shows the number of loaded objects followed by a plus while more objects match", async () => {
