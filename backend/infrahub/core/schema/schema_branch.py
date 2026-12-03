@@ -127,6 +127,7 @@ class SchemaBranch:
         computed_attributes: ComputedAttributes | None = None,
         display_labels: DisplayLabels | None = None,
         hfids: HFIDs | None = None,
+        up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] | None = None,
     ) -> None:
         self._cache: dict[str, NodeSchema | GenericSchema] = cache
         self.name: str = name
@@ -137,6 +138,8 @@ class SchemaBranch:
         self.computed_attributes = computed_attributes or ComputedAttributes()
         self.display_labels = display_labels or DisplayLabels()
         self.hfids = hfids or HFIDs()
+        # Per node kind, the hashes of the node and of its generics for which the node holds all it inherits.
+        self._up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] = up_to_date_inheritance or {}
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -385,6 +388,7 @@ class SchemaBranch:
             computed_attributes=self.computed_attributes.duplicate(),
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
+            up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
     def duplicate_with_own_cache(self, name: str) -> SchemaBranch:
@@ -396,6 +400,7 @@ class SchemaBranch:
             computed_attributes=self.computed_attributes.duplicate(),
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
+            up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
     def set(self, name: str, schema: MainSchemaTypes) -> str:
@@ -2088,6 +2093,7 @@ class SchemaBranch:
         """
         generics_used_by = defaultdict(list)
         node_inheritance_handler = NodeInheritanceHandler()
+        inheriting_nodes: dict[str, list[str]] = {}
 
         # For all node_schema, add the attributes & relationships from the generic / interface
         for name in self.nodes:
@@ -2099,7 +2105,12 @@ class SchemaBranch:
             if not node.inherit_from:
                 continue
 
-            node = node.duplicate()
+            up_to_date = self._up_to_date_inheritance.get(name) == (
+                self.nodes[name],
+                tuple(self.generics.get(generic_kind) for generic_kind in node.inherit_from),
+            )
+            if not up_to_date:
+                node = node.duplicate()
 
             if InfrahubKind.IPPREFIX in node.inherit_from and InfrahubKind.IPADDRESS in node.inherit_from:
                 raise ValueError(
@@ -2122,12 +2133,16 @@ class SchemaBranch:
                 # Store the list of node referencing a specific generics
                 if node.namespace != "Internal":
                     generics_used_by[generic_kind].append(node.kind)
-                node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
+                if not up_to_date:
+                    node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
 
             if len(generic_with_hierarchical_support) > 1:
                 raise ValueError(
                     f"{node.kind} Only one generic with hierarchical support is allowed per node {generic_with_hierarchical_support}"
                 )
+            inheriting_nodes[name] = node.inherit_from
+            if up_to_date:
+                continue
             if len(generic_with_hierarchical_support) == 1 and node.hierarchy is None:
                 node.hierarchy = generic_with_hierarchical_support[0]
 
@@ -2135,14 +2150,19 @@ class SchemaBranch:
 
         # Update all generics with the list of nodes referrencing them.
         for generic_name in self.generics:
+            stored_generic = self.get_generic(name=generic_name, duplicate=False)
+            used_by = sorted(generics_used_by.get(stored_generic.kind, []))
+            if stored_generic.used_by == used_by:
+                continue
             generic = self.get_generic(name=generic_name)
-
-            if generic.kind in generics_used_by:
-                generic.used_by = sorted(generics_used_by[generic.kind])
-            else:
-                generic.used_by = []
-
+            generic.used_by = used_by
             self.set(name=generic_name, schema=generic)
+
+        # A node never reads the `used_by` of its generics, so the hashes stored after that update still hold.
+        self._up_to_date_inheritance = {
+            name: (self.nodes[name], tuple(self.generics[generic_kind] for generic_kind in inherit_from))
+            for name, inherit_from in inheriting_nodes.items()
+        }
 
     def process_branch_support(self) -> None:
         """Set branch support flag on all attributes and relationships if not already defined.
