@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { beforeEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { DataTable } from "@/shared/components/table/data-table";
 import { TableCell } from "@/shared/components/table/table-cell";
@@ -37,7 +38,9 @@ interface ClusterRow {
   nodes: NodeRelationshipMany;
 }
 
-const buildCluster = (peerCount: number): ClusterRow => ({
+const LONG_PEER_LABEL = "ethernet1-1-uplink-to-spine-01-in-the-amsterdam-east-campus-datacenter";
+
+const buildCluster = (peerCount: number, firstLabel?: string): ClusterRow => ({
   id: "cluster-1",
   __typename: "TestingCluster",
   nodes: {
@@ -45,7 +48,10 @@ const buildCluster = (peerCount: number): ClusterRow => ({
       node: {
         id: `peer-${index}`,
         __typename: PEER_KIND,
-        display_label: `cluster-node-${String(index + 1).padStart(2, "0")}`,
+        display_label:
+          index === 0 && firstLabel
+            ? firstLabel
+            : `cluster-node-${String(index + 1).padStart(2, "0")}`,
       },
     })),
   },
@@ -81,10 +87,10 @@ const columns: ColumnDef<ClusterRow>[] = [
   },
 ];
 
-const renderClusterTable = (peerCount: number) =>
+const renderClusterTable = (peerCount: number, firstLabel?: string) =>
   render(
     <div className="w-400">
-      <DataTable columns={columns} data={[buildCluster(peerCount)]} />
+      <DataTable columns={columns} data={[buildCluster(peerCount, firstLabel)]} />
     </div>
   );
 
@@ -104,8 +110,45 @@ describe("TableRelationshipCell with many peers in a capped column", () => {
 
     // THEN
     const cell = nodesCell();
-    expect(cell.querySelectorAll("a").length).toBeGreaterThan(0);
+    expect(cell.querySelectorAll("a")).toHaveLength(2);
+    expect(cell.querySelector("button")?.textContent).toBe("+11");
     expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
+  });
+
+  test("keeps a long first peer name inside the cell", async () => {
+    // GIVEN
+    const peerCount = 3;
+
+    // WHEN
+    await renderClusterTable(peerCount, LONG_PEER_LABEL);
+
+    // THEN
+    const cell = nodesCell();
+    expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
+  });
+
+  test("lists the peers that do not fit when the count is activated with the keyboard", async () => {
+    // GIVEN
+    const component = await renderClusterTable(13);
+    const moreButton = component.getByRole("button", { name: "Show 11 more" });
+    moreButton.element().focus();
+
+    // WHEN
+    await userEvent.keyboard("{Enter}");
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: "cluster-node-13" })).toBeVisible();
+  });
+
+  test("lists the peers that do not fit when the count is clicked", async () => {
+    // GIVEN
+    const component = await renderClusterTable(13);
+
+    // WHEN
+    await component.getByRole("button", { name: "Show 11 more" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: "cluster-node-13" })).toBeVisible();
   });
 
   test("shows the full label of the first peer when the cell has several peers", async () => {

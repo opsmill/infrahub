@@ -47,7 +47,7 @@ export function InlineDisplay({ items, render, maxDisplay = 3 }: InlineDisplayPr
       </div>
 
       {!!remainingItems?.length && (
-        <Popover open={isOpen}>
+        <Popover open={isOpen} onOpenChange={setIsOpen}>
           <PopoverTrigger
             asChild
             onMouseEnter={debounce(handleMouseEnter, 200)}
@@ -57,6 +57,7 @@ export function InlineDisplay({ items, render, maxDisplay = 3 }: InlineDisplayPr
               variant="outline"
               size="xs"
               shape="circle"
+              aria-label={`Show ${remainingItems.length} more`}
             >{`+${remainingItems?.length}`}</Button>
           </PopoverTrigger>
 
@@ -68,7 +69,7 @@ export function InlineDisplay({ items, render, maxDisplay = 3 }: InlineDisplayPr
               event.preventDefault();
             }}
           >
-            <div className="flex flex-col gap-2">
+            <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
               {remainingItems.map((item) => handleRender(item, render))}
             </div>
           </PopoverContent>

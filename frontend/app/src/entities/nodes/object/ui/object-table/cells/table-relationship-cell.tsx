@@ -41,6 +41,7 @@ export function TableRelationshipCell({
   if (!nodes.length) return "-";
 
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
+  const firstPeerId = nodes.length > 1 ? nodes[0]?.id : undefined;
 
   return (
     <InlineDisplay
@@ -50,23 +51,34 @@ export function TableRelationshipCell({
         const node = typeof id === "string" ? nodesById.get(id) : undefined;
         if (!node) return null;
 
-        return <RelationshipNodeDisplay key={node.id} node={node} />;
+        return (
+          <RelationshipNodeDisplay
+            key={node.id}
+            node={node}
+            // The first pill keeps its full label up to a cap, which leaves room for the next pill and the count.
+            className={node.id === firstPeerId ? "min-w-0 max-w-3/4" : undefined}
+          />
+        );
       }}
     />
   );
 }
 
-export function RelationshipNodeDisplay({ node }: { node: NodeCore }) {
+interface RelationshipNodeDisplayProps {
+  node: NodeCore;
+  className?: string;
+}
+
+export function RelationshipNodeDisplay({
+  node,
+  className = "min-w-0 shrink",
+}: RelationshipNodeDisplayProps) {
   const { schema } = useSchema(node.__typename);
 
   if (!schema) return `Schema for ${node.__typename} not found`;
 
   return (
-    // Only the last pill shrinks, so the pills before it keep their full label in a capped column.
-    <LinkPill
-      href={getObjectDetailsUrl(node.__typename, node.id)}
-      className="last:min-w-0 last:shrink"
-    >
+    <LinkPill href={getObjectDetailsUrl(node.__typename, node.id)} className={className}>
       <Icon icon={getSchemaIcon(schema)} className="shrink-0 text-accent" />
       <span className="truncate">{getNodeLabel(node)}</span>
     </LinkPill>
