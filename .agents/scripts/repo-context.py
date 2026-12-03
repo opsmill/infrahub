@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Compute which repository instructions apply to a set of files: the matching `.agents/rules/` files and nearest `AGENTS.md`.
 
-Modes: the default prints the review manifest for the current branch; `--check-index` fails when a `dev/` article has
-no `AGENTS.md` entry; `--hook` is a Claude Code hook that adds the instructions Claude Code does not load on its own;
-`--hooks-status` fails unless this checkout's hooks have run in the current session.
+Modes: the default prints the review manifest for the current branch, ending with the context block for reviewers;
+`--check-index` fails when a `dev/` article has no `AGENTS.md` entry; `--hook` is a Claude Code hook that adds the
+instructions Claude Code does not load on its own.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import re
@@ -28,6 +29,9 @@ BASE_CANDIDATES = ("stable", "develop")
 EXIT_GIT_FAILED = 2
 # Claude Code replaces hook context longer than about 10,000 characters with a short preview and a file path.
 HOOK_BUDGET = 9_500
+GH_TIMEOUT_SECONDS = 20
+# A section's own heading sits in its first line, so the start of the section is enough to rank it.
+HEADING_SCAN_CHARS = 60
 ROOT_MAP_PRIORITY = ("# Infrahub", "## Coding Standards", "## Boundaries", "## Navigation", "## Component Maps")
 RULES_DIR = Path(".agents/rules")
 # Rules come from the checkout this script lives in, so a checkout without the tooling can be reviewed in place.
@@ -62,14 +66,6 @@ class ChangeSet:
     skipped_submodules: list[str]
 
 
-@dataclass
-class Article:
-    path: str
-    chars: int
-    title: str
-    headings: list[str]
-
-
 def git(*args: str) -> str:
     executable = shutil.which("git")
     if executable is None:
@@ -83,16 +79,39 @@ def pr_base() -> str:
     if executable is None:
         return ""
     try:
-        result = subprocess.run(  # noqa: S603
+        completed = subprocess.run(  # noqa: S603
             [executable, "pr", "view", "--json", "baseRefName", "-q", ".baseRefName"],
             capture_output=True,
             text=True,
             check=False,
-            timeout=20,
+            timeout=GH_TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
         return ""
-    return result.stdout.strip() if result.returncode == 0 else ""
+    return completed.stdout.strip() if completed.returncode == 0 else ""
+
+
+def fetch(branch: str) -> None:
+    """Fetch `origin/<branch>`, keeping the last fetched copy when the remote cannot be reached."""
+    try:
+        git("fetch", "--quiet", "origin", branch)
+    except subprocess.CalledProcessError as error:
+        print(f"could not fetch origin/{branch}, using the local copy: {error.stderr.strip()}", file=sys.stderr)
+
+
+@functools.cache
+def base_ref(base: str) -> str:
+    """Return `origin/<base>`, or the local ref `<base>` when no remote copy exists, as for a stacked local base."""
+    try:
+        git("rev-parse", "--verify", "--quiet", f"origin/{base}^{{commit}}")
+    except subprocess.CalledProcessError:
+        try:
+            git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
+        except subprocess.CalledProcessError:
+            return f"origin/{base}"
+        print(f"origin/{base} does not exist, using the local ref {base}", file=sys.stderr)
+        return base
+    return f"origin/{base}"
 
 
 def resolve_base(requested: str) -> tuple[str, str]:
@@ -100,7 +119,16 @@ def resolve_base(requested: str) -> tuple[str, str]:
         return requested, "argument"
     if base := pr_base():
         return base, "open PR"
-    ahead = {name: int(git("rev-list", "--count", f"origin/{name}..HEAD")) for name in BASE_CANDIDATES}
+    ahead = {}
+    for name in BASE_CANDIDATES:
+        fetch(name)
+        try:
+            ahead[name] = int(git("rev-list", "--count", f"origin/{name}..HEAD"))
+        except subprocess.CalledProcessError:
+            continue
+    if not ahead:
+        print(f"none of origin/{', origin/'.join(BASE_CANDIDATES)} exists; pass --base", file=sys.stderr)
+        raise SystemExit(EXIT_GIT_FAILED)
     return min(ahead, key=lambda name: ahead[name]), f"closest of stable/develop (commits ahead: {ahead})"
 
 
@@ -115,8 +143,8 @@ def uncommitted_files() -> list[str]:
 
 
 def changed_files(base: str, *, include_uncommitted: bool, excludes: list[str]) -> ChangeSet:
-    git("fetch", "--quiet", "origin", base)
-    committed = set(git("diff", "--name-only", "-z", "--no-renames", f"origin/{base}...HEAD").split("\0")) - {""}
+    fetch(base)
+    committed = set(git("diff", "--name-only", "-z", "--no-renames", f"{base_ref(base)}...HEAD").split("\0")) - {""}
     uncommitted = set(uncommitted_files())
     submodules = submodule_paths()
     candidates = committed | uncommitted if include_uncommitted else committed
@@ -191,34 +219,33 @@ def load_rules(files: list[str]) -> list[Rule]:
     return rules
 
 
+def agents_maps() -> list[str]:
+    return git("ls-files", "*AGENTS.md").splitlines()
+
+
+def nearest_area_map(path: str, maps: list[str]) -> str | None:
+    owners = [m for m in maps if m != "AGENTS.md" and path.startswith(str(Path(m).parent) + "/")]
+    return max(owners, key=str.__len__) if owners else None
+
+
 def nearest_maps(files: list[str]) -> dict[str, list[str]]:
-    maps = sorted(git("ls-files", "*AGENTS.md").splitlines(), key=str.__len__)
+    maps = agents_maps()
     found: dict[str, list[str]] = {"AGENTS.md": list(files)}
     for path in files:
-        owners = [m for m in maps if path.startswith(str(Path(m).parent) + "/")]
-        if owners:
-            found.setdefault(max(owners, key=str.__len__), []).append(path)
+        if (owner := nearest_area_map(path, maps)) is not None:
+            found.setdefault(owner, []).append(path)
     return found
 
 
-def table_of_contents() -> list[Article]:
-    articles = []
-    for directory in DOC_DIRS:
-        for doc in sorted(directory.rglob("*.md")):
-            text = doc.read_text(encoding="utf-8")
-            titles = re.findall(r"^# (.+)$", text, re.MULTILINE)
-            headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
-            articles.append(
-                Article(path=str(doc), chars=len(text), title=titles[0] if titles else doc.stem, headings=headings)
-            )
-    return articles
+def article_paths() -> list[str]:
+    return [str(doc) for directory in DOC_DIRS for doc in sorted(directory.rglob("*.md"))]
 
 
 def print_markdown(context: dict) -> None:
     print(f"# Review context\n\nReviewed checkout: {context['repo']}")
     if context["rules_root"] != context["repo"]:
         print(f"Rules from: {context['rules_root']}")
-    print(f"Base: origin/{context['base']} ({context['base_source']})")
+    print(f"Base: {base_ref(context['base'])} ({context['base_source']})")
     scope = "committed and uncommitted" if context["include_uncommitted"] else "committed only"
     print(f"Scope: {scope}; excluded: {', '.join(context['exclude']) or 'nothing'}\n")
     print(f"## Changed files ({len(context['files'])})\n")
@@ -241,7 +268,7 @@ def print_markdown(context: dict) -> None:
     print(f"\n## Rules that apply ({len(context['rules'])})\n")
     for rule in context["rules"]:
         reasons = "; ".join(f"`{glob}` matches {path}" for glob, path in rule["matched"].items())
-        absent = "" if rule["on_base"] else f" — not on origin/{context['base']}: findings citing it are advisory"
+        absent = "" if rule["on_base"] else f" — not on {base_ref(context['base'])}: findings citing it are advisory"
         print(f"- {rule['path']} ({rule['chars']} chars) — {reasons}{absent}")
     print("\n## Rules by area\n")
     for area, rule_paths in context["area_rules"].items():
@@ -249,11 +276,12 @@ def print_markdown(context: dict) -> None:
     print("\n## Area maps (nearest AGENTS.md)\n")
     for agents_map, paths in context["maps"].items():
         print(f"- {agents_map} — {len(paths)} changed files")
+    print(f"\n## Reviewer context\n\n{context_block(context)}")
 
 
 def unindexed_articles() -> list[str]:
-    maps_text = "\n".join(Path(m).read_text(encoding="utf-8") for m in git("ls-files", "*AGENTS.md").splitlines())
-    return [article.path for article in table_of_contents() if article.path not in maps_text]
+    maps_text = "\n".join(Path(m).read_text(encoding="utf-8") for m in agents_maps())
+    return [path for path in article_paths() if path not in maps_text]
 
 
 def check_index() -> int:
@@ -266,15 +294,6 @@ def check_index() -> int:
         print(f"  - {path}", file=sys.stderr)
     print("Add each one, with when to load it, to the AGENTS.md of its area.", file=sys.stderr)
     return 1
-
-
-def nearest_area_map(path: str, maps: list[str]) -> str | None:
-    owners = [m for m in maps if m != "AGENTS.md" and path.startswith(str(Path(m).parent) + "/")]
-    return max(owners, key=str.__len__) if owners else None
-
-
-def tracked_files_under(path: str) -> list[str]:
-    return git("ls-files", "--", path).splitlines()
 
 
 def paths_from_tool(tool_name: str, tool_input: dict, cwd: Path, root: Path) -> list[str]:
@@ -293,23 +312,26 @@ def paths_from_tool(tool_name: str, tool_input: dict, cwd: Path, root: Path) -> 
         if not static or static.startswith("-"):
             continue
         resolved = (cwd / static).resolve()
-        # A token longer than a file name can be returns False here instead of raising.
+        # Unlike Path.exists, os.path.exists returns False for a token longer than a file name instead of raising.
         if not os.path.exists(resolved):  # noqa: PTH110
+            # A bare word such as `status` is not a path, but a new file in a named folder points to that folder.
+            if "/" not in static or not os.path.exists(resolved.parent):  # noqa: PTH110
+                continue
             resolved = resolved.parent
         try:
             relative = resolved.relative_to(root)
         except ValueError:
             continue
-        if str(relative) != "." and os.path.exists(resolved):  # noqa: PTH110
+        if str(relative) != ".":
             found.append(str(relative))
     return found
 
 
 def instructions_for(paths: list[str]) -> dict[str, str]:
-    maps = git("ls-files", "*AGENTS.md").splitlines()
+    maps = agents_maps()
     files: list[str] = []
     for path in paths:
-        files.extend([path] if Path(path).is_file() else tracked_files_under(path))
+        files.extend([path] if Path(path).is_file() else git("ls-files", "--", path).splitlines())
     reasons: dict[str, str] = {}
     for path in files:
         if (area_map := nearest_area_map(path, maps)) is not None:
@@ -326,7 +348,12 @@ def emit(event: str, text: str) -> None:
 
 def root_map_digest(budget: int) -> str:
     parts = re.split(r"(?m)^(?=## )", Path("AGENTS.md").read_text(encoding="utf-8"))
-    ranked = sorted(parts, key=lambda part: next((i for i, h in enumerate(ROOT_MAP_PRIORITY) if h in part[:60]), 99))
+    ranked = sorted(
+        parts,
+        key=lambda part: next(
+            (i for i, h in enumerate(ROOT_MAP_PRIORITY) if h in part[:HEADING_SCAN_CHARS]), len(ROOT_MAP_PRIORITY)
+        ),
+    )
     kept, skipped, size = [], [], 0
     for part in ranked:
         if size + len(part) <= budget:
@@ -340,52 +367,42 @@ def root_map_digest(budget: int) -> str:
     return text
 
 
-def hook_marker(session_id: str) -> Path:
-    return Path(tempfile.gettempdir()) / f"claude-hooks-{session_id}.txt"
-
-
-def hooks_status(repo: str) -> int:
-    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    toplevel = Path(git("-C", repo, "rev-parse", "--show-toplevel").strip()).resolve()
-    marker = hook_marker(session_id)
-    if not session_id or not marker.exists():
-        print("inactive: no context hook has run in this session")
-        return 1
-    project = Path(marker.read_text(encoding="utf-8").strip()).resolve()
-    if project != toplevel:
-        print(f"inactive: the hooks that ran belong to {project}, not {toplevel}")
-        return 1
-    print(f"active: the context hooks of {toplevel} run in this session")
-    return 0
-
-
 def run_hook() -> int:
-    # Exit code 2 would block every tool call, so a machine without git gets no context instead.
+    # Exit code 2 would block every tool call, so a failure is reported with exit code 1, which Claude Code shows.
     if shutil.which("git") is None:
         return 0
-    data = json.load(sys.stdin)
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data["cwd"]).resolve()
+    try:
+        return add_instructions(json.load(sys.stdin))
+    except (subprocess.CalledProcessError, KeyError, OSError, json.JSONDecodeError) as error:
+        print(f"repository instructions not added: {error!r}", file=sys.stderr)
+        return 1
+
+
+def add_instructions(hook_input: dict) -> int:
+    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or hook_input["cwd"]).resolve()
     os.chdir(root)
-    hook_marker(data["session_id"]).write_text(str(root), encoding="utf-8")
-    event = data["hook_event_name"]
+    event = hook_input["hook_event_name"]
 
     if event == "SubagentStart":
-        if data.get("agent_type") == "general-purpose":
+        if hook_input.get("agent_type") == "general-purpose":
             return 0
         header = "Repository instructions from the root AGENTS.md, which this agent type does not load:\n\n"
         emit(event, header + root_map_digest(HOOK_BUDGET - len(header)))
         return 0
 
-    paths = paths_from_tool(data.get("tool_name", ""), data.get("tool_input", {}), Path(data["cwd"]), root)
+    paths = paths_from_tool(
+        hook_input.get("tool_name", ""), hook_input.get("tool_input", {}), Path(hook_input["cwd"]), root
+    )
     if not paths:
         return 0
-    state = Path(tempfile.gettempdir()) / f"claude-context-{data['session_id']}-{data.get('agent_id', 'main')}.json"
+    agent = hook_input.get("agent_id", "main")
+    state = Path(tempfile.gettempdir()) / f"claude-context-{hook_input['session_id']}-{agent}.json"
     loaded = set(json.loads(state.read_text())) if state.exists() else set()
     new = {doc: path for doc, path in instructions_for(paths).items() if doc not in loaded}
     if not new:
         return 0
 
-    header = f"Repository instructions for the files this {data['tool_name']} call touched:"
+    header = f"Repository instructions for the files this {hook_input['tool_name']} call touched:"
     sections, too_long, crowded_out, size = [], [], [], len(header)
     for doc, path in sorted(new.items(), key=lambda item: not item[0].startswith(str(RULES_DIR))):
         section = f"\n\n## {doc} (applies to {path})\n\n{Path(doc).read_text(encoding='utf-8')}"
@@ -409,49 +426,9 @@ def run_hook() -> int:
     return 0
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--base", default="", help="Base branch; defaults to the open PR's base, then the closest of stable/develop"
-    )
-    parser.add_argument("--json", action="store_true", help="Print JSON instead of Markdown")
-    parser.add_argument(
-        "--check-index", action="store_true", help="Fail when an article is not listed in any AGENTS.md"
-    )
-    parser.add_argument("--hook", action="store_true", help="Run as a Claude Code SubagentStart or PostToolUse hook")
-    parser.add_argument(
-        "--hooks-status", action="store_true", help="Fail unless this checkout's context hooks ran in this session"
-    )
-    parser.add_argument(
-        "--repo", default=".", help="Checkout to review; rules still come from the checkout this script is in"
-    )
-    parser.add_argument("--committed", action="store_true", help="Leave uncommitted files out of the change")
-    parser.add_argument(
-        "--exclude", action="append", default=[], metavar="GLOB", help="Leave matching paths out (repeatable)"
-    )
-    args = parser.parse_args()
-    if not Path(args.repo).is_dir():
-        parser.error(f"--repo {args.repo} is not a directory")
-    if args.hook:
-        return run_hook()
-    if args.check_index:
-        return check_index()
-
-    try:
-        if args.hooks_status:
-            status = hooks_status(args.repo)
-            if status != 0:
-                print(f"\n{context_block(build_context(args))}")
-            return status
-        return review_manifest(args)
-    except subprocess.CalledProcessError as error:
-        print(f"git {' '.join(error.cmd[1:])} failed: {error.stderr.strip()}", file=sys.stderr)
-        return EXIT_GIT_FAILED
-
-
 def on_base(base: str, path: str) -> bool:
     try:
-        git("cat-file", "-e", f"origin/{base}:{path}")
+        git("cat-file", "-e", f"{base_ref(base)}:{path}")
     except subprocess.CalledProcessError:
         return False
     return True
@@ -470,10 +447,10 @@ def context_block(context: dict) -> str:
     repo, rules_root = Path(context["repo"]), Path(context["rules_root"])
     absent = {rule["path"] for rule in context["rules"] if not rule["on_base"]}
     lines = [
-        "Paste this block into every subagent prompt: the context hooks do not run for this checkout.",
+        "Paste this block into every reviewer prompt.",
         "",
         f"Reviewed checkout: {repo} (run git with -C {repo})",
-        f"Base: origin/{context['base']}",
+        f"Base: {base_ref(context['base'])}",
         "Read each file below with the Read tool before reading the code.",
         "Rules by area:",
     ]
@@ -515,6 +492,35 @@ def build_context(args: argparse.Namespace) -> dict:
         "area_rules": {area: [rule.path for rule in load_rules(paths)] for area, paths in areas.items()},
         "maps": nearest_maps(touched),
     }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base", default="", help="Base branch; defaults to the open PR's base, then the closest of stable/develop"
+    )
+    parser.add_argument("--json", action="store_true", help="Print JSON instead of Markdown")
+    parser.add_argument(
+        "--check-index", action="store_true", help="Fail when an article is not listed in any AGENTS.md"
+    )
+    parser.add_argument("--hook", action="store_true", help="Run as a Claude Code SubagentStart or PostToolUse hook")
+    parser.add_argument(
+        "--repo", default=".", help="Checkout to review; rules still come from the checkout this script is in"
+    )
+    parser.add_argument("--committed", action="store_true", help="Leave uncommitted files out of the change")
+    parser.add_argument(
+        "--exclude", action="append", default=[], metavar="GLOB", help="Leave matching paths out (repeatable)"
+    )
+    args = parser.parse_args()
+    if not Path(args.repo).is_dir():
+        parser.error(f"--repo {args.repo} is not a directory")
+    if args.hook:
+        return run_hook()
+    try:
+        return check_index() if args.check_index else review_manifest(args)
+    except subprocess.CalledProcessError as error:
+        print(f"git {' '.join(error.cmd[1:])} failed: {error.stderr.strip()}", file=sys.stderr)
+        return EXIT_GIT_FAILED
 
 
 if __name__ == "__main__":

@@ -59,8 +59,6 @@ agents with a job to finish.
   explanation for `dev/knowledge/`, not a guideline. A knowledge section written with a code change
   states the constraint and its reason for a later reader of that area; the account of the change
   itself (what was wired where) stays in the PR description
-- **Spec directories hold design documents**: no screenshots, runnable tools or PR drafts. Tooling
-  goes in `utilities/`
 - **Relative numbers, not absolute ones**: a measurement is only meaningful as a comparison, since the
   absolute figure depends on the environment it was taken in. Write "cuts merge wall time by roughly
   4x", not "runs in 10s". A count of code artifacts goes stale the same way — put the command that

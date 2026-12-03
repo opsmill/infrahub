@@ -58,6 +58,12 @@ reviews:
       include:
         - backend/tests/**
         - python_testcontainers/tests/**
+    - name: Infrahub backend test placement and fixtures
+      file_paths:
+        - .agents/rules/testing-python-setup.md
+      include:
+        - backend/tests/**
+        - python_testcontainers/tests/**
     - name: Infrahub backend test isolation and typing
       file_paths:
         - .agents/rules/testing-python-isolation.md
@@ -65,3 +71,9 @@ reviews:
       include:
         - backend/tests/**
         - python_testcontainers/tests/**
+    - name: Infrahub backend database queries
+      file_paths:
+        - .agents/rules/python-database-queries.md
+        - .agents/rules/python-query-construction.md
+      include:
+        - backend/**

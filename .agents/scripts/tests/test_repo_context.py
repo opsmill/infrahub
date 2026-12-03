@@ -99,6 +99,23 @@ def run_manifest(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[
 
 
 @pytest.mark.usefixtures("repo")
+def test_manifest_uses_a_local_base_that_has_no_remote_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = init_repo(tmp_path, "target", ["README.md"])
+    write(target, "backend/infrahub/stacked.py")
+    run("add", ".", cwd=target)
+    run("commit", "-m", "stacked base", cwd=target)
+    run("branch", "stacked-base", cwd=target)
+    write(target, "frontend/app/src/other.tsx")
+    rc.base_ref.cache_clear()
+
+    context = run_manifest(monkeypatch, capsys, "--repo", str(target), "--base", "stacked-base")
+
+    assert context["files"] == ["frontend/app/src/other.tsx"]
+
+
+@pytest.mark.usefixtures("repo")
 def test_manifest_reviews_another_checkout_with_this_checkouts_rules(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -116,7 +133,7 @@ def test_manifest_reviews_another_checkout_with_this_checkouts_rules(
 
 
 @pytest.mark.usefixtures("repo")
-def test_change_includes_uncommitted_files_by_default() -> None:
+def test_changed_files_include_uncommitted_files_when_asked() -> None:
     change = rc.changed_files("stable", include_uncommitted=True, excludes=[])
 
     assert change.files == [
@@ -129,7 +146,7 @@ def test_change_includes_uncommitted_files_by_default() -> None:
 
 
 @pytest.mark.usefixtures("repo")
-def test_committed_option_leaves_uncommitted_files_out_but_still_lists_them() -> None:
+def test_changed_files_without_uncommitted_files_still_list_them() -> None:
     change = rc.changed_files("stable", include_uncommitted=False, excludes=[])
 
     assert change.files == ["changelog/+page.added.md", "frontend/app/src/page.tsx"]
@@ -217,62 +234,48 @@ def test_area_of(path: str, area: str) -> None:
     assert rc.area_of(path) == area
 
 
-def test_hooks_status_is_active_after_this_checkouts_hook_ran(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "test-session-active")
-    rc.hook_marker("test-session-active").write_text(str(repo), encoding="utf-8")
+def test_paths_from_bash_skip_a_token_longer_than_a_file_name(repo: Path) -> None:
+    command = f"git commit -m {'a' * 300} frontend/app/src/page.tsx"
 
-    assert rc.hooks_status(".") == 0
+    assert rc.paths_from_tool("Bash", {"command": command}, repo, repo.resolve()) == ["frontend/app/src/page.tsx"]
+
+
+def test_paths_from_bash_skip_bare_words_in_a_subfolder(repo: Path) -> None:
+    assert rc.paths_from_tool("Bash", {"command": "git status"}, repo / "frontend/app", repo.resolve()) == []
+
+
+def test_paths_from_bash_keep_the_folder_of_a_new_file(repo: Path) -> None:
+    command = "touch frontend/app/src/new.tsx"
+
+    assert rc.paths_from_tool("Bash", {"command": command}, repo, repo.resolve()) == ["frontend/app/src"]
 
 
 @pytest.mark.usefixtures("repo")
-def test_hooks_status_is_inactive_when_the_hooks_belong_to_another_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "test-session-other")
-    rc.hook_marker("test-session-other").write_text(str(tmp_path / "other-checkout"), encoding="utf-8")
+def test_base_falls_back_to_the_candidate_that_exists(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rc, "pr_base", lambda: "")
 
-    assert rc.hooks_status(".") == 1
+    assert rc.resolve_base("")[0] == "stable"
 
 
-@pytest.mark.usefixtures("repo")
-def test_hooks_status_is_inactive_when_no_hook_ran(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "test-session-none")
-    rc.hook_marker("test-session-none").unlink(missing_ok=True)
-
-    assert rc.hooks_status(".") == 1
-
-
-def test_inactive_hooks_print_a_context_block_for_subagent_prompts(
+def test_manifest_ends_with_the_reviewer_context_block(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "test-session-block")
-    monkeypatch.setattr("sys.argv", ["repo-context.py", "--hooks-status", "--base", "stable"])
+    monkeypatch.setattr("sys.argv", ["repo-context.py", "--base", "stable"])
 
-    assert rc.main() == 1
-    block = capsys.readouterr().out
+    assert rc.main() == 0
+    block = capsys.readouterr().out.split("## Reviewer context", 1)[1]
     assert f"Reviewed checkout: {repo.resolve()}" in block
     assert f"- frontend: {repo.resolve() / '.agents/rules/code-doc-style.md'}" in block
     assert f"- {repo.resolve() / 'AGENTS.md'}" in block
 
 
-def test_hook_records_the_project_it_ran_for(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    payload = {
-        "session_id": "test-session-hook",
-        "cwd": str(repo),
-        "hook_event_name": "PostToolUse",
-        "tool_name": "Bash",
-    }
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(repo))
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({**payload, "tool_input": {"command": "true"}})))
+def test_hook_reports_a_malformed_input_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
 
-    assert rc.run_hook() == 0
-    assert rc.hook_marker("test-session-hook").read_text(encoding="utf-8") == str(repo.resolve())
-
-
-def test_paths_from_bash_skip_a_token_longer_than_a_file_name(repo: Path) -> None:
-    command = f"git commit -m {'a' * 300} frontend/app/src/page.tsx"
-
-    assert rc.paths_from_tool("Bash", {"command": command}, repo, repo.resolve()) == ["frontend/app/src/page.tsx"]
+    assert rc.run_hook() == 1
+    assert "repository instructions not added" in capsys.readouterr().err
 
 
 def test_instructions_for_a_directory_match_every_tracked_file(repo: Path) -> None:

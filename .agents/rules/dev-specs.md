@@ -11,7 +11,7 @@ Applies to the spec folders under `dev/specs/`. A spec folder records what a fea
 
 - Commit the spec-kit documents: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `quickstart.md`, `tasks.md`, `contracts/`, `checklists/`, the critiques (`critique.md` or `critiques/`) and the implement report.
 - Do not commit pipeline scratch: synthesis files (`plan-synthesis.md`, `review-synthesis.md`), rework contracts (`rework-contract*.md`), research briefs, PR notes and audit worksheets (`*.checks.md`). They record an agent's intermediate steps, not decisions, and a later reader cannot tell them from the spec. Move PR notes into the PR description before deleting them.
-- Do not commit screenshots, runnable tools or PR drafts to a spec folder: it holds design documents only. Put tooling in `utilities/`.
+- Do not commit screenshots, runnable tools, or PR drafts to a spec folder: it holds design documents only. Put tooling in `utilities/`.
 
 ## Content
 
