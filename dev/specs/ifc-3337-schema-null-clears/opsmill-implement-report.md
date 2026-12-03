@@ -230,11 +230,22 @@ The review covered Infrahub `80ac1735a0..08f30f522d` and SDK `0df06ed2..22589f25
 - The formatter refuses a flow-style empty value instead of writing it back as an empty value. ruamel's emitter writes `null` for an empty value in a flow mapping; making it write nothing was not tried.
 - I fixed the medium merge-key finding along with the high findings, because it breaks the FR-013 rule and the fix is two lines.
 
+## Quickstart walk and test run on 2026-12-03 (T042)
+
+The dev instance was built from `fc391c8497` (SDK `84ddf1eb`) with empty volumes. The task workers import the SDK from `/source/python_sdk`, so the Git sync used `SchemaLoader`.
+
+- Scenarios 1 to 9 passed.
+  - Scenario 1 passed on branch `clear-regex-2`. The first attempt failed because the merge mutation got the wrong input, and the `null` file was then loaded on main.
+  - Scenario 4: the task log of the sync holds the `ignored_value` warning once, at warning level. The message shows doubled quotes (`schema load: ''branch' cannot be cleared…'`).
+  - Scenario 5: the NumberPool was created after the loads and has the range 100 to 199.
+  - Scenario 8 step 4: `infrahubctl schema format` refuses a flow-style empty value with exit code 1 and leaves the file unchanged.
+- `quickstart.md` changed: Scenarios 7 and 8 use `InfraShelf` and Scenario 9 uses `InfraCabinet`, because the `router-1` node from Scenario 1 does not match `^dev-` and has no `status`. Scenario 8 has a new step 4 for the flow-style empty value.
+- Tests: `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest backend/tests/unit/core/schema_change/ backend/tests/component/api/test_schema_load_null_clears.py backend/tests/component/git/ -q`, from 2026-12-03T13:49:03Z to 14:00:19Z: `696 passed, 7 xfailed`. The xfailed tests are the four known bugs in `test_applier_known_bugs.py` and three existing markers in `test_git_repository.py` and `test_readonly_rewrite.py`.
+
 ## Suggested next steps
 
 1. Decide whether `key: !!null` with no text should clear (it is now dropped), and whether to fix the low findings of the Phase 8 review.
-2. Walk quickstart Scenarios 1 to 9 against a dev instance (T042).
-3. Push the SDK branch `ifc-3676-schema-null-clears` (after approval) and open its pull request against `infrahub-develop`.
-4. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
-5. After the SDK pull request merges, move the pointer to the head of `infrahub-develop` (T005).
-6. Post the comment on IFC-3623 that asks F2 to remove `ClearedValueResolver` and the past-schema load.
+2. Push the SDK branch `ifc-3676-schema-null-clears` (after approval) and open its pull request against `infrahub-develop`.
+3. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
+4. After the SDK pull request merges, move the pointer to the head of `infrahub-develop` (T005).
+5. Post the comment on IFC-3623 that asks F2 to remove `ClearedValueResolver` and the past-schema load.
