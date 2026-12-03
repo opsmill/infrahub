@@ -77,8 +77,6 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 
 **Use `.field.tsx` only inside a `<Form>` from `shared/components/ui/form.tsx`.** Outside a form, use the underlying input from `shared/components/inputs/` or the primitive from `shared/components/ui/`.
 
-For the Cancel and submit buttons of a form that can scroll, use `FormActions` from the same file: see [Building forms](forms.md#keep-the-buttons-in-view-with-formactions).
-
 ### Tab bars
 
 | Need | Use | Location |
@@ -153,6 +151,20 @@ reveal the icon. On devices without hover, the icon stays visible.
 Two limits worth knowing before you pick a paging primitive: `Pagination` always renders "of {count}" and cannot hide the total, so a list that must not show one (`entities/repository/ui/repository-commits-manager.tsx`) uses `DataTable` inside `InfiniteScroll` instead, passing `getRowId={(commit) => commit.hash}` because its rows are not nodes. `DataTable` keys node rows by their `id`; rows that are not nodes must pass `getRowId`, and passing it turns row selection off, because selection hands rows to the node toolbar. Row selection (`enableRowSelection`, `toolbarActions`) is therefore node-only, and the props reject it alongside `getRowId`. Second, `DataTable`'s `isLoading` renders `ObjectTableSkeleton`, whose first column is a checkbox, so a table without row selection shows its own spinner for a next-page fetch rather than passing `isLoading`.
 
 More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `SortableList`, `Checkbox`, `Popover`, `useDismissGuard`, …) live in `@infrahub/ui` — check `frontend/packages/ui/src/index.ts` first; `design-system.md` owns that inventory.
+
+### Command dialog (`cmdk`)
+
+The search dialog (`entities/search/ui/search-anywhere/`) and `shared/components/ui/command.tsx`
+build on `cmdk` 1.1.1:
+
+- `Command.List` is a listbox, and a `Command.Group` may contain only options. Put content that
+  is not an option, such as a loading or end-of-list message, after the `Command.Group`, and
+  announce it with `aria-live="polite"`, not with `role="status"`, which a listbox may not
+  contain.
+- `cmdk` keeps the item it selected first when other items mount later. An item that can be
+  selected before asynchronous rows load, such as a fixed row, a documentation row or a row
+  whose details are still loading, keeps the selection, so Enter opens it instead of the best
+  match. Mount such an item after the rows load, or control the selected value.
 
 ### Hooks
 
