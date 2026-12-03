@@ -5,7 +5,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations.graph.m088_close_link_owner_edges import Migration088
+from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migration085
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.ownership.models import NODE_HOLDER, field_holder
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -126,10 +126,10 @@ async def test_link_owners_are_closed_on_every_branch_and_readable_before_the_up
 
     console = Console(width=1000, log_time=False, log_path=False)
     with console.capture() as capture:
-        result = await Migration088().execute(migration_input=MigrationInput(db=db, console=console))
+        result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
     edges_after = await _edges(db=db)
     with console.capture() as second_capture:
-        second_result = await Migration088().execute(migration_input=MigrationInput(db=db, console=console))
+        second_result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
 
     assert result.errors == []
     assert result.nbr_migrations_executed == 3
@@ -137,11 +137,17 @@ async def test_link_owners_are_closed_on_every_branch_and_readable_before_the_up
     assert second_result.nbr_migrations_executed == 0
     assert await _edges(db=db) == edges_after
     assert [line.rstrip() for line in capture.get().splitlines()] == [
+        "Attributes that a repository owns, before the close: 0",
+        "Closed 0 owner edge(s) from attributes to repositories.",
         "Closed 3 owner edge(s) from links.",
         "  relationship testcar__testperson, branch branch1: 1",
         "  relationship testcar__testperson, branch main: 2",
     ]
-    assert [line.rstrip() for line in second_capture.get().splitlines()] == ["Closed 0 owner edge(s) from links."]
+    assert [line.rstrip() for line in second_capture.get().splitlines()] == [
+        "Attributes that a repository owns, before the close: 0",
+        "Closed 0 owner edge(s) from attributes to repositories.",
+        "Closed 0 owner edge(s) from links.",
+    ]
 
     assert {
         (read_branch.name, name): await _link(db=db, branch=read_branch, node_id=car_id, field_name="owner")
@@ -194,9 +200,9 @@ async def test_branch_made_before_the_upgrade_reads_no_global_link_owner_after_t
     for read_branch in (default_branch, branch):
         assert await _link(db=db, branch=read_branch, node_id=group.id, field_name="roles") == (owner.id, None)
 
-    result = await Migration088().execute(migration_input=MigrationInput(db=db))
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
     edges_after = await _edges(db=db)
-    second_result = await Migration088().execute(migration_input=MigrationInput(db=db))
+    second_result = await Migration085().execute(migration_input=MigrationInput(db=db))
 
     assert result.errors == []
     assert second_result.errors == []
@@ -227,7 +233,7 @@ async def test_link_owner_that_the_default_branch_closed_after_the_branch_start_
     assert await _link(db=db, branch=default_branch, node_id=car.id, field_name="owner") == (None, None)
     assert await _link(db=db, branch=branch, node_id=car.id, field_name="owner") == (group.id, None)
 
-    result = await Migration088().execute(migration_input=MigrationInput(db=db))
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
 
     assert result.errors == []
     assert await _link(db=db, branch=branch, node_id=car.id, field_name="owner") == (None, None)
