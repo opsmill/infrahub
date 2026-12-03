@@ -103,15 +103,15 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
     async def rollback(
         self,
         *,
-        merge_started_at: Timestamp,
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
         type(self).edge_count_before_rollback = await _count_branch_edges_at(
-            db=self.db, branch_name=self.destination_branch.name, at=merge_started_at.to_string()
+            db=self.db,
+            branch_name=self.destination_branch.name,
+            at=pre_merge_state.captured_at.to_string(),
         )
         return await super().rollback(
-            merge_started_at=merge_started_at,
             pre_merge_state=pre_merge_state,
             user_id=user_id,
         )

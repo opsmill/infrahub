@@ -23,8 +23,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class PreMergeState:
-    """In-memory state captured right before a merge writes anything, to be restored on rollback."""
+    """State captured once the merge holds the graph lock, before it writes anything, to be restored on rollback.
 
+    The rollback reverts every destination write at or after ``captured_at``.
+    """
+
+    captured_at: Timestamp
     destination_schema: SchemaBranch
     destination_schema_changed_at: str | None
     destination_schema_hash: SchemaBranchHash | None
@@ -64,12 +68,22 @@ class MergeRollbackHandler:
     async def rollback(
         self,
         *,
-        merge_started_at: Timestamp,
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
+        """Revert a failed merge, then reopen the source branch and lift the write protection.
+
+        Args:
+            pre_merge_state: State captured once the merge held the graph lock.
+            user_id: User recorded on the branches the rollback saves.
+
+        Returns:
+            True when the branch is back to OPEN. False when a step failed, leaving the branch for out-of-process
+            recovery to complete.
+
+        """
         try:
-            await self.diff_merger.rollback(merge_started_at=merge_started_at)
+            await self.diff_merger.rollback(merge_started_at=pre_merge_state.captured_at)
         except Exception:
             self.log.exception("Graph rollback failed during merge rollback")
             return False
