@@ -1,6 +1,5 @@
-import operator
-import time
 from asyncio import Event, create_task, gather, sleep, wait, wait_for
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -98,54 +97,48 @@ def test_lock_cache_key_matches_the_key_of_a_registry_lock() -> None:
     assert held.remote.name == get_lock_cache_key(name="my-repository", namespace="repository")
 
 
-async def do_nothing(id: str, wait_sec: float, lock_name: str = "test1") -> tuple[str, int, int]:
-    """Function for testing a simple lock."""
-    async with lock.registry.get(name=lock_name):
-        start_time = time.time_ns()
-        await sleep(delay=wait_sec)
-        end_time = time.time_ns()
+async def assert_exclusive_lock(make_lock: Callable[[], InfrahubLock | InfrahubMultiLock]) -> None:
+    events: list[str] = []
+    first_held = Event()
+    second_trying = Event()
+    release_first = Event()
 
-    return id, start_time, end_time
+    async def hold_first() -> None:
+        async with make_lock():
+            events.append("first acquired")
+            first_held.set()
+            await release_first.wait()
+            events.append("first releasing")
 
+    async def take_second() -> None:
+        await first_held.wait()
+        second_trying.set()
+        async with make_lock():
+            events.append("second acquired")
 
-async def do_nothing_global_graph(id: str, wait_sec: float) -> tuple[str, int, int]:
-    """Function for testing the global_graph_lock.
+    holder = create_task(hold_first())
+    taker = create_task(take_second())
+    try:
+        await wait_for(second_trying.wait(), timeout=10)
+    finally:
+        release_first.set()
+        await wait_for(gather(holder, taker), timeout=10)
 
-    After acquiring the locks, wait for the indicated amount and return the start time and the end time of the lock.
-    """
-    async with lock.registry.global_graph_lock():
-        start_time = time.time_ns()
-        await sleep(delay=wait_sec)
-        end_time = time.time_ns()
-
-    return id, start_time, end_time
+    assert events == ["first acquired", "first releasing", "second acquired"]
 
 
 @pytest.mark.usefixtures("without_registry")
 async def test_simple_infrahub_lock() -> None:
     lock.initialize_lock(local_only=True)
 
-    results = list(
-        await gather(
-            do_nothing(id="one", wait_sec=0.5),
-            do_nothing(id="two", wait_sec=1),
-        )
-    )
-
-    results.sort(key=operator.itemgetter(1))
-    assert results[0][2] <= results[1][1]
+    await assert_exclusive_lock(lambda: lock.registry.get(name="test1"))
 
 
 @pytest.mark.usefixtures("without_registry")
 async def test_multi_global_graph_lock() -> None:
     lock.initialize_lock(local_only=True)
 
-    results = await gather(
-        do_nothing_global_graph(id="one", wait_sec=0.5),
-        do_nothing_global_graph(id="two", wait_sec=1),
-    )
-
-    assert results[0][2] <= results[1][1]
+    await assert_exclusive_lock(lock.registry.global_graph_lock)
 
 
 @pytest.mark.usefixtures("without_registry")
