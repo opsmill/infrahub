@@ -70,7 +70,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-enterprise = ["bonsai>=1.5.5"]
+enterprise = ["bonsai>=1.6.0"]
 # pyarrow is only used by the SDK's line-delimited JSON importer (`infrahubctl object load`),
 # which is not exercised by the server or worker runtime. Keep it out of the default image and
 # install it explicitly (or via `infrahub-sdk[ctl]`) when the object-transfer tooling is needed.
@@ -1072,7 +1072,6 @@ invalid-assignment = "ignore"
 invalid-parameter-default = "ignore"
 no-matching-overload = "ignore"
 unresolved-attribute = "ignore"
-unsupported-operator = "ignore"
 
 [[tool.ty.overrides]]
 include = ["tests/e2e/**"]
@@ -1569,16 +1568,6 @@ include = ["backend/infrahub/transformations/**"]
 # like this so that we can reactivate them one by one.                                           #
 ##################################################################################################
 no-matching-overload = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/api/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-return-type = "ignore"
 
 [[tool.ty.overrides]]
 include = ["backend/infrahub/actions/tasks.py"]
