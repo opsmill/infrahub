@@ -180,7 +180,7 @@ The schema paths and the records hold the names after the load. An operation hol
 the load, except the kind of a `node_add` and the element name of an `element_add`, which are new.
 `operation_names_after_load` of `core/schema_change/operation_names.py` translates only the names
 before the load: the kind of every other operation, through the `node_rename` operations, and the
-element name of an `element_property` or `element_remove`, through the `element_property` operations
+element name of an `element_property`, through the `element_property` operations
 on `name` of the same kind and section. Each map is read once, because an operation never holds a
 name between two renames. Translating an `element_add` would be wrong: a load can rename a
 relationship and give its old name to a new relationship. The linker and the refusal text both use
