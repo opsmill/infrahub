@@ -22,6 +22,12 @@ from infrahub.core.schema import GenericSchema, NodeSchema, SchemaRoot, core_mod
 from infrahub.core.schema.attribute_parameters import get_attribute_parameters_class_for_kind
 from infrahub.core.schema.basenode_schema import AttributePathParsingError
 from infrahub.core.schema.definitions.deprecated import deprecated_models
+from infrahub.core.schema.definitions.internal import (
+    attribute_schema,
+    generic_schema,
+    node_schema,
+    relationship_schema,
+)
 from infrahub.core.schema.node_inheritance_handler import PROPERTIES_INHERITED_FROM_GENERIC
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.exceptions import SchemaNamespaceNotFoundError, SchemaNotFoundError, ValidationError
@@ -33,6 +39,8 @@ if TYPE_CHECKING:
 
     from infrahub_sdk.schema.generated.write import AttributeSchemaWrite
     from pydantic import BaseModel
+
+    from infrahub.core.schema.definitions.internal import SchemaNode as SchemaDefinition
 
 log = get_logger()
 
@@ -169,13 +177,34 @@ def convert_deprecated_attribute_fields(attribute: Mapping[str, Any]) -> dict[st
     return converted
 
 
+def _database_defaults_of_empty_fields(definition: SchemaDefinition) -> dict[str, Any]:
+    return {field.name: field.default_value for field in definition.attributes if field.default_to_none}
+
+
+ELEMENT_DATABASE_DEFAULTS: dict[type[NodeSchemaWrite | GenericSchemaWrite], dict[str, Any]] = {
+    NodeSchemaWrite: _database_defaults_of_empty_fields(node_schema),
+    GenericSchemaWrite: _database_defaults_of_empty_fields(generic_schema),
+}
+"""Fields that processing leaves empty but the database stores with a default, with that default."""
+
+ATTRIBUTE_DATABASE_DEFAULTS = _database_defaults_of_empty_fields(attribute_schema)
+RELATIONSHIP_DATABASE_DEFAULTS = _database_defaults_of_empty_fields(relationship_schema)
+
+
+def _fill_database_defaults(item: dict[str, Any], defaults: Mapping[str, Any]) -> None:
+    for name, default in defaults.items():
+        if item.get(name) is None:
+            item[name] = copy.deepcopy(default)
+
+
 def normalize_element_for_comparison(
     element: Mapping[str, Any], write_model: type[NodeSchemaWrite | GenericSchemaWrite]
 ) -> dict[str, Any]:
     """Return the fields of a dumped node or generic that a schema file can carry, without IDs.
 
     The attributes are converted to their current form first, so the deprecated and the current form of the
-    same value compare equal.
+    same value compare equal. An empty field that the database stores with a default holds that default, so a
+    schema processed in memory and the same schema read back from the database compare equal.
     """
     converted = dict(element)
     converted["attributes"] = [
@@ -183,10 +212,13 @@ def normalize_element_for_comparison(
     ]
     normalized = write_model.model_validate(converted).model_dump()
     normalized.pop("id", None)
+    _fill_database_defaults(normalized, ELEMENT_DATABASE_DEFAULTS[write_model])
     for attribute in normalized["attributes"]:
         attribute.pop("id", None)
+        _fill_database_defaults(attribute, ATTRIBUTE_DATABASE_DEFAULTS)
     for relationship in normalized["relationships"]:
         relationship.pop("id", None)
+        _fill_database_defaults(relationship, RELATIONSHIP_DATABASE_DEFAULTS)
     return normalized
 
 
