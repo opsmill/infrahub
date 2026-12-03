@@ -12,7 +12,7 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { CATEGORIES } from "@/entities/diff/domain/model/check";
 import { failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
-import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
+import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 
 import { ChecksCategory } from "./checks-category";
 import { ChecksPies, ChecksSummary } from "./checks-summary";
@@ -35,7 +35,7 @@ export const Checks = ({
   const [lastRequestAt, setLastRequestAt] = React.useState(0);
   // Counts the runs started from outside a card, which make a page of checks kept after a card action out of date.
   const [runCount, setRunCount] = React.useState(0);
-  const query = useGetValidatorsQuery({ proposedChangeId }, { poll: true, lastRequestAt });
+  const query = useGetLiveValidatorsQuery({ proposedChangeId }, lastRequestAt);
   const validators = query.data ?? NO_VALIDATORS;
   const actions = useCheckActions({
     proposedChangeId,

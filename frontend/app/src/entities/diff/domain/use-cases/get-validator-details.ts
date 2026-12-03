@@ -15,7 +15,7 @@ export async function getValidatorDetails(params: GetValidatorDetailsParams) {
   return data?.CoreValidator?.edges?.[0]?.node ?? null;
 }
 
-export type GetValidatorDetailsResult = Awaited<ReturnType<typeof getValidatorDetails>>;
+type GetValidatorDetailsResult = Awaited<ReturnType<typeof getValidatorDetails>>;
 
 type CheckEdges = NonNullable<NonNullable<GetValidatorDetailsResult>["checks"]["edges"]>;
 type CheckEdge = CheckEdges extends ReadonlyArray<infer Edge> ? Edge : never;

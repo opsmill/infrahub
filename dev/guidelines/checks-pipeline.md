@@ -28,15 +28,20 @@ verify ordering across pagination. Assess retry eligibility separately from resu
 - Keep polling the validator list for a while after a request, not only while a validator runs:
   `CoreProposedChangeRunCheck` submits a workflow and returns `ok` before any validator is queued
   (`backend/infrahub/graphql/mutations/proposed_change.py`).
-- Send `check_type: USER` or `check_type: REPOSITORY`, never both: they start the same repository
-  checks flow (`run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py`), so
-  both requests run it twice.
+- Send `check_type: USER` or `check_type: REPOSITORY`, never both: `run_proposed_change_pipeline`
+  in `backend/infrahub/proposed_change/tasks.py` submits the same
+  `REQUEST_PROPOSED_CHANGE_REPOSITORY_CHECKS` workflow for both, so both requests run it twice.
 - Disable a failed-only artifact retry (`retry_failed_only`) while the definition runs: the
-  workflow refuses it after the mutation returned `ok` (`_ensure_failed_retry_is_possible`).
+  workflow refuses it after the mutation returned `ok` (`_ensure_failed_retry_is_possible` in the
+  same module).
 - Do not count a check whose conclusion is `unknown` as failed while its validator runs: the checks
   being rendered have that conclusion until their result arrives.
 - Do not expect every validator of a requested check type to run, and end a pending state when the
-  wait for it ends: the pipeline skips the data integrity check when the branch changes no node
-  (`has_node_changes`), skips the schema integrity check when it changes no data
-  (`has_data_changes`), and, for a source branch synced with Git, runs only the repository checks
-  when a Git repository has merge conflicts (`_validate_repository_merge_conflicts`).
+  wait for it ends. The pipeline runs a check only when the branch gives it something to check:
+  - the data integrity check when the branch changes a node, and the schema integrity check when
+    it changes a node or the schema (`has_node_changes`, `has_data_changes` in
+    `backend/infrahub/proposed_change/branch_diff.py`)
+  - an artifact definition when the branch changes the definition, its query, its Transformation
+    file or the data it reads
+  - only the repository checks when a Git repository of a source branch synced with Git has merge
+    conflicts (`_validate_repository_merge_conflicts` in `tasks.py`)

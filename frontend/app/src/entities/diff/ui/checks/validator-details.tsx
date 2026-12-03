@@ -16,8 +16,10 @@ import { Pagination } from "@/shared/components/ui/pagination";
 import usePagination from "@/shared/hooks/usePagination";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { KIND_LABELS } from "@/entities/diff/domain/model/check";
 import {
   failedCountOf,
+  hasFailedToRun,
   hasId,
   isArtifactValidator,
   isValidatorRunning,
@@ -29,7 +31,7 @@ import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-u
 
 import { CheckCard } from "./check";
 import { ActionsMenu, type ScopeAction } from "./checks-actions";
-import { KIND_LABELS, nameOf, plural } from "./checks-text";
+import { nameOf, plural } from "./checks-text";
 import type { RunState } from "./use-run-tracker";
 import { ValidatorStateIcon } from "./validator";
 
@@ -125,13 +127,32 @@ function ValidatorHeader({
   );
 }
 
+const LOADING = "Loading the latest results…";
+
+function EmptyChecks({ validator, isStarting }: { validator: ValidatorItem; isStarting: boolean }) {
+  if (isStarting || isValidatorRunning(validator)) {
+    return <NoDataFound title="No results yet" message="The results show here as the run goes." />;
+  }
+  if (hasFailedToRun(validator)) {
+    return (
+      <NoDataFound
+        title="No result recorded"
+        message="This check failed without recording a result. Run all in its menu runs it again."
+      />
+    );
+  }
+  return <NoDataFound message="No checks found." />;
+}
+
 function ValidatorChecks({
   validator,
+  isStarting,
   runCount,
   checkAction,
   runStateOf,
 }: {
   validator: ValidatorItem;
+  isStarting: boolean;
   runCount: number;
   checkAction: (check: CheckItem) => ScopeAction | undefined;
   runStateOf: (check: CheckItem) => RunState | undefined;
@@ -161,7 +182,7 @@ function ValidatorChecks({
   if (checks.length === 0) {
     return (
       <Col className="gap-0">
-        <NoDataFound message="No checks found." />
+        <EmptyChecks validator={validator} isStarting={isStarting} />
         {validator.checks.count > 0 && (
           <Pagination count={validator.checks.count} urlKey={paginationKey} />
         )}
@@ -176,8 +197,10 @@ function ValidatorChecks({
   const withPinnedPage = (action?: ScopeAction): ScopeAction | undefined =>
     action && {
       ...action,
+      // The cards of the previous page or run stay on screen while the next ones load, with out-of-date actions.
+      reason: action.reason ?? (isPlaceholderData ? LOADING : undefined),
       onPress: () => {
-        if (!pinnedIds && !isPlaceholderData) {
+        if (!pinnedIds) {
           setPinned({ pageKey, ids: checks.map((check) => check.id) });
         }
         action.onPress();
@@ -228,6 +251,7 @@ export function ValidatorDetails({
       <ValidatorHeader validator={validator} isStarting={isStarting} actions={actions} />
       <ValidatorChecks
         validator={validator}
+        isStarting={isStarting}
         runCount={runCount}
         checkAction={checkAction}
         runStateOf={runStateOf}

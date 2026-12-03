@@ -7,7 +7,7 @@ import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
+import { type Category, CHECK_TYPES, type ValidatorKind } from "@/entities/diff/domain/model/check";
 import {
   canRetry,
   checkTypesRunBy,
@@ -157,11 +157,23 @@ export function useCheckActions({
     });
   };
 
+  const nothingToRetryReason = (scope: ValidatorItem[], failed: number) => {
+    if (failed > 0 || scope.some(isBusy)) return;
+    return scope.some(hasFailedToRun) ? NO_FAILED_CHECK : NOTHING_FAILED;
+  };
+
+  /** A request of user-defined or repository checks runs both types, so either running makes the other busy. */
+  const isRunBy = (kinds: ValidatorKind[]) => {
+    const types = checkTypesToRun(kinds).flatMap(checkTypesRunBy);
+    return (v: ValidatorItem) => types.includes(CHECK_TYPES[v.__typename]) && isBusy(v);
+  };
+
   const retryLabel = (failed: number) =>
     failed > 0 ? `Retry ${formatNumberDisplay(failed)} failed` : "Retry failed";
 
   const summary = {
     retryableCount: retryableCountOf(validators),
+    retryLabel: retryLabel(retryableCountOf(validators) || sumBy(validators, failedCountOf)),
     retryReason: reasonFor(
       "summary:retry",
       validators.some(canRetryNow) ? undefined : WAIT_FOR_RUN
@@ -227,7 +239,10 @@ export function useCheckActions({
         key: "run",
         label: "Run all",
         description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
-        reason: reasonFor(runKey),
+        reason: reasonFor(
+          runKey,
+          validators.some(isRunBy(category.kinds)) ? WAIT_FOR_RUN : undefined
+        ),
         onPress: () =>
           send({
             key: runKey,
@@ -237,7 +252,7 @@ export function useCheckActions({
       },
       {
         key: "retry",
-        // Failures of a definition that still runs are left out of the retry, so the label leaves them out while any can retry.
+        // The retry leaves out the failures of a definition that still runs, so the label does when any can retry.
         label: retryLabel(retryableCountOf(scope) || failed),
         description:
           failed === 0
@@ -249,9 +264,7 @@ export function useCheckActions({
           retryKey,
           scope.some(canRetryNow)
             ? undefined
-            : failed === 0 && !scope.some(isBusy)
-              ? NOTHING_FAILED
-              : WAIT_FOR_RUN
+            : (nothingToRetryReason(scope, failed) ?? WAIT_FOR_RUN)
         ),
         onPress: () => retry(scope, retryKey, `in ${label}`),
       },
@@ -301,6 +314,18 @@ export function useCheckActions({
     close: () => setConfirmRunAll(undefined),
     run: async () => {
       if (!confirmRunAll) return;
+      const latest = validators.find((v) => v.id === confirmRunAll.id);
+      // The definition can start running while the dialog is open, and a second run would reset it.
+      if (!latest || isBusy(latest)) {
+        setConfirmRunAll(undefined);
+        toast(
+          <Alert
+            type={ALERT_TYPES.INFO}
+            message={`${nameOf(confirmRunAll)} is running; wait for the run to finish.`}
+          />
+        );
+        return;
+      }
       const accepted = await send({
         key: confirmKey,
         entries: [

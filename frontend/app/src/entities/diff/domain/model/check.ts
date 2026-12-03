@@ -32,6 +32,15 @@ export type ValidatorFields = {
 
 export type CheckFields = { conclusion: AttributeValue };
 
+export const KIND_LABELS: Record<ValidatorKind, string> = {
+  CoreArtifactValidator: "Artifact",
+  CoreDataValidator: "Data",
+  CoreSchemaValidator: "Schema",
+  CoreGeneratorValidator: "Generator",
+  CoreRepositoryValidator: "Repository",
+  CoreUserValidator: "User-defined",
+};
+
 export type Category = {
   id: string;
   label: string;
@@ -39,7 +48,7 @@ export type Category = {
   alwaysShown?: boolean;
 };
 
-/** Data, schema and repository checks run for every proposed change, so only their category is always listed. */
+/** Data, schema and repository checks are the pipeline's own checks, so only their category is always listed. */
 export const CATEGORIES: Category[] = [
   { id: "artifacts", label: "Artifacts", kinds: ["CoreArtifactValidator"] },
   { id: "generators", label: "Generators", kinds: ["CoreGeneratorValidator"] },
@@ -70,7 +79,10 @@ export const CHECK_TYPES: Record<ValidatorKind, CheckType> = {
   CoreUserValidator: "USER",
 };
 
-/** Check types that hold one check per target, so their failures stay valid while one target runs again. */
+/**
+ * Check types that record one check per target and update it when that target finishes, so their failures stay valid
+ * during a run.
+ */
 export const KINDS_WITH_TARGETS: ValidatorKind[] = [
   "CoreArtifactValidator",
   "CoreGeneratorValidator",

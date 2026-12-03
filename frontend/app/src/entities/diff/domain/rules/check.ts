@@ -42,13 +42,13 @@ export const hasFailedToRun = (validator: ValidatorFields) =>
 export const canRetry = (validator: ValidatorFields) =>
   !isValidatorRunning(validator) && validator.failed_checks.count > 0;
 
-/** Validators that failed or still run, then the ones that passed, each group in the order the API returns them. */
+/** The API order is kept within each group, so a list does not reshuffle between two polls. */
 export const needsAttentionFirst = <T extends ValidatorFields>(validators: T[]) => [
   ...validators.filter((v) => !hasPassed(v)),
   ...validators.filter(hasPassed),
 ];
 
-/** A check whose latest result failed, or did not finish. */
+/** A check that did not finish is retried as a failed one, as the backend does. */
 export const isUnresolved = (check: CheckFields) =>
   check.conclusion?.value === VALIDATION_CONCLUSIONS.FAILURE ||
   check.conclusion?.value === VALIDATION_CONCLUSIONS.UNKNOWN;

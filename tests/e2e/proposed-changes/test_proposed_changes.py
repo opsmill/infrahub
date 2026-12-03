@@ -28,7 +28,7 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from helpers import generate_random_branch_name, save_screenshot_for_docs
+from helpers import Deadline, generate_random_branch_name, save_screenshot_for_docs
 from playwright.async_api import expect
 
 pytestmark = pytest.mark.shard_branches_repo
@@ -175,8 +175,11 @@ class TestProposedChangesCreateEditMerge:
         await admin_page.get_by_label("Tabs").get_by_text("CI Pipeline").click()
 
         # Reload page until we have successful checks
+        deadline = Deadline("every check of the proposed change to pass")
         while not await admin_page.get_by_test_id("checks-summary").get_by_text(ALL_CHECKS_PASSED).is_visible():
+            await deadline.tick()
             await admin_page.reload()
+            await expect(admin_page.get_by_test_id("checks-summary")).to_be_visible()
 
         # merge proposed change and update UI
         await admin_page.get_by_test_id("proposed-change-action-button-select").click()

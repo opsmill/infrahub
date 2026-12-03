@@ -6,15 +6,6 @@ import type { ValidatorKind } from "@/entities/diff/domain/model/check";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
-export const KIND_LABELS: Record<ValidatorKind, string> = {
-  CoreArtifactValidator: "Artifact",
-  CoreDataValidator: "Data",
-  CoreSchemaValidator: "Schema",
-  CoreGeneratorValidator: "Generator",
-  CoreRepositoryValidator: "Repository",
-  CoreUserValidator: "User-defined",
-};
-
 /** Only artifact checks can retry or run some of their checks; the other types run as a whole. */
 export const RUN_KIND_DESCRIPTIONS: Record<ValidatorKind, string> = {
   CoreArtifactValidator: "Renders the artifacts that this branch changes, as the pipeline does",
@@ -55,7 +46,7 @@ export type StateTone = "none" | "failed" | "running" | "passed";
 
 const STARTING = "Starting the requested checks…";
 
-/** The headline and the one detail line of the summary banner, from the state of the checks. */
+/** At most one detail line, so the text fits the banner's fixed two-line height while checks run. */
 export const bannerText = ({
   hasValidators,
   checkCount,

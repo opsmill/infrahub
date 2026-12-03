@@ -56,7 +56,7 @@ describe("check rules", () => {
     expect(failed).toBe(2);
   });
 
-  test("says a validator failed to run when it did not pass and recorded no failed check", () => {
+  test("says a validator failed to run only once it finished without passing and without a failed check", () => {
     // GIVEN
     const validator = generateOtherValidator("CoreUserValidator", {
       conclusion: { value: "failure" },

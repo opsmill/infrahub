@@ -9,8 +9,8 @@ import { proposedChangeValidatorsKeys } from "@/entities/diff/ui/queries/diff.qu
 
 /** How often the checks refetch while a validator is queued or in progress. */
 export const CHECKS_POLL_INTERVAL_MS = 5000;
-/** How long a request may take to queue its validators before the page stops waiting for them. */
-export const RUN_START_WINDOW_MS = 60_000;
+/** A pipeline updates the branch diff before it queues its validators, which can take most of a minute. */
+export const RUN_START_WINDOW_MS = 120_000;
 const FAST_POLL_INTERVAL_MS = 1000;
 const FAST_POLL_WINDOW_MS = 15_000;
 
@@ -30,20 +30,22 @@ export const validatorsPollInterval = ({
   return false;
 };
 
-export const useGetValidatorsQuery = (
-  params: GetValidatorsParams,
-  { poll = false, lastRequestAt = 0 }: { poll?: boolean; lastRequestAt?: number } = {}
-) => {
-  return useQuery(
-    queryOptions({
-      queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(params.proposedChangeId),
-      queryFn: () => getValidators(params),
-      refetchInterval: ({ state }) =>
-        poll &&
-        validatorsPollInterval({
-          sinceRequest: Date.now() - lastRequestAt,
-          isRunning: !!state.data?.some(isValidatorRunning),
-        }),
-    })
-  );
-};
+const getValidatorsQueryOptions = (params: GetValidatorsParams) =>
+  queryOptions({
+    queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(params.proposedChangeId),
+    queryFn: () => getValidators(params),
+  });
+
+export const useGetValidatorsQuery = (params: GetValidatorsParams) =>
+  useQuery(getValidatorsQueryOptions(params));
+
+/** The interval applies to this observer only, and every observer of the key receives the refreshed list. */
+export const useGetLiveValidatorsQuery = (params: GetValidatorsParams, lastRequestAt: number) =>
+  useQuery({
+    ...getValidatorsQueryOptions(params),
+    refetchInterval: ({ state }) =>
+      validatorsPollInterval({
+        sinceRequest: Date.now() - lastRequestAt,
+        isRunning: !!state.data?.some(isValidatorRunning),
+      }),
+  });

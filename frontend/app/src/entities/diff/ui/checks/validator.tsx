@@ -25,6 +25,26 @@ export function ValidatorStateIcon({
   return <StateIcon tone={hasPassed(validator) ? "passed" : "failed"} />;
 }
 
+function RowStatus({
+  running,
+  isStarting,
+  failed,
+}: {
+  running: boolean;
+  isStarting: boolean;
+  failed: number;
+}) {
+  if (running) return <span className="shrink-0 text-foreground-muted text-xs">Running</span>;
+  if (isStarting) return <span className="shrink-0 text-foreground-muted text-xs">Starting…</span>;
+  if (failed === 0) return null;
+  return (
+    <Badge variant="red" className="shrink-0 tabular-nums">
+      {formatNumberDisplay(failed)}
+      <span className="sr-only"> failed</span>
+    </Badge>
+  );
+}
+
 export function ValidatorListItem({
   validator,
   isStarting,
@@ -64,18 +84,7 @@ export function ValidatorListItem({
         <span className="min-w-0 flex-1 truncate font-medium" title={name}>
           {name}
         </span>
-        {running || isStarting ? (
-          <span className="shrink-0 text-foreground-muted text-xs">
-            {running ? "Running" : "Starting…"}
-          </span>
-        ) : (
-          failed > 0 && (
-            <Badge variant="red" className="shrink-0 tabular-nums">
-              {formatNumberDisplay(failed)}
-              <span className="sr-only"> failed</span>
-            </Badge>
-          )
-        )}
+        <RowStatus running={running} isStarting={isStarting} failed={failed} />
       </button>
       <HoverReveal group="item" showOnTouch={selected}>
         <ActionsMenu actions={actions} label={`Actions for ${name}`} />

@@ -5,9 +5,8 @@ import { sumBy } from "remeda";
 import { Col, Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
-import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { CATEGORIES, VALIDATOR_KINDS } from "@/entities/diff/domain/model/check";
+import { CATEGORIES, KIND_LABELS, VALIDATOR_KINDS } from "@/entities/diff/domain/model/check";
 import {
   failedCountOf,
   hasFailedToRun,
@@ -17,7 +16,7 @@ import {
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
-import { bannerText, KIND_LABELS, plural } from "./checks-text";
+import { bannerText, plural } from "./checks-text";
 import type { useCheckActions } from "./use-check-actions";
 
 type Slice = { name: string; value: number; word?: string; className?: string };
@@ -25,11 +24,11 @@ type Slice = { name: string; value: number; word?: string; className?: string };
 const EMPTY = "Empty";
 
 const pieData = (validators: ValidatorItem[]): Slice[] => {
+  if (validators.length === 0) return [{ name: EMPTY, value: 1 }];
   const count = (fn: (v: ValidatorItem) => boolean) => validators.filter(fn).length;
   const success = count(hasPassed);
   const running = count(isValidatorRunning);
   const failure = validators.length - success - running;
-  if (validators.length === 0) return [{ name: EMPTY, value: 1 }];
   return [
     { name: "Success", word: "passed", value: success, className: "text-success-strong" },
     { name: "In progress", word: "running", value: running, className: "text-warning-strong" },
@@ -165,7 +164,7 @@ export function ChecksSummary({
           ) : (
             <>
               <Icon icon="mdi:reload" />
-              Retry {formatNumberDisplay(summary.retryableCount || totalFailed)} failed
+              {summary.retryLabel}
             </>
           )}
         </GuardedButton>

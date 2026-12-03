@@ -11,5 +11,5 @@ export const getValidators = async ({ proposedChangeId }: GetValidatorsParams) =
   return data.CoreValidator.edges.map((edge) => edge.node).filter(hasId);
 };
 
-export type GetValidatorsResult = Awaited<ReturnType<typeof getValidators>>;
+type GetValidatorsResult = Awaited<ReturnType<typeof getValidators>>;
 export type ValidatorItem = GetValidatorsResult[number];

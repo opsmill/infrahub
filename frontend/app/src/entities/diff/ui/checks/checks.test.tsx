@@ -574,7 +574,51 @@ describe("CI Pipeline tab", () => {
     await expect
       .element(component.getByRole("button", { name: /^startup_config/ }).getByText("Running"))
       .toBeVisible();
+    await expect.element(component.getByText("Queued")).not.toBeInTheDocument();
     expect(component.getByText("Running…", { exact: true }).query()).toBeNull();
+  });
+
+  test("disables Run all of a category while one of its checks runs, so a second run does not reset it", async () => {
+    // GIVEN
+    givenValidators([
+      generateArtifactValidator({ id: "artifact-1", state: { value: "in_progress" } }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for Artifacts" }).click();
+
+    // THEN
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Run all/ })
+          .getByText("Wait for the current run to finish")
+      )
+      .toBeVisible();
+  });
+
+  test("points to Run all when the only problem of a category is a check that failed to run", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreDataValidator", {
+        conclusion: { value: "failure" },
+        failed_checks: { count: 0 },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for System checks" }).click();
+
+    // THEN
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Retry failed/ })
+          .getByText("It recorded no failed check to retry; use Run all")
+      )
+      .toBeVisible();
   });
 
   test("shows the retried artifact as queued and its definition as starting before the backend queues them", async () => {
