@@ -33,11 +33,13 @@ const nodesRelationship = generateRelationshipSchema({
 
 interface ClusterRow {
   id: string;
+  __typename: string;
   nodes: NodeRelationshipMany;
 }
 
 const buildCluster = (peerCount: number): ClusterRow => ({
   id: "cluster-1",
+  __typename: "TestingCluster",
   nodes: {
     edges: Array.from({ length: peerCount }, (_, index) => ({
       node: {
