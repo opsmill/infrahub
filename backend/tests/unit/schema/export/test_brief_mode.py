@@ -389,8 +389,7 @@ def test_brief_export_leaves_out_a_label_equal_to_the_derived_label(schema_expor
 def test_brief_export_writes_include_in_menu_only_when_it_differs_from_the_database_default(
     schema_exporter: SchemaExporter, stored_value: bool, expected_fields: dict[str, Any]
 ) -> None:
-    source = load_on_new_baseline(_device_schema())
-    source.get_node(name="TestingDevice", duplicate=False).include_in_menu = stored_value
+    source = load_on_new_baseline(_device_schema(include_in_menu=stored_value))
 
     with capture_logs() as records:
         document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.BRIEF, namespaces=None)
