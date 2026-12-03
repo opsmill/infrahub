@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
+import httpx
+from prefect import get_run_logger
 from prefect.context import AsyncClientContext, FlowRunContext
+from prefect.exceptions import ObjectNotFound
 from prefect.runtime import flow_run
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
@@ -36,7 +39,8 @@ async def add_tags(
     Tags are applied via the Prefect API and appear in the Prefect UI, enabling operators
     to filter flow runs by branch, related node, or custom labels. The update goes through
     the running flow's Prefect client, so it opens no connection of its own. A run without a
-    workflow-type tag, such as a flow called from another flow, takes the one of its closest parent run.
+    workflow-type tag, such as a flow called from another flow, takes the one of its closest parent run;
+    when a parent run cannot be read, the run gets no workflow-type tag.
 
     Args:
         branches: Branch names to tag. Each becomes a WorkflowTag.BRANCH tag.
@@ -68,7 +72,11 @@ async def add_tags(
         new_tags.add(WorkflowTag.DATABASE_CHANGE.render())
     async with AsyncClientContext.get_or_create() as client_ctx:
         if not any(tag.startswith(WORKFLOW_TYPE_TAG_PREFIX) for tag in new_tags):
-            new_tags.update(await _inherited_workflow_type_tags(client=client_ctx.client))
+            # The inherited type only helps filtering, so a failed read must not replace the error a failure path raises.
+            try:
+                new_tags.update(await _inherited_workflow_type_tags(client=client_ctx.client))
+            except (ObjectNotFound, httpx.HTTPError):
+                get_run_logger().warning("Failed to read the workflow type of a parent flow run", exc_info=True)
         await client_ctx.client.update_flow_run(flow_run_id=current_flow_run_id, tags=list(new_tags))
 
 

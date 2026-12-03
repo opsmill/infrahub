@@ -94,3 +94,41 @@ async def test_add_tags_adds_no_workflow_type_when_no_parent_has_one(prefect_cli
     child_run = await prefect_client.read_flow_run(flow_run_id=UUID(child_run_id))
 
     assert set(child_run.tags) == {"infrahub.app", "infrahub.app/branch/feature"}
+
+
+@flow(name="add-tags-untyped-parent-under-test")
+async def _untyped_parent_flow() -> str:
+    return await _child_tagging_flow()
+
+
+@flow(name="add-tags-grandparent-under-test")
+async def _grandparent_flow(run_tags: list[str]) -> str:
+    async with get_client() as client:
+        await client.update_flow_run(flow_run_id=UUID(flow_run.id), tags=run_tags)
+    return await _untyped_parent_flow()
+
+
+async def test_add_tags_gives_a_child_flow_the_workflow_type_of_a_grandparent_past_an_untyped_parent(
+    prefect_client: PrefectClient,
+) -> None:
+    child_run_id = await _grandparent_flow(run_tags=[INTERNAL_TYPE_TAG])
+
+    child_run = await prefect_client.read_flow_run(flow_run_id=UUID(child_run_id))
+
+    assert set(child_run.tags) == {"infrahub.app", "infrahub.app/branch/feature", INTERNAL_TYPE_TAG}
+
+
+async def test_add_tags_still_tags_a_child_flow_when_its_parent_run_cannot_be_read(
+    prefect_client: PrefectClient,
+) -> None:
+    async def parent_task_run_not_found(response: httpx.Response) -> None:
+        request = response.request
+        if request.method == "GET" and "/task_runs/" in request.url.path:
+            response.status_code = 404
+
+    async with AsyncClientContext(httpx_settings={"event_hooks": {"response": [parent_task_run_not_found]}}):
+        child_run_id = await _parent_flow(run_tags=[INTERNAL_TYPE_TAG])
+
+    child_run = await prefect_client.read_flow_run(flow_run_id=UUID(child_run_id))
+
+    assert set(child_run.tags) == {"infrahub.app", "infrahub.app/branch/feature"}
