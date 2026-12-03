@@ -1062,11 +1062,15 @@ class SchemaBranch:
             unique_attrs_in_attrs = {
                 attr_schema.name for attr_schema in node_schema.unique_attributes if not attr_schema.inherited
             }
-            if unique_attrs_in_attrs == unique_attrs_in_constraints:
+            attrs_to_make_unique = {
+                attr_name
+                for attr_name in unique_attrs_in_constraints - unique_attrs_in_attrs
+                if not node_schema.get_attribute(name=attr_name).unique
+            }
+            attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
+            if not attrs_to_make_unique and not attrs_to_add_to_constraints:
                 continue
 
-            attrs_to_make_unique = unique_attrs_in_constraints - unique_attrs_in_attrs
-            attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
             node_schema = self.get(name=name, duplicate=True)
 
             for attr_name in attrs_to_make_unique:

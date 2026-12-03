@@ -550,6 +550,104 @@ def test_hfid_constraint_step_stores_only_the_nodes_it_adds_the_constraint_to(
     assert schema_branch.get(name="TestCar", duplicate=False).uniqueness_constraints == [["name__value"]]
 
 
+def _labelled_device_schema(
+    node_attributes: list[AttributeSchema], node_constraints: list[list[str]] | None = None
+) -> SchemaRoot:
+    return SchemaRoot(
+        generics=[
+            GenericSchema(
+                name="Labelled",
+                namespace="Testing",
+                attributes=[
+                    AttributeSchema(name="name", kind="Text", unique=True),
+                    AttributeSchema(name="serial", kind="Text", optional=True),
+                ],
+            )
+        ],
+        nodes=[
+            NodeSchema(
+                name="Device",
+                namespace="Testing",
+                inherit_from=["TestingLabelled"],
+                attributes=node_attributes,
+                uniqueness_constraints=node_constraints,
+            )
+        ],
+    )
+
+
+@dataclass
+class UniquenessSyncTestCase:
+    name: str
+    node_attributes: list[AttributeSchema]
+    node_constraints: list[list[str]] | None
+    expected_unique_attributes: list[str]
+    expected_constraints: list[list[str]]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UniquenessSyncTestCase(
+            name="inherited_unique_attribute_in_inherited_constraint",
+            node_attributes=[],
+            node_constraints=None,
+            expected_unique_attributes=["name"],
+            expected_constraints=[["name__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="inherited_attribute_made_unique_by_a_node_constraint",
+            node_attributes=[],
+            node_constraints=[["serial__value"]],
+            expected_unique_attributes=["name", "serial"],
+            expected_constraints=[["serial__value"], ["name__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="local_unique_attribute_added_to_the_constraints",
+            node_attributes=[AttributeSchema(name="asset_tag", kind="Text", unique=True)],
+            node_constraints=None,
+            expected_unique_attributes=["asset_tag", "name"],
+            expected_constraints=[["name__value"], ["asset_tag__value"]],
+        ),
+        UniquenessSyncTestCase(
+            name="local_attribute_made_unique_by_a_node_constraint",
+            node_attributes=[AttributeSchema(name="asset_tag", kind="Text")],
+            node_constraints=[["asset_tag__value"]],
+            expected_unique_attributes=["asset_tag", "name"],
+            expected_constraints=[["asset_tag__value"], ["name__value"]],
+        ),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_uniqueness_sync_of_a_node_that_inherits_a_unique_attribute(test_case: UniquenessSyncTestCase) -> None:
+    schema_branch = SchemaBranch(cache={}, name="test")
+    schema_branch.load_schema(
+        schema=_labelled_device_schema(
+            node_attributes=test_case.node_attributes, node_constraints=test_case.node_constraints
+        )
+    )
+    schema_branch.process()
+
+    device = schema_branch.get(name="TestingDevice", duplicate=False)
+    assert sorted(attribute.name for attribute in device.unique_attributes) == test_case.expected_unique_attributes
+    assert device.uniqueness_constraints == test_case.expected_constraints
+
+
+def test_uniqueness_sync_stores_nothing_on_a_processed_node_that_inherits_a_unique_attribute() -> None:
+    cache = StoreRecordingCache()
+    schema_branch = SchemaBranch(cache=cache, name="test")
+    schema_branch.load_schema(schema=_labelled_device_schema(node_attributes=[]))
+    schema_branch.process()
+    device = schema_branch.get(name="TestingDevice", duplicate=False)
+    assert device.get_attribute(name="name").inherited is True
+    assert device.uniqueness_constraints == [["name__value"]]
+    cache.stored_hashes.clear()
+
+    schema_branch.sync_uniqueness_constraints_and_unique_attributes()
+
+    assert cache.stored_kinds == []
+
+
 def test_rejects_malformed_existing_constraint_with_corrected_hfid(car_person_schema_root: SchemaRoot) -> None:
     schema_branch = _load_processed_branch(schema_root=car_person_schema_root)
     node = schema_branch.get(name="TestCar", duplicate=False)
