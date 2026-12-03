@@ -98,8 +98,13 @@ starts any container when the value is missing or empty.
 - The evaluation state one second before day 30 is `evaluation` with 1 day left; at day 30 it is
   `evaluation_ended` with 0 days since the end.
 - `infrahub db reset-deployment-id` does not change the evaluation start.
-- An `infrahub upgrade` that loaded the Root node before a server recorded the start, and saves it after,
-  writes the value back as empty; the next start records it again. Not prevented; documented.
+- A whole-node save of the Root node (the upgrade saves it after each migration) never writes the
+  evaluation start, so a Root node loaded before the start was recorded cannot clear it.
+- `eval` is accepted but no start is recorded yet (the upgrade runs before the first server start): the
+  state is an evaluation with the full 30 days from now, and nothing is written. The Community helper
+  `evaluation_status(started_at=now, now=now)` gives it; the contract in `licensing.md` states it.
+- The `all_users` banner audience includes visitors who are not signed in when anonymous access is on.
+  The UI follows `banner`, not `state`.
 
 ## Requirements
 

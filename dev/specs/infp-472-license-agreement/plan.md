@@ -42,6 +42,12 @@ GraphQL change, no CI change.
 - `banner_for(status) -> Banner`: exhaustive `match`; `evaluation_ended` → `ALL_USERS`, not dismissible;
   every other state → `NONE`, not dismissible.
 
+Contract for a replacing service, stated in `licensing.md`: with `eval` accepted and no start recorded
+yet, report `evaluation_status(started_at=now, now=now)` and write nothing outside `on_startup`. The plan
+puts the 30-day arithmetic and the Root record in Community as helpers that a replacing service calls; the
+rules that decide when to call them stay in the replacing edition (the design doc places both there; this
+only moves shared, edition-neutral code).
+
 ### `backend/infrahub/license/service.py`
 
 ```python
@@ -69,6 +75,9 @@ pure `may_start` serves both; the write sits in `on_startup`.
 ### `backend/infrahub/license/startup.py` (new)
 
 `async apply_license_at_startup(service, db) -> None`, called by both processes:
+
+The start check runs before the process connects to the database (it reads only settings), and steps 2–3
+run inside a database session after `validate_graph_version`.
 
 1. `if not license_allows_start(service)`: raise `LicenseAgreementNotAcceptedError` (subclass of
    `infrahub.exceptions.Error`) whose message names `LICENSE_AGREEMENT_ENV_VAR` and says the API servers and
@@ -134,6 +143,10 @@ regenerated (`uv run invoke docs.generate`).
 
   The dummy write takes the node's write lock before the read, so two concurrent transactions store one
   value. Times are stored with `Timestamp(...).to_string()` and parsed back to UTC datetimes.
+- Whole-node saves never write the value: `Root._exclude_attrs` adds `evaluation_started_at` (so `to_db`
+  leaves it out) and Root updates use a new `RootNodeUpdateQuery` with `SET n += $node_prop`, chosen through
+  a `_update_query` class attribute on `StandardNode` (default `StandardNodeUpdateQuery`). A Root node loaded
+  before the start was recorded therefore cannot clear it when the upgrade saves it after a migration.
 - No migration and no `GRAPH_VERSION` change.
 
 ### Dependencies and startup
@@ -183,11 +196,15 @@ drops a `None` license so Community snapshots are unchanged (check how `model_du
   `docker-compose-cluster.test.yml`: `INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}`
   on every server and task-worker service (no default value). `container.py`: in the Enterprise branch,
   raise a clear error naming `INFRAHUB_TESTING_LICENSE_AGREEMENT` before any container starts when it is
-  unset or blank; no default in the env map. Unit test of that check without Docker.
+  unset or blank; no default in the env map; the value is written into the generated `.env` file the same
+  way as the other `INFRAHUB_TESTING_` values. Unit test of that check without Docker.
 
 ### Removed
 
-`license/middleware.py`, the license content, failure reasons, notice modes and enforcing release,
+Revert `pyproject.toml` and `uv.lock` to `develop` (`pyjwt[crypto]` was for stage 2 keys; no new
+dependency). Delete `license/middleware.py`, `backend/tests/adapters/license.py` (or reduce it to a
+replaceable service for tests), `tests/unit/license/test_middleware.py`, `test_notices.py`, every
+`INFRAHUB_LICENSE_KEY` text (reporting, `dev/README.md`, `backend/AGENTS.md`), the license content, failure reasons, notice modes and enforcing release,
 `tests/component/api/test_license_header.py`, `test_license_key_never_leaks.py`, the key setting, and
 their tests. `test_license_startup_log.py` and the reporting tests are rewritten.
 
@@ -206,17 +223,28 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
 - Component (real database): repository record/get, concurrent record (`asyncio.gather` of two records in
   separate sessions), `NULL` text counts as empty, a Root save keeps the value, a Root stored without the
   property reads `None`; `/api/info` per state with a replaced service, anonymous access on and off;
-  `/api/config` has no `license`; API server startup refuses with a "no" service; telemetry gatherer with a
-  replaced service; worker setup logs the license line (existing helper test class).
+  `/api/config` has no `license`; API server startup refuses with a "no" service; the task worker setup
+  refuses with a "no" service; telemetry gatherer with a replaced service; worker setup logs the license line
+  (existing helper test class). The concurrency test runs several records at once in separate sessions and
+  repeats, asserting one stored value each time.
+- Telemetry: the payload is dumped with `model_dump(mode="json", exclude_none=...)` only for the `license`
+  key (`exclude={"license"}` when it is `None`), because the checksum covers the dumped dictionary.
 
 ## Constitution check
 
-No `.specify/memory/constitution.md` rule is broken: no new dependency, no GraphQL change, generated files
-regenerated, docs and changelog in the same change.
+`dev/constitution.md` (linked from `.specify/memory/constitution.md`): III — the REST contract
+(`LicenseInfoAPI`) is defined in this plan before code and regenerated into the OpenAPI schema and frontend
+types; query results go through a repository and query classes. IV — unit tests for pure logic, component
+tests with a real database for the Root value and the endpoint. V — one single-node query, no N+1. VI —
+`/api/config` stays free of licensing; `/api/info` exposes only the state and evaluation dates. VII — the
+stage 2 code is deleted rather than kept unused. No violation.
 
 ## Risks
 
-- A whole-node Root save from a process that loaded Root before the evaluation start was recorded writes
-  the value back as empty; the next start records it again (evaluation restarts later). Documented.
+- `opsmill/infrahub-private` CI runs test-container jobs with `INFRAHUB_TESTING_ENTERPRISE` and no
+  `INFRAHUB_TESTING_LICENSE_AGREEMENT`; the new stop fails them once the submodule points at this change.
+  That repository's CI has to set the variable before or in the same pull request as the submodule bump
+  (a CI change approved there; reported to the coordinator, not done here).
+
 - The `settings_customise_sources` wrapper changes how the top-level settings read the environment for the
   `license` key only.
