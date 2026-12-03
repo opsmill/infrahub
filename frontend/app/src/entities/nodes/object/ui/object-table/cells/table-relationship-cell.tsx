@@ -17,6 +17,9 @@ import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 // Peers shown in a capped column before the rest move behind a "+N" count.
 const MAX_VISIBLE_PEERS = 2;
 
+// Both pills keep their natural width when they fit; otherwise the second keeps a readable minimum and the first gives up the rest.
+const VISIBLE_PEER_CLASSES = ["min-w-0 shrink", "min-w-0 shrink-0 basis-20 grow max-w-fit"];
+
 export interface TableRelationshipCellProps {
   relationshipSchema: RelationshipSchema;
   relationshipData: NodeRelationship;
@@ -41,7 +44,9 @@ export function TableRelationshipCell({
   if (!nodes.length) return "-";
 
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
-  const firstPeerId = nodes.length > 1 ? nodes[0]?.id : undefined;
+  const visiblePeerIndex = new Map(
+    nodes.slice(0, MAX_VISIBLE_PEERS).map((node, index) => [node.id, index])
+  );
 
   return (
     <InlineDisplay
@@ -51,14 +56,11 @@ export function TableRelationshipCell({
         const node = typeof id === "string" ? nodesById.get(id) : undefined;
         if (!node) return null;
 
-        return (
-          <RelationshipNodeDisplay
-            key={node.id}
-            node={node}
-            // The first pill keeps its full label up to a cap, which leaves room for the next pill and the count.
-            className={node.id === firstPeerId ? "min-w-0 max-w-3/4" : undefined}
-          />
-        );
+        const index = visiblePeerIndex.get(node.id);
+        const className =
+          nodes.length > 1 && index !== undefined ? VISIBLE_PEER_CLASSES[index] : undefined;
+
+        return <RelationshipNodeDisplay key={node.id} node={node} className={className} />;
       }}
     />
   );

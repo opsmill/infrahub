@@ -38,9 +38,11 @@ interface ClusterRow {
   nodes: NodeRelationshipMany;
 }
 
+const MIN_READABLE_LABEL_PX = 40;
+
 const LONG_PEER_LABEL = "ethernet1-1-uplink-to-spine-01-in-the-amsterdam-east-campus-datacenter";
 
-const buildCluster = (peerCount: number, firstLabel?: string): ClusterRow => ({
+const buildCluster = (peerCount: number, labels: string[] = []): ClusterRow => ({
   id: "cluster-1",
   __typename: "TestingCluster",
   nodes: {
@@ -48,10 +50,7 @@ const buildCluster = (peerCount: number, firstLabel?: string): ClusterRow => ({
       node: {
         id: `peer-${index}`,
         __typename: PEER_KIND,
-        display_label:
-          index === 0 && firstLabel
-            ? firstLabel
-            : `cluster-node-${String(index + 1).padStart(2, "0")}`,
+        display_label: labels[index] ?? `cluster-node-${String(index + 1).padStart(2, "0")}`,
       },
     })),
   },
@@ -87,10 +86,10 @@ const columns: ColumnDef<ClusterRow>[] = [
   },
 ];
 
-const renderClusterTable = (peerCount: number, firstLabel?: string) =>
+const renderClusterTable = (peerCount: number, labels?: string[]) =>
   render(
     <div className="w-400">
-      <DataTable columns={columns} data={[buildCluster(peerCount, firstLabel)]} />
+      <DataTable columns={columns} data={[buildCluster(peerCount, labels)]} />
     </div>
   );
 
@@ -115,16 +114,38 @@ describe("TableRelationshipCell with many peers in a capped column", () => {
     expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
   });
 
-  test("keeps a long first peer name inside the cell", async () => {
+  test("truncates a long first peer name inside the cell and keeps the second peer readable", async () => {
     // GIVEN
     const peerCount = 3;
 
     // WHEN
-    await renderClusterTable(peerCount, LONG_PEER_LABEL);
+    const component = await renderClusterTable(peerCount, [LONG_PEER_LABEL]);
 
     // THEN
     const cell = nodesCell();
     expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
+
+    const firstLabel = component.getByText(LONG_PEER_LABEL).element() as HTMLElement;
+    expect(firstLabel.scrollWidth).toBeGreaterThan(firstLabel.clientWidth);
+    expect(getComputedStyle(firstLabel).textOverflow).toBe("ellipsis");
+
+    // About five characters at text-sm; below that the label is only an ellipsis.
+    const secondLabel = component.getByText("cluster-node-02").element();
+    expect(secondLabel.clientWidth).toBeGreaterThanOrEqual(MIN_READABLE_LABEL_PX);
+  });
+
+  test("shows two peers in full when both fit, even if the first is long", async () => {
+    // GIVEN
+    const labels = ["ethernet1-1-uplink-to-spine-01", "B"];
+
+    // WHEN
+    const component = await renderClusterTable(labels.length, labels);
+
+    // THEN
+    for (const label of labels) {
+      const element = component.getByText(label, { exact: true }).element();
+      expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+    }
   });
 
   test("lists the peers that do not fit when the count is activated with the keyboard", async () => {
