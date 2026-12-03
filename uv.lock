@@ -341,18 +341,22 @@ wheels = [
 
 [[package]]
 name = "bonsai"
-version = "1.5.5"
+version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/75/4e/5572ad9689c8b04759ffa53dfcb0784524cc2e9f7884f67ed681508d6763/bonsai-1.5.5.tar.gz", hash = "sha256:417d2c28ec91af0300c9715cc724b84a79ec3b471bc41d3a0a71009fae0cb022", size = 151228, upload-time = "2026-02-18T20:35:10.507Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/7b/7768e8da9930bca635831bc8ed12069f03e0d08b411cd931edb3549737a2/bonsai-1.6.0.tar.gz", hash = "sha256:e7068f756f68b0724e05ac0d1f16f9fcc2ace6ef9dc1acb845c054fe526b04a8", size = 176916, upload-time = "2026-11-30T17:13:50.341Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f9/3a/af631be0af15e05eeab7bbd83ec0b0f6efc64bd268d8e778aa7b68d2565a/bonsai-1.5.5-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:850933a9cf5d918b14b9b2bfa4d28e8f39f55140f861a0163c8c7f7d7142d641", size = 2903454, upload-time = "2026-02-18T20:34:55.161Z" },
-    { url = "https://files.pythonhosted.org/packages/37/c2/a51eb5cfded2e5481f2ce131f0e55d798c02f7f78eb589102791ee1d6b05/bonsai-1.5.5-cp313-cp313-macosx_15_0_x86_64.whl", hash = "sha256:e3ea37384e6af87517b7fb467acca8001580afa47644b572c2a881206524c52b", size = 2679567, upload-time = "2026-02-18T20:34:57.767Z" },
-    { url = "https://files.pythonhosted.org/packages/d9/45/2dce7b3189139e75f3679a1849bdb3f8c5836a429ffc201d10d4601f8d8b/bonsai-1.5.5-cp313-cp313-win32.whl", hash = "sha256:ca619376ac52c97cbe785e4ccfabda2a3a9d3c3f55da8cd304753de0eb356be0", size = 81904, upload-time = "2026-02-18T20:34:59.567Z" },
-    { url = "https://files.pythonhosted.org/packages/32/1b/1d1a6b2bf8009afb6df9bf4b9318da5503e36364e83d7d826bd77002fb6c/bonsai-1.5.5-cp313-cp313-win_amd64.whl", hash = "sha256:8d0d41db8b6cf9e3f78122ae92c98f0785a8c87cf6e5929b59b36836df666b44", size = 87573, upload-time = "2026-02-18T20:35:01.303Z" },
-    { url = "https://files.pythonhosted.org/packages/eb/b5/46f4b7b14a546ed6d1ba6b0653101a27253338d22f603c1a07c866f49dcd/bonsai-1.5.5-cp314-cp314-macosx_14_0_arm64.whl", hash = "sha256:7da307dcf0d796ab6594aabe7dc2248a58146e60e1513f0349cc5d8c7102ee55", size = 2903451, upload-time = "2026-02-18T20:35:03.466Z" },
-    { url = "https://files.pythonhosted.org/packages/24/5c/03e14ba11d1f8ff226b957f00d69cddf349a13ba1c0228bb51eb965f9f82/bonsai-1.5.5-cp314-cp314-macosx_15_0_x86_64.whl", hash = "sha256:e822a8e0a02a10ee2dc2276a43538d67ab1fa4974a33f34cb763b246db6d52f7", size = 2679708, upload-time = "2026-02-18T20:35:05.886Z" },
-    { url = "https://files.pythonhosted.org/packages/f5/21/7092fa42ee0323bae7731ceff384fe909ea4ee333fe478b1e19528aebb67/bonsai-1.5.5-cp314-cp314-win32.whl", hash = "sha256:2517590867ef77cdaaa1ceee2411703f5f1b14e1938786d7855d0a45ec835d3d", size = 82939, upload-time = "2026-02-18T20:35:07.223Z" },
-    { url = "https://files.pythonhosted.org/packages/43/e5/bc67ee45881e0fcd64542669ef90d5a49ffabae17b408a068857e2577659/bonsai-1.5.5-cp314-cp314-win_amd64.whl", hash = "sha256:8b8df73b61c74d819a06cacd9df8a61e1a13e84a9fca091fd1661bb2ca7aaa4f", size = 88796, upload-time = "2026-02-18T20:35:09.318Z" },
+    { url = "https://files.pythonhosted.org/packages/35/da/9cc20af7026d3c088ee36dd9ff0acad8c15572791af8e5bf3db53395a6e8/bonsai-1.6.0-cp313-cp313-macosx_15_0_arm64.whl", hash = "sha256:9daf531f94c2e0a721ffd568c5f4e20465182ff5f8a98791a0987e2991bfcbf9", size = 3016876, upload-time = "2026-11-30T17:13:09.332Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/04/14a5f8e6c79ed7b70d73e5889d0f0f741acc75e72147e8759cc6ffac8433/bonsai-1.6.0-cp313-cp313-macosx_15_0_x86_64.whl", hash = "sha256:71ddb4c939818699b6910597394394a5cca01ebf92cf283c38111a0a95cedc9c", size = 2691837, upload-time = "2026-11-30T17:13:11.179Z" },
+    { url = "https://files.pythonhosted.org/packages/07/f7/f3a1dccba735f43a32bf4907a74ea0ea9ff5937b3d720a4fba639ef67c45/bonsai-1.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:711a9478ebc532423912fabe9bf2e3b6583df60690ccce51fdec5cbdc8f2eca8", size = 6753660, upload-time = "2026-11-30T17:13:13.894Z" },
+    { url = "https://files.pythonhosted.org/packages/84/00/5dbffe0b96101ef45d992b95df915668423a7813fab01d59d03329dfde70/bonsai-1.6.0-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:cc597c0f6565d34cf96626f17a5ed3457c43e9c1f2e67f3be6db87d7455f2525", size = 6745669, upload-time = "2026-11-30T17:13:17.618Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/5e/d6b8c443bcbd131f2e9747a5aa873511023976520eca61840292511a32de/bonsai-1.6.0-cp313-cp313-win32.whl", hash = "sha256:92bfe61698799da5873c96d1c2104bb86bc1c7517d00ddf9f3b747b390a176a5", size = 87951, upload-time = "2026-11-30T17:13:19.218Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/ef/087c69ecf17ec9f610aa56416caca49b828be1e61369e242fc53a77158e8/bonsai-1.6.0-cp313-cp313-win_amd64.whl", hash = "sha256:1c2f33ac4cf1272f53d252b821a6ec94e0ab482a41bf0286143f3a2535f19219", size = 94044, upload-time = "2026-11-30T17:13:20.547Z" },
+    { url = "https://files.pythonhosted.org/packages/02/a1/d5c1c6ed504de4b072e10fccbd210218bdd0e0802bee8dc723ae920dc039/bonsai-1.6.0-cp314-cp314-macosx_15_0_arm64.whl", hash = "sha256:e7be16333d64b5510084e8ce95d692254a719a07e93a5c00425c45b70b484fff", size = 3016932, upload-time = "2026-11-30T17:13:22.406Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/a2/8ad2d272b9c10619b035b8e502e50efb2da8e02643bf8b11ad33edf377c3/bonsai-1.6.0-cp314-cp314-macosx_15_0_x86_64.whl", hash = "sha256:e51605b5c362e8a7b3707599b9a5c4706d74e1caec32936c07e688c4ad3fe499", size = 2691809, upload-time = "2026-11-30T17:13:26.544Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/e8/47e786589a914440374b80a6cc273e803588cd97d21628594e0021aefb4b/bonsai-1.6.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:e2677f82a638376875b6e1f4c7af4d2e1a46c52d5d34faef4be659e1ed3d33c0", size = 6753923, upload-time = "2026-11-30T17:13:29.366Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/82/00019218e6682cc466b8ed3dee62f8c4a99e6bd966b23ca50f18944582dc/bonsai-1.6.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:34a0def4397102241283bf2ddd0b524eea06c6c21dc0051c721c626745a0c3e9", size = 6745360, upload-time = "2026-11-30T17:13:32.313Z" },
+    { url = "https://files.pythonhosted.org/packages/34/56/b348b12916425590b6f2f5f5f6d152c1849339c9a6571cbe0136cf6b44d5/bonsai-1.6.0-cp314-cp314-win32.whl", hash = "sha256:55ca8c07eb4c564290325dcb0a1ba7b949911b6d6c4142fc39022f39decb9367", size = 89078, upload-time = "2026-11-30T17:13:33.686Z" },
+    { url = "https://files.pythonhosted.org/packages/61/a7/591cc1694957cfdb1c999246e0063978bd31db1acf47c3286291ce1d72a3/bonsai-1.6.0-cp314-cp314-win_amd64.whl", hash = "sha256:f15804091de63d788f37d948fef74e69a94619012df8086a9ece72a55681ee5f", size = 95285, upload-time = "2026-11-30T17:13:34.983Z" },
 ]
 
 [[package]]
@@ -1464,7 +1468,7 @@ requires-dist = [
     { name = "asgi-correlation-id", specifier = "==4.2.0" },
     { name = "authlib", specifier = "==1.9.1" },
     { name = "bcrypt", specifier = ">=4.1,<4.2" },
-    { name = "bonsai", marker = "extra == 'enterprise'", specifier = ">=1.5.5" },
+    { name = "bonsai", marker = "extra == 'enterprise'", specifier = ">=1.6.0" },
     { name = "boto3", specifier = "==1.34.129" },
     { name = "cachetools-async", specifier = "==0.0.5" },
     { name = "click", specifier = ">=8.3,<9" },
