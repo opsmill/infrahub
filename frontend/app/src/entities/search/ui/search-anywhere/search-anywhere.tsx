@@ -1,6 +1,7 @@
 import { Command } from "cmdk";
 import { useEffect, useState } from "react";
 
+import { useFirstRowSelection } from "@/entities/search/ui/hooks/use-first-row-selection";
 import { SearchAnywhereDialog } from "@/entities/search/ui/search-anywhere/search-anywhere-dialog";
 import { SearchAnywhereEmpty } from "@/entities/search/ui/search-anywhere/search-anywhere-empty";
 import { SearchAnywhereInput } from "@/entities/search/ui/search-anywhere/search-anywhere-input";
@@ -47,18 +48,38 @@ export function SearchAnywhere() {
       <SearchAnywhereTrigger onClick={openDialog} />
 
       <SearchAnywhereDialog>
-        <Command shouldFilter={false} className="contents">
-          <SearchAnywhereInput />
-
-          <Command.List className="flex min-h-0 flex-col [&>[cmdk-list-sizer]]:contents">
-            <SearchAnywhereEmpty />
-            <SearchActions />
-            <SearchParentPrefixes />
-            <SearchNodes />
-            <SearchDocs />
-          </Command.List>
-        </Command>
+        <SearchAnywhereCommand />
       </SearchAnywhereDialog>
     </SearchAnywhereContext>
+  );
+}
+
+// Rendered inside the dialog, so that each opening starts again from the first row.
+function SearchAnywhereCommand() {
+  const { listRef, selectedRow, setSelectedRow, onSearchChange, onKeyDown, onPointerMove } =
+    useFirstRowSelection();
+
+  return (
+    <Command
+      shouldFilter={false}
+      value={selectedRow}
+      onValueChange={setSelectedRow}
+      onKeyDown={onKeyDown}
+      className="contents"
+    >
+      <SearchAnywhereInput onValueChange={onSearchChange} />
+
+      <Command.List
+        ref={listRef}
+        onPointerMove={onPointerMove}
+        className="flex min-h-0 flex-col [&>[cmdk-list-sizer]]:contents"
+      >
+        <SearchAnywhereEmpty />
+        <SearchActions />
+        <SearchParentPrefixes />
+        <SearchNodes />
+        <SearchDocs />
+      </Command.List>
+    </Command>
   );
 }
