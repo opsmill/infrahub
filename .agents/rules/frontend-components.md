@@ -58,6 +58,8 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - A missing `useMemo`, `useCallback` or `memo`, or an inline function or object passed as a prop.
 - `export function Component()` in route shims, and default exports in `.field.tsx` files.
 - A mount gate on `isAuthenticated` instead of `enabled: isAuthenticated`.
+- Flex classes on a semantic element (`header`, `nav`, `ul`, `li`) or in a component's
+  `className` prop: `Row` and `Col` render a `div`.
 - Queries that do not retry on failure.
 - An effect that writes a default selection to the URL once, so a list that reorders keeps the item the user views.
 

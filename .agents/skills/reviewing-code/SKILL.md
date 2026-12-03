@@ -90,7 +90,9 @@ the files read.
 4. **Requirement**, the first found: `dev/specs/<feature>/spec.md`, the ticket or issue in the
    branch name or pull request title, the pull request description. Otherwise ask the user for one
    sentence; in PR mode, write "no requirement found".
-5. **`REVIEW.md`**: read its "Do not report" list and its limit on small findings.
+5. **`REVIEW.md`**: read the base's copy, `git show origin/<base>:REVIEW.md`, because a branch
+   behind its base can hold an older one: its "Do not report" list, its limit on small findings and
+   its "Docs" section, which the Docs reviewer gets.
 6. **Fixing** is allowed unless the run is in PR mode, the arguments say `report`, or the branch
    is `stable`, `develop` or `release-*`.
 
@@ -99,7 +101,9 @@ the files read.
 Start them together.
 
 - **Bugs.** Run `code-review` at level `high` against `<base>`, limited to the manifest's files,
-  without `--fix`; in PR mode, with `xhigh <pull request URL>`. In Codex, start a subagent that
+  without `--fix`; in PR mode, with `xhigh <pull request URL>`. With `--repo` outside PR mode,
+  `code-review` cannot take that checkout as its target, so the reviewer follows its `high`
+  level on `git -C <checkout> diff origin/<base>...HEAD`. In Codex, start a subagent that
   follows `${CODEX_HOME:-$HOME/.codex}/skills/.system/review-agent/SKILL.md` on the same files.
 - **Behaviour.** When the change touches a UI flow and a backend with the change can run, walk
   the flow in a browser, keyboard included: each action, its pending state, a page change, the
@@ -136,14 +140,17 @@ Start them together.
     wrong counts, and an "only", "always" or "never" that some state of the code contradicts
   - when `dev/specs/` changed: `spec.md`, `plan.md` and the `tasks.md` tasks the diff touches,
     the files `.agents/rules/dev-specs.md` says not to commit, and names the change moved
+  - a change to behaviour already on `origin/stable` has its own `fixed` or `changed` fragment
+    when the change's fragment does not describe it: compare each touched UI or API file with
+    `git show origin/stable:<path>`, or the path it moved from
   - a user-visible change has a `changelog/` fragment
   - a GraphQL schema change includes the regenerated SDK protocols; a schema change or a changed
     `graphql()` document includes the regenerated `gql.tada` cache
     (`pnpm --dir frontend/app run codegen:graphql`)
   - the base branch, against `dev/guidelines/git-workflow.md`
 - **Docs.** When the change touches `docs/` or behaviour a user can see, one reviewer applies the
-  "Docs" section of `REVIEW.md` to the changed docs and to the docs the change leaves out of date.
-  Each finding gives the corrected text, or the path of the page to update.
+  "Docs" section of the base's `REVIEW.md` to the changed docs and to the docs the change leaves
+  out of date. Each finding gives the corrected text, or the path of the page to update.
 
 ## Phase 2: One verified list
 
@@ -154,7 +161,9 @@ Start them together.
 2. **Verify** each finding in the code at the line, its callers, and the installed library source
    when it depends on one. Decline it, citing the line, when a rule, a "Not violations" line or an
    `AGENTS.md` line allows the code. A finding on a rule the manifest marks "not on
-   origin/<base>" is P3: the author could not have read it.
+   origin/<base>" is P3, because the author could not have read it, unless a file on the base
+   states the same rule (`git grep -n '<key words>' origin/<base> -- dev/guidelines '*AGENTS.md'`):
+   then cite that line and keep the grade.
 3. **Classify** each finding:
    - **Fix**: real, and part of this change.
    - **Decline**: with a one-sentence reason.
