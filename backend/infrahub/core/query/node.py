@@ -2132,7 +2132,7 @@ WITH %(tracked_vars)s,
             """ % {
                 "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
                 "node_labels": node_labels,
-                "scan_hint": "" if node_ids_where else f"USING SCAN n:{node_labels}",
+                "scan_hint": "" if node_ids_where else f"USING SCAN n:{self.schema.kind}",
             }
             self.add_to_query(topquery)
 
