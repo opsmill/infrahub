@@ -200,6 +200,7 @@ async def test_node_delete_closes_owner_edges_of_the_node_and_keeps_edges_to_the
 ) -> None:
     group_ids = await create_groups(db=db)
     owners = _owner_ids(group_ids=group_ids, names=("dc-emea", "security"))
+    assert owners is not None
     person = await _create_person(db=db, name="John")
     other_person = await _create_person(db=db, name="Jane")
     await set_owners(db=db, branch=default_branch, node_id=person.id, owner_ids=owners)

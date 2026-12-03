@@ -292,6 +292,5 @@ class TestNoOwnerOverhead(TestInfrahubApp):
 
         rows = {"Generator: one run, one target, one tag": await _median_ms(run_generator, nb_runs=self.nb_long_runs)}
 
-        tags = await client.all(kind=TestKind.TAG)
-        assert "john-jesko" in [tag.name.value for tag in tags]
+        assert len(await client.filters(kind=TestKind.TAG, name__value="john-jesko")) == 1
         _report(data_set=reference_data_set, rows=rows, nb_runs=self.nb_long_runs)

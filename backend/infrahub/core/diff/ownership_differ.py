@@ -141,7 +141,7 @@ class OwnershipDiffer:
         node_batches: list[list[str] | None] = (
             [None]
             if node_uuids is None
-            else [list(batch) for batch in batched(node_uuids, config.SETTINGS.database.query_size_limit)]
+            else [list(batch) for batch in batched(node_uuids, config.SETTINGS.database.query_size_limit, strict=False)]
         )
         changes: FieldNames = {}
         # The query groups its rows by node, so two batches never give the same holder.
@@ -166,7 +166,7 @@ class OwnershipDiffer:
         """Return the stored state of each holder of the nodes that does not inherit, as the branch reads it at `at`."""
         repository = OwnershipRepository(db=self.db, branch=branch, at=at)
         states: OwnerStates = {}
-        for node_ids_chunk in batched(node_ids, config.SETTINGS.database.query_size_limit):
+        for node_ids_chunk in batched(node_ids, config.SETTINGS.database.query_size_limit, strict=False):
             stored = await repository.read(node_ids=list(node_ids_chunk), attributes=True)
             for node_id, node in stored.items():
                 for holder, state in node.holders.items():

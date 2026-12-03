@@ -380,7 +380,7 @@ START: Names = ("dc-emea",)
 OTHER: Names = ("security",)
 
 
-def _branch_change(holder: OwnerListHolder) -> Names:
+def _branch_change(holder: OwnerListHolder) -> tuple[str, ...]:
     return ("network-emea",) if holder.single else ("dc-emea", "network-emea")
 
 
