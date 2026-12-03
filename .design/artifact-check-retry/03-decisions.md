@@ -52,9 +52,15 @@ The implementation is on the branch `ple-artifact-check-retry`, in `frontend/app
 - **No inline "The retry did not run" notice.** The "Retrying …" toast links to the Tasks tab instead, as `05-implement.md` planned.
 - **The pager is the app's `Pagination`**, with its page size selector, instead of the prototype's Previous and Next buttons.
 - **The pie charts are always shown, one per check type**, as today's view shows them, so a proposed change whose checks have not run yet still shows the six types.
-- **The detail header keeps today's link to the artifact definition.** The validator and check information popovers (ID, start and end times, kind, origin) are not in the design and are removed.
+- **The detail header keeps today's link to the artifact definition and today's information popover** (ID, name, start and end times, duration, conclusion, state), and **each card keeps its date and information popover** (type, kind, origin). The user asked to restore them after the code review of 2026-12-02.
 - **A data or schema check card still shows its conflicts**, as today's card does.
 - **#11735 is merged into the branch** for `failed_first: true`, so the implementation depends on #11724 and #11735.
+- **The branch waits for #11724 and #11735 to merge**, then is rebased onto `develop` before its pull request opens (the user's answer of 2026-12-02).
+- **After a code review on 2026-12-02**, the implementation also:
+  - keeps a page of checks in place only after a Retry or Run again on one of its cards, instead of after every load;
+  - polls the list for a minute after any accepted request, because the mutation returns before the backend queues the validators, and polls only from the CI Pipeline tab, not for the tab badge;
+  - sends one request for user-defined and repository checks when both failed, because each check type also runs the other;
+  - disables the actions on a proposed change that is not open, because the backend refuses them.
 
 ## Split rev 8: review fixes, and only the actions #11724 supports (2026-12-02)
 

@@ -1,4 +1,5 @@
 import { useQueryState } from "nuqs";
+import React from "react";
 
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
@@ -7,55 +8,73 @@ import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { QSP } from "@/shared/config/qsp";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
-
-import { ChecksCategory } from "./checks-list";
 import {
   CATEGORIES,
-  checkCountOf,
   failedCountOf,
-  nameOf,
   needsAttentionFirst,
-  plural,
   type ValidatorItem,
-} from "./checks-model";
+} from "@/entities/diff/domain/model/check";
+import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
+
+import { ChecksCategory } from "./checks-category";
 import { ChecksPies, ChecksSummary } from "./checks-summary";
+import { nameOf } from "./checks-text";
 import { useCheckActions } from "./use-check-actions";
 import { ValidatorListItem } from "./validator";
 import { ValidatorDetails } from "./validator-details";
 
 const NO_VALIDATORS: ValidatorItem[] = [];
 
-export const Checks = ({ proposedChangeId }: { proposedChangeId: string }) => {
+export const Checks = ({
+  proposedChangeId,
+  isProposedChangeOpen,
+}: {
+  proposedChangeId: string;
+  isProposedChangeOpen: boolean;
+}) => {
   const { isAuthenticated } = useAuth();
   const [selectedId, setSelectedId] = useQueryState(QSP.VALIDATOR);
-  const query = useGetValidatorsQuery({ proposedChangeId });
+  const [lastRequestAt, setLastRequestAt] = React.useState(0);
+  // Counts the runs started from outside a card, which make a page of checks kept after a card action out of date.
+  const [runCount, setRunCount] = React.useState(0);
+  const query = useGetValidatorsQuery({ proposedChangeId }, { poll: true, lastRequestAt });
   const validators = query.data ?? NO_VALIDATORS;
   const actions = useCheckActions({
     proposedChangeId,
     validators,
     isAuthenticated,
-    refetchValidators: query.refetch,
+    isProposedChangeOpen,
+    onRunRequested: (fromCard) => {
+      setLastRequestAt(Date.now());
+      if (!fromCard) setRunCount((count) => count + 1);
+    },
   });
-
-  if (query.error) {
-    return <ErrorScreen message="The checks of this proposed change could not be loaded." />;
-  }
-
-  if (query.isPending) {
-    return <LoadingIndicator />;
-  }
 
   const groups = CATEGORIES.map((category) => ({
     category,
-    validators: validators.filter((v) => category.kinds.includes(v.__typename)),
+    validators: needsAttentionFirst(
+      validators.filter((v) => category.kinds.includes(v.__typename))
+    ),
   })).filter((group) => group.category.alwaysShown || group.validators.length > 0);
-  const ordered = groups.flatMap((group) => needsAttentionFirst(group.validators));
+  const ordered = groups.flatMap((group) => group.validators);
   const selected =
     ordered.find((v) => v.id === selectedId) ??
     ordered.find((v) => failedCountOf(v) > 0) ??
     ordered[0];
-  const confirmTotal = actions.confirm.validator ? checkCountOf(actions.confirm.validator) : 0;
+
+  // The first selection is written to the URL, so a retry that clears its failures does not move the detail.
+  React.useEffect(() => {
+    if (selected && selected.id !== selectedId) setSelectedId(selected.id);
+  }, [selected, selectedId, setSelectedId]);
+
+  if (query.isPending) return <LoadingIndicator />;
+  if (!query.data) {
+    return (
+      <ErrorScreen message="The checks of this proposed change could not be loaded. Reload the page to try again." />
+    );
+  }
+
+  const confirmName = actions.confirm.validator ? nameOf(actions.confirm.validator) : "";
 
   return (
     <div className="grow bg-background text-sm">
@@ -65,7 +84,7 @@ export const Checks = ({ proposedChangeId }: { proposedChangeId: string }) => {
       </div>
 
       {/* Below 1024 px, or at a large zoom, the list sits above the detail so a card keeps room for its Retry. */}
-      <div className="flex flex-col gap-3 p-4 pt-0 lg:flex-row lg:items-start">
+      <Col className="gap-3 p-4 pt-0 lg:flex-row lg:items-start">
         <nav
           aria-labelledby="checks-list-heading"
           className="rounded-md bg-content p-2 lg:w-80 lg:shrink-0"
@@ -85,6 +104,7 @@ export const Checks = ({ proposedChangeId }: { proposedChangeId: string }) => {
                   <ValidatorListItem
                     key={v.id}
                     validator={v}
+                    isStarting={actions.isStarting(v)}
                     selected={v.id === selected?.id}
                     onSelect={() => setSelectedId(v.id)}
                     actions={actions.validatorActions(v)}
@@ -99,8 +119,11 @@ export const Checks = ({ proposedChangeId }: { proposedChangeId: string }) => {
           <ValidatorDetails
             key={selected.id}
             validator={selected}
+            runCount={runCount}
+            isStarting={actions.isStarting(selected)}
             actions={actions.validatorActions(selected)}
             checkAction={(check) => actions.checkAction(selected, check)}
+            isCheckQueued={(check) => actions.isCheckQueued(selected, check)}
           />
         ) : (
           <section className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-md bg-content p-8 text-center lg:self-start">
@@ -108,22 +131,20 @@ export const Checks = ({ proposedChangeId }: { proposedChangeId: string }) => {
             <p className="text-foreground-muted text-xs">Run all to start the checks.</p>
           </section>
         )}
-      </div>
+      </Col>
 
       <ModalConfirm
         isOpen={!!actions.confirm.validator}
         onOpenChange={(open) => !open && actions.confirm.close()}
         isLoading={actions.confirm.isPending}
-        title={`Render ${plural(confirmTotal, "artifact", "artifacts")} again?`}
+        title="Render these artifacts again?"
         description={
           <span className="wrap-anywhere">
-            This renders the {plural(confirmTotal, "artifact", "artifacts")} of{" "}
-            {actions.confirm.validator ? nameOf(actions.confirm.validator) : ""} that this branch
-            changes, including those that passed, and replaces their check results. It can take
-            several minutes.
+            This renders again the artifacts of {confirmName} that this branch changes, including
+            those that passed, and replaces their check results. It can take several minutes.
           </span>
         }
-        confirmLabel={`Render ${plural(confirmTotal, "artifact", "artifacts")}`}
+        confirmLabel="Render artifacts"
         onConfirm={actions.confirm.run}
       />
     </div>

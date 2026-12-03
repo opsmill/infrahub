@@ -1,82 +1,129 @@
-import { Button, Tooltip } from "@infrahub/ui";
-import { useState } from "react";
+import { Popover, PopoverTrigger } from "@infrahub/ui";
+import { useAtomValue } from "jotai";
+import React from "react";
 
+import { InfoButton } from "@/shared/components/buttons/info-button";
 import { Col, Row } from "@/shared/components/container";
+import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { CodeViewer } from "@/shared/components/editor/code/code-viewer";
+import { List } from "@/shared/components/table/list";
 import { classNames } from "@/shared/utils/common";
 
-import { VALIDATION_CONCLUSIONS } from "@/entities/diff/domain/model/check";
+import {
+  type CheckItem,
+  isUnresolved,
+  VALIDATION_CONCLUSIONS,
+} from "@/entities/diff/domain/model/check";
 import { DataIntegrityConflicts } from "@/entities/diff/ui/checks/data-integrity-conflicts";
 import { SchemaIntegrityConflicts } from "@/entities/diff/ui/checks/schema-integrity-conflicts";
+import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
 import {
   GuardedButton,
   HIT_AREA,
-  REVEAL_BASE,
-  REVEAL_CARD,
+  HoverReveal,
   RunningIcon,
   type ScopeAction,
-  SHOWN_ON_TOUCH,
   TEXT_LINK,
 } from "./checks-actions";
-import { type CheckItem, firstLine, isUnresolved } from "./checks-model";
+import { checkNameOf, targetOf } from "./checks-text";
 
-/** An artifact check is named "<artifact name>: <target>", and the card belongs to the artifact already. */
-const targetOf = (check: CheckItem) => {
-  const name = check.name?.value ?? check.display_label ?? check.id;
-  const separator = name.indexOf(": ");
-  return check.__typename === "CoreArtifactCheck" && separator > 0
-    ? name.slice(separator + 2)
-    : name;
+type CheckState = "queued" | "running" | "failed" | "passed";
+
+const BORDER_BY_STATE: Record<CheckState, string> = {
+  queued: "border-l-warning",
+  running: "border-l-warning",
+  failed: "border-l-danger",
+  passed: "border-l-success",
 };
+
+const INFO_COLUMNS = [
+  { name: "type", label: "Type" },
+  { name: "kind", label: "Kind" },
+  { name: "origin", label: "Origin" },
+];
+
+function CheckStateIcon({ state }: { state: CheckState }) {
+  if (state === "queued" || state === "running") return <RunningIcon />;
+  if (state === "failed")
+    return <Icon icon="mdi:warning" className="text-base text-danger-strong" />;
+  return <Icon icon="mdi:check-circle-outline" className="text-base text-success-strong" />;
+}
+
+const stateOf = (check: CheckItem, isRunning: boolean, isQueued: boolean): CheckState => {
+  if (isQueued) return "queued";
+  const conclusion = check.conclusion?.value;
+  if (isRunning && (!conclusion || conclusion === VALIDATION_CONCLUSIONS.UNKNOWN)) return "running";
+  return isUnresolved(check) ? "failed" : "passed";
+};
+
+const conflictsOf = (check: CheckItem) =>
+  (check.__typename === "CoreDataCheck" || check.__typename === "CoreSchemaCheck") &&
+  Array.isArray(check.conflicts?.value)
+    ? check.conflicts.value
+    : [];
 
 export function CheckCard({
   check,
-  isValidatorRunning,
+  isRunning,
+  isQueued,
   action,
 }: {
   check: CheckItem;
-  isValidatorRunning: boolean;
+  isRunning: boolean;
+  /** A run was requested for this check and the backend has not queued it yet. */
+  isQueued: boolean;
   action?: ScopeAction;
 }) {
-  const [showMessage, setShowMessage] = useState(false);
-  const rendering =
-    isValidatorRunning &&
-    (!check.conclusion?.value || check.conclusion.value === VALIDATION_CONCLUSIONS.UNKNOWN);
-  const failed = !rendering && isUnresolved(check);
-  const name = check.name?.value ?? check.display_label ?? check.id;
+  const [showMessage, setShowMessage] = React.useState(false);
+  const schemaKindLabel = useAtomValue(schemaKindLabelState);
+  const state = stateOf(check, isRunning, isQueued);
+  const name = checkNameOf(check);
   const target = targetOf(check);
   const message = check.message?.value;
-  const conflicts =
-    (check.__typename === "CoreDataCheck" || check.__typename === "CoreSchemaCheck") &&
-    Array.isArray(check.conflicts?.value)
-      ? check.conflicts.value
-      : [];
+  const conflicts = conflictsOf(check);
+  const createdAt = check.created_at?.value;
 
   return (
     <Col
       className={classNames(
         "group/card min-w-0 gap-1 rounded-md border border-l-4 bg-content-muted p-2",
-        rendering ? "border-l-warning" : failed ? "border-l-danger" : "border-l-success"
+        BORDER_BY_STATE[state]
       )}
     >
       <Row className="items-start">
         <span className="mt-1.5 flex shrink-0">
-          {rendering ? (
-            <RunningIcon />
-          ) : failed ? (
-            <Icon icon="mdi:warning" className="text-base text-danger-strong" />
-          ) : (
-            <Icon icon="mdi:check-circle-outline" className="text-base text-success-strong" />
-          )}
+          <CheckStateIcon state={state} />
         </span>
         <span className="wrap-anywhere line-clamp-2 min-w-0 flex-1 py-1" title={name}>
           {target}
         </span>
-        {rendering && (
-          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">Running…</span>
+        {(state === "running" || state === "queued") && (
+          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">
+            {state === "queued" ? "Queued" : "Running…"}
+          </span>
         )}
+        {createdAt && (
+          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">
+            <DateDisplay date={createdAt} />
+          </span>
+        )}
+        <PopoverTrigger>
+          <InfoButton aria-label={`Details of ${target}`} />
+          <Popover>
+            <List
+              columns={INFO_COLUMNS}
+              row={{
+                values: {
+                  type: schemaKindLabel[check.__typename],
+                  kind: check.kind?.value,
+                  origin: check.origin?.value,
+                },
+              }}
+            />
+          </Popover>
+        </PopoverTrigger>
         {action?.key === "retry" && (
           <GuardedButton
             size="xs"
@@ -91,27 +138,26 @@ export function CheckCard({
           </GuardedButton>
         )}
         {action?.key === "run" && (
-          <div className={classNames("shrink-0", REVEAL_BASE, REVEAL_CARD, SHOWN_ON_TOUCH)}>
-            <Tooltip message={action.reason ?? "Run again"}>
-              <Button
-                size="xs"
-                shape="square"
-                variant="ghost"
-                className={HIT_AREA}
-                isDisabledAndFocusable={!!action.reason}
-                aria-label={`Run ${target} again`}
-                onPress={action.reason ? undefined : action.onPress}
-              >
-                <Icon icon="mdi:reload" />
-              </Button>
-            </Tooltip>
-          </div>
+          <HoverReveal group="card" showOnTouch>
+            <GuardedButton
+              size="xs"
+              shape="square"
+              variant="ghost"
+              className={HIT_AREA}
+              reason={action.reason}
+              tooltip="Render again"
+              aria-label={`Render ${target} again`}
+              onPress={action.onPress}
+            >
+              <Icon icon="mdi:reload" />
+            </GuardedButton>
+          </HoverReveal>
         )}
       </Row>
       {message && (
         <div className="min-w-0 pl-6 text-xs">
           <p className="truncate font-mono text-foreground-muted" title={message}>
-            {firstLine(message)}
+            {message.split("\n")[0]}
           </p>
           <button
             type="button"

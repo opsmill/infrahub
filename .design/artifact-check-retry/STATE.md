@@ -11,5 +11,5 @@ status: handed off
 notes: 0 open · 0 addressed · 0 declined · 0 deferred
 gathered: user messages in the session, 2026-12-02 (go with split; categories; summary of every failure; Run all and Retry failed at every scope; tab renamed CI Pipeline)
 last: implementation of split rev 8 on ple-artifact-check-retry; prototype removed there; differences in 03-decisions.md
-next: review the implementation (reviewing-code), then the user decides whether to push and open the PR
-blocked on: approval to propose the input change to the author of #11724; approval to push and open the draft PR
+next: finish reviewing-code (fix round 1), commit the fixes; then wait for #11724 and #11735 to merge, rebase onto develop, and ask before pushing
+blocked on: #11724 and #11735 to merge (the user's answer of 2026-12-02); approval to push and open the PR

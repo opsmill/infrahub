@@ -22,3 +22,15 @@ For example, when adding failed-first ordering to artifact checks, inspect the s
 `CoreValidator.checks` relationship and `CoreCheck.conclusion` before choosing an artifact-only
 query. If the same ordering applies to other validators, cover them through the shared query and
 verify ordering across pagination. Assess retry eligibility separately from result ordering.
+
+## Behavior a client of the run-check mutation must handle
+
+- `CoreProposedChangeRunCheck` submits a workflow and returns `ok` before any validator is queued
+  (`backend/infrahub/graphql/mutations/proposed_change.py`), so a view that waits for the result
+  polls the validator list for a while after the request, not only while a validator runs.
+- `check_type: USER` and `check_type: REPOSITORY` start the same repository checks flow
+  (`run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py`). Requesting both
+  runs that flow twice.
+- A failed-only artifact retry (`retry_failed_only`) of a definition whose previous run has not
+  completed is refused inside the workflow, after the mutation returned `ok`
+  (`_ensure_failed_retry_is_possible`). Disable that retry while the definition runs.

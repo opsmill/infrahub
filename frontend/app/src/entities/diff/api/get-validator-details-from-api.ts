@@ -23,9 +23,6 @@ const GET_VALIDATOR_DETAILS = graphql(`
                 message {
                   value
                 }
-                severity {
-                  value
-                }
                 conclusion {
                   value
                 }

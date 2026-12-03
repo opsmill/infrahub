@@ -8,8 +8,10 @@ import {
   Spinner,
   Tooltip,
 } from "@infrahub/ui";
+import type React from "react";
 
 import { Icon } from "@/shared/components/display/icon";
+import { classNames } from "@/shared/utils/common";
 
 export type ScopeAction = {
   key: "retry" | "run";
@@ -21,27 +23,46 @@ export type ScopeAction = {
   onPress: () => void;
 };
 
-/**
- * A row's menu fades in over 100 ms on hover, because the pointer crosses rows tens of times a day; keyboard focus
- * shows it at once, and its space stays reserved, so nothing moves.
- */
-export const REVEAL_BASE =
-  "opacity-0 transition-opacity duration-100 ease-out motion-reduce:transition-none";
-export const REVEAL_ITEM =
-  "group-hover/item:opacity-100 group-focus-within/item:opacity-100 group-focus-within/item:duration-0";
-export const REVEAL_CARD =
-  "group-hover/card:opacity-100 group-focus-within/card:opacity-100 group-focus-within/card:duration-0";
-/** The pointer leaves the row to reach the open menu, so the trigger stays visible while its menu is open. */
-export const SHOWN_WHILE_OPEN = "has-[[aria-expanded=true]]:opacity-100";
-/** Without a pointer that hovers, hidden menus stay visible. */
-export const SHOWN_ON_TOUCH = "[@media(hover:none)]:opacity-100";
-/** A hidden trigger must not open a menu on a tap. */
-export const INERT_ON_TOUCH = "[@media(hover:none)]:pointer-events-none";
-/** Small icon buttons get a 40 px hit area. */
+/** Desktop pointers need a 40 px target, larger than the icon button itself. */
 export const HIT_AREA = "before:absolute before:-inset-1.5";
 export const FOCUS_RING =
   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring-halo";
-export const TEXT_LINK = `relative rounded-sm text-accent hover:underline before:absolute before:-inset-y-2 ${FOCUS_RING}`;
+export const TEXT_LINK = classNames(
+  "relative rounded-sm text-accent hover:underline before:absolute before:-inset-y-2",
+  FOCUS_RING
+);
+
+/** Tailwind reads class names from the source, so each group's reveal classes are written out in full. */
+const REVEAL_BY_GROUP = {
+  item: "group-hover/item:opacity-100 group-focus-within/item:opacity-100 group-focus-within/item:duration-0",
+  card: "group-hover/card:opacity-100 group-focus-within/card:opacity-100 group-focus-within/card:duration-0",
+};
+
+/** The fade is short because the pointer crosses rows tens of times a day, and it stays while a menu is open. */
+export function HoverReveal({
+  group,
+  showOnTouch,
+  children,
+}: {
+  group: keyof typeof REVEAL_BY_GROUP;
+  showOnTouch: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={classNames(
+        "shrink-0 opacity-0 transition-opacity duration-100 ease-out motion-reduce:transition-none",
+        "has-[[aria-expanded=true]]:opacity-100",
+        REVEAL_BY_GROUP[group],
+        showOnTouch
+          ? "[@media(hover:none)]:opacity-100"
+          : "[@media(hover:none)]:pointer-events-none"
+      )}
+    >
+      {children}
+    </div>
+  );
+}
 
 /** The spinner's own text says "Loading...", so it is hidden and the caller names the state. */
 export function RunningIcon() {
@@ -52,16 +73,20 @@ export function RunningIcon() {
   );
 }
 
-/** The tooltip is always mounted and stays silent without a reason, so a button that becomes disabled keeps focus. */
-export function GuardedButton({ reason, onPress, ...props }: ButtonProps & { reason?: string }) {
+/** The tooltip is always mounted, so a button that becomes disabled keeps focus. */
+export function GuardedButton({
+  reason,
+  tooltip,
+  onPress,
+  ...props
+}: ButtonProps & { reason?: string; tooltip?: string }) {
   return (
-    <Tooltip message={reason}>
+    <Tooltip message={reason ?? tooltip}>
       <Button {...props} isDisabledAndFocusable={!!reason} onPress={reason ? undefined : onPress} />
     </Tooltip>
   );
 }
 
-/** "Run all" and "Retry failed" in one menu, the same in every place of the list and the detail. */
 export function ActionsMenu({ actions, label }: { actions: ScopeAction[]; label: string }) {
   return (
     <MenuTrigger>

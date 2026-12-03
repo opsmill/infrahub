@@ -20,6 +20,7 @@ ported faithfully.
 from __future__ import annotations
 
 import os
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -44,13 +45,12 @@ class TestProposedChangesChecks:
         await admin_page.get_by_role("button", name="Open").click()
         await expect(admin_page.get_by_text("Proposed change created")).to_be_visible()
 
-        # go to the CI Pipeline tab and see summary for all checks
         await admin_page.get_by_label("Tabs").get_by_text("CI Pipeline").click()
         if os.environ.get("UPDATE_DOCS_SCREENSHOTS"):
             await expect(admin_page.get_by_test_id("checks-summary")).to_be_visible()
             while (
-                await admin_page.get_by_text("Data Integrity").is_hidden()
-                or await admin_page.get_by_text("Schema Integrity").is_hidden()
+                await admin_page.get_by_role("button", name=re.compile(r"^Data Integrity")).is_hidden()
+                or await admin_page.get_by_role("button", name=re.compile(r"^Schema Integrity")).is_hidden()
             ):
                 # checks are async, we must wait for them
                 await admin_page.reload()
@@ -58,12 +58,12 @@ class TestProposedChangesChecks:
                 await expect(admin_page.get_by_test_id("checks-summary")).to_be_visible()
         checks_summary = admin_page.get_by_test_id("checks-summary")
         await expect(checks_summary.get_by_role("button", name="Run all checks again")).to_be_visible()
-        await expect(checks_summary.get_by_text("Artifact")).to_be_visible()
-        await expect(checks_summary.get_by_text("Data")).to_be_visible()
-        await expect(checks_summary.get_by_text("Generator")).to_be_visible()
-        await expect(checks_summary.get_by_text("Repository")).to_be_visible()
-        await expect(checks_summary.get_by_text("Schema")).to_be_visible()
-        await expect(checks_summary.get_by_text("User")).to_be_visible()
+        await expect(checks_summary.get_by_text("Artifact", exact=True)).to_be_visible()
+        await expect(checks_summary.get_by_text("Data", exact=True)).to_be_visible()
+        await expect(checks_summary.get_by_text("Generator", exact=True)).to_be_visible()
+        await expect(checks_summary.get_by_text("Repository", exact=True)).to_be_visible()
+        await expect(checks_summary.get_by_text("Schema", exact=True)).to_be_visible()
+        await expect(checks_summary.get_by_text("User", exact=True)).to_be_visible()
         assert "/checks" in admin_page.url
 
         await admin_page.wait_for_timeout(3000)  # wait for circle animation to finish

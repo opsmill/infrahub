@@ -5,57 +5,52 @@ import { Col, Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
-import { isValidatorRunning, VALIDATION_CONCLUSIONS } from "@/entities/diff/domain/model/check";
-
-import { GuardedButton, RunningIcon } from "./checks-actions";
 import {
   CATEGORIES,
   failedCountOf,
+  hasPassed,
+  isValidatorRunning,
+  VALIDATOR_KINDS,
+  type ValidatorItem,
+} from "@/entities/diff/domain/model/check";
+
+import { GuardedButton, RunningIcon } from "./checks-actions";
+import {
+  type BannerTone,
+  bannerText,
   formatCount,
   KIND_LABELS,
   plural,
   sumOf,
-  type ValidatorItem,
-  type ValidatorKind,
-} from "./checks-model";
+} from "./checks-text";
 import type { useCheckActions } from "./use-check-actions";
 
-type Slice = { name: string; value: number; className?: string };
+type Slice = { name: string; value: number; word?: string; className?: string };
 
-const SLICE_WORDS: Record<string, string> = {
-  Success: "passed",
-  "In progress": "running",
-  Failure: "failed",
-};
+const EMPTY = "Empty";
 
 const pieData = (validators: ValidatorItem[]): Slice[] => {
   const count = (fn: (v: ValidatorItem) => boolean) => validators.filter(fn).length;
-  const success = count(
-    (v) => !isValidatorRunning(v) && v.conclusion?.value === VALIDATION_CONCLUSIONS.SUCCESS
-  );
+  const success = count(hasPassed);
   const running = count(isValidatorRunning);
-  const failure = count(
-    (v) => !isValidatorRunning(v) && v.conclusion?.value !== VALIDATION_CONCLUSIONS.SUCCESS
-  );
-  if (!success && !running && !failure) return [{ name: "Empty", value: 1 }];
+  const failure = validators.length - success - running;
+  if (validators.length === 0) return [{ name: EMPTY, value: 1 }];
   return [
-    { name: "Success", value: success, className: "text-success-strong" },
-    { name: "In progress", value: running, className: "text-warning-strong" },
-    { name: "Failure", value: failure, className: "text-danger-strong" },
+    { name: "Success", word: "passed", value: success, className: "text-success-strong" },
+    { name: "In progress", word: "running", value: running, className: "text-warning-strong" },
+    { name: "Failure", word: "failed", value: failure, className: "text-danger-strong" },
   ].filter((slice) => slice.value > 0);
 };
 
-/** Text equivalent of a chart, for screen readers: "Artifact validators: 1 passed, 2 failed". */
+/** Text equivalent of a chart, for screen readers: "Artifact checks: 1 passed, 2 failed". */
 const pieLabel = (type: string, data: Slice[]) => {
-  const parts = data
-    .filter((d) => d.name !== "Empty")
-    .map((d) => `${d.value} ${SLICE_WORDS[d.name] ?? d.name.toLowerCase()}`);
-  return `${type} validators: ${parts.length > 0 ? parts.join(", ") : "none"}`;
+  const parts = data.filter((d) => d.word).map((d) => `${d.value} ${d.word}`);
+  return `${type} checks: ${parts.length > 0 ? parts.join(", ") : "none"}`;
 };
 
 const renderTooltip = ({ payload }: TooltipContentProps<ValueType, NameType>) => {
   const data = payload?.[0];
-  if (!data || data.name === "Empty") return null;
+  if (!data || data.name === EMPTY) return null;
   return (
     <div className="z-50 rounded-md bg-surface p-2 text-xs">
       {data.name}: {data.value}
@@ -94,19 +89,10 @@ function ChecksPie({ data, label }: { data: Slice[]; label: string }) {
   );
 }
 
-const PIE_KINDS: ValidatorKind[] = [
-  "CoreArtifactValidator",
-  "CoreDataValidator",
-  "CoreSchemaValidator",
-  "CoreGeneratorValidator",
-  "CoreRepositoryValidator",
-  "CoreUserValidator",
-];
-
 export function ChecksPies({ validators }: { validators: ValidatorItem[] }) {
   return (
     <Row className="m-4 flex-wrap justify-center gap-0">
-      {PIE_KINDS.map((kind) => {
+      {VALIDATOR_KINDS.map((kind) => {
         const data = pieData(validators.filter((v) => v.__typename === kind));
         return (
           <Col key={kind} className="items-center gap-0 p-2">
@@ -121,6 +107,21 @@ export function ChecksPies({ validators }: { validators: ValidatorItem[] }) {
   );
 }
 
+function BannerIcon({ tone }: { tone: BannerTone }) {
+  if (tone === "running") return <RunningIcon />;
+  if (tone === "failed") {
+    return <Icon icon="mdi:warning" className="shrink-0 text-base text-danger-strong" />;
+  }
+  if (tone === "passed") {
+    return (
+      <Icon icon="mdi:check-circle-outline" className="shrink-0 text-base text-success-strong" />
+    );
+  }
+  return (
+    <Icon icon="mdi:information-outline" className="shrink-0 text-base text-foreground-muted" />
+  );
+}
+
 export function ChecksSummary({
   validators,
   actions,
@@ -128,11 +129,12 @@ export function ChecksSummary({
   validators: ValidatorItem[];
   actions: ReturnType<typeof useCheckActions>;
 }) {
-  const { summary, tracker, signedOut } = actions;
+  const { summary, tracker, blocked } = actions;
   const totalFailed = sumOf(validators, failedCountOf);
   const waitingCount = totalFailed - summary.retryableCount;
   const retryingCount = sumOf(tracker.retries, (retry) => retry.checkCount);
-  const retryingText = `Retrying ${plural(retryingCount, "check", "checks")}…`;
+  const retryingText =
+    retryingCount > 0 ? `Retrying ${plural(retryingCount, "check", "checks")}…` : undefined;
   const failedByCategory = CATEGORIES.map((category) => ({
     label: category.label,
     count: sumOf(
@@ -140,39 +142,29 @@ export function ChecksSummary({
       failedCountOf
     ),
   })).filter((group) => group.count > 0);
+  const banner = bannerText({
+    checkCount: validators.length,
+    failedByCategory,
+    retryingCount,
+    waitingCount,
+    isStarting: actions.isRequestPending || validators.some(actions.isStarting),
+    isRunning: validators.some(isValidatorRunning),
+    blocked,
+  });
 
   return (
     <Row className="mx-4 mb-3 flex-wrap gap-x-4 gap-y-2 rounded-md bg-content px-4 py-3">
-      <div className="min-w-72 flex-1">
-        {validators.length === 0 ? (
-          <p className="font-semibold">No check has run yet</p>
-        ) : totalFailed > 0 ? (
-          <p className="font-semibold tabular-nums">
-            {plural(totalFailed, "check", "checks")} failed
-          </p>
-        ) : retryingCount > 0 ? (
-          <p className="font-semibold tabular-nums">{retryingText}</p>
-        ) : (
-          <p className="font-semibold">No check failed</p>
-        )}
-        {failedByCategory.length > 0 && (
-          <p className="text-foreground-muted text-xs tabular-nums">
-            {failedByCategory.map((g) => `${g.label}: ${formatCount(g.count)}`).join(" · ")}
-          </p>
-        )}
-        {validators.length > 0 && (
-          // One line whose text changes, so the list does not move while the engineer retries checks.
-          <p className="min-h-4 text-foreground-muted text-xs tabular-nums">
-            {retryingCount > 0 && totalFailed > 0
-              ? retryingText
-              : waitingCount > 0
-                ? `${plural(waitingCount, "failure", "failures")} can be retried when ${waitingCount === 1 ? "its check finishes" : "their checks finish"}.`
-                : null}
-          </p>
-        )}
-        {signedOut && <p className="text-foreground-muted text-xs">{signedOut}.</p>}
-      </div>
-      {(totalFailed > 0 || retryingCount > 0) && (
+      <Row className="min-w-72 flex-1 gap-3">
+        <BannerIcon tone={banner.tone} />
+        {/* Two lines tall in every state, so the list does not move while checks are retried. */}
+        <Col className="min-h-10 justify-center gap-0">
+          <p className="font-semibold tabular-nums">{banner.headline}</p>
+          {banner.details && (
+            <p className="text-foreground-muted text-xs tabular-nums">{banner.details}</p>
+          )}
+        </Col>
+      </Row>
+      {(totalFailed > 0 || retryingText) && (
         <GuardedButton
           variant="outline"
           size="sm"
@@ -186,7 +178,7 @@ export function ChecksSummary({
           }
           onPress={summary.retry}
         >
-          {summary.retryableCount === 0 && retryingCount > 0 ? (
+          {summary.retryableCount === 0 && retryingText ? (
             <>
               <RunningIcon />
               Retrying…

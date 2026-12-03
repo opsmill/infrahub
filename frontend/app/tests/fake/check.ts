@@ -1,5 +1,5 @@
 import type { getValidatorDetailsFromApi } from "@/entities/diff/api/get-validator-details-from-api";
-import type { CheckItem, ValidatorItem } from "@/entities/diff/ui/checks/checks-model";
+import type { CheckItem, ValidatorItem } from "@/entities/diff/domain/model/check";
 
 type ArtifactValidator = Extract<ValidatorItem, { __typename: "CoreArtifactValidator" }>;
 type OtherValidator = Exclude<ValidatorItem, { __typename: "CoreArtifactValidator" }>;
@@ -54,7 +54,6 @@ export function generateArtifactCheck(overrides: Partial<ArtifactCheck> = {}): A
     display_label: "Artifact check",
     name: { value: "startup_config: leaf-01" },
     message: null,
-    severity: { value: "info" },
     conclusion: { value: "success" },
     kind: { value: "ArtifactDefinition" },
     origin: null,
@@ -63,20 +62,35 @@ export function generateArtifactCheck(overrides: Partial<ArtifactCheck> = {}): A
   };
 }
 
+export function generateGeneratorCheck(overrides: Partial<ArtifactCheck> = {}): CheckItem {
+  return {
+    ...generateArtifactCheck({
+      id: "generator-check",
+      name: { value: "dc_fabric_topology: leaf-01" },
+      kind: { value: "GeneratorDefinition" },
+      ...overrides,
+    }),
+    __typename: "CoreStandardCheck",
+  };
+}
+
 export function generateValidatorDetails({
   validatorId,
   checks,
-  count = checks.length,
 }: {
   validatorId: string;
   checks: CheckItem[];
-  count?: number;
 }): Awaited<ReturnType<typeof getValidatorDetailsFromApi>> {
   return {
     data: {
       CoreValidator: {
         edges: [
-          { node: { id: validatorId, checks: { count, edges: checks.map((node) => ({ node })) } } },
+          {
+            node: {
+              id: validatorId,
+              checks: { count: checks.length, edges: checks.map((node) => ({ node })) },
+            },
+          },
         ],
       },
     },

@@ -99,6 +99,7 @@ type ValidatorDetailsKeyParams = {
   checksOffset?: number;
   checksLimit?: number;
   checkIds?: string[];
+  revision?: string;
 };
 
 export const validatorDetailsKeys = {

@@ -75,9 +75,9 @@ Select a validator to see its results. Failed checks appear before other results
 
 To run checks again:
 
-- **Run all**, at the top of the tab, runs every check of the proposed change. **Retry N failed** runs again the checks that failed.
-- The menu next to a group or a validator holds **Run all** and **Retry N failed** for that group or validator.
-- A failed artifact has a **Retry** button that renders that artifact again. A passed artifact shows a button to render it again when you point at it.
+- **Run all**, at the top of the tab, runs the checks of the proposed change again, as the pipeline does. **Retry N failed** runs again the checks that failed.
+- The menu next to a group or a validator holds **Run all** and **Retry N failed** for that group or validator. For an artifact definition, they apply to that definition only. For the other check types, they run every check of that type, and user-defined checks and repository checks run together.
+- A failed artifact has a **Retry** button that renders that artifact again. A passed artifact shows a button to render it again when you hover over it or reach it with the keyboard; it renders again only while the branch still changes that artifact.
 
 Only artifact checks can run their failed checks alone. For the other check types, **Retry N failed** runs every check of that type again.
 
