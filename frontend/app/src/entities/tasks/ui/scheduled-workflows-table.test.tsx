@@ -71,13 +71,12 @@ describe("ScheduledWorkflowsTable", () => {
 
   test("names the length of the summary window in the count columns", async () => {
     // GIVEN
-    const workflow = generateWorkflow({
-      windowStart: "2026-12-01T06:00:00+00:00",
-      windowEnd: "2026-12-01T12:00:00+00:00",
-    });
+    const workflow = generateWorkflow();
 
     // WHEN
-    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+    const component = await render(
+      <ScheduledWorkflowsTable workflows={[workflow]} windowHours={6} />
+    );
 
     // THEN
     await expect

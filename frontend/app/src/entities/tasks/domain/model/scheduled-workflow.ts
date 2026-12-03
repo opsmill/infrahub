@@ -1,5 +1,3 @@
-import { differenceInHours } from "date-fns";
-
 import type { TaskState } from "@/entities/tasks/domain/model/task";
 
 export type ScheduledWorkflowRun = {
@@ -19,7 +17,3 @@ export type ScheduledWorkflow = {
   windowEnd: string;
   latestRun: ScheduledWorkflowRun | null;
 };
-
-export function getSummaryWindowHours({ windowStart, windowEnd }: ScheduledWorkflow): number {
-  return differenceInHours(new Date(windowEnd), new Date(windowStart));
-}

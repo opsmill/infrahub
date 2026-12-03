@@ -251,6 +251,10 @@ Task: "T023 Component test for InfrahubTaskScheduledWorkflows in backend/tests/c
 - T030: the summary row links through a new helper `getScheduledWorkflowRunsUrl`, because `getTasksPageUrl` always adds a branch filter, and internal runs have no branch.
 - T042: not run. It needs a local stack and a manual check.
 - After the review of opsmill/infrahub#11823: `latest_run` no longer leaves out `SCHEDULED` and `PENDING` runs, so a late run that has not started shows as the latest run (research R6). The window ends on the minute. `expected_start_after` and `expected_start_before` without a timezone return a validation error. The notice above the list names the start and the end of the period. Invalid workflow type or period values in the URL are left out of the request. `add_tags` gives a child flow run the workflow-type tag of its parent run (research R12). `latest_run.state` is nullable, because Prefect can return a run without a state. The latest run state links to the details page of that run, which shows its logs.
+- After the frontend reviews of opsmill/infrahub#11823:
+  - T029: the frontend query reads only the fields that the table uses, so it leaves out `count` and `workflow_type`. `frontend/app/src/entities/tasks/api/scheduled-workflows.mappers.ts` converts the response to `ScheduledWorkflow`.
+  - T030/T031: `getSummaryWindowHours` in `frontend/app/src/entities/tasks/domain/rules/get-summary-window-hours.ts` gives the window length. The page passes it to the table, which names it in the "Failed" and "Cancelled" headers.
+  - T031: the page shows the error only when no data is loaded. After a failed refresh, it keeps the rows and shows `RetryNotice`, which moved from the resource manager to `frontend/app/src/shared/components/errors/retry-notice.tsx`. The empty state says to check that a task worker is running, because a task worker creates the deployments when it starts.
 
 - [P] tasks touch different files and do not depend on an unfinished task.
 - Commit after each task or logical group.

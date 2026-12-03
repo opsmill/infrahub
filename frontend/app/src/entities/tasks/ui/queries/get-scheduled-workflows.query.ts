@@ -9,7 +9,6 @@ export const SCHEDULED_WORKFLOWS_STALE_TIME_MS = 60_000;
 export function getScheduledWorkflowsQueryOptions() {
   return queryOptions({
     queryKey: tasksQueryKeys.scheduledWorkflows(),
-    // The page renders its own error state, so the client's toast is skipped.
     queryFn: () => getScheduledWorkflows({ silenceErrors: true }),
     staleTime: SCHEDULED_WORKFLOWS_STALE_TIME_MS,
   });

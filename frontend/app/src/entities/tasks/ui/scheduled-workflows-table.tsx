@@ -2,10 +2,7 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { Table } from "@/shared/components/table/table";
 import { Badge } from "@/shared/components/ui/badge";
 
-import {
-  getSummaryWindowHours,
-  type ScheduledWorkflow,
-} from "@/entities/tasks/domain/model/scheduled-workflow";
+import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import type { TaskState } from "@/entities/tasks/domain/model/task";
 import {
   getScheduledWorkflowRunsUrl,
@@ -13,9 +10,8 @@ import {
 } from "@/entities/tasks/ui/routing/task-urls";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 
-// Every row is counted over the same window, so the first row gives its length.
-function getColumns(workflows: ScheduledWorkflow[]) {
-  const windowLabel = workflows[0] ? ` (${getSummaryWindowHours(workflows[0])}h)` : "";
+function getColumns(windowHours: number | undefined) {
+  const windowLabel = windowHours === undefined ? "" : ` (${windowHours}h)`;
 
   return [
     { name: "name", label: "Flow" },
@@ -29,9 +25,10 @@ function getColumns(workflows: ScheduledWorkflow[]) {
 
 interface ScheduledWorkflowsTableProps {
   workflows: ScheduledWorkflow[];
+  windowHours?: number;
 }
 
-export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTableProps) {
+export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWorkflowsTableProps) {
   const rows = workflows.map((workflow) => {
     const latestRunTime = workflow.latestRun?.startTime ?? workflow.latestRun?.expectedStartTime;
 
@@ -80,7 +77,7 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
     };
   });
 
-  return <Table columns={getColumns(workflows)} rows={rows} className="border-none" />;
+  return <Table columns={getColumns(windowHours)} rows={rows} className="border-none" />;
 }
 
 function LatestRunState({ state }: { state: TaskState | null }) {
