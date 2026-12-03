@@ -146,14 +146,19 @@ def constraint(name: str, path: SchemaPath) -> SchemaUpdateConstraintInfo:
     return SchemaUpdateConstraintInfo(constraint_name=name, path=path)
 
 
+NAME_UNIQUE = attribute_ref(kind=CAR, name="name", property_name="unique")
 SERIAL_UNIQUE = attribute_ref(kind=CAR, name="serial", property_name="unique")
 COLOR_UNIQUE = attribute_ref(kind=CAR, name="color", property_name="unique")
+NAME_CONSTRAINT = kind_ref(kind=CAR, property_name="uniqueness_constraints", entry="name__value")
 SERIAL_CONSTRAINT = kind_ref(kind=CAR, property_name="uniqueness_constraints", entry="serial__value")
 COLOR_CONSTRAINT = kind_ref(kind=CAR, property_name="uniqueness_constraints", entry="color__value")
 CAR_CONSTRAINTS = kind_ref(kind=CAR, property_name="uniqueness_constraints")
 CAR_HUMAN_FRIENDLY_ID = kind_ref(kind=CAR, property_name="human_friendly_id")
 CAR_INHERIT_FROM = kind_ref(kind=CAR, property_name="inherit_from")
 
+NAME_UNIQUE_UPDATE = migration(
+    name="attribute.unique.update", path=attribute_path(kind=CAR, name="name", property_name="unique")
+)
 SERIAL_UNIQUE_UPDATE = migration(
     name="attribute.unique.update", path=attribute_path(kind=CAR, name="serial", property_name="unique")
 )
@@ -886,10 +891,47 @@ LIST_ENTRY_TEST_CASES: list[CauseLinkerTestCase] = [
         ],
     ),
     CauseLinkerTestCase(
-        name="list_operation_with_a_value_that_is_not_a_list_sets_every_entry",
+        name="list_operation_without_a_previous_value_sets_only_the_entries_of_its_value",
         operations=[
+            node_property(kind=CAR, property_name="human_friendly_id", value=["name__value"], previous_value=None),
             node_property(
                 kind=CAR, property_name="uniqueness_constraints", value=[["serial__value"]], previous_value=None
+            ),
+        ],
+        derivations=[
+            SchemaDerivation(derived=NAME_CONSTRAINT, sources=(CAR_HUMAN_FRIENDLY_ID,)),
+            SchemaDerivation(derived=NAME_UNIQUE, sources=(NAME_CONSTRAINT,)),
+            SchemaDerivation(derived=SERIAL_UNIQUE, sources=(SERIAL_CONSTRAINT,)),
+        ],
+        items=[
+            LinkedItem(item=NAME_UNIQUE_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[derived(1)]),
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="list_operation_without_a_value_sets_only_the_entries_of_its_previous_value",
+        operations=[
+            node_property(
+                kind=CAR, property_name="uniqueness_constraints", value=None, previous_value=[["serial__value"]]
+            )
+        ],
+        derivations=[
+            SchemaDerivation(derived=SERIAL_UNIQUE, sources=(SERIAL_CONSTRAINT,)),
+            SchemaDerivation(derived=COLOR_UNIQUE, sources=(COLOR_CONSTRAINT,)),
+        ],
+        items=[
+            LinkedItem(item=SERIAL_UNIQUE_UPDATE, causes=[derived(0)]),
+            LinkedItem(item=COLOR_UNIQUE_UPDATE, causes=[]),
+        ],
+    ),
+    CauseLinkerTestCase(
+        name="list_operation_with_a_value_that_is_not_a_list_of_entries_sets_every_entry",
+        operations=[
+            node_property(
+                kind=CAR,
+                property_name="uniqueness_constraints",
+                value=[["serial__value"]],
+                previous_value=["color__value"],
             )
         ],
         derivations=[

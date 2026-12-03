@@ -232,10 +232,12 @@ class SchemaCauseLinker:
     def _sets_entry(self, operation: SchemaOperation, entry: str) -> bool:
         """Return whether the entry is in exactly one of the value and the previous value of the operation.
 
-        Returns True when either of them is not a list of entries.
+        A missing value is an empty list. Returns True when either of them is otherwise not a list of entries.
         """
-        entries = property_entries(property_name=operation.property_name, value=operation.value)
-        previous_entries = property_entries(property_name=operation.property_name, value=operation.previous_value)
+        value = [] if operation.value is None else operation.value
+        previous_value = [] if operation.previous_value is None else operation.previous_value
+        entries = property_entries(property_name=operation.property_name, value=value)
+        previous_entries = property_entries(property_name=operation.property_name, value=previous_value)
         if entries is None or previous_entries is None:
             return True
         return (entry in entries) != (entry in previous_entries)

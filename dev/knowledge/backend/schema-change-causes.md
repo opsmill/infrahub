@@ -168,7 +168,9 @@ the uniqueness constraint that processing calculates from it, but it does not st
 
 A `node_property` operation on a list sets an entry when the entry is in exactly one of its `value`
 and `previous_value`, and every entry when either is not a list of entries (`property_entries` of
-`core/schema/derivation.py` reads the entries). A reference without an entry
+`core/schema/derivation.py` reads the entries). A missing `value` or `previous_value`, as on a kind
+that had no `uniqueness_constraints` or `inherit_from` before the load, counts as an empty list, so
+the operation sets only the entries of the other one. A reference without an entry
 matches every record of the property, so `node.uniqueness_constraints.update` gets the causes of
 every constraint that a record derived.
 
