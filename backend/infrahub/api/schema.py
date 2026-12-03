@@ -31,7 +31,7 @@ from infrahub.api.exceptions import SchemaNotValidError
 from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
 from infrahub.core.account import GlobalPermission
-from infrahub.core.branch import Branch  # noqa: TC001
+from infrahub.core.branch import Branch
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, GlobalPermissions, PermissionDecision
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.models import (  # noqa: TC001
@@ -370,6 +370,19 @@ async def _validate_migrations(
         raise SchemaNotValidError(",\n".join(error_messages))
 
 
+async def _refuse_blocked_branch(branch_status_checker: BranchStatusChecker, branch: Branch) -> None:
+    """Raise when the branch status or a merge blocks writes to the branch.
+
+    Raises:
+        ValidationError: if the branch does not accept writes.
+
+    """
+    try:
+        await branch_status_checker.check(branch=branch)
+    except BranchStatusError as err:
+        raise ValidationError(input_value=str(err)) from err
+
+
 @router.post("/load")
 async def load_schema(
     request: Request,
@@ -380,12 +393,10 @@ async def load_schema(
     permission_manager: PermissionManager = Depends(get_permission_manager),
     context: InfrahubContext = Depends(get_context),
 ) -> SchemaUpdate:
-    try:
-        await BranchStatusChecker(
-            db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
-        ).check(branch=branch)
-    except BranchStatusError as err:
-        raise ValidationError(input_value=str(err)) from err
+    branch_status_checker = BranchStatusChecker(
+        db=db, merge_write_blocker=MergeWriteBlocker(cache=request.app.state.service.cache)
+    )
+    await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=branch)
 
     permission_manager.raise_for_permission(
         permission=define_global_permission_from_branch(
@@ -417,6 +428,10 @@ async def load_schema(
         raise SchemaNotValidError(message=", ".join(errors))
 
     async with lock.registry.global_schema_lock():
+        # A merge that started or ended while this load waited for the lock changed the branch after the first check.
+        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
+
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         original_hash = branch_schema.get_hash()
 
