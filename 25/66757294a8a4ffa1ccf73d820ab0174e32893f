@@ -1,0 +1,19 @@
+backend/tests/component/core/merge/test_orchestrator.py
+  s_fb93ba73175985::t_831b95af98d134 42,300-317,462,483-488
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2566757294a8a4ffa1ccf73d820ab0174e32893f",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

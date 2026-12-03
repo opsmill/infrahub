@@ -1,0 +1,21 @@
+backend/infrahub/api/schema.py
+  s_ec11cbe37736ee::t_5be42939f14d02 373-385,396-399,431-433
+backend/tests/component/api/test_40_schema.py
+  s_ec11cbe37736ee::t_1465e5ae51f4ef 2,5,14,20,25-26,788-861
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de8420626b32a31733b3a80d8d70ba52f271678b",
+  "prompts": {},
+  "sessions": {
+    "s_ec11cbe37736ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e0b754d-621d-4ce6-be8e-0a4835316a83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

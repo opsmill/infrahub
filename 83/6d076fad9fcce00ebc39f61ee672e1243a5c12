@@ -1,0 +1,48 @@
+backend/tests/component/core/merge/test_orchestrator.py
+  s_ec11cbe37736ee::t_4d913c62f18331 3,9,13,38-39,42,63-93,148-150,152-153,155,261,265,299-316,341,350,356,386,399-400,401-449,451-495
+backend/tests/helpers/schema_load.py
+  s_ec11cbe37736ee::t_4d913c62f18331 1-36
+backend/infrahub/core/merge/orchestrator.py
+  s_ec11cbe37736ee::t_4d913c62f18331 8,133,139-142,267-271,273-282,283-297,298-299
+  s_ec11cbe37736ee::t_99a41d1ba82b89 300
+  s_ec11cbe37736ee::t_16b3c08e09b19c 272
+backend/tests/helpers/schema/wheeled_car.py
+  s_ec11cbe37736ee::t_4d913c62f18331 1-21
+backend/infrahub/core/merge/rollback_handler.py
+  s_ec11cbe37736ee::t_4d913c62f18331 34,79-80,84,87-93
+  s_ec11cbe37736ee::t_1bff6bafbdb724 9,21,27-32,44-46,61,70,81-83,128-174
+backend/infrahub/cli/recover.py
+  s_ec11cbe37736ee::t_0ce03067b24618 17,132
+backend/infrahub/core/diff/merger/merger.py
+  s_ec11cbe37736ee::t_86d88762d315e2 64-68
+backend/infrahub/core/merge/builder.py
+  s_ec11cbe37736ee::t_218ab939c0a1b9 43,142
+backend/infrahub/core/merge/failure_recoverer.py
+  s_ec11cbe37736ee::t_cd9a225e029f9d 31,71,81,289-295
+backend/infrahub/core/merge/schema_metadata.py
+  s_ec11cbe37736ee::t_449d091b0f8d5c 1-61
+backend/tests/component/core/merge/conftest.py
+  s_ec11cbe37736ee::t_9e941ffd908175 10,28-29,35,39,50,85,87,102
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_ec11cbe37736ee::t_e9565302dbdc34 17-18,500,518
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_ec11cbe37736ee::t_c2dc8d2808986f 1-7,9-12,14-128,159-190
+backend/tests/integration/diff/test_merge_rollback.py
+  s_ec11cbe37736ee::t_23bc06be3b062e 144-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "836d076fad9fcce00ebc39f61ee672e1243a5c12",
+  "prompts": {},
+  "sessions": {
+    "s_ec11cbe37736ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e0b754d-621d-4ce6-be8e-0a4835316a83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

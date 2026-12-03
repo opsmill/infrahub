@@ -1,0 +1,21 @@
+backend/infrahub/core/merge/rollback_handler.py
+  s_fb93ba73175985::t_ab5b8941d749e6 93,170-173,191
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_fb93ba73175985::t_ab5b8941d749e6 42,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f955b14c2558330cc4726318339ab01e9b0d45f5",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
