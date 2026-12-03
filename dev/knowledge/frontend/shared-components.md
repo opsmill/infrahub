@@ -152,6 +152,20 @@ Two limits worth knowing before you pick a paging primitive: `Pagination` always
 
 More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `SortableList`, `Checkbox`, `Popover`, `useDismissGuard`, …) live in `@infrahub/ui` — check `frontend/packages/ui/src/index.ts` first; `design-system.md` owns that inventory.
 
+### Command dialog (`cmdk`)
+
+The search dialog (`entities/search/ui/search-anywhere/`) and `shared/components/ui/command.tsx`
+build on `cmdk` 1.1.1:
+
+- `Command.List` is a listbox, and a `Command.Group` may contain only options. Put content that
+  is not an option, such as a loading or end-of-list message, after the `Command.Group`, and
+  announce it with `aria-live="polite"`, not with `role="status"`, which a listbox may not
+  contain.
+- `cmdk` keeps the item it selected first when other items mount later. An item that can be
+  selected before asynchronous rows load, such as a fixed row, a documentation row or a row
+  whose details are still loading, keeps the selection, so Enter opens it instead of the best
+  match. Mount such an item after the rows load, or control the selected value.
+
 ### Hooks
 
 | Need | Use | Location |

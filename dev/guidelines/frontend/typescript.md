@@ -139,7 +139,8 @@ Resolve each remaining hit (or explicitly note it as out-of-scope in the PR desc
 Follow [Constants and literals](../constants.md) when creating or reusing values that encode a rule.
 
 - Module-level: `SCREAMING_SNAKE_CASE`
-- Object/array constants: `PascalCase` with `as const`
+- Enum-like value sets: `PascalCase` with `as const` (`BranchStatus`, `ConflictSelection`)
+- Lookup tables and other object or array constants: `SCREAMING_SNAKE_CASE` (`QSP`)
 
 ## The TypeScript gate is `betterer`, not `tsc`
 

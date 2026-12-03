@@ -52,6 +52,16 @@ git diff HEAD origin/develop -- <failing file>
 A fix that exists on `develop` is cherry-picked onto the stack, not documented as a known
 failure.
 
+After the lower pull request is squash-merged, merging `develop` into the stacked branch can
+bring back files and lines the stacked branch had deleted or rewritten. Git compares both sides
+with their old common ancestor, which predates the lower branch, so the squash commit counts as
+adding everything the lower branch added. After the merge, compare each file of the squash commit
+with the branch as it was before the merge, and restore what the branch had changed on purpose:
+
+```bash
+git diff HEAD^1 HEAD -- $(git show --name-only --format= <squash commit>)
+```
+
 ## Versioning
 
 `infrahub-server` and `infrahub-testcontainers` derive their version from the `infrahub-v*` git tags
