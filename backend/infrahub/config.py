@@ -27,9 +27,14 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from infrahub.constants.database import DatabaseType
 from infrahub.exceptions import InitializationError, ProcessingError
+from infrahub.exceptions import ValidationError as InfrahubValidationError
+from infrahub.instance_identity import InstanceColor, validate_instance_label
 from infrahub.log import get_logger
 from infrahub.redis_connection import pool_size_from_url, validate_redis_url
 from infrahub.tls.bundle import resolve_ca_bundle
+from infrahub.workflows.constants import (
+    WorkflowPriority,  # noqa: TC001  (pydantic needs it at runtime for the writer_read_priorities field)
+)
 
 if TYPE_CHECKING:
     from infrahub.git.state.reader import RepositoryGitStateReader
@@ -83,6 +88,13 @@ def _blank_setting_as_unset(value: Any) -> Any:
 
 
 CaBundleSetting = Annotated[str | None, BeforeValidator(_blank_setting_as_unset)]
+
+
+def _split_comma_separated(value: Any) -> Any:
+    """Read a comma-separated string, such as an environment variable, as the list of its non-blank items."""
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
 
 
 class EnterpriseFeatures(StrEnum):
@@ -372,7 +384,48 @@ class StorageSettings(BaseSettings):
     max_file_size: int = Field(default=50, ge=1, description="Maximum file size in MB for file uploads")
     verify_artifact_checksum: bool = Field(
         default=True,
-        description="Refuse to serve an artifact file that does not match the checksum recorded for the artifact",
+        description=(
+            "Refuse to serve an artifact file that does not match the checksum recorded for the artifact. "
+            "Always on while storage encryption is enabled."
+        ),
+    )
+    encryption_enabled: bool = Field(
+        default=False,
+        description=(
+            "Encrypt the artifacts and files stored from now on with a key derived from "
+            "INFRAHUB_STORAGE_ENCRYPTION_KEY, or from INFRAHUB_SECURITY_SECRET_KEY when that is not set, "
+            "and refuse to serve a stored file that fails its integrity check. Files stored before are served only "
+            "if they match their recorded checksum; a file with no recorded checksum is served as it is. Turning "
+            "it off stores new files in plaintext and keeps files encrypted earlier readable."
+        ),
+    )
+    encryption_key: Annotated[SecretStr | None, BeforeValidator(_blank_setting_as_unset)] = Field(
+        default=None,
+        description=(
+            "A dedicated key for storage encryption: a random value of at least 32 characters, the same on every "
+            "API server. When it is set, the encryption key is derived from it and INFRAHUB_SECURITY_SECRET_KEY "
+            "plays no part; when it is not set, the key is derived from INFRAHUB_SECURITY_SECRET_KEY. Changing "
+            "it makes the files encrypted with the previous value unreadable."
+        ),
+    )
+    encryption_migration_max_size: int = Field(
+        default=100,
+        ge=1,
+        description=(
+            "Largest stored file, in MB, that the API server reads into memory to encrypt a file stored before "
+            "storage encryption was enabled. A larger file is skipped and reported."
+        ),
+    )
+    encryption_migration_memory_budget: int = Field(
+        default=600,
+        ge=3,
+        description=(
+            "Memory, in MB, that one API server process may use at the same time to encrypt files stored before "
+            "storage encryption was enabled. A file takes three times its size while it is encrypted, so the "
+            "default encrypts two files of the largest size at once. A request waits for free memory and is "
+            "answered with a 429 response when none is free in time. A file larger than a third of this value is "
+            "skipped and reported."
+        ),
     )
 
 
@@ -392,6 +445,18 @@ class DatabaseSettings(BaseSettings):
     port: int = 7687
     database: str | None = Field(default=None, pattern=VALID_DATABASE_NAME_REGEX, description="Name of the database")
     policy: str | None = Field(default=None, description="Routing policy for database connections")
+    writer_read_priorities: Annotated[list[WorkflowPriority], NoDecode] = Field(
+        default_factory=list,
+        description=(
+            "Comma-separated list of priorities (high, medium, low) whose read sessions run on the writer of "
+            "the database, the cluster leader. The read sessions of the other priorities, and all read sessions "
+            "when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing "
+            "policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no "
+            "other member is present. Write sessions run on the leader for every priority. API requests that "
+            "send no priority are medium. While the cluster has no leader, the reads of the listed priorities run "
+            "on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol."
+        ),
+    )
     tls_enabled: bool = Field(default=False, description="Indicates if TLS is enabled for the connection")
     tls_insecure: bool = Field(default=False, description="Indicates if TLS certificates are verified")
     tls_ca_file: CaBundleSetting = Field(
@@ -401,7 +466,8 @@ class DatabaseSettings(BaseSettings):
     query_size_limit: int = Field(
         default=5_000,
         ge=1,
-        description="The max number of records to fetch in a single query before performing internal pagination.",
+        description="Batch size of the operations that read or write records in batches: diff calculation and "
+        "storage, deletion of branch data, changelog enrichment and some migrations.",
     )
     max_depth_search_hierarchy: int = Field(
         default=5,
@@ -481,10 +547,27 @@ class DatabaseSettings(BaseSettings):
         ),
     )
 
+    @field_validator("writer_read_priorities", mode="before")
+    @classmethod
+    def _split_writer_read_priorities(cls, value: Any) -> Any:
+        items = _split_comma_separated(value)
+        if isinstance(items, list):
+            return [item.lower() if isinstance(item, str) else item for item in items]
+        return items
+
     @model_validator(mode="after")
     def validate_tls_configuration(self) -> Self:
         if self.tls_ca_file is not None:
             self.tls_ca_file = _resolve_ca_bundle_setting("database.tls_ca_file", self.tls_ca_file)
+        return self
+
+    @model_validator(mode="after")
+    def validate_writer_read_priorities(self) -> Self:
+        # Only the 'neo4j' scheme fetches the routing table that sends a read session elsewhere than the writer.
+        if self.writer_read_priorities and (self.db_type != DatabaseType.NEO4J or self.protocol != "neo4j"):
+            raise ValueError(
+                "The writer_read_priorities setting requires the 'neo4j' database type and the 'neo4j' protocol"
+            )
         return self
 
     @property
@@ -661,6 +744,23 @@ class CacheSettings(BaseSettings):
         description=(
             "Time-to-live in minutes for the global initialization locks. If a worker dies while holding one, "
             "the lock auto-expires after this period so Infrahub can recover on its own."
+        ),
+    )
+    shared_lock_ttl_secs: int = Field(
+        default=60,
+        ge=1,
+        description=(
+            "Time-to-live in seconds of the record that each holder of a lock in shared mode writes. The holder "
+            "renews the record while it runs, so the record expires when the worker stops, or when every renewal "
+            "fails for this long."
+        ),
+    )
+    exclusive_lock_wait_secs: int = Field(
+        default=30,
+        ge=1,
+        description=(
+            "Time in seconds that a request for a lock in exclusive mode waits for the holders of the lock in "
+            "shared mode to finish before it fails."
         ),
     )
 
@@ -1259,6 +1359,40 @@ class ExperimentalFeaturesSettings(BaseSettings):
     )
 
 
+class InstanceSettings(BaseSettings):
+    """Default instance label and color, used when no value is saved in the global preferences."""
+
+    model_config = SettingsConfigDict(env_prefix="INFRAHUB_INSTANCE_")
+    label: str | None = Field(
+        default=None,
+        description="Default instance label, shown when no label is saved in the global preferences.",
+    )
+    color: InstanceColor | None = Field(
+        default=None,
+        description="Default instance color, used when no color is saved in the global preferences.",
+    )
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, value: str | None) -> str | None:
+        try:
+            return validate_instance_label(value, field_name="INFRAHUB_INSTANCE_LABEL")
+        except InfrahubValidationError as exc:
+            raise ValueError(exc.message) from exc
+
+    @field_validator("color", mode="before")
+    @classmethod
+    def normalize_color(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        color = value.strip().upper()
+        if not color:
+            return None
+        if color not in InstanceColor.available_types():
+            raise ValueError(f"INFRAHUB_INSTANCE_COLOR must be one of {', '.join(InstanceColor.available_types())}")
+        return color
+
+
 class SecuritySettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="INFRAHUB_SECURITY_")
     access_token_lifetime: int = Field(default=3600, description="Lifetime of access token in seconds")
@@ -1266,7 +1400,13 @@ class SecuritySettings(BaseSettings):
         default=THIRTY_DAYS_IN_SECONDS, description="Lifetime of refresh token in seconds"
     )
     secret_key: str = Field(
-        default_factory=generate_uuid, description="The secret key used to validate authentication tokens"
+        default_factory=generate_uuid,
+        description=(
+            "The secret key used to validate authentication tokens. With storage encryption enabled and no "
+            "INFRAHUB_STORAGE_ENCRYPTION_KEY, it must be set explicitly to a random value of at least 32 characters, "
+            "the same on every API server and not the value from the example deployment files. The key that "
+            "encrypts stored files is then derived from it: changing it makes those files unreadable."
+        ),
     )
     oauth2_providers: list[Oauth2Provider] = Field(default_factory=list, description="The selected OAuth2 providers")
     oauth2_provider_settings: SecurityOAuth2ProviderSettings = Field(default_factory=SecurityOAuth2ProviderSettings)
@@ -1685,9 +1825,7 @@ class LogForwardingSettings(BaseSettings):
     @field_validator("destination_names", mode="before")
     @classmethod
     def _split_destination_names(cls, v: Any) -> Any:
-        if isinstance(v, str):
-            return [n.strip() for n in v.split(",") if n.strip()]
-        return v
+        return _split_comma_separated(v)
 
     @model_validator(mode="after")
     def _materialize_destinations_from_env(self) -> Self:
@@ -1986,9 +2124,7 @@ class LDAPSettings(BaseSettings):
     @field_validator("servers", mode="before")
     @classmethod
     def _split_servers(cls, v: Any) -> Any:
-        if isinstance(v, str):
-            return [s.strip() for s in v.split(",") if s.strip()]
-        return v
+        return _split_comma_separated(v)
 
     @field_validator("servers")
     @classmethod
@@ -2051,22 +2187,6 @@ class LDAPSettings(BaseSettings):
         if self.enabled:
             return [EnterpriseFeatures.LDAP]
         return []
-
-
-class LicenseSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="INFRAHUB_LICENSE_")
-    key: str | None = Field(
-        default=None,
-        description="License for Infrahub Enterprise, as a signed token. Infrahub Community ignores it.",
-    )
-
-    @field_validator("key", mode="before")
-    @classmethod
-    def treat_blank_key_as_unset(cls, value: str | None) -> str | None:
-        # Deployment templates render an unset variable as an empty string, which is no license at all.
-        if isinstance(value, str) and not value.strip():
-            return None
-        return value
 
 
 @dataclass
@@ -2190,8 +2310,8 @@ class ConfiguredSettings:
         return self.active_settings.experimental_features
 
     @property
-    def license(self) -> LicenseSettings:
-        return self.active_settings.license
+    def instance(self) -> InstanceSettings:
+        return self.active_settings.instance
 
     @property
     def enterprise_features(self) -> list[EnterpriseFeatures]:
@@ -2229,7 +2349,8 @@ class Settings(BaseSettings):
     trace: TraceSettings = TraceSettings()
     experimental_features: ExperimentalFeaturesSettings = ExperimentalFeaturesSettings()
     log_forwarding: LogForwardingSettings = LogForwardingSettings()
-    license: LicenseSettings = LicenseSettings()
+    # A factory so an invalid label or color is reported when the settings load rather than on import.
+    instance: InstanceSettings = Field(default_factory=InstanceSettings)
 
     @model_validator(mode="after")
     def validate_git_branch_deletion_requires_branch_deletion(self) -> Self:

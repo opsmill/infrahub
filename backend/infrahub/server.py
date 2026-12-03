@@ -28,10 +28,12 @@ from infrahub.api.admission.observers import (
     SustainedLoadMetricsObserver,
 )
 from infrahub.api.exception_handlers import generic_api_exception_handler, log_forwarding_exception_handler
+from infrahub.api.request_priority import RequestPriorityMiddleware
 from infrahub.components import ComponentType
 from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.core.initialization import initialization
 from infrahub.core.merge.failure_identifier import scan_for_failed_merges
+from infrahub.core.registry import registry
 from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import Error, ForwardableError, ValidationError
@@ -41,7 +43,10 @@ from infrahub.license.reporting import log_license_state
 from infrahub.lock import initialize_lock
 from infrahub.log import clear_log_context, get_logger, set_log_data
 from infrahub.middleware import ConditionalGZipMiddleware, InfrahubCORSMiddleware
+from infrahub.schema.export.runner import build_schema_export_runner
 from infrahub.services import InfrahubServices
+from infrahub.storage import InfrahubObjectStorage
+from infrahub.storage_encryption.codec import build_storage_codec
 from infrahub.trace import add_span_exception, configure_trace, get_traceid, mask_recording_span_attributes
 from infrahub.worker import WORKER_IDENTITY
 from infrahub.workers.dependencies import (
@@ -65,6 +70,7 @@ REQUEST_DURATION_BUCKETS = [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600
 async def app_initialization(application: FastAPI, enable_scheduler: bool = True) -> None:
     config.SETTINGS.initialize_and_exit()
     _validate_feature_selection(configuration=config.SETTINGS.active_settings)
+    storage_codec = build_storage_codec(storage=config.SETTINGS.storage, security=config.SETTINGS.security)
 
     # Build the admission controller once here, at startup, and publish it (with the kill-switch)
     # on app.state for AdmissionMiddleware to read. Constructing it at the app entry
@@ -77,6 +83,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
         retry_policy_observers=[SustainedLoadMetricsObserver()],
     )
     application.state.admission_enabled = config.SETTINGS.api.backpressure_enabled
+    application.state.schema_export_runner = build_schema_export_runner(schema_registry=registry)
 
     # Initialize trace
     if config.SETTINGS.trace.enable:
@@ -121,6 +128,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
     # We must initialize DB after initialize lock
     async with application.state.db.start_session() as db:
         is_initial_setup = await initialization(db=db, add_database_indexes=True)
+        registry.storage = await InfrahubObjectStorage.init(settings=config.SETTINGS.storage, codec=storage_codec)
         # Detect a failed merge, best effort to not block startup
         try:
             await scan_for_failed_merges(db=db, service=service)
@@ -142,6 +150,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
 
 
 async def shutdown(application: FastAPI) -> None:
+    application.state.schema_export_runner.shutdown()
     await application.state.service.shutdown()
     await application.state.db.close()
 
@@ -244,6 +253,9 @@ app.add_middleware(
     ),
 )
 app.add_middleware(LicenseStatusHeaderMiddleware, license_service_provider=get_license_service)
+
+# Registered before (so inside) the gate, so a request the gate sheds never reaches it.
+app.add_middleware(RequestPriorityMiddleware)
 
 # The gate: load is shed before any downstream work runs, and only CORS is registered after (so
 # outside) it. Its controller and kill-switch are built during startup and read from app.state per

@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence  # noqa: TC003  needed for pydantic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
+from infrahub.core.migrations.schema.phases import MigrationPhase
+from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 from ..query import MigrationQuery
 from ..shared import SchemaMigration
 
 if TYPE_CHECKING:
+    from infrahub.core.path import SchemaPath
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 
@@ -46,6 +50,27 @@ class NodeRemoveMigrationBaseQuery(MigrationQuery):
             "set_metadata": self.branch.is_default or self.branch.is_global,
         }
 
+    def render_selection(self) -> str:
+        branch_filter, _ = self.branch.get_query_filter_path(at=self.at.to_string())
+        return """
+    // ----------------------------------------------------------
+    // Find all active nodes of the kind being removed
+    // ----------------------------------------------------------
+    %(node_match)s
+    CALL (node) {
+        MATCH (root:Root)<-[r:IS_PART_OF]-(node)
+        WHERE %(branch_filter)s
+        RETURN r AS root_edge
+        ORDER BY r.branch_level DESC, r.from DESC
+        LIMIT 1
+    }
+    WITH node AS active_node, root_edge
+    WHERE root_edge.status = "active"
+    """ % {
+            "node_match": self.render_node_match("node", [self.migration.previous_schema.kind]),
+            "branch_filter": branch_filter,
+        }
+
     def get_nbr_migrations_executed(self) -> int:
         return self.stats.get_counter(name="nodes_created")
 
@@ -78,21 +103,13 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
 
+        stamp_peer_node, stamp_params = stamp_vertex_metadata(
+            "peer_node", at=self.at, operation_ats=self.operation_ats, at_param="current_time"
+        )
+        self.params.update(stamp_params)
         query = (
             """
-    // ----------------------------------------------------------
-    // Find all active nodes of the kind being removed
-    // ----------------------------------------------------------
-    MATCH (node:%(node_kind)s)
-    CALL (node) {
-        MATCH (root:Root)<-[r:IS_PART_OF]-(node)
-        WHERE %(branch_filter)s
-        RETURN r AS root_edge
-        ORDER BY r.branch_level DESC, r.from DESC
-        LIMIT 1
-    }
-    WITH node AS active_node, root_edge
-    WHERE root_edge.status = "active"
+    %(selection)s
 
     // ----------------------------------------------------------
     // For each inbound edge to active_node, find the latest active edge on the branch
@@ -115,15 +132,7 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     CALL (peer_node) {
         WITH peer_node
         WHERE $set_metadata
-        SET peer_node.previous_updated_at = CASE
-                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_at
-                ELSE peer_node.previous_updated_at
-            END,
-            peer_node.previous_updated_by = CASE
-                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_by
-                ELSE peer_node.previous_updated_by
-            END
-        SET peer_node.updated_at = $current_time, peer_node.updated_by = $user_id
+        %(stamp_peer_node)s
     }
 
     WITH active_node, rel_inbound, peer_node,
@@ -133,8 +142,12 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a "deleted" edge of the same type and direction
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (peer_node, active_node, rel_inbound, new_branch, new_branch_level) {
+        WITH peer_node, active_node, rel_inbound, new_branch, new_branch_level
+        WHERE NOT (rel_inbound.branch = $branch AND rel_inbound.from = $current_time)
         CREATE (peer_node)-[new_edge:$(type(rel_inbound))]->(active_node)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -176,8 +189,12 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a deleted sub-edge of the same type and direction
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (sub_start, sub_end, sub_edge, new_branch, new_branch_level) {
+        WITH sub_start, sub_end, sub_edge, new_branch, new_branch_level
+        WHERE NOT (sub_edge.branch = $branch AND sub_edge.from = $current_time)
         CREATE (sub_start)-[new_edge:$(type(sub_edge))]->(sub_end)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -193,7 +210,8 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     """
         ) % {
             "branch_filter": branch_filter,
-            "node_kind": self.migration.previous_schema.kind,
+            "selection": self.render_selection(),
+            "stamp_peer_node": stamp_peer_node,
         }
         self.add_to_query(query)
 
@@ -223,21 +241,17 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
 
+        stamp_active_node, stamp_params = stamp_vertex_metadata(
+            "active_node", at=self.at, operation_ats=self.operation_ats, at_param="current_time"
+        )
+        self.params.update(stamp_params)
+        stamp_peer_node, stamp_params = stamp_vertex_metadata(
+            "peer_node", at=self.at, operation_ats=self.operation_ats, at_param="current_time"
+        )
+        self.params.update(stamp_params)
         query = (
             """
-    // ----------------------------------------------------------
-    // Find all active nodes of the kind being removed
-    // ----------------------------------------------------------
-    MATCH (node:%(node_kind)s)
-    CALL (node) {
-        MATCH (root:Root)<-[r:IS_PART_OF]-(node)
-        WHERE %(branch_filter)s
-        RETURN r AS root_edge
-        ORDER BY r.branch_level DESC, r.from DESC
-        LIMIT 1
-    }
-    WITH node AS active_node, root_edge
-    WHERE root_edge.status = "active"
+    %(selection)s
 
     // ----------------------------------------------------------
     // Set updated metadata on the Node vertex on default/global branch
@@ -245,15 +259,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     CALL (active_node) {
         WITH active_node
         WHERE $set_metadata
-        SET active_node.previous_updated_at = CASE
-                WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $current_time THEN active_node.updated_at
-                ELSE active_node.previous_updated_at
-            END,
-            active_node.previous_updated_by = CASE
-                WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $current_time THEN active_node.updated_by
-                ELSE active_node.previous_updated_by
-            END
-        SET active_node.updated_at = $current_time, active_node.updated_by = $user_id
+        %(stamp_active_node)s
     }
 
     // ----------------------------------------------------------
@@ -278,15 +284,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     CALL (peer_node) {
         WITH peer_node
         WHERE $set_metadata AND (peer_node:Attribute OR peer_node:Relationship)
-        SET peer_node.previous_updated_at = CASE
-                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_at
-                ELSE peer_node.previous_updated_at
-            END,
-            peer_node.previous_updated_by = CASE
-                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_by
-                ELSE peer_node.previous_updated_by
-            END
-        SET peer_node.updated_at = $current_time, peer_node.updated_by = $user_id
+        %(stamp_peer_node)s
     }
 
     WITH active_node, rel_outbound, peer_node,
@@ -296,8 +294,12 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a "deleted" edge of the same type and direction
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (active_node, peer_node, rel_outbound, new_branch, new_branch_level) {
+        WITH active_node, peer_node, rel_outbound, new_branch, new_branch_level
+        WHERE NOT (rel_outbound.branch = $branch AND rel_outbound.from = $current_time)
         CREATE (active_node)-[new_edge:$(type(rel_outbound))]->(peer_node)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -334,8 +336,12 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
     // ----------------------------------------------------------
     // Create a deleted sub-edge of the same type and direction.
+    // An edge that starts at this migration's timestamp on this branch is only closed, because a deleted edge
+    // from the same timestamp would duplicate its path.
     // ----------------------------------------------------------
     CALL (sub_start, sub_end, sub_edge, new_branch, new_branch_level) {
+        WITH sub_start, sub_end, sub_edge, new_branch, new_branch_level
+        WHERE NOT (sub_edge.branch = $branch AND sub_edge.from = $current_time)
         CREATE (sub_start)-[new_edge:$(type(sub_edge))]->(sub_end)
         SET new_edge = $rel_props, new_edge.branch = new_branch, new_edge.branch_level = new_branch_level
     }
@@ -353,7 +359,9 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     """
         ) % {
             "branch_filter": branch_filter,
-            "node_kind": self.migration.previous_schema.kind,
+            "selection": self.render_selection(),
+            "stamp_active_node": stamp_active_node,
+            "stamp_peer_node": stamp_peer_node,
         }
         self.add_to_query(query)
 
@@ -363,5 +371,24 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
 
 
 class NodeRemoveMigration(SchemaMigration):
+    phase: ClassVar[MigrationPhase] = MigrationPhase.NODE_REMOVE
     name: str = "node.remove"
-    queries: Sequence[type[MigrationQuery]] = [NodeRemoveMigrationQueryIn, NodeRemoveMigrationQueryOut]  # type: ignore[assignment]
+    queries: Sequence[type[MigrationQuery]] = [NodeRemoveMigrationQueryIn, NodeRemoveMigrationQueryOut]
+
+    @classmethod
+    def get_changed_kinds(
+        cls, schema_path: SchemaPath, previous_schema: SchemaBranch, new_schema: SchemaBranch
+    ) -> frozenset[str]:
+        """Add the kinds of the peers, because the removal closes the Relationship vertices it shares with them."""
+        changed_kinds = super().get_changed_kinds(
+            schema_path=schema_path, previous_schema=previous_schema, new_schema=new_schema
+        )
+        if not previous_schema.has(name=schema_path.schema_kind):
+            return changed_kinds
+        removed_schema = previous_schema.get(name=schema_path.schema_kind, duplicate=False)
+        return changed_kinds.union(
+            *(
+                previous_schema.get_dependent_kinds(name=relationship.peer)
+                for relationship in removed_schema.relationships
+            )
+        )

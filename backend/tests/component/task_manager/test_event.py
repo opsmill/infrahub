@@ -39,7 +39,7 @@ def filter_outofscope_events(events: dict, in_scope_ids: list[str]) -> dict[str,
 
 
 @pytest.fixture(scope="module")
-async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient, None]:
+async def prefect_client(prefect_test_fixture: Generator[None]) -> AsyncGenerator[PrefectClient]:
     async with get_client(sync_client=False) as client:
         yield client
 

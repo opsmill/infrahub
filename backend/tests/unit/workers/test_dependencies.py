@@ -1,93 +1,61 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
 
 import pytest
 
-from infrahub.license.reporting import log_license_state
-from infrahub.license.service import LicenseServiceUnavailable
-from infrahub.workers import dependencies
-from infrahub.workers.dependencies import build_license_service, get_license_service
-from tests.helpers.dependency_override import override_dependency
-from tests.helpers.log import infrahub_log_payloads
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
-
-    from fast_depends import Provider
-
-    from infrahub.license.service import LicenseService
-
-BUILD_FAILURE_EVENT = (
-    "The license service could not be built; reporting the license as invalid with reason internal_error"
-)
+from infrahub.core.registry import registry
+from infrahub.core.schema.manager import SchemaManager
+from infrahub.execution_priority import bind_execution_priority
+from infrahub.workers.dependencies import build_client
+from infrahub.workflows.constants import WorkflowPriority
 
 
-@pytest.fixture
-def empty_singletons() -> Generator[None, None, None]:
-    """Start from an empty singleton cache and put the previous entries back, so a cached stand-in cannot leak."""
-    saved = dict(dependencies._singletons)
-    dependencies._singletons.clear()
-    yield
-    dependencies._singletons.clear()
-    dependencies._singletons.update(saved)
+@dataclass
+class ClientPriorityCase:
+    name: str
+    priority: WorkflowPriority | None
+    environment_priority: str | None
+    expected_header: str | None
 
 
-@pytest.fixture
-def failing_builds() -> tuple[list[None], Callable[[], LicenseService]]:
-    builds: list[None] = []
+CLIENT_PRIORITY_CASES = [
+    ClientPriorityCase(
+        name="low_priority_run", priority=WorkflowPriority.LOW, environment_priority=None, expected_header="low"
+    ),
+    ClientPriorityCase(
+        name="high_priority_run", priority=WorkflowPriority.HIGH, environment_priority=None, expected_header="high"
+    ),
+    ClientPriorityCase(
+        name="outside_of_a_request_or_workflow", priority=None, environment_priority=None, expected_header=None
+    ),
+    ClientPriorityCase(
+        name="run_priority_replaces_the_environment_default",
+        priority=WorkflowPriority.HIGH,
+        environment_priority="low",
+        expected_header="high",
+    ),
+    ClientPriorityCase(
+        name="environment_default_outside_of_a_request_or_workflow",
+        priority=None,
+        environment_priority="low",
+        expected_header="low",
+    ),
+]
 
-    def build() -> LicenseService:
-        builds.append(None)
-        raise RuntimeError("license key verification failed")
 
-    return builds, build
-
-
-def test_get_license_service_stands_in_once_for_a_service_that_cannot_be_built(
-    empty_singletons: None,
-    failing_builds: tuple[list[None], Callable[[], LicenseService]],
-    dependency_provider: Provider,
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CLIENT_PRIORITY_CASES])
+def test_client_sends_the_priority_of_the_run_that_built_it(
+    case: ClientPriorityCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The failed build is logged once and not retried, so a broken builder costs one traceback, not one per read."""
-    builds, build = failing_builds
+    # The client copies the schemas held by the registry, which a unit test does not load.
+    monkeypatch.setattr(registry, "_schema", SchemaManager())
+    if case.environment_priority is None:
+        monkeypatch.delenv("INFRAHUB_PRIORITY", raising=False)
+    else:
+        monkeypatch.setenv("INFRAHUB_PRIORITY", case.environment_priority)
 
-    with (
-        override_dependency(original=build_license_service, override=build, dependency_provider=dependency_provider),
-        caplog.at_level("INFO", logger="infrahub"),
-    ):
-        first = get_license_service()
-        second = get_license_service()
+    with bind_execution_priority(case.priority):
+        client = build_client()
 
-    assert isinstance(first, LicenseServiceUnavailable)
-    assert second is first
-    assert len(builds) == 1
-    assert [(payload["level"], payload["event"], payload["exc_info"]) for payload in infrahub_log_payloads(caplog)] == [
-        ("error", BUILD_FAILURE_EVENT, True)
-    ]
-
-
-def test_startup_license_line_reports_a_service_that_cannot_be_built_as_invalid(
-    empty_singletons: None,
-    failing_builds: tuple[list[None], Callable[[], LicenseService]],
-    dependency_provider: Provider,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    _, build = failing_builds
-
-    with (
-        override_dependency(original=build_license_service, override=build, dependency_provider=dependency_provider),
-        caplog.at_level("INFO", logger="infrahub"),
-    ):
-        log_license_state(service=get_license_service(), key_is_set=True)
-
-    build_failure, state_line = infrahub_log_payloads(caplog)
-    assert (build_failure["level"], build_failure["event"]) == ("error", BUILD_FAILURE_EVENT)
-    assert state_line == {
-        "event": "License state could not be determined because of an internal error; see the error logged before",
-        "level": "error",
-        "logger": "infrahub",
-        "license_state": "invalid",
-        "license_reason": "internal_error",
-    }
+    assert client.headers.get("X-Priority") == case.expected_header

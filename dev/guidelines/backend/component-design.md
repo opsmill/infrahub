@@ -2,7 +2,7 @@
 
 > Part of: `dev/guidelines/backend/` | Related: [Testing Standards](testing.md)
 
-Applies when creating a new backend component or making significant changes to an existing one. Does not apply to small bug fixes, single-function tweaks, or changes confined to existing code paths. When in doubt for anything that introduces a new class or reshapes responsibilities, follow this rule.
+Applies when creating a new backend component or making significant changes to an existing one. It also applies when a Prefect `@flow` or an endpoint gains a loop or a filter over its data: that logic is a new component, even though no class existed before. Does not apply to other small bug fixes, single-function tweaks, or changes confined to existing code paths; a guard or an early return added to a flow stays in the flow. When in doubt for anything that introduces a new class or reshapes responsibilities, follow this rule.
 
 ## Use modular components with dependency injection
 
@@ -21,6 +21,21 @@ Construct components as close to the application entry point as possible. Use a 
 **Invalid wiring fails while you build the graph.** Validate the combination at construction and raise; never let a missing or mismatched collaborator surface later as a silently skipped step or a degraded fallback. Where a generic ties two sides together, parameterize both so the mismatch is a type error rather than a runtime discovery — a `Handler[Any]` paired with `Output[Any]` type-checks against anything and defers the failure to the run.
 
 Prefect `@flow` functions are application entry points: resolve singleton getters (`get_database()`, `get_workflow()`, …) at the top of the flow only — never inside helpers or component internals — then build the component and delegate to it. The flow body stays a thin composition root; the business logic lives in the component.
+
+A REST endpoint is an entry point too. When an endpoint needs a component, the `Depends()` function that provides it only builds and returns it; the endpoint calls it. A value that needs no injection is a plain call, not a dependency.
+
+```python
+# ✅ Good - the dependency builds, the endpoint calls (placeholder names)
+async def build_identity_resolver(db: InfrahubDatabase = Depends(get_db)) -> IdentityResolver:
+    return IdentityResolver(repository=PreferenceRepository(db=db), defaults=load_defaults())
+
+@router.get("/identity")
+async def get_identity(resolver: IdentityResolver = Depends(build_identity_resolver)) -> Identity:
+    return await resolver.resolve()
+
+# ❌ Bad - the dependency reads the database and applies the fallback itself
+async def read_identity(db: InfrahubDatabase = Depends(get_db)) -> Identity: ...
+```
 
 Anything that comes from outside the component's own domain — loaded settings, an external service client, a telemetry sink — is resolved at that entry point, never inside the component:
 
@@ -67,9 +82,17 @@ A helper that digs through a context object to reach another component's data, o
 
 When more than one implementation of a component is required (e.g. real vs. in-memory adapter, different backends, A/B variants), define a `Protocol` or abstract base class. The correct implementation is selected at the wiring layer and injected to the constructor — the consumer codes against the interface, not a concrete class.
 
-A single implementation does not need an interface yet; introduce one when the second implementation arrives. Note that the second implementation
-can be either a no-op version (such as in the case of an enterprise-only feature) or a testing version of a component (such as in the case of an
-in-memory version of a component typically backed by the database).
+A single implementation does not need an interface yet; introduce one when the second implementation arrives. The second implementation can be a testing version (an in-memory version of a component backed by the database) or a no-op version, for an enterprise-only feature or for a step that only some runs need:
+
+```python
+# ❌ Bad - the step is optional, so every use checks for None (placeholder names)
+class PageProcessor:
+    def __init__(self, node_filter: NodeFilter | None) -> None: ...
+
+# ✅ Good - the entry point picks the no-op filter or the real one; the processor always calls it
+class PageProcessor:
+    def __init__(self, node_filter: NodeFilter) -> None: ...
+```
 
 When a second backend arrives, put both behind an interface the component owns and choose the backend at the wiring layer. Do not attach the second backend to the first one's client. The attached shape shows up as:
 

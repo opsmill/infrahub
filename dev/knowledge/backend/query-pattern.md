@@ -35,11 +35,15 @@ When a read must reflect what a branch itself defines (a branch that removed a k
 
 ### Initialization
 
+Build the text of a new query in `__init__` and create the query with its constructor:
+
 ```python
-query = await MyQuery.init(db=db, branch=branch, **kwargs)
+query = MyQuery(branch=branch, node_id=node_id)
 ```
 
-The `init()` classmethod calls `query_init()` for async initialization (schema lookups, etc.).
+Older queries build their text in `query_init()` and are created with `await MyQuery.init(db=db, branch=branch, **kwargs)`, which calls the constructor and then `query_init()`. Do not write `query_init()` in a new query: the base method raises `NotImplementedError`, so `init()` fails on a query that builds its text in `__init__`.
+
+Neither `__init__` nor `query_init()` sends a query to the database. When the text depends on a lookup, see [Queries Whose Shape Depends on a Lookup](query-shape-from-data.md).
 
 ### Building
 
@@ -78,7 +82,7 @@ for item in query.get_data():
 Useful for debugging:
 
 ```python
-query = await MyQuery.init(db=db, branch=branch, node_id="abc123")
+query = MyQuery(branch=branch, node_id="abc123")
 print(query.get_query())  # Preview generated Cypher
 print(query.get_query(var=True, inline=True))  # With variables substituted
 await query.execute(db=db)  # Execute when ready
@@ -86,7 +90,9 @@ await query.execute(db=db)  # Execute when ready
 
 ## Reads must not write
 
-Neo4j routing is selected by the **database session**, not by `QueryType`: `db.start_session(read_only=True)` opens a session with `READ_ACCESS` (which a clustered deployment can route to any replica), while a normal session uses `WRITE_ACCESS` (the primary). `QueryType.READ` / `QueryType.WRITE` drives Query execution behavior and metrics, not server selection.
+Neo4j routing is selected by the **database session**, not by `QueryType`: `db.start_session(read_only=True)` opens a session with `READ_ACCESS` (which a clustered deployment can route to any replica), while a normal session uses `WRITE_ACCESS` (the primary). `QueryType.READ` / `QueryType.WRITE` drives Query execution behavior and metrics, not server selection. A read session of some request or workflow priorities can run on the writer instead: see [Database Routing by Request Priority](database-priority-routing.md).
+
+The sessions share no bookmark, so a read-only session has no causal link to a commit made in another session or process. When a read decides to skip work after such a commit, for example a flow that runs after a merge, use a normal session so that the read goes to the primary. The profile refresh after a merge or a rebase is an example ([merge-recompute.md](merge-recompute.md#profile-refresh-after-a-merge-or-a-rebase)).
 
 Because a read-shaped operation may run inside a read-only session, it must never write. This is a separate invariant that holds at every layer: a method named `get_*` (or any read-shaped accessor) must not create or mutate as a side effect — e.g. a `get_global()` that lazily materializes a missing row. Return a "not set" sentinel or `None`, and let the dedicated write path (a mutation, a `Repository.save`) be the only thing that creates.
 
@@ -120,6 +126,8 @@ self.add_to_query(f"MATCH (n:Node {{ uuid: '{user_provided_id}' }})")
 Readability of the raw query outranks deduplication. Do not extract repeated Cypher blocks into shared Python string-building helpers or fragment formatters just to avoid duplication — a query assembled from indirected fragments is much harder to read, review, and paste into a Neo4j console. Duplicating a few similar Cypher blocks inline is the accepted trade-off.
 
 The bar for a shared fragment constant is a substantial body with several consumers: a predicate of dozens of lines composed into three or four queries earns a named constant, while a few-line `MATCH` used twice is pasted into both call sites — especially when the copies are not quite identical anyway.
+
+A fragment that encodes a rule every consumer must apply the same way is shared even when the copies would be short, because two copies that drift apart give different answers to the same question. The branch window clauses and predicates are the case in point: which branches are live, each branch's window, and when an edge is visible or outranks another are rendered once by `backend/infrahub/core/query/branch_windows.py` and used by every query that answers across live branches (see [Answer across every live branch](#answer-across-every-live-branch-use-branch_windowspy)).
 
 ### Return Labels
 
@@ -156,9 +164,11 @@ class MyQuery(Query):
 
 ### Pagination
 
-Pagination (`LIMIT`/`OFFSET`) is automatically appended based on constructor parameters, with the bounds bound as the `$query_limit` and `$query_offset` parameters rather than written into the text, so every page of a query shares one cached plan (`Query.render()` returns the text together with the parameters it needs, leaving `self.params` untouched); a query that keeps automatic pagination must not use those two parameter names for anything else. Pass `limit` and `offset` through to `super().__init__()` — a subclass that keeps its own copies leaves the base `self.limit`/`self.offset` at `None`, and `execute()` reads those to decide how to run: with both unset it takes the `query_with_size_limit()` path, which re-runs the query in `query_size_limit` chunks with offsets of its own. The subclass then pages twice, against itself.
+Pagination (`LIMIT`/`OFFSET`) is automatically appended based on constructor parameters, with the bounds bound as the `$query_limit` and `$query_offset` parameters rather than written into the text, so every page of a query shares one cached plan (`Query.render()` returns the text together with the parameters it needs, leaving `self.params` untouched); a query that keeps automatic pagination must not use those two parameter names for anything else. Pass `limit` and `offset` through to `super().__init__()`: `render()` appends the clause from the base `self.limit`/`self.offset`, so a subclass that keeps its own copies gets no clause.
 
 Automatic pagination is only correct over a total order: give the query an `ORDER BY` on a unique key (add `elementId(n)` as a tiebreaker when the sort property is not unique). Neo4j does not guarantee disjoint pages otherwise, so chunked reads can skip or repeat rows.
+
+`CoreValidator.checks(failed_first: true)` puts failed results before other results before pagination, retaining UUID order within each group. The resolver passes an internal `OrderModel.priority` to the relationship query, which resolves the conclusion through the usual branch/time-aware attribute lookup. The argument is available on the shared validator interface and every concrete validator type. It defaults to `false` and cannot be combined with an explicit `order`; other relationship reads retain their existing ordering.
 
 To write pagination directly in your query, set `insert_limit = False`:
 
@@ -194,8 +204,6 @@ class PagedNodeFieldsQuery(Query):
     def __init__(self, limit: int, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.limit = limit
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
         self.params = {"page_offset": self.offset or 0, "page_limit": self.limit}
         self.add_to_query("""
         MATCH (n:Node)
@@ -214,20 +222,16 @@ class PagedNodeFieldsQuery(Query):
 Three details make this correct:
 
 - Type the page size as `limit: int`, not `int | None`: a query that pages itself has no meaningful unpaged mode, and a required constructor parameter says so at the call site instead of failing later.
-- Read the bounds from the base class's `self.limit` and `self.offset` rather than adding parallel attributes, and bind them as query parameters. Reusing the base fields keeps one source of truth for the page size and is what `execute()` inspects (see below); parameters rather than interpolated literals let every page reuse one compiled plan.
+- Read the bounds from the base class's `self.limit` and `self.offset` rather than adding parallel attributes, and bind them as query parameters. Reusing the base fields keeps one source of truth for the page size; parameters rather than interpolated literals let every page reuse one compiled plan.
 - Order strictly. `SKIP`/`LIMIT` over an unordered match can return one row on two pages and another on none; `elementId(n)` breaks ties when the sort property is not unique.
 
 `GetPathDetailsBranchQuery` in `backend/infrahub/core/migrations/query/path_details.py` is the reference implementation, driven by the caller loop in `backend/infrahub/core/migrations/helpers/attribute_recompute.py`.
 
-#### Always set self.limit on a self-paging read
+#### A read without a limit runs once
 
-`Query.execute()` treats a READ with neither `limit` nor `offset` as unpaginated and routes it through `query_with_size_limit()`, which re-runs the query once per `database.query_size_limit` rows with a growing `SKIP` appended after the `RETURN`. Wrapped around a query that already pages itself, that costs one extra execution of the whole query per full page; the extra run's rows are all discarded by the outer `SKIP`, so results stay correct and only the cost shows up.
+`Query.execute()` runs a READ query once. With neither `limit` nor `offset`, the query has no `SKIP`/`LIMIT` and returns every row. The database layer collects every row into one list before `execute()` returns, so the whole result is in memory. Paging a read has a cost: each page after the first runs the whole query again to skip the rows before it, so a read of N rows costs about N / page size runs of the query. Page a read only to bound the work or the memory of one run, with the recipe above.
 
-With `insert_limit = False` it is worse than wasteful. The wrapper cannot append its `SKIP`/`LIMIT`, so every iteration re-sends identical text, and the loop ends only because a batch came back shorter than `query_size_limit`. A query whose own bound is greater than or equal to `query_size_limit` never produces a short batch, so the loop never terminates and keeps appending the same rows.
-
-Because the wasted execution changes no returned value, assertions on query results cannot detect it. `CountingInfrahubDatabase` in `backend/tests/helpers/db_query_counter.py` counts executions by query name, so a test can assert how many queries a paged read issues.
-
-The converse trap: setting `self.limit` only so `execute()` runs a single round trip still renders a literal `LIMIT`, because `insert_limit` defaults to `True`. An exact-row-count limit with no `ORDER BY` silently drops an arbitrary row the moment the query matches one more than expected — set `insert_limit = False` when the limit sizes the read rather than pages it, and keep a computed limit non-zero (`execute()` reads a falsy limit as unpaginated and chunks the read).
+`CountingInfrahubDatabase` in `backend/tests/helpers/db_query_counter.py` counts executions and rows by query name, so a test can assert how many queries a read issues.
 
 ### Branch-Aware Edge Resolution
 
@@ -248,7 +252,7 @@ WHERE r.status = "active"
 
 The ordering prefers the most specific, most recent, active edge; `LIMIT 1` elects the winner, and the outer `WHERE` excludes soft-deleted edges. Get `branch_filter` via `self.branch.get_query_filter_path(at=self.at)`; pass `variable_name="r_custom"` to bind the filter to a specific edge variable. `NodeGetByHFIDQuery` chains three such subqueries (`IS_PART_OF`, `HAS_ATTRIBUTE`, `HAS_VALUE`) to resolve the active attribute value; `NodeGetListByAttributeValueQuery` chains two (`HAS_VALUE`, then `HAS_ATTRIBUTE`).
 
-On a branch other than the default branch, rank every edge of the field, then compare the winner's target with the value you filter on. A branch that changes a value adds its own edge and leaves the default branch's edge to the old value open, so a subquery that only matches edges leading to the filter value elects that old edge on the branch. Keep the value-first form for a branch-agnostic read: its branch filter does not scope by branch, so ranking every edge would elect another branch's value. `ranks_latest_value` in `core/query/subquery.py` holds this condition.
+On a branch other than the default branch, rank every edge of the field, then compare the winner's target with the value you filter on. A branch that changes a value adds its own edge and leaves the default branch's edge to the old value open, so a subquery that only matches edges leading to the filter value elects that old edge on the branch. Keep the value-first form for a branch-agnostic read: its branch filter does not scope by branch, so ranking every edge would elect another branch's value. `ranks_latest_value` in `backend/infrahub/core/query/subquery.py` holds this condition.
 
 ```cypher
 // ❌ on a branch: ranks only the edges to the matched value vertex
@@ -304,7 +308,20 @@ A trap worth knowing when reasoning about what a branch "should" see: for a node
 Two earlier queries hold halves of this shape, and are the ones to read alongside a new instance:
 
 - `_check_duplicate_attributes` (`infrahub/database/validation.py`) - the per-branch election with the `branched_from` window and the `branch_level DESC, from DESC, status ASC / LIMIT 1` subquery. It derives its branch set from the graph instead of taking one as a parameter, and its default-branch arm uses a strict `from <`.
-- `DiffCountChanges` (`infrahub/core/query/diff.py`) - the grouped read over a `branch_names` list in one statement, and the Python-side backfill: `get_num_changes_by_branch` walks `self.branch_names` and fills `0` for every branch the statement returned no row for.
+- `DiffCountChanges` (`backend/infrahub/core/query/diff.py`) - the grouped read over a `branch_names` list in one statement, and the Python-side backfill: `get_num_changes_by_branch` walks `self.branch_names` and fills `0` for every branch the statement returned no row for.
+
+### Answer across every live branch: use `branch_windows.py`
+
+When a query asks whether *any* live branch still holds something (an allocated value, a branch-agnostic field), build its branch windows with `backend/infrahub/core/query/branch_windows.py` instead of collecting the branches inline. The module holds the one definition of a live branch and its window, so every such query agrees on it, and its predicates return false, never NULL, for the default branch's window, so they stay correct inside `none()` and `NOT`. Group the result per node by `uuid`, not by vertex: a kind migration leaves several vertices for one node (see [Schema Migration](database-schema.md#schema-migration-namenamespaceinheritance)).
+
+```python
+# ✅ one shared window definition
+windows_query, windows_params = build_branch_windows_query(at=self.at, enabled=True)
+visible = render_window_filter(edge="r")  # use inside any(window IN branch_windows WHERE ...)
+# ❌ an inline MATCH (b:Branch) ... collect(...) that redefines which branches count
+```
+
+Read `_build_allocated_values_in_windows_query` in `backend/infrahub/core/query/ipam.py` for a complete query built this way.
 
 ### Query performance
 
@@ -313,6 +330,10 @@ Two earlier queries hold halves of this shape, and are the ones to read alongsid
 The `uuid` and `kind` indexes of a node vertex are declared on the `Node` label (`node_uuid`, `node_kind` in `backend/infrahub/core/graph/index.py`), not on its kind label. A `MATCH` anchored on a kind label alone — `MATCH (pool:%(kind)s { uuid: $pool_id })` — cannot use them and scans every vertex of that kind. Include the `Node` label too: `MATCH (pool:Node:%(kind)s { uuid: $pool_id })`, and check the plan with `EXPLAIN` when in doubt.
 
 Every attribute with the same value and the same `is_default` flag links to one shared value vertex (see [Database Schema — AttributeValue](database-schema.md#attributevalue--attributevalueindexed)). Once a query has bound the nodes it checks, match their attributes from those nodes. A `MATCH` that names an `AttributeValueIndexed` vertex with its value lets the planner start from an index seek on that vertex and expand every attribute in the database that holds the value, even when the node in the same pattern is already bound. The cost then grows with the number of nodes sharing the value, not with the nodes being checked. Only `AttributeValueIndexed` has an index on `value`: values of the `TextArea`, `JSON`, and `List` kinds have only the `AttributeValue` label and no index. `UniquenessValidationQuery` (`core/validators/uniqueness/query/validation.py`) starts only its first subquery from the value or the peer; later subqueries check the attribute or relationship from the nodes the first one found.
+
+When writing or modifying a query that selects vertices or edges by a property, follow [Database Indexes](database-indexes.md): check the existing indexes for each label or edge type and property, and declare only the missing indexes in the same change. Adding an index needs no migration. For selective reads across several labels, edge types, or properties, use separate hinted reads and verify their execution plans.
+
+A read that can start from every node of a kind or from the indexed vertex of a filter chooses between them with a count: see [Start a filtered read from the filter only when a count shows it reads less](query-shape-from-data.md#start-a-filtered-read-from-the-filter-only-when-a-count-shows-it-reads-less).
 
 ### Cypher Variable Shadowing (Neo4j 5+)
 
@@ -518,7 +539,7 @@ Specialized base classes for different domains:
 
 ### Design Decisions
 
-**Database Object in Initialization:** The `InfrahubDatabase` object is passed during initialization for:
+**Database Object in Initialization:** The `InfrahubDatabase` object is passed to `query_init()` for the two reasons below, not to run queries:
 
 1. **Schema access via database proxy:** Enables temporal queries using previous schema versions — see [Accessing schema: inject `SchemaManager`, else `db.schema`, never `registry`](#accessing-schema-inject-schemamanager-else-dbschema-never-registry).
 
@@ -538,6 +559,7 @@ Specialized base classes for different domains:
 | Attribute queries | `backend/infrahub/core/query/attribute.py` |
 | Diff queries | `backend/infrahub/core/query/diff.py` |
 | Subquery filters | `backend/infrahub/core/query/subquery.py` |
+| Live branch windows | `backend/infrahub/core/query/branch_windows.py` |
 | IPAM queries | `backend/infrahub/core/query/ipam.py` |
 | Branch queries | `backend/infrahub/core/query/branch.py` |
 | Standard node queries | `backend/infrahub/core/query/standard_node.py` |
@@ -545,6 +567,7 @@ Specialized base classes for different domains:
 ## See Also
 
 - [Database Schema](database-schema.md) - Neo4j vertex/edge structure and temporal branching rules
+- [Database Indexes](database-indexes.md) - When a query needs an index, how to add one, and the read shape that uses it
 - [Backend Architecture](architecture.md) - Overall backend structure
 - [Testing](testing.md) - Query testing patterns
 - [Python Coding Standards](../../guidelines/backend/python.md) - Dataclass conventions

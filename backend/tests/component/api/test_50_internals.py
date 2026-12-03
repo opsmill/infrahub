@@ -1,5 +1,5 @@
-from collections.abc import Callable, Generator
-from datetime import UTC, datetime
+from collections.abc import Generator
+from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,12 +8,13 @@ from infrahub import config
 from infrahub.api import internal
 from infrahub.core.branch import Branch
 from infrahub.core.node import Node
+from infrahub.core.preferences.constants import GLOBAL_OWNER_ID
+from infrahub.core.preferences.models import Preference
+from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.database import InfrahubDatabase
-from infrahub.license.models import License, LicenseState, LicenseStatus
-from infrahub.license.service import LicenseService
+from infrahub.instance_identity import InstanceColor
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.message_bus.operations.refresh import settings as refresh_settings
-from tests.adapters.license import RecordingLicenseService
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.fixtures import get_fixtures_dir
 
@@ -37,6 +38,8 @@ async def test_config_endpoint(
         "analytics",
         "experimental_features",
         "installation_type",
+        "instance",
+        "instance_defaults",
         "ldap",
         "logging",
         "main",
@@ -52,112 +55,134 @@ async def test_config_endpoint_anonymous_account(
     default_branch: Branch,
     register_core_models_schema: None,
     allow_anonymous_access: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config.SETTINGS.main.allow_anonymous_access = allow_anonymous_access
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
 
     with client:
         response = client.get("/api/config")
 
     assert response.status_code == 200
+    assert response.json()["instance"] == {"label": None, "color": None}
+    assert response.json()["instance_defaults"] == {"label": None, "color": None}
+    assert await PreferenceRepository(db=db).get_all() == []
 
 
-async def test_info_endpoint(
+@dataclass
+class DeploymentDefaultCase:
+    name: str
+    saved: Preference | None
+    expected: dict[str, str | None]
+
+
+DEPLOYMENT_DEFAULT_CASES: list[DeploymentDefaultCase] = [
+    DeploymentDefaultCase(
+        name="no_saved_row_serves_the_defaults",
+        saved=None,
+        expected={"label": "staging", "color": "AMBER"},
+    ),
+    DeploymentDefaultCase(
+        name="saved_row_without_identity_serves_the_defaults",
+        saved=Preference(owner_id=GLOBAL_OWNER_ID, timezone="UTC"),
+        expected={"label": "staging", "color": "AMBER"},
+    ),
+    DeploymentDefaultCase(
+        name="saved_values_override_the_defaults",
+        saved=Preference(owner_id=GLOBAL_OWNER_ID, instance_label="us-east-1 PROD", instance_color=InstanceColor.RED),
+        expected={"label": "us-east-1 PROD", "color": "RED"},
+    ),
+    DeploymentDefaultCase(
+        name="saved_label_with_default_color",
+        saved=Preference(owner_id=GLOBAL_OWNER_ID, instance_label="us-east-1 PROD"),
+        expected={"label": "us-east-1 PROD", "color": "AMBER"},
+    ),
+    DeploymentDefaultCase(
+        name="saved_color_with_default_label",
+        saved=Preference(owner_id=GLOBAL_OWNER_ID, instance_color=InstanceColor.RED),
+        expected={"label": "staging", "color": "RED"},
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DEPLOYMENT_DEFAULT_CASES])
+async def test_config_endpoint_resolves_each_identity_field_over_the_deployment_default(
     db: InfrahubDatabase,
+    client: TestClient,
+    default_branch: Branch,
+    register_core_models_schema: None,
+    monkeypatch: pytest.MonkeyPatch,
+    case: DeploymentDefaultCase,
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.instance, "label", "staging")
+    monkeypatch.setattr(config.SETTINGS.instance, "color", InstanceColor.AMBER)
+    if case.saved is not None:
+        await PreferenceRepository(db=db).save(case.saved)
+
+    with client:
+        response = client.get("/api/config")
+
+    assert response.status_code == 200
+    assert response.json()["instance"] == case.expected
+    assert response.json()["instance_defaults"] == {"label": "staging", "color": "AMBER"}
+
+
+SET_INSTANCE_IDENTITY = """
+mutation ($instance_label: String, $instance_color: InstanceColor) {
+  InfrahubSetPreferences(scope: GLOBAL, instance_label: $instance_label, instance_color: $instance_color) {
+    ok
+  }
+}
+"""
+
+
+async def test_config_endpoint_serves_the_deployment_defaults_again_after_a_reset(
     client: TestClient,
     admin_headers: dict[str, str],
     default_branch: Branch,
     register_core_models_schema: None,
     create_test_admin: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.instance, "label", "staging")
+    monkeypatch.setattr(config.SETTINGS.instance, "color", InstanceColor.AMBER)
+
+    with client:
+        saved = client.post(
+            "/graphql",
+            json={"query": SET_INSTANCE_IDENTITY, "variables": {"instance_label": "PROD", "instance_color": "RED"}},
+            headers=admin_headers,
+        )
+        while_saved = client.get("/api/config")
+        reset = client.post(
+            "/graphql",
+            json={"query": SET_INSTANCE_IDENTITY, "variables": {"instance_label": None, "instance_color": None}},
+            headers=admin_headers,
+        )
+        after_reset = client.get("/api/config")
+
+    assert saved.json() == {"data": {"InfrahubSetPreferences": {"ok": True}}}
+    assert while_saved.json()["instance"] == {"label": "PROD", "color": "RED"}
+    assert reset.json() == {"data": {"InfrahubSetPreferences": {"ok": True}}}
+    assert after_reset.json()["instance"] == {"label": "staging", "color": "AMBER"}
+
+
+async def test_info_endpoint(
+    db: InfrahubDatabase,
+    client: TestClient,
+    client_headers: dict[str, str],
+    default_branch: Branch,
+    register_core_models_schema: None,
 ) -> None:
     with client:
-        response = client.get("/api/info", headers=admin_headers)
+        response = client.get("/api/info", headers=client_headers)
 
     assert response.status_code == 200
     assert response.json() is not None
 
     result = response.json()
 
-    assert sorted(result.keys()) == ["deployment_id", "license", "version"]
-    assert result["license"]["state"] == "not_required"
-
-
-EXPIRING_LICENSE = License(
-    license_id="f67dea44-7d3b-4c1e-9a52-1b0f3c2d4e5f",
-    customer_name="ACME Test Ltd",
-    license_type="commercial",
-    product_tier="medium",
-    support_tier="advanced",
-    starts_at=datetime(2026, 9, 30, tzinfo=UTC),
-    ends_at=datetime(2027, 9, 30, tzinfo=UTC),
-    issued_at=datetime(2026, 9, 29, tzinfo=UTC),
-    issuer="opsmill-test",
-)
-
-EXPIRING_STATUS = LicenseStatus(state=LicenseState.EXPIRING, license=EXPIRING_LICENSE, days_remaining=12)
-
-
-async def test_info_endpoint_reports_the_license_service_state(
-    db: InfrahubDatabase,
-    client: TestClient,
-    admin_headers: dict[str, str],
-    default_branch: Branch,
-    register_core_models_schema: None,
-    create_test_admin: Node,
-    use_license_service: Callable[[LicenseService], None],
-) -> None:
-    use_license_service(RecordingLicenseService(status=EXPIRING_STATUS))
-
-    with client:
-        response = client.get("/api/info", headers=admin_headers)
-
-    assert response.status_code == 200
-    license_object = response.json()["license"]
-    assert license_object["state"] == "expiring"
-    assert license_object["customer_name"] == "ACME Test Ltd"
-    assert license_object["ends_at"] == "2027-09-30T00:00:00Z"
-    assert license_object["banner"] == {
-        "audience": "super_admins",
-        "dismissible": True,
-        "shown_to_all_users_when_enforced": False,
-    }
-
-
-async def test_info_endpoint_carries_no_license_object_for_anonymous_callers(
-    db: InfrahubDatabase,
-    client: TestClient,
-    default_branch: Branch,
-    register_core_models_schema: None,
-    use_license_service: Callable[[LicenseService], None],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    use_license_service(RecordingLicenseService(status=EXPIRING_STATUS))
-    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", True)
-
-    with client:
-        response = client.get("/api/info")
-
-    assert response.status_code == 200
-    assert response.json()["license"] is None
-    assert EXPIRING_LICENSE.customer_name not in response.text
-
-
-async def test_config_endpoint_carries_no_license_information(
-    db: InfrahubDatabase,
-    client: TestClient,
-    default_branch: Branch,
-    register_core_models_schema: None,
-    use_license_service: Callable[[LicenseService], None],
-) -> None:
-    """The configuration endpoint answers without sign-in, so it must not reveal who holds the license."""
-    use_license_service(RecordingLicenseService(status=EXPIRING_STATUS))
-
-    with client:
-        response = client.get("/api/config")
-
-    assert response.status_code == 200
-    assert "license" not in response.json()
-    assert EXPIRING_LICENSE.customer_name not in response.text
-    assert EXPIRING_LICENSE.license_id not in response.text
+    assert sorted(result.keys()) == ["deployment_id", "storage_encryption_enabled", "version"]
+    assert result["storage_encryption_enabled"] is False
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
@@ -167,8 +192,9 @@ async def test_info_endpoint_anonymous_account(
     default_branch: Branch,
     register_core_models_schema: None,
     allow_anonymous_access: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config.SETTINGS.main.allow_anonymous_access = allow_anonymous_access
+    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
 
     with client:
         response = client.get("/api/info")
@@ -177,7 +203,7 @@ async def test_info_endpoint_anonymous_account(
 
 
 @pytest.fixture
-def override_search_index_path() -> Generator[None, None, None]:
+def override_search_index_path() -> Generator[None]:
     old_search_index_path = config.SETTINGS.main.docs_index_path
     old_search_docs_loader = internal.search_docs_loader
     config.SETTINGS.main.docs_index_path = get_fixtures_dir() / "docs" / "search-index.json"
@@ -188,7 +214,7 @@ def override_search_index_path() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def no_search_index_path() -> Generator[None, None, None]:
+def no_search_index_path() -> Generator[None]:
     old_search_index_path = config.SETTINGS.main.docs_index_path
     old_search_docs_loader = internal.search_docs_loader
     config.SETTINGS.main.docs_index_path = get_fixtures_dir() / "docs" / "no-index.json"
@@ -264,7 +290,7 @@ async def test_response_delay_endpoint_requires_super_admin(
     with client:
         response = client.post("/api/response-delay", headers=client_headers, json={"response_delay": 1})
 
-    assert response.status_code in (401, 403)
+    assert response.status_code in {401, 403}
 
 
 async def test_response_delay_message_updates_settings() -> None:

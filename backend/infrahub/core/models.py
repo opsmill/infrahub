@@ -126,7 +126,7 @@ class SchemaDiff(BaseModel):
                         )
                         if element_children and isinstance(element_children, dict):
                             for sub_action, sub_info in element_children.items():
-                                for sub_name in sub_info.keys():
+                                for sub_name in sub_info:
                                     print(
                                         f"{indent_str * 2}{str(sub_name).ljust(column_size - indentation * 2)} | {str(sub_action).title()}"
                                     )
@@ -185,12 +185,10 @@ class SchemaUpdateValidationResult(BaseModel):
         return obj
 
     def process_diff(self, schema: SchemaBranch) -> None:
-        for schema_name in self.diff.removed.keys():
+        for schema_name in self.diff.removed:
             self.migrations.append(
                 SchemaUpdateMigrationInfo(
-                    path=SchemaPath(  # type: ignore[call-arg]
-                        schema_kind=schema_name, path_type=SchemaPathType.NODE
-                    ),
+                    path=SchemaPath(schema_kind=schema_name, path_type=SchemaPathType.NODE),
                     migration_name="node.remove",
                 )
             )
@@ -200,9 +198,7 @@ class SchemaUpdateValidationResult(BaseModel):
             if "inherit_from" in schema_diff.changed:
                 self.migrations.append(
                     SchemaUpdateMigrationInfo(
-                        path=SchemaPath(  # type: ignore[call-arg]
-                            schema_kind=schema_name, path_type=SchemaPathType.NODE
-                        ),
+                        path=SchemaPath(schema_kind=schema_name, path_type=SchemaPathType.NODE),
                         migration_name="node.inherit_from.update",
                     )
                 )
@@ -216,7 +212,7 @@ class SchemaUpdateValidationResult(BaseModel):
             #     pass
 
             for node_field_name, node_field_diff in schema_diff.changed.items():
-                if node_field_diff and node_field_name in ["attributes", "relationships"]:
+                if node_field_diff and node_field_name in {"attributes", "relationships"}:
                     self._process_attrs_rels(
                         schema=schema_node, node_field_name=node_field_name, node_field_diff=node_field_diff
                     )
@@ -230,32 +226,26 @@ class SchemaUpdateValidationResult(BaseModel):
         node_field_diff: HashableModelDiff,
     ) -> None:
         path_type = SchemaPathType.ATTRIBUTE if node_field_name == "attributes" else SchemaPathType.RELATIONSHIP
-        for field_name in node_field_diff.added.keys():
+        for field_name in node_field_diff.added:
             if path_type == SchemaPathType.ATTRIBUTE:
                 self.migrations.append(
                     SchemaUpdateMigrationInfo(
-                        path=SchemaPath(  # type: ignore[call-arg]
-                            schema_kind=schema.kind, path_type=path_type, field_name=field_name
-                        ),
+                        path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
                         migration_name="node.attribute.add",
                     )
                 )
             elif path_type == SchemaPathType.RELATIONSHIP:
                 self.constraints.append(
                     SchemaUpdateConstraintInfo(
-                        path=SchemaPath(  # type: ignore[call-arg]
-                            schema_kind=schema.kind, path_type=path_type, field_name=field_name
-                        ),
+                        path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
                         constraint_name="node.relationship.add",
                     )
                 )
 
-        for field_name in node_field_diff.removed.keys():
+        for field_name in node_field_diff.removed:
             self.migrations.append(
-                SchemaUpdateMigrationInfo(  # type: ignore[call-arg]
-                    path=SchemaPath(  # type: ignore[call-arg]
-                        schema_kind=schema.kind, path_type=path_type, field_name=field_name
-                    ),
+                SchemaUpdateMigrationInfo(
+                    path=SchemaPath(schema_kind=schema.kind, path_type=path_type, field_name=field_name),
                     migration_name=f"node.{path_type.value}.remove",
                 )
             )
@@ -319,7 +309,7 @@ class SchemaUpdateValidationResult(BaseModel):
         if schema.is_generic_schema and node_field_name in GENERIC_ATTRIBUTES_TO_IGNORE:
             return
 
-        schema_path = SchemaPath(  # type: ignore[call-arg]
+        schema_path = SchemaPath(
             schema_kind=schema.kind,
             path_type=SchemaPathType.NODE,
             field_name=node_field_name,
@@ -455,12 +445,10 @@ class HashableModel(BaseModel):
     def _get_signature_field(cls, value: Any) -> list[bytes]:
         hashes: list[bytes] = []
         if isinstance(value, list):
-            for item in sorted(value):
-                hashes.append(cls._get_hash_value(item))
+            hashes.extend(cls._get_hash_value(item) for item in sorted(value))
         elif isinstance(value, dict):
             for key, content in frozenset(sorted(value.items())):
-                hashes.append(cls._get_hash_value(key))
-                hashes.append(cls._get_hash_value(content))
+                hashes.extend((cls._get_hash_value(key), cls._get_hash_value(content)))
         else:
             hashes.append(cls._get_hash_value(value))
 
@@ -587,7 +575,7 @@ class HashableModel(BaseModel):
 
         TODO Implement other fields type like dict
         """
-        for field_name in other.__class__.model_fields.keys():
+        for field_name in other.__class__.model_fields:
             if not hasattr(self, field_name):
                 with contextlib.suppress(ValueError):
                     # handles the case where self and other are different types and other has fields that self does not

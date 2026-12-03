@@ -26,7 +26,7 @@ describe("AboutModal", () => {
     vi.mocked(getAppInfo).mockResolvedValue({
       version: "1.8.4",
       deployment_id: "abc-123-def",
-      license: null,
+      storage_encryption_enabled: false,
     });
   });
 

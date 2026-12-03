@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 class TestSelectiveRecompute(FingerprintImportTestBase):
     @pytest.fixture(scope="class")
-    async def prefect_client(self, prefect: str) -> AsyncGenerator[PrefectClient, None]:
+    async def prefect_client(self, prefect: str) -> AsyncGenerator[PrefectClient]:
         # `prefect` sets PREFECT_API_URL to the same server the import flow publishes events to,
         # so the client reads the events a real import actually emitted.
         async with get_client(sync_client=False) as client:

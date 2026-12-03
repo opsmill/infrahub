@@ -2,14 +2,11 @@
 
 import hashlib
 import json
-import logging
-from collections.abc import AsyncGenerator, Callable
-from dataclasses import dataclass
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
-from typing import Any, Generator
-from uuid import uuid4
+from functools import partial
+from typing import Generator
 
-import httpx
 import pytest
 from fast_depends import Provider
 from prefect.client.orchestration import get_client
@@ -19,12 +16,11 @@ from infrahub.components import ComponentType
 from infrahub.core import registry
 from infrahub.core.constants import AccountStatus, InfrahubKind
 from infrahub.core.initialization import create_branch
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.events.account_action import AccountLoggedInEvent
-from infrahub.license.models import License, LicenseState, LicenseStatus
-from infrahub.license.service import LicenseService
 from infrahub.telemetry.constants import TELEMETRY_KIND, TELEMETRY_VERSION, RemoteSendStatus
 from infrahub.telemetry.models import (
     TelemetryAccountData,
@@ -49,22 +45,23 @@ from infrahub.telemetry.tasks import (
     build_anonymous_telemetry_gatherer,
     count_active_branches,
     gather_account_information,
-    send_telemetry_push,
+    gather_feature_information,
+    list_validator_kinds,
 )
 from infrahub.workers.dependencies import (
     build_component,
-    build_http_service,
+    build_database,
     clear_singletons,
     get_component,
     get_database,
-    get_license_service,
     set_component_type,
 )
 from tests.adapters.cache import MemoryCache
-from tests.adapters.http import MemoryHTTP
-from tests.adapters.license import RecordingLicenseService
 from tests.adapters.message_bus import BusSimulator
+from tests.helpers.db_query_failer import TimingOutQueryInfrahubDatabase
 from tests.helpers.dependency_override import override_dependency
+
+from .conftest import create_generated_artifact, create_generator_instance
 
 # A far-past day no test ever seeds into: proves genuine-empty -> 0 without shared server state.
 _EMPTY_WINDOW_START = datetime(2000, 1, 1, tzinfo=UTC)
@@ -83,6 +80,45 @@ _ACTIVITY_FIELDS = (
     "branches_deleted",
     "webhooks_fired_success",
     "webhooks_fired_failure",
+    "validators_started",
+    "workflow_runs",
+)
+
+_ARTIFACT_AND_GENERATOR_TOTALS = (
+    "artifact_target",
+    "with_artifact",
+    "with_generated_artifact",
+    "generated_artifact",
+    "with_generator_instance",
+)
+
+_DEFINITION_KINDS = ("CoreArtifactDefinition", "CoreCheckDefinition", "CoreGeneratorDefinition")
+
+# The kind names are keys of the report that the data warehouse reads, so the list is pinned here.
+_VALIDATOR_KINDS = [
+    "CoreArtifactValidator",
+    "CoreDataValidator",
+    "CoreGeneratorValidator",
+    "CoreRepositoryValidator",
+    "CoreSchemaValidator",
+    "CoreUserValidator",
+]
+
+# Names from the car and person schema and its data, which stand for names a customer defined.
+_CUSTOMER_DEFINED_NAMES = (
+    "TestCar",
+    "TestElectricCar",
+    "TestGazCar",
+    "TestPerson",
+    "John",
+    "Jane",
+    "nolt",
+    "repo01",
+    "query01",
+    "transform01",
+    "artifactdef01",
+    "myartifact",
+    "generatordef01",
 )
 
 
@@ -148,12 +184,16 @@ async def test_active_branches_excludes_default_and_global(
     assert await count_active_branches(db=db) == 2
 
 
+async def test_list_validator_kinds(db: InfrahubDatabase, register_core_models_schema: SchemaBranch) -> None:
+    assert list_validator_kinds(db=db) == _VALIDATOR_KINDS
+
+
 @pytest.fixture
 async def telemetry_environment(
     db: InfrahubDatabase,
     register_core_models_schema: SchemaBranch,
-    prefect_test_fixture: Generator[None, None, None],
-) -> AsyncGenerator[InfrahubDatabase, None]:
+    prefect_test_fixture: Generator[None],
+) -> AsyncGenerator[InfrahubDatabase]:
     """Wire the in-memory cache and message-bus adapters and a heartbeating component.
 
     Overrides are restored and singletons cleared on teardown so nothing leaks between modules.
@@ -182,7 +222,6 @@ async def _build_gatherer(
     activity_gatherer: GathererInterface[TelemetryActivity24hData] | None = None,
     active_branch_counter: GathererInterface[int] | None = None,
     task_manager_database_gatherer: GathererInterface[TelemetryTaskManagerDatabaseData] | None = None,
-    license_service: LicenseService | None = None,
 ) -> AnonymousTelemetryGatherer:
     """Build the gatherer with real collaborators, overriding any one with an injected double."""
     database = await get_database()
@@ -191,15 +230,15 @@ async def _build_gatherer(
         database=database,
         component=component,
         account_gatherer=account_gatherer or DefaultAccountGatherer(db=database),
-        activity_gatherer=activity_gatherer or DefaultActivityGatherer(),
+        activity_gatherer=activity_gatherer
+        or DefaultActivityGatherer(read_validator_kinds=partial(list_validator_kinds, db=database)),
         active_branch_counter=active_branch_counter or DefaultActiveBranchCounter(db=database),
         task_manager_database_gatherer=task_manager_database_gatherer or DefaultTaskManagerDatabaseGatherer(),
-        license_service=license_service or get_license_service(),
     )
 
 
 async def test_gather_full_payload_fields_present(telemetry_environment: InfrahubDatabase) -> None:
-    """A healthy gather populates every new field on the payload (presence, not exact values)."""
+    """A healthy gather populates every field that a failed read would leave null, and reports 0 where there is nothing to count."""
     gatherer = await build_anonymous_telemetry_gatherer()
     data = await gatherer.gather()
 
@@ -221,6 +260,94 @@ async def test_gather_full_payload_fields_present(telemetry_environment: Infrahu
     # An empty window is 0, not null, so every field is populated.
     for field in _ACTIVITY_FIELDS:
         assert getattr(data.activity_24h, field) is not None, field
+
+    assert data.activity_24h.validators_started is not None
+    assert sorted(data.activity_24h.validators_started) == _VALIDATOR_KINDS
+
+    # With the core schema and no node, each total is 0, not null.
+    assert {key: data.database.node_count[key] for key in _ARTIFACT_AND_GENERATOR_TOTALS} == dict.fromkeys(
+        _ARTIFACT_AND_GENERATOR_TOTALS, 0
+    )
+    assert {kind: data.features[kind] for kind in _DEFINITION_KINDS} == dict.fromkeys(_DEFINITION_KINDS, 0)
+
+
+async def _create_check_definition(db: InfrahubDatabase, name: str, repository: Node, branch_name: str) -> Node:
+    definition = await Node.init(db=db, schema=InfrahubKind.CHECKDEFINITION, branch=branch_name)
+    await definition.new(
+        db=db, name=name, file_path=f"{name}.py", class_name="Check", repository=repository, timeout=10
+    )
+    await definition.save(db=db)
+    return definition
+
+
+async def test_gather_feature_information_counts_definitions_on_the_default_branch(
+    telemetry_environment: InfrahubDatabase,
+) -> None:
+    """The definition keys count the nodes that exist on the default branch, not every vertex with the label."""
+    db = telemetry_environment
+    default_branch = registry.get_branch_from_registry()
+    repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
+    await repository.new(db=db, name="repo01", location="git@github.com:user/repo01.git", commit="aaaaaaaaa")
+    await repository.save(db=db)
+
+    await _create_check_definition(db=db, name="kept", repository=repository, branch_name=default_branch.name)
+    deleted = await _create_check_definition(
+        db=db, name="deleted", repository=repository, branch_name=default_branch.name
+    )
+    current = await NodeManager.get_one(db=db, id=deleted.id, raise_on_error=True)
+    await current.delete(db=db)
+    other_branch = await create_branch(branch_name="definition-branch", db=db)
+    await _create_check_definition(db=db, name="branch-only", repository=repository, branch_name=other_branch.name)
+
+    data = await gather_feature_information.fn()
+
+    assert data[InfrahubKind.CHECKDEFINITION] == 1
+    assert data[InfrahubKind.ARTIFACTDEFINITION] == 0
+    assert data[InfrahubKind.GENERATORDEFINITION] == 0
+    assert data[InfrahubKind.REPOSITORY] == 1
+
+
+async def test_gather_feature_information_definition_timeout_nulls_only_the_definitions(
+    telemetry_environment: InfrahubDatabase, dependency_provider: Provider
+) -> None:
+    db = telemetry_environment
+    repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
+    await repository.new(db=db, name="repo01", location="git@github.com:user/repo01.git", commit="aaaaaaaaa")
+    await repository.save(db=db)
+    failing_db = TimingOutQueryInfrahubDatabase.from_db(db=db, failing_query_names={"count-nodes-by-kinds"})
+
+    async def build_failing_database() -> InfrahubDatabase:
+        return failing_db
+
+    with override_dependency(build_database, build_failing_database, dependency_provider=dependency_provider):
+        data = await gather_feature_information.fn()
+
+    assert {kind: data[kind] for kind in _DEFINITION_KINDS} == dict.fromkeys(_DEFINITION_KINDS)
+    assert data[InfrahubKind.REPOSITORY] == 1
+
+
+async def test_gather_full_report_contains_no_customer_defined_name(
+    telemetry_environment: InfrahubDatabase,
+    car_person_data_generic: dict[str, Node],
+    artifact_definition: Node,
+    generator_definitions: list[Node],
+) -> None:
+    """A report on customer-defined kinds that have an artifact and a generator instance names none of them."""
+    db = telemetry_environment
+    car = car_person_data_generic["c3"]
+    await create_generated_artifact(db=db, definition=artifact_definition, target=car, name="nolt-config")
+    await create_generator_instance(db=db, definition=generator_definitions[0], target=car)
+
+    gatherer = await build_anonymous_telemetry_gatherer()
+    data = await gatherer.gather()
+
+    assert data.database.node_count["artifact_target"] == 4
+    assert data.database.node_count["with_generated_artifact"] == 1
+    assert data.database.node_count["with_generator_instance"] == 1
+    assert data.features[InfrahubKind.ARTIFACTDEFINITION] == 1
+    assert data.features[InfrahubKind.GENERATORDEFINITION] == 2
+    report = data.model_dump_json()
+    assert [name for name in _CUSTOMER_DEFINED_NAMES if name in report] == []
 
 
 class EmptyWindowActivityGatherer:
@@ -358,165 +485,3 @@ async def test_gather_task_manager_database_source_fails_only_its_field_null(
     assert data.prefect.database is None
     assert data.prefect.events
     assert data.accounts.active is not None
-
-
-TELEMETRY_ENDPOINT = "https://telemetry.example.com/snapshots"
-LICENSE_CLAIMS: dict[str, Any] = {
-    "license_id": "lic-0042",
-    "customer_name": "Example Networks",
-    "license_type": "commercial",
-    "product_tier": "enterprise",
-    "support_tier": "premium",
-    "starts_at": datetime(2026, 1, 1, tzinfo=UTC),
-    "ends_at": datetime(2027, 1, 1, tzinfo=UTC),
-    "issued_at": datetime(2025, 12, 15, tzinfo=UTC),
-    "issuer": "opsmill-test",
-}
-VALID = LicenseStatus(state=LicenseState.VALID, license=License(**LICENSE_CLAIMS), days_remaining=200)
-STORED_LICENSE_BLOCK = {
-    "state": "valid",
-    "license_id": "lic-0042",
-    "license_type": "commercial",
-    "product_tier": "enterprise",
-    "support_tier": "premium",
-    "starts_at": "2026-01-01T00:00:00Z",
-    "ends_at": "2027-01-01T00:00:00Z",
-    "issuer": "opsmill-test",
-}
-
-
-@pytest.fixture
-def telemetry_sent(monkeypatch: pytest.MonkeyPatch, dependency_provider: Provider) -> Generator[None, None, None]:
-    """Send telemetry to an in-memory endpoint that accepts every snapshot."""
-    http = MemoryHTTP()
-    http.add_post_response(
-        url=TELEMETRY_ENDPOINT,
-        response=httpx.Response(status_code=200, request=httpx.Request(method="POST", url=TELEMETRY_ENDPOINT)),
-    )
-    monkeypatch.setattr(config.SETTINGS.main, "telemetry_optout", False)
-    monkeypatch.setattr(config.SETTINGS.main, "telemetry_endpoint", TELEMETRY_ENDPOINT)
-    with override_dependency(build_http_service, lambda: http, dependency_provider=dependency_provider):
-        yield
-
-
-@pytest.fixture
-def telemetry_opted_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(config.SETTINGS.main, "telemetry_optout", True)
-
-
-async def _run_telemetry_flow(db: InfrahubDatabase) -> TelemetrySnapshot:
-    """Run the daily telemetry flow and return the one snapshot it stored."""
-    repository = TelemetrySnapshotRepository(db=db)
-    stored_before = await repository.count()
-
-    await send_telemetry_push()
-
-    assert await repository.count() == stored_before + 1
-    newest = await repository.get_list(limit=1)
-    return newest[0]
-
-
-async def test_stored_snapshot_carries_the_license_block_without_the_customer_name(
-    telemetry_environment: InfrahubDatabase,
-    telemetry_sent: None,
-    use_license_service: Callable[[LicenseService], None],
-) -> None:
-    use_license_service(RecordingLicenseService(status=VALID))
-
-    stored = await _run_telemetry_flow(db=telemetry_environment)
-
-    assert stored.remote_send_status == RemoteSendStatus.SENT
-    assert stored.payload_format == TELEMETRY_VERSION
-    assert stored.data["license"] == STORED_LICENSE_BLOCK
-    assert "Example Networks" not in json.dumps(stored.data)
-
-
-async def test_stored_snapshot_has_a_null_license_when_no_license_is_required(
-    telemetry_environment: InfrahubDatabase, telemetry_sent: None
-) -> None:
-    stored = await _run_telemetry_flow(db=telemetry_environment)
-
-    assert stored.remote_send_status == RemoteSendStatus.SENT
-    assert stored.data["license"] is None
-
-
-async def test_stored_snapshot_carries_the_license_block_when_sending_is_turned_off(
-    telemetry_environment: InfrahubDatabase,
-    telemetry_opted_out: None,
-    use_license_service: Callable[[LicenseService], None],
-) -> None:
-    use_license_service(RecordingLicenseService(status=VALID))
-
-    stored = await _run_telemetry_flow(db=telemetry_environment)
-
-    assert stored.remote_send_status == RemoteSendStatus.SKIPPED
-    assert stored.data["license"] == STORED_LICENSE_BLOCK
-
-
-LICENSE_KEY = f"leak-sentinel-{uuid4()}"
-
-
-@dataclass
-class LicenseKeyLeakCase:
-    name: str
-    replacement_status: LicenseStatus | None
-    """Status of a service swapped in for the community default, which stays in place when None."""
-
-    stored_license_block: dict[str, Any] | None
-
-
-LICENSE_KEY_LEAK_CASES: list[LicenseKeyLeakCase] = [
-    LicenseKeyLeakCase(name="community_default", replacement_status=None, stored_license_block=None),
-    LicenseKeyLeakCase(
-        name="replaced_service_with_a_valid_license",
-        replacement_status=VALID,
-        stored_license_block=STORED_LICENSE_BLOCK,
-    ),
-]
-
-
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LICENSE_KEY_LEAK_CASES])
-async def test_stored_snapshot_never_carries_the_license_key(
-    telemetry_environment: InfrahubDatabase,
-    telemetry_opted_out: None,
-    use_license_service: Callable[[LicenseService], None],
-    monkeypatch: pytest.MonkeyPatch,
-    test_case: LicenseKeyLeakCase,
-) -> None:
-    monkeypatch.setattr(config.SETTINGS.license, "key", LICENSE_KEY)
-    if test_case.replacement_status is not None:
-        use_license_service(RecordingLicenseService(status=test_case.replacement_status))
-
-    stored = await _run_telemetry_flow(db=telemetry_environment)
-
-    assert stored.data["license"] == test_case.stored_license_block
-    assert LICENSE_KEY not in stored.model_dump_json()
-
-
-async def test_gather_license_block_that_cannot_be_built_is_null_and_logged(
-    telemetry_environment: InfrahubDatabase, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A license the block cannot hold nulls only the license field and leaves the rest of the payload intact."""
-    malformed = License(**LICENSE_CLAIMS)
-    # The constructor rejects a number in a text field, so the defect is planted after construction.
-    vars(malformed)["product_tier"] = 3
-    gatherer = await _build_gatherer(
-        license_service=RecordingLicenseService(
-            status=LicenseStatus(state=LicenseState.VALID, license=malformed, days_remaining=200)
-        )
-    )
-
-    with caplog.at_level(logging.WARNING, logger="infrahub.tasks"):
-        data = await gatherer.gather()
-
-    assert data.license is None
-    assert data.accounts.active is not None
-    assert data.branches.active is not None
-    license_warnings = [
-        record.getMessage()
-        for record in caplog.records
-        if record.name == "infrahub.tasks" and "TelemetryLicenseData" in record.getMessage()
-    ]
-    assert len(license_warnings) == 1
-    assert license_warnings[0].startswith("Telemetry metric collection failed; reporting null for this field: ")
-    assert "product_tier" in license_warnings[0]
