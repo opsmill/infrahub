@@ -273,8 +273,7 @@ class BranchMergeOrchestrator:
 
         The destination branch is read from the database. When it has no hash, or its hash equals the cached one, the
         registry schema is captured. Otherwise the destination schema is loaded in full from the database and set in the
-        registry. The captured hash is the one computed from the captured schema, so that it describes that schema even
-        when the database hash does not.
+        registry.
         """
         db_branch = await Branch.get_by_name(db=self.db, name=self.destination_branch.name)
         db_hash = db_branch.schema_hash
@@ -285,7 +284,6 @@ class BranchMergeOrchestrator:
                 captured_at=Timestamp(),
                 destination_schema=destination_schema,
                 destination_schema_changed_at=self.destination_branch.schema_changed_at,
-                destination_schema_hash=cached_hash,
                 source_branched_from=self.source_branch.branched_from,
             )
 
@@ -301,7 +299,6 @@ class BranchMergeOrchestrator:
             captured_at=Timestamp(),
             destination_schema=db_schema.duplicate(),
             destination_schema_changed_at=db_branch.schema_changed_at,
-            destination_schema_hash=db_schema.get_hash_full(),
             source_branched_from=self.source_branch.branched_from,
         )
 
