@@ -351,6 +351,10 @@ REFUSED_CHANGE_TEST_CASES: list[RefusedChangeTestCase] = [
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSED_CHANGE_TEST_CASES])
 def test_a_change_of_a_path_property_refuses_values_that_break_its_rules(test_case: RefusedChangeTestCase) -> None:
     with pytest.raises(
-        SchemaDerivationError, match=rf"^{test_case.rule}\. This is an error in Infrahub, not in the schema\.$"
+        SchemaDerivationError,
+        match=(
+            rf"^{test_case.rule}\. This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
+        ),
     ):
         test_case.build()

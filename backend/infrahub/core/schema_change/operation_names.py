@@ -31,12 +31,7 @@ class OperationNames:
 
 
 def operation_names_after_load(*, operations: Sequence[SchemaOperation]) -> list[OperationNames]:
-    """Return the names after the load of the kind and the element of each operation, in the order of the operations.
-
-    The kind and the element name of an operation are translated through the renames of the load, except the kind of an
-    added kind and the name of an added element: they already hold their names after the load, which another target can
-    have held before it. A removed kind or element is never renamed, so it keeps its name.
-    """
+    """Return the names after the load of the kind and the element of each operation, in the order of the operations."""
     kinds_after: dict[str, str] = {}
     element_names_after: dict[_ElementKey, str] = {}
     for operation in operations:

@@ -58,7 +58,8 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         entry=None,
         error=(
             r"^A reference to the kind 'TestingCar' names no element\. "
-            r"This is an error in Infrahub, not in the schema\.$"
+            r"This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
         ),
     ),
     InvalidValueRefTestCase(
@@ -69,7 +70,8 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         entry=None,
         error=(
             r"^A reference of the type 'attribute' names an element\. "
-            r"This is an error in Infrahub, not in the schema\.$"
+            r"This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
         ),
     ),
     InvalidValueRefTestCase(
@@ -80,7 +82,8 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         entry=None,
         error=(
             r"^A reference of the type 'relationship' names an element\. "
-            r"This is an error in Infrahub, not in the schema\.$"
+            r"This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
         ),
     ),
     InvalidValueRefTestCase(
@@ -91,7 +94,8 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         entry="name__value",
         error=(
             r"^Only a reference to inherit_from or uniqueness_constraints of a kind names an entry\. This is an "
-            r"error in Infrahub, not in the schema\.$"
+            r"error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
         ),
     ),
     InvalidValueRefTestCase(
@@ -102,7 +106,8 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         entry="name__value",
         error=(
             r"^Only a reference to inherit_from or uniqueness_constraints of a kind names an entry\. This is an "
-            r"error in Infrahub, not in the schema\.$"
+            r"error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
         ),
     ),
     InvalidValueRefTestCase(
@@ -113,7 +118,8 @@ INVALID_VALUE_REF_TEST_CASES: list[InvalidValueRefTestCase] = [
         entry="name__value",
         error=(
             r"^Only a reference to inherit_from or uniqueness_constraints of a kind names an entry\. This is an "
-            r"error in Infrahub, not in the schema\.$"
+            r"error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
         ),
     ),
 ]
@@ -138,6 +144,9 @@ def test_derivation_refuses_no_source() -> None:
 
     with pytest.raises(
         SchemaDerivationError,
-        match=r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\.$",
+        match=(
+            r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
+        ),
     ):
         SchemaDerivation(derived=derived, sources=())

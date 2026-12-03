@@ -9,6 +9,7 @@ from .basenode_schema import (
     SchemaPathListChange,
     SchemaPathRewrite,
     UniquenessConstraintsChange,
+    schema_path_field_name,
 )
 from .derivation import (
     SchemaDerivation,
@@ -223,7 +224,7 @@ class NodeInheritanceHandler:
         if not node.default_filter:
             return None
         for old_name, new_name in renamed_attrs.items():
-            if node.default_filter == old_name or node.default_filter.startswith(f"{old_name}__"):
+            if schema_path_field_name(schema_path=node.default_filter) == old_name:
                 return DefaultFilterChange(
                     before=node.default_filter, after=new_name + node.default_filter[len(old_name) :]
                 )
@@ -254,7 +255,7 @@ class NodeInheritanceHandler:
     def _names_attribute(self, path: str, attribute_name: str) -> bool:
         if is_metadata_order_by_entry(path):
             return False
-        return path == attribute_name or path.startswith(f"{attribute_name}__")
+        return schema_path_field_name(schema_path=path) == attribute_name
 
     def _get_updated_renamed_attrs_data(self, attr_data: list[str], renamed_attrs: dict[str, str]) -> list[str]:
         updated_attrs_data = []

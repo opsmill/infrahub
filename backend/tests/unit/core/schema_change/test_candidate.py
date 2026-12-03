@@ -405,7 +405,10 @@ def test_a_record_that_breaks_its_rules_is_raised_as_itself_and_not_as_a_fault_o
 
     with pytest.raises(
         SchemaDerivationError,
-        match=r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\.$",
+        match=(
+            r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
+        ),
     ):
         build_candidate_from_schemas(
             candidate_builder=builder,

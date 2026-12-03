@@ -543,7 +543,10 @@ class SchemaDerivationError(Error):
     """
 
     def __init__(self, *, rule: str) -> None:
-        self.message = f"{rule}. This is an error in Infrahub, not in the schema."
+        self.message = (
+            f"{rule}. This is an error in Infrahub, not in the schema. Report it together with the schema that "
+            "was being processed."
+        )
         super().__init__(self.message)
 
 

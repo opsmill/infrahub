@@ -28,14 +28,7 @@ if TYPE_CHECKING:
 def path_property_derivations(
     *, rewrite: SchemaPathRewrite, sources: Callable[[list[str]], tuple[SchemaValueRef, ...]]
 ) -> list[SchemaDerivation]:
-    """Return the records of the path properties that a rewrite of attribute and relationship names changed, in the order of the properties.
-
-    A record takes the sources that `sources` gives for the paths of its property before the rewrite. The uniqueness
-    constraints give one record for each constraint that is in only one of the lists before and after, whose sources are
-    those of the paths of the constraint itself when it is only in the list before, and of the constraints before that
-    the rewrite turned into it when it is only in the list after. A change that keeps the same constraints, such as a
-    removed duplicate, gives one record for the whole list, with the sources of every path before.
-    """
+    """Return the records of the path properties that a rewrite changed, each with the sources of its paths before."""
     derivations: list[SchemaDerivation] = []
     if rewrite.uniqueness_constraints is not None:
         derivations.extend(
@@ -66,11 +59,7 @@ def path_property_derivations(
 
 
 def changed_fields_named_by(paths: Iterable[str], changed_field_names: Iterable[str]) -> set[str]:
-    """Return the changed attribute and relationship names that start one of the paths, or all of them when none does.
-
-    Only the removal of a duplicate uniqueness constraint changes a path property whose paths name no changed attribute
-    or relationship, and its record takes every changed one as a source.
-    """
+    """Return the changed attribute and relationship names that start one of the paths, or all of them when none does."""
     named = {schema_path_field_name(schema_path=path) for path in paths}
     changed = set(changed_field_names)
     return (named & changed) or changed
