@@ -384,23 +384,26 @@ async def test_reentrant_lock_allows_nested_acquisitions() -> None:
     lock.initialize_lock(local_only=True)
 
     events: list[str] = []
+    inner_held = Event()
+    waiter_trying = Event()
 
     async def reentrant_task() -> None:
         async with lock.registry.get(name="resource_pool.test"):
             events.append("outer acquired")
             async with lock.registry.get(name="resource_pool.test"):
                 events.append("inner acquired")
-                await sleep(delay=0.1)
+                inner_held.set()
+                await waiter_trying.wait()
             events.append("inner released")
-            await sleep(delay=0.1)
         events.append("outer released")
 
     async def waiting_task() -> None:
-        await sleep(delay=0.05)
+        await inner_held.wait()
+        waiter_trying.set()
         async with lock.registry.get(name="resource_pool.test"):
             events.append("waiter acquired")
 
-    await gather(reentrant_task(), waiting_task())
+    await wait_for(gather(reentrant_task(), waiting_task()), timeout=10)
 
     assert events == [
         "outer acquired",
