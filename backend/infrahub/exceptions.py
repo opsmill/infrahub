@@ -34,6 +34,8 @@ class Error(Exception):
     DESCRIPTION: str = "Unknown Error"
     message: str = ""
     errors: list | None = None
+    error_extensions: list[dict[str, str]] | None = None
+    """Fields added to the REST `extensions` of each entry of `errors`, in the same order."""
 
     def __reduce__(self) -> tuple[Any, ...]:
         # BaseException.__reduce__ rebuilds via cls(*self.args), dropping any additional required
@@ -214,6 +216,10 @@ class RepositoryInvalidFileSystemError(RepositoryError):
             message=message or f"Invalid file system for {identifier}, Local directory {directory} missing.",
         )
         self.directory = directory
+
+
+class RepositoryBrokenLocalCopyError(RepositoryError):
+    """Raised when the directories of a local copy exist but the copy cannot be opened."""
 
 
 class RepositoryConfigurationError(RepositoryError):
@@ -401,6 +407,16 @@ class DivisionExhaustedError(PoolExhaustedError):
         self.division = division
         self.space_size = space_size
         super().__init__(message)
+
+
+class SchemaNamespaceNotFoundError(Error):
+    HTTP_CODE: int = 404
+
+    def __init__(self, namespace_messages: dict[str, str]) -> None:
+        self.errors = list(namespace_messages.values())
+        self.error_extensions = [{"namespace": namespace} for namespace in namespace_messages]
+        self.message = "; ".join(self.errors)
+        super().__init__(self.message)
 
 
 class SchemaNotFoundError(Error):
@@ -955,4 +971,25 @@ class ArtifactChecksumMissingError(Error):
             f"This artifact has no recorded checksum to check its stored file ({storage_id}) against, "
             "so it was not served. Regenerate the artifact to restore it."
         )
+        super().__init__(self.message)
+
+
+class StorageIntegrityError(Error):
+    """A stored object failed its integrity check and must not be served."""
+
+    HTTP_CODE: int = 409
+    DESCRIPTION: str = "The stored content failed its integrity check and was not served."
+
+    def __init__(self, identifier: str, reason: str) -> None:
+        self.identifier = identifier
+        self.reason = reason
+        self.message = f"The stored content {identifier} failed its integrity check and was not served."
+        super().__init__(self.message)
+
+
+class StorageEncryptionError(Error):
+    """Storage encryption is misconfigured."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
         super().__init__(self.message)

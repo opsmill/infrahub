@@ -32,7 +32,7 @@ class TestObjectHierarchyTreeLite:
         self,
         branch_api: BranchAPI,
         data_locations: LocationsHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("object-hierarchy-tree-lite")
         await branch_api.create(name)
         yield name

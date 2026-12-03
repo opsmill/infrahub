@@ -120,6 +120,7 @@ const sidebars: SidebarsConfig = {
           items: [
             { type: 'doc', id: 'schema/build-your-schema', label: 'Build your schema with AI' },
             { type: 'doc', id: 'schema/create-and-load', label: 'Create and load schema' },
+            { type: 'doc', id: 'schema/export', label: 'Export a schema' },
             { type: 'doc', id: 'schema/migration', label: 'Schema migration' },
             { type: 'doc', id: 'schema/marketplace/index', label: 'Marketplace' },
           ],
@@ -336,6 +337,7 @@ const sidebars: SidebarsConfig = {
           link: { type: 'doc', id: 'artifact-file-storage/overview' }, // hub (renamed from "Object Storage")
           items: [
             { type: 'doc', id: 'artifact-file-storage/configure', label: 'Configure storage' },
+            { type: 'doc', id: 'artifact-file-storage/encryption', label: 'Encrypt stored files' },
           ],
         },
         {
@@ -715,6 +717,7 @@ const sidebars: SidebarsConfig = {
               items: [
                 'release-notes/deprecation-guides/display_labels',
                 'release-notes/deprecation-guides/number-pool-ranges',
+                'release-notes/deprecation-guides/restricted-namespace-extensions',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
               ],

@@ -89,7 +89,7 @@ class TestWorkerInfrahubAsync(TestInfrahubAppWithoutLocalWorkflow):
         prefect_client: PrefectClient,
         work_pool: WorkPool,
         git_global_config_env_setting: Any,
-    ) -> AsyncGenerator[InfrahubWorkerAsync, None]:
+    ) -> AsyncGenerator[InfrahubWorkerAsync]:
         worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
         ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         stop = asyncio.Event()
