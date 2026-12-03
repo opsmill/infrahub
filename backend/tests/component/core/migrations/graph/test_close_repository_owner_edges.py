@@ -7,11 +7,8 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations.graph.m085_hide_replaced_branch_attribute_owners import Migration085
-from infrahub.core.migrations.graph.m086_close_repository_owner_edges import (
-    HideGlobalRepositoryOwnersQuery,
-    Migration086,
-)
+from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migration085
+from infrahub.core.migrations.graph.m085_prepare_owners_and_sources.queries import HideGlobalRepositoryOwnersQuery
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.ownership.models import HolderKey, HolderKind
@@ -105,10 +102,10 @@ async def test_repository_owners_are_closed_and_readable_before_the_upgrade(
 
     console = Console(width=1000, log_time=False, log_path=False)
     with console.capture() as capture:
-        result = await Migration086().execute(migration_input=MigrationInput(db=db, console=console))
+        result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
     edges_after = await _owner_edges(db=db)
     with console.capture() as second_capture:
-        second_result = await Migration086().execute(migration_input=MigrationInput(db=db, console=console))
+        second_result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
 
     assert result.errors == []
     assert second_result.errors == []
@@ -119,10 +116,13 @@ async def test_repository_owners_are_closed_and_readable_before_the_upgrade(
         f"  TestCar.color, repository {repository.id} ({kind}), branch main: 1",
         "Closed 2 owner edge(s) from attributes to repositories.",
         f"  repository {repository.id} ({kind}): 2",
+        "Closed 1 owner edge(s) from links.",
+        "  relationship testcar__testperson, branch main: 1",
     ]
     assert [line.rstrip() for line in second_capture.get().splitlines()] == [
         "Attributes that a repository owns, before the close: 0",
         "Closed 0 owner edge(s) from attributes to repositories.",
+        "Closed 0 owner edge(s) from links.",
     ]
 
     assert await _color_owner_id(db=db, branch=default_branch, node_id=repository_car.id) is None
@@ -135,19 +135,23 @@ async def test_repository_owners_are_closed_and_readable_before_the_upgrade(
     assert await _color_owner_id(db=db, branch=default_branch, node_id=group_car.id) == group.id
     assert await _color_owner_id(db=db, branch=default_branch, node_id=plain_car.id) is None
 
-    # No edge is deleted: the two attribute edges to the repository get a `to` time, and the branch gets one
-    # `deleted` edge for the edge of the default branch that it reads.
+    # No edge is deleted: the two attribute edges and the link edge to the repository get a `to` time, and the
+    # branch gets a `deleted` edge for each edge of the default branch that it reads.
     active = [edge for edge in edges_after if edge["status"] == "active"]
     closed = [edge for edge in active if edge["owner_id"] == repository.id and "Attribute" in edge["holder_labels"]]
     assert len(closed) == 2
     assert all(edge["to"] is not None for edge in closed)
     assert [{**edge, "to": None} for edge in active] == edges_before
     hidden = [edge for edge in edges_after if edge["status"] == "deleted"]
-    assert [(edge["holder_labels"], edge["owner_id"], edge["branch"]) for edge in hidden] == [
-        (["Attribute"], repository.id, branch.name)
+    assert sorted((edge["holder_labels"], edge["owner_id"], edge["branch"]) for edge in hidden) == [
+        (["Attribute"], repository.id, branch.name),
+        (["Relationship"], repository.id, branch.name),
     ]
     link_edges = [edge for edge in edges_after if "Relationship" in edge["holder_labels"]]
-    assert [(edge["owner_id"], edge["status"], edge["to"]) for edge in link_edges] == [(repository.id, "active", None)]
+    assert sorted((edge["owner_id"], edge["status"], edge["to"] is None) for edge in link_edges) == [
+        (repository.id, "active", False),
+        (repository.id, "deleted", True),
+    ]
 
 
 async def test_close_skips_the_attributes_that_the_report_skips(
@@ -175,7 +179,7 @@ async def test_close_skips_the_attributes_that_the_report_skips(
 
     console = Console(width=1000, log_time=False, log_path=False)
     with console.capture() as capture:
-        result = await Migration086().execute(migration_input=MigrationInput(db=db, console=console))
+        result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
 
     assert result.errors == []
     assert [line.rstrip() for line in capture.get().splitlines()] == [
@@ -183,6 +187,7 @@ async def test_close_skips_the_attributes_that_the_report_skips(
         f"  TestCar.color, repository {repository.id} ({InfrahubKind.REPOSITORY}), branch main: 1",
         "Closed 1 owner edge(s) from attributes to repositories.",
         f"  repository {repository.id} ({InfrahubKind.REPOSITORY}): 1",
+        "Closed 0 owner edge(s) from links.",
     ]
     edges = [edge for edge in await _owner_edges(db=db) if edge["owner_id"] == repository.id]
     assert [edge["to"] is not None for edge in edges].count(True) == 1
@@ -251,9 +256,9 @@ async def test_branch_made_before_the_upgrade_reads_no_repository_owner_after_th
         "closed-on-default-branch": {repository.id},
     }
 
-    result = await Migration086().execute(migration_input=MigrationInput(db=db))
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
     edges_after = await _owner_edges(db=db)
-    second_result = await Migration086().execute(migration_input=MigrationInput(db=db))
+    second_result = await Migration085().execute(migration_input=MigrationInput(db=db))
 
     assert result.errors == []
     assert second_result.errors == []
@@ -298,10 +303,8 @@ async def test_branch_that_replaced_an_account_owner_with_a_repository_reads_no_
     before_upgrade = Timestamp()
     assert await _color_owner_ids(db=db, branch=branch, node_id=car.id) == {account.id, repository.id}
 
-    # The upgrade runs the migrations in their order.
-    for migration in (Migration085(), Migration086()):
-        result = await migration.execute(migration_input=MigrationInput(db=db))
-        assert result.errors == []
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
+    assert result.errors == []
 
     assert await _color_owner_ids(db=db, branch=branch, node_id=car.id) is None
     assert await _color_owner_ids(db=db, branch=branch, node_id=car.id, at=before_upgrade) == {repository.id}
@@ -392,9 +395,9 @@ async def test_branch_made_before_the_upgrade_reads_no_global_repository_owner_a
         "replaced-before-upgrade": {groups["owner-group"], repository.id},
     }
 
-    result = await Migration086().execute(migration_input=MigrationInput(db=db))
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
     edges_after = await _owner_edges(db=db)
-    second_result = await Migration086().execute(migration_input=MigrationInput(db=db))
+    second_result = await Migration085().execute(migration_input=MigrationInput(db=db))
 
     assert result.errors == []
     assert second_result.errors == []
@@ -435,7 +438,7 @@ async def test_repository_owners_and_closed_edges_are_printed_when_a_later_query
     monkeypatch.setattr(HideGlobalRepositoryOwnersQuery, "execute", fail)
     console = Console(width=1000, log_time=False, log_path=False)
     with console.capture() as capture:
-        result = await Migration086().execute(migration_input=MigrationInput(db=db, console=console))
+        result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
 
     assert result.errors == ["hide query failed"]
     # The close commits before the failure, so the list of owners and the counts of the closed edges must be printed.
@@ -467,7 +470,7 @@ async def test_merged_branch_gets_no_deleted_edge(
     branch.status = BranchStatus.MERGED
     await branch.save(db=db)
 
-    result = await Migration086().execute(migration_input=MigrationInput(db=db))
+    result = await Migration085().execute(migration_input=MigrationInput(db=db))
 
     assert result.errors == []
     assert [edge for edge in await _owner_edges(db=db) if edge["status"] == "deleted"] == []

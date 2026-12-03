@@ -44,7 +44,7 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   - A Cypher query that reads owners from a `HAS_OWNER` edge of a `Node`, `Attribute` or `LineageSet` vertex ends the
     edge at `(:Node)`, as the `owner` property of an attribute does (`NodeListGetAttributeQuery`). A query that ends
     it at any vertex returns `NoOwner` as an owner.
-- The creation of the `Root` vertex (`create_root_node`) and the graph migration `m087` create the `NoOwner` vertex. The write query also has a `MERGE` for a
+- The creation of the `Root` vertex (`create_root_node`) and the graph migration `m085` create the `NoOwner` vertex. The write query also has a `MERGE` for a
   database without it. The delete of a branch, the rebase of a branch and a rollback (`GraphRollbacker`) delete each
   vertex that keeps no edge, but not this vertex.
   `verify_graph` reports a graph that has no such vertex or more than one (`GraphCheck.NO_OWNER_VERTEX`).
@@ -60,7 +60,7 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   (`OwnershipRepository.read`).
 - A link has no owner. The save of a link writes no `HAS_OWNER` edge from its `Relationship` vertex, and an
   `owner` given to a link (`_relation__owner`) has no effect. The queries that read, diff, merge or delete a link do
-  not read the `HAS_OWNER` edges of a `Relationship` vertex. The upgrade closes these edges on every branch (`m088`).
+  not read the `HAS_OWNER` edges of a `Relationship` vertex. The upgrade closes these edges on every branch (`m085`).
 - The `HAS_SOURCE` edge of a `Relationship` vertex (the source of one link) keeps one target and is not part of this
   model. The upgrade keeps it.
   The merge of a branch that deletes a node closes the `HAS_SOURCE` edges from a `Relationship` or an `Attribute`
@@ -315,7 +315,7 @@ The reserved names of the holders that are not attributes are in `core/ownership
   latest on the queried branch. The kind migration copies the owner edges and the source edges of the node to the
   new vertex, so for these holders the query keeps the row of the vertex whose `IS_PART_OF` edge is the latest on
   the queried branch. So the diff gives one node for each UUID. The query skips the `HAS_OWNER` edges to a
-  repository: from the upgrade (`m086`), the reads hide a repository owner, so these edges give no change on any
+  repository: from the upgrade (`m085`), the reads hide a repository owner, so these edges give no change on any
   branch.
 - `DiffOwnerHoldersQuery` reads the `HAS_SOURCE` edges of a node, of its branch-aware attributes and of the
   `LineageSet` of each relationship (`HOLDER_PATTERNS` in `core/diff/query/ownership.py`). `DiffQueryParser` skips
@@ -396,17 +396,20 @@ The reserved names of the holders that are not attributes are in `core/ownership
 
 ## Upgrade
 
-| Migration | What it does |
+The graph migration `m085` (`core/migrations/graph/m085_prepare_owners_and_sources/`) runs 4 steps in this order. Each
+step changes nothing on a second run, so a run after a failure starts again at step 1.
+
+| Step | What it does |
 |---|---|
-| `m085` | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner. It does the same for the `HAS_SOURCE` edges of attributes, because an attribute held one source in the release before. A repository that is a source gets a `deleted` edge too |
-| `m086` | Closes the `HAS_OWNER` edges from attributes to repositories, on every branch, for the attributes that `ownership-report` lists: those with an open `HAS_ATTRIBUTE` edge. The edges of a deleted node or of a vertex that a kind migration replaced stay open, and no read shows them. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch, as a write of owners on the global branch does. It deletes nothing, and prints the number of closed edges for each repository |
-| `m087` | Creates the `NoOwner` vertex |
-| `m088` | Closes the `HAS_OWNER` edges from `Relationship` vertices (the owners of links), on every branch, also for a link that a delete closed. The `HAS_SOURCE` edges of links stay. A branch still reads an edge of the default branch that was open at the start of the branch, so the migration adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch. It deletes nothing, and prints the number of closed edges for each relationship identifier and branch |
+| 1 | Adds a `deleted` edge for each attribute owner of the default branch that a branch replaced, also when the default branch closed the owner edge after the start of the branch. The `deleted` edge starts at the first edge of the branch to another owner, so a read at a time between two owner writes of the branch gives one owner. It does the same for the `HAS_SOURCE` edges of attributes, because an attribute held one source in the release before. A repository that is a source gets a `deleted` edge too |
+| 2 | Closes the `HAS_OWNER` edges from attributes to repositories, on every branch, for the attributes that `ownership-report` lists: those with an open `HAS_ATTRIBUTE` edge. The edges of a deleted node or of a vertex that a kind migration replaced stay open, and no read shows them. A branch still reads an edge of the default branch that was open at the start of the branch, so the step adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch, as a write of owners on the global branch does. It deletes nothing, and prints the number of closed edges for each repository |
+| 3 | Creates the `NoOwner` vertex |
+| 4 | Closes the `HAS_OWNER` edges from `Relationship` vertices (the owners of links), on every branch, also for a link that a delete closed. The `HAS_SOURCE` edges of links stay. A branch still reads an edge of the default branch that was open at the start of the branch, so the step adds a `deleted` edge for it on the branch, at the time of the upgrade. For such an edge of the global branch, the `deleted` edge goes on the global branch. It deletes nothing, and prints the number of closed edges for each relationship identifier and branch |
 
 `infrahub db ownership-report` (`core/ownership/report.py`) reads only vertices and edges that the release before
-holds, so it runs before the upgrade. When the graph version of the database is the number of `m088` or later, the
-command first prints a warning: `m086` closed the owner edges from attributes to repositories and `m088` closed the
-owner edges from links, so the first section and the section on links are empty. Each row counts the attributes of one branch, so an attribute with an owner edge on two branches counts twice
+holds, so it runs before the upgrade. When the graph version of the database is the number of `m085` or later, the
+command first prints a warning: `m085` closed the owner edges from attributes to repositories and the owner edges
+from links, so the first section and the section on links are empty. Each row counts the attributes of one branch, so an attribute with an owner edge on two branches counts twice
 in the total of its section. The report does not compare the branch of the `HAS_ATTRIBUTE` edge with the branch of
 the owner edge. After a kind change on a branch, the new vertex shares the attribute vertex, so the report also lists
 the owner edges of the default branch under the new kind. The peer kinds of a row of links come from the open
@@ -417,21 +420,21 @@ the row of that branch, and a peer that another branch added shows in it too.
 
 - The diff and the merge of owners read branch-aware nodes, and the branch-aware attributes of all nodes. The owners
   of a relationship field (`FIELD_SET`) follow the branch support of the node, not of the relationship.
-- Of the attribute owners, the upgrade ends only the repositories (`m086`). An attribute owner of another kind that
+- Of the attribute owners, the upgrade ends only the repositories (`m085`). An attribute owner of another kind that
   is not an account or an account group stays readable. `infrahub db ownership-report` lists them, by kind, before
-  the upgrade. The upgrade ends the owners of all links (`m088`).
+  the upgrade. The upgrade ends the owners of all links (`m085`).
 - Two transactions that write the same nodes in a different order deadlock, on every branch, because each one
   locks the nodes in its own order (see "Order of the nodes"). Only the cascade of `NodeManager.delete`, the profile
   refresh, the IPAM reconciler and the bulk recompute writer sort their nodes. Nothing retries a chunk of the bulk
   recompute writer after a deadlock: the flow fails, and the chunks that committed before stay written.
-- The graph migration `m085` skips an attribute whose owner a branch wrote and then cleared before the upgrade.
+- Step 1 of the graph migration `m085` skips an attribute whose owner a branch wrote and then cleared before the upgrade.
   The release before closed the edge of the branch at the clear, and added its own `deleted` edge for the owner of
   the default branch at that time. So a read on the branch at a time between the write and the clear gives two
   owners. It also skips an attribute whose branch wrote another owner and then the owner of the default branch
   again, because the branch has an open edge to that owner. A read on the branch at a time between the two writes
   gives both owners. A read at the current time gives one owner. The same holds for the sources of an attribute.
-- `m085` skips a repository that a branch replaced, because `m086` hides the repository on that branch. `m086`
-  adds its `deleted` edge at the time of the upgrade, so a read on the branch at a time between the branch write and
+- Step 1 of `m085` skips a repository that a branch replaced, because step 2 hides the repository on that branch.
+  Step 2 adds its `deleted` edge at the time of the upgrade, so a read on the branch at a time between the branch write and
   the upgrade gives both the new owner and the repository. The release before gave the new owner only. A read at
   the current time, the diff and the merge are not affected.
 - The rename of a branch-agnostic attribute on the default branch writes the `HAS_ATTRIBUTE`, `HAS_VALUE` and
@@ -443,8 +446,8 @@ the row of that branch, and a peer that another branch added shows in it too.
   A read at a time between the two gives the new node without owners.
 - A branch made before the upgrade can read two owners or two sources on a branch-agnostic attribute when the
   release before changed its owner or its source on the global branch after the start of the branch. That release
-  gave the old global edge a `to` time and no `deleted` edge. `m085` reads only the owner and source edges of a
-  branch, and `m086` only the owner edges to repositories.
+  gave the old global edge a `to` time and no `deleted` edge. Step 1 of `m085` reads only the owner and source edges
+  of a branch, and step 2 only the owner edges to repositories.
 - The object conversion does not copy the source of one link (`_relation__source`), because the new node gets only
   the peer IDs of each relationship.
 - When a branch gives a branch-agnostic source to an attribute and the source is then deleted, the attribute on that
@@ -501,7 +504,7 @@ the row of that branch, and a peer that another branch added shows in it too.
   a rebase, the merge also reverts a later value change of the default branch.
 - A branch that changed the owner of an attribute and then renamed the attribute before the upgrade has two open
   owner edges of the branch on the new attribute vertex, because the rename of the release before copies the latest
-  edge to each owner. `m085` hides only an owner of a parent branch, so after the upgrade the branch reads both
+  edge to each owner. Step 1 of `m085` hides only an owner of a parent branch, so after the upgrade the branch reads both
   owners, and a merge copies both. The release before reads one of the two.
 
 ## Key Files

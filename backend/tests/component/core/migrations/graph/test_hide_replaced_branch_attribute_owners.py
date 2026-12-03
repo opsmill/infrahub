@@ -5,7 +5,10 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations.graph.m085_hide_replaced_branch_attribute_owners import Migration085
+from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migration085
+from infrahub.core.migrations.graph.m085_prepare_owners_and_sources.queries import (
+    HideReplacedBranchAttributeOwnersQuery,
+)
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -180,9 +183,9 @@ async def test_repository_that_the_branch_replaced_gets_no_deleted_edge(
     branch = await create_branch(db=db, branch_name="branch1")
     await _add_owner_edge(db=db, branch=branch, node_id=car.id, owner_id=branch_owner.id)
 
-    result = await Migration085().execute(migration_input=MigrationInput(db=db))
+    query = await HideReplacedBranchAttributeOwnersQuery.init(db=db)
+    await query.execute(db=db)
 
-    assert result.errors == []
     assert await _deleted_edges(db=db) == []
 
 

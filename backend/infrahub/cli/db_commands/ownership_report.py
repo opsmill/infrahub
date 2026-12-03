@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 
 from infrahub.core.initialization import get_root_node
-from infrahub.core.migrations.graph.m088_close_link_owner_edges import Migration088
+from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migration085
 from infrahub.core.ownership.report import build_ownership_report
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ async def ownership_report(db: InfrahubDatabase) -> None:
     """Print the data whose meaning changes with node owners. The database is not changed."""
     report = await build_ownership_report(db=db)
     console = Console()
-    if (await get_root_node(db=db)).graph_version >= Migration088.init().number:
+    if (await get_root_node(db=db)).graph_version >= Migration085.init().number:
         console.print(
             "The upgrade already ran on this database. It closed the owner edges from attributes to repositories and"
             " from links, so the first section and the section on links list none of them.",
