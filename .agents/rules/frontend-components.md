@@ -35,6 +35,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Render several states with early returns in the order `isPending`, `error`, `isSuccess`, default, not with nested ternaries.
 - Render a query's error state only when it has no `data`. A failed refetch keeps the data and sets `error`, so keep the rows and show a notice with a retry while `isRefetchError` is true; never show the error next to the rows or the empty state.
 - Pass the open state of a react-aria overlay to `isOpen`; do not mount it conditionally (`{open && <Modal isOpen>}`), which skips the exit animation.
+- When an action's button changes with its state (Retry on a failed item, Run again once it passed), render one button and change its props, so keyboard focus stays on it when the state changes.
 - A tab badge does not use `count ?? 0`, which hides errors, and loads like its sibling tabs.
 - Render the end of a list that loads more rows as one `aria-live="polite"` region that stays mounted, so screen readers announce the loading, the failure and the end of the list. Give a `Spinner` inside it `aria-hidden`: the `Spinner` is its own status region and would announce "Loading..." a second time.
 - Keep a table column's width or grid track in its column definition (`meta`), not in a list indexed by column position: the list goes out of step when a column is added, hidden or moved.
@@ -59,5 +60,6 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - `export function Component()` in route shims, and default exports in `.field.tsx` files.
 - A mount gate on `isAuthenticated` instead of `enabled: isAuthenticated`.
 - Queries that do not retry on failure.
+- An effect that writes a default selection to the URL once, so a list that reorders keeps the item the user views.
 
 Full reference: `dev/guidelines/frontend/component-patterns.md`, `page-architecture.md`, `styling.md`, `object-forms.md`; `dev/knowledge/frontend/react.md`, `shared-components.md`.

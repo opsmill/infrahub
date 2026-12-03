@@ -40,6 +40,11 @@ never `cd frontend/app && ...`.
   generated-file and doc validation, schema validation, and all unit tests.
 - `--all` — Skip detection and run every phase regardless of what changed.
 
+In a worktree, first check that the Python environment can import the SDK:
+`uv run python -c "import infrahub_sdk"`. When `python_sdk` was initialized after the last
+`uv sync`, the editable install does not map it, and `ty check` and `docs.validate` fail on every
+SDK import; run `uv sync --all-groups --reinstall-package infrahub-server` and check again.
+
 ---
 
 ## Phase 0 — Detect what changed
@@ -214,7 +219,8 @@ pnpm --dir frontend/app run check:error-bindings
 **4C. Docs** — *if docs changed; step 2 also if any Python changed*
 
 1. `uv run invoke docs.lint` — markdownlint + vale, mirroring `markdown-lint` and
-   `validate-documentation-style`. Pre-existing errors in `docs/docs/` may exist; only flag those
+   `validate-documentation-style`. The task looks for `markdownlint-cli2` on `PATH`; when only
+   `cd docs && npm install` provides it, run `PATH="$PWD/docs/node_modules/.bin:$PATH" uv run invoke docs.lint`. Pre-existing errors in `docs/docs/` may exist; only flag those
    in changed files. Does **not** cover the `documentation` job, which runs
    `uv run invoke docs.build` — run that manually if you touched the Docusaurus config.
 2. `uv run invoke docs.validate` — reference docs generated from Python source (CLI, schema,

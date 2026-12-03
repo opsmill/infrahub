@@ -104,8 +104,9 @@ Start them together.
   `${CODEX_HOME:-$HOME/.codex}/skills/.system/review-agent/SKILL.md` on what the branch would
   merge into `origin/<base>`.
 - **Behaviour.** When the change touches a UI flow and a backend with the change can run, walk
-  the flow in a browser, keyboard included: each action, its pending state, a page change and the
-  state after a run ends. Otherwise say in the report that it was not run.
+  the flow in a browser, keyboard included: each action, its pending state, a page change, the
+  counts while a run is in progress and the state after it ends. Otherwise say in the report that
+  it was not run.
 - **Approach.** One reviewer gets only the requirement, word for word, and
   `git diff origin/<base>...HEAD`, and answers:
   - Which part of the requirement does the change not meet? (P1)
@@ -138,7 +139,8 @@ Start them together.
   - when `dev/specs/` changed: `spec.md`, `plan.md` and the `tasks.md` tasks the diff touches,
     the files `.agents/rules/dev-specs.md` says not to commit, and names the change moved
   - a user-visible change has a `changelog/` fragment; a GraphQL schema change includes the
-    regenerated SDK protocols and the frontend `gql.tada` cache
+    regenerated SDK protocols and the frontend `gql.tada` cache, and so does a change to a
+    `graphql()` document (`pnpm --dir frontend/app run codegen:graphql`)
   - the base branch, against `dev/guidelines/git-workflow.md`
 - **Docs.** When the change touches `docs/` or behaviour a user can see, one reviewer applies the
   "Docs" section of `REVIEW.md` to the changed docs and to the docs the change leaves out of date.
