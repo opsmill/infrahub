@@ -1,0 +1,29 @@
+dev/knowledge/backend/schema-change-causes.md
+  s_25875543778106::t_3b3ff24f72ee96 66-69
+backend/infrahub/core/schema/node_inheritance_handler.py
+  s_e6e724087826c5::t_de67725685e7d0 96,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b5db5e8b7f64e411ad1aa857386f91c78d37770",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_e6e724087826c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ad64f13d4f7a82fc9",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

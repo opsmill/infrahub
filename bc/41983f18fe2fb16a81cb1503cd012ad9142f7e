@@ -1,0 +1,25 @@
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_25875543778106::t_0d71e0f27738cf 5-6
+  s_25875543778106::t_756dba08a1b8ba 268-269
+  s_25875543778106::t_3a69f0178ae1f1 213-256,260,262,272-291
+  s_25875543778106::t_c01f176345ab94 257-259,261,263-267,270-271
+backend/infrahub/core/schema/schema_branch.py
+  s_25875543778106::t_16a2734ca4dbbf 310-311
+  s_25875543778106::t_6750f04b271f93 283-284,297-301,306-309
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc41983f18fe2fb16a81cb1503cd012ad9142f7e",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

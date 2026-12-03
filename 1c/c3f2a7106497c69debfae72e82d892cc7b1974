@@ -1,0 +1,25 @@
+backend/infrahub/core/schema/node_inheritance_handler.py
+  s_25875543778106::t_0699f46f16cc8e 23
+backend/infrahub/core/schema_change/field_name_changes.py
+  s_25875543778106::t_0699f46f16cc8e 9-10
+backend/infrahub/core/schema/path_rewrite_derivation.py
+  s_25875543778106::t_9c80f3ea3a5e30 1-110
+backend/infrahub/core/schema/schema_branch.py
+  s_25875543778106::t_0699f46f16cc8e 81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cc3f2a7106497c69debfae72e82d892cc7b1974",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
