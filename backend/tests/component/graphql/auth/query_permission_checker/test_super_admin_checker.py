@@ -15,6 +15,7 @@ from infrahub.graphql.auth.query_permission_checker.interface import CheckerReso
 from infrahub.graphql.auth.query_permission_checker.super_admin_checker import SuperAdminPermissionChecker
 from infrahub.graphql.initialization import GraphqlContext, GraphqlParams
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
+from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
 from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
 from infrahub.permissions import PermissionManager
 
@@ -121,6 +122,7 @@ class TestSuperAdminPermission:
             types=MagicMock(),
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
+            hierarchy_resolver=HierarchyResolver(),
             account_metadata_resolver=AccountMetadataResolver(),
             object_by_id_resolver=ObjectByIdResolver(),
             account_session=session,
