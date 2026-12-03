@@ -20,6 +20,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.exceptions import ValidationError
 from infrahub.profiles.data_reader import ProfileDataReader
 from infrahub.profiles.node_applier import NodeProfilesApplier
 from infrahub.profiles.replay import DatabaseProfileValueReader, ProfileValueSelector
@@ -293,18 +294,16 @@ async def _seed_conflict(db: InfrahubDatabase, default_branch: Branch, branch_na
     return ConflictDataset(branch=branch, profile_id=profile.id, server_id=server.id)
 
 
-@pytest.mark.parametrize("operation", ["merge", "rebase"])
 async def test_profile_replay_refreshes_a_node_that_kept_the_branch_side_of_a_profile_value_conflict(
     db: InfrahubDatabase,
     default_branch: Branch,
     register_core_models_schema: SchemaBranch,
     dependency_provider: Provider,
-    operation: str,
 ) -> None:
     """The kept value comes from the replayed profile, but another profile of the node wins it after the merge."""
     lock.initialize_lock(local_only=True)
-    dataset = await _seed_conflict(db=db, default_branch=default_branch, branch_name=f"profile-conflict-{operation}")
-    target_branch = default_branch if operation == "merge" else dataset.branch
+    dataset = await _seed_conflict(db=db, default_branch=default_branch, branch_name="profile-conflict-merge")
+    target_branch = default_branch
     workflow = WorkflowRecorder()
     events = MemoryInfrahubEvent()
     cache = MemoryCache()
@@ -317,12 +316,7 @@ async def test_profile_replay_refreshes_a_node_that_kept_the_branch_side_of_a_pr
         override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
         override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
     ):
-        if operation == "merge":
-            await merge_branch(branch=dataset.branch.name, context=_context(default_branch=default_branch))
-        else:
-            await rebase_branch(
-                branch=dataset.branch.name, context=_context(default_branch=default_branch), send_events=True
-            )
+        await merge_branch(branch=dataset.branch.name, context=_context(default_branch=default_branch))
 
     server = await NodeManager.get_one(
         db=db, id=dataset.server_id, branch=target_branch.name, include_metadata=MetadataOptions.SOURCE
@@ -347,3 +341,31 @@ async def test_profile_replay_refreshes_a_node_that_kept_the_branch_side_of_a_pr
             attribute_names=["role"],
         )
     assert refreshed_ids == [dataset.server_id]
+
+
+async def test_rebase_stops_on_the_source_conflict_of_a_profile_value_conflict(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    """A rebase keeps the source edges of both branches, so the branch side of a source conflict is not kept."""
+    lock.initialize_lock(local_only=True)
+    dataset = await _seed_conflict(db=db, default_branch=default_branch, branch_name="profile-conflict-rebase")
+    events = MemoryInfrahubEvent()
+    cache = MemoryCache()
+    component = await build_worker_component(db=db, cache=cache)
+
+    with (
+        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
+        override_dependency(build_event_service, lambda: events, dependency_provider=dependency_provider),
+        override_workflow(WorkflowRecorder(), dependency_provider=dependency_provider),
+        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
+        pytest.raises(
+            ValidationError, match=f"agree on these conflicts: data/{dataset.server_id}/role/property/HAS_SOURCE"
+        ),
+    ):
+        await rebase_branch(
+            branch=dataset.branch.name, context=_context(default_branch=default_branch), send_events=True
+        )
