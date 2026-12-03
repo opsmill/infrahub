@@ -1,0 +1,20 @@
+dev/specs/ifc-3614-migration-operation-link/research.md
+  s_d5dba0c1546e7b::t_45f87bf0d3f69c 504-505
+  s_d5dba0c1546e7b::t_53258ca1d8e340 513-514
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b924c5a9145db6cdc3a087360e587f1dda9b9aba",
+  "prompts": {},
+  "sessions": {
+    "s_d5dba0c1546e7b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f68599d8-6379-45cd-85bc-c134b955f4b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
