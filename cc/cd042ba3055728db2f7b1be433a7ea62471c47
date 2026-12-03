@@ -1,0 +1,21 @@
+changelog/11820.fixed.md
+  s_fb93ba73175985::t_c9cdc6b878be2e 1
+dev/knowledge/backend/merge-failure-recovery.md
+  s_fb93ba73175985::t_467870652f9793 100-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cccd042ba3055728db2f7b1be433a7ea62471c47",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
