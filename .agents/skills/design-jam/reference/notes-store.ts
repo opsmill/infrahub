@@ -491,6 +491,7 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         return;
       }
       clearAllLocal(slug);
+      latestLocal.current = [];
       setLocalNotes([]);
     },
 
