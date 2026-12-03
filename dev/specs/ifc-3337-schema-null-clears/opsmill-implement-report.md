@@ -162,10 +162,79 @@ The user accepted the cost on 2026-12-01, for these reasons:
 
 The pull request description states the cost and the plan to remove it with F2.
 
+## Merge of develop on 2026-12-03
+
+- `develop`, which holds #11745 (the schema export moved to the server), was merged into `schema-null-clears-ifc-3337` as `ec2fd269d5`, pushed, and merged into this branch as `9e6dab5042`.
+- The SDK branch was rebased onto `origin/infrahub-develop` as `0df06ed2`. The earlier SDK export change (T002) was dropped, because #1554 removed `schema_to_export_dict`.
+- The SC-005 test was rewritten to use `GET /api/schema/export` with `mode=FULL` (`830f9543c1`).
+- The spec was updated for FR-011 and FR-013 (`80ac1735a0`), which added Phase 8.
+
+## Phase 8 run on 2026-12-03
+
+- Base commits: Infrahub `80ac1735a0`, SDK `0df06ed2`.
+- Head commits: Infrahub `fc391c8497`, SDK `84ddf1eb`, before this report's commit. Nothing is pushed.
+- Run time: about 20 minutes (13:03 to 13:23 UTC).
+
+### Chunk ledger
+
+| Chunk | Tasks | Outcome | Commits |
+|---|---|---|---|
+| A: SDK loader, formatter and changelog | T045 to T048 | 4 done | SDK `22589f25`; task ticks in `e34271c3da` |
+| B: pointer, Git sync test, docs, changelog, knowledge note | T049 to T053 | 5 done | `498d0a6b6c`, `08f30f522d` |
+
+Decisions the subagents reported:
+
+- `YamlFile` has a class attribute `yaml_loader` (`yaml.SafeLoader`), and `SchemaFile` sets it to `SchemaLoader`. `YamlFile` and `InfrahubFile` read files as before. The two `yaml.load` calls carry `# noqa: S506`, because ruff cannot see that the loader is a safe loader.
+- ruamel reads an empty key and a written `null` the same way, so the formatter has its own constructor and representer. A written null is kept as a `_WrittenNull` object that holds its text and is written back unchanged.
+- `docs/docs/schema/migration.mdx` also states that a JSON `null`, or a `None` passed to `client.schema.load`, always clears an allow-listed field.
+
+T054 is done by this section.
+
+### Local-pass evidence
+
+| Test id | Type | Run command | Passed at | Environment | Pass line |
+|---|---|---|---|---|---|
+| `tests/unit/sdk/test_yaml.py`: 10 cases for `SchemaFile` and `InfrahubFile` (T045) | unit | `uv run pytest tests/unit/sdk/test_yaml.py -v` in `python_sdk` | 2026-12-03T13:11:23Z | n/a | `PASSED` for each case, for example `test_schema_file_leaves_out_empty_parameters[load_content] PASSED` |
+| `tests/unit/ctl/test_schema_format.py::test_written_null_and_empty_value_keep_their_text[False]` and `[True]` (T047) | unit | `uv run pytest tests/unit/ctl/test_schema_format.py -v` in `python_sdk` | 2026-12-03T13:11:23Z | n/a | `PASSED` |
+| `backend/tests/component/git/test_import_schema_warnings.py::TestImportSchemaWarnings::test_an_empty_parameters_key_keeps_the_regex` (T050) | component | `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest backend/tests/component/git/test_import_schema_warnings.py -v` | 2026-12-03T13:18:09Z | testcontainers on local Docker | `...::test_an_empty_parameters_key_keeps_the_regex PASSED [100%]` |
+| `tests/unit/sdk/test_yaml.py::test_schema_file_leaves_out_empty_keys_merged_from_an_anchor[anchor-before-merge]`, `[anchor-inside-merge]`, `[anchor-inside-list]` (review fix) | unit | `uv run pytest tests/unit/sdk/test_yaml.py tests/unit/ctl/test_schema_format.py -q -rA` in `python_sdk` | 2026-12-03T13:23:23Z | n/a | `PASSED tests/unit/sdk/test_yaml.py::test_schema_file_leaves_out_empty_keys_merged_from_an_anchor[anchor-inside-list]` |
+| `tests/unit/ctl/test_schema_format.py::test_format_refuses_to_turn_an_empty_value_into_null_or_back[flow-style-empty-value]` and `[tagged-quoted-null]` (review fix) | unit | same | 2026-12-03T13:23:23Z | n/a | `PASSED tests/unit/ctl/test_schema_format.py::test_format_refuses_to_turn_an_empty_value_into_null_or_back[tagged-quoted-null]` |
+
+The full SDK unit suite passed after the review fixes: 3450 passed, 2 skipped, 1 xfailed. `uv run invoke format lint-code` in `python_sdk`, and `invoke lint`, `docs.validate`, markdownlint and Vale in this repository, report no problems.
+
+### Review findings
+
+Review mode: plugin (pr-review-toolkit)
+
+The review covered Infrahub `80ac1735a0..08f30f522d` and SDK `0df06ed2..22589f25`.
+
+| Severity | File | Finding | Result |
+|---|---|---|---|
+| high | `python_sdk/infrahub_sdk/ctl/schema_format.py` | The formatter's check compared the files with `yaml.safe_load`, which reads an empty key and a written `null` as the same value, so a rewrite between them passed. | Fixed in SDK `84ddf1eb`: the check compares with `SchemaLoader`. |
+| high | `python_sdk/infrahub_sdk/ctl/schema_format.py` | An empty value in flow style (`{description: }`) was written as `description: null`, which clears the stored value. | Fixed in `84ddf1eb`: the formatter now refuses the file with a `FormatError`. It does not yet write the empty value back. |
+| medium | `python_sdk/infrahub_sdk/ctl/schema_format.py` | `description: !!null ''` was written as `description:`. | Fixed in `84ddf1eb`: refused with a `FormatError`. |
+| medium | `python_sdk/infrahub_sdk/yaml.py` | An empty key copied in by a merge key (`<<:`) was kept when the anchor was declared inside the merge or inside a list. | Fixed in `84ddf1eb`: the loader merges first, then drops empty keys. |
+| medium | `dev/knowledge/backend/schema-load.md` | The note said every dropped key gives a `kept_value` warning. | Fixed in `fc391c8497`: limited to an allow-listed field with a stored value. |
+| medium | `python_sdk/infrahub_sdk/yaml.py` | `key: !!null` with no text is dropped like an empty key. The spec does not say whether an explicit tag counts as a written `null`. | Not fixed. PyYAML does not record on the node whether the tag was written. |
+| medium | `python_sdk/tests/unit/ctl/test_schema_app.py` | No test runs `infrahubctl schema load` through to the request body. | Not fixed. |
+| medium | `python_sdk` pointer | The pointer refers to an SDK commit that is not pushed. | Expected: the SDK branch is pushed before the pull requests. |
+| low | `python_sdk/infrahub_sdk/yaml.py` | `construct_mapping` changes `node.value` in place. A duplicate empty key no longer replaces an earlier value. | Not fixed. |
+| low | `python_sdk/infrahub_sdk/yaml.py` | `yaml_loader` is typed `type[yaml.SafeLoader]`, but nothing checks at runtime that a subclass stays safe. | Not fixed. |
+| low | `docs/docs/schema/migration.mdx` | "always clears the field" does not mention the NumberPool `parameters` exception; two link forms to `export.mdx`. | Not fixed. |
+| low | both changelog fragments | "writes a `null` as `null`": the formatter keeps the written text (`~`, `NULL`). Both fragments announce the formatter change. | Not fixed. |
+| low | `python_sdk/tests/unit/sdk/test_yaml.py` | No tests for flow-style `{regex: }` in the loader, a document with only empty keys, or a written null on `order_weight`. | Not fixed. |
+| low | `python_sdk/tests/unit/sdk/test_yaml.py` | The simplifier would add a `schema_path` fixture and a `SchemaReader` alias for repeated setup in four tests. | Not kept (simplifier edits are discarded). |
+
+### Autonomous decisions
+
+- The formatter refuses a flow-style empty value instead of writing it back as an empty value. ruamel's emitter writes `null` for an empty value in a flow mapping; making it write nothing was not tried.
+- I fixed the medium merge-key finding along with the high findings, because it breaks the FR-013 rule and the fix is two lines.
+
 ## Suggested next steps
 
-1. Review and push the SDK branch `ifc-3676-schema-null-clears`, open its pull request against `infrahub-develop`, then do T005.
-2. Free disk space, then run T033 and walk quickstart Scenarios 1 to 7 (T042).
-3. Decide on the `graphql_enums` case (T032), the profile test cases and the exception list. The T044 condition is decided (keep it).
-4. Post the comment on IFC-3623 that asks F2 to remove `ClearedValueResolver` and the past-schema load.
-5. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
+1. Decide whether `key: !!null` with no text should clear (it is now dropped), and whether to fix the low findings of the Phase 8 review.
+2. Walk quickstart Scenarios 1 to 9 against a dev instance (T042).
+3. Push the SDK branch `ifc-3676-schema-null-clears` (after approval) and open its pull request against `infrahub-develop`.
+4. Run `/pre-ci`, then open the Infrahub pull request against `schema-null-clears-ifc-3337`.
+5. After the SDK pull request merges, move the pointer to the head of `infrahub-develop` (T005).
+6. Post the comment on IFC-3623 that asks F2 to remove `ClearedValueResolver` and the past-schema load.

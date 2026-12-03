@@ -307,7 +307,7 @@ description: "Task list for IFC-3337: clear a schema value by loading an explici
   - an export writes no `null`, so it does not carry a value cleared on the source to an instance that holds the nodes.
 - [X] T052 [P] Update `changelog/+schema-load-null-clears.changed.md` with the `creating-changelog-entries` skill to state the five FR-009 changes of 2026-12-03. Grep the code for each claim (T043).
 - [X] T053 [P] Update `dev/knowledge/backend/schema-load.md`: replace the sentence about `schema_to_export_dict` with the server export (`FULL` writes `optional: false`, `BRIEF` leaves it out), and add a paragraph on where the SDK drops empty keys and why the server cannot.
-- [ ] T054 Update `opsmill-implement-report.md` with Phase 8 and the 2026-12-03 merge of `develop` (depends on T045 to T053).
+- [X] T054 Update `opsmill-implement-report.md` with Phase 8 and the 2026-12-03 merge of `develop` (depends on T045 to T053).
 
 **Checkpoint**: quickstart Scenarios 7, 8 and 9 pass, and no text in the diff names `schema_to_export_dict` except as history in research Decision 6 and T002.
 
