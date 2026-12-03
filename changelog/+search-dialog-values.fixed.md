@@ -1,0 +1,1 @@
+Fixed three problems in the search dialog: an attribute value of 0 or a false Boolean showed as "-", an object row could not be selected with the arrow keys or Enter while its details loaded, and an object whose details could not be loaded was left out of the list.

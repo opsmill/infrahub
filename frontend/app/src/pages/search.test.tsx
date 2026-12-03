@@ -12,7 +12,7 @@ import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
 } from "@/entities/search/ui/queries/get-search-results.query";
-import { OPENED_FROM_SEARCH_DIALOG_STATE } from "@/entities/search/ui/routing/search-results-urls";
+import { OpenedFromSearchDialogState } from "@/entities/search/ui/routing/search-results-urls";
 
 import { render } from "../../tests/components/render";
 import { generateNodeSchema } from "../../tests/fake/schema";
@@ -214,7 +214,7 @@ describe("SearchPage", () => {
         <Route
           path="*"
           element={
-            <Link to="/search?q=atl" state={OPENED_FROM_SEARCH_DIALOG_STATE}>
+            <Link to="/search?q=atl" state={OpenedFromSearchDialogState}>
               Open the search page
             </Link>
           }
@@ -407,17 +407,28 @@ describe("SearchPage", () => {
     ).toHaveLength(1);
   });
 
-  test("hides the number of matches while the results of the previous search are shown", async () => {
+  test("hides the numbers of matches while the results of the previous search are shown", async () => {
     // GIVEN
-    respondWith({ batches: [{ matchingObjects: tags(2) }], isPlaceholderData: true });
+    respondWith({
+      batches: [
+        { matchingObjects: tags(2), parentPrefixes: [{ id: "prefix-1", kind: "IpamIPPrefix" }] },
+      ],
+      isPlaceholderData: true,
+    });
 
     // WHEN
-    const component = await renderAt("/search?q=atl");
+    const component = await renderAt("/search?q=10.0.0.1");
 
     // THEN
     await expect.element(component.getByRole("link", { name: /^tag-2/ })).toBeVisible();
+    await expect.element(component.getByRole("link", { name: /^prefix-1/ })).toBeVisible();
     await expect
       .element(component.getByRole("region", { name: "Objects" }).getByText("2", { exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(
+        component.getByRole("region", { name: "Parent prefixes" }).getByText("1", { exact: true })
+      )
       .not.toBeInTheDocument();
   });
 

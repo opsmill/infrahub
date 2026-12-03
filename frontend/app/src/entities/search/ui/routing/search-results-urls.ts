@@ -32,7 +32,7 @@ export function getSearchResultsUrl({ search, caseSensitive }: SearchResultsUrlP
 const OPENED_FROM_SEARCH_DIALOG_KEY = "openedFromSearchDialog";
 
 // History state of a search page opened from the search dialog, so that closing the page can return to the page below the dialog.
-export const OPENED_FROM_SEARCH_DIALOG_STATE = { [OPENED_FROM_SEARCH_DIALOG_KEY]: true } as const;
+export const OpenedFromSearchDialogState = { [OPENED_FROM_SEARCH_DIALOG_KEY]: true } as const;
 
 export function isOpenedFromSearchDialog(state: unknown): boolean {
   return typeof state === "object" && state !== null && OPENED_FROM_SEARCH_DIALOG_KEY in state;

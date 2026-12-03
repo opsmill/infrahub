@@ -70,7 +70,7 @@ export function SearchResultsList({
 
   if (error && !data) {
     return (
-      <div role="alert" className="flex flex-1 flex-col">
+      <Col role="alert" className="flex-1">
         <ErrorScreen
           message={
             <Col className="items-center">
@@ -83,7 +83,7 @@ export function SearchResultsList({
             </Col>
           }
         />
-      </div>
+      </Col>
     );
   }
 
@@ -103,7 +103,10 @@ export function SearchResultsList({
         className={classNames("gap-4 p-4", isPlaceholderData && "opacity-60")}
       >
         {parentPrefixes && (
-          <SearchResultsCard title="Parent prefixes" count={parentPrefixes.length}>
+          <SearchResultsCard
+            title="Parent prefixes"
+            count={isPlaceholderData ? undefined : parentPrefixes.length}
+          >
             {parentPrefixes.length === 0 ? (
               <EmptyMessage>No containing prefixes found.</EmptyMessage>
             ) : (

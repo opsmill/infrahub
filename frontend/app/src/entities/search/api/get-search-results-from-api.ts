@@ -56,7 +56,7 @@ export interface GetSearchResultsFromApiParams extends ContextParams {
   offset: number;
 }
 
-// The server reads the parent prefixes whenever a query names them, so only the first batch names them.
+// For an IP address or prefix search, the server reads the parent prefixes whenever a query names them, so only the first batch names them.
 export function getSearchResultsFirstBatchFromApi({
   branchName,
   atDate,

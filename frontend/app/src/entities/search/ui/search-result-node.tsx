@@ -1,6 +1,6 @@
 import type React from "react";
 
-import { Row } from "@/shared/components/container";
+import { Col, Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { Badge } from "@/shared/components/ui/badge";
@@ -81,7 +81,7 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
         </Row>
 
         {/* A fixed height keeps loaded rows as high as the loading rows, and hides the attributes that wrap. */}
-        <div className="mt-1 flex h-7 flex-wrap gap-x-5 gap-y-1 overflow-hidden text-foreground-muted">
+        <Row className="mt-1 h-7 flex-wrap items-stretch gap-x-5 gap-y-1 overflow-hidden text-foreground-muted">
           {displayIpNamespace && (
             <NodeAttribute title={"IP Namespace"} value={object.ip_namespace} />
           )}
@@ -96,7 +96,7 @@ function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProp
                 value={object[column.name]}
               />
             ))}
-        </div>
+        </Row>
       </div>
     </>
   );
@@ -150,10 +150,10 @@ export function SearchResultNodeSummarySkeleton() {
 
       {/* As high as a loaded summary: a 20 px name line and a 28 px attribute line. */}
       <div className="grow">
-        <div className="flex h-5 items-center space-x-2">
+        <Row className="h-5">
           <Skeleton className="h-3 w-40" />
           <Skeleton className="h-3 w-20" />
-        </div>
+        </Row>
         <div className="mt-1 h-7 space-y-1">
           <Skeleton className="h-3 max-w-xl" />
           <Skeleton className="h-3 max-w-xl" />
@@ -235,7 +235,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       : undefined;
 
   return (
-    <div className="flex min-w-0 max-w-48 flex-col overflow-hidden whitespace-nowrap text-xxs leading-3">
+    <Col className="min-w-0 max-w-48 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
       <span title={title} className="truncate">
         {title}
       </span>
@@ -245,6 +245,6 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       >
         {formattedValue ?? "-"}
       </span>
-    </div>
+    </Col>
   );
 };

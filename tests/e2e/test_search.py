@@ -1,9 +1,9 @@
 """Port of frontend/app/tests/e2e/search.spec.ts.
 
-Search-anywhere modal: open/close (click, Esc, Ctrl/Cmd+K), the Device menu
+Search-anywhere dialog: open/close (click, Esc, Ctrl/Cmd+K), the Device menu
 link, the no-results message, node + IPAM results, lookup by UUID, loading
-more results on scroll, including after a failed request, Enter (a matching
-object) and Ctrl/Cmd+Enter (the search page) in the modal, and the search page,
+more results on scroll and keeping them when that load fails, Enter (a matching
+object) and Ctrl/Cmd+Enter (the search page) in the dialog, and the search page,
 with its search field, its count, its close button and the return to it from a
 result. Runs anonymously; the result tests rely on data_sites (the atl1 site,
 the 10.x prefix/loopback tree, and AS174 transitively via org_registry) and the
