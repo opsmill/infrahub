@@ -4,7 +4,7 @@ import { Dialog, Modal } from "react-aria-components";
 
 import { classNames } from "@/shared/utils/common";
 
-import { useSearchAnywhereContext } from "@/entities/navigation/ui/search-anywhere/search-anywhere-context";
+import { useSearchAnywhereContext } from "@/entities/search/ui/search-anywhere/search-anywhere-context";
 
 export function SearchAnywhereDialog({ children }: { children: React.ReactNode }) {
   const { isOpen, setIsOpen } = useSearchAnywhereContext();
