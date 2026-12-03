@@ -82,3 +82,4 @@ From `01-system.md`, "Missing":
 - Directions and revisions: `/_proto/artifact-check-retry?dj.variant=<variant>&dj.rev=<n>` on `ple-design/artifact-check-retry`, with `inline` rev 1 to 6, `failures-first` rev 1 to 3, `split` rev 1 to 8, and `today` rev 1. Old revisions change if design tokens change.
 - Canvas: https://claude.ai/artifact/Mnbfp3jXS6rvGMKHRoDv3M
 - Every decision: `git log -p .design/artifact-check-retry/`
+- Implementation: https://github.com/opsmill/infrahub/pull/11868 (draft, opened 2026-12-03). The prototype route and files were removed on 2026-12-02 (commit 82111fe8af).
