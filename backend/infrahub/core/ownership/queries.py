@@ -323,7 +323,7 @@ CALL (n) {
         ]
         self.order_by = ["node_id"]
 
-    def get_data(self) -> Generator[NodeOwnerStateReadQueryResult, None, None]:
+    def get_data(self) -> Generator[NodeOwnerStateReadQueryResult]:
         for result in self.get_results():
             yield NodeOwnerStateReadQueryResult(
                 node_id=result.get_as_type("node_id", str),
