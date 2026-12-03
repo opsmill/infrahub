@@ -379,6 +379,36 @@ def test_brief_export_leaves_out_a_label_equal_to_the_derived_label(schema_expor
     assert item["attributes"][0] == {"name": "name", "kind": "Text", "unique": True}
 
 
+@pytest.mark.parametrize(
+    ("stored_value", "expected_fields"),
+    [
+        pytest.param(True, {}, id="database-default"),
+        pytest.param(False, {"include_in_menu": False}, id="other-value"),
+    ],
+)
+def test_brief_export_writes_include_in_menu_only_when_it_differs_from_the_database_default(
+    schema_exporter: SchemaExporter, stored_value: bool, expected_fields: dict[str, Any]
+) -> None:
+    source = load_on_new_baseline(_device_schema())
+    source.get_node(name="TestingDevice", duplicate=False).include_in_menu = stored_value
+
+    with capture_logs() as records:
+        document = schema_exporter.export(schema_branch=source, mode=SchemaExportMode.BRIEF, namespaces=None)
+
+    assert document.model_dump(exclude_unset=True)["nodes"] == [
+        {
+            "name": "Device",
+            "namespace": "Testing",
+            **expected_fields,
+            "attributes": [
+                {"name": "name", "kind": "Text", "unique": True},
+                {"name": "description", "kind": "Text", "optional": True},
+            ],
+        }
+    ]
+    assert _exporter_warnings(records) == []
+
+
 def test_brief_export_writes_a_unique_attribute_without_the_values_derived_from_it(
     schema_exporter: SchemaExporter,
 ) -> None:

@@ -388,8 +388,14 @@ def _assert_brief_export_leaves_out_derived_labels_and_unneeded_default_values(
         for attribute in element.get("attributes", [])
         if attribute.get("label") == format_label(attribute["name"])
     ]
+    shown_in_menu = [
+        _kind(element)
+        for element in round_trip.export["nodes"] + round_trip.export["generics"]
+        if element.get("include_in_menu") is True
+    ]
 
     assert derived_labels == []
+    assert shown_in_menu == []
     assert sorted(_exported_default_values(round_trip.export) - put_back, key=str) == []
 
 
