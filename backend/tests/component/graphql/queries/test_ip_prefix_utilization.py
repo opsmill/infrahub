@@ -221,6 +221,14 @@ query($prefix: String!) {
 }
 """
 
+ADDRESS_PREFIX_QUERY = """
+query {
+    IpamIPAddress {
+        edges { node { address { value } ip_prefix { node { utilization { value } } } } }
+    }
+}
+"""
+
 # A child prefix with its addresses and the utilization those addresses give it.
 CHILD_PREFIXES = [
     ("10.0.0.0/29", ["10.0.0.1/29", "10.0.0.2/29", "10.0.0.3/29"], 50),
@@ -304,3 +312,27 @@ class TestIPPrefixFieldsOfManyPrefixes:
         assert counting_db.count_for("ipprefix_utilization_prefix") == 3
         # One read for the children; the stored HFID is returned, so the namespace of each prefix is not read.
         assert counting_db.count_for("relationship_get_peer") == 1
+
+    async def test_prefixes_of_listed_addresses_read_their_utilization_once(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        gql_params.context.db = counting_db
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=ADDRESS_PREFIX_QUERY,
+            context_value=gql_params.context,
+        )
+
+        assert result.errors is None
+        assert result.data
+        utilization_by_address = {
+            edge["node"]["address"]["value"]: edge["node"]["ip_prefix"]["node"]["utilization"]["value"]
+            for edge in result.data["IpamIPAddress"]["edges"]
+        }
+        assert utilization_by_address == {
+            address: utilization for _, addresses, utilization in CHILD_PREFIXES for address in addresses
+        }
+        assert counting_db.count_for("ipprefix_utilization_prefix") == 1

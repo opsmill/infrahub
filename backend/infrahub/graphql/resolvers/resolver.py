@@ -15,6 +15,7 @@ from infrahub.core.order import OrderModel
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError
 from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.loaders.hierarchy import QueryHierarchyParams
 from infrahub.graphql.metadata import build_metadata_query_options
 
 from ..order import deserialize_order_input
@@ -412,27 +413,48 @@ async def hierarchy_resolver(
             schema=hierarchy_schema,
             schema_branch=schema_branch,
         ) | MetadataQueryOptions.at_every_level(MetadataOptions.LINKED_NODES)
-        objs = await NodeManager.query_hierarchy(
-            db=db,
-            id=parent["id"],
-            direction=direction,
-            node_schema=node_schema,
-            filters=filters,
-            include_metadata=include_metadata,
-            fields=node_fields,
-            offset=offset,
-            limit=limit,
-            at=graphql_context.at,
-            branch=graphql_context.branch,
-            order=order_model,
-        )
+        if offset or limit:
+            objs = list(
+                (
+                    await NodeManager.query_hierarchy(
+                        db=db,
+                        id=parent["id"],
+                        direction=direction,
+                        node_schema=node_schema,
+                        filters=filters,
+                        include_metadata=include_metadata,
+                        fields=node_fields,
+                        offset=offset,
+                        limit=limit,
+                        at=graphql_context.at,
+                        branch=graphql_context.branch,
+                        order=order_model,
+                    )
+                ).values()
+            )
+        else:
+            # One read for all the nodes of the response keeps a large response from opening a session per node.
+            objs = await graphql_context.many_relationship_resolver.load_hierarchy(
+                db=graphql_context.db,
+                node_id=parent["id"],
+                query_params=QueryHierarchyParams(
+                    branch=graphql_context.branch,
+                    direction=direction,
+                    node_schema=node_schema,
+                    filters=filters,
+                    fields=node_fields,
+                    at=graphql_context.at,
+                    include_metadata=include_metadata,
+                    order=order_model,
+                ),
+            )
 
         if not objs:
             return response
 
-        await prefetch_graphql_fields(db=db, nodes=list(objs.values()), fields=node_fields)
+        await prefetch_graphql_fields(db=db, nodes=objs, fields=node_fields)
         entries = []
-        for obj in objs.values():
+        for obj in objs:
             entry: dict[str, Any] = {"node": await obj.to_graphql(db=db, fields=node_fields), "properties": {}}
             if node_metadata_fields:
                 entry["node_metadata"] = await obj._build_meta_response("node_metadata", edges)

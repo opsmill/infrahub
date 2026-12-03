@@ -1,0 +1,1 @@
+Fixed reading many objects of a hierarchy, such as IP prefixes, with their `ancestors` or `descendants` failing with a database connection timeout: when these fields have no `offset` or `limit`, Infrahub reads them for all the objects of the response with one query.
