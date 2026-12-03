@@ -18,9 +18,9 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 2: User Story 2 — license object on `GET /api/info` (frontend waits on this)
 
-- [ ] T009 [US2] `backend/infrahub/api/internal.py`: `LicenseInfoAPI`, `BannerAPI`, `InfoAPI.license`, endpoint reads the status through `read_license_status` with `db`
-- [ ] T010 [US2] Regenerate `schema/openapi.json` and `frontend/app/src/shared/api/rest/types.generated.ts`; add `license` to the `getAppInfo` mocks in `frontend/app/src/entities/config/ui/about-modal.test.tsx` and `frontend/app/src/entities/user-profile/ui/account-menu.test.tsx`
-- [ ] T011 [US2] Component tests in `backend/tests/component/api/test_50_internals.py` (or a new `test_info_license.py`): each state through a replaced service (`use_license_service` fixture in `backend/tests/component/conftest.py`), anonymous caller with anonymous access on, refused with it off, a raising service gives `unknown`, `/api/config` has no license key; unit tests in `backend/tests/unit/api/test_internal_license.py` rewritten or removed
+- [X] T009 [US2] `backend/infrahub/api/internal.py`: `LicenseInfoAPI`, `BannerAPI`, `InfoAPI.license`, endpoint reads the status through `read_license_status` with `db`
+- [X] T010 [US2] Regenerate `schema/openapi.json` and `frontend/app/src/shared/api/rest/types.generated.ts`; add `license` to the `getAppInfo` mocks in `frontend/app/src/entities/config/ui/about-modal.test.tsx` and `frontend/app/src/entities/user-profile/ui/account-menu.test.tsx`
+- [X] T011 [US2] Component tests in `backend/tests/component/api/test_50_internals.py` (or a new `test_info_license.py`): each state through a replaced service (`use_license_service` fixture in `backend/tests/component/conftest.py`), anonymous caller with anonymous access on, refused with it off, a raising service gives `unknown`, `/api/config` has no license key; unit tests in `backend/tests/unit/api/test_internal_license.py` rewritten or removed
 
 ## Phase 3: User Story 3 — evaluation start on the Root node
 

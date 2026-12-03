@@ -27,6 +27,15 @@ describe("AboutModal", () => {
       version: "1.8.4",
       deployment_id: "abc-123-def",
       storage_encryption_enabled: false,
+      license: {
+        state: "not_required",
+        accepted: null,
+        starts_at: null,
+        ends_at: null,
+        days_remaining: null,
+        days_since_end: null,
+        banner: { audience: "none", dismissible: false },
+      },
     });
   });
 
