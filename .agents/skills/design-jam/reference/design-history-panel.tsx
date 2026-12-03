@@ -121,7 +121,10 @@ export function DesignHistory({ slug, variants, knobs: shared = NO_KNOBS, frame,
   });
   const [values, setValues] = useState<Record<string, KnobValue>>(() =>
     Object.fromEntries(
-      allKnobs.map((k) => {
+      // The opened direction's own declaration wins, then the first one, like `knobs` below.
+      [...(initialVariant.knobs ?? []), ...allKnobs]
+        .filter((k, i, all) => all.findIndex((x) => x.key === k.key) === i)
+        .map((k) => {
         const raw = params.get(q(`k.${k.key}`));
         if (raw === null) return [k.key, k.value];
         if (k.type === "range") return [k.key, Number(raw)];
@@ -360,7 +363,10 @@ export function DesignHistory({ slug, variants, knobs: shared = NO_KNOBS, frame,
       const v = values[k.key];
       next.set(q(`k.${k.key}`), typeof v === "boolean" ? (v ? "1" : "0") : String(v));
     }
-    window.history.replaceState(null, "", `?${next.toString()}`);
+    const search = `?${next.toString()}`;
+    if (search === window.location.search) return;
+    // Keeps the router's own history state and the hash, or app navigation breaks.
+    window.history.replaceState(window.history.state, "", `${search}${window.location.hash}`);
   }, [variant.id, current.rev, other, values, knobs, allKnobs]);
 
   useEffect(() => {
@@ -1009,7 +1015,6 @@ export function DesignHistory({ slug, variants, knobs: shared = NO_KNOBS, frame,
                     <button
                       type="button"
                       className="djh-btn djh-btn--primary"
-                      disabled={written === 0}
                       title="Copy a gh pr comment command with your new notes, to run in a terminal"
                       onClick={copyGhCommand}
                     >

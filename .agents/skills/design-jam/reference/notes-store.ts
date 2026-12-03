@@ -116,7 +116,8 @@ const readAllLocal = (slug: string): Record<string, Note[]> => {
       const key = localStorage.key(i);
       if (!key?.startsWith(`${PREFIX}${slug}:`)) continue;
       const scope = key.slice(PREFIX.length);
-      const notes = readLocal(scope).filter((n) => n.text.trim() && n.status !== "deleted");
+      // Empty notes stay in, so positions match the pin numbers on screen.
+      const notes = readLocal(scope).filter((n) => n.status !== "deleted");
       if (notes.length) out[scope] = notes;
     }
   } catch {
@@ -308,6 +309,7 @@ export const enableSharedNotes = async () => {
         branch: "agnostic",
         generate_profile: false,
         display_label: "{{ snippet__value }}",
+        order_by: ["scope__value"],
         attributes: [
           { name: "slug", kind: "Text" },
           { name: "scope", kind: "Text" },
@@ -427,7 +429,7 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         return;
       }
       commitLocal([
-        ...localNotes,
+        ...readLocal(scope),
         {
           ...note,
           id: `n${Date.now().toString(36)}`,
@@ -446,9 +448,10 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         return;
       }
       // An edited note was posted with its old wording, so it goes out again.
-      const edited = patch.text !== undefined || patch.status !== undefined;
+      const edited =
+        patch.text !== undefined || patch.status !== undefined || patch.resolution !== undefined;
       commitLocal(
-        localNotes.map((n) =>
+        readLocal(scope).map((n) =>
           n.id === id ? { ...n, ...(edited ? { sentAt: undefined } : {}), ...patch } : n,
         ),
       );
@@ -460,7 +463,7 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
         await invalidate();
         return;
       }
-      commitLocal(localNotes.filter((n) => n.id !== id));
+      commitLocal(readLocal(scope).filter((n) => n.id !== id));
     },
 
     all: async () => {
@@ -474,7 +477,10 @@ export function useNotesStore(slug: string, scope: string): NotesStore {
 
     clearAll: async () => {
       if (shared) {
-        const mine = (await fetchInfrahub({ slug__value: slug })).filter(isMine);
+        // Strict match: a note with no recorded author is not yours to bulk-delete.
+        const mine = (await fetchInfrahub({ slug__value: slug })).filter(
+          (n) => n.authorId !== undefined && n.authorId === user?.id,
+        );
         await Promise.all(mine.map((n) => updateInfrahub(n.id, { status: "deleted" })));
         await invalidate();
         return;

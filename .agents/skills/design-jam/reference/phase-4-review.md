@@ -39,5 +39,7 @@ first line, then the findings by pass, each fixed or accepted, with reasons.
 
 **Gate**: phase 5 does not start while a finding is unresolved. "Accepted: the empty state
 is out of scope, recorded as a gap" resolves one; silence does not. At the checkpoint, say
-"the gate is clean" in those words. The code is copied into production next, and nobody
-reviews again code that arrived approved.
+"the gate is clean" in those words. The gate approves the design, not the code: the
+implementation PR is still reviewed as code. It still matters, because implementation
+copies the approved revision, and a finding left open here arrives in that PR as a
+decision already made.

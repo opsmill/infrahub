@@ -107,12 +107,19 @@ if [ "$missing_required" -gt 0 ]; then
   exit 1
 fi
 
+# The review level depends only on the four review skills; a fallback elsewhere does not
+# lower it.
 if [ "$missing_review" -gt 0 ] || [ "${#fallbacks[@]}" -gt 0 ]; then
-  echo "Skill set: public fallback. Review: reduced (public skills and reference/review-checklist.md)."
+  echo "Skill set: public fallback."
+else
+  echo "Skill set: paid."
+fi
+if [ "$missing_review" -gt 0 ]; then
+  echo "Review: reduced (public skills and reference/review-checklist.md)."
   echo "  OpsMill team members: install the paid skills from the internal setup page first,"
   echo "  so every phase runs at full depth."
 else
-  echo "Skill set: paid. Review: full (paid review skills)."
+  echo "Review: full (paid review skills)."
 fi
 
 if [ "${#fallbacks[@]}" -gt 0 ]; then echo "Public fallback for: ${fallbacks[*]}."; fi

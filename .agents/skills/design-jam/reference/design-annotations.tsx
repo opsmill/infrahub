@@ -110,7 +110,10 @@ export function Annotations({
     resize.observe(content);
     const mutation = new MutationObserver(schedule);
     mutation.observe(content, { childList: true, subtree: true, attributes: true, characterData: true });
+    // Scrolling a container inside the design moves elements without resizing anything.
+    content.addEventListener("scroll", schedule, { capture: true, passive: true });
     return () => {
+      content.removeEventListener("scroll", schedule, { capture: true });
       cancelAnimationFrame(frame);
       resize.disconnect();
       mutation.disconnect();

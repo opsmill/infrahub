@@ -47,8 +47,10 @@ or Alt are left to the browser and the app.
 
 A knob puts a value on a control (a width, a gutter, a truncation threshold) so the user
 tunes it by dragging, with no agent turn. Values are in the URL, so a link carries the
-exact settings. Add a knob only when the right value is found by feel: each one says "not
-decided yet". Declare a knob on the `Variant` that reads it, and at panel level only when
+exact settings. Add a value knob only when the right value is found by feel: each one says
+"not decided yet". Dataset and screen-state knobs are the exception: they are a *select*
+that switches the test data or state, as the panel is the only control on a prototype,
+and they have no final value. Declare a knob on the `Variant` that reads it, and at panel level only when
 every direction reads it.
 
 ## Pinned notes

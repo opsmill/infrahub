@@ -2,8 +2,9 @@
 
 Read this when phase 2 starts.
 
-Invoke `emil-prototype` if it is installed. Otherwise ask the user to type `/prototype`
-with the brief, because the agent cannot start the public skill. Build 3 or 4 directions
+Run `emil-prototype`, or the public `prototype` when it is not installed. If preflight
+marks the skill "you type", ask the user to type its command with the brief and wait for
+the result; otherwise invoke it. Build 3 or 4 directions
 that differ in structure: information architecture, order of steps, or where the work
 happens. If they differ only in spacing and colour, they are one direction.
 
@@ -17,9 +18,12 @@ happens. If they differ only in spacing and colour, they are one direction.
   Every direction is `dj.rev=1` in this phase. The panel's picker replaces the picker that
   `prototype` and `emil-prototype` build: draw no other switcher on the screen.
 - Mark every prototype-only file, and every line added to shared config, with a
-  `PROTOTYPE design-jam <slug>` comment when you create it. Teardown searches for it.
+  `PROTOTYPE design-jam <slug>` comment when you create it. Teardown searches for it. A
+  format without comments, such as JSON, gets no marker: list the line in `01-system.md`
+  instead, and teardown removes it from there.
 - Put any value you would otherwise be asked to change (a width, a threshold, a column
-  count) on a knob. Add at most three per direction, because each knob is a decision
+  count) on a knob. Add at most three value knobs per direction (dataset and screen-state
+  knobs do not count), because each knob is a decision
   the user still has to make; a fourth means the direction is not ready to show.
 
 Write `02-directions.md`: one section per direction, saying what it bets on, what it costs
@@ -41,6 +45,7 @@ Use these only when their condition holds:
 - `emil-animations`, or the public `animate` when it is not installed, in this phase or in
   phase 3, when motion carries meaning: something enters, changes state or follows a drag.
   Hover colours do not count.
-- `emil-get-creative` (paid, the user types `/emil-get-creative`), when nothing in
+- `emil-get-creative` (paid; the user types `/emil-get-creative` when preflight marks it
+  "you type"), when nothing in
   Infrahub or in common products is like the thing. Lists, detail views, diffs and forms
   never qualify. Skip it when it is not installed, and say so.

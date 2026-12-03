@@ -2,9 +2,9 @@
 #
 # PROTOTYPE design-jam — shared design notes for a preview instance.
 #
-# One node per note, append-only. Two reviewers pinning at the same moment create two
-# nodes; nothing is ever overwritten, which is what makes the store consistent without live
-# updates. Load once per instance:
+# One node per note. Two reviewers pinning at the same moment create two nodes, so new
+# notes never collide; text, status and resolution are edited in place, and the last write
+# to one note wins. Load once per instance:
 #
 #   infrahubctl schema load design-jam-notes.schema.yml
 #

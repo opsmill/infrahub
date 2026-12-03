@@ -42,4 +42,7 @@ Do not start rev N+1 while notes are untriaged. If a round gets no notes, write 
 and ask the owner whether nobody objected or nobody looked.
 
 Write `03-decisions.md`: every choice that is not obvious, one line each, with its reason.
-Record each knob's final value as a number, because `05-implement.md` turns it into a constant.
+Record each value knob's final value in its own form (a number for a range, `true` or
+`false` for a toggle, the chosen option for a select), because `05-implement.md` turns it
+into a constant. Dataset and screen-state knobs have no final value: they are removed with
+the prototype.

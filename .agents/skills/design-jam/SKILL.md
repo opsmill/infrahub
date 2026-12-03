@@ -2,7 +2,7 @@
 name: design-jam
 description: >-
   Takes one piece of Infrahub frontend UI from a rough idea to a design the team can
-  approve, before any implementation starts. Seven phases, each writing one file: frame,
+  approve, before any implementation starts. Seven phases, each ending at a checkpoint: frame,
   inventory (what @infrahub/ui already covers), explore (3-4 directions behind a control
   panel, and a draft design PR), refine, review, hand off (a published design doc), improve
   (fixes to this skill and the docs). Progress lives in `.design/<slug>/`, so a run can

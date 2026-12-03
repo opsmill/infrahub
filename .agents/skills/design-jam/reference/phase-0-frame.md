@@ -15,12 +15,14 @@ repeat it at the checkpoint.
 Honour a skip the first time. Do not offer the skipped pass again or bring it back as "a
 few quick questions".
 
-1. If `emil-product-thinking` is installed (it is a paid skill), ask the user to type
-   `/emil-product-thinking` followed by the request as written: the agent cannot start
-   it. It answers whether this is worth building: what problem it solves, for whom, and
-   what happens if nothing is built. If it is not installed, record in the brief that
-   product framing was skipped because the skill is not installed.
-2. Invoke `grilling-ideas` on the result, unless the idea is already settled: a spec, PRD,
+1. Run `emil-product-thinking` (paid) on the request as written. If preflight marks it
+   "you type", ask the user to type `/emil-product-thinking` followed by the request and
+   wait for the result; otherwise invoke it. It answers whether this is worth building:
+   what problem it solves, for whom, and what happens if nothing is built. If it is not
+   installed, record in the brief that product framing was skipped because the skill is
+   not installed.
+2. Invoke `grilling-ideas` on the result of step 1, or on the request as written when
+   step 1 was skipped, unless the idea is already settled: a spec, PRD,
    `.specify/` run or written ticket exists, an earlier `00-brief.md` still holds, or the
    user answers the questions below in one reply without pushback. Then copy the answers
    from that source into the brief, name the source, and say at the checkpoint why you
@@ -34,8 +36,10 @@ holds four answers in the user's words:
 - **Riskiest assumption**: the one that makes the screen pointless if it is wrong.
 - **Out of scope**: what this is not.
 
-An answer is vague when it names no user role, no screen or no result someone can check.
-Say which one and ask again.
+An answer is vague when it lacks what its own line asks for: *Done looks like* names no
+result someone can check on the screen, *Who* names no user role, *Riskiest assumption*
+states no assumption that could be wrong, *Out of scope* names nothing. Say which one and
+ask again.
 
 When nobody can answer (another agent or a scheduled job started the run), do not answer
 for the user: write each answer you infer with `(assumed)`, and ask the user to confirm
