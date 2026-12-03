@@ -184,9 +184,9 @@ with it the operations, the migrations and the save of a load, miss that change.
 for each node that inherits, the hash of the node and the hashes of its generics, and
 `SchemaBranch.duplicate` and `SchemaBranch.duplicate_with_own_cache` carry the record to the copy. A
 later run skips the copy, the inheritance and the store of a node while all these hashes are
-unchanged, and still validates the node against each generic and lists it in the `used_by` of its
-generics. A generic changed in place keeps its hash, so the nodes that inherit from it miss that
-change too.
+unchanged. It still validates the node against each generic and, unless the namespace of the node is
+`Internal`, lists it in the `used_by` of its generics, as it does for a node it does not skip. A
+generic changed in place keeps its hash, so the nodes that inherit from it miss that change too.
 
 When the applier refuses an operation, raises a `ValueError` (a malformed operation, or an applied
 schema that processing refuses), or a kind differs, the builder raises
