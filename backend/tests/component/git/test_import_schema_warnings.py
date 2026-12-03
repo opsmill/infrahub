@@ -103,7 +103,7 @@ class TestImportSchemaWarnings(TestInfrahubApp):
         await self._sync(client=client, remote=remote, node=node, name=name)
 
         assert import_run_warnings(caplog, branch_name) == [
-            "schema load: ''branch' cannot be cleared with null, the submitted value is ignored' (TestingWidget.name)"
+            "schema load: 'branch' cannot be cleared with null, the submitted value is ignored (TestingWidget.name)"
         ]
 
     async def test_a_read_only_field_is_logged_once(
@@ -157,8 +157,8 @@ class TestImportSchemaWarnings(TestInfrahubApp):
         await self._sync(client=client, remote=remote, node=node, name=name)
 
         assert import_run_warnings(caplog, branch_name) == [
-            "schema load: ''parameters.regex' is not in the file and keeps its stored value, "
-            "set it to null to remove it' (TestingWidget.name)"
+            "schema load: 'parameters.regex' is not in the file and keeps its stored value, "
+            "set it to null to remove it (TestingWidget.name)"
         ]
 
     async def test_an_empty_parameters_key_keeps_the_regex(
@@ -189,6 +189,6 @@ class TestImportSchemaWarnings(TestInfrahubApp):
         widget = await client.schema.get(kind="TestingWidget", branch=branch_name, refresh=True)
         assert widget.get_attribute(name="name").parameters["regex"] == "^[a-z]+$"
         assert import_run_warnings(caplog, branch_name) == [
-            "schema load: ''parameters.regex' is not in the file and keeps its stored value, "
-            "set it to null to remove it' (TestingWidget.name)"
+            "schema load: 'parameters.regex' is not in the file and keeps its stored value, "
+            "set it to null to remove it (TestingWidget.name)"
         ]

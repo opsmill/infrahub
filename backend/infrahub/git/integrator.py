@@ -327,7 +327,7 @@ def _schema_label(path: Path | str) -> str:
 
 def schema_load_warning_line(warning: SchemaWarning) -> str:
     """Return the task log line of a warning that a schema load returned, naming its kinds when it has some."""
-    line = f"schema load: '{warning.message}'"
+    line = f"schema load: {warning.message}"
     if not warning.kinds:
         return line
     return f"{line} ({', '.join(kind.display for kind in warning.kinds)})"

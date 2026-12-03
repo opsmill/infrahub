@@ -236,7 +236,7 @@ The dev instance was built from `fc391c8497` (SDK `84ddf1eb`) with empty volumes
 
 - Scenarios 1 to 9 passed.
   - Scenario 1 passed on branch `clear-regex-2`. The first attempt failed because the merge mutation got the wrong input, and the `null` file was then loaded on main.
-  - Scenario 4: the task log of the sync holds the `ignored_value` warning once, at warning level. The message shows doubled quotes (`schema load: ''branch' cannot be cleared…'`).
+  - Scenario 4: the task log of the sync holds the `ignored_value` warning once, at warning level. The message showed doubled quotes (`schema load: ''branch' cannot be cleared…'`); the quotes around the message were removed afterwards.
   - Scenario 5: the NumberPool was created after the loads and has the range 100 to 199.
   - Scenario 8 step 4: `infrahubctl schema format` refuses a flow-style empty value with exit code 1 and leaves the file unchanged.
 - `quickstart.md` changed: Scenarios 7 and 8 use `InfraShelf` and Scenario 9 uses `InfraCabinet`, because the `router-1` node from Scenario 1 does not match `^dev-` and has no `status`. Scenario 8 has a new step 4 for the flow-style empty value.

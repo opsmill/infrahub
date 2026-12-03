@@ -85,8 +85,8 @@ The schema diff in the response lists each cleared field under `changed` for its
 
 ## Git repository sync task log
 
-`InfrahubRepositoryIntegrator.import_schema_files` logs each response warning that its own validation has not already logged (the read-only field warnings) at warning level, after its own validation warnings and before the "loaded successfully" lines. Planned format:
+`InfrahubRepositoryIntegrator.import_schema_files` logs each response warning that its own validation has not already logged (the read-only field warnings) at warning level, after its own validation warnings and before the "loaded successfully" lines. The message is not quoted, because each warning message already quotes the field it names. Format:
 
 ```text
-WARNING  schema load: '<message>' (<kind>.<field>, …)
+WARNING  schema load: <message> (<kind>.<field>, …)
 ```

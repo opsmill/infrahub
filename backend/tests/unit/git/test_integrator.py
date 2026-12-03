@@ -380,10 +380,10 @@ class TestImportFilePaths:
     [
         pytest.param(
             [SchemaWarningKind(kind="TestingWidget", field="name"), SchemaWarningKind(kind="TestingGadget")],
-            "schema load: 'the value is ignored' (TestingWidget.name, TestingGadget)",
+            "schema load: the value is ignored (TestingWidget.name, TestingGadget)",
             id="with-kinds",
         ),
-        pytest.param([], "schema load: 'the value is ignored'", id="without-kinds"),
+        pytest.param([], "schema load: the value is ignored", id="without-kinds"),
     ],
 )
 def test_schema_load_warning_line_names_the_kinds_only_when_the_warning_has_some(
