@@ -24,10 +24,10 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 3: User Story 3 — evaluation start on the Root node
 
-- [ ] T012 [US3] `backend/infrahub/core/root.py`: `evaluation_started_at: str | None`, excluded from `to_db`; `StandardNode._update_query` class attribute (default `StandardNodeUpdateQuery`) used by `update()`; `RootNodeUpdateQuery` (`SET n += $node_prop`) in `backend/infrahub/core/query/standard_node.py` set on Root
-- [ ] T013 [US3] `backend/infrahub/license/evaluation.py`: query classes and `EvaluationStartRepository` (`record`, `get`), set-if-empty with the node write lock
-- [ ] T014 [US3] Component tests `backend/tests/component/license/test_evaluation_start.py`: empty → stored; second record keeps first; `NULL` text counts as empty; two concurrent records store one value; Root whole save keeps the value; a Root stored without the property reads `None`; `reset_deployment_id` keeps it
-- [ ] T015 [US3] [P] `dev/knowledge/backend/database-schema.md`: the Root value
+- [X] T012 [US3] `backend/infrahub/core/root.py`: `evaluation_started_at: str | None`, excluded from `to_db`; `StandardNode._update_query` class attribute (default `StandardNodeUpdateQuery`) used by `update()`; `RootNodeUpdateQuery` (`SET n += $node_prop`) in `backend/infrahub/core/query/standard_node.py` set on Root
+- [X] T013 [US3] `backend/infrahub/license/evaluation.py`: query classes and `EvaluationStartRepository` (`record`, `get`), set-if-empty with the node write lock
+- [X] T014 [US3] Component tests `backend/tests/component/license/test_evaluation_start.py`: empty → stored; second record keeps first; `NULL` text counts as empty; two concurrent records store one value; Root whole save keeps the value; a Root stored without the property reads `None`; `reset_deployment_id` keeps it
+- [X] T015 [US3] [P] `dev/knowledge/backend/database-schema.md`: the Root value
 
 ## Phase 4: User Story 1 — startup step
 
