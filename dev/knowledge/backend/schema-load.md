@@ -19,17 +19,19 @@ dict after the write contract has accepted it, and keeps it as `SchemaLoadAPI.cl
 
 ## Where an empty key is dropped
 
-Drop a key with no value, such as `parameters:`, in the SDK, when it reads a schema file as YAML,
+The SDK drops a key with no value, such as `parameters:`, when it reads a schema file as YAML,
 because the server cannot: YAML reads both `parameters:` and `parameters: null` as `None`, and the
-load request is JSON, where both are `null`. Only the YAML node tells them apart: an empty key is a
-plain scalar with the null tag and the value `''`, a written `null` or `~` keeps its text.
-`infrahub_sdk.yaml.SchemaLoader`, the loader of `SchemaFile`, leaves out each such key at every depth,
-so the key reaches the server as a missing key and keeps the stored value with a `kept_value`
-warning. `infrahubctl schema load`, `schema check`, `validate schema`, `protocols --schemas` and
-`InfrahubRepositoryIntegrator.import_schema_files` all read through `SchemaFile`. A JSON request or a
-dict passed to `client.schema.load` has no empty key, so a `null` there always clears an allow-listed
-field. `infrahubctl schema format` writes a `null` back as `null` and an empty value as empty, so
-formatting never turns a clear into a missing key.
+load request is JSON, where both are `null`. Only the YAML node tells them apart. An empty key is a
+plain scalar with the null tag and the value `''`. A written `null`, `Null`, `NULL` or `~` keeps its
+text. `infrahub_sdk.yaml.SchemaLoader`, the loader of `SchemaFile`, leaves out each such mapping key at
+every depth, including keys copied in by a YAML merge key (`<<:`), so the key reaches the server as a
+missing key. When the key is an allow-listed field with a stored value, the load keeps that value and
+returns a `kept_value` warning. `infrahubctl schema load`, `schema check`, `validate schema`,
+`protocols --schemas` and `InfrahubRepositoryIntegrator.import_schema_files` all read through
+`SchemaFile`. A JSON request or a dict passed to `client.schema.load` has no empty key, so a `null`
+there always clears an allow-listed field. `infrahubctl schema format` writes a written null with its
+original text and an empty value as empty. Its check compares the file before and after formatting
+with `SchemaLoader`, so it refuses a change between the two forms.
 
 ## The payload walk
 
