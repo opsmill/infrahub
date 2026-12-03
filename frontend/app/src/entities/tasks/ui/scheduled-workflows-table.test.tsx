@@ -26,6 +26,28 @@ const generateWorkflow = (overrides: Partial<ScheduledWorkflow> = {}): Scheduled
 });
 
 describe("ScheduledWorkflowsTable", () => {
+  test("says the state of a latest run without a state is unknown", async () => {
+    const component = await render(
+      <ScheduledWorkflowsTable
+        workflows={[
+          generateWorkflow({
+            latestRun: {
+              id: "run-1",
+              state: null,
+              expectedStartTime: "2026-12-01T11:59:00+00:00",
+              startTime: null,
+            },
+          }),
+        ]}
+      />
+    );
+
+    await expect.element(component.getByText("Unknown")).toBeVisible();
+    await expect
+      .element(component.getByTestId("scheduled-workflow-name"))
+      .toHaveTextContent("clean-up-deadlocks");
+  });
+
   test("says a flow that has never run has no run yet", async () => {
     const component = await render(
       <ScheduledWorkflowsTable

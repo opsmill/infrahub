@@ -3,6 +3,7 @@ import { Table } from "@/shared/components/table/table";
 import { Badge } from "@/shared/components/ui/badge";
 
 import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
+import type { TaskState } from "@/entities/tasks/domain/model/task";
 import { getScheduledWorkflowRunsUrl } from "@/entities/tasks/ui/routing/task-urls";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 
@@ -41,7 +42,11 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
         },
         latest_state: {
           value: workflow.latestRun?.state ?? null,
-          display: workflow.latestRun ? getStateBadge[workflow.latestRun.state] : "No run yet",
+          display: workflow.latestRun ? (
+            <LatestRunState state={workflow.latestRun.state} />
+          ) : (
+            "No run yet"
+          ),
         },
         latest_time: {
           value: latestRunTime ?? null,
@@ -60,6 +65,10 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
   });
 
   return <Table columns={columns} rows={rows} className="border-none" />;
+}
+
+function LatestRunState({ state }: { state: TaskState | null }) {
+  return state ? getStateBadge[state] : <span>Unknown</span>;
 }
 
 function FailureCount({ count }: { count: number }) {

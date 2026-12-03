@@ -28375,7 +28375,8 @@ type ScheduledWorkflowRun {
   expected_start_time: DateTime
   id: String!
   start_time: DateTime
-  state: StateType!
+  """Null when the task manager returns the run without a state"""
+  state: StateType
 }
 
 type ScheduledWorkflows {

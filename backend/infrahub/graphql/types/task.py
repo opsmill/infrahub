@@ -126,7 +126,7 @@ class TaskNodes(ObjectType):
 
 class ScheduledWorkflowRun(ObjectType):
     id = String(required=True)
-    state = TaskState(required=True)
+    state = TaskState(required=False, description="Null when the task manager returns the run without a state")
     expected_start_time = DateTime(required=False)
     start_time = DateTime(required=False)
 

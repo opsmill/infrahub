@@ -2,7 +2,7 @@ import type { TaskState } from "@/entities/tasks/domain/model/task";
 
 export type ScheduledWorkflowRun = {
   id: string;
-  state: TaskState;
+  state: TaskState | null;
   expectedStartTime: string | null;
   startTime: string | null;
 };

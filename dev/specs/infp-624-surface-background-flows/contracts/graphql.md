@@ -51,7 +51,7 @@ workflow_type: WorkflowType   # null when the run has no workflow-type tag
 ```graphql
 type ScheduledWorkflowRun {
   id: String!
-  state: StateType!
+  state: StateType             # null when the task manager returns the run without a state
   expected_start_time: DateTime
   start_time: DateTime
 }
