@@ -5,7 +5,7 @@ import { getAppInfo } from "@/entities/config/domain/use-cases/get-app-info";
 import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 
 import { render } from "../../../../../tests/components/render";
-import { generateLicenseInfoWithoutLicense } from "../../../../../tests/fake/license";
+import { generateLicenseInfo } from "../../../../../tests/fake/license";
 
 vi.mock("@/entities/config/domain/use-cases/get-app-info");
 
@@ -20,7 +20,8 @@ function answerVersions(first: string, next: string) {
   const appInfo = (version: string) => ({
     version,
     deployment_id: "abc-123-def",
-    license: generateLicenseInfoWithoutLicense(),
+    storage_encryption_enabled: false,
+    license: generateLicenseInfo(),
   });
   vi.mocked(getAppInfo).mockResolvedValueOnce(appInfo(first)).mockResolvedValue(appInfo(next));
 }
