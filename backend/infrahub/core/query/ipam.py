@@ -1205,7 +1205,7 @@ class IPChildCandidate:
     prefixlen: int
 
 
-def select_direct_children(candidates: list[IPChildCandidate], prefixlen: int, max_prefixlen: int) -> tuple[str, ...]:
+def select_direct_children(candidates: list[IPChildCandidate], max_prefixlen: int) -> tuple[str, ...]:
     """Return the UUIDs of the candidates that no other candidate prefix contains.
 
     A candidate prefix contains a prefix with a longer prefix length and the same leading bits. It contains an
@@ -1213,7 +1213,7 @@ def select_direct_children(candidates: list[IPChildCandidate], prefixlen: int, m
     address with the same full-length mask.
     """
     networks = {c.binary_address[: c.prefixlen] for c in candidates if c.is_prefix}
-    network_lengths = sorted({len(network) for network in networks if len(network) > prefixlen})
+    network_lengths = sorted({len(network) for network in networks})
     direct_children: list[str] = []
     for candidate in candidates:
         if candidate.is_prefix:
@@ -1250,7 +1250,7 @@ class IPPrefixReconcileQueryResult:
     """UUIDs of calculated correct child prefixes/addresses."""
 
     @classmethod
-    def from_db(cls, result: QueryResult, prefixlen: int, max_prefixlen: int) -> IPPrefixReconcileQueryResult:
+    def from_db(cls, result: QueryResult, max_prefixlen: int) -> IPPrefixReconcileQueryResult:
         """Convert raw QueryResult to typed dataclass."""
 
         def get_optional_node_uuid(label: str) -> str | None:
@@ -1269,7 +1269,6 @@ class IPPrefixReconcileQueryResult:
             current_children_uuids=get_collection_uuids("current_children"),
             calculated_children_uuids=select_direct_children(
                 candidates=result.get_as_list_of_type(label="maybe_new_children", return_type=IPChildCandidate),
-                prefixlen=prefixlen,
                 max_prefixlen=max_prefixlen,
             ),
         )
@@ -1607,7 +1606,7 @@ class IPPrefixReconcileQuery(Query):
         CALL (ip_namespace, maybe_new_child) {
             // ------------------
             // filter to only active maybe_new_child Nodes in the correct namespace
-            // the namespace relationship is bidirectional, so the outgoing edges of a prefix exclude those of its children
+            // the namespace relationship is bidirectional, so the outgoing edges of a prefix exclude those of its child prefixes
             // ------------------
             OPTIONAL MATCH (ip_namespace)-[r1:IS_RELATED]->(ns_rel:Relationship)<-[r2:IS_RELATED]-(maybe_new_child)
             WHERE ns_rel.name IN ["ip_namespace__ip_prefix", "ip_namespace__ip_address"]
@@ -1617,12 +1616,13 @@ class IPPrefixReconcileQuery(Query):
             WITH maybe_new_child, head(collect(is_active)) AS is_active
             RETURN is_active = TRUE AS child_in_namespace
         }
-        CALL (maybe_new_child) {
+        CALL (maybe_new_child, child_in_namespace) {
             // ------------------
             // filter to only active maybe_new_child Nodes currently linked to a possible child AttributeValue
             // ------------------
             OPTIONAL MATCH (maybe_new_child:%(ip_prefix_kind)s|%(ip_address_kind)s)-[r1:HAS_ATTRIBUTE]->(a:Attribute)-[r2:HAS_VALUE]->(av:AttributeValue)
-            WHERE a.name in ["prefix", "address"]
+            WHERE child_in_namespace = TRUE
+            AND a.name in ["prefix", "address"]
             AND all(r IN [r1, r2] WHERE (%(branch_filter)s))
             WITH maybe_new_child, av, r1, r2, r1.status = "active" AND r2.status = "active" AS is_active
             ORDER BY elementId(maybe_new_child), r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
@@ -1647,8 +1647,7 @@ class IPPrefixReconcileQuery(Query):
             RETURN CASE WHEN is_active = TRUE AND is_allowed_value = TRUE THEN av ELSE NULL END AS latest_mnc_attribute
         }
         // ------------------
-        // keep the active children of the namespace with an allowed value; the caller keeps those that no
-        // other candidate prefix contains, as comparing every pair here grows with the square of their number
+        // keep the active children of the namespace with an allowed value
         // ------------------
         WITH ip_namespace, ip_node, current_parent, current_children, new_parent,
             CASE
@@ -1682,6 +1681,4 @@ class IPPrefixReconcileQuery(Query):
         results = list(self.get_results())
         if not results:
             return None
-        return IPPrefixReconcileQueryResult.from_db(
-            results[0], prefixlen=self.params["prefixlen"], max_prefixlen=self.params["max_prefixlen"]
-        )
+        return IPPrefixReconcileQueryResult.from_db(results[0], max_prefixlen=self.ip_value.max_prefixlen)
