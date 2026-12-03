@@ -3,10 +3,10 @@ import React from "react";
 
 import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
 import { Col } from "@/shared/components/container";
+import { SearchInput } from "@/shared/components/inputs/search-input";
 import { DataTable } from "@/shared/components/table/data-table";
 import { cellHeaderStyle, cellsStyle } from "@/shared/components/table/style";
 import { TableCell } from "@/shared/components/table/table-cell";
-import { Input } from "@/shared/components/ui/input";
 import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 
@@ -113,29 +113,20 @@ function getColumns(attributeLabel: string, hasTypeColumn: boolean): ColumnDef<L
   ];
 }
 
-export function ListElementsTable({
+function FilteredElements({
   elements,
   attributeLabel,
+  query,
 }: {
   elements: ListElement[];
   attributeLabel: string;
+  query: string;
 }) {
-  const [query, setQuery] = React.useState("");
-  const isFiltered = query.trim() !== "";
   const shownElements = filterListElements(elements, query);
   const hasTypeColumn = elements.some((element) => element.type !== "Text");
 
   return (
-    <Col className="min-h-0">
-      {elements.length > LIST_UNFILTERED_MAX_ELEMENTS && (
-        <Input
-          aria-label="Filter elements"
-          placeholder={`Filter ${elements.length} elements`}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      )}
-
+    <>
       {shownElements.length === 0 ? (
         <p className="px-1 py-2 text-foreground-muted text-sm">No element matches “{query}”</p>
       ) : (
@@ -156,8 +147,43 @@ export function ListElementsTable({
       )}
 
       <p aria-live="polite" className="min-h-4 text-foreground-muted text-xs">
-        {isFiltered && `${shownElements.length} of ${pluralize(elements.length, "element")}`}
+        {query.trim() !== "" &&
+          `${shownElements.length} of ${pluralize(elements.length, "element")}`}
       </p>
+    </>
+  );
+}
+
+export function ListElementsTable({
+  elements,
+  attributeLabel,
+}: {
+  elements: ListElement[];
+  attributeLabel: string;
+}) {
+  const [query, setQuery] = React.useState("");
+  // The list re-renders at low priority, in its own component so a key press does not wait for it.
+  const deferredQuery = React.useDeferredValue(query);
+  const isStale = query !== deferredQuery;
+
+  return (
+    <Col className="min-h-0">
+      {elements.length > LIST_UNFILTERED_MAX_ELEMENTS && (
+        <SearchInput
+          aria-label="Filter elements"
+          placeholder={`Filter ${elements.length} elements`}
+          value={query}
+          onChange={setQuery}
+        />
+      )}
+
+      <Col aria-busy={isStale} className={classNames("min-h-0", isStale && "opacity-60")}>
+        <FilteredElements
+          elements={elements}
+          attributeLabel={attributeLabel}
+          query={deferredQuery}
+        />
+      </Col>
     </Col>
   );
 }

@@ -57,7 +57,7 @@ describe("TableAttributeCell", () => {
     await expect
       .element(component.getByRole("dialog").getByText("Ethernet1/12", { exact: true }))
       .toBeInTheDocument();
-    expect(component.getByRole("textbox", { name: "Filter elements" }).query()).toBeNull();
+    expect(component.getByRole("searchbox", { name: "Filter elements" }).query()).toBeNull();
   });
 
   test("opens every element of a List value in a dialog", async () => {
@@ -85,10 +85,30 @@ describe("TableAttributeCell", () => {
     await component.getByRole("button", { name: "View all 30 elements of Uplinks" }).click();
 
     // WHEN
-    await component.getByRole("textbox", { name: "Filter elements" }).fill("1/2");
+    await component.getByRole("searchbox", { name: "Filter elements" }).fill("1/2");
 
     // THEN
     await expect.element(component.getByText("11 of 30 elements")).toBeVisible();
+  });
+
+  test("shows every element again once the filter is cleared", async () => {
+    // GIVEN
+    const schema = generateAttributeSchema({ name: "uplinks", kind: "List", label: "Uplinks" });
+    const component = await render(
+      <TableAttributeCell attributeSchema={schema} attributeData={attribute(uplinks)} />
+    );
+    await component.getByRole("button", { name: "View all 30 elements of Uplinks" }).click();
+    await component.getByRole("searchbox", { name: "Filter elements" }).fill("1/2");
+    await expect.element(component.getByText("11 of 30 elements")).toBeVisible();
+
+    // WHEN
+    await component.getByRole("button", { name: "Clear search" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("dialog").getByText("Ethernet1/30", { exact: true }))
+      .toBeInTheDocument();
+    expect(component.getByText("11 of 30 elements").query()).toBeNull();
   });
 
   test("opens the whole value of a JSON attribute from its preview", async () => {
