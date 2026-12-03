@@ -1860,9 +1860,22 @@ class SchemaBranch:
 
             if changed:
                 schema_hash = self.set(name=name, schema=node)
-                # The hash leaves out the order of the choices, so a copy that only sorts them replaces the cached node.
-                if self._cache[schema_hash] is stored_node:
+                # The hash leaves out the order of the choices, so the sorted copy replaces a cached node that differs only in that order.
+                if self._differs_only_in_choice_order(cached_node=self._cache[schema_hash], node=node):
                     self._cache[schema_hash] = node
+
+    @staticmethod
+    def _differs_only_in_choice_order(cached_node: MainSchemaTypes, node: MainSchemaTypes) -> bool:
+        if cached_node is node:
+            return False
+        without_choices: dict[str, Any] = {"attributes": {"__all__": {"choices"}}}
+        if cached_node.model_dump(exclude=without_choices) != node.model_dump(exclude=without_choices):
+            return False
+        return all(
+            sorted(cached_attr.choices or [], key=lambda choice: choice.name)
+            == sorted(node_attr.choices or [], key=lambda choice: choice.name)
+            for cached_attr, node_attr in zip(cached_node.attributes, node.attributes, strict=True)
+        )
 
     def process_labels(self) -> None:
         def check_if_need_to_update_label(node: MainSchemaTypes) -> bool:
