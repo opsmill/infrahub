@@ -1,0 +1,21 @@
+backend/tests/component/core/merge/test_schema_metadata.py
+  s_ec11cbe37736ee::t_832d1b82543c24 1-32
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_ec11cbe37736ee::t_832d1b82543c24 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fca568d002073318166f6515dbd22b3a0934ac3d",
+  "prompts": {},
+  "sessions": {
+    "s_ec11cbe37736ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e0b754d-621d-4ce6-be8e-0a4835316a83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
