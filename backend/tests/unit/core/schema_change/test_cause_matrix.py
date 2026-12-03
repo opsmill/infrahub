@@ -8,7 +8,7 @@ import pytest
 
 from infrahub.core.constants import HashableModelState, SchemaOperationCause, SchemaPathType
 from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
-from infrahub.core.schema import GenericSchema, SchemaRoot, core_models, internal_schema
+from infrahub.core.schema import GenericSchema, MainSchemaTypes, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
 from infrahub.core.schema.derivation import SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -169,9 +169,9 @@ def find_items_changed_by_processing_without_record(
     ]
 
 
-def _kind_hashes(schema: SchemaBranch) -> dict[str, str]:
-    # The hash of the content, not the hash a kind was stored under, so a kind changed in place is seen too.
-    return {name: schema.get(name=name, duplicate=False).get_hash() for name in schema.all_names}
+def _kind_dumps(schema: SchemaBranch) -> dict[str, str]:
+    # The dump of the content, not the hash a kind was stored under, so a kind changed in place is seen too.
+    return {name: schema.get(name=name, duplicate=False).model_dump_json() for name in schema.all_names}
 
 
 @dataclass(frozen=True)
@@ -179,24 +179,36 @@ class CauseMatrixBaseSchemas:
     schemas: dict[str, SchemaBranch]
     """The processed internal and core schema with the kinds of one context, with IDs, by context name."""
 
-    kind_hashes: dict[str, dict[str, str]]
-    """The hash of each kind of each base schema when it was built, by context name."""
+    kind_dumps: dict[str, dict[str, str]]
+    """The JSON dump of each kind of each base schema when it was built, by context name."""
+
+    caches: dict[str, dict[str, MainSchemaTypes]]
+    """The cache of each base schema, which the candidates built from it share, by context name."""
+
+    cached_after_processing: dict[str, dict[str, MainSchemaTypes]]
+    """The schemas in the cache of each base schema when it was built, by hash, by context name."""
 
 
 @pytest.fixture(scope="session")
 def cause_matrix_base_schema_build() -> CauseMatrixBaseSchemas:
-    """The base schemas of the contexts, built once for the session, with the hashes that show a change to them."""
+    """The base schemas of the contexts, built once for the session, with the dumps that show a change to them."""
     schemas: dict[str, SchemaBranch] = {}
+    caches: dict[str, dict[str, MainSchemaTypes]] = {}
     for context in MATRIX_CONTEXTS:
-        schema = SchemaBranch(cache={}, name="main")
+        cache: dict[str, MainSchemaTypes] = {}
+        schema = SchemaBranch(cache=cache, name="main")
         for schema_root in (SchemaRoot(**internal_schema), SchemaRoot(**core_models)):
             schema_root.generate_uuid()
             schema.load_schema(schema=schema_root)
         schema.load_schema(schema=context.base_schema_file())
         schema.process()
         schemas[context.name] = schema
+        caches[context.name] = cache
     return CauseMatrixBaseSchemas(
-        schemas=schemas, kind_hashes={name: _kind_hashes(schema=schema) for name, schema in schemas.items()}
+        schemas=schemas,
+        kind_dumps={name: _kind_dumps(schema=schema) for name, schema in schemas.items()},
+        caches=caches,
+        cached_after_processing={name: dict(cache) for name, cache in caches.items()},
     )
 
 
@@ -222,6 +234,26 @@ class MatrixRun:
     branch_schema: SchemaBranch
     """The schema that the candidate was built from, shared by the session."""
 
+    stored_by_the_build: dict[str, MainSchemaTypes]
+    """The schemas that the build added to the cache it shares with the base schema, by hash."""
+
+
+def _build_matrix_run(base_build: CauseMatrixBaseSchemas, context: MatrixContext, schema_root: SchemaRoot) -> MatrixRun:
+    base_schema = base_build.schemas[context.name]
+    cache = base_build.caches[context.name]
+    cached_before = set(cache)
+    processor = RecordingSchemaProcessor()
+
+    candidate = _build_candidate_builder(processor=processor).from_schema_root(
+        branch_schema=base_schema, schema_root=schema_root, default_branch_schema=base_schema
+    )
+    return MatrixRun(
+        candidate=candidate,
+        processing_runs=processor.processing_runs,
+        branch_schema=base_schema,
+        stored_by_the_build={schema_hash: cache[schema_hash] for schema_hash in cache.keys() - cached_before},
+    )
+
 
 @pytest.fixture(scope="module", params=[pytest.param(pair, id=pair.name) for pair in CAUSE_MATRIX_PAIRS])
 def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schema_build: CauseMatrixBaseSchemas) -> MatrixRun:
@@ -236,16 +268,14 @@ def matrix_run(request: pytest.FixtureRequest, cause_matrix_base_schema_build: C
     pair = request.param
     if not isinstance(pair, CauseMatrixPair):
         raise TypeError(f"{pair!r} is not a pair of the matrix")
-    base_schema = cause_matrix_base_schema_build.schemas[pair.context.name]
-    processor = RecordingSchemaProcessor()
 
-    candidate = _build_candidate_builder(processor=processor).from_schema_root(
-        branch_schema=base_schema, schema_root=pair.schema_file(), default_branch_schema=base_schema
+    run = _build_matrix_run(
+        base_build=cause_matrix_base_schema_build, context=pair.context, schema_root=pair.schema_file()
     )
-    assert _kind_hashes(schema=base_schema) == cause_matrix_base_schema_build.kind_hashes[pair.context.name], (
+    assert _kind_dumps(schema=run.branch_schema) == cause_matrix_base_schema_build.kind_dumps[pair.context.name], (
         f"building the candidate changed the base schema of the context {pair.context.name}"
     )
-    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs, branch_schema=base_schema)
+    return run
 
 
 def test_every_migration_and_validation_of_a_schema_change_has_a_cause(matrix_run: MatrixRun) -> None:
@@ -261,6 +291,42 @@ def test_every_value_with_an_item_that_processing_changes_is_derived_by_a_record
         )
         == []
     )
+
+
+def _kinds_changed_after_they_were_cached(cached: dict[str, MainSchemaTypes]) -> list[str]:
+    """Return the kind of each cached schema whose content no longer gives the hash it is cached under."""
+    return sorted(schema.kind for schema_hash, schema in cached.items() if schema.get_hash() != schema_hash)
+
+
+@pytest.mark.parametrize("context", [pytest.param(context, id=context.name) for context in MATRIX_CONTEXTS])
+def test_processing_the_base_schema_of_a_context_changes_no_schema_after_storing_it(
+    cause_matrix_base_schema_build: CauseMatrixBaseSchemas, context: MatrixContext
+) -> None:
+    """The schema diff skips a kind that both schemas store under the same hash, so it misses a kind changed in place."""
+    assert len(cause_matrix_base_schema_build.cached_after_processing[context.name]) > 0
+    assert (
+        _kinds_changed_after_they_were_cached(cause_matrix_base_schema_build.cached_after_processing[context.name])
+        == []
+    )
+
+
+def test_building_the_candidate_of_a_schema_change_changes_no_schema_after_storing_it(matrix_run: MatrixRun) -> None:
+    candidate_schema = matrix_run.candidate.schema
+    base_hashes = {
+        stored_hash for hashes in matrix_run.branch_schema.to_dict().values() for stored_hash in hashes.values()
+    }
+    # A kind under a hash of the base schema holds a schema of the base schema, which the checks of the base schema cover.
+    kinds_stored_under_another_hash = sorted(
+        kind
+        for hashes in candidate_schema.to_dict().values()
+        for kind, stored_hash in hashes.items()
+        if stored_hash not in base_hashes and candidate_schema.get(name=kind, duplicate=False).get_hash() != stored_hash
+    )
+
+    assert len(matrix_run.stored_by_the_build) > 0
+    assert kinds_stored_under_another_hash == []
+    # A step that stores a copy of a schema it changed in place leaves the changed schema in the cache only.
+    assert _kinds_changed_after_they_were_cached(matrix_run.stored_by_the_build) == []
 
 
 FAILING_NODE_MESSAGE = "Node sw1 is not compliant."
@@ -686,17 +752,13 @@ def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no
 
 
 @pytest.fixture(scope="module")
-def serial_made_unique_run(cause_matrix_base_schemas: dict[str, SchemaBranch]) -> MatrixRun:
+def serial_made_unique_run(cause_matrix_base_schema_build: CauseMatrixBaseSchemas) -> MatrixRun:
     """The candidate of a file that makes `serial` unique in the context of a node, and its processing run."""
-    base_schema = cause_matrix_base_schemas[NODE_CONTEXT.name]
     schema_file = MatrixFile(root=NODE_CONTEXT.schema_file(), context=NODE_CONTEXT)
     make_attribute_unique(schema_file)
-    processor = RecordingSchemaProcessor()
-
-    candidate = _build_candidate_builder(processor=processor).from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+    return _build_matrix_run(
+        base_build=cause_matrix_base_schema_build, context=NODE_CONTEXT, schema_root=schema_file.root
     )
-    return MatrixRun(candidate=candidate, processing_runs=processor.processing_runs, branch_schema=base_schema)
 
 
 UNIQUENESS_CONSTRAINTS_ITEMS_OF_THE_DEVICE = [
