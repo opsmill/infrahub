@@ -30,11 +30,14 @@ describe("TaskFilters", () => {
   });
 
   test("keeps the flow and period limits when the operator applies another filter", async () => {
+    // GIVEN
     const component = await render(<TaskFilters />);
 
+    // WHEN
     await component.getByTestId("apply-filters").click();
     await component.getByRole("button", { name: "Apply filters" }).click();
 
+    // THEN
     await vi.waitFor(() =>
       expect(readUrlFilters()).toEqual([
         { name: "workflow_type__value", value: "INTERNAL" },
@@ -46,13 +49,16 @@ describe("TaskFilters", () => {
   });
 
   test("drops the flow and period limits when the operator picks a type other than Internal", async () => {
+    // GIVEN
     const component = await render(<TaskFilters />);
 
+    // WHEN
     await component.getByTestId("apply-filters").click();
     await component.getByLabelText("Workflow type").click();
     await component.getByRole("option", { name: "Core" }).click();
     await component.getByRole("button", { name: "Apply filters" }).click();
 
+    // THEN
     await vi.waitFor(() =>
       expect(readUrlFilters()).toEqual([{ name: "workflow_type__value", value: "CORE" }])
     );

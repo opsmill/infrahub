@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { QSP } from "@/shared/config/qsp";
 
@@ -34,11 +34,18 @@ describe("useClearTaskRunScope", () => {
     );
   });
 
+  afterEach(() => {
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
   test("removes the flow and period limits and keeps the other filters", async () => {
+    // GIVEN
     const component = await render(<Probe />);
 
+    // WHEN
     await component.getByRole("button", { name: "Clear" }).click();
 
+    // THEN
     await vi.waitFor(() =>
       expect(readUrlParam(QSP.FILTER)).toEqual([
         { name: "workflow_type__value", value: "INTERNAL" },
@@ -47,10 +54,13 @@ describe("useClearTaskRunScope", () => {
   });
 
   test("opens the list without the limits on its first page", async () => {
+    // GIVEN
     const component = await render(<Probe />);
 
+    // WHEN
     await component.getByRole("button", { name: "Clear" }).click();
 
+    // THEN
     // The first page is the default, so the url no longer carries a page.
     await vi.waitFor(() => expect(readUrlParam(QSP.PAGINATION)).toBeNull());
   });

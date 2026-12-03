@@ -44,7 +44,7 @@ export const WORKFLOW_TYPE_FILTER = "workflow_type__value";
 export const WORKFLOW_FILTER = "workflow__value";
 export const EXPECTED_START_AFTER_FILTER = "expected_start_after__value";
 export const EXPECTED_START_BEFORE_FILTER = "expected_start_before__value";
-// Set only by the scheduled-flow link, so the filter form has no field for them.
+// These filters limit the list to the runs of one flow in one period, and the filter form has no field for them.
 export const RUN_SCOPE_FILTERS = [
   WORKFLOW_FILTER,
   EXPECTED_START_AFTER_FILTER,

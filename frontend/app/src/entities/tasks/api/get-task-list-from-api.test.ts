@@ -48,12 +48,15 @@ describe.each([
   });
 
   it("sends the workflow type, workflow name and start time when they are set", async () => {
-    // WHEN
-    await fetchTasks({
-      workflowType: ["INTERNAL"],
+    // GIVEN
+    const variables = {
+      workflowType: ["INTERNAL" as const],
       workflow: ["clean-up-deadlocks"],
       expectedStartAfter: "2026-12-01T10:00:00+00:00",
-    });
+    };
+
+    // WHEN
+    await fetchTasks(variables);
 
     // THEN
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({
@@ -64,8 +67,11 @@ describe.each([
   });
 
   it("sends none of the new variables when no filter is set", async () => {
+    // GIVEN
+    const variables = { branchName: "main" };
+
     // WHEN
-    await fetchTasks({ branchName: "main" });
+    await fetchTasks(variables);
 
     // THEN
     expect(mockQuery.mock.lastCall?.[0].variables).toEqual({ branchName: "main" });

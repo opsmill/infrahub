@@ -14,6 +14,7 @@ export function Component() {
   const {
     data: count,
     isPending,
+    isPlaceholderData,
     error,
   } = useGetTaskCount(requestFilters, {
     placeholderData: keepPreviousData,
@@ -37,7 +38,11 @@ export function Component() {
 
   return (
     <Content.Card>
-      <Content.CardTitle title="Task Overview" badgeContent={count} />
+      {/* The previous filters' count stays as placeholder data until the new count loads. */}
+      <Content.CardTitle
+        title="Task Overview"
+        badgeContent={isPlaceholderData ? undefined : count}
+      />
       <TasksTabs />
       <TaskItems />
     </Content.Card>

@@ -27,21 +27,20 @@ const generateWorkflow = (overrides: Partial<ScheduledWorkflow> = {}): Scheduled
 
 describe("ScheduledWorkflowsTable", () => {
   test("says the state of a latest run without a state is unknown", async () => {
-    const component = await render(
-      <ScheduledWorkflowsTable
-        workflows={[
-          generateWorkflow({
-            latestRun: {
-              id: "run-1",
-              state: null,
-              expectedStartTime: "2026-12-01T11:59:00+00:00",
-              startTime: null,
-            },
-          }),
-        ]}
-      />
-    );
+    // GIVEN
+    const workflow = generateWorkflow({
+      latestRun: {
+        id: "run-1",
+        state: null,
+        expectedStartTime: "2026-12-01T11:59:00+00:00",
+        startTime: null,
+      },
+    });
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     await expect.element(component.getByText("Unknown")).toBeVisible();
     await expect
       .element(component.getByTestId("scheduled-workflow-name"))
@@ -49,18 +48,54 @@ describe("ScheduledWorkflowsTable", () => {
   });
 
   test("says a flow that has never run has no run yet", async () => {
-    const component = await render(
-      <ScheduledWorkflowsTable
-        workflows={[generateWorkflow({ name: "anonymous_telemetry_send", latestRun: null })]}
-      />
-    );
+    // GIVEN
+    const workflow = generateWorkflow({ name: "anonymous_telemetry_send", latestRun: null });
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     await expect.element(component.getByText("No run yet")).toBeVisible();
   });
 
-  test("shows zero counts as 0 without the failure style", async () => {
-    const component = await render(<ScheduledWorkflowsTable workflows={[generateWorkflow()]} />);
+  test("says a flow without an active schedule has no active schedule", async () => {
+    // GIVEN
+    const workflow = generateWorkflow({ schedules: [] });
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
+    await expect.element(component.getByText("No active schedule")).toBeVisible();
+  });
+
+  test("names the length of the summary window in the count columns", async () => {
+    // GIVEN
+    const workflow = generateWorkflow({
+      windowStart: "2026-12-01T06:00:00+00:00",
+      windowEnd: "2026-12-01T12:00:00+00:00",
+    });
+
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
+    await expect
+      .element(component.getByRole("columnheader", { name: "Failed (6h)" }))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("columnheader", { name: "Cancelled (6h)" }))
+      .toBeVisible();
+  });
+
+  test("shows zero counts as 0 without the failure style", async () => {
+    // GIVEN
+    const workflow = generateWorkflow();
+
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     await expect.element(component.getByRole("cell", { name: "0" }).first()).toBeVisible();
     await expect
       .element(component.getByTestId("scheduled-workflow-failures"))
@@ -68,20 +103,26 @@ describe("ScheduledWorkflowsTable", () => {
   });
 
   test("shows failed and cancelled counts with the failure style", async () => {
-    const component = await render(
-      <ScheduledWorkflowsTable
-        workflows={[generateWorkflow({ failedCount: 2, cancelledCount: 57 })]}
-      />
-    );
+    // GIVEN
+    const workflow = generateWorkflow({ failedCount: 2, cancelledCount: 57 });
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     const failures = component.getByTestId("scheduled-workflow-failures");
     await expect.element(failures.nth(0)).toHaveTextContent("2");
     await expect.element(failures.nth(1)).toHaveTextContent("57");
   });
 
   test("links a row to the flow's runs of the summary window", async () => {
-    const component = await render(<ScheduledWorkflowsTable workflows={[generateWorkflow()]} />);
+    // GIVEN
+    const workflow = generateWorkflow();
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     const link = component.getByRole("link").first();
     const href = decodeURIComponent(link.element().getAttribute("href") ?? "");
     expect(href).toContain('{"name":"workflow__value","value":"clean-up-deadlocks"}');
@@ -91,17 +132,25 @@ describe("ScheduledWorkflowsTable", () => {
   });
 
   test("links the latest run to its details page", async () => {
-    const component = await render(<ScheduledWorkflowsTable workflows={[generateWorkflow()]} />);
+    // GIVEN
+    const workflow = generateWorkflow();
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     const latestRunLink = component.getByRole("link").nth(2);
     expect(latestRunLink.element().getAttribute("href")).toMatch(/\/tasks\/run-1$/);
   });
 
   test("marks a paused schedule", async () => {
-    const component = await render(
-      <ScheduledWorkflowsTable workflows={[generateWorkflow({ paused: true })]} />
-    );
+    // GIVEN
+    const workflow = generateWorkflow({ paused: true });
 
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
     await expect.element(component.getByText("Paused")).toBeVisible();
   });
 });

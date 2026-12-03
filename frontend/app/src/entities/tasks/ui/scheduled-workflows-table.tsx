@@ -2,7 +2,10 @@ import { DateDisplay } from "@/shared/components/display/date-display";
 import { Table } from "@/shared/components/table/table";
 import { Badge } from "@/shared/components/ui/badge";
 
-import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
+import {
+  getSummaryWindowHours,
+  type ScheduledWorkflow,
+} from "@/entities/tasks/domain/model/scheduled-workflow";
 import type { TaskState } from "@/entities/tasks/domain/model/task";
 import {
   getScheduledWorkflowRunsUrl,
@@ -10,14 +13,19 @@ import {
 } from "@/entities/tasks/ui/routing/task-urls";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 
-const columns = [
-  { name: "name", label: "Flow" },
-  { name: "schedule", label: "Schedule" },
-  { name: "latest_state", label: "Latest run" },
-  { name: "latest_time", label: "Latest run time" },
-  { name: "failed", label: "Failed (24h)" },
-  { name: "cancelled", label: "Cancelled (24h)" },
-];
+// Every row is counted over the same window, so the first row gives its length.
+function getColumns(workflows: ScheduledWorkflow[]) {
+  const windowLabel = workflows[0] ? ` (${getSummaryWindowHours(workflows[0])}h)` : "";
+
+  return [
+    { name: "name", label: "Flow" },
+    { name: "schedule", label: "Schedule" },
+    { name: "latest_state", label: "Latest run" },
+    { name: "latest_time", label: "Latest run time" },
+    { name: "failed", label: `Failed${windowLabel}` },
+    { name: "cancelled", label: `Cancelled${windowLabel}` },
+  ];
+}
 
 interface ScheduledWorkflowsTableProps {
   workflows: ScheduledWorkflow[];
@@ -38,7 +46,11 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
           value: workflow.schedules.join(", "),
           display: (
             <span className="flex items-center gap-2">
-              <code>{workflow.schedules.join(", ")}</code>
+              {workflow.schedules.length > 0 ? (
+                <code>{workflow.schedules.join(", ")}</code>
+              ) : (
+                <span>No active schedule</span>
+              )}
               {workflow.paused && <Badge variant="yellow">Paused</Badge>}
             </span>
           ),
@@ -68,7 +80,7 @@ export function ScheduledWorkflowsTable({ workflows }: ScheduledWorkflowsTablePr
     };
   });
 
-  return <Table columns={columns} rows={rows} className="border-none" />;
+  return <Table columns={getColumns(workflows)} rows={rows} className="border-none" />;
 }
 
 function LatestRunState({ state }: { state: TaskState | null }) {
