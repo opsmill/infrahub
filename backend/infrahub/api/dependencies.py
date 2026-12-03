@@ -7,6 +7,7 @@ from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBea
 from pydantic import BaseModel, ConfigDict
 
 from infrahub import config
+from infrahub.artifacts.content import ArtifactContentReader, build_artifact_content_reader
 from infrahub.auth.auth import authentication_token, validate_jwt_access_token, validate_jwt_refresh_token
 from infrahub.auth.session import AccountSession  # noqa: TC001
 from infrahub.branch.query_time_validator import BranchQueryTimeValidator
@@ -38,9 +39,13 @@ class BranchParams(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase, None]:
+async def get_db(request: Request) -> AsyncGenerator[InfrahubDatabase]:
     async with request.app.state.db.start_session() as db:
         yield db
+
+
+def get_artifact_content_reader(db: InfrahubDatabase = Depends(get_db)) -> ArtifactContentReader:
+    return build_artifact_content_reader(db=db, storage=registry.storage, settings=config.SETTINGS.storage)
 
 
 async def get_access_token(
@@ -123,7 +128,7 @@ async def get_current_user(
     if (
         account_session.authenticated
         or request.url.path.startswith("/graphql")
-        or (config.SETTINGS.main.allow_anonymous_access and request.method.lower() in ["get", "options"])
+        or (config.SETTINGS.main.allow_anonymous_access and request.method.lower() in {"get", "options"})
     ):
         request.state.account_session = account_session
         return account_session

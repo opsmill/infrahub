@@ -58,7 +58,7 @@ class DiffLabelsEnricher(DiffEnricherInterface):
             return self.base_branch_name
         return self.diff_branch_name
 
-    def _nodes_iterator(self, enriched_diff_root: EnrichedDiffRoot) -> Generator[DisplayLabelRequest, str | None, None]:
+    def _nodes_iterator(self, enriched_diff_root: EnrichedDiffRoot) -> Generator[DisplayLabelRequest, str | None]:
         for node in enriched_diff_root.nodes:
             if not self._conflicts_only:
                 branch_name = self._get_branch_for_action(action=node.action)
@@ -87,7 +87,7 @@ class DiffLabelsEnricher(DiffEnricherInterface):
 
     def _relationship_iterator(
         self, relationship_diff: EnrichedDiffRelationship
-    ) -> Generator[DisplayLabelRequest, str | None, None]:
+    ) -> Generator[DisplayLabelRequest, str | None]:
         for element_diff in relationship_diff.relationships:
             if not self._conflicts_only:
                 branch_name = self._get_branch_for_action(action=element_diff.action)
@@ -113,9 +113,7 @@ class DiffLabelsEnricher(DiffEnricherInterface):
                 except StopIteration:
                     ...
 
-    def _property_iterator(
-        self, property_diff: EnrichedDiffProperty
-    ) -> Generator[DisplayLabelRequest, str | None, None]:
+    def _property_iterator(self, property_diff: EnrichedDiffProperty) -> Generator[DisplayLabelRequest, str | None]:
         if property_diff.property_type in PROPERTY_TYPES_WITH_LABELS:
             if property_diff.previous_value and not self._conflicts_only:
                 label = yield DisplayLabelRequest(
@@ -137,9 +135,7 @@ class DiffLabelsEnricher(DiffEnricherInterface):
                 except StopIteration:
                     ...
 
-    def _conflict_iterator(
-        self, conflict_diff: EnrichedDiffConflict
-    ) -> Generator[DisplayLabelRequest, str | None, None]:
+    def _conflict_iterator(self, conflict_diff: EnrichedDiffConflict) -> Generator[DisplayLabelRequest, str | None]:
         if conflict_diff.base_branch_value:
             label = yield DisplayLabelRequest(
                 node_id=conflict_diff.base_branch_value, branch_name=self.base_branch_name

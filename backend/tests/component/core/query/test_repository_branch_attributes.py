@@ -64,7 +64,7 @@ async def _import_commit(db: InfrahubDatabase, repository_id: str, branch_name: 
 @pytest.fixture(autouse=True)
 def branch_registry_restored(
     repository_branch_status_branches: RepositoryBranchStatusBranches,
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     """Undo the branch-cache entries a test adds, so the tests stay independent of each other."""
     original = dict(registry.branch)
     yield

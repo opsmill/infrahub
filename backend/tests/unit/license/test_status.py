@@ -5,111 +5,142 @@ from datetime import UTC, datetime
 
 import pytest
 
-from infrahub.license.models import License, LicenseFailure, LicenseFailureReason, LicenseState, LicenseStatus
-from infrahub.license.status import evaluate
-from tests.adapters.license import build_license
+from infrahub.license.models import AcceptedValue, Banner, BannerAudience, LicenseState, LicenseStatus
+from infrahub.license.status import banner_for, evaluation_status
 
-STARTS_AT = datetime(2026, 1, 1, tzinfo=UTC)
-ENDS_AT = datetime(2027, 1, 1, tzinfo=UTC)
-NOW = datetime(2026, 6, 1, tzinfo=UTC)
-
-
-def _build_license(license_type: str = "commercial") -> License:
-    return build_license(license_type=license_type, starts_at=STARTS_AT, ends_at=ENDS_AT)
-
-
-def test_no_license_is_unlicensed() -> None:
-    assert evaluate(outcome=None, now=NOW) == LicenseStatus(state=LicenseState.UNLICENSED)
-
-
-@pytest.mark.parametrize("reason", list(LicenseFailureReason))
-def test_failed_verification_is_invalid_with_its_reason(reason: LicenseFailureReason) -> None:
-    assert evaluate(outcome=LicenseFailure(reason=reason), now=NOW) == LicenseStatus(
-        state=LicenseState.INVALID, reason=reason
-    )
+STARTED_AT = datetime(2026, 6, 1, 9, 30, tzinfo=UTC)
+ENDS_AT = datetime(2026, 7, 1, 9, 30, tzinfo=UTC)
 
 
 @dataclass
-class BoundaryTestCase:
+class EvaluationBoundaryCase:
     name: str
     now: datetime
-    expected_state: LicenseState
-    expected_days_remaining: int | None
-    expected_days_since_expiry: int | None
+    expected: LicenseStatus
 
 
-BOUNDARY_TEST_CASES: list[BoundaryTestCase] = [
-    BoundaryTestCase(
-        name="one_second_before_start_is_not_yet_valid",
-        now=datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC),
-        expected_state=LicenseState.NOT_YET_VALID,
-        expected_days_remaining=366,
-        expected_days_since_expiry=None,
+EVALUATION_BOUNDARY_CASES = [
+    EvaluationBoundaryCase(
+        name="at_the_start_has_30_days_left",
+        now=STARTED_AT,
+        expected=LicenseStatus(
+            state=LicenseState.EVALUATION,
+            accepted=AcceptedValue.EVAL,
+            evaluation_starts_at=STARTED_AT,
+            evaluation_ends_at=ENDS_AT,
+            days_remaining=30,
+        ),
     ),
-    BoundaryTestCase(
-        name="at_start_is_valid",
-        now=datetime(2026, 1, 1, tzinfo=UTC),
-        expected_state=LicenseState.VALID,
-        expected_days_remaining=365,
-        expected_days_since_expiry=None,
+    EvaluationBoundaryCase(
+        name="partial_day_left_rounds_up",
+        now=datetime(2026, 6, 20, 21, 30, tzinfo=UTC),
+        expected=LicenseStatus(
+            state=LicenseState.EVALUATION,
+            accepted=AcceptedValue.EVAL,
+            evaluation_starts_at=STARTED_AT,
+            evaluation_ends_at=ENDS_AT,
+            days_remaining=11,
+        ),
     ),
-    BoundaryTestCase(
-        name="one_second_before_the_last_30_days_is_valid",
-        now=datetime(2026, 12, 1, 23, 59, 59, tzinfo=UTC),
-        expected_state=LicenseState.VALID,
-        expected_days_remaining=31,
-        expected_days_since_expiry=None,
+    EvaluationBoundaryCase(
+        name="one_second_before_day_30_has_1_day_left",
+        now=datetime(2026, 7, 1, 9, 29, 59, tzinfo=UTC),
+        expected=LicenseStatus(
+            state=LicenseState.EVALUATION,
+            accepted=AcceptedValue.EVAL,
+            evaluation_starts_at=STARTED_AT,
+            evaluation_ends_at=ENDS_AT,
+            days_remaining=1,
+        ),
     ),
-    BoundaryTestCase(
-        name="at_the_start_of_the_last_30_days_is_expiring",
-        now=datetime(2026, 12, 2, tzinfo=UTC),
-        expected_state=LicenseState.EXPIRING,
-        expected_days_remaining=30,
-        expected_days_since_expiry=None,
+    EvaluationBoundaryCase(
+        name="at_day_30_has_ended_0_days_ago",
+        now=ENDS_AT,
+        expected=LicenseStatus(
+            state=LicenseState.EVALUATION_ENDED,
+            accepted=AcceptedValue.EVAL,
+            evaluation_starts_at=STARTED_AT,
+            evaluation_ends_at=ENDS_AT,
+            days_since_end=0,
+        ),
     ),
-    BoundaryTestCase(
-        name="one_second_before_end_is_expiring",
-        now=datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC),
-        expected_state=LicenseState.EXPIRING,
-        expected_days_remaining=1,
-        expected_days_since_expiry=None,
+    EvaluationBoundaryCase(
+        name="at_day_31_has_ended_1_day_ago",
+        now=datetime(2026, 7, 2, 9, 30, tzinfo=UTC),
+        expected=LicenseStatus(
+            state=LicenseState.EVALUATION_ENDED,
+            accepted=AcceptedValue.EVAL,
+            evaluation_starts_at=STARTED_AT,
+            evaluation_ends_at=ENDS_AT,
+            days_since_end=1,
+        ),
     ),
-    BoundaryTestCase(
-        name="at_end_is_expired",
-        now=datetime(2027, 1, 1, tzinfo=UTC),
-        expected_state=LicenseState.EXPIRED,
-        expected_days_remaining=None,
-        expected_days_since_expiry=0,
+    EvaluationBoundaryCase(
+        name="partial_day_since_the_end_rounds_down",
+        now=datetime(2026, 7, 4, 7, 0, tzinfo=UTC),
+        expected=LicenseStatus(
+            state=LicenseState.EVALUATION_ENDED,
+            accepted=AcceptedValue.EVAL,
+            evaluation_starts_at=STARTED_AT,
+            evaluation_ends_at=ENDS_AT,
+            days_since_end=2,
+        ),
     ),
 ]
 
 
-@pytest.mark.parametrize("license_type", ["evaluation", "commercial", "partner"])
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BOUNDARY_TEST_CASES])
-def test_state_at_each_boundary_is_the_same_for_every_license_type(
-    test_case: BoundaryTestCase, license_type: str
-) -> None:
-    granted = _build_license(license_type=license_type)
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in EVALUATION_BOUNDARY_CASES])
+def test_evaluation_status_at_each_boundary(case: EvaluationBoundaryCase) -> None:
+    assert evaluation_status(started_at=STARTED_AT, now=case.now) == case.expected
 
-    assert evaluate(outcome=granted, now=test_case.now) == LicenseStatus(
-        state=test_case.expected_state,
-        license=granted,
-        days_remaining=test_case.expected_days_remaining,
-        days_since_expiry=test_case.expected_days_since_expiry,
+
+def test_evaluation_not_yet_recorded_reports_the_full_period_from_now() -> None:
+    """An accepted evaluation with no recorded start reports 30 days from now, as if it started now."""
+    now = datetime(2026, 12, 3, 14, 0, tzinfo=UTC)
+
+    assert evaluation_status(started_at=now, now=now) == LicenseStatus(
+        state=LicenseState.EVALUATION,
+        accepted=AcceptedValue.EVAL,
+        evaluation_starts_at=now,
+        evaluation_ends_at=datetime(2027, 1, 2, 14, 0, tzinfo=UTC),
+        days_remaining=30,
     )
 
 
-def test_days_remaining_rounds_up_a_partial_day() -> None:
-    granted = _build_license()
+@dataclass
+class BannerCase:
+    name: str
+    status: LicenseStatus
+    expected: Banner
 
-    status = evaluate(outcome=granted, now=datetime(2026, 12, 20, 12, 0, tzinfo=UTC))
 
-    assert status == LicenseStatus(state=LicenseState.EXPIRING, license=granted, days_remaining=12)
+NO_BANNER = Banner(audience=BannerAudience.NONE, dismissible=False)
+
+BANNER_CASES = [
+    BannerCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=NO_BANNER),
+    BannerCase(name="unknown", status=LicenseStatus(state=LicenseState.UNKNOWN), expected=NO_BANNER),
+    BannerCase(
+        name="agreement_accepted",
+        status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
+        expected=NO_BANNER,
+    ),
+    BannerCase(
+        name="evaluation",
+        status=evaluation_status(started_at=STARTED_AT, now=STARTED_AT),
+        expected=NO_BANNER,
+    ),
+    BannerCase(
+        name="evaluation_ended",
+        status=evaluation_status(started_at=STARTED_AT, now=ENDS_AT),
+        expected=Banner(audience=BannerAudience.ALL_USERS, dismissible=False),
+    ),
+]
 
 
-def test_days_since_expiry_rounds_down_a_partial_day() -> None:
-    granted = _build_license()
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in BANNER_CASES])
+def test_banner_for_each_state(case: BannerCase) -> None:
+    assert banner_for(status=case.status) == case.expected
 
-    status = evaluate(outcome=granted, now=datetime(2027, 1, 4, 21, 36, tzinfo=UTC))
 
-    assert status == LicenseStatus(state=LicenseState.EXPIRED, license=granted, days_since_expiry=3)
+def test_every_state_has_a_banner_case() -> None:
+    assert {case.status.state for case in BANNER_CASES} == set(LicenseState)

@@ -1,75 +1,93 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
-from infrahub.license.models import LicenseFailure, LicenseFailureReason, LicenseState, LicenseStatus, NoticeMode
-from infrahub.license.status import evaluate
+from infrahub.license.models import LicenseState, LicenseStatus
 from infrahub.log import get_logger
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from infrahub.database import InfrahubDatabase
 
 log = get_logger()
 
+UNKNOWN_STATUS = LicenseStatus(state=LicenseState.UNKNOWN)
+
 
 class LicenseService(ABC):
-    """Source of the license state, replaced by an edition that requires a license."""
-
-    @property
-    @abstractmethod
-    def notice_mode(self) -> NoticeMode:
-        """Release-wide rule for license notices, constant for a given release."""
-
-    @property
-    @abstractmethod
-    def enforcing_release(self) -> str | None:
-        """Release in which every user starts seeing license problem notices, or None when not yet known."""
+    """Source of the license state, which an edition can replace; callers go through the helpers below."""
 
     @abstractmethod
-    def status(self, now: datetime | None = None) -> LicenseStatus:
-        """Return the license state at ``now``, defaulting to the current UTC time; never raises."""
+    def may_start(self) -> bool:
+        """Whether an API server or a task worker may start; reads settings only and writes nothing."""
+
+    @abstractmethod
+    async def on_startup(self, db: InfrahubDatabase) -> None:
+        """Run once when an API server or a task worker starts, after the graph version is validated."""
+
+    @abstractmethod
+    async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:
+        """Return the license state at ``now``, defaulting to the current UTC time; writes nothing."""
 
 
 class LicenseServiceCommunity(LicenseService):
-    @property
-    def notice_mode(self) -> NoticeMode:
-        return NoticeMode.QUIET
+    def may_start(self) -> bool:
+        return True
 
-    @property
-    def enforcing_release(self) -> str | None:
-        return None
+    async def on_startup(self, db: InfrahubDatabase) -> None:
+        pass
 
-    def status(self, now: datetime | None = None) -> LicenseStatus:  # noqa: ARG002
+    async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:  # noqa: ARG002
         return LicenseStatus(state=LicenseState.NOT_REQUIRED)
 
 
 class LicenseServiceUnavailable(LicenseService):
-    """Stands in for a license service that could not be built, reporting the license as invalid."""
+    """Stands in for a license service that could not be built: lets every process start and reports the state as unknown."""
 
-    @property
-    def notice_mode(self) -> NoticeMode:
-        return NoticeMode.QUIET
+    def may_start(self) -> bool:
+        return True
 
-    @property
-    def enforcing_release(self) -> str | None:
-        return None
+    async def on_startup(self, db: InfrahubDatabase) -> None:
+        pass
 
-    def status(self, now: datetime | None = None) -> LicenseStatus:
-        return evaluate(
-            outcome=LicenseFailure(reason=LicenseFailureReason.INTERNAL_ERROR),
-            now=now if now is not None else datetime.now(tz=UTC),
-        )
+    async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:  # noqa: ARG002
+        return UNKNOWN_STATUS
+
+
+def license_allows_start(service: LicenseService) -> bool:
+    """Return whether the service lets this process start, counting an error it raises as allowed."""
+    try:
+        return service.may_start()
+    # Top-level boundary: only an explicit refusal stops a process, never a defect in a replaceable service.
+    except Exception:
+        log.exception("The license service failed to answer whether this process may start; starting it")
+        return True
+
+
+async def run_license_startup(service: LicenseService, db: InfrahubDatabase) -> None:
+    """Run the service's startup step, logging an error it raises instead of raising it."""
+    try:
+        await service.on_startup(db=db)
+    # Top-level boundary: a defect in a replaceable license service must not fail a startup.
+    except Exception:
+        log.exception("The license service failed its startup step; continuing the startup")
 
 
 # A service that keeps failing would otherwise log the same traceback on every request.
 _reported_failure_types: set[type[Exception]] = set()
 
 
-def read_license_status(service: LicenseService, now: datetime | None = None) -> LicenseStatus:
-    """Return the service's license state, reporting an error it raises as invalid, logged once per exception type."""
+async def read_license_status(
+    service: LicenseService, db: InfrahubDatabase, now: datetime | None = None
+) -> LicenseStatus:
+    """Return the service's license state, reporting an error it raises as unknown, logged once per exception type."""
     try:
-        return service.status(now=now)
+        return await service.status(db=db, now=now)
     # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
     except Exception as exc:
         if type(exc) not in _reported_failure_types:
             _reported_failure_types.add(type(exc))
-            log.exception("The license service failed; reporting the license as invalid with reason internal_error")
-        return LicenseServiceUnavailable().status(now=now)
+            log.exception("The license service failed; reporting the license state as unknown")
+        return UNKNOWN_STATUS

@@ -24,7 +24,7 @@ from infrahub.patch.vertex_updater import PatchPlanVertexUpdater
 
 class TestKindMigrationDeduplicationPatches:
     @pytest.fixture(scope="class")
-    def temporary_directory_path(self) -> Generator[Path, None, None]:
+    def temporary_directory_path(self) -> Generator[Path]:
         temporary_directory = tempfile.TemporaryDirectory()
         yield Path(temporary_directory.name)
         temporary_directory.cleanup()

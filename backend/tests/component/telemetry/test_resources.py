@@ -68,8 +68,8 @@ def _seed_reading(cache: MemoryCache, component: str, identity: str, reading: Wo
 async def resource_environment(
     db: InfrahubDatabase,
     register_core_models_schema: SchemaBranch,
-    prefect_test_fixture: Generator[None, None, None],
-) -> AsyncGenerator[MemoryCache, None]:
+    prefect_test_fixture: Generator[None],
+) -> AsyncGenerator[MemoryCache]:
     """Wire in-memory adapters and a heartbeating component, then hand back a clean cache.
 
     The component's own start-up heartbeat is cleared so each test seeds exactly the
@@ -269,8 +269,8 @@ async def test_payload_keeps_every_prior_key(resource_environment: MemoryCache) 
     data = await gatherer.gather()
     dumped = data.model_dump(mode="json")
 
-    # Nothing existing is renamed or removed; the only top-level additions are the new blocks.
-    assert set(dumped) == _PRE_FEATURE_DATA_FIELDS | {"server", "task_workers", "license"}
+    # Nothing existing is renamed or removed; the only top-level additions are the two new blocks.
+    assert set(dumped) == _PRE_FEATURE_DATA_FIELDS | {"server", "task_workers"}
 
     # `workers` is exactly as before.
     assert set(dumped["workers"]) == _PRE_FEATURE_WORKER_FIELDS
@@ -328,7 +328,9 @@ async def test_database_settings_read_failure_nulls_only_that_field(
         data = await gatherer.gather()
 
     # The read genuinely raised and was caught (not merely the unset-is-null default).
-    assert any("Telemetry metric collection failed" in record.getMessage() for record in caplog.records)
+    assert [
+        record.getMessage().split(";")[0] for record in caplog.records if "Telemetry metric" in record.getMessage()
+    ] == [f"Telemetry metric database.system_info.{case.failed_field} could not be read"]
 
     # Only the failed field is null; the other settings figures match the healthy gather.
     assert data.database.system_info is not None

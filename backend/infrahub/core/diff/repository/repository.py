@@ -258,7 +258,7 @@ class DiffRepository:
 
     def _get_node_create_request_batch(
         self, enriched_diffs: EnrichedDiffs
-    ) -> Generator[list[EnrichedNodeCreateRequest], None, None]:
+    ) -> Generator[list[EnrichedNodeCreateRequest]]:
         node_requests = []
         for diff_root in enriched_diffs.roots:
             size_count = 0
@@ -298,7 +298,7 @@ class DiffRepository:
         """
         chunk_size = config.SETTINGS.database.query_size_limit
         for diff_root in enriched_diffs.roots:
-            for nodes_chunk in batched(diff_root.nodes, chunk_size):
+            for nodes_chunk in batched(diff_root.nodes, chunk_size, strict=False):
                 log.info(f"Creating diff nodes, num_nodes={len(nodes_chunk)}")
                 await self._run_diff_nodes_create_query(diff_root_uuid=diff_root.uuid, diff_nodes=list(nodes_chunk))
 
@@ -608,7 +608,7 @@ class DiffRepository:
         diff_branch_name: str,
         tracking_id: TrackingId | None = None,
         diff_id: str | None = None,
-    ) -> AsyncGenerator[tuple[str, EnrichedDiffConflict], None]:
+    ) -> AsyncGenerator[tuple[str, EnrichedDiffConflict]]:
         async for conflict_path, _, conflict in self.get_all_conflicts_with_level_for_diff(
             diff_branch_name=diff_branch_name, tracking_id=tracking_id, diff_id=diff_id
         ):
@@ -619,7 +619,7 @@ class DiffRepository:
         diff_branch_name: str,
         tracking_id: TrackingId | None = None,
         diff_id: str | None = None,
-    ) -> AsyncGenerator[tuple[str, ConflictLevel, EnrichedDiffConflict], None]:
+    ) -> AsyncGenerator[tuple[str, ConflictLevel, EnrichedDiffConflict]]:
         query = await EnrichedDiffAllConflictsQuery.init(
             db=self.db, diff_branch_name=diff_branch_name, tracking_id=tracking_id, diff_id=diff_id
         )
