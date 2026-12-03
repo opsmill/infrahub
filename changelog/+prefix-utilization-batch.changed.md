@@ -1,0 +1,1 @@
+Reading many IP prefixes with their utilization, or the ancestors and descendants of an object with their human-friendly ID, is now faster: Infrahub reads the utilization once for all the prefixes of a list, and returns the stored human-friendly IDs of ancestors and descendants instead of computing them for each object.
