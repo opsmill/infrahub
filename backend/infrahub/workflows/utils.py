@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from prefect.context import AsyncClientContext
+from prefect.context import AsyncClientContext, FlowRunContext
 from prefect.runtime import flow_run
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
@@ -12,8 +12,13 @@ from infrahub.tasks.registry import refresh_branches
 
 from .constants import TAG_NAMESPACE, WorkflowTag
 
+WORKFLOW_TYPE_TAG_PREFIX = WorkflowTag.WORKFLOWTYPE.render(identifier="")
+
 if TYPE_CHECKING:
     import logging
+    from uuid import UUID
+
+    from prefect.client.orchestration import PrefectClient
 
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubComponent
@@ -30,7 +35,8 @@ async def add_tags(
 
     Tags are applied via the Prefect API and appear in the Prefect UI, enabling operators
     to filter flow runs by branch, related node, or custom labels. The update goes through
-    the running flow's Prefect client, so it opens no connection of its own.
+    the running flow's Prefect client, so it opens no connection of its own. A run without a
+    workflow-type tag, such as a flow called from another flow, takes the one of its closest parent run.
 
     Args:
         branches: Branch names to tag. Each becomes a WorkflowTag.BRANCH tag.
@@ -61,7 +67,29 @@ async def add_tags(
     if db_change:
         new_tags.add(WorkflowTag.DATABASE_CHANGE.render())
     async with AsyncClientContext.get_or_create() as client_ctx:
+        if not any(tag.startswith(WORKFLOW_TYPE_TAG_PREFIX) for tag in new_tags):
+            new_tags.update(await _inherited_workflow_type_tags(client=client_ctx.client))
         await client_ctx.client.update_flow_run(flow_run_id=current_flow_run_id, tags=list(new_tags))
+
+
+async def _inherited_workflow_type_tags(client: PrefectClient) -> set[str]:
+    """Return the workflow-type tags of the closest parent run that has one.
+
+    A flow called from another flow runs without a deployment, so it gets no workflow-type tag of its own.
+    """
+    flow_run_context = FlowRunContext.get()
+    current_run = flow_run_context.flow_run if flow_run_context else None
+    parent_task_run_id: UUID | None = current_run.parent_task_run_id if current_run else None
+    while parent_task_run_id is not None:
+        parent_task_run = await client.read_task_run(task_run_id=parent_task_run_id)
+        if parent_task_run.flow_run_id is None:
+            return set()
+        parent = await client.read_flow_run(flow_run_id=parent_task_run.flow_run_id)
+        type_tags = {tag for tag in parent.tags if tag.startswith(WORKFLOW_TYPE_TAG_PREFIX)}
+        if type_tags:
+            return type_tags
+        parent_task_run_id = parent.parent_task_run_id
+    return set()
 
 
 async def add_branch_tag(branch_name: str) -> None:

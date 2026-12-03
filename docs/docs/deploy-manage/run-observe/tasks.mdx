@@ -50,6 +50,6 @@ Open the **Scheduled flows** tab of the Tasks page. It shows one row for each sc
 
 Some scheduled flows cancel a new run while the previous run is still active. If a run hangs, every later run is cancelled, and the **Cancelled (24h)** count grows by one for each missed run. A growing cancelled count is a sign that the flow is stalled.
 
-The Git repository sync starts a separate flow to sync each repository. When the sync of a repository fails, that run appears in the default task list, not under the **Internal** workflow type, and it does not count in **Failed (24h)**.
+The Git repository sync starts a separate flow to sync each repository. When the sync of a repository fails, that run appears in the default task list and under the **Internal** workflow type, like the sync that started it. It does not count in **Failed (24h)**.
 
 Select a row to view the runs of that flow from the last 24 hours. The list ends at the time the summary was read, so it leaves out the runs that are planned but not due yet. The line above the list names the flow and the period. Select **Clear** to remove these limits. If you change the workflow type to a type other than **Internal**, the list also drops these limits.

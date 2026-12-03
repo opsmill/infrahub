@@ -120,3 +120,5 @@ Reuse `FlowRunCounter` for both counts.
 **Finding**: `git_repositories_sync` calls the flow `sync-git-repo-with-origin` from inside its run. A child flow run started this way has no deployment, so it has no workflow-type tag.
 
 **Decision**: Out of scope. The summary and the drill-down show the parent run only. `git_repositories_sync` catches the error of each repository and completes, so a failed child run does not change the parent's state or the failed count. The child flow calls `add_tags` when its sync fails, so the failed child run appears in the default task list. Record this in `dev/knowledge/backend/async-tasks.md` and in the Tasks documentation.
+
+**Update after the review of opsmill/infrahub#11823**: `add_tags` now copies the workflow-type tag of the closest parent run that has one. A failed child run of `git_repositories_sync` is therefore listed under the Internal workflow type too. It is still not counted in the summary.
