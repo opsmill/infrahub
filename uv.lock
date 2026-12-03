@@ -1360,6 +1360,18 @@ wheels = [
 ]
 
 [[package]]
+name = "infrahub-git-credential-helper"
+version = "0.3.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0a/c3/ffc47a009c73c9b9bf36d2696955a4d65a4824b60de00bd043e9102d660c/infrahub_git_credential_helper-0.3.3.tar.gz", hash = "sha256:fb83a825b52a902f4472dcca249bfba413e835bb1736581a3c24b1a4bb04d867", size = 112752, upload-time = "2026-12-03T15:15:38.605Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b0/60/6f87798a68de1e2ba6abf1b6bdd25d4632617924ce3049c8330b6bea3737/infrahub_git_credential_helper-0.3.3-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:b541cc18dd6ec5f4a31394038839b984414711c01837ddc9aebb21c6366557df", size = 3629479, upload-time = "2026-12-03T15:15:31.908Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/c3/f738ac741cfaf8a480622ab9aa31e1cd9ffe425e7155889123a4a8c3b22e/infrahub_git_credential_helper-0.3.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:1cbdab00d944fc29c4d6965387a6a3e202c27288ecfd53cb40b57869ca96caf8", size = 3400647, upload-time = "2026-12-03T15:15:34.004Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/a8/77389c431d1a943e82714901e71cc4224690ad758063d74aa1957955860f/infrahub_git_credential_helper-0.3.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:9f514ee787c6842b106612f95c51fdf7a32209872379645e209b38cffc3924c4", size = 3642641, upload-time = "2026-12-03T15:15:35.727Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/f7/6035cc9a3fc3a4f957ea881b22e76294e8e29a9a3b4ed6cd574f43ee629f/infrahub_git_credential_helper-0.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9ccd9bf3ba4039af61cfa42db4e55465dc6e7381179b450f9b33ef6f3a841483", size = 3823596, upload-time = "2026-12-03T15:15:37.295Z" },
+]
+
+[[package]]
 name = "infrahub-server"
 source = { editable = "." }
 dependencies = [
@@ -1383,6 +1395,7 @@ dependencies = [
     { name = "graphene" },
     { name = "gunicorn" },
     { name = "httpx" },
+    { name = "infrahub-git-credential-helper" },
     { name = "jinja2" },
     { name = "lunr" },
     { name = "neo4j" },
@@ -1483,6 +1496,7 @@ requires-dist = [
     { name = "graphene", specifier = ">=3.4,<3.5" },
     { name = "gunicorn", specifier = ">=23.0.0,<24" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "infrahub-git-credential-helper", specifier = ">=0.3.2,<0.4" },
     { name = "jinja2", specifier = ">=3,<4" },
     { name = "lunr", specifier = ">=0.7.0.post1,<0.8" },
     { name = "neo4j", specifier = "==6.4.1" },

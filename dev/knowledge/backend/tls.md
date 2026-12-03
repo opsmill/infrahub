@@ -42,7 +42,7 @@ The user docs tell operators to append the public roots when one of these must r
 | HTTP client (webhooks, SSO, telemetry) | `http.tls_ca_bundle`, `http.tls_insecure` | `services/adapters/http/httpx.py::InfrahubHTTP.verify_tls` through `TlsContextRegistry` |
 | Prefect client | `http.tls_*` | `services/adapters/workflow/worker.py`, `workers/infrahub_async.py` (flow code reuses that per-run client) |
 | SDK client to the Infrahub API | `http.tls_*` | `workers/dependencies.py::build_client` for the injected client, `workers/infrahub_async.py::build_worker_client_config` for the client the worker puts on `InfrahubServices` |
-| Git credential commands | `http.tls_*` | `git_credential/client.py::build_client_config`, shared by the credential helper and askpass (git spawns each as its own process) |
+| Git credential commands | `http.tls_*`, then `tls.ca_bundle`, then the SDK's `INFRAHUB_TLS_INSECURE` and `INFRAHUB_TLS_CA_FILE` | The external [`infrahub-git-credential-helper`](https://github.com/opsmill/infrahub-git-credential-helper) binaries. Git spawns the credential helper and askpass as their own processes, and each reads the env vars and the TOML file itself, so the load-time resolution above does not apply. An env var wins over its TOML key. See its [compatibility notes](https://github.com/opsmill/infrahub-git-credential-helper/blob/v0.3.3/dev/COMPATIBILITY.md) |
 | Git | `git.tls_ca_file`, `git.tls_insecure` | `git/global_config.py::apply_git_tls_config` writes `http.sslCAInfo` / `http.sslVerify` into the global gitconfig at task-worker startup |
 | Neo4j | `database.tls_ca_file` | `database/__init__.py` (`TrustCustomCAs`) |
 | Cache (Redis) | `cache.tls_ca_file` | `redis_connection.py::build_cache_connection_string`, the one URL the cache adapter, the lock registry and Prefect's result storage connect with |
@@ -58,14 +58,15 @@ The user docs tell operators to append the public roots when one of these must r
   itself. `infrahub/config.py::_resolve_ca_bundle_setting` runs in each section validator: a path must
   exist and load, PEM text is validated and written by `infrahub/tls/bundle.py::materialize_pem_text` to
   `$TMPDIR/infrahub-tls/ca-bundle-<sha256[:32]>.pem`, and the setting is replaced by that path. The
-  content-hash name means every process, the credential-helper subprocess included, converges on the
-  same file without coordination. Log-forwarding destinations follow the same rule, one validator per
-  destination.
+  content-hash name means every Infrahub process converges on the same file without coordination. The
+  Git credential helper does not use this file: it parses PEM text from the setting in memory.
+  Log-forwarding destinations follow the same rule, one validator per destination.
 - **The SDK's own TLS environment variables are not consulted.** `infrahub_sdk.Config` is a `BaseSettings`
   that reads `INFRAHUB_TLS_CA_FILE` and `INFRAHUB_TLS_INSECURE`, but every SDK client Infrahub builds calls
   `set_ssl_context()`, and an explicit context wins over the env-derived one inside the SDK. Those two
   variables therefore configure SDK clients written by users, never Infrahub's own; server-side the
-  equivalents are `http.tls_*` and the global bundle.
+  equivalents are `http.tls_*` and the global bundle. The Git credential helper is the exception: it
+  is not an SDK client, and it uses the two variables when no `http.tls_*` or `tls.ca_bundle` is set.
 - **Detection is by marker, not by existence.** `is_pem_text` looks for the `-----BEGIN` marker; a typo in a path
   therefore fails as "must be the path to an existing file" instead of being parsed as PEM.
 - **gRPC trace exporter.** Passing a CA bundle to the gRPC exporter switches it from plaintext to TLS,
