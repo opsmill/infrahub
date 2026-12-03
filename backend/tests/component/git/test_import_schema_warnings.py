@@ -160,3 +160,35 @@ class TestImportSchemaWarnings(TestInfrahubApp):
             "schema load: ''parameters.regex' is not in the file and keeps its stored value, "
             "set it to null to remove it' (TestingWidget.name)"
         ]
+
+    async def test_an_empty_parameters_key_keeps_the_regex(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        initialize_registry: None,
+        caplog: pytest.LogCaptureFixture,
+        tmp_path: Path,
+        git_repos_dir: Path,
+    ) -> None:
+        name = "empty-parameters-repo"
+        branch_name = "empty-parameters"
+        remote, node = await self._connect(db=db, tmp_path=tmp_path, name=name, branch_name=branch_name)
+        remote.commit(
+            branch_name=branch_name,
+            files={
+                ".infrahub.yml": SCHEMA_CONFIG,
+                "schema.yml": widget_schema("        parameters:\n          regex: '^[a-z]+$'\n"),
+            },
+        )
+        await self._sync(client=client, remote=remote, node=node, name=name)
+        remote.commit(branch_name=branch_name, files={"schema.yml": widget_schema("        parameters:\n")})
+        caplog.clear()
+
+        await self._sync(client=client, remote=remote, node=node, name=name)
+
+        widget = await client.schema.get(kind="TestingWidget", branch=branch_name, refresh=True)
+        assert widget.get_attribute(name="name").parameters["regex"] == "^[a-z]+$"
+        assert import_run_warnings(caplog, branch_name) == [
+            "schema load: ''parameters.regex' is not in the file and keeps its stored value, "
+            "set it to null to remove it' (TestingWidget.name)"
+        ]

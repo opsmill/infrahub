@@ -17,6 +17,20 @@ an empty parameters object, the same value as `parameters: {}`.
 `SchemaLoadAPI.validate_write_contract` therefore builds `SchemaFieldClears.from_payload` from the raw
 dict after the write contract has accepted it, and keeps it as `SchemaLoadAPI.cleared_fields`.
 
+## Where an empty key is dropped
+
+Drop a key with no value, such as `parameters:`, in the SDK, when it reads a schema file as YAML,
+because the server cannot: YAML reads both `parameters:` and `parameters: null` as `None`, and the
+load request is JSON, where both are `null`. Only the YAML node tells them apart: an empty key is a
+plain scalar with the null tag and the value `''`, a written `null` or `~` keeps its text.
+`infrahub_sdk.yaml.SchemaLoader`, the loader of `SchemaFile`, leaves out each such key at every depth,
+so the key reaches the server as a missing key and keeps the stored value with a `kept_value`
+warning. `infrahubctl schema load`, `schema check`, `validate schema`, `protocols --schemas` and
+`InfrahubRepositoryIntegrator.import_schema_files` all read through `SchemaFile`. A JSON request or a
+dict passed to `client.schema.load` has no empty key, so a `null` there always clears an allow-listed
+field. `infrahubctl schema format` writes a `null` back as `null` and an empty value as empty, so
+formatting never turns a clear into a missing key.
+
 ## The payload walk
 
 `core/schema/cleared_fields.py::SchemaFieldClears.from_payload` reads the keys of each node, generic and
@@ -86,8 +100,12 @@ attribute required. The clearer sets `optional` from the file when the key is pr
 the branch schema before the load when it is missing. A new attribute without the key keeps the value
 the load gives it.
 
-The SDK's `schema_to_export_dict` and `infrahubctl schema format --strip-defaults` keep `optional:
-false` on attributes for the same reason.
+`infrahubctl schema format --strip-defaults` keeps `optional: false` on attributes for the same
+reason. The schema export (`schema/export/exporter.py`) writes `optional: false` in the `FULL` mode
+and leaves it out in the `BRIEF` mode, as it leaves out every value that a load into an empty
+instance derives again, so only a `FULL` export keeps a required attribute required on an instance
+that already has the attribute as optional. The export writes no `null` in either mode
+(`_export_element` dumps with `exclude_none`), so it never carries a clear to another instance.
 
 ## Cleared values in the merge, rebase and proposed-change checks
 
