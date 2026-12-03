@@ -1,11 +1,11 @@
 ---
 name: reviewing-code
 description: >-
-  Reviews a branch before it is pushed, or a pull request after it opens: bugs, the approach, the `.agents/rules/` files, design, cleanup, architecture and the claims of the PR, specs and changelog. Verifies each finding, fixes the approved ones and proposes changes to the rules, the docs and this skill. TRIGGER when: the user asks to review their branch or changes before pushing; this session has just opened a PR; the user asks for a review of a PR by URL or number; or a hook reports large pushes to a PR. DO NOT TRIGGER when: answering review threads already on a PR → `opsmill-product-addressing-review`; turning review threads into docs → `harvesting-review`; a bug hunt only → `code-review`; watching CI → `monitoring-pull-requests`.
+  Reviews a branch before it is pushed, or a pull request after it opens, for bugs and for what reviewers would comment on: the approach, the `.agents/rules/` files, design, cleanup, architecture and the claims of the PR, specs, changelog and docs. Verifies each finding, fixes the approved ones and proposes changes to the rules, the docs and this skill. TRIGGER when: the user asks to review their branch or changes; this session has just opened a PR; the user asks for a review of a PR by URL or number; or a hook reports large pushes to a PR. DO NOT TRIGGER when: answering review threads already on a PR → `opsmill-product-addressing-review`; turning review threads into docs → `harvesting-review`; a bug hunt only → `code-review`; watching CI → `monitoring-pull-requests`.
 argument-hint: "[<PR number or URL> | <base branch>] [<area>] [report] | compare <PR number>"
 compatibility: A Claude Code or Codex session started at the repository root, with `origin` fetched. PR mode reads the pull request with the `gh` CLI.
 metadata:
-  version: 6.1.0
+  version: 6.2.0
   author: OpsMill
 ---
 
@@ -16,10 +16,10 @@ metadata:
 - nothing: the current branch, against its pull request's base, or else the closer of `stable`
   and `develop`
 - a branch name: the base
-- a pull request number or URL: PR mode. It fixes nothing and asks nothing, because a hook can
-  start it while the user is away, so each Ask becomes a question in the report.
+- a pull request number or URL: PR mode, which fixes nothing and asks nothing because a hook can
+  start it while the user is away; each Ask becomes a question in the report
 - an area of the manifest (`frontend`, `backend`, `backend-tests`, `changelog`, `dev-docs`,
-  `dev-specs`): review only the files of that area
+  `dev-specs`): review only that area's files
 - `report`: review without fixing
 - `compare <PR number>`: follow `references/compare.md` instead of the phases
 
@@ -39,7 +39,6 @@ metadata:
 - Load an `opsmill-product-*` skill with the Skill tool and give the reviewer the named section or
   file. Without the plugin, or in Codex, run the step without it and list the skill under
   "Skills not installed".
-- With `--repo`, run git with `-C <checkout>` and give reviewers absolute paths.
 
 ## Files of this skill
 
@@ -57,8 +56,10 @@ the files read.
 
 ## Phase 0: Scope
 
-1. **PR mode.** Read `gh pr view <pr> --json number,url,baseRefName,headRefName,headRefOid,body`,
-   use `baseRefName` as the base, and pass `--repo <scratchpad>/pr-<n>` to every later step:
+1. **PR mode.** Read `gh pr view <pr> --json number,url,baseRefName,headRefName,headRefOid,body`
+   and use `baseRefName` as the base. Check the pull request out in a temporary worktree, and
+   pass `--repo <scratchpad>/pr-<n>` to the manifest, `-C <scratchpad>/pr-<n>` to git, and
+   absolute paths to reviewers:
 
    ```bash
    git fetch origin "pull/<n>/head"
@@ -76,10 +77,9 @@ the files read.
    It lists the changed files by area, the rules that apply, the `AGENTS.md` files and the
    uncommitted files, and ends with the "Reviewer context" block. Exit code 1: nothing to review.
    Exit code 2: report the git error and stop. To review a checkout that lacks this tooling, run
-   the script from here with `--repo`; never copy `.agents/` or `AGENTS.md` into it.
-
-   With an area, run it again with an `--exclude` glob for each changed path outside the folders
-   that the script's `AREAS` table gives that area, and list the globs under "left out".
+   the script from here with `--repo`; never copy `.agents/` or `AGENTS.md` into it. With an
+   area, rerun it with an `--exclude` glob for each changed path outside the folders that the
+   script's `AREAS` table gives that area.
 3. **Uncommitted files**, except in PR mode. Ask per group whether to:
    - review them
    - leave them out: rerun with `--committed`, or `--exclude '<glob>'`
@@ -98,11 +98,9 @@ the files read.
 
 Start them together.
 
-- **Bugs.** Run `code-review` at level `high` against `<base>` on the manifest's files, without
-  `--fix`; in PR mode, with `xhigh <pull request URL>`. With an area, add "only <area> files
-  (<folders>)" and the checkout path to its arguments. In Codex, start a subagent that follows
-  `${CODEX_HOME:-$HOME/.codex}/skills/.system/review-agent/SKILL.md` on what the branch would
-  merge into `origin/<base>`.
+- **Bugs.** Run `code-review` at level `high` against `<base>`, limited to the manifest's files,
+  without `--fix`; in PR mode, with `xhigh <pull request URL>`. In Codex, start a subagent that
+  follows `${CODEX_HOME:-$HOME/.codex}/skills/.system/review-agent/SKILL.md` on the same files.
 - **Behaviour.** When the change touches a UI flow and a backend with the change can run, walk
   the flow in a browser, keyboard included: each action, its pending state, a page change, the
   counts while a run is in progress and the state after it ends. Otherwise say in the report that
@@ -138,9 +136,10 @@ Start them together.
     wrong counts, and an "only", "always" or "never" that some state of the code contradicts
   - when `dev/specs/` changed: `spec.md`, `plan.md` and the `tasks.md` tasks the diff touches,
     the files `.agents/rules/dev-specs.md` says not to commit, and names the change moved
-  - a user-visible change has a `changelog/` fragment; a GraphQL schema change includes the
-    regenerated SDK protocols and the frontend `gql.tada` cache, and so does a change to a
-    `graphql()` document (`pnpm --dir frontend/app run codegen:graphql`)
+  - a user-visible change has a `changelog/` fragment
+  - a GraphQL schema change includes the regenerated SDK protocols; a schema change or a changed
+    `graphql()` document includes the regenerated `gql.tada` cache
+    (`pnpm --dir frontend/app run codegen:graphql`)
   - the base branch, against `dev/guidelines/git-workflow.md`
 - **Docs.** When the change touches `docs/` or behaviour a user can see, one reviewer applies the
   "Docs" section of `REVIEW.md` to the changed docs and to the docs the change leaves out of date.
@@ -166,14 +165,8 @@ Start them together.
      outside the manifest (list them and propose a fix local to the change).
 4. Keep at most five P3 findings and list the rest in one line.
 
-## Phase 3: Fix
+## Phases 3 to 5
 
-When fixing is allowed, follow `references/fix.md`.
-
-## Phase 4: Propose improvements
-
-Follow `references/improve.md`, in every mode.
-
-## Phase 5: Report
-
-Follow `references/report.md`.
+3. **Fix**, when fixing is allowed: follow `references/fix.md`.
+4. **Propose improvements**, in every mode: follow `references/improve.md`.
+5. **Report**: follow `references/report.md`.

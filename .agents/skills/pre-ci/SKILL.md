@@ -220,8 +220,9 @@ pnpm --dir frontend/app run check:error-bindings
 
 1. `uv run invoke docs.lint` — markdownlint + vale, mirroring `markdown-lint` and
    `validate-documentation-style`. The task looks for `markdownlint-cli2` on `PATH`; when only
-   `cd docs && npm install` provides it, run `PATH="$PWD/docs/node_modules/.bin:$PATH" uv run invoke docs.lint`. Pre-existing errors in `docs/docs/` may exist; only flag those
-   in changed files. Does **not** cover the `documentation` job, which runs
+   `cd docs && npm install` provides it, run
+   `PATH="$PWD/docs/node_modules/.bin:$PATH" uv run invoke docs.lint`. Pre-existing errors in
+   `docs/docs/` may exist; only flag those in changed files. Does **not** cover the `documentation` job, which runs
    `uv run invoke docs.build` — run that manually if you touched the Docusaurus config.
 2. `uv run invoke docs.validate` — reference docs generated from Python source (CLI, schema,
    events, repository config, config). On failure the correct files are already on disk; stage

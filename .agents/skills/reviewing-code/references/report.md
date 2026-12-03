@@ -20,8 +20,7 @@ Skills not installed: <list | none>
 ### Questions for you
 - <finding line>; the fix would contradict <quote or commit>, or <the decision and its missing reason>
 
-### Fixed
-### Findings to fix (PR mode: not applied)
+### Fixed (in PR mode: To fix, not applied)
 ### Declined (paste into the pull request description)
 - <finding line>: <reason>
 ### Deferred
@@ -39,18 +38,15 @@ Skills not installed: <list | none>
 - <Rules and index | Articles | This skill>: `<target>`: <change> (<what shows the need>; <new | proposed in n runs>)
 ```
 
-In PR mode, list each Fix under "Findings to fix (PR mode: not applied)" instead of "Fixed".
-
-When the user asks for a prompt that another agent will follow to make these fixes, the prompt:
+When the user asks for a prompt for another agent to make the fixes, the prompt:
 
 - lists the files to read before the code: the rule and the article that each finding cites
 - asks for a test of each state or branch that a fix adds, and for the same fix in every copy of
   the pattern in the change
 - asks the agent to update the docs, changelog fragments and `dev/specs/` files that the fixes make
-  untrue, as the "Always Do" list of `AGENTS.md` requires; it never tells the agent to leave them
-  unchanged
+  untrue, as the "Always Do" list of `AGENTS.md` requires
 
-Save it to `$(git rev-parse --git-common-dir)/reviewing-code/<name>.md`, replacing any earlier
+Save the report to `$(git rev-parse --git-common-dir)/reviewing-code/<name>.md`, replacing any earlier
 one, where `<name>` is the branch with each `/` replaced by `-`, or `pr-<n>` in PR mode. It is in
 `.git`, so it is never committed and every worktree reads it. In PR mode, remove the temporary
 worktree when one was created: `git worktree remove --force <scratchpad>/pr-<n>`.

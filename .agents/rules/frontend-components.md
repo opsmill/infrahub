@@ -32,8 +32,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Keep state that a URL should share (filters, selection, mode) in the URL, not in `useState`.
 - Move pure helpers (formatters, mappers, aggregations, colour or icon resolvers) out of `.tsx` files into `utils.ts` or `domain/rules`, with a Vitest test.
 - Soft size budgets: pages about 250 lines, forms 300, pickers 200, primitives 150. Split a file over budget that mixes concerns.
-- Render several states with early returns in the order `isPending`, `error`, `isSuccess`, default, not with nested ternaries.
-- Render a query's error state only when it has no `data`. A failed refetch keeps the data and sets `error`, so keep the rows and show a notice with a retry while `isRefetchError` is true; never show the error next to the rows or the empty state.
+- Render several states with early returns in the order `isPending`, `error`, `isSuccess`, default, not with nested ternaries. Render a query's error state only when it has no `data`: a failed refetch keeps the data and sets `error`, so keep the rows and show a notice with a retry while `isRefetchError` is true.
 - Pass the open state of a react-aria overlay to `isOpen`; do not mount it conditionally (`{open && <Modal isOpen>}`), which skips the exit animation.
 - When an action's button changes with its state (Retry on a failed item, Run again once it passed), render one button and change its props, so keyboard focus stays on it when the state changes.
 - A tab badge does not use `count ?? 0`, which hides errors, and loads like its sibling tabs.
