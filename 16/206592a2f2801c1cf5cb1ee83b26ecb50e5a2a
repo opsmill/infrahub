@@ -1,0 +1,25 @@
+backend/tests/component/core/merge/test_orchestrator.py
+  s_ec11cbe37736ee::t_2b8ea091074bd9 449
+backend/infrahub/core/merge/orchestrator.py
+  s_ec11cbe37736ee::t_2b8ea091074bd9 272
+backend/infrahub/core/merge/schema_metadata.py
+  s_ec11cbe37736ee::t_2b8ea091074bd9 39-40
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_ec11cbe37736ee::t_2b8ea091074bd9 51,79,184,188-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16206592a2f2801c1cf5cb1ee83b26ecb50e5a2a",
+  "prompts": {},
+  "sessions": {
+    "s_ec11cbe37736ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e0b754d-621d-4ce6-be8e-0a4835316a83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
