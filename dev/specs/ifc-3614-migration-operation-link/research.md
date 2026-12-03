@@ -501,7 +501,8 @@ its generics. Rejected by the brief: it names operations that are not causes.
 
 **Decision**: `operation_names_after_load` of `core/schema_change/operation_names.py` translates
 the target of an operation to the names after the load, for the fields that hold a name before the
-load, and only for those. The linker compares with these names, and the refusal text of R11 names
+load, and only for those, except the element name of an `element_remove`, which has no name after
+the load. The linker compares with these names, and the refusal text of R11 names
 each cause with them, so a cause is linked and named by the same names.
 
 | Field of an operation | Holds | Translated |
@@ -509,7 +510,8 @@ each cause with them, so a cause is linked and named by the same names.
 | `kind` of `node_add` | the kind after the load, which is new | no |
 | `kind` of every other operation | the kind before the load | yes, with the map of the `node_rename` operations |
 | `element_name` of `element_add` | the name after the load, which is new on that kind | no |
-| `element_name` of `element_property` and `element_remove` | the name before the load | yes, with the map of the `element_property` operations on `name` of that kind and that section |
+| `element_name` of `element_property` | the name before the load | yes, with the map of the `element_property` operations on `name` of that kind and that section |
+| `element_name` of `element_remove` | the name before the load | no; a removed attribute or relationship has no name after the load, so the migrations, the validations and the records name it by its name before the load |
 
 The two maps have one step. Every operation on a renamed element holds the name before the load,
 never a name between two renames, so the map is read once and not followed again.
