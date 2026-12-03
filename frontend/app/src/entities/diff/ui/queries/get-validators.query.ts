@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { isValidatorRunning } from "@/entities/diff/domain/model/check";
+import { isValidatorRunning } from "@/entities/diff/domain/rules/check";
 import {
   type GetValidatorsParams,
   getValidators,
@@ -15,8 +15,8 @@ const FAST_POLL_INTERVAL_MS = 1000;
 const FAST_POLL_WINDOW_MS = 15_000;
 
 /**
- * The mutation that runs checks returns before the backend queues the validators, so the list polls every second
- * right after a request, then every 5 seconds until the window ends or while a validator runs.
+ * The mutation that runs checks returns before the backend queues the validators, so the list polls fast after it
+ * until a validator runs.
  */
 export const validatorsPollInterval = ({
   sinceRequest,
@@ -25,7 +25,7 @@ export const validatorsPollInterval = ({
   sinceRequest: number;
   isRunning: boolean;
 }) => {
-  if (sinceRequest < FAST_POLL_WINDOW_MS) return FAST_POLL_INTERVAL_MS;
+  if (sinceRequest < FAST_POLL_WINDOW_MS && !isRunning) return FAST_POLL_INTERVAL_MS;
   if (sinceRequest < RUN_START_WINDOW_MS || isRunning) return CHECKS_POLL_INTERVAL_MS;
   return false;
 };

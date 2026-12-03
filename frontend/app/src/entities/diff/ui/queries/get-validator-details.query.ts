@@ -8,7 +8,10 @@ import { validatorDetailsKeys } from "@/entities/diff/ui/queries/diff.query-keys
 import { CHECKS_POLL_INTERVAL_MS } from "@/entities/diff/ui/queries/get-validators.query";
 
 /** `revision` changes when the validator finishes a run, so the checks are fetched once more after the last poll. */
-export function getValidatorDetailsQueryOptions(params: GetValidatorDetailsParams, revision = "") {
+export function getValidatorDetailsQueryOptions(
+  params: GetValidatorDetailsParams,
+  revision: string
+) {
   return queryOptions({
     queryKey: validatorDetailsKeys.detail({
       validatorId: params.ids?.[0] ?? "",
@@ -23,7 +26,7 @@ export function getValidatorDetailsQueryOptions(params: GetValidatorDetailsParam
 
 export function useGetValidatorDetails(
   params: GetValidatorDetailsParams,
-  { isRunning = false, revision = "" }: { isRunning?: boolean; revision?: string } = {}
+  { isRunning, revision }: { isRunning: boolean; revision: string }
 ) {
   return useQuery({
     ...getValidatorDetailsQueryOptions(params, revision),

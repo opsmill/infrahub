@@ -1,1 +1,1 @@
-Renamed the "Checks" tab of a proposed change to "CI Pipeline", which groups validators into artifacts, Generators, user-defined checks and system checks, and shows the checks of the selected validator.
+Renamed the "Checks" tab of a proposed change to "CI Pipeline", which lists validators under Artifacts, Generators, User-defined checks and System checks, shows the checks of the selected validator, and refreshes while checks run.

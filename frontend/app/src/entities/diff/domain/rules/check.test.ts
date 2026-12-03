@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 
+import type { ValidatorKind } from "@/entities/diff/domain/model/check";
+
 import { generateArtifactValidator, generateOtherValidator } from "../../../../../tests/fake/check";
 import {
   canRetry,
   checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
+  hasFailedToRun,
   needsAttentionFirst,
-  type ValidatorKind,
 } from "./check";
 
 describe("check rules", () => {
@@ -37,6 +39,39 @@ describe("check rules", () => {
 
     // THEN
     expect(failed).toBe(2);
+  });
+
+  test("leaves out of the failures of an artifact definition the artifacts that render and have no result yet", () => {
+    // GIVEN
+    const validator = generateArtifactValidator({
+      state: { value: "in_progress" },
+      failed_checks: { count: 5 },
+      unknown_checks: { count: 3 },
+    });
+
+    // WHEN
+    const failed = failedCountOf(validator);
+
+    // THEN
+    expect(failed).toBe(2);
+  });
+
+  test("says a validator failed to run when it did not pass and recorded no failed check", () => {
+    // GIVEN
+    const validator = generateOtherValidator("CoreUserValidator", {
+      conclusion: { value: "failure" },
+      failed_checks: { count: 0 },
+    });
+
+    // WHEN
+    const failedToRun = hasFailedToRun(validator);
+    const passedToo = hasFailedToRun({ ...validator, conclusion: { value: "success" } });
+    const stillRunning = hasFailedToRun({ ...validator, state: { value: "in_progress" } });
+
+    // THEN
+    expect(failedToRun).toBe(true);
+    expect(passedToo).toBe(false);
+    expect(stillRunning).toBe(false);
   });
 
   test("does not retry a validator that is still running", () => {

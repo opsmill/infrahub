@@ -1,36 +1,39 @@
 import React from "react";
 import { toast } from "react-toastify";
+import { sumBy } from "remeda";
 
+import type { CheckType } from "@/shared/api/graphql/generated/types";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 import { Link } from "@/shared/components/ui/link";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { type Category, CHECK_TYPES } from "@/entities/diff/domain/model/check";
 import {
-  type Category,
-  CHECK_TYPES,
-  type CheckItem,
   canRetry,
   checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
+  hasFailedToRun,
   isArtifactValidator,
   isUnresolved,
   isValidatorRunning,
-  type ValidatorItem,
-  type ValidatorKind,
-} from "@/entities/diff/domain/model/check";
+} from "@/entities/diff/domain/rules/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import type { RunCheckParams } from "@/entities/diff/domain/use-cases/run-check";
 import { useRunCheckMutation } from "@/entities/diff/ui/queries/run-check.mutation";
 import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 import type { ScopeAction } from "./checks-actions";
-import { formatCount, nameOf, plural, RUN_KIND_DESCRIPTIONS, sumOf, targetOf } from "./checks-text";
-import { useRetryTracker } from "./use-retry-tracker";
+import { nameOf, plural, RUN_KIND_DESCRIPTIONS, targetOf } from "./checks-text";
+import { type RunScope, useRunTracker } from "./use-run-tracker";
 
 const SIGNED_OUT = "Sign in to run checks";
 const NOT_OPEN = "Only an open proposed change can run checks";
 /** A failed-only retry of a definition whose previous run has not finished is refused by the backend. */
 const WAIT_FOR_RUN = "Wait for the current run to finish";
 const NOTHING_FAILED = "Nothing failed";
+const NO_FAILED_CHECK = "It recorded no failed check to retry; use Run all";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
 const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
@@ -39,7 +42,13 @@ const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
   system: "Runs all system checks and user-defined checks again",
 };
 
-type RunRequest = Omit<RunCheckParams, "proposedChangeId">;
+/** One mutation and the run it requests. */
+type RunEntry = { request: Omit<RunCheckParams, "proposedChangeId">; scope: RunScope };
+
+const runOfType = (checkType: CheckType, checkCount = 0): RunEntry => ({
+  request: { checkType },
+  scope: { checkTypes: checkTypesRunBy(checkType), checkCount, failedOnly: false },
+});
 
 function toastStarted(message: string, proposedChangeId: string) {
   toast(
@@ -71,27 +80,35 @@ export function useCheckActions({
   /** Called when the backend accepted at least one request; `fromCard` is true for the action of one check. */
   onRunRequested: (fromCard: boolean) => void;
 }) {
-  const tracker = useRetryTracker(validators);
+  const tracker = useRunTracker(validators);
   const { mutateAsync } = useRunCheckMutation();
   const [pendingKeys, setPendingKeys] = React.useState<string[]>([]);
   const [confirmRunAll, setConfirmRunAll] = React.useState<ValidatorItem>();
   const blocked = isAuthenticated ? (isProposedChangeOpen ? undefined : NOT_OPEN) : SIGNED_OUT;
 
-  /** Returns the requests the backend accepted; the GraphQL client shows the backend's message for a refusal. */
-  const send = async (
-    key: string,
-    requests: RunRequest[],
-    message: (accepted: RunRequest[]) => string
-  ) => {
+  /** Tracks the runs from the press, so the screen changes at once, and returns the entries the backend accepted. */
+  const send = async ({
+    key,
+    entries,
+    fromCard = false,
+    message,
+  }: {
+    key: string;
+    entries: RunEntry[];
+    fromCard?: boolean;
+    message: (accepted: RunEntry[]) => string;
+  }) => {
+    const ids = tracker.track(entries.map((entry) => entry.scope));
     setPendingKeys((keys) => [...keys, key]);
     const results = await Promise.allSettled(
-      requests.map((request) => mutateAsync({ proposedChangeId, ...request }))
+      entries.map(({ request }) => mutateAsync({ proposedChangeId, ...request }))
     );
     setPendingKeys((keys) => keys.filter((k) => k !== key));
-    const accepted = requests.filter((_, i) => results[i]?.status === "fulfilled");
+    tracker.forget(ids.filter((_, i) => results[i]?.status !== "fulfilled"));
+    const accepted = entries.filter((_, i) => results[i]?.status === "fulfilled");
     if (accepted.length > 0) {
       toastStarted(message(accepted), proposedChangeId);
-      onRunRequested(key.startsWith("check:"));
+      onRunRequested(fromCard);
     }
     return accepted;
   };
@@ -99,94 +116,66 @@ export function useCheckActions({
   const reasonFor = (key: string, reason?: string) =>
     blocked ?? (pendingKeys.includes(key) ? SENDING : reason);
 
-  const isBusy = (v: ValidatorItem) => isValidatorRunning(v) || tracker.isStarting(v.id);
-  const canRetryNow = (v: ValidatorItem) => canRetry(v) && !tracker.isStarting(v.id);
+  const isBusy = (v: ValidatorItem) => isValidatorRunning(v) || tracker.isAwaited(v);
+  const canRetryNow = (v: ValidatorItem) => canRetry(v) && !tracker.isAwaited(v);
+  const retryableCountOf = (scope: ValidatorItem[]) =>
+    sumBy(scope.filter(canRetryNow), (v) => v.failed_checks.count);
 
   /**
    * An artifact definition retries only its failed artifacts, one request per definition, so a definition that is
    * still running is left out; any other check type can only run as a whole, once per type.
    */
-  const retry = async (scope: ValidatorItem[], key: string, what: string) => {
+  const retry = (scope: ValidatorItem[], key: string, what: string) => {
     const ready = scope.filter(canRetryNow);
-    const artifacts = ready.filter(isArtifactValidator);
-    const kinds: ValidatorKind[] = ready
-      .filter((v) => !isArtifactValidator(v))
-      .map((v) => v.__typename);
-    const isRetriedBy = (accepted: RunRequest[]) => (v: ValidatorItem) =>
-      accepted.some((r) =>
-        r.validatorId
-          ? r.validatorId === v.id
-          : checkTypesRunBy(r.checkType).includes(CHECK_TYPES[v.__typename])
+    const others = ready.filter((v) => !isArtifactValidator(v));
+    const failedOfTypes = (types: CheckType[]) =>
+      sumBy(
+        others.filter((v) => types.includes(CHECK_TYPES[v.__typename])),
+        (v) => v.failed_checks.count
       );
-    const accepted = await send(
+    return send({
       key,
-      [
-        ...artifacts.map((v) => ({
-          checkType: CHECK_TYPES[v.__typename],
-          validatorId: v.id,
-          retryFailedOnly: true,
+      entries: [
+        ...ready.filter(isArtifactValidator).map((v) => ({
+          request: {
+            checkType: CHECK_TYPES[v.__typename],
+            validatorId: v.id,
+            retryFailedOnly: true,
+          },
+          scope: { validatorId: v.id, checkCount: v.failed_checks.count, failedOnly: true },
         })),
-        ...checkTypesToRun(kinds).map((checkType) => ({ checkType })),
+        ...checkTypesToRun(others.map((v) => v.__typename)).map((checkType) =>
+          runOfType(checkType, failedOfTypes(checkTypesRunBy(checkType)))
+        ),
       ],
-      (accepted) =>
+      message: (accepted) =>
         `Retrying ${plural(
-          sumOf(ready.filter(isRetriedBy(accepted)), (v) => v.failed_checks.count),
+          sumBy(accepted, (entry) => entry.scope.checkCount),
           "failed check",
           "failed checks"
-        )} ${what}.`
-    );
-    tracker.track(
-      validators
-        .filter((v) => canRetryNow(v) && isRetriedBy(accepted)(v))
-        .map((v) => ({
-          validatorId: v.id,
-          checkCount: v.failed_checks.count,
-          failedOnly: isArtifactValidator(v),
-        }))
-    );
+        )} ${what}.`,
+    });
   };
 
-  /** Records every validator a whole-run request starts, so each one shows as starting until it runs. */
-  const trackRuns = (accepted: RunRequest[]) => {
-    const types = accepted.flatMap((r) => checkTypesRunBy(r.checkType));
-    tracker.track(
-      validators
-        .filter((v) => types.includes("ALL") || types.includes(CHECK_TYPES[v.__typename]))
-        .map((v) => ({ validatorId: v.id, checkCount: 0, failedOnly: false }))
-    );
-  };
-
-  const runKinds = async (kinds: ValidatorKind[], key: string, message: string) =>
-    trackRuns(
-      await send(
-        key,
-        checkTypesToRun(kinds).map((checkType) => ({ checkType })),
-        () => message
-      )
-    );
-
-  const retryable = validators.filter(canRetryNow);
   const retryLabel = (failed: number) =>
-    failed > 0 ? `Retry ${formatCount(failed)} failed` : "Retry failed";
+    failed > 0 ? `Retry ${formatNumberDisplay(failed)} failed` : "Retry failed";
 
   const summary = {
-    retryableCount: sumOf(retryable, (v) => v.failed_checks.count),
+    retryableCount: retryableCountOf(validators),
     retryReason: reasonFor(
       "summary:retry",
-      retryable.length === 0
-        ? tracker.retries.length > 0
-          ? "Wait for the retry to finish"
-          : WAIT_FOR_RUN
-        : undefined
+      validators.some(canRetryNow) ? undefined : WAIT_FOR_RUN
     ),
     runAllReason: reasonFor("summary:run"),
     isRetryPending: pendingKeys.includes("summary:retry"),
     isRunAllPending: pendingKeys.includes("summary:run"),
     retry: () => retry(validators, "summary:retry", "of this proposed change"),
-    runAll: async () =>
-      trackRuns(
-        await send("summary:run", [{ checkType: "ALL" }], () => "Running all checks again.")
-      ),
+    runAll: () =>
+      send({
+        key: "summary:run",
+        entries: [runOfType("ALL")],
+        message: () => "Running all checks again.",
+      }),
   };
 
   const validatorActions = (v: ValidatorItem): ScopeAction[] => {
@@ -206,20 +195,29 @@ export function useCheckActions({
         reason: reasonFor(runKey, running),
         onPress: artifact
           ? () => setConfirmRunAll(v)
-          : () => runKinds([v.__typename], runKey, `Running all ${nameOf(v)} checks again.`),
+          : () =>
+              send({
+                key: runKey,
+                entries: checkTypesToRun([v.__typename]).map((checkType) => runOfType(checkType)),
+                message: () => `Running all ${nameOf(v)} checks again.`,
+              }),
       },
       {
         key: "retry",
         label: retryLabel(failed),
         description: artifact ? RENDERS_FAILED : description,
-        reason: reasonFor(retryKey, running ?? (failed === 0 ? NOTHING_FAILED : undefined)),
+        reason: reasonFor(
+          retryKey,
+          running ??
+            (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
+        ),
         onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),
       },
     ];
   };
 
   const categoryActions = (category: Category, scope: ValidatorItem[]): ScopeAction[] => {
-    const failed = sumOf(scope, failedCountOf);
+    const failed = sumBy(scope, failedCountOf);
     const runKey = `category:${category.id}:run`;
     const retryKey = `category:${category.id}:retry`;
     const label = category.label.toLowerCase();
@@ -230,11 +228,17 @@ export function useCheckActions({
         label: "Run all",
         description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
         reason: reasonFor(runKey),
-        onPress: () => runKinds(category.kinds, runKey, `Running all ${label} again.`),
+        onPress: () =>
+          send({
+            key: runKey,
+            entries: checkTypesToRun(category.kinds).map((checkType) => runOfType(checkType)),
+            message: () => `Running all ${label} again.`,
+          }),
       },
       {
         key: "retry",
-        label: retryLabel(failed),
+        // Failures of a definition that still runs are left out of the retry, so the label leaves them out while any can retry.
+        label: retryLabel(retryableCountOf(scope) || failed),
         description:
           failed === 0
             ? undefined
@@ -260,48 +264,33 @@ export function useCheckActions({
     const key = `check:${check.id}`;
     const reason = reasonFor(key, isBusy(v) ? WAIT_FOR_RUN : undefined);
     const target = targetOf(check);
-    if (isUnresolved(check)) {
-      return {
-        key: "retry",
-        label: "Retry",
-        reason,
-        onPress: async () => {
-          const accepted = await send(
-            key,
-            [
-              {
-                checkType: "ARTIFACT",
-                validatorId: v.id,
-                checkIds: [check.id],
-                retryFailedOnly: true,
-              },
-            ],
-            () => `Retrying ${target}.`
-          );
-          if (accepted.length > 0) {
-            tracker.track([
-              { validatorId: v.id, checkCount: 1, checkIds: [check.id], failedOnly: true },
-            ]);
-          }
-        },
-      };
-    }
+    const failedOnly = isUnresolved(check);
+    const request: RunEntry["request"] = {
+      checkType: "ARTIFACT",
+      validatorId: v.id,
+      checkIds: [check.id],
+    };
     return {
-      key: "run",
-      label: "Run again",
+      key: failedOnly ? "retry" : "run",
+      label: failedOnly ? "Retry" : "Run again",
       reason,
-      onPress: async () => {
-        const accepted = await send(
+      onPress: () =>
+        send({
           key,
-          [{ checkType: "ARTIFACT", validatorId: v.id, checkIds: [check.id] }],
-          () => `Rendering ${target} again.`
-        );
-        if (accepted.length > 0) {
-          tracker.track([
-            { validatorId: v.id, checkCount: 0, checkIds: [check.id], failedOnly: false },
-          ]);
-        }
-      },
+          fromCard: true,
+          entries: [
+            {
+              request: failedOnly ? { ...request, retryFailedOnly: true } : request,
+              scope: {
+                validatorId: v.id,
+                checkCount: failedOnly ? 1 : 0,
+                checkIds: [check.id],
+                failedOnly,
+              },
+            },
+          ],
+          message: () => (failedOnly ? `Retrying ${target}.` : `Rendering ${target} again.`),
+        }),
     };
   };
 
@@ -312,14 +301,17 @@ export function useCheckActions({
     close: () => setConfirmRunAll(undefined),
     run: async () => {
       if (!confirmRunAll) return;
-      const accepted = await send(
-        confirmKey,
-        [{ checkType: "ARTIFACT", validatorId: confirmRunAll.id }],
-        () => `Rendering the artifacts of ${nameOf(confirmRunAll)} again.`
-      );
-      if (accepted.length === 0) return;
-      tracker.track([{ validatorId: confirmRunAll.id, checkCount: 0, failedOnly: false }]);
-      setConfirmRunAll(undefined);
+      const accepted = await send({
+        key: confirmKey,
+        entries: [
+          {
+            request: { checkType: "ARTIFACT", validatorId: confirmRunAll.id },
+            scope: { validatorId: confirmRunAll.id, checkCount: 0, failedOnly: false },
+          },
+        ],
+        message: () => `Rendering the artifacts of ${nameOf(confirmRunAll)} again.`,
+      });
+      if (accepted.length > 0) setConfirmRunAll(undefined);
     },
   };
 
@@ -331,14 +323,8 @@ export function useCheckActions({
     categoryActions,
     checkAction,
     confirm,
-    // A request still being sent counts as started, so the screen changes on the press itself.
-    isRequestPending: pendingKeys.length > 0,
-    isStarting: (v: ValidatorItem) =>
-      tracker.isStarting(v.id) || pendingKeys.some((k) => k.startsWith(`validator:${v.id}:`)),
-    isCheckQueued: (v: ValidatorItem, check: CheckItem) =>
-      tracker.isQueued(v.id, check.id, isUnresolved(check)) ||
-      pendingKeys.includes(`check:${check.id}`) ||
-      pendingKeys.includes(`validator:${v.id}:run`) ||
-      (pendingKeys.includes(`validator:${v.id}:retry`) && isUnresolved(check)),
+    isStarting: (v: ValidatorItem) => tracker.isStarting(v.id),
+    runStateOf: (v: ValidatorItem, check: CheckItem) =>
+      tracker.runStateOf(v.id, check.id, isUnresolved(check)),
   };
 }

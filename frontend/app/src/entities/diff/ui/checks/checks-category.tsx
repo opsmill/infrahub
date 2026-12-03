@@ -1,16 +1,16 @@
 import React from "react";
+import { sumBy } from "remeda";
 
 import { Col, Row } from "@/shared/components/container";
 import { classNames } from "@/shared/utils/common";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
-import {
-  type Category,
-  failedCountOf,
-  type ValidatorItem,
-} from "@/entities/diff/domain/model/check";
+import type { Category } from "@/entities/diff/domain/model/check";
+import { failedCountOf } from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import { ActionsMenu, type ScopeAction, TEXT_LINK } from "./checks-actions";
-import { formatCount, plural, sumOf } from "./checks-text";
+import { plural } from "./checks-text";
 
 /** Rows a category shows before "Show all"; failed and running rows come first, so they stay in view. */
 const CATEGORY_ROWS = 5;
@@ -37,7 +37,7 @@ export function ChecksCategory({
     showAll || hidden <= 0
       ? validators
       : validators.filter((v, i) => i < CATEGORY_ROWS || v.id === selectedId);
-  const hiddenFailed = sumOf(
+  const hiddenFailed = sumBy(
     validators.filter((v) => !visible.includes(v)),
     failedCountOf
   );
@@ -67,7 +67,7 @@ export function ChecksCategory({
             className={classNames("mx-2 self-start text-xs tabular-nums", TEXT_LINK)}
             onClick={() => setShowAll(!showAll)}
           >
-            {showAll ? "Show fewer" : `Show all ${formatCount(validators.length)}`}
+            {showAll ? "Show fewer" : `Show all ${formatNumberDisplay(validators.length)}`}
             <span className="sr-only"> {category.label.toLowerCase()}</span>
             {!showAll &&
               hiddenFailed > 0 &&

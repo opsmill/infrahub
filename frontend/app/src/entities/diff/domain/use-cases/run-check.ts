@@ -15,9 +15,5 @@ export type RunCheckParams = {
 export type RunCheck = (params: RunCheckParams) => Promise<void>;
 
 export const runCheck: RunCheck = async (params) => {
-  const { errors } = await runCheckFromApi(params);
-
-  if (errors?.[0]?.message) {
-    throw new Error(errors[0].message);
-  }
+  await runCheckFromApi(params);
 };

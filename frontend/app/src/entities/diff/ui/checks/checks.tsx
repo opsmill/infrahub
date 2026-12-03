@@ -3,17 +3,15 @@ import React from "react";
 
 import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
+import NoDataFound from "@/shared/components/errors/no-data-found";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { QSP } from "@/shared/config/qsp";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import {
-  CATEGORIES,
-  failedCountOf,
-  needsAttentionFirst,
-  type ValidatorItem,
-} from "@/entities/diff/domain/model/check";
+import { CATEGORIES } from "@/entities/diff/domain/model/check";
+import { failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 
 import { ChecksCategory } from "./checks-category";
@@ -123,12 +121,14 @@ export const Checks = ({
             isStarting={actions.isStarting(selected)}
             actions={actions.validatorActions(selected)}
             checkAction={(check) => actions.checkAction(selected, check)}
-            isCheckQueued={(check) => actions.isCheckQueued(selected, check)}
+            runStateOf={(check) => actions.runStateOf(selected, check)}
           />
         ) : (
-          <section className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-md bg-content p-8 text-center lg:self-start">
-            <p className="font-semibold">No check has run yet for this proposed change</p>
-            <p className="text-foreground-muted text-xs">Run all to start the checks.</p>
+          <section className="min-w-0 flex-1 rounded-md bg-content lg:self-start">
+            <NoDataFound
+              title="No results yet"
+              message="The results of each check show here once it runs."
+            />
           </section>
         )}
       </Col>

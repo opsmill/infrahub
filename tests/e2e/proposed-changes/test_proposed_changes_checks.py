@@ -2,7 +2,7 @@
 
 /proposed-changes checks (a serial flow): create a proposed change against the
 pre-seeded `atl1-delete-upstream` branch, open its CI Pipeline tab and verify the
-checks summary lists every check category, then delete the proposed change.
+checks summary lists every check type, then delete the proposed change.
 
 Serial handling: both tests share the `pc-checks` proposed change the first one
 creates. They live in one class and every method depends on the SAME
@@ -63,7 +63,7 @@ class TestProposedChangesChecks:
         await expect(checks_summary.get_by_text("Generator", exact=True)).to_be_visible()
         await expect(checks_summary.get_by_text("Repository", exact=True)).to_be_visible()
         await expect(checks_summary.get_by_text("Schema", exact=True)).to_be_visible()
-        await expect(checks_summary.get_by_text("User", exact=True)).to_be_visible()
+        await expect(checks_summary.get_by_text("User-defined", exact=True)).to_be_visible()
         assert "/checks" in admin_page.url
 
         await admin_page.wait_for_timeout(3000)  # wait for circle animation to finish

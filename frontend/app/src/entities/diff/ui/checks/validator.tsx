@@ -1,22 +1,18 @@
-import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import { classNames } from "@/shared/utils/common";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
-import {
-  failedCountOf,
-  hasPassed,
-  isValidatorRunning,
-  type ValidatorItem,
-} from "@/entities/diff/domain/model/check";
+import { failedCountOf, hasPassed, isValidatorRunning } from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import {
   ActionsMenu,
   FOCUS_RING,
   HoverReveal,
-  RunningIcon,
   type ScopeAction,
+  StateIcon,
 } from "./checks-actions";
-import { formatCount, nameOf } from "./checks-text";
+import { nameOf } from "./checks-text";
 
 export function ValidatorStateIcon({
   validator,
@@ -25,13 +21,8 @@ export function ValidatorStateIcon({
   validator: ValidatorItem;
   isStarting: boolean;
 }) {
-  if (isStarting || isValidatorRunning(validator)) return <RunningIcon />;
-  if (hasPassed(validator)) {
-    return (
-      <Icon icon="mdi:check-circle-outline" className="shrink-0 text-base text-success-strong" />
-    );
-  }
-  return <Icon icon="mdi:warning" className="shrink-0 text-base text-danger-strong" />;
+  if (isStarting || isValidatorRunning(validator)) return <StateIcon tone="running" />;
+  return <StateIcon tone={hasPassed(validator) ? "passed" : "failed"} />;
 }
 
 export function ValidatorListItem({
@@ -49,10 +40,10 @@ export function ValidatorListItem({
   actions: ScopeAction[];
 }) {
   const failed = failedCountOf(validator);
+  const running = isValidatorRunning(validator);
   const name = nameOf(validator);
   return (
     <li
-      data-testid={`validator-${validator.id}`}
       className={classNames(
         "group/item flex min-w-0 items-center rounded-md pr-1",
         selected
@@ -73,14 +64,14 @@ export function ValidatorListItem({
         <span className="min-w-0 flex-1 truncate font-medium" title={name}>
           {name}
         </span>
-        {isValidatorRunning(validator) || isStarting ? (
+        {running || isStarting ? (
           <span className="shrink-0 text-foreground-muted text-xs">
-            {isValidatorRunning(validator) ? "Running" : "Starting…"}
+            {running ? "Running" : "Starting…"}
           </span>
         ) : (
           failed > 0 && (
             <Badge variant="red" className="shrink-0 tabular-nums">
-              {formatCount(failed)}
+              {formatNumberDisplay(failed)}
               <span className="sr-only"> failed</span>
             </Badge>
           )

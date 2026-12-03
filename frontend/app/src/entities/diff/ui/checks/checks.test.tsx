@@ -4,7 +4,8 @@ import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { getValidatorDetailsFromApi } from "@/entities/diff/api/get-validator-details-from-api";
 import { getValidatorsFromApi } from "@/entities/diff/api/get-validators-from-api";
 import { runCheckFromApi } from "@/entities/diff/api/run-check-from-api";
-import type { CheckItem, ValidatorItem } from "@/entities/diff/domain/model/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import { render } from "../../../../../tests/components/render";
 import {
@@ -110,6 +111,7 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
     await expect.element(component.getByRole("button", { name: /^failed_4/ })).toBeVisible();
     expect(component.getByRole("button", { name: /^failed_5/ }).query()).toBeNull();
+    await expect.element(component.getByRole("button", { name: /^passed_0/ })).toBeVisible();
   });
 
   test("counts the failed checks of each category in the summary", async () => {
@@ -211,7 +213,10 @@ describe("CI Pipeline tab", () => {
       }),
     ]);
     const component = await renderChecks();
-    await component.getByRole("button", { name: "Actions for startup_config" }).last().click();
+    await component
+      .getByRole("region", { name: "startup_config" })
+      .getByRole("button", { name: "Actions for startup_config" })
+      .click();
     await component.getByRole("menuitem", { name: /^Run all/ }).click();
 
     // WHEN
@@ -392,6 +397,184 @@ describe("CI Pipeline tab", () => {
           .getByText("Wait for the current run to finish")
       )
       .toBeVisible();
+  });
+
+  test("counts in the Retry of a category only the failures of definitions that can retry now", async () => {
+    // GIVEN
+    givenValidators([
+      generateArtifactValidator({ id: "artifact-1", failed_checks: { count: 2 } }),
+      generateArtifactValidator({
+        id: "artifact-2",
+        state: { value: "in_progress" },
+        failed_checks: { count: 3 },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for Artifacts" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("menuitem", { name: /^Retry 2 failed/ }))
+      .toBeVisible();
+  });
+
+  test("says the requested checks are starting after Run all on a proposed change that has none yet", async () => {
+    // GIVEN
+    givenValidators([]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Run all checks again" }).click();
+
+    // THEN
+    await expect
+      .poll(sentRequests)
+      .toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "ALL" }]);
+    await expect.element(component.getByText("Starting the requested checks…")).toBeVisible();
+  });
+
+  test("shows the retried artifact as running once its definition runs, although its last result failed", async () => {
+    // GIVEN
+    const validator = generateArtifactValidator({
+      id: "artifact-1",
+      definition: definition("definition-1", "startup_config"),
+    });
+    givenValidators([validator]);
+    givenChecks([
+      generateArtifactCheck({
+        id: "check-1",
+        name: { value: "startup_config: leaf-01" },
+        conclusion: { value: "failure" },
+      }),
+    ]);
+    const component = await renderChecks();
+    await component.getByRole("button", { name: "Retry leaf-01" }).click();
+
+    // WHEN
+    givenValidators([{ ...validator, state: { value: "in_progress" } }]);
+
+    // THEN
+    await expect.element(component.getByText("Running…", { exact: true })).toBeVisible();
+  });
+
+  test("counts the passed checks of every validator, not the validators, when all passed", async () => {
+    // GIVEN
+    const passed = { conclusion: { value: "success" }, failed_checks: { count: 0 } };
+    givenValidators([
+      generateArtifactValidator({ ...passed, id: "artifact-1", checks: { count: 10 } }),
+      generateArtifactValidator({ ...passed, id: "artifact-2", checks: { count: 4 } }),
+    ]);
+
+    // WHEN
+    const component = await renderChecks();
+
+    // THEN
+    await expect.element(component.getByText("All 14 checks passed")).toBeVisible();
+  });
+
+  test("shows the definition as starting while the retry of one of its artifacts is still being sent", async () => {
+    // GIVEN
+    vi.mocked(runCheckFromApi).mockReturnValue(new Promise(() => {}));
+    givenValidators([
+      generateArtifactValidator({
+        id: "artifact-1",
+        definition: definition("definition-1", "startup_config"),
+      }),
+    ]);
+    givenChecks([
+      generateArtifactCheck({
+        id: "check-1",
+        name: { value: "startup_config: leaf-01" },
+        conclusion: { value: "failure" },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Retry leaf-01" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /^startup_config/ }).getByText("Starting…"))
+      .toBeVisible();
+  });
+
+  test("forgets a retry that the backend refuses, so the artifact can be retried again", async () => {
+    // GIVEN
+    vi.mocked(runCheckFromApi).mockRejectedValue(new Error("refused"));
+    givenValidators([generateArtifactValidator({ id: "artifact-1" })]);
+    givenChecks([
+      generateArtifactCheck({
+        id: "check-1",
+        name: { value: "startup_config: leaf-01" },
+        conclusion: { value: "failure" },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Retry leaf-01" }).click();
+
+    // THEN
+    await expect.poll(sentRequests).toHaveLength(1);
+    await expect
+      .element(component.getByRole("button", { name: "Retry leaf-01" }))
+      .not.toHaveAttribute("aria-disabled", "true");
+    expect(component.getByText("Queued").query()).toBeNull();
+  });
+
+  test("disables the summary Retry once a failed data check is requested again, until it runs", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreDataValidator", {
+        conclusion: { value: "failure" },
+        failed_checks: { count: 2 },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Retry 2 failed checks" }).click();
+
+    // THEN
+    await expect.poll(sentRequests).toHaveLength(1);
+    await expect
+      .element(component.getByTestId("checks-summary").getByRole("button", { name: /^Retry/ }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("shows the result of each artifact of a definition that renders again, not a running state", async () => {
+    // GIVEN
+    const validator = generateArtifactValidator({
+      id: "artifact-1",
+      definition: definition("definition-1", "startup_config"),
+    });
+    givenValidators([validator]);
+    givenChecks([
+      generateArtifactCheck({
+        id: "check-1",
+        name: { value: "startup_config: leaf-01" },
+        conclusion: { value: "success" },
+      }),
+    ]);
+    const component = await renderChecks();
+    await component
+      .getByRole("region", { name: "startup_config" })
+      .getByRole("button", { name: "Actions for startup_config" })
+      .click();
+    await component.getByRole("menuitem", { name: /^Run all/ }).click();
+    await component.getByRole("button", { name: "Render artifacts" }).click();
+
+    // WHEN
+    givenValidators([{ ...validator, state: { value: "in_progress" } }]);
+
+    // THEN
+    await expect
+      .element(component.getByRole("button", { name: /^startup_config/ }).getByText("Running"))
+      .toBeVisible();
+    expect(component.getByText("Running…", { exact: true }).query()).toBeNull();
   });
 
   test("shows the retried artifact as queued and its definition as starting before the backend queues them", async () => {

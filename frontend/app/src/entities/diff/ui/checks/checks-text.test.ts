@@ -3,8 +3,10 @@ import { describe, expect, test } from "vitest";
 import { bannerText } from "./checks-text";
 
 const IDLE = {
+  hasValidators: true,
   checkCount: 8,
   failedByCategory: [],
+  failedToRunCount: 0,
   retryingCount: 0,
   waitingCount: 0,
   isStarting: false,
@@ -49,9 +51,12 @@ describe("bannerText", () => {
     });
   });
 
-  test("says every check passed when nothing failed or runs", () => {
+  test("counts the passed checks, not the validators, when nothing failed or runs", () => {
+    // GIVEN
+    const state = IDLE;
+
     // WHEN
-    const banner = bannerText(IDLE);
+    const banner = bannerText(state);
 
     // THEN
     expect(banner).toEqual({ tone: "passed", headline: "All 8 checks passed", details: "" });
@@ -59,7 +64,12 @@ describe("bannerText", () => {
 
   test("tells a visitor who is not signed in why nothing can run", () => {
     // GIVEN
-    const state = { ...IDLE, checkCount: 0, blocked: "Sign in to run checks" };
+    const state = {
+      ...IDLE,
+      hasValidators: false,
+      checkCount: 0,
+      blocked: "Sign in to run checks",
+    };
 
     // WHEN
     const banner = bannerText(state);
@@ -69,6 +79,36 @@ describe("bannerText", () => {
       tone: "none",
       headline: "No checks have run yet",
       details: "Sign in to run checks",
+    });
+  });
+
+  test("says the requested checks are starting on a proposed change that has none yet", () => {
+    // GIVEN
+    const state = { ...IDLE, hasValidators: false, checkCount: 0, isStarting: true };
+
+    // WHEN
+    const banner = bannerText(state);
+
+    // THEN
+    expect(banner).toEqual({
+      tone: "running",
+      headline: "No checks have run yet",
+      details: "Starting the requested checks…",
+    });
+  });
+
+  test("says a check failed to run, not that every check passed, when it recorded no failed check", () => {
+    // GIVEN
+    const state = { ...IDLE, failedToRunCount: 1 };
+
+    // WHEN
+    const banner = bannerText(state);
+
+    // THEN
+    expect(banner).toEqual({
+      tone: "failed",
+      headline: "1 check failed to run",
+      details: "Run all in its menu runs it again",
     });
   });
 });

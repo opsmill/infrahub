@@ -14,6 +14,17 @@ describe("validatorsPollInterval", () => {
     expect(interval).toBe(1000);
   });
 
+  test("polls every 5 seconds just after a request once a validator runs", () => {
+    // GIVEN
+    const state = { sinceRequest: 2000, isRunning: true };
+
+    // WHEN
+    const interval = validatorsPollInterval(state);
+
+    // THEN
+    expect(interval).toBe(5000);
+  });
+
   test("polls every 5 seconds later in the wait for the validators to start", () => {
     // GIVEN
     const state = { sinceRequest: 30_000, isRunning: false };

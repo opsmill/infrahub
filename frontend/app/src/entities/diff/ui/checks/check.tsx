@@ -10,11 +10,9 @@ import { CodeViewer } from "@/shared/components/editor/code/code-viewer";
 import { List } from "@/shared/components/table/list";
 import { classNames } from "@/shared/utils/common";
 
-import {
-  type CheckItem,
-  isUnresolved,
-  VALIDATION_CONCLUSIONS,
-} from "@/entities/diff/domain/model/check";
+import { VALIDATION_CONCLUSIONS } from "@/entities/diff/domain/model/check";
+import { isUnresolved } from "@/entities/diff/domain/rules/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import { DataIntegrityConflicts } from "@/entities/diff/ui/checks/data-integrity-conflicts";
 import { SchemaIntegrityConflicts } from "@/entities/diff/ui/checks/schema-integrity-conflicts";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
@@ -23,11 +21,12 @@ import {
   GuardedButton,
   HIT_AREA,
   HoverReveal,
-  RunningIcon,
   type ScopeAction,
+  StateIcon,
   TEXT_LINK,
 } from "./checks-actions";
 import { checkNameOf, targetOf } from "./checks-text";
+import type { RunState } from "./use-run-tracker";
 
 type CheckState = "queued" | "running" | "failed" | "passed";
 
@@ -44,15 +43,8 @@ const INFO_COLUMNS = [
   { name: "origin", label: "Origin" },
 ];
 
-function CheckStateIcon({ state }: { state: CheckState }) {
-  if (state === "queued" || state === "running") return <RunningIcon />;
-  if (state === "failed")
-    return <Icon icon="mdi:warning" className="text-base text-danger-strong" />;
-  return <Icon icon="mdi:check-circle-outline" className="text-base text-success-strong" />;
-}
-
-const stateOf = (check: CheckItem, isRunning: boolean, isQueued: boolean): CheckState => {
-  if (isQueued) return "queued";
+const stateOf = (check: CheckItem, isRunning: boolean, runState?: RunState): CheckState => {
+  if (runState) return runState;
   const conclusion = check.conclusion?.value;
   if (isRunning && (!conclusion || conclusion === VALIDATION_CONCLUSIONS.UNKNOWN)) return "running";
   return isUnresolved(check) ? "failed" : "passed";
@@ -67,18 +59,18 @@ const conflictsOf = (check: CheckItem) =>
 export function CheckCard({
   check,
   isRunning,
-  isQueued,
+  runState,
   action,
 }: {
   check: CheckItem;
   isRunning: boolean;
-  /** A run was requested for this check and the backend has not queued it yet. */
-  isQueued: boolean;
+  /** The state of a run requested for this check, which the check's own result does not show yet. */
+  runState?: RunState;
   action?: ScopeAction;
 }) {
   const [showMessage, setShowMessage] = React.useState(false);
   const schemaKindLabel = useAtomValue(schemaKindLabelState);
-  const state = stateOf(check, isRunning, isQueued);
+  const state = stateOf(check, isRunning, runState);
   const name = checkNameOf(check);
   const target = targetOf(check);
   const message = check.message?.value;
@@ -94,7 +86,7 @@ export function CheckCard({
     >
       <Row className="items-start">
         <span className="mt-1.5 flex shrink-0">
-          <CheckStateIcon state={state} />
+          <StateIcon tone={state === "queued" ? "running" : state} />
         </span>
         <span className="wrap-anywhere line-clamp-2 min-w-0 flex-1 py-1" title={name}>
           {target}
@@ -124,32 +116,21 @@ export function CheckCard({
             />
           </Popover>
         </PopoverTrigger>
-        {action?.key === "retry" && (
-          <GuardedButton
-            size="xs"
-            variant="outline"
-            className="shrink-0"
-            reason={action.reason}
-            aria-label={`Retry ${target}`}
-            onPress={action.onPress}
-          >
-            <Icon icon="mdi:reload" />
-            Retry
-          </GuardedButton>
-        )}
-        {action?.key === "run" && (
-          <HoverReveal group="card" showOnTouch>
+        {action && (
+          // One button for both actions keeps keyboard focus on it when a retried check passes.
+          <HoverReveal group="card" showOnTouch isShown={action.key === "retry"}>
             <GuardedButton
               size="xs"
-              shape="square"
-              variant="ghost"
-              className={HIT_AREA}
+              shape={action.key === "retry" ? undefined : "square"}
+              variant={action.key === "retry" ? "outline" : "ghost"}
+              className={action.key === "retry" ? undefined : HIT_AREA}
               reason={action.reason}
-              tooltip="Render again"
-              aria-label={`Render ${target} again`}
+              tooltip={action.key === "retry" ? undefined : "Render again"}
+              aria-label={action.key === "retry" ? `Retry ${target}` : `Render ${target} again`}
               onPress={action.onPress}
             >
               <Icon icon="mdi:reload" />
+              {action.key === "retry" && "Retry"}
             </GuardedButton>
           </HoverReveal>
         )}

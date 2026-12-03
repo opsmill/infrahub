@@ -1,5 +1,6 @@
 import type { getValidatorDetailsFromApi } from "@/entities/diff/api/get-validator-details-from-api";
-import type { CheckItem, ValidatorItem } from "@/entities/diff/domain/model/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 type ArtifactValidator = Extract<ValidatorItem, { __typename: "CoreArtifactValidator" }>;
 type OtherValidator = Exclude<ValidatorItem, { __typename: "CoreArtifactValidator" }>;
@@ -18,6 +19,7 @@ export function generateArtifactValidator(
     completed_at: { value: "2026-01-01T00:00:01Z" },
     checks: { count: 10 },
     failed_checks: { count: 2 },
+    unknown_checks: { count: 0 },
     definition: {
       node: {
         __typename: "CoreArtifactDefinition",
@@ -43,6 +45,7 @@ export function generateOtherValidator(
     completed_at: { value: "2026-01-01T00:00:01Z" },
     checks: { count: 1 },
     failed_checks: { count: 0 },
+    unknown_checks: { count: 0 },
     ...overrides,
   };
 }
@@ -70,7 +73,7 @@ export function generateGeneratorCheck(overrides: Partial<ArtifactCheck> = {}): 
       kind: { value: "GeneratorDefinition" },
       ...overrides,
     }),
-    __typename: "CoreStandardCheck",
+    __typename: "CoreGeneratorCheck",
   };
 }
 

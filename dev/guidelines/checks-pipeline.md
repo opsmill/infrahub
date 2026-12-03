@@ -23,14 +23,20 @@ For example, when adding failed-first ordering to artifact checks, inspect the s
 query. If the same ordering applies to other validators, cover them through the shared query and
 verify ordering across pagination. Assess retry eligibility separately from result ordering.
 
-## Behavior a client of the run-check mutation must handle
+## Rules for a client of the run-check mutation
 
-- `CoreProposedChangeRunCheck` submits a workflow and returns `ok` before any validator is queued
-  (`backend/infrahub/graphql/mutations/proposed_change.py`), so a view that waits for the result
-  polls the validator list for a while after the request, not only while a validator runs.
-- `check_type: USER` and `check_type: REPOSITORY` start the same repository checks flow
-  (`run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py`). Requesting both
-  runs that flow twice.
-- A failed-only artifact retry (`retry_failed_only`) of a definition whose previous run has not
-  completed is refused inside the workflow, after the mutation returned `ok`
-  (`_ensure_failed_retry_is_possible`). Disable that retry while the definition runs.
+- Keep polling the validator list for a while after a request, not only while a validator runs:
+  `CoreProposedChangeRunCheck` submits a workflow and returns `ok` before any validator is queued
+  (`backend/infrahub/graphql/mutations/proposed_change.py`).
+- Send `check_type: USER` or `check_type: REPOSITORY`, never both: they start the same repository
+  checks flow (`run_proposed_change_pipeline` in `backend/infrahub/proposed_change/tasks.py`), so
+  both requests run it twice.
+- Disable a failed-only artifact retry (`retry_failed_only`) while the definition runs: the
+  workflow refuses it after the mutation returned `ok` (`_ensure_failed_retry_is_possible`).
+- Do not count a check whose conclusion is `unknown` as failed while its validator runs: the checks
+  being rendered have that conclusion until their result arrives.
+- Do not expect every validator of a requested check type to run, and end a pending state when the
+  wait for it ends: the pipeline skips the data integrity check when the branch changes no node
+  (`has_node_changes`), skips the schema integrity check when it changes no data
+  (`has_data_changes`), and, for a source branch synced with Git, runs only the repository checks
+  when a Git repository has merge conflicts (`_validate_repository_merge_conflicts`).

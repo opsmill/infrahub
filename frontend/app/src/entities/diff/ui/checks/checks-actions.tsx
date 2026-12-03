@@ -13,6 +13,8 @@ import type React from "react";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
+import type { StateTone } from "./checks-text";
+
 export type ScopeAction = {
   key: "retry" | "run";
   label: string;
@@ -42,16 +44,19 @@ const REVEAL_BY_GROUP = {
 export function HoverReveal({
   group,
   showOnTouch,
+  isShown = false,
   children,
 }: {
   group: keyof typeof REVEAL_BY_GROUP;
   showOnTouch: boolean;
+  isShown?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div
       className={classNames(
-        "shrink-0 opacity-0 transition-opacity duration-100 ease-out motion-reduce:transition-none",
+        "shrink-0 transition-opacity duration-100 ease-out motion-reduce:transition-none",
+        isShown ? "opacity-100" : "opacity-0",
         "has-[[aria-expanded=true]]:opacity-100",
         REVEAL_BY_GROUP[group],
         showOnTouch
@@ -70,6 +75,21 @@ export function RunningIcon() {
     <span aria-hidden="true" className="flex shrink-0">
       <Spinner className="size-4" />
     </span>
+  );
+}
+
+export function StateIcon({ tone }: { tone: StateTone }) {
+  if (tone === "running") return <RunningIcon />;
+  if (tone === "failed") {
+    return <Icon icon="mdi:warning" className="shrink-0 text-base text-danger-strong" />;
+  }
+  if (tone === "passed") {
+    return (
+      <Icon icon="mdi:check-circle-outline" className="shrink-0 text-base text-success-strong" />
+    );
+  }
+  return (
+    <Icon icon="mdi:information-outline" className="shrink-0 text-base text-foreground-muted" />
   );
 }
 

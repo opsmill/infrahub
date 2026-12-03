@@ -1,28 +1,23 @@
 import { Cell, Pie, PieChart, Tooltip, type TooltipContentProps } from "recharts";
 import type { NameType, ValueType } from "recharts/types/component/DefaultTooltipContent";
+import { sumBy } from "remeda";
 
 import { Col, Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { CATEGORIES, VALIDATOR_KINDS } from "@/entities/diff/domain/model/check";
 import {
-  CATEGORIES,
   failedCountOf,
+  hasFailedToRun,
   hasPassed,
   isValidatorRunning,
-  VALIDATOR_KINDS,
-  type ValidatorItem,
-} from "@/entities/diff/domain/model/check";
+} from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
-import { GuardedButton, RunningIcon } from "./checks-actions";
-import {
-  type BannerTone,
-  bannerText,
-  formatCount,
-  KIND_LABELS,
-  plural,
-  sumOf,
-} from "./checks-text";
+import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
+import { bannerText, KIND_LABELS, plural } from "./checks-text";
 import type { useCheckActions } from "./use-check-actions";
 
 type Slice = { name: string; value: number; word?: string; className?: string };
@@ -107,21 +102,6 @@ export function ChecksPies({ validators }: { validators: ValidatorItem[] }) {
   );
 }
 
-function BannerIcon({ tone }: { tone: BannerTone }) {
-  if (tone === "running") return <RunningIcon />;
-  if (tone === "failed") {
-    return <Icon icon="mdi:warning" className="shrink-0 text-base text-danger-strong" />;
-  }
-  if (tone === "passed") {
-    return (
-      <Icon icon="mdi:check-circle-outline" className="shrink-0 text-base text-success-strong" />
-    );
-  }
-  return (
-    <Icon icon="mdi:information-outline" className="shrink-0 text-base text-foreground-muted" />
-  );
-}
-
 export function ChecksSummary({
   validators,
   actions,
@@ -130,24 +110,23 @@ export function ChecksSummary({
   actions: ReturnType<typeof useCheckActions>;
 }) {
   const { summary, tracker, blocked } = actions;
-  const totalFailed = sumOf(validators, failedCountOf);
-  const waitingCount = totalFailed - summary.retryableCount;
-  const retryingCount = sumOf(tracker.retries, (retry) => retry.checkCount);
-  const retryingText =
-    retryingCount > 0 ? `Retrying ${plural(retryingCount, "check", "checks")}…` : undefined;
+  const totalFailed = sumBy(validators, failedCountOf);
+  const retryingCount = sumBy(tracker.started, (run) => run.checkCount);
   const failedByCategory = CATEGORIES.map((category) => ({
     label: category.label,
-    count: sumOf(
+    count: sumBy(
       validators.filter((v) => category.kinds.includes(v.__typename)),
       failedCountOf
     ),
   })).filter((group) => group.count > 0);
   const banner = bannerText({
-    checkCount: validators.length,
+    hasValidators: validators.length > 0,
+    checkCount: sumBy(validators, (v) => v.checks.count),
     failedByCategory,
+    failedToRunCount: validators.filter(hasFailedToRun).length,
     retryingCount,
-    waitingCount,
-    isStarting: actions.isRequestPending || validators.some(actions.isStarting),
+    waitingCount: totalFailed - summary.retryableCount,
+    isStarting: tracker.hasUnstarted,
     isRunning: validators.some(isValidatorRunning),
     blocked,
   });
@@ -155,7 +134,7 @@ export function ChecksSummary({
   return (
     <Row className="mx-4 mb-3 flex-wrap gap-x-4 gap-y-2 rounded-md bg-content px-4 py-3">
       <Row className="min-w-72 flex-1 gap-3">
-        <BannerIcon tone={banner.tone} />
+        <StateIcon tone={banner.tone} />
         {/* Two lines tall in every state, so the list does not move while checks are retried. */}
         <Col className="min-h-10 justify-center gap-0">
           <p className="font-semibold tabular-nums">{banner.headline}</p>
@@ -164,7 +143,7 @@ export function ChecksSummary({
           )}
         </Col>
       </Row>
-      {(totalFailed > 0 || retryingText) && (
+      {(totalFailed > 0 || retryingCount > 0) && (
         <GuardedButton
           variant="outline"
           size="sm"
@@ -178,7 +157,7 @@ export function ChecksSummary({
           }
           onPress={summary.retry}
         >
-          {summary.retryableCount === 0 && retryingText ? (
+          {summary.retryableCount === 0 && retryingCount > 0 ? (
             <>
               <RunningIcon />
               Retrying…
@@ -186,7 +165,7 @@ export function ChecksSummary({
           ) : (
             <>
               <Icon icon="mdi:reload" />
-              Retry {formatCount(summary.retryableCount || totalFailed)} failed
+              Retry {formatNumberDisplay(summary.retryableCount || totalFailed)} failed
             </>
           )}
         </GuardedButton>

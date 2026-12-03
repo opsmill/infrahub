@@ -14,21 +14,23 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Link } from "@/shared/components/ui/link";
 import { Pagination } from "@/shared/components/ui/pagination";
 import usePagination from "@/shared/hooks/usePagination";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
 import {
-  type CheckItem,
   failedCountOf,
+  hasId,
   isArtifactValidator,
-  isCheckItem,
   isValidatorRunning,
-  type ValidatorItem,
-} from "@/entities/diff/domain/model/check";
+} from "@/entities/diff/domain/rules/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetValidatorDetails } from "@/entities/diff/ui/queries/get-validator-details.query";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 import { CheckCard } from "./check";
 import { ActionsMenu, type ScopeAction } from "./checks-actions";
-import { formatCount, KIND_LABELS, nameOf, plural } from "./checks-text";
+import { KIND_LABELS, nameOf, plural } from "./checks-text";
+import type { RunState } from "./use-run-tracker";
 import { ValidatorStateIcon } from "./validator";
 
 const INFO_COLUMNS = [
@@ -113,7 +115,7 @@ function ValidatorHeader({
         )}
         {failed > 0 && (
           <Badge variant="red" className="shrink-0 tabular-nums">
-            {formatCount(failed)} failed
+            {formatNumberDisplay(failed)} failed
           </Badge>
         )}
         <ValidatorInfo validator={validator} />
@@ -127,12 +129,12 @@ function ValidatorChecks({
   validator,
   runCount,
   checkAction,
-  isCheckQueued,
+  runStateOf,
 }: {
   validator: ValidatorItem;
   runCount: number;
   checkAction: (check: CheckItem) => ScopeAction | undefined;
-  isCheckQueued: (check: CheckItem) => boolean;
+  runStateOf: (check: CheckItem) => RunState | undefined;
 }) {
   const paginationKey = `validator-checks-${validator.id}`;
   const [pagination] = usePagination({ urlKey: paginationKey });
@@ -155,7 +157,7 @@ function ValidatorChecks({
     return <ErrorScreen message="The checks could not be loaded. Reload the page to try again." />;
   }
 
-  const checks = (data.checks.edges ?? []).map((edge) => edge?.node).filter(isCheckItem);
+  const checks = (data.checks.edges ?? []).map((edge) => edge?.node).filter(hasId);
   if (checks.length === 0) {
     return (
       <Col className="gap-0">
@@ -192,7 +194,7 @@ function ValidatorChecks({
               key={check.id}
               check={check}
               isRunning={running}
-              isQueued={isCheckQueued(check)}
+              runState={runStateOf(check)}
               action={withPinnedPage(checkAction(check))}
             />
           ))}
@@ -209,14 +211,14 @@ export function ValidatorDetails({
   isStarting,
   actions,
   checkAction,
-  isCheckQueued,
+  runStateOf,
 }: {
   validator: ValidatorItem;
   runCount: number;
   isStarting: boolean;
   actions: ScopeAction[];
   checkAction: (check: CheckItem) => ScopeAction | undefined;
-  isCheckQueued: (check: CheckItem) => boolean;
+  runStateOf: (check: CheckItem) => RunState | undefined;
 }) {
   return (
     <section
@@ -228,7 +230,7 @@ export function ValidatorDetails({
         validator={validator}
         runCount={runCount}
         checkAction={checkAction}
-        isCheckQueued={isCheckQueued}
+        runStateOf={runStateOf}
       />
     </section>
   );
