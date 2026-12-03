@@ -5,9 +5,12 @@ from typing import TYPE_CHECKING, Self
 from graphene import Boolean, Field, InputObjectType, Mutation, String
 
 from infrahub import lock
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
+from infrahub.core.branch import Branch
 from infrahub.core.constants import RESTRICTED_NAMESPACES, GlobalPermissions
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.events import EventMeta
@@ -25,7 +28,6 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
     from infrahub.services import InfrahubServices
 
     from ..initialization import GraphqlContext
@@ -315,6 +317,12 @@ async def update_registry(
     context: InfrahubContext,
 ) -> None:
     async with lock.registry.global_schema_lock():
+        # A merge that started or ended while this mutation waited for the lock changed the branch after the gate.
+        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
+            branch=stored_branch
+        )
+
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
 
         # We create a copy of the existing branch schema to do some validation before loading it.
