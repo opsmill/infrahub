@@ -28,6 +28,7 @@ from infrahub.core.constants import HashableModelState, SchemaPathType
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, SchemaWarning, SchemaWarningKind, SchemaWarningType
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters, get_attribute_parameters_class_for_kind
+from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -101,10 +102,12 @@ class _PayloadWalk:
     values_set: set[SchemaPath] = field(default_factory=set)
     listed_elements: set[SchemaPath] = field(default_factory=set)
     optional_keys: list[tuple[str, str, bool | None]] = field(default_factory=list)
+    stored_ids: dict[SchemaPath, str] = field(default_factory=dict)
 
     def walk_kind(self, definition: Any, kind: Any, read_only: frozenset[str]) -> None:
         if not isinstance(definition, dict) or not isinstance(kind, str):
             return
+        self._record_id(path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind), definition=definition)
         for key, value in definition.items():
             if value is None and key not in read_only:
                 self.ignored.append(
@@ -121,6 +124,9 @@ class _PayloadWalk:
         if _is_removed(attribute):
             return
         self.listed_elements.add(SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=name))
+        self._record_id(
+            path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=name), definition=attribute
+        )
         self.optional_keys.append((kind, name, _optional_value(attribute.get(OPTIONAL_FIELD))))
 
         def path(property_name: str) -> SchemaPath:
@@ -149,6 +155,10 @@ class _PayloadWalk:
         if _is_removed(relationship):
             return
         self.listed_elements.add(SchemaPath(path_type=SchemaPathType.RELATIONSHIP, schema_kind=kind, field_name=name))
+        self._record_id(
+            path=SchemaPath(path_type=SchemaPathType.RELATIONSHIP, schema_kind=kind, field_name=name),
+            definition=relationship,
+        )
         for key, value in relationship.items():
             if key in RELATIONSHIP_READ_ONLY_FIELDS:
                 continue
@@ -159,6 +169,10 @@ class _PayloadWalk:
                 self._record(path=path, value=value)
             elif value is None:
                 self.ignored.append(path)
+
+    def _record_id(self, path: SchemaPath, definition: dict[str, Any]) -> None:
+        if isinstance(stored_id := definition.get("id"), str):
+            self.stored_ids[path] = stored_id
 
     def _record(self, path: SchemaPath, value: Any) -> None:
         if value is None:
@@ -173,6 +187,7 @@ class _PayloadWalk:
             values_set=frozenset(self.values_set),
             listed_elements=frozenset(self.listed_elements),
             optional_keys=tuple(self.optional_keys),
+            stored_ids=tuple(self.stored_ids.items()),
         )
 
 
@@ -194,6 +209,9 @@ class SchemaFieldClears:
 
     optional_keys: tuple[tuple[str, str, bool | None], ...] = ()
     """The kind, name and `optional` value of each attribute, with None when the key is missing."""
+
+    stored_ids: tuple[tuple[SchemaPath, str], ...] = ()
+    """The `id` that the files give a node, generic, attribute or relationship, keyed by its path without a property name."""
 
     @classmethod
     def from_payload(cls, payload: dict[str, Any]) -> SchemaFieldClears:
@@ -234,6 +252,7 @@ class SchemaFieldClears:
             values_set=self.values_set | later.values_set,
             listed_elements=self.listed_elements | later.listed_elements,
             optional_keys=tuple((kind, name, value) for (kind, name), value in optional_keys.items()),
+            stored_ids=tuple({**dict(self.stored_ids), **dict(later.stored_ids)}.items()),
         )
 
     def sets_value(self, path: SchemaPath) -> bool:
@@ -270,14 +289,15 @@ class SchemaFieldClearer:
 
         `before` is the schema before the load and is never changed.
         """
+        stored = _StoredSchema(schema=before, stored_ids=dict(clears.stored_ids))
         cleared, number_pool_warnings = self._clear(candidate=candidate, paths=clears.clears)
-        self._set_optional(before=before, candidate=candidate, optional_keys=clears.optional_keys)
+        self._set_optional(stored=stored, candidate=candidate, optional_keys=clears.optional_keys)
         return SchemaFieldClearResult(
             cleared=frozenset(cleared),
             warnings=[
                 *number_pool_warnings,
                 *self._ignored_warnings(paths=clears.ignored),
-                *self._kept_value_warnings(before=before, candidate=candidate, clears=clears),
+                *self._kept_value_warnings(stored=stored, candidate=candidate, clears=clears),
             ],
         )
 
@@ -372,7 +392,7 @@ class SchemaFieldClearer:
         return []
 
     def _set_optional(
-        self, before: SchemaBranch, candidate: SchemaBranch, optional_keys: tuple[tuple[str, str, bool | None], ...]
+        self, stored: _StoredSchema, candidate: SchemaBranch, optional_keys: tuple[tuple[str, str, bool | None], ...]
     ) -> None:
         keys_by_kind: dict[str, list[tuple[str, bool | None]]] = {}
         for kind, name, value in optional_keys:
@@ -382,16 +402,17 @@ class SchemaFieldClearer:
             if not candidate.has(name=kind):
                 continue
             node = candidate.get(name=kind)
-            before_node = before.get(name=kind, duplicate=False) if before.has(name=kind) else None
             changed = False
             for name, value in keys:
                 attribute = node.get_attribute_or_none(name=name)
                 if attribute is None:
                     continue
                 optional = value
-                if optional is None and before_node is not None:
-                    before_attribute = before_node.get_attribute_or_none(name=name)
-                    optional = before_attribute.optional if before_attribute is not None else None
+                if optional is None:
+                    stored_attribute = stored.get_element(
+                        SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=name)
+                    )
+                    optional = stored_attribute.optional if isinstance(stored_attribute, AttributeSchema) else None
                 if optional is None or attribute.optional == optional:
                     continue
                 attribute.optional = optional
@@ -418,14 +439,14 @@ class SchemaFieldClearer:
         ]
 
     def _kept_value_warnings(
-        self, before: SchemaBranch, candidate: SchemaBranch, clears: SchemaFieldClears
+        self, stored: _StoredSchema, candidate: SchemaBranch, clears: SchemaFieldClears
     ) -> list[SchemaWarning]:
         stated = {*clears.clears, *clears.values_set}
         grouped: dict[str, list[SchemaWarningKind]] = {}
         for element in sorted(
             clears.listed_elements, key=lambda path: (path.schema_kind, path.path_type.value, path.field_name or "")
         ):
-            for field_path in self._kept_field_paths(before=before, candidate=candidate, element=element):
+            for field_path in self._kept_field_paths(stored=stored, candidate=candidate, element=element):
                 if element.model_copy(update={"property_name": field_path}) in stated:
                     continue
                 grouped.setdefault(field_path, []).append(
@@ -440,14 +461,14 @@ class SchemaFieldClearer:
             for field_path, kinds in sorted(grouped.items())
         ]
 
-    def _kept_field_paths(self, before: SchemaBranch, candidate: SchemaBranch, element: SchemaPath) -> list[str]:
+    def _kept_field_paths(self, stored: _StoredSchema, candidate: SchemaBranch, element: SchemaPath) -> list[str]:
         """Return each clearable field path of an element that holds a value in `candidate`.
 
         Returns nothing for a new element or an inherited one, and never returns the parameters of a `NumberPool` attribute.
         """
-        if not before.has(name=element.schema_kind) or not candidate.has(name=element.schema_kind):
+        if not candidate.has(name=element.schema_kind):
             return []
-        before_element = _find_element(node=before.get(name=element.schema_kind, duplicate=False), path=element)
+        before_element = stored.get_element(element)
         candidate_element = _find_element(node=candidate.get(name=element.schema_kind, duplicate=False), path=element)
         if before_element is None or candidate_element is None or candidate_element.inherited:
             return []
@@ -466,6 +487,49 @@ class SchemaFieldClearer:
                 }
             )
         return [field_path for field_path, value in values.items() if value is not None]
+
+
+class _StoredSchema:
+    """The schema before the load, where an element is found by the `id` the files give it, otherwise by its name.
+
+    A file renames a node or an element by giving its stored `id` with a new name.
+    """
+
+    def __init__(self, schema: SchemaBranch, stored_ids: dict[SchemaPath, str]) -> None:
+        self.schema = schema
+        self.stored_ids = stored_ids
+        self.elements_by_id = schema.get_schema_element_ids() if stored_ids else {}
+
+    def get_element(self, path: SchemaPath) -> AttributeSchema | RelationshipSchema | None:
+        """Return the stored attribute or relationship of the path, which carries no property name."""
+        element_type = (
+            SchemaElementType.ATTRIBUTE
+            if path.path_type == SchemaPathType.ATTRIBUTE
+            else SchemaElementType.RELATIONSHIP
+        )
+        kind, name = path.schema_kind, path.field_name
+        if (element := self._stored_element(path=path, element_types=(element_type,))) is not None:
+            kind, name = element.kind, element.field_name
+        elif (
+            node := self._stored_element(
+                path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=path.schema_kind),
+                element_types=(SchemaElementType.NODE, SchemaElementType.GENERIC),
+            )
+        ) is not None:
+            kind = node.kind
+        if not self.schema.has(name=kind):
+            return None
+        return _find_element(
+            node=self.schema.get(name=kind, duplicate=False),
+            path=SchemaPath(path_type=path.path_type, schema_kind=kind, field_name=name),
+        )
+
+    def _stored_element(
+        self, path: SchemaPath, element_types: tuple[SchemaElementType, ...]
+    ) -> StoredSchemaElement | None:
+        stored_id = self.stored_ids.get(path)
+        element = self.elements_by_id.get(stored_id) if stored_id is not None else None
+        return element if element is not None and element.element_type in element_types else None
 
 
 def _append_once(items: list[tuple[str, str, str]], item: tuple[str, str, str]) -> None:

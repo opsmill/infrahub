@@ -431,6 +431,84 @@ def test_a_missing_optional_key_keeps_the_stored_value_of_an_existing_attribute(
     assert result.warnings == []
 
 
+DEVICE_ID = "device-id"
+NAME_ID = "name-id"
+PART_NUMBER_ID = "part-number-id"
+MACHINE_KIND = "TestingMachine"
+
+
+def _with_ids(before: SchemaBranch) -> SchemaBranch:
+    """Return a copy of `before` whose device and two of its attributes have a stored ID."""
+    stored = before.duplicate()
+    device = stored.get(name=TestKind.DEVICE)
+    device.id = DEVICE_ID
+    device.get_attribute(name="name").id = NAME_ID
+    device.get_attribute(name="part_number").id = PART_NUMBER_ID
+    stored.set(name=TestKind.DEVICE, schema=device)
+    return stored
+
+
+def test_a_missing_optional_key_keeps_the_stored_value_of_an_attribute_renamed_by_id(before: SchemaBranch) -> None:
+    stored = _with_ids(before)
+    candidate = stored.duplicate()
+    device = candidate.get(name=TestKind.DEVICE)
+    renamed = device.get_attribute(name="part_number")
+    renamed.name = "part_code"
+    renamed.optional = False
+    candidate.set(name=TestKind.DEVICE, schema=device)
+
+    result = SchemaFieldClearer().apply(
+        before=stored,
+        candidate=candidate,
+        clears=_device_file({"id": PART_NUMBER_ID, "name": "part_code", "kind": "Text"}),
+    )
+
+    assert _attribute(candidate, "part_code").optional is True
+    assert result.warnings == []
+
+
+def test_a_missing_optional_key_keeps_the_stored_value_on_a_node_renamed_by_id(before: SchemaBranch) -> None:
+    stored = _with_ids(before)
+    candidate = stored.duplicate()
+    machine = candidate.get(name=TestKind.DEVICE)
+    machine.name = "Machine"
+    machine.get_attribute(name="part_number").optional = False
+    candidate.set(name=MACHINE_KIND, schema=machine)
+
+    SchemaFieldClearer().apply(
+        before=stored,
+        candidate=candidate,
+        clears=_file(
+            [
+                {
+                    "id": DEVICE_ID,
+                    "name": "Machine",
+                    "namespace": "Testing",
+                    "attributes": [{"name": "part_number", "kind": "Text"}],
+                }
+            ]
+        ),
+    )
+
+    assert _attribute(candidate, "part_number", kind=MACHINE_KIND).optional is True
+
+
+def test_an_attribute_renamed_by_id_gets_a_kept_value_warning(before: SchemaBranch) -> None:
+    stored = _with_ids(before)
+    candidate = stored.duplicate()
+    device = candidate.get(name=TestKind.DEVICE)
+    device.get_attribute(name="name").name = "hostname"
+    candidate.set(name=TestKind.DEVICE, schema=device)
+
+    result = SchemaFieldClearer().apply(
+        before=stored,
+        candidate=candidate,
+        clears=_device_file({"id": NAME_ID, "name": "hostname", "kind": "Text", "unique": True}),
+    )
+
+    assert result.warnings == [_kept_value("parameters.regex", (TestKind.DEVICE, "hostname"))]
+
+
 def test_ignored_nulls_give_one_warning_per_field_name(before: SchemaBranch) -> None:
     candidate = before.duplicate()
     clears = _file(

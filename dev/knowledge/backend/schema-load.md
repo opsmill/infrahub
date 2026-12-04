@@ -49,6 +49,7 @@ their own warning. It records:
 - `values_set`: each allow-listed field set to a value; a value on a deprecated top-level field counts
   as the field of the same name inside `parameters`
 - `listed_elements`: each attribute and relationship the file lists
+- `stored_ids`: the `id` that the file gives a node, generic, attribute or relationship
 - `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing. The value
   is converted to a bool as the load converts it, so `"false"`, `"no"` and `0` are recorded as `False`
 
@@ -106,7 +107,9 @@ A missing `optional` key on an attribute keeps the stored value; only `optional:
 attribute required. A missing key loads as `optional: false`, and processing sets `optional: true` on
 every attribute with a default value, so without the rule clearing `default_value` would make the
 attribute required. The clearer sets `optional` from the file when the key is present, and from
-the branch schema before the load when it is missing. A new attribute without the key keeps the value
+the branch schema before the load when it is missing. It finds the attribute in that schema by the `id`
+the file gives the attribute or its node, so a rename by `id` keeps the stored value, and otherwise by
+name. The `kept_value` warnings find the stored element the same way. A new attribute without the key keeps the value
 the load gives it.
 
 `infrahubctl schema format --strip-defaults` keeps `optional: false` on attributes for the same

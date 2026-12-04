@@ -670,6 +670,32 @@ async def test_an_optional_attribute_stays_optional_when_the_file_has_no_optiona
     assert (status["default_value"], status["optional"]) == (None, True)
 
 
+async def test_an_optional_attribute_renamed_by_id_stays_optional_when_the_file_has_no_optional_key(
+    load_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    def widget_with(attribute: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "version": "1.0",
+            "nodes": [
+                {
+                    "name": "Widget",
+                    "namespace": "Test",
+                    "attributes": [{"name": "name", "kind": "Text"}, attribute],
+                }
+            ],
+        }
+
+    with load_client:
+        _load(load_client, admin_headers, widget_with({"name": "note", "kind": "Text", "optional": True}))
+        note_id = _attribute(_read_widget(load_client, admin_headers), "note")["id"]
+        body = _load(load_client, admin_headers, widget_with({"id": note_id, "name": "remark", "kind": "Text"}))
+        widget = _read_widget(load_client, admin_headers)
+
+    assert body["schema_updated"] is True
+    assert {attribute["name"] for attribute in widget["attributes"]} == {"name", "remark"}
+    assert (_attribute(widget, "remark")["id"], _attribute(widget, "remark")["optional"]) == (note_id, True)
+
+
 async def test_an_optional_false_key_makes_an_optional_attribute_required(
     load_client: TestClient, admin_headers: dict[str, str]
 ) -> None:
