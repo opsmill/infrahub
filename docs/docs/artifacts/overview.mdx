@@ -80,12 +80,19 @@ For step-by-step instructions, see [Composing artifact content](./content-compos
 
 ## When artifacts regenerate
 
-An artifact is the cached output of a Transformation, so Infrahub regenerates it when its inputs change. Four kinds of change trigger regeneration or cleanup:
+An artifact is the cached output of a Transformation. Infrahub regenerates artifacts during a generation run over an artifact definition. Changing data, or adding and removing group members, does not start a run on its own, on any branch. A run starts when:
 
-- **The target's data changes** — a node read by the artifact's GraphQL query is modified, so that target's artifact is regenerated.
-- **A new target joins the group** — an artifact is generated for the new member; existing artifacts are left untouched.
-- **A target leaves the group** — the former member's artifact is deleted on the next generation pass over the definition (for example after the change merges), so no stale artifact is left behind.
-- **The definition's code or configuration changes** — when a proposed change commits to a linked repository, Infrahub regenerates an artifact only if the change touches that definition's GraphQL query, its Transformation's [dependency closure](../transformations/overview#dependency-tracking-and-regeneration), or the artifact definition itself. An unrelated commit — a README edit, or a helper no Transformation uses — regenerates nothing, once the Transformation is precise enough to say so: a Python Transformation that has not declared [`watch`](../git-integration/infrahub-yml#declaring-extra-dependencies-with-watch) regenerates on every commit, because Infrahub cannot rule out a dependency it has no way to see.
+- **A Proposed Change pipeline runs**: Infrahub regenerates the artifacts the change affects, on the source branch.
+- **A branch is merged**: Infrahub regenerates the artifacts the merge affected, on the target branch. See [What happens after a merge](#what-happens-after-a-merge).
+- **An artifact definition is created or updated**: Infrahub regenerates the artifact of every current member of the target group. Importing a repository commit that changes the definition has the same effect.
+- **You request a run**: click **Generate** on an artifact definition to regenerate the artifact of every member, or **Re-generate** on an artifact to regenerate only that one. The same is available through `POST /api/artifact/generate/{artifact_definition_id}`.
+
+A run handles each target as follows:
+
+- **The target's data changed**: the run renders the artifact from the new data.
+- **A new target joined the group**: the run generates an artifact for the new member.
+- **A target left the group**: Infrahub deletes the former member's artifact only during a run that covers every current member, such as creating or updating the definition or clicking **Generate**. Until then, the artifact stays.
+- **The definition's code or configuration changed**: when a proposed change commits to a linked repository, Infrahub regenerates an artifact only if the change touches that definition's GraphQL query, its Transformation's [dependency closure](../transformations/overview#dependency-tracking-and-regeneration), or the artifact definition itself. An unrelated commit (a README edit, or a helper no Transformation uses) regenerates nothing, once the Transformation is precise enough to say so: a Python Transformation that has not declared [`watch`](../git-integration/infrahub-yml#declaring-extra-dependencies-with-watch) regenerates on every commit, because Infrahub cannot rule out a dependency it has no way to see.
 
 Data a Generator creates during a proposed change is not a reliable trigger for an artifact in that same pipeline: the two run concurrently, so the artifact can render before the data exists. To review artifacts built from Generator output, run the Generator on the branch before the pipeline starts. See [Ordering between Generators and artifacts](../proposed-changes/overview#ordering-between-generators-and-artifacts).
 
@@ -111,6 +118,12 @@ Infrahub also regenerates everything when it cannot build the selection, for exa
 See [Configuration](../reference/configuration.mdx) for the setting. Each artifact is generated in its own task.
 
 Infrahub sends the `infrahub.branch.merged` and `infrahub.proposed_change.merged` events after it tries to queue the follow-up task. If queuing fails, Infrahub logs the failure and still sends both events. Receiving the events therefore does not mean that any artifact was selected or regenerated.
+
+:::note
+
+Infrahub sends one `infrahub.artifact.created` or `infrahub.artifact.updated` event for each artifact whose content changed, as each one finishes. No event tells you that all the artifacts of a merge are regenerated, and an artifact event does not name the merge or the Proposed Change. When a configuration is split across several artifacts, your deployment workflow has to wait for each of them and compare their checksums before it deploys. See [Deploy the artifact that was reviewed](#deploy-the-artifact-that-was-reviewed).
+
+:::
 
 #### Which Transformation files the regeneration uses
 
