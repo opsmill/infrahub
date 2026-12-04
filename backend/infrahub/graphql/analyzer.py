@@ -36,7 +36,6 @@ from graphql.language.ast import (
     ValueNode,
     VariableNode,
 )
-from infrahub_sdk.analyzer import GraphQLOperation as SdkGraphQLOperation
 from infrahub_sdk.analyzer import GraphQLQueryAnalyzer
 from infrahub_sdk.utils import extract_fields
 
@@ -794,44 +793,6 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
     @property
     def operation_names(self) -> list[str]:
         return [operation.name for operation in self.operations if operation.name is not None]
-
-    @cached_property
-    def operations(self) -> list[SdkGraphQLOperation]:
-        """Every top-level operation field, resolved through inline fragments and fragment spreads.
-
-        A field selected through ``... on Type { field }``, ``... { field }`` or a fragment spread
-        is executed as if it were a direct child of the operation, so it is reported here too.
-        """
-        operations: list[SdkGraphQLOperation] = []
-        for definition in self._operation_definitions:
-            for field_node in self._iter_operation_fields(selection_set=definition.selection_set):
-                operations.append(SdkGraphQLOperation(operation_type=definition.operation, name=field_node.name.value))
-        return operations
-
-    def _iter_operation_fields(
-        self, selection_set: SelectionSetNode, visited_fragments: set[str] | None = None
-    ) -> Iterator[FieldNode]:
-        """Yield the field nodes of a selection set, descending into inline fragments and fragment spreads.
-
-        A fragment is expanded once per operation, so a fragment reached through two paths -- a cycle or
-        a diamond -- neither loops nor repeats its fields.
-        """
-        if visited_fragments is None:
-            visited_fragments = set()
-        for selection in selection_set.selections:
-            if isinstance(selection, FieldNode):
-                yield selection
-            elif isinstance(selection, InlineFragmentNode):
-                yield from self._iter_operation_fields(
-                    selection_set=selection.selection_set, visited_fragments=visited_fragments
-                )
-            elif isinstance(selection, FragmentSpreadNode) and selection.name.value not in visited_fragments:
-                visited_fragments.add(selection.name.value)
-                fragment = self._fragment_definition_by_name.get(selection.name.value)
-                if fragment is not None:
-                    yield from self._iter_operation_fields(
-                        selection_set=fragment.selection_set, visited_fragments=visited_fragments
-                    )
 
     @cached_property
     def _fragment_definitions(self) -> list[FragmentDefinitionNode]:
