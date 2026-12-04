@@ -9,7 +9,7 @@ import { useDebounce } from "@/shared/hooks/useDebounce";
 
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
 import {
   SEARCH_BATCH_SIZE,

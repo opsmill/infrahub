@@ -6,8 +6,8 @@ import { cleanup } from "vitest-browser-react";
 
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import type { GetSearchResultsResult } from "@/entities/search/domain/use-cases/get-search-results";
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
 import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
@@ -43,6 +43,7 @@ interface MockedSearch {
   error?: Error | null;
   isFetchNextPageError?: boolean;
   isPlaceholderData?: boolean;
+  isRefetchError?: boolean;
 }
 
 const respondWith = ({
@@ -51,20 +52,23 @@ const respondWith = ({
   error = null,
   isFetchNextPageError = false,
   isPlaceholderData = false,
+  isRefetchError = false,
 }: MockedSearch = {}) => {
   const fetchNextPage = vi.fn();
   const refetch = vi.fn();
   searchResponse = {
-    data: error
-      ? undefined
-      : {
-          pages: batches.map((batch) => ({
-            matchingObjects: [],
-            hasMore: false,
-            parentPrefixes: null,
-            ...batch,
-          })),
-        },
+    // A failed refetch keeps the data of the previous successful request.
+    data:
+      error && !isRefetchError
+        ? undefined
+        : {
+            pages: batches.map((batch) => ({
+              matchingObjects: [],
+              hasMore: false,
+              parentPrefixes: null,
+              ...batch,
+            })),
+          },
     error,
     isPending: false,
     isFetching: false,
@@ -74,6 +78,7 @@ const respondWith = ({
     fetchNextPage,
     isFetchingNextPage: false,
     isFetchNextPageError,
+    isRefetchError,
   } as unknown as ReturnType<typeof useGetSearchResults>;
   vi.mocked(useGetSearchResults).mockImplementation(useMockedSearchResults);
   for (const listener of searchResponseListeners) listener();
@@ -484,6 +489,26 @@ describe("SearchPage", () => {
 
     // THEN
     expect(fetchNextPage).toHaveBeenCalled();
+  });
+
+  test("keeps the results and offers to try again when they could not be refreshed", async () => {
+    // GIVEN
+    const { refetch } = respondWith({
+      batches: [{ matchingObjects: tags(2) }],
+      error: new Error("Network error"),
+      isRefetchError: true,
+    });
+    const component = await renderAt("/search?q=atl");
+
+    // WHEN
+    await component.getByRole("alert").getByRole("button", { name: "Try again" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByText("Could not refresh the results: Network error"))
+      .toBeVisible();
+    await expect.element(component.getByRole("link", { name: /^tag-2/ })).toBeVisible();
+    expect(refetch).toHaveBeenCalledOnce();
   });
 
   test("offers to search again when the search fails", async () => {

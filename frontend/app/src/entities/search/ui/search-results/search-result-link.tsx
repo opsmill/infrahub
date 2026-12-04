@@ -5,7 +5,7 @@ import { classNames } from "@/shared/utils/common";
 
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import {
   SearchResultNodeContent,
   SearchResultNodeSummarySkeleton,
@@ -15,7 +15,7 @@ import {
 const rowStyle =
   "flex min-h-16.5 items-center gap-2 rounded-md border border-transparent px-2 py-1.5";
 
-// The row links to the node before its details load and when they fail, so it can always be opened.
+// A slow or failing details request does not keep the user from opening the node, because the row is a link from the start.
 export function SearchResultLink({ node }: { node: ObjectResult }) {
   const { schema } = useSchema(node.kind);
 

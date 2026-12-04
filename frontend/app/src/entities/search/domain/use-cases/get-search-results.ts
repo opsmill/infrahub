@@ -3,14 +3,11 @@ import {
   getSearchResultsFirstBatchFromApi,
   getSearchResultsNextBatchFromApi,
 } from "@/entities/search/api/get-search-results-from-api";
-import type {
-  ObjectResult,
-  SearchAnywhereResult,
-} from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult, SearchResultBatch } from "@/entities/search/domain/model/search-result";
 
 export type GetSearchResultsParams = GetSearchResultsFromApiParams;
 
-export type GetSearchResultsResult = SearchAnywhereResult;
+export type GetSearchResultsResult = SearchResultBatch;
 
 export type GetSearchResults = (params: GetSearchResultsParams) => Promise<GetSearchResultsResult>;
 

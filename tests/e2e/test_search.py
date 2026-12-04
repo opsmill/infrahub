@@ -5,9 +5,9 @@ link, the no-results message, node + IPAM results, lookup by UUID, loading
 more results on scroll and keeping them when that load fails, Enter (a matching
 object) and Ctrl/Cmd+Enter (the search page) in the dialog, and the search page,
 with its search field, its count, its close button and the return to it from a
-result. Runs anonymously; the result tests rely on data_sites (the atl1 site,
-the 10.x prefix/loopback tree, and AS174 transitively via org_registry) and the
-menu, except the tests that create their own tags on a throwaway branch.
+result. Runs anonymously; the result tests rely on the sites data (the atl1
+site, the 10.x prefix/loopback tree and AS174) and the menu, except the tests
+that create their own tags on a throwaway branch.
 """
 
 from __future__ import annotations

@@ -18,7 +18,7 @@ import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.quer
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 
 interface SearchResultNodeContentProps {
   node: ObjectResult;

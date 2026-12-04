@@ -9,7 +9,7 @@ import { getSearchResults } from "@/entities/search/domain/use-cases/get-search-
 import {
   type SearchResultsKeyParams,
   searchResultsQueryKeys,
-} from "@/entities/search/ui/queries/search-results.query-keys";
+} from "@/entities/search/ui/queries/search-result.query-keys";
 
 export const SEARCH_RESULTS_BATCH_SIZE = 30;
 

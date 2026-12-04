@@ -2,7 +2,7 @@ import { Button, Card, CardHeader, ScrollArea } from "@infrahub/ui";
 import React from "react";
 import * as R from "remeda";
 
-import { Col } from "@/shared/components/container";
+import { Col, Row } from "@/shared/components/container";
 import { CountBadge } from "@/shared/components/display/count-badge";
 import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
@@ -11,7 +11,7 @@ import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { classNames } from "@/shared/utils/common";
 import { hasModifierKey } from "@/shared/utils/keyboard";
 
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import {
   SEARCH_RESULTS_BATCH_SIZE,
   useGetSearchResults,
@@ -49,6 +49,7 @@ export function SearchResultsList({
     fetchNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isRefetchError,
   } = useGetSearchResults({ search, caseSensitive });
 
   // A new search opens at the top of its results, as the previous rows stay mounted while it loads.
@@ -95,66 +96,80 @@ export function SearchResultsList({
   const parentPrefixes = data.pages[0]?.parentPrefixes ?? null;
 
   return (
-    <ScrollArea ref={viewportRef} className="min-h-0 grow">
-      <Col
-        ref={resultsRef}
-        aria-busy={isPlaceholderData}
-        onKeyDown={(event) => moveFocusBetweenResults(event, onExitTop)}
-        className={classNames("gap-4 p-4", isPlaceholderData && "opacity-60")}
-      >
-        {parentPrefixes && (
+    <>
+      {isRefetchError && (
+        <Row
+          role="alert"
+          className="shrink-0 justify-center border-b px-4 py-2 text-foreground-muted text-xs"
+        >
+          <span className="wrap-anywhere">Could not refresh the results: {error?.message}</span>
+          <Button variant="outline" size="xs" onPress={() => refetch()}>
+            Try again
+          </Button>
+        </Row>
+      )}
+
+      <ScrollArea ref={viewportRef} className="min-h-0 grow">
+        <Col
+          ref={resultsRef}
+          aria-busy={isPlaceholderData}
+          onKeyDown={(event) => moveFocusBetweenResults(event, onExitTop)}
+          className={classNames("gap-4 p-4", isPlaceholderData && "opacity-60")}
+        >
+          {parentPrefixes && (
+            <SearchResultsCard
+              title="Parent prefixes"
+              count={isPlaceholderData ? undefined : parentPrefixes.length}
+            >
+              {parentPrefixes.length === 0 ? (
+                <EmptyMessage>No containing prefixes found.</EmptyMessage>
+              ) : (
+                <SearchResultsLinks nodes={parentPrefixes} />
+              )}
+            </SearchResultsCard>
+          )}
+
           <SearchResultsCard
-            title="Parent prefixes"
-            count={isPlaceholderData ? undefined : parentPrefixes.length}
+            title="Objects"
+            count={isPlaceholderData ? undefined : matchingObjects.length}
+            hasMore={hasNextPage}
           >
-            {parentPrefixes.length === 0 ? (
-              <EmptyMessage>No containing prefixes found.</EmptyMessage>
-            ) : (
-              <SearchResultsLinks nodes={parentPrefixes} />
+            {matchingObjects.length === 0 && isPlaceholderData && <SearchResultsSkeletonRows />}
+
+            {matchingObjects.length === 0 && !isPlaceholderData && (
+              <EmptyMessage>
+                No objects match “{search}”.{" "}
+                {caseSensitive
+                  ? "Turn off case sensitivity, or search for part of a value."
+                  : "Search for part of a name, an IP address or another attribute value."}
+              </EmptyMessage>
+            )}
+
+            {matchingObjects.length > 0 && (
+              <>
+                <SearchResultsLinks nodes={matchingObjects} />
+
+                <InfiniteTrigger
+                  hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
+                  onLoadMore={fetchNextPage}
+                  rootRef={viewportRef}
+                />
+
+                <SearchListEnd
+                  isLoadingMore={isFetchingNextPage}
+                  hasFailed={isFetchNextPageError}
+                  // The rows of the previous search do not end the results of the new one.
+                  hasMore={hasNextPage || isPlaceholderData}
+                  loadedCount={matchingObjects.length}
+                  batchSize={SEARCH_RESULTS_BATCH_SIZE}
+                  onRetry={() => fetchNextPage()}
+                />
+              </>
             )}
           </SearchResultsCard>
-        )}
-
-        <SearchResultsCard
-          title="Objects"
-          count={isPlaceholderData ? undefined : matchingObjects.length}
-          hasMore={hasNextPage}
-        >
-          {matchingObjects.length === 0 && isPlaceholderData && <SearchResultsSkeletonRows />}
-
-          {matchingObjects.length === 0 && !isPlaceholderData && (
-            <EmptyMessage>
-              No objects match “{search}”.{" "}
-              {caseSensitive
-                ? "Turn off case sensitivity, or search for part of a value."
-                : "Search for part of a name, an IP address or another attribute value."}
-            </EmptyMessage>
-          )}
-
-          {matchingObjects.length > 0 && (
-            <>
-              <SearchResultsLinks nodes={matchingObjects} />
-
-              <InfiniteTrigger
-                hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
-                onLoadMore={fetchNextPage}
-                rootRef={viewportRef}
-              />
-
-              <SearchListEnd
-                isLoadingMore={isFetchingNextPage}
-                hasFailed={isFetchNextPageError}
-                // The rows of the previous search do not end the results of the new one.
-                hasMore={hasNextPage || isPlaceholderData}
-                loadedCount={matchingObjects.length}
-                batchSize={SEARCH_RESULTS_BATCH_SIZE}
-                onRetry={() => fetchNextPage()}
-              />
-            </>
-          )}
-        </SearchResultsCard>
-      </Col>
-    </ScrollArea>
+        </Col>
+      </ScrollArea>
+    </>
   );
 }
 

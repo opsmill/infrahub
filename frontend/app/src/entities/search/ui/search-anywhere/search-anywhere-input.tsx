@@ -8,6 +8,7 @@ import { inputStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { searchCaseSensitiveAtom } from "@/entities/search/stores/search-case-sensitive.atom";
+import { useSearchInDocsUrl } from "@/entities/search/ui/hooks/use-search-in-docs-url";
 import {
   getSearchResultsUrl,
   OpenedFromSearchDialogState,
@@ -21,6 +22,7 @@ export function SearchAnywhereInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   const [caseSensitive, setCaseSensitive] = useAtom(searchCaseSensitiveAtom);
   const search = useCommandState((state) => state.search).trim();
+  const searchInDocsUrl = useSearchInDocsUrl();
   const { closeDialog } = useSearchAnywhereContext();
   const navigate = useNavigate();
 
@@ -37,6 +39,17 @@ export function SearchAnywhereInput({
     closeDialog();
   };
 
+  // The row that searches the documentation is not a cmdk row, so the field opens it on Enter, except on an Enter that confirms an input method composition, which cmdk 1.1.1 also ignores.
+  const openSearchInDocs = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    const isComposing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key !== "Enter" || event.metaKey || event.ctrlKey || isComposing) return;
+    if (!searchInDocsUrl) return;
+
+    event.preventDefault();
+    window.open(searchInDocsUrl, "_blank", "rel=noopener noreferrer, popup=false");
+    closeDialog();
+  };
+
   return (
     <div className="relative">
       <div className="absolute top-2.5 pl-2.5">
@@ -48,7 +61,10 @@ export function SearchAnywhereInput({
         placeholder="Search for objects, attributes, schemas, documentations ..."
         className={classNames(inputStyle, "pr-10 pl-9", className)}
         data-testid="search-anywhere-input"
-        onKeyDown={openSearchResults}
+        onKeyDown={(event) => {
+          openSearchResults(event);
+          openSearchInDocs(event);
+        }}
         {...props}
       />
 
