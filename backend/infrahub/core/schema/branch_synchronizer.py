@@ -26,22 +26,26 @@ class BranchSchemaSynchronizer:
         self.log = logger or get_logger()
 
     async def synchronize(self, branch: Branch) -> None:
-        """Load the stored schema in full into the registry when the stored hash differs from the hash of ``branch``.
+        """Load the stored schema in full into the registry when the stored hash differs from the registry schema hash.
 
-        ``branch`` is the cached branch object: its schema hash and ``schema_changed_at`` are updated in place, so
-        every holder of that object reads the stored values. A stored branch without a hash leaves both unchanged.
+        ``branch`` is the cached branch object: its schema hash and ``schema_changed_at`` are set to the stored values in
+        place, so every holder of that object reads them. A stored branch without a hash leaves the registry and
+        ``branch`` unchanged.
         """
         db_branch = await Branch.get_by_name(db=self.db, name=branch.name)
         db_hash = db_branch.schema_hash
-        cached_hash = branch.schema_hash
-        if db_hash is None or (cached_hash is not None and db_hash.main == cached_hash.main):
+        if db_hash is None:
             return
 
-        self.log.info(
-            f"Schema of branch {branch.name!r} changed since this worker cached it, loading it from the database"
-        )
-        db_schema = await self.schema_manager.load_schema_from_db(db=self.db, branch=db_branch)
+        db_schema = None
+        # The cached branch can carry the stored hash while the registry schema is older, so the schema itself is compared.
+        if self.schema_manager.get_schema_branch(name=branch.name).get_hash() != db_hash.main:
+            self.log.info(
+                f"Schema of branch {branch.name!r} changed since this worker cached it, loading it from the database"
+            )
+            db_schema = await self.schema_manager.load_schema_from_db(db=self.db, branch=db_branch)
         async with lock.registry.local_schema_lock():
-            self.schema_manager.set_schema_branch(name=db_branch.name, schema=db_schema)
+            if db_schema is not None:
+                self.schema_manager.set_schema_branch(name=db_branch.name, schema=db_schema)
             branch.schema_hash = db_hash
             branch.schema_changed_at = db_branch.schema_changed_at
