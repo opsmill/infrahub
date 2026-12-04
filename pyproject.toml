@@ -1533,16 +1533,6 @@ include = ["backend/infrahub/computed_attribute/**"]
 no-matching-overload = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/workers/**"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-argument-type = "ignore"
-
-[[tool.ty.overrides]]
 include = ["backend/infrahub/tasks/**"]
 
 [tool.ty.overrides.rules]
