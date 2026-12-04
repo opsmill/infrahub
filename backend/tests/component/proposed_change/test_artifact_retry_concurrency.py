@@ -99,7 +99,7 @@ class BlockedArtifactWorkflow(WorkflowRecorder):
 
 
 @pytest.fixture
-def lock_timeline() -> Generator[NotifyingLockTimeline, None, None]:
+def lock_timeline() -> Generator[NotifyingLockTimeline]:
     original = lock.registry
     timeline = NotifyingLockTimeline()
     install_recording_lock_registry(timeline=timeline)
