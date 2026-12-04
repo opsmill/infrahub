@@ -1,6 +1,6 @@
-import { Icon } from "@iconify-icon/react";
 import React from "react";
 
+import { Icon } from "@/shared/components/display/icon";
 import {
   Combobox,
   ComboboxContent,
@@ -15,14 +15,14 @@ import { classNames } from "@/shared/utils/common";
 import type {
   ConvertSourceRelationshipInputProps,
   RelationshipManySourceOption,
-} from "@/entities/nodes/convert/types";
+} from "@/entities/nodes/convert/ui/convert-source.types";
 import {
   SourceOptionItem,
   SourceOptionValue,
 } from "@/entities/nodes/convert/ui/source-option-item";
 import type { Node } from "@/entities/nodes/getObjectItemDisplayValue";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import type { NodeCore, NodeRelationshipMany } from "@/entities/nodes/types";
+import type { NodeCore, NodeRelationshipMany } from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 
 export const ConvertSourceRelationshipManyInput = ({
   sourceObject,
@@ -71,7 +71,7 @@ export const ConvertSourceRelationshipManyInput = ({
         <div
           className={classNames(
             inputStyle,
-            "has-[>:last-child:focus]:border-custom-blue-600 has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-custom-blue-600/25",
+            "has-[>:last-child:focus]:border-ring has-[>:last-child:focus]:outline-hidden has-[>:last-child:focus]:ring-2 has-[>:last-child:focus]:ring-ring-halo",
             "w-full cursor-pointer",
             "flex justify-between",
             className
@@ -92,7 +92,7 @@ export const ConvertSourceRelationshipManyInput = ({
             )}
           </div>
 
-          <button type="button" className="h-3.5 w-3.5 text-gray-600 outline-hidden">
+          <button type="button" className="h-3.5 w-3.5 text-foreground-muted outline-hidden">
             <Icon icon="mdi:unfold-more-horizontal" />
           </button>
         </div>

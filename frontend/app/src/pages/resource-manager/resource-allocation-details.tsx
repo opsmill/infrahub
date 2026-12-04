@@ -1,9 +1,8 @@
-import { Icon } from "@iconify-icon/react";
-import { LinkButton } from "@infrahub/ui";
-import { Card, CardContent } from "@infrahub/ui/card";
+import { Card, CardContent, LinkButton } from "@infrahub/ui";
 import { useParams } from "react-router";
 
 import { constructPath } from "@/shared/api/rest/fetch";
+import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { Table } from "@/shared/components/table/table";
@@ -12,7 +11,7 @@ import { Pagination } from "@/shared/components/ui/pagination";
 import { QSP } from "@/shared/config/qsp";
 import usePagination from "@/shared/hooks/usePagination";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useGetResourceAllocated } from "@/entities/resource-manager/ui/queries/get-resource-allocated.query";
 
 const ResourceAllocationDetailsPage = () => {
@@ -89,7 +88,7 @@ const ResourceAllocationPageSkeleton = () => {
   const { resourcePoolId } = useParams();
 
   return (
-    <Card className="sticky right-0 ml-1 w-full min-w-[450px] max-w-[606px]">
+    <Card className="sticky right-0 ml-1 w-full min-w-112.5 max-w-151.5">
       <CardContent>
         <div className="flex items-center gap-1 pb-2">
           <h3 className="font-semibold">Allocated resources</h3>

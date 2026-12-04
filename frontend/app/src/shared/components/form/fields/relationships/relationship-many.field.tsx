@@ -10,7 +10,7 @@ import { RelationshipManyInput } from "@/shared/components/inputs/relationship-m
 import { FormField, FormInput, FormMessage } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
-import type { NodeCore } from "@/entities/nodes/types";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
 
 import { useCommonParentFilter } from "./useCommonParentFilter";
 
@@ -59,7 +59,7 @@ export default function RelationshipManyField({
                 {...props}
                 className={classNames(
                   error &&
-                    "has-[>:last-child:focus]:border-red-500 has-[>:last-child:focus]:ring-red-500/25"
+                    "has-[>:last-child:focus]:border-danger has-[>:last-child:focus]:ring-danger/25"
                 )}
                 peer={relationship.peer}
                 filterQuery={

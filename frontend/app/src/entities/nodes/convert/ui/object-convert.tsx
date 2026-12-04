@@ -1,8 +1,8 @@
-import { Icon } from "@iconify-icon/react";
-import { Card, CardHeader } from "@infrahub/ui/card";
+import { Card, CardHeader } from "@infrahub/ui";
 import { useState } from "react";
 
 import { Row } from "@/shared/components/container";
+import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
@@ -11,11 +11,11 @@ import { Combobox, ComboboxContent, ComboboxTrigger } from "@/shared/components/
 
 import ConvertForm from "@/entities/nodes/convert/ui/convert-form";
 import { TargetSchemaComboboxList } from "@/entities/nodes/convert/ui/target-schema-combobox-list";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { ObjectDataDisplay } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import type { Permission } from "@/entities/permission/types";
-import type { ModelSchema } from "@/entities/schema/types";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 export interface ObjectConvertProps {
   objectId: string;
@@ -29,7 +29,7 @@ export function ObjectConvert({ objectSchema, objectId, permission }: ObjectConv
   const [isOpen, setIsOpen] = useState(false);
 
   if (isPending) {
-    return <LoadingIndicator className="h-[calc(100vh-10.5rem)]" />;
+    return <LoadingIndicator className="h-page-body" />;
   }
 
   if (error) {
@@ -100,7 +100,7 @@ export function ObjectConvert({ objectSchema, objectId, permission }: ObjectConv
               targetSchema={targetSchema}
             />
           ) : (
-            <div className="col-span-full flex flex-col items-center justify-center py-12 text-stone-500">
+            <div className="col-span-full flex flex-col items-center justify-center py-12 text-foreground-muted">
               <Icon icon="mdi:table-off" className="mb-2 text-3xl" />
               <div className="font-medium text-lg">No kind selected</div>
               <div className="text-sm">Please select a kind for the conversion target</div>

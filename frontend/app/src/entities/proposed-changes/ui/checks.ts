@@ -1,4 +1,5 @@
-import { CHECKS_LABEL, VALIDATION_CONCLUSIONS, VALIDATION_STATES } from "@/shared/config/constants";
+import { VALIDATION_CONCLUSIONS, VALIDATION_STATES } from "@/entities/diff/domain/model/check";
+import { CHECKS_LABEL } from "@/entities/diff/ui/checks/checks-labels";
 
 export const getValidatorsStats = (validators: any[]) => {
   const successValidators = validators.filter(
@@ -17,7 +18,7 @@ export const getValidatorsStats = (validators: any[]) => {
       validator.conclusion.value === VALIDATION_CONCLUSIONS.FAILURE
   );
 
-  const unkownValidators = validators.filter(
+  const unknownValidators = validators.filter(
     (validator: any) =>
       validator.state.value === VALIDATION_STATES.COMPLETED &&
       validator.conclusion.value === VALIDATION_CONCLUSIONS.UNKNOWN
@@ -40,27 +41,27 @@ export const getValidatorsStats = (validators: any[]) => {
     successValidators.length && {
       name: CHECKS_LABEL.SUCCESS,
       value: successValidators.length,
-      className: "fill-green-400",
+      className: "text-success-strong",
     },
     inProgressValidators.length && {
       name: CHECKS_LABEL.IN_PROGRESS,
       value: inProgressValidators.length,
-      className: "fill-orange-400",
+      className: "text-warning-strong",
     },
     failedValidators.length && {
       name: CHECKS_LABEL.FAILURE,
       value: failedValidators.length,
-      className: "fill-red-400",
+      className: "text-danger-strong",
     },
     queuedValidators.length && {
       name: CHECKS_LABEL.QUEUED,
       value: queuedValidators.length,
-      className: "fill-yellow-300",
+      className: "text-info",
     },
-    unkownValidators.length && {
-      name: CHECKS_LABEL.UNKOWN,
-      value: unkownValidators.length,
-      className: "fill-gray-400",
+    unknownValidators.length && {
+      name: CHECKS_LABEL.UNKNOWN,
+      value: unknownValidators.length,
+      className: "text-foreground-muted",
     },
   ].filter(Boolean);
 };

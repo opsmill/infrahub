@@ -1,5 +1,4 @@
 import asyncio
-import inspect
 from typing import Any, AsyncGenerator
 from uuid import UUID
 
@@ -9,8 +8,6 @@ from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas.actions import WorkPoolCreate
 from prefect.client.schemas.filters import WorkPoolFilter, WorkPoolFilterId
 from prefect.client.schemas.objects import FlowRun, StateType, WorkPool
-from prefect.events.worker import EventsWorker
-from prefect.logging.handlers import APILogWorker
 from prefect.results import _default_storages
 from prefect.workers.base import BaseWorkerResult
 
@@ -104,7 +101,8 @@ class TestWorkerInfrahubAsync(TestInfrahubAppWithoutLocalWorkflow):
             try:
                 await worker.setup(client=client, metric_port=0)
                 await worker.sync_with_backend()
-            except BaseException as exc:
+            # Any failure (incl. CancelledError) must resolve the "ready" future, else the fixture awaiting it hangs forever
+            except BaseException as exc:  # noqa: BLE001
                 ready.set_exception(exc)
                 return
             ready.set_result(None)
@@ -123,10 +121,8 @@ class TestWorkerInfrahubAsync(TestInfrahubAppWithoutLocalWorkflow):
         stop.set()
         await lifecycle_task
 
-        # Clear local worker instances to avoid issues with multiple test classes running in the same pytest worker
-        for drained in (EventsWorker.drain_all(), APILogWorker.drain_all()):
-            if inspect.isawaitable(drained):
-                await drained
+        # No drain here — the queue services are unpinned at the server-change boundary, while the
+        # server is still up.
 
         # Clear local worker result storage cache
         _default_storages.clear()

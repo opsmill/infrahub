@@ -11,12 +11,11 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 import Content from "@/shared/components/layout/content";
 import { classNames } from "@/shared/utils/common";
 
-import { IPAM_TREE_KEY } from "@/entities/ipam/constants";
 import { IpNamespaceProvider } from "@/entities/ipam/ip-namespaces/ui/ip-namespace-provider";
 import IpNamespaceSelector from "@/entities/ipam/ip-namespaces/ui/ip-namespace-selector";
 import { IpamTreeWithSearch } from "@/entities/ipam/ipam-tree/ui/ipam-tree-with-search";
 
-const ipamTreeCollapsedAtom = atomWithStorage(IPAM_TREE_KEY, false);
+const ipamTreeCollapsedAtom = atomWithStorage("ipam_tree_collapsed", false);
 
 export const Component = () => {
   const ipamTreeCollapsed = useAtomValue(ipamTreeCollapsedAtom);
@@ -70,7 +69,7 @@ function IpamToolbar({ className }: { className?: string }) {
           shape="square"
           aria-label="toggle IPAM tree"
           onPress={() => setCollapsed(!collapsed)}
-          className="m-1 shrink-0 rounded-lg text-gray-400 data-hovered:text-neutral-600"
+          className="m-1 shrink-0 rounded-lg text-subtle-muted data-hovered:text-subtle"
         >
           <SidebarIcon className="size-4" />
         </Button>

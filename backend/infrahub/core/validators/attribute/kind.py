@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import NULL_VALUE, PathType
 from infrahub.core.path import DataPath, GroupedDataPaths
+from infrahub.core.schema.derived_kinds import get_kind_with_derived_kinds
 from infrahub.exceptions import ValidationError
 from infrahub.types import get_attribute_type
 
@@ -12,6 +13,7 @@ from ..interface import ConstraintCheckerInterface
 from ..shared import AttributeSchemaValidatorQuery
 
 if TYPE_CHECKING:
+    from infrahub.core.attribute import BaseAttribute
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
@@ -28,15 +30,17 @@ class NodeAttributeValue:
 class AttributeKindUpdateValidatorQuery(AttributeSchemaValidatorQuery):
     name: str = "attribute_constraints_kind_validator"
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
-        branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        branch_filter, branch_params = self.branch.get_query_filter_path(
+            at=self.at.to_string(), is_isolated=self.is_isolated
+        )
         self.params.update(branch_params)
 
         self.params["attr_name"] = self.attribute_schema.name
         self.params["null_value"] = NULL_VALUE
 
         query = """
-        MATCH (n:%(node_kinds)s)
+        %(match_nodes)s
         CALL (n) {
             MATCH path = (root:Root)<-[rr:IS_PART_OF]-(n)-[ra:HAS_ATTRIBUTE]-(:Attribute { name: $attr_name } )-[rv:HAS_VALUE]-(av:AttributeValue)
             WHERE all(
@@ -53,7 +57,9 @@ class AttributeKindUpdateValidatorQuery(AttributeSchemaValidatorQuery):
         AND attribute_value <> $null_value
         """ % {
             "branch_filter": branch_filter,
-            "node_kinds": f"{self.node_schema.kind}|Profile{self.node_schema.kind}|Template{self.node_schema.kind}",
+            "match_nodes": self.match_nodes(
+                labels="|".join(get_kind_with_derived_kinds(node_kind=self.node_schema.kind))
+            ),
         }
 
         self.add_to_query(query)
@@ -75,6 +81,7 @@ class AttributeKindUpdateValidatorQuery(AttributeSchemaValidatorQuery):
                 infrahub_attribute_class.validate_content(
                     value=attr_value, name=self.attribute_schema.name, schema=self.attribute_schema
                 )
+                self._validate_value_is_canonical(value=attr_value, attribute_class=infrahub_attribute_class)
             except ValidationError:
                 grouped_data_paths.add_data_path(
                     DataPath(
@@ -88,8 +95,25 @@ class AttributeKindUpdateValidatorQuery(AttributeSchemaValidatorQuery):
                 )
         return grouped_data_paths
 
+    def _validate_value_is_canonical(self, value: Any, attribute_class: type[BaseAttribute]) -> None:
+        """Reject a value that parses under the new kind but is not stored in that kind's canonical form.
+
+        A kind change does not rewrite stored values, so a value such as ``10.0.0.1`` would survive a
+        change to ``IPHost`` while the canonical form is ``10.0.0.1/32``, leaving value filters and
+        uniqueness comparisons matching against a stale string.
+
+        Raises:
+            ValidationError: The value is not canonical for the new kind
+
+        """
+        if attribute_class._normalize_value(value) != value:
+            raise ValidationError(
+                {self.attribute_schema.name: f"{value} is not stored as a valid {self.attribute_schema.kind}"}
+            )
+
 
 class AttributeKindChecker(ConstraintCheckerInterface):
+    reads_listed_nodes = True
     query_classes = [AttributeKindUpdateValidatorQuery]
 
     def __init__(self, db: InfrahubDatabase, branch: Branch | None = None) -> None:
@@ -108,7 +132,12 @@ class AttributeKindChecker(ConstraintCheckerInterface):
         for query_class in self.query_classes:
             # TODO add exception handling
             query = await query_class.init(
-                db=self.db, branch=self.branch, node_schema=request.node_schema, schema_path=request.schema_path
+                db=self.db,
+                branch=self.branch,
+                node_schema=request.node_schema,
+                schema_path=request.schema_path,
+                is_isolated=request.is_isolated,
+                node_uuids=request.node_uuids,
             )
 
             await query.execute(db=self.db)

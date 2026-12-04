@@ -16,6 +16,7 @@ if TYPE_CHECKING:
         DateTime,
         DateTimeOptional,
         Dropdown,
+        DropdownOptional,
         HashedPassword,
         Integer,
         IntegerOptional,
@@ -116,6 +117,7 @@ class CoreGenericAccount(CoreNode):
     account_type: Enum
     status: Dropdown
     tokens: RelationshipManager[InternalAccountToken]
+    refresh_tokens: RelationshipManager[InternalRefreshToken]
     external_identities: RelationshipManager[InternalExternalIdentity]
 
 
@@ -125,7 +127,12 @@ class CoreGenericRepository(CoreNode):
     location: String
     internal_status: Dropdown
     operational_status: Dropdown
+    commit: StringOptional
     sync_status: Dropdown
+    last_rewrite_previous_commit: StringOptional
+    last_rewrite_commit: StringOptional
+    last_rewrite_at: DateTimeOptional
+    rewrite_count: IntegerOptional
     credential: RelationshipManager[CoreCredential]
     tags: RelationshipManager[BuiltinTag]
     transformations: RelationshipManager[CoreTransformation]
@@ -211,6 +218,7 @@ class CoreTransformation(CoreNode):
     label: StringOptional
     description: StringOptional
     timeout: Integer
+    fingerprint: StringOptional
     dependencies: ListAttributeOptional
     dependencies_complete: BooleanOptional
     query: RelationshipManager[CoreGraphQLQuery]
@@ -306,6 +314,7 @@ class CoreArtifactDefinition(CoreTaskTarget):
     description: StringOptional
     parameters: JSONAttribute
     content_type: Enum
+    fingerprint: StringOptional
     targets: RelationshipManager[CoreGroup]
     transformation: RelationshipManager[CoreTransformation]
     artifacts: RelationshipManager[CoreArtifact]
@@ -396,6 +405,9 @@ class CoreGeneratorDefinition(CoreTaskTarget):
     convert_query_response: BooleanOptional
     execute_in_proposed_change: BooleanOptional
     execute_after_merge: BooleanOptional
+    fingerprint: StringOptional
+    dependencies: ListAttributeOptional
+    dependencies_complete: BooleanOptional
     query: RelationshipManager[CoreGraphQLQuery]
     repository: RelationshipManager[CoreGenericRepository]
     targets: RelationshipManager[CoreGroup]
@@ -427,6 +439,7 @@ class CoreGraphQLQuery(CoreNode):
     name: String
     description: StringOptional
     query: String
+    fingerprint: StringOptional
     variables: JSONAttributeOptional
     operations: ListAttributeOptional
     models: ListAttributeOptional
@@ -493,9 +506,17 @@ class CoreNodeTriggerRule(CoreTriggerRule):
 class CoreNumberPool(CoreResourcePool, LineageSource):
     node: String
     node_attribute: String
-    start_range: Integer
-    end_range: Integer
+    start_range: IntegerOptional
+    end_range: IntegerOptional
     pool_type: Enum
+    allocation_scope: ListAttributeOptional
+    ranges: RelationshipManager[CoreNumberPoolRange]
+
+
+class CoreNumberPoolRange(CoreWeightedPoolResource):
+    start: IntegerOptional
+    end: IntegerOptional
+    pool: RelationshipManager[CoreNumberPool]
 
 
 class CoreObjectPermission(CoreBasePermission):
@@ -538,6 +559,15 @@ class CoreReadOnlyRepository(LineageOwner, LineageSource, CoreGenericRepository,
 class CoreRepository(LineageOwner, LineageSource, CoreGenericRepository, CoreTaskTarget):
     default_branch: String
     commit: StringOptional
+    delivery_status: DropdownOptional
+    delivery_failure_cause: DropdownOptional
+    delivery_error: StringOptional
+    delivery_queue: JSONAttributeOptional
+    delivery_held_regeneration: JSONAttributeOptional
+    delivery_last_abandonment: JSONAttributeOptional
+    delivery_last_delivered_commit: StringOptional
+    delivery_reverted: JSONAttributeOptional
+    delivery_progress: JSONAttributeOptional
 
 
 class CoreRepositoryGroup(CoreGroup):

@@ -1,11 +1,12 @@
 @import "./Alert.css" layer(base);
-@import "./DiffView.css" layer(base);
 
 @import "tailwindcss";
+@import "../../../../packages/ui/src/styles/theme.css";
 
 @config "../../../tailwind.config.js";
 @source "../../../../packages/schema-visualizer/src/**/*.{js,ts,jsx,tsx}";
 @source "../../../../packages/ui/src/**/*.{js,ts,jsx,tsx}";
+@source "../../../../packages/graph/src/**/*.{js,ts,jsx,tsx}";
 
 @font-face {
   font-family: InterVariable;

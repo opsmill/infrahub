@@ -1,19 +1,42 @@
 import "@/app/styles/markdown.css";
 
-import type { FC } from "react";
-import Markdown from "react-markdown";
+import React from "react";
+import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
+import { MermaidDiagram } from "@/shared/components/editor/markdown/mermaid-diagram";
 import { classNames } from "@/shared/utils/common";
 
-type MarkdownRenderProps = {
-  className?: string;
-  markdownText?: string;
+const remarkPlugins = [remarkGfm, remarkBreaks];
+
+function getMermaidCode(preChildren: React.ReactNode): string | null {
+  if (!React.isValidElement<{ className?: string; children?: unknown }>(preChildren)) return null;
+  const { className, children } = preChildren.props;
+  if (!className?.includes("language-mermaid")) return null;
+  return String(children ?? "").trimEnd();
+}
+
+const components: Components = {
+  pre({ node: _node, children, ...props }) {
+    const code = getMermaidCode(children);
+    if (code === null) return <pre {...props}>{children}</pre>;
+
+    return <MermaidDiagram code={code} />;
+  },
 };
 
-export const MarkdownRender: FC<MarkdownRenderProps> = ({ className = "", markdownText = "" }) => (
-  <div className={classNames("markdown", className)}>
-    <Markdown remarkPlugins={[remarkGfm, remarkBreaks]}>{markdownText}</Markdown>
-  </div>
-);
+interface MarkdownRenderProps {
+  className?: string;
+  markdownText?: string;
+}
+
+export function MarkdownRender({ className = "", markdownText = "" }: MarkdownRenderProps) {
+  return (
+    <div className={classNames("markdown", className)}>
+      <Markdown remarkPlugins={remarkPlugins} components={components}>
+        {markdownText}
+      </Markdown>
+    </div>
+  );
+}

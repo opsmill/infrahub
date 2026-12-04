@@ -23,6 +23,13 @@ If you genuinely need a new primitive:
 - Add an entry to `shared-components.md` so the next person finds it.
 - Place it in `shared/components/` (not in an entity) if it's reusable. Place it in `frontend/packages/ui/` if it's generic enough for any surface.
 
+Reuse stops at the component's contract. If your data cannot satisfy a shared component's prop type —
+your query selects four of `Dropdown`'s twelve fields — do not reshape the shared component's props to
+fit (switching its `Dropdown` prop to `Pick<Dropdown, …>`), and do not fabricate the missing fields to
+squeeze through it. Build a small feature-local component over
+your own row type and leave the shared one to the callers it is named for. (Adding an optional,
+default-preserving prop is fine — weakening the type contract is not.)
+
 ### Anti-patterns
 
 | Anti-pattern | Replacement |
@@ -81,6 +88,15 @@ For mutation-based components, check states in this order:
 2. `error` - error state
 3. `isSuccess` - success state
 4. Default - initial state
+
+### Inactive states: dim, don't disable
+
+A state that only *looks* inactive (nothing to act on, but the tooltip still explains it) keeps the
+same focusable element as every other state, dimmed with an opacity class (`opacity-60`). Disabling
+removes it from hover/focus, and swapping element types between states (`Button` in one, `LinkButton`
+in another) remounts the subtree, changes the ARIA role mid-session, and breaks role-based selectors
+in e2e tests. Reserve disabling for a control whose action must actually be blocked; when that control
+still needs its tooltip, `Button`'s `isDisabledAndFocusable` keeps it hoverable and focusable.
 
 ## Layout Extraction
 
@@ -145,3 +161,40 @@ function CheckConnectivity() {
 - 3+ returns with same wrapper structure
 - Wrapper has styling or layout logic
 - Structure is unlikely to diverge between states
+
+## Aria Overlay Open State
+
+Always pass the boolean to `isOpen`. Don't conditionally render the overlay — it needs to stay mounted to animate closed.
+
+```tsx
+// ❌ Bad: unmounts before exit animation
+{showConfirm && (
+  <Modal isOpen={true} onOpenChange={() => setShowConfirm(false)}>
+    {/* ... */}
+  </Modal>
+)}
+
+// ✅ Good: Modal stays mounted, animates open and close
+<Modal isOpen={showConfirm} onOpenChange={() => setShowConfirm(false)}>
+  {/* ... */}
+</Modal>
+```
+
+Applies to all react-aria overlays in `src/shared/components/aria/` (`Sheet`, `Modal`, `Popover`, `Tooltip`).
+
+## Comments
+
+Comment the non-obvious *why* — rationale, gotchas, invariants. Never narrate the *what*: the code already shows it, and a comment restating it is noise that rots as the code changes.
+
+```tsx
+// ❌ Bad: narrating what the next line does
+// compose the cards directly
+<Col>{cards}</Col>
+
+// ✅ Good: a why the reader can't see, or no comment at all
+// ObjectDetails owns the useTitle call; composing cards here bypasses it, so set the title explicitly
+useTitle(account.display_label);
+<Col>{cards}</Col>
+```
+
+This is the single most common review nit on agent-written PRs. If you catch yourself writing `// <verb> the <noun>`, delete it.

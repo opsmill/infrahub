@@ -8,7 +8,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
-from infrahub.database.validation import verify_no_duplicate_relationships, verify_no_edges_added_after_node_delete
+from infrahub.database.validation import verify_graph
 
 from ..shared import load_schema
 from .shared import (
@@ -218,11 +218,11 @@ class TestSchemaLifecycleValidatorMain(TestSchemaLifecycleBase):
     ) -> None:
         success, response = await client.schema.check(schemas=[schema_step_03_remove_generic])
         assert success is False
+        assert response is not None
         assert len(response["errors"]) == 1
         error = response["errors"][0]
         assert "Node-level 'inherit_from' constraint violation on schema 'SchemaNode'" in error["message"]
         assert "The error relates to field inherit_from=['TestingHumanoid']." in error["message"]
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
-        await verify_no_duplicate_relationships(db=db)
-        await verify_no_edges_added_after_node_delete(db=db)
+        await verify_graph(db=db)

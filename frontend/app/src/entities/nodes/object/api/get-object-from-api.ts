@@ -1,12 +1,11 @@
-import { gql } from "@apollo/client";
-import { jsonToGraphQLQuery } from "json-to-graphql-query";
+import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
 import { addAttributesToRequest, addRelationshipsToRequest } from "@/shared/api/graphql/utils";
 import type { ContextParams } from "@/shared/api/types";
 
-import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/types";
+import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 interface GetObjectQueryParams {
   schemaKind: string;
@@ -18,18 +17,20 @@ interface GetObjectQueryParams {
 
 const getObjectQuery = ({
   schemaKind,
-  objectId,
   attributes,
   relationships,
   relationshipFragment,
-}: GetObjectQueryParams) => {
-  return gql(
+}: Omit<GetObjectQueryParams, "objectId">) => {
+  return graphql(
     jsonToGraphQLQuery({
       query: {
         __name: `GetObject${schemaKind}`,
+        __variables: {
+          ids: "[ID]",
+        },
         [schemaKind]: {
           __args: {
-            ids: [objectId],
+            ids: new VariableType("ids"),
           },
           edges: {
             node: {
@@ -61,11 +62,11 @@ export async function getObjectFromApi({
   return graphqlClient.query({
     query: getObjectQuery({
       schemaKind,
-      objectId,
       attributes,
       relationships,
       relationshipFragment,
     }),
+    variables: { ids: [objectId] },
     context: {
       branch: branchName,
       date: atDate,

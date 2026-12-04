@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generator
+from typing import TYPE_CHECKING, Any
 
 from infrahub import config
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType, DiffAction, RelationshipStatus
+from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.field_specifiers_map import NodeFieldSpecifierMap
     from infrahub.database import InfrahubDatabase
@@ -23,9 +26,9 @@ class DiffQuery(Query):
     def __init__(
         self,
         branch: Branch,
-        diff_from: Timestamp | str = None,
-        diff_to: Timestamp | str = None,
-        **kwargs,
+        diff_from: Timestamp | str | None = None,
+        diff_to: Timestamp | str | None = None,
+        **kwargs: Any,
     ) -> None:
         """A diff is always in the context of a branch.
 
@@ -54,6 +57,12 @@ class DiffQuery(Query):
 
 
 class DiffCountChanges(Query):
+    """Count the edges of each branch that were opened or closed in a time window.
+
+    An edge counts once for each of its two vertices that is a `Node`, `Attribute` or `Relationship`, when at
+    least one of the two is branch-aware.
+    """
+
     name = "diff_count_changes"
     type = QueryType.READ
 
@@ -62,41 +71,67 @@ class DiffCountChanges(Query):
         branch_names: list[str],
         diff_from: Timestamp,
         diff_to: Timestamp,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         self.branch_names = branch_names
         self.diff_from = diff_from
         self.diff_to = diff_to
         super().__init__(**kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params = {
             "from_time": self.diff_from.to_string(),
             "to_time": self.diff_to.to_string(),
             "branch_names": self.branch_names,
         }
-        query = """
-        MATCH (p:Node|Attribute|Relationship)-[diff_rel]-(q)
-        WHERE diff_rel.branch in $branch_names
-        AND (
-            (diff_rel.from >= $from_time AND diff_rel.from < $to_time)
-            OR (diff_rel.to >= $from_time AND diff_rel.to < $to_time)
-        )
-        AND (p.branch_support = "aware" OR q.branch_support = "aware")
-        WITH diff_rel.branch AS branch_name, count(*) AS num_changes
+        # each read sums its own edges, which costs less than passing every edge to one sum at the end
+        count_vertices = """
+            AND diff_rel.branch IN $branch_names
+            AND (p.branch_support = "aware" OR q.branch_support = "aware")
+            RETURN diff_rel.branch AS branch_name, sum(
+                (CASE WHEN p:Node|Attribute|Relationship THEN 1 ELSE 0 END)
+                + (CASE WHEN q:Node|Attribute|Relationship THEN 1 ELSE 0 END)
+            ) AS num_vertices
         """
+        # each edge type is read through its `from` index, then through its `to` index, so the cost follows
+        # the number of edges in the window instead of the size of the graph
+        edge_reads = []
+        for edge_type in DatabaseEdgeType:
+            edge_reads.append(
+                """
+            MATCH (p)-[diff_rel:%(edge_type)s]->(q)
+            USING INDEX SEEK diff_rel:%(edge_type)s(from)
+            WHERE diff_rel.from >= $from_time AND diff_rel.from < $to_time
+            %(count_vertices)s
+                """
+                % {"edge_type": edge_type.value, "count_vertices": count_vertices}
+            )
+            # an edge opened and closed in the window is already counted by the read on `from`
+            edge_reads.append(
+                """
+            MATCH (p)-[diff_rel:%(edge_type)s]->(q)
+            USING INDEX SEEK diff_rel:%(edge_type)s(to)
+            WHERE diff_rel.to >= $from_time AND diff_rel.to < $to_time
+            AND NOT coalesce(diff_rel.from >= $from_time AND diff_rel.from < $to_time, false)
+            %(count_vertices)s
+                """
+                % {"edge_type": edge_type.value, "count_vertices": count_vertices}
+            )
+        query = """
+        CALL () {
+            %(edge_reads)s
+        }
+        WITH branch_name, sum(num_vertices) AS num_changes
+        WHERE num_changes > 0
+        """ % {"edge_reads": "UNION ALL".join(edge_reads)}
         self.add_to_query(query=query)
         self.return_labels = ["branch_name", "num_changes"]
 
     def get_num_changes_by_branch(self) -> dict[str, int]:
         branch_count_map = {}
         for result in self.get_results():
-            branch_name = str(result.get("branch_name"))
-            try:
-                count = int(result.get("num_changes"))
-            except (TypeError, ValueError):
-                count = 0
-            branch_count_map[branch_name] = count
+            branch_name = result.get_as_type(label="branch_name", return_type=str)
+            branch_count_map[branch_name] = result.get_as_type(label="num_changes", return_type=int)
         for branch_name in self.branch_names:
             if branch_name not in branch_count_map:
                 branch_count_map[branch_name] = 0
@@ -124,12 +159,27 @@ class DiffCalculationQuery(DiffQuery):
         diff_branch_from_time: Timestamp,
         current_node_field_specifiers: NodeFieldSpecifierMap | None = None,
         new_node_field_specifiers: NodeFieldSpecifierMap | None = None,
+        node_uuids: list[str] | None = None,
         **kwargs: Any,
     ) -> None:
+        """Read one level of the paths that changed on a branch.
+
+        Args:
+            base_branch: Branch the diff branch is compared against.
+            diff_branch_from_time: Time the diff branch was branched from the base branch.
+            current_node_field_specifiers: Fields the previous diff already covered; their base-branch changes are
+                read from the diff's from time.
+            new_node_field_specifiers: Fields changed on the diff branch for the first time; their base-branch
+                changes are read from the branched-from time.
+            node_uuids: Restrict the node-, field- and property-level queries to these nodes instead of every node
+                with a change on the branch. The migrated-kind query does not use it.
+
+        """
         self.base_branch = base_branch
         self.diff_branch_from_time = diff_branch_from_time
         self.current_node_field_specifiers = current_node_field_specifiers
         self.new_node_field_specifiers = new_node_field_specifiers
+        self.node_uuids = node_uuids
 
         super().__init__(**kwargs)
 
@@ -258,6 +308,7 @@ END AS diff_rel_paths, has_more_data
             "branch_agnostic": BranchSupportType.AGNOSTIC.value,
             "limit": self.limit or config.SETTINGS.database.query_size_limit,
             "offset": self.offset or 0,
+            "node_uuids": self.node_uuids,
         }
 
 
@@ -267,12 +318,24 @@ class DiffNodePathsQuery(DiffCalculationQuery):
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         params_dict = self.get_params()
         self.params.update(params_dict)
-        new_uuids = self.new_node_field_specifiers.get_uuids_list() if self.new_node_field_specifiers else None
+        new_uuids = (
+            self.new_node_field_specifiers.get_uuids_list() if self.new_node_field_specifiers is not None else None
+        )
         current_uuids = (
-            self.current_node_field_specifiers.get_uuids_list() if self.current_node_field_specifiers else None
+            self.current_node_field_specifiers.get_uuids_list()
+            if self.current_node_field_specifiers is not None
+            else None
         )
         self.params.update({"new_node_ids_list": new_uuids, "current_node_ids_list": current_uuids})
-        if new_uuids is None and current_uuids is None:
+        if self.node_uuids is not None:
+            entry_clause = """
+CALL () {
+    MATCH (q:Root)<-[diff_rel:IS_PART_OF {branch: $branch_name}]-(p:Node)
+    WHERE p.uuid IN $node_uuids
+    RETURN q, diff_rel, p
+}
+"""
+        elif new_uuids is None and current_uuids is None:
             entry_clause = """
 CALL () {
     MATCH (q)<-[diff_rel:IS_PART_OF {branch: $branch_name}]-(p)
@@ -364,11 +427,22 @@ CALL (p, q, diff_rel, row_from_time) {
     AND (r_node.to IS NULL OR r_node.to >= r_prop.from)
     AND [%(id_func)s(p), type(r_node)] <> [%(id_func)s(prop), type(r_prop)]
     AND r_node.from < $to_time
+    AND (r_node.to IS NULL OR r_node.to >= row_from_time)
     AND r_node.branch = top_diff_rel.branch
-    AND r_node.status = top_diff_rel.status
     AND r_prop.from < $to_time
+    AND (r_prop.to IS NULL OR r_prop.to >= row_from_time)
     AND r_prop.branch = top_diff_rel.branch
-    AND r_prop.status = top_diff_rel.status
+    // ------------------------
+    // a merge deletes a node by closing its active field edges instead of adding deleted ones
+    // ------------------------
+    AND (
+        r_node.status = top_diff_rel.status
+        OR (top_diff_rel.status = "deleted" AND r_node.status = "active" AND r_node.to = top_diff_rel.from)
+    )
+    AND (
+        r_prop.status = top_diff_rel.status
+        OR (top_diff_rel.status = "deleted" AND r_prop.status = "active" AND r_prop.to = top_diff_rel.from)
+    )
     // ------------------------
     // special handling for nodes that had their kind updated,
     // the migration leaves two nodes with the same UUID linked to the same Relationship
@@ -417,9 +491,13 @@ class DiffFieldPathsQuery(DiffCalculationQuery):
         params_dict = self.get_params()
         self.params.update(params_dict)
 
-        new_uuids = self.new_node_field_specifiers.get_uuids_list() if self.new_node_field_specifiers else None
+        new_uuids = (
+            self.new_node_field_specifiers.get_uuids_list() if self.new_node_field_specifiers is not None else None
+        )
         current_uuids = (
-            self.current_node_field_specifiers.get_uuids_list() if self.current_node_field_specifiers else None
+            self.current_node_field_specifiers.get_uuids_list()
+            if self.current_node_field_specifiers is not None
+            else None
         )
         self.params.update(
             {
@@ -433,7 +511,13 @@ class DiffFieldPathsQuery(DiffCalculationQuery):
                 else None,
             }
         )
-        if new_uuids is None and current_uuids is None:
+        if self.node_uuids is not None:
+            entry_clause = """
+MATCH (p:Node)
+WHERE p.uuid IN $node_uuids
+WITH p
+"""
+        elif new_uuids is None and current_uuids is None:
             entry_clause = """
 MATCH (p)-[:HAS_ATTRIBUTE|IS_RELATED {branch: $branch_name}]-(q)
 WITH DISTINCT p
@@ -565,7 +649,7 @@ WHERE intra_branch_update = FALSE
 // -------------------------------------
 // Get every path on this branch under each attribute/relationship
 // -------------------------------------
-CALL (root, r_root, p, diff_rel, q) {
+CALL (root, r_root, p, diff_rel, q, row_from_time) {
     OPTIONAL MATCH path = (
         (root:Root)<-[mid_r_root:IS_PART_OF]-(p)-[mid_diff_rel]-(q)-[r_prop]-(prop)
     )
@@ -574,6 +658,7 @@ CALL (root, r_root, p, diff_rel, q) {
     AND type(r_prop) IN ["IS_PROTECTED", "HAS_SOURCE", "HAS_OWNER", "HAS_VALUE", "IS_RELATED"]
     AND any(l in labels(prop) WHERE l in ["Boolean", "Node", "AttributeValue"])
     AND r_prop.from < $to_time AND r_prop.branch = mid_diff_rel.branch
+    AND (r_prop.to IS NULL OR r_prop.to >= row_from_time)
     AND (mid_diff_rel.to IS NULL OR mid_diff_rel.to >= r_prop.from)
     AND [%(id_func)s(p), type(mid_diff_rel)] <> [%(id_func)s(prop), type(r_prop)]
     // exclude paths where an active edge is below a deleted edge
@@ -627,9 +712,13 @@ class DiffPropertyPathsQuery(DiffCalculationQuery):
         params_dict = self.get_params()
         self.params.update(params_dict)
 
-        new_uuids = self.new_node_field_specifiers.get_uuids_list() if self.new_node_field_specifiers else None
+        new_uuids = (
+            self.new_node_field_specifiers.get_uuids_list() if self.new_node_field_specifiers is not None else None
+        )
         current_uuids = (
-            self.current_node_field_specifiers.get_uuids_list() if self.current_node_field_specifiers else None
+            self.current_node_field_specifiers.get_uuids_list()
+            if self.current_node_field_specifiers is not None
+            else None
         )
         self.params.update(
             {
@@ -643,7 +732,13 @@ class DiffPropertyPathsQuery(DiffCalculationQuery):
                 else None,
             }
         )
-        if new_uuids is None and current_uuids is None:
+        if self.node_uuids is not None:
+            entry_clause = """
+MATCH (n:Node)
+WHERE n.uuid IN $node_uuids
+WITH n
+"""
+        elif new_uuids is None and current_uuids is None:
             entry_clause = """
 MATCH (n)-[:HAS_ATTRIBUTE|IS_RELATED]-(p)
     -[:IS_PROTECTED|HAS_SOURCE|HAS_OWNER|HAS_VALUE {branch: $branch_name}]->()
@@ -873,6 +968,141 @@ WITH n, p, type(diff_rel) AS drt, head(collect(diff_rel_path)) AS diff_path, has
         self.add_to_query(self.get_relationship_peer_side_query(db=db))
         self.add_to_query("UNWIND diff_rel_paths AS diff_path")
         self.return_labels = ["DISTINCT diff_path AS diff_path", "has_more_data"]
+
+
+class DiffChangedNodesQuery(DiffCalculationQuery):
+    """List the nodes one level of the calculation has to visit on the branch.
+
+    The paths queries page their rows with SKIP and LIMIT, so every page re-runs their match over each edge
+    changed on the branch. Running them one chunk of the uuids listed here at a time keeps every match small.
+    Every condition here other than ``node_kinds`` is one the matching paths query applies as well, so
+    partitioning by the list loses no row of the requested kinds.
+    """
+
+    def __init__(self, node_kinds: list[str] | None = None, **kwargs: Any) -> None:
+        """List the changed nodes, of the given kinds only when ``node_kinds`` is set."""
+        self.node_kinds = node_kinds
+        super().__init__(**kwargs)
+
+    def get_params(self) -> dict[str, Any]:
+        return super().get_params() | {"node_kinds": self.node_kinds}
+
+    def get_node_uuids(self) -> list[str]:
+        result = self.get_result()
+        if result is None:
+            return []
+        return result.get_as_list_of_type("node_uuids", str)
+
+
+class DiffNodeNodesQuery(DiffChangedNodesQuery):
+    name = "diff_node_nodes"
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params.update(self.get_params())
+        query = """
+// -------------------------------------
+// Identify nodes added/removed on branch
+// -------------------------------------
+MATCH (:Root)<-[diff_rel:IS_PART_OF {branch: $branch_name}]-(p:Node)
+WHERE p.branch_support = $branch_aware
+AND ($node_kinds IS NULL OR p.kind IN $node_kinds)
+AND (
+    ($from_time <= diff_rel.from < $to_time AND (diff_rel.to IS NULL OR diff_rel.to > $to_time))
+    OR ($from_time <= diff_rel.to < $to_time)
+)
+        """
+        self.add_to_query(query)
+        self.return_labels = ["collect(DISTINCT p.uuid) AS node_uuids"]
+
+
+def _window_edge_reads(pattern: str, edge_types: tuple[DatabaseEdgeType, ...], tail: str) -> str:
+    """Return one read per edge type through its `from` index, then its `to` index, joined with `UNION ALL`.
+
+    Args:
+        pattern: The pattern of each read, which names the edge `diff_rel` and holds `%(edge_type)s` for its type.
+        edge_types: The edge types to read.
+        tail: The text that continues the `WHERE` clause of each read and returns its rows.
+
+    """
+    edge_reads = []
+    for edge_type in edge_types:
+        match = pattern % {"edge_type": edge_type.value}
+        edge_reads.append(
+            f"""
+    MATCH {match}
+    USING INDEX SEEK diff_rel:{edge_type.value}(from)
+    WHERE diff_rel.from >= $from_time AND diff_rel.from < $to_time
+    AND (diff_rel.to IS NULL OR diff_rel.to > $to_time)
+    {tail}
+            """
+        )
+        edge_reads.append(
+            f"""
+    MATCH {match}
+    USING INDEX SEEK diff_rel:{edge_type.value}(to)
+    WHERE diff_rel.to >= $from_time AND diff_rel.to < $to_time
+    {tail}
+            """
+        )
+    return "UNION ALL".join(edge_reads)
+
+
+class DiffFieldNodesQuery(DiffChangedNodesQuery):
+    name = "diff_field_nodes"
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params.update(self.get_params())
+        # without the hints the planner can read every node of the graph instead of the edges in the window
+        edge_reads = _window_edge_reads(
+            pattern="(p:Node)-[diff_rel:%(edge_type)s {branch: $branch_name}]-(q)",
+            edge_types=(DatabaseEdgeType.HAS_ATTRIBUTE, DatabaseEdgeType.IS_RELATED),
+            tail="""AND q.branch_support = $branch_aware
+    AND ($node_kinds IS NULL OR p.kind IN $node_kinds)
+    RETURN DISTINCT p.uuid AS node_uuid""",
+        )
+        query = """
+// -------------------------------------
+// Identify nodes with an attribute/relationship added/removed on branch
+// -------------------------------------
+CALL () {
+    %(edge_reads)s
+}
+        """ % {"edge_reads": edge_reads}
+        self.add_to_query(query)
+        self.return_labels = ["collect(DISTINCT node_uuid) AS node_uuids"]
+
+
+class DiffPropertyNodesQuery(DiffChangedNodesQuery):
+    name = "diff_property_nodes"
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params.update(self.get_params())
+        # without the hints the planner reads every attribute and relationship of the graph instead of the edges in
+        # the window
+        edge_reads = _window_edge_reads(
+            pattern="(p:Attribute|Relationship)-[diff_rel:%(edge_type)s {branch: $branch_name}]->()",
+            edge_types=(
+                DatabaseEdgeType.IS_PROTECTED,
+                DatabaseEdgeType.HAS_SOURCE,
+                DatabaseEdgeType.HAS_OWNER,
+                DatabaseEdgeType.HAS_VALUE,
+            ),
+            tail="""AND p.branch_support = $branch_aware
+    RETURN DISTINCT p""",
+        )
+        query = """
+// -------------------------------------
+// Identify nodes with a property added/removed on branch
+// -------------------------------------
+CALL () {
+    %(edge_reads)s
+}
+WITH DISTINCT p
+MATCH (n:Node)-[:HAS_ATTRIBUTE|IS_RELATED]-(p)
+WHERE $node_kinds IS NULL OR n.kind IN $node_kinds
+        """ % {"edge_reads": edge_reads}
+        self.add_to_query(query)
+        self.return_labels = ["collect(DISTINCT n.uuid) AS node_uuids"]
 
 
 @dataclass

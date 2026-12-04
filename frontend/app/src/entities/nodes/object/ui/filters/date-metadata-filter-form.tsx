@@ -2,10 +2,11 @@ import { useState } from "react";
 import DateTimePicker from "react-datepicker";
 
 import { FormField } from "@/shared/components/ui/form";
-import useFilters, { type Filter } from "@/shared/hooks/useFilters";
 import { DATE_TIME_FORMAT } from "@/shared/utils/date";
 
-import type { MetadataDateFilterDefinition } from "@/entities/nodes/object/domain/filter-definition";
+import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
+import type { MetadataDateFilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 import {
   FILTER_CONDITION,
   type FilterCondition,
@@ -88,7 +89,7 @@ export function DateMetadataFilterForm({ definition, onSuccess }: DateMetadataFi
             defaultValue={afterFilter?.value ?? undefined}
             render={({ field }) => (
               <div className="flex flex-col gap-1">
-                {isBetween && <span className="text-gray-600 text-xs">After</span>}
+                {isBetween && <span className="text-foreground-muted text-xs">After</span>}
                 <DateTimePicker
                   selected={field.value ? new Date(field.value as string) : null}
                   onChange={field.onChange}
@@ -110,7 +111,7 @@ export function DateMetadataFilterForm({ definition, onSuccess }: DateMetadataFi
             defaultValue={beforeFilter?.value ?? undefined}
             render={({ field }) => (
               <div className="flex flex-col gap-1">
-                {isBetween && <span className="text-gray-600 text-xs">Before</span>}
+                {isBetween && <span className="text-foreground-muted text-xs">Before</span>}
                 <DateTimePicker
                   selected={field.value ? new Date(field.value as string) : null}
                   onChange={field.onChange}

@@ -23,7 +23,7 @@ class DeletedBranchCleanupQuery(Query):
     type = QueryType.WRITE
     insert_return = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         query = """
 MATCH (b:Branch)
 WITH collect(DISTINCT b.name) AS branch_names
@@ -43,7 +43,7 @@ class DeleteOrphanRelationshipsQuery(Query):
     type = QueryType.WRITE
     insert_return = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         query = """
 MATCH (r:Relationship)-[:IS_RELATED]-(n:Node)
 WITH DISTINCT r, n
@@ -87,7 +87,7 @@ class Migration032(ArbitraryMigration):
             deleter = BranchDataDeleter(db=db, batch_size=config.SETTINGS.database.query_size_limit)
             for branch_name in orphaned_branch_names:
                 log.info(f"Cleaning up branch '{branch_name}'...")
-                await deleter.delete_branch_data(branch_name=branch_name)
+                await deleter.delete_branch_data(branch_name=branch_name, user_id=migration_input.user_id)
                 log.info(f"Branch '{branch_name}' cleaned up.")
 
             log.info("Deleting orphaned relationships...")

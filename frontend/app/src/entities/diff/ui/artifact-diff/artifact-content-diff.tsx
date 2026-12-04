@@ -1,44 +1,27 @@
 import { PencilLineIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "react-aria-components";
-import { Diff, getChangeKey, Hunk, parseDiff } from "react-diff-view";
+import { getChangeKey } from "react-diff-view";
 import { useParams } from "react-router";
 import { toast } from "react-toastify";
-import sha from "sha1";
-import { diffLines, formatLines } from "unidiff";
 
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+
+import { useGetArtifactFile } from "@/entities/artifacts/ui/queries/get-artifact-file.query";
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { ContentDiff } from "@/entities/diff/ui/content-diff/content-diff";
+import { useGetArtifactContentDiff } from "@/entities/diff/ui/queries/get-artifact-content-diff.query";
+import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
+import { useDeleteObjectMutation } from "@/entities/nodes/object/ui/queries/delete-object.mutation";
 import {
   PROPOSED_CHANGES_ARTIFACT_THREAD_OBJECT,
   PROPOSED_CHANGES_FILE_THREAD_OBJECT,
   PROPOSED_CHANGES_THREAD_COMMENT_OBJECT,
-} from "@/shared/config/constants";
-
-import { useGetArtifactFile } from "@/entities/artifacts/ui/queries/get-artifact-file.query";
-import { useAuth } from "@/entities/authentication/ui/useAuth";
-import { useGetArtifactContentDiff } from "@/entities/diff/ui/queries/get-artifact-content-diff.query";
-import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
-import { useDeleteObjectMutation } from "@/entities/nodes/object/ui/queries/delete-object.mutation";
+} from "@/entities/proposed-changes/domain/model/proposed-change-thread";
 import { AddComment } from "@/entities/proposed-changes/ui/conversations/add-comment";
 import { Thread } from "@/entities/proposed-changes/ui/conversations/thread";
-
-import "react-diff-view/style/index.css";
-
-const fakeIndex = () => {
-  return sha(Math.random() * 100_000).slice(0, 9);
-};
-
-const appendGitDiffHeaderIfNeeded = (diffText: string) => {
-  if (diffText.startsWith("diff --git")) {
-    return diffText;
-  }
-
-  const segments = ["diff --git a/a b/b", `index ${fakeIndex()}..${fakeIndex()} 100644`, diffText];
-
-  return segments.join("\n");
-};
 
 const shouldDisplayAddComment = (state: any, change: any) => {
   const { side, newLineNumber, oldLineNumber, lineNumber, isInsert, isDelete } = state;
@@ -255,7 +238,7 @@ export const ArtifactContentDiff = ({ itemPrevious, itemNew, id }: ArtifactConte
       return {
         ...widgets,
         [changeKey]: change?.comments?.map((comment: any, index: number) => (
-          <div key={index} className="m-2 rounded-md border border-custom-blue-500 bg-white p-4">
+          <div key={index} className="m-2 rounded-md border border-custom-blue-500 bg-content p-4">
             {comment.message}
           </div>
         )),
@@ -288,7 +271,7 @@ export const ArtifactContentDiff = ({ itemPrevious, itemNew, id }: ArtifactConte
 
         {inHoverState && (
           <Button
-            className="absolute top-1/2 left-1/2 z-10 inline-flex w-full -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-gray-200 p-1"
+            className="absolute top-1/2 left-1/2 z-10 inline-flex w-full -translate-x-1/2 -translate-y-1/2 items-center justify-center bg-surface p-1"
             onClick={handleClick}
           >
             <PencilLineIcon className="size-3.5" />
@@ -298,18 +281,8 @@ export const ArtifactContentDiff = ({ itemPrevious, itemNew, id }: ArtifactConte
     );
   };
 
-  const diff = formatLines(diffLines(previousFile, newFile), {
-    context: 3,
-    aname: itemPrevious?.storage_id,
-    bname: itemNew?.storage_id,
-  });
-
-  const [fileContent] = parseDiff(appendGitDiffHeaderIfNeeded(diff), {
-    nearbySequences: "zip",
-  });
-
   return (
-    <div className={"pr-2 pb-2"} data-cy="artifact-content-diff">
+    <div className={"pr-2 pb-2"}>
       <div className="flex">
         <div className="flex-1">
           {itemPrevious?.storage_id && (
@@ -324,18 +297,13 @@ export const ArtifactContentDiff = ({ itemPrevious, itemNew, id }: ArtifactConte
         </div>
       </div>
 
-      <div className="ml-2 bg-gray-50">
-        <Diff
-          key={`${sha(diff)}${previousFile ? sha(previousFile) : ""}`}
-          hunks={fileContent.hunks}
-          viewType="split"
-          diffType={fileContent.type}
+      <div className="ml-2 bg-content-muted">
+        <ContentDiff
+          previousContent={previousFile}
+          newContent={newFile}
           renderGutter={renderGutter}
-          widgets={getWidgets(fileContent.hunks)}
-          optimizeSelection
-        >
-          {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
-        </Diff>
+          getWidgets={getWidgets}
+        />
       </div>
     </div>
   );

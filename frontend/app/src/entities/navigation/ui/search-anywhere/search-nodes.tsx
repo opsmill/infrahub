@@ -1,43 +1,57 @@
-import { Icon } from "@iconify-icon/react";
 import { Command, useCommandState } from "cmdk";
-import { format } from "date-fns";
 import { useAtomValue } from "jotai";
-import type { ReactElement } from "react";
+import React from "react";
 
+import { Icon } from "@/shared/components/display/icon";
+import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { Badge } from "@/shared/components/ui/badge";
+import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
+import { useFormatDate } from "@/shared/context/date-preferences-context";
 import { useDebounce } from "@/shared/hooks/useDebounce";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { IP_ADDRESS_GENERIC, IP_PREFIX_GENERIC } from "@/entities/ipam/constants";
-import type { ObjectResult } from "@/entities/navigation/domain/search-anywhere";
+import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
+import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
+import type { ObjectResult } from "@/entities/navigation/domain/use-cases/search-anywhere";
 import { searchCaseSensitiveAtom } from "@/entities/navigation/stores/search-case-sensitive.atom";
-import { useGetSearchAnywhere } from "@/entities/navigation/ui/queries/search-anywhere.query";
+import {
+  SEARCH_BATCH_SIZE,
+  useGetSearchAnywhere,
+} from "@/entities/navigation/ui/queries/search-anywhere.query";
 import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { getSchemaObjectColumns } from "@/entities/nodes/object/ui/object-table/get-schema-object-columns";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import { getSchemaObjectColumns } from "@/entities/nodes/object-items/getSchemaObjectColumns";
-import type { NodeCore } from "@/entities/nodes/types";
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
-import { ATTRIBUTE_KIND } from "@/entities/schema/constants";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
+import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
-import { isOfKind } from "@/entities/schema/utils/is-of-kind";
 
 export const SearchNodes = () => {
   const query = useCommandState((state) => state.search);
   const queryDebounced = useDebounce(query.trim(), 300);
   const caseSensitive = useAtomValue(searchCaseSensitiveAtom);
+  const viewportRef = React.useRef<HTMLDivElement>(null);
 
-  const { data, isPending, error } = useGetSearchAnywhere(
+  const {
+    data,
+    isPending,
+    isFetching,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    isFetchNextPageError,
+  } = useGetSearchAnywhere(
     { search: queryDebounced, caseSensitive },
-    {
-      enabled: !!queryDebounced,
-    }
+    { enabled: !!queryDebounced }
   );
 
-  if (query === "") {
-    return null;
-  }
+  const rows = data?.matchingObjects ?? [];
+
+  if (query.trim() === "") return null;
 
   if (isPending) {
     return (
@@ -49,16 +63,78 @@ export const SearchNodes = () => {
     );
   }
 
-  if (error) return null;
-
-  if (data.count === 0) return null;
+  if (rows.length === 0) return null;
 
   return (
-    <SearchAnywhereGroup heading="Objects">
-      {data.matchingObjects.map((node) => (
+    <SearchAnywhereGroup
+      heading={<SearchNodesHeading count={rows.length} hasMore={hasNextPage} />}
+      className="min-h-26 shrink"
+      viewportRef={viewportRef}
+    >
+      {rows.map((node) => (
         <NodesOptions key={node.id} node={node} />
       ))}
+
+      <InfiniteTrigger
+        hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
+        onLoadMore={fetchNextPage}
+        rootRef={viewportRef}
+      />
+
+      <SearchNodesListEnd
+        isLoadingMore={isFetchingNextPage}
+        hasMore={hasNextPage}
+        hasFailed={isFetchNextPageError}
+        count={rows.length}
+      />
     </SearchAnywhereGroup>
+  );
+};
+
+interface SearchNodesHeadingProps {
+  count: number;
+  hasMore: boolean;
+}
+
+const SearchNodesHeading = ({ count, hasMore }: SearchNodesHeadingProps) => (
+  <span className="flex items-center gap-1.5">
+    Objects{" "}
+    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-content-strong px-1.5 font-medium text-foreground-muted text-xxs tabular-nums leading-none">
+      {formatNumberDisplay(count)}
+      {hasMore && "+"}
+    </span>
+  </span>
+);
+
+interface SearchNodesListEndProps {
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  hasFailed: boolean;
+  count: number;
+}
+
+const SearchNodesListEnd = ({
+  isLoadingMore,
+  hasMore,
+  hasFailed,
+  count,
+}: SearchNodesListEndProps) => {
+  if (isLoadingMore) return <LoadingIndicator className="my-2 text-sm" />;
+
+  if (hasFailed) {
+    return (
+      <div className="flex h-10 items-center justify-center text-subtle-muted text-xs">
+        Could not load more results
+      </div>
+    );
+  }
+
+  if (hasMore || count <= SEARCH_BATCH_SIZE) return null;
+
+  return (
+    <div className="flex h-10 items-center justify-center text-subtle-muted text-xs">
+      End of results · {formatNumberDisplay(count)} objects
+    </div>
   );
 };
 
@@ -72,12 +148,15 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
     data: objectDetailsData,
     isPending,
     error,
-  } = useGetObject({
-    objectSchema: schema!,
-    objectId: node.id,
-    getRelationshipsVisible: (relationships) =>
-      relationships.filter((rel) => rel.cardinality === "one"),
-  });
+  } = useGetObject(
+    {
+      objectSchema: schema!,
+      objectId: node.id,
+      getRelationshipsVisible: (relationships) =>
+        relationships.filter((rel) => rel.cardinality === "one"),
+    },
+    { refetchOnWindowFocus: false } // Otherwise every loaded row refetches at once.
+  );
 
   if (!schema) return null;
 
@@ -103,14 +182,12 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
     <SearchAnywhereItem to={url} value={url}>
       <Icon
         icon={schema.icon || "mdi:code-braces-box"}
-        className="px-2 py-0.5 text-custom-blue-700 text-lg"
+        className="px-2 py-0.5 text-accent text-lg"
       />
 
       <div className="grow overflow-auto text-sm">
         <div className="flex justify-between">
-          <span className="mr-1 font-semibold text-custom-blue-800">
-            {getNodeLabel(objectDetailsData)}
-          </span>
+          <span className="mr-1 font-semibold text-accent">{getNodeLabel(objectDetailsData)}</span>
 
           <div className="inline-flex items-center gap-1">
             <Badge variant="blue" className="py-0 text-xxs">
@@ -120,7 +197,7 @@ export const NodesOptions = ({ node }: NodesOptionsProps) => {
           </div>
         </div>
 
-        <div className="mt-1 flex gap-5 text-gray-600">
+        <div className="mt-1 flex gap-5 text-foreground-muted">
           {displayIpNamespace && (
             <NodeAttribute
               title={"IP Namespace"}
@@ -155,7 +232,9 @@ type NodeAttributeProps = {
 };
 
 const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
-  const formatValue = (): string | number | boolean | ReactElement | null => {
+  const { formatDate } = useFormatDate();
+
+  const formatValue = (): string | number | boolean | React.ReactElement | null => {
     if ("node" in value && value.node) {
       return value.node ? getNodeLabel(value.node) : null;
     }
@@ -177,7 +256,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
           );
         case ATTRIBUTE_KIND.DATETIME: {
           const date = typeof value.value === "string" ? new Date(value.value) : new Date();
-          return format(date, "yyyy/MM/dd HH:mm");
+          return formatDate(date, "datetime");
         }
         case ATTRIBUTE_KIND.DROPDOWN: {
           if (!("color" in value)) return value.value;
@@ -185,7 +264,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
           const color = value.color === "" ? "#f1f1f1" : value.color;
           return (
             <div
-              className="truncate rounded-sm border border-transparent px-1.5 text-center font-medium text-gray-700"
+              className="truncate rounded-sm border border-transparent px-1.5 text-center font-medium text-foreground"
               style={{ background: `${color}40` }}
             >
               {value.label}
@@ -202,7 +281,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
   return (
     <div className="flex flex-col overflow-hidden whitespace-nowrap text-xxs leading-3">
       <span>{title}</span>
-      <span className="truncate font-medium text-gray-800">{formatValue() || "-"}</span>
+      <span className="truncate font-medium text-foreground">{formatValue() || "-"}</span>
     </div>
   );
 };

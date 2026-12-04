@@ -1,8 +1,7 @@
-import { gql } from "@apollo/client";
-import { jsonToGraphQLQuery } from "json-to-graphql-query";
+import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { nodeMetadataFragment } from "@/shared/api/graphql/fragments";
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
 import type { ContextParams } from "@/shared/api/types";
 
 export interface GetNodeMetadataQueryParams {
@@ -10,20 +9,23 @@ export interface GetNodeMetadataQueryParams {
   objectKind: string;
 }
 
-const getNodeMetadataQuery = ({ objectId, objectKind }: GetNodeMetadataQueryParams) => {
+const getNodeMetadataQuery = ({ objectKind }: Omit<GetNodeMetadataQueryParams, "objectId">) => {
   const query = {
     query: {
       __name: `GetNodeMetadata${objectKind}`,
+      __variables: {
+        ids: "[ID]",
+      },
       [objectKind]: {
         __args: {
-          ids: [objectId],
+          ids: new VariableType("ids"),
         },
         edges: nodeMetadataFragment,
       },
     },
   };
 
-  return gql(jsonToGraphQLQuery(query));
+  return graphql(jsonToGraphQLQuery(query));
 };
 
 export interface GetNodeMetadataFromApiParams extends ContextParams {
@@ -38,7 +40,8 @@ export const getNodeMetadataFromApi = async ({
   atDate,
 }: GetNodeMetadataFromApiParams) => {
   return graphqlClient.query({
-    query: getNodeMetadataQuery({ objectId, objectKind }),
+    query: getNodeMetadataQuery({ objectKind }),
+    variables: { ids: [objectId] },
     context: {
       branch: branchName,
       date: atDate,

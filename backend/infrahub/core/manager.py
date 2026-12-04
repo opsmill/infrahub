@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from copy import copy
-from typing import TYPE_CHECKING, Any, Iterable, Literal, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
 from infrahub_sdk.utils import is_valid_uuid
 
+from infrahub import config
 from infrahub.core.constants import (
+    POOL_TRACKED_ATTRIBUTE_KINDS,
     SYSTEM_USER_ID,
     MetadataOptions,
     RelationshipCardinality,
@@ -21,15 +23,17 @@ from infrahub.core.query.node import (
     GroupedPeerNodes,
     NodeGetByHFIDQuery,
     NodeGetHierarchyQuery,
-    NodeGetListQuery,
     NodeListGetAttributeQuery,
     NodeListGetInfoQuery,
     NodeListGetRelationshipsQuery,
+    NodeListGetStoredLabelsQuery,
+    NodeStoredLabels,
     NodeToProcess,
 )
+from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
 from infrahub.core.query.relationship import RelationshipGetPeerQuery
 from infrahub.core.registry import registry
-from infrahub.core.relationship import Relationship, RelationshipManager
+from infrahub.core.relationship import Relationship
 from infrahub.core.relationship.model import PeerWithRelationshipMetadata
 from infrahub.core.schema import (
     GenericSchema,
@@ -41,8 +45,11 @@ from infrahub.core.schema import (
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFoundError
+from infrahub.utilities.chunks import chunked
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
     from infrahub.database import InfrahubDatabase
@@ -163,7 +170,7 @@ class NodeManager:
             node = await cls.get_one_by_hfid(
                 db=db,
                 hfid=filters["hfid"],
-                kind=schema,
+                kind=node_schema.kind,
                 fields=fields,
                 at=at,
                 branch=branch,
@@ -174,8 +181,7 @@ class NodeManager:
             return [node] if node else []
 
         # Query the list of nodes matching this Query
-        query = await NodeGetListQuery.init(
-            db=db,
+        query = await NodeGetListQueryBuilder(db=db).build(
             schema=node_schema,
             branch=branch,
             offset=offset,
@@ -212,6 +218,7 @@ class NodeManager:
         branch: Branch | str | None = None,
         partial_match: bool = False,
         branch_agnostic: bool = False,
+        timeout_seconds: float | None = None,
     ) -> int:
         """Return the total number of nodes using a given filter.
 
@@ -230,8 +237,7 @@ class NodeManager:
 
         node_schema = get_schema(db=db, branch=branch, node_schema=schema)
 
-        query = await NodeGetListQuery.init(
-            db=db,
+        query = await NodeGetListQueryBuilder(db=db).build(
             schema=node_schema,
             branch=branch,
             filters=filters,
@@ -240,7 +246,7 @@ class NodeManager:
             branch_agnostic=branch_agnostic,
             order=OrderModel(disable=True),
         )
-        return await query.count(db=db)
+        return await query.count(db=db, timeout_seconds=timeout_seconds)
 
     @classmethod
     async def count_peers(
@@ -318,7 +324,7 @@ class NodeManager:
             return []
 
         if fetch_peers:
-            peer_ids = [peer.peer_id for peer in peers_info]
+            peer_ids = [str(peer.peer_id) for peer in peers_info]
             peer_nodes = await cls.get_many(
                 db=db,
                 ids=peer_ids,
@@ -336,7 +342,7 @@ class NodeManager:
                 branch=branch,
                 source_kind=peer.source_kind,
                 at=at,
-                node_id=peer.source_id,
+                node_id=str(peer.source_id),
             ).load(
                 db=db,
                 id=peer.rel_node_id,
@@ -344,7 +350,7 @@ class NodeManager:
                 data=peer,
             )
             if fetch_peers:
-                result.set_peer(value=peer_nodes[peer.peer_id])
+                result.set_peer(value=peer_nodes[str(peer.peer_id)])
             results.append(result)
 
         return results
@@ -383,6 +389,7 @@ class NodeManager:
         direction: RelationshipHierarchyDirection,
         node_schema: NodeSchema,
         filters: dict,
+        include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.LINKED_NODES,
         fields: dict | None = None,
         offset: int | None = None,
         limit: int | None = None,
@@ -418,7 +425,7 @@ class NodeManager:
             fields=fields,
             at=at,
             branch=branch,
-            include_metadata=MetadataOptions.LINKED_NODES,
+            include_metadata=include_metadata,
         )
 
     @overload
@@ -462,7 +469,7 @@ class NodeManager:
                 id=id,
                 branch=branch,
                 at=at,
-                include_metadata=MetadataOptions.LINKED_NODES,
+                include_metadata=MetadataOptions.LINKED_NODES | MetadataOptions.TRACKING_POOL,
                 raise_on_error=True,
             )
 
@@ -473,7 +480,7 @@ class NodeManager:
                 hfid=hfid,
                 branch=branch,
                 at=at,
-                include_metadata=MetadataOptions.LINKED_NODES,
+                include_metadata=MetadataOptions.LINKED_NODES | MetadataOptions.TRACKING_POOL,
                 raise_on_error=True,
             )
 
@@ -484,7 +491,7 @@ class NodeManager:
                 id=id,
                 branch=branch,
                 at=at,
-                include_metadata=MetadataOptions.LINKED_NODES,
+                include_metadata=MetadataOptions.LINKED_NODES | MetadataOptions.TRACKING_POOL,
                 raise_on_error=True,
             )
 
@@ -864,10 +871,11 @@ class NodeManager:
         if node:
             return node
 
-        node = await cls.get_one_by_default_filter(
+        return await cls.get_one_by_default_filter(
             db=db,
             id=id,
             kind=kind,
+            raise_on_error=True,
             fields=fields,
             at=at,
             branch=branch,
@@ -875,9 +883,6 @@ class NodeManager:
             prefetch_relationships=prefetch_relationships,
             branch_agnostic=branch_agnostic,
         )
-        if not node:
-            raise NodeNotFoundError(branch_name=branch.name, node_type=kind, identifier=id)
-        return node
 
     @overload
     @classmethod
@@ -1059,7 +1064,9 @@ class NodeManager:
 
         if not result:
             if raise_on_error:
-                raise NodeNotFoundError(branch_name=branch.name, node_type=kind, identifier=id)
+                # Avoid resolving kind via the schema here: it can raise on the not-found path.
+                node_kind = kind.__name__ if isinstance(kind, type) else (kind or "Node")
+                raise NodeNotFoundError(branch_name=branch.name, node_type=node_kind, identifier=id)
             return None
 
         node = result[id]
@@ -1090,6 +1097,21 @@ class NodeManager:
             )
 
         return node
+
+    @staticmethod
+    def _pool_tracked_attribute_names(
+        schemas: Iterable[NodeSchema | ProfileSchema | TemplateSchema], fields: dict | None
+    ) -> frozenset[str]:
+        """The attributes a number pool can track among those the read returns, across the nodes' schemas."""
+        names = {
+            attribute.name
+            for schema in schemas
+            for attribute in schema.attributes
+            if attribute.kind in POOL_TRACKED_ATTRIBUTE_KINDS
+        }
+        if fields:
+            names &= set(fields.keys())
+        return frozenset(names)
 
     @classmethod
     async def get_many(
@@ -1134,12 +1156,18 @@ class NodeManager:
         attribute_metadata_options = (
             include_metadata.attribute_level if isinstance(include_metadata, MetadataQueryOptions) else include_metadata
         )
+        tracking_pool_attribute_names: frozenset[str] | None = None
+        if attribute_metadata_options & MetadataOptions.TRACKING_POOL:
+            tracking_pool_attribute_names = cls._pool_tracked_attribute_names(
+                schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
+            )
         query = await NodeListGetAttributeQuery.init(
             db=db,
             ids=list(nodes_info_by_id.keys()),
             fields=fields,
             branch=branch,
             include_metadata=attribute_metadata_options,
+            tracking_pool_attribute_names=tracking_pool_attribute_names,
             at=at,
             branch_agnostic=branch_agnostic,
         )
@@ -1169,13 +1197,12 @@ class NodeManager:
             # Attributes
             # --------------------------------------------------------
             if node_id in node_attributes:
-                for attr_name, attr in node_attributes[node_id].attrs.items():
-                    new_node_data[attr_name] = attr
+                new_node_data.update(node_attributes[node_id].attrs)
 
             node_class = identify_node_class(node=node)
             node_branch = await registry.get_branch(db=db, branch=node.branch)
             item = await node_class.init(schema=node.schema, branch=node_branch, at=at, db=db)
-            await item.load(**new_node_data, db=db)
+            await item.load(**new_node_data, db=db)  # type: ignore[arg-type]  # mypy cannot match a heterogeneous **dict splat against load()'s typed params
             item._set_created_at(node.created_at)
             item._set_created_by(node.created_by)
             item._set_updated_at(node.updated_at)
@@ -1203,6 +1230,56 @@ class NodeManager:
         return nodes
 
     @classmethod
+    async def get_stored_labels(
+        cls, db: InfrahubDatabase, ids: list[str], branch: Branch | str | None, label_names: list[str]
+    ) -> dict[str, NodeStoredLabels]:
+        """Return the labels stored on these nodes, keyed by node id, without instantiating them.
+
+        Only the requested label attributes are read, in batches of ``query_size_limit`` ids. A node
+        that is not active on the branch is absent from the result.
+        """
+        branch = await registry.get_branch(branch=branch, db=db)
+        stored_labels: dict[str, NodeStoredLabels] = {}
+        for ids_batch in chunked(ids, config.SETTINGS.database.query_size_limit):
+            query = await NodeListGetStoredLabelsQuery.init(
+                db=db, branch=branch, ids=ids_batch, label_names=label_names
+            )
+            await query.execute(db=db)
+            stored_labels.update(query.get_stored_labels())
+        return stored_labels
+
+    @classmethod
+    async def prefetch_relationships(
+        cls,
+        db: InfrahubDatabase,
+        nodes: Iterable[Node],
+        names: set[str],
+        branch: Branch | str | None = None,
+        at: Timestamp | str | None = None,
+        include_metadata: MetadataOptions = MetadataOptions.NONE,
+        branch_agnostic: bool = False,
+    ) -> None:
+        """Read the named relationships of these nodes, and their peers, in a single query.
+
+        The relationships that are not named are left untouched, to be read on demand.
+        """
+        nodes_by_id = {node.get_id(): node for node in nodes}
+        if not nodes_by_id or not names:
+            return
+
+        await cls._enrich_node_dicts_with_relationships(
+            db=db,
+            branch=await registry.get_branch(branch=branch, db=db),
+            at=Timestamp(at),
+            nodes_by_id=nodes_by_id,
+            branch_agnostic=branch_agnostic,
+            include_metadata=include_metadata,
+            prefetch_relationships=True,
+            fields=None,
+            prefetch_relationship_names=names,
+        )
+
+    @classmethod
     async def _enrich_node_dicts_with_relationships(
         cls,
         db: InfrahubDatabase,
@@ -1213,35 +1290,37 @@ class NodeManager:
         include_metadata: MetadataOptions,
         prefetch_relationships: bool,
         fields: dict[str, Any] | None,
+        prefetch_relationship_names: set[str] | None = None,
     ) -> None:
         if not prefetch_relationships and not fields:
             return
         cardinality_one_identifiers_by_kind: dict[str, dict[str, RelationshipDirection]] | None = None
-        outbound_identifiers: set[str] | None = None
-        inbound_identifiers: set[str] | None = None
-        bidirectional_identifiers: set[str] | None = None
-        if not prefetch_relationships:
+        if prefetch_relationships:
+            # Only the relationships these schemas declare are kept below, so reading the peers of
+            # the other edges pointing at these nodes would be reading them to discard them.
+            identifiers_by_direction = _get_relationship_identifiers_by_direction(
+                nodes=nodes_by_id.values(), names=prefetch_relationship_names
+            )
+        else:
             cardinality_one_identifiers_by_kind = _get_cardinality_one_identifiers_by_kind(
                 nodes=nodes_by_id.values(), fields=fields or {}
             )
-            outbound_identifiers = set()
-            inbound_identifiers = set()
-            bidirectional_identifiers = set()
-            for identifier_direction_map in cardinality_one_identifiers_by_kind.values():
-                for identifier, direction in identifier_direction_map.items():
-                    if direction is RelationshipDirection.OUTBOUND:
-                        outbound_identifiers.add(identifier)
-                    elif direction is RelationshipDirection.INBOUND:
-                        inbound_identifiers.add(identifier)
-                    elif direction is RelationshipDirection.BIDIR:
-                        bidirectional_identifiers.add(identifier)
-
+            identifiers_by_direction = _group_identifiers_by_direction(
+                identifier_directions=(
+                    (identifier, direction)
+                    for identifier_direction_map in cardinality_one_identifiers_by_kind.values()
+                    for identifier, direction in identifier_direction_map.items()
+                )
+            )
+            if not any(identifiers_by_direction.values()):
+                # The requested fields name no relationship, so there is no edge to read.
+                return
         query = await NodeListGetRelationshipsQuery.init(
             db=db,
             ids=list(nodes_by_id.keys()),
-            outbound_identifiers=None if outbound_identifiers is None else list(outbound_identifiers),
-            inbound_identifiers=None if inbound_identifiers is None else list(inbound_identifiers),
-            bidirectional_identifiers=None if bidirectional_identifiers is None else list(bidirectional_identifiers),
+            outbound_identifiers=list(identifiers_by_direction[RelationshipDirection.OUTBOUND]),
+            inbound_identifiers=list(identifiers_by_direction[RelationshipDirection.INBOUND]),
+            bidirectional_identifiers=list(identifiers_by_direction[RelationshipDirection.BIDIR]),
             branch=branch,
             at=at,
             branch_agnostic=branch_agnostic,
@@ -1252,6 +1331,9 @@ class NodeManager:
         peer_ids = grouped_peer_nodes.get_all_peers()
         # there are no peers to enrich the nodes
         if not peer_ids:
+            if prefetch_relationships:
+                for node in nodes_by_id.values():
+                    node.mark_relationships_as_fetched(names=prefetch_relationship_names)
             return
 
         missing_peers: dict[str, Node] = {}
@@ -1266,14 +1348,16 @@ class NodeManager:
                 include_metadata=include_metadata,
             )
 
+        nodes_and_peers_by_id = nodes_by_id | missing_peers
         for node in nodes_by_id.values():
             await cls._enrich_one_node_with_relationships(
                 db=db,
                 node=node,
                 grouped_peer_nodes=grouped_peer_nodes,
-                nodes_by_id=nodes_by_id | missing_peers,
+                nodes_by_id=nodes_and_peers_by_id,
                 cardinality_one_identifiers_by_kind=cardinality_one_identifiers_by_kind,
                 insert_peer_node=prefetch_relationships,
+                prefetch_relationship_names=prefetch_relationship_names,
             )
 
     @classmethod
@@ -1285,27 +1369,41 @@ class NodeManager:
         nodes_by_id: dict[str, Node],
         cardinality_one_identifiers_by_kind: dict[str, dict[str, RelationshipDirection]] | None,
         insert_peer_node: bool,
+        prefetch_relationship_names: set[str] | None = None,
     ) -> None:
         if not grouped_peer_nodes.has_node(node_id=node.get_id()):
+            if insert_peer_node:
+                node.mark_relationships_as_fetched(names=prefetch_relationship_names)
             return
 
         node_schema = node.get_schema()
         for rel_schema in node_schema.relationships:
+            if (
+                insert_peer_node
+                and prefetch_relationship_names is not None
+                and rel_schema.name not in prefetch_relationship_names
+            ):
+                # The query did not cover this relationship, leave it to be read on demand.
+                continue
             peer_ids = grouped_peer_nodes.get_peer_ids(
                 node_id=node.get_id(),
                 rel_name=rel_schema.get_identifier(),
                 direction=rel_schema.direction,
             )
+            rel_manager = node.get_relationship(rel_schema.name)
             if not peer_ids:
+                if insert_peer_node:
+                    # The batched query covered every relationship of this node, so an empty result
+                    # is authoritative and a later read does not need to ask the database again.
+                    rel_manager.has_fetched_relationships = True
                 continue
 
-            rel_manager: RelationshipManager = getattr(node, rel_schema.name)
             if insert_peer_node:
                 rel_peers: list[Node | str] = []
                 for peer_id in peer_ids:
-                    peer = nodes_by_id.get(peer_id)
-                    if peer:
-                        rel_peers.append(peer)
+                    peer_node = nodes_by_id.get(peer_id)
+                    if peer_node:
+                        rel_peers.append(peer_node)
             # if only getting some relationships, make sure we want THIS relationship for THIS node schema
             elif cardinality_one_identifiers_by_kind:
                 required_direction = cardinality_one_identifiers_by_kind.get(node_schema.kind, {}).get(
@@ -1374,6 +1472,41 @@ class NodeManager:
         return nodes_to_delete
 
 
+def _group_identifiers_by_direction(
+    identifier_directions: Iterable[tuple[str, RelationshipDirection]],
+) -> dict[RelationshipDirection, set[str]]:
+    grouped: dict[RelationshipDirection, set[str]] = {
+        RelationshipDirection.OUTBOUND: set(),
+        RelationshipDirection.INBOUND: set(),
+        RelationshipDirection.BIDIR: set(),
+    }
+    for identifier, direction in identifier_directions:
+        grouped[direction].add(identifier)
+    return grouped
+
+
+def _get_relationship_identifiers_by_direction(
+    nodes: Iterable[Node], names: set[str] | None = None
+) -> dict[RelationshipDirection, set[str]]:
+    """Return the identifiers of the relationships the schemas of these nodes declare, per direction.
+
+    `names` restricts the result to the relationships bearing one of these names.
+    """
+    seen_kinds: set[str] = set()
+    identifier_directions: list[tuple[str, RelationshipDirection]] = []
+    for node in nodes:
+        node_schema = node.get_schema()
+        if not node_schema or node_schema.kind in seen_kinds:
+            continue
+        seen_kinds.add(node_schema.kind)
+        identifier_directions.extend(
+            (rel_schema.get_identifier(), rel_schema.direction)
+            for rel_schema in node_schema.relationships
+            if names is None or rel_schema.name in names
+        )
+    return _group_identifiers_by_direction(identifier_directions=identifier_directions)
+
+
 def _get_cardinality_one_identifiers_by_kind(
     nodes: Iterable[Node],
     fields: dict[str, Any],
@@ -1389,7 +1522,7 @@ def _get_cardinality_one_identifiers_by_kind(
         if node_schema.kind in cardinality_one_fields_by_kind:
             continue
         cardinality_one_rel_identifiers_in_fields = {
-            rel_schema.identifier: rel_schema.direction
+            rel_schema.get_identifier(): rel_schema.direction
             for rel_schema in node_schema.relationships
             if rel_schema.cardinality is RelationshipCardinality.ONE and rel_schema.name in field_names_set
         }

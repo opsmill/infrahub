@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type React from "react";
-
 import { PencilIcon, PlusIcon } from "lucide-react";
+import type React from "react";
 
 import { Button, type ButtonProps, buttonVariants } from "./button";
 
@@ -30,13 +29,17 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const ColumnLabel = ({ children }: { children: React.ReactNode }) => (
-  <div className="font-medium text-[10px] text-neutral-400 uppercase tracking-wider">
-    {children}
-  </div>
-);
+function ColumnLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="font-medium text-[10px] text-subtle-muted uppercase tracking-wider">
+      {children}
+    </div>
+  );
+}
 
-const Divider = () => <div className="h-9 w-px self-center bg-neutral-200" />;
+function Divider() {
+  return <div className="h-9 w-px self-center bg-border" />;
+}
 
 export const AllVariants: Story = {
   argTypes: {
@@ -49,10 +52,10 @@ export const AllVariants: Story = {
     const renderRow = (
       label: string,
       variant: ButtonProps["variant"],
-      rowProps: Partial<ButtonProps> = {},
+      rowProps: Partial<ButtonProps> = {}
     ) => (
       <div key={label} className="contents">
-        <div className="font-medium text-neutral-700 text-sm">{label}</div>
+        <div className="font-medium text-sm text-subtle">{label}</div>
 
         <div className="flex flex-wrap items-center gap-2">
           {SIZES.map((size) => (

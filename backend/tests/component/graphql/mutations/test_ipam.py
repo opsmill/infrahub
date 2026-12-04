@@ -1,16 +1,22 @@
+import asyncio
 import ipaddress
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 import pytest
+from graphql import ExecutionResult
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import InfrahubKind
+from infrahub.core.constants import DEFAULT_IP_NAMESPACE, InfrahubKind
+from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from infrahub.graphql.error_formatter import catalogue_error_formatter
 from infrahub.graphql.initialization import prepare_graphql_params
 from tests.helpers.graphql import graphql
 
@@ -266,7 +272,7 @@ query GetAddress($address: String!) {
 }
 """
 
-DELETE_IPNAMESPACE = """
+DELETE_IPNAMESPACE_BY_ID = """
 mutation NamespaceDelete($namespace_id: String!) {
     IpamNamespaceDelete(data: {id: $namespace_id}) {
         ok
@@ -274,42 +280,100 @@ mutation NamespaceDelete($namespace_id: String!) {
 }
 """
 
+DELETE_IPNAMESPACE_BY_HFID = """
+mutation NamespaceDelete($namespace_name: String!) {
+    IpamNamespaceDelete(data: {hfid: [$namespace_name]}) {
+        ok
+    }
+}
+"""
 
-async def test_protected_default_ipnamespace(
-    db: InfrahubDatabase, default_branch: Branch, default_ipnamespace: Node
-) -> None:
-    default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
-    result = await graphql(
+
+class NamespaceLookup(StrEnum):
+    ID = "id"
+    HFID = "hfid"
+    NAME_AS_ID = "name-as-id"
+
+
+@dataclass(frozen=True)
+class NamespaceDeleteCase:
+    name: str
+    lookup: NamespaceLookup
+    on_user_branch: bool
+
+
+NAMESPACE_DELETE_CASES: list[NamespaceDeleteCase] = [
+    NamespaceDeleteCase(name="by-id", lookup=NamespaceLookup.ID, on_user_branch=False),
+    NamespaceDeleteCase(name="by-hfid", lookup=NamespaceLookup.HFID, on_user_branch=False),
+    NamespaceDeleteCase(name="by-name-as-id", lookup=NamespaceLookup.NAME_AS_ID, on_user_branch=False),
+    NamespaceDeleteCase(name="by-id-user-branch", lookup=NamespaceLookup.ID, on_user_branch=True),
+    NamespaceDeleteCase(name="by-hfid-user-branch", lookup=NamespaceLookup.HFID, on_user_branch=True),
+    NamespaceDeleteCase(name="by-name-as-id-user-branch", lookup=NamespaceLookup.NAME_AS_ID, on_user_branch=True),
+]
+
+
+async def _delete_ipnamespace(
+    db: InfrahubDatabase, branch: Branch, namespace_id: str, namespace_name: str, lookup: NamespaceLookup
+) -> ExecutionResult:
+    gql_params = await prepare_graphql_params(db=db, branch=branch)
+    if lookup == NamespaceLookup.HFID:
+        return await graphql(
+            schema=gql_params.schema,
+            source=DELETE_IPNAMESPACE_BY_HFID,
+            context_value=gql_params.context,
+            variable_values={"namespace_name": namespace_name},
+        )
+    return await graphql(
         schema=gql_params.schema,
-        source=DELETE_IPNAMESPACE,
+        source=DELETE_IPNAMESPACE_BY_ID,
         context_value=gql_params.context,
-        variable_values={"namespace_id": registry.default_ipnamespace},
+        variable_values={"namespace_id": namespace_name if lookup == NamespaceLookup.NAME_AS_ID else namespace_id},
+    )
+
+
+@pytest.mark.parametrize("case", NAMESPACE_DELETE_CASES, ids=lambda case: case.name)
+async def test_protected_default_ipnamespace(
+    db: InfrahubDatabase, default_branch: Branch, default_ipnamespace: Node, case: NamespaceDeleteCase
+) -> None:
+    branch = (
+        await create_branch(branch_name=f"protected-ns-{case.name}", db=db) if case.on_user_branch else default_branch
+    )
+    branch.update_schema_hash()
+    result = await _delete_ipnamespace(
+        db=db,
+        branch=branch,
+        namespace_id=registry.default_ipnamespace,
+        namespace_name=DEFAULT_IP_NAMESPACE,
+        lookup=case.lookup,
     )
 
     assert result.errors
-    assert result.errors[0].message == "Cannot delete default IPAM namespace"
+    assert [error.message for error in result.errors] == ["Cannot delete default IPAM namespace"]
+    assert catalogue_error_formatter(result.errors[0])["extensions"]["http_status"] == 422
+    assert await NodeManager.get_one(db=db, id=registry.default_ipnamespace, branch=branch)
+    assert await NodeManager.get_one(db=db, id=registry.default_ipnamespace, branch=default_branch)
 
 
+@pytest.mark.parametrize("case", NAMESPACE_DELETE_CASES, ids=lambda case: case.name)
 async def test_delete_regular_ipnamespace(
-    db: InfrahubDatabase, default_branch: Branch, default_ipnamespace: Node
+    db: InfrahubDatabase, default_branch: Branch, default_ipnamespace: Node, case: NamespaceDeleteCase
 ) -> None:
     ns1 = await Node.init(db=db, schema=InfrahubKind.NAMESPACE)
     await ns1.new(db=db, name="ns1")
     await ns1.save(db=db)
 
-    default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
-    result = await graphql(
-        schema=gql_params.schema,
-        source=DELETE_IPNAMESPACE,
-        context_value=gql_params.context,
-        variable_values={"namespace_id": ns1.id},
+    branch = await create_branch(branch_name=f"delete-ns-{case.name}", db=db) if case.on_user_branch else default_branch
+    branch.update_schema_hash()
+    result = await _delete_ipnamespace(
+        db=db, branch=branch, namespace_id=ns1.id, namespace_name="ns1", lookup=case.lookup
     )
 
     assert not result.errors
     assert result.data
     assert result.data["IpamNamespaceDelete"]["ok"]
+    assert await NodeManager.get_one(db=db, id=ns1.id, branch=branch) is None
+    if case.on_user_branch:
+        assert await NodeManager.get_one(db=db, id=ns1.id, branch=default_branch)
 
 
 async def test_ipprefix_create(
@@ -1481,3 +1545,63 @@ async def test_ipaddress_relationship_with_hfid(
     assert primary_ip
     address_value = primary_ip.address.value  # type: ignore[union-attr]
     assert str(address_value) == "10.0.0.1/32"
+
+
+@pytest.fixture
+async def register_ipam_schema_unique_address(default_branch: Branch, ipam_schema: SchemaRoot) -> SchemaBranch:
+    schema = ipam_schema.model_copy(deep=True)
+    ip_address = next(node for node in schema.nodes if node.name == "IPAddress")
+    ip_address.uniqueness_constraints = [["address__value", "ip_namespace"]]
+    ip_address.human_friendly_id = ["address__value", "ip_namespace__name__value"]
+    schema_branch = registry.schema.register_schema(schema=schema, branch=default_branch.name)
+    default_branch.update_schema_hash()
+    return schema_branch
+
+
+@dataclass
+class ConcurrentCreateCase:
+    name: str
+    branch_name: str | None
+    address: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ConcurrentCreateCase(name="default-branch", branch_name=None, address="192.0.2.10/24"),
+        ConcurrentCreateCase(name="other-branch", branch_name="concurrent-ipaddress", address="192.0.2.11/24"),
+    ],
+    ids=lambda case: case.name,
+)
+async def test_concurrent_ipaddress_creates_keep_address_unique(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_ipnamespace: Node,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema_unique_address: SchemaBranch,
+    case: ConcurrentCreateCase,
+) -> None:
+    """Concurrent creates of one address in one namespace leave a single IP address on the branch."""
+    branch = default_branch if case.branch_name is None else await create_branch(branch_name=case.branch_name, db=db)
+    branch.update_schema_hash()
+    address = case.address
+
+    async def create_in_own_session() -> ExecutionResult:
+        async with db.start_session() as session_db:
+            gql_params = await prepare_graphql_params(db=session_db, branch=branch)
+            return await graphql(
+                schema=gql_params.schema,
+                source=CREATE_IPADDRESS,
+                context_value=gql_params.context,
+                variable_values={"address": address},
+            )
+
+    results = await asyncio.gather(*(create_in_own_session() for _ in range(2)))
+
+    addresses = await NodeManager.query(
+        db=db, schema="IpamIPAddress", branch=branch, filters={"address__value": address}
+    )
+    assert len(addresses) == 1
+    assert [error.message for result in results for error in result.errors or []] == [
+        "Violates uniqueness constraint 'address-ip_namespace'"
+    ]

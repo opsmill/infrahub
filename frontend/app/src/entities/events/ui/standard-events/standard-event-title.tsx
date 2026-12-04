@@ -5,7 +5,7 @@ import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
 export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => ReactElement> = {
   "infrahub.schema.update": () => {
@@ -15,10 +15,10 @@ export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => R
     return (
       <div className="flex flex-wrap items-center gap-1">
         updated the commit
-        <span className="text-black">{props.payload?.commit}</span>
+        <span className="text-foreground">{props.payload?.commit}</span>
         from repository
         <Link
-          className="text-black"
+          className="text-foreground"
           to={getObjectDetailsUrl("CoreRepository", props.payload?.repository_id, [
             { name: QSP.BRANCH, value: props.payload?.context?.branch?.name },
           ])}
@@ -31,13 +31,13 @@ export const STANDARD_EVENTS_MAPPING: Record<string, (props: StandardEvent) => R
 };
 
 export const StandardEventTitle = (props: StandardEvent) => {
-  const { event, account_id, branch } = props;
+  const { event, account_id } = props;
 
   return (
     <div className="flex flex-wrap items-center gap-1 text-sm">
-      <NodeLabel id={account_id} kind="CoreAccount" branch={branch} />
+      <NodeLabel id={account_id} kind="CoreAccount" />
 
-      <div className="text-gray-600">
+      <div className="text-foreground-muted">
         {STANDARD_EVENTS_MAPPING[event] && STANDARD_EVENTS_MAPPING[event](props)}
 
         {!STANDARD_EVENTS_MAPPING[event] && event}

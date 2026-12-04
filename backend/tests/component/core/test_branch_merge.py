@@ -1,17 +1,15 @@
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.constants import HashableModelState, InfrahubKind
+from infrahub.core.constants import HashableModelState, InfrahubKind, SchemaPathType
 from infrahub.core.diff.coordinator import DiffCoordinator
-from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge import BranchMerger
-from infrahub.core.merge.constraints import MergeConstraintValidator
+from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.node import Node
-from infrahub.core.path import SchemaPath, SchemaPathType
+from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -19,23 +17,17 @@ from infrahub.database import InfrahubDatabase
 from infrahub.dependencies.registry import get_component_registry
 
 
-async def _get_branch_merger(
-    db: InfrahubDatabase, source_branch: Branch, destination_branch: Branch | None = None
-) -> BranchMerger:
+async def _get_schema_analyzer(
+    db: InfrahubDatabase, source_branch: Branch, destination_branch: Branch
+) -> MergeSchemaAnalyzer:
     component_registry = get_component_registry()
     diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
-    diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=source_branch)
-    diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=source_branch)
-    constraint_validator = MergeConstraintValidator(db=db, branch=source_branch, diff_repository=diff_repository)
-    return BranchMerger(
+    return MergeSchemaAnalyzer(
         db=db,
-        diff_coordinator=diff_coordinator,
-        diff_merger=diff_merger,
-        diff_repository=diff_repository,
         source_branch=source_branch,
         destination_branch=destination_branch,
-        diff_locker=DiffLocker(),
-        constraint_validator=constraint_validator,
+        diff_repository=diff_repository,
+        schema_manager=registry.schema,
     )
 
 
@@ -66,19 +58,18 @@ async def test_merge_graph(
     assert cars[0].nbr_seats.value == 5
     assert cars[0].nbr_seats.is_protected is False
 
-    # Query all cars in BRANCH1, AFTER the merge
+    # Query all cars in BRANCH1, AFTER the merge. BRANCH1 does not see c2, created on main after
+    # BRANCH1 forked.
     cars = sorted(await NodeManager.query(schema="TestCar", branch=branch1, db=db), key=lambda c: c.id)
-    assert len(cars) == 3
-    assert cars[2].id == "c3"
-    assert cars[2].name.value == "volt"
+    assert [car.id for car in cars] == ["c1", "c3"]
+    assert cars[1].name.value == "volt"
 
-    # Query all cars in BRANCH1, BEFORE the merge
+    # Query all cars in BRANCH1, BEFORE the merge — same isolated two-car view (still no c2).
     cars = sorted(
         await NodeManager.query(schema="TestCar", branch=branch1, at=base_dataset_02["time0"], db=db),
         key=lambda c: c.id,
     )
-    assert len(cars) == 3
-    assert cars[0].id == "c1"
+    assert [car.id for car in cars] == ["c1", "c3"]
     assert cars[0].nbr_seats.value == 4
 
     # It should be possible to merge a graph even without changes
@@ -248,9 +239,9 @@ async def test_merge_update_schema(
     component_registry = get_component_registry()
     diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch2)
     await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch2)
-    merger = await _get_branch_merger(db=db, source_branch=branch2, destination_branch=default_branch)
-    await merger.calculate_migrations(target_schema=schema_branch)
-    assert sorted(merger.migrations, key=lambda x: x.path.get_path()) == sorted(
+    schema_analyzer = await _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
+    migrations = await schema_analyzer.calculate_migrations(target_schema=schema_branch)
+    assert sorted(migrations, key=lambda x: x.path.get_path()) == sorted(
         [
             SchemaUpdateMigrationInfo(
                 path=SchemaPath(
@@ -295,3 +286,59 @@ async def test_merge_update_schema(
         ],
         key=lambda x: x.path.get_path(),
     )
+
+
+async def test_source_validations_hold_the_branch_changes_with_their_migration_validators(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_schema_db: None,
+    car_accord_main: Node,
+    person_john_main: Node,
+) -> None:
+    schema_main = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.update_schema_branch(
+        db=db, branch=default_branch, schema=schema_main, limit=["TestCar", "TestPerson"], update_db=True
+    )
+    branch2 = await create_branch(db=db, branch_name="branch2")
+
+    schema_main = registry.schema.get_schema_branch(name=default_branch.name)
+    car_schema_main = schema_main.get(name="TestCar")
+    car_schema_main.attributes.append(AttributeSchema(name="serial", kind="Text", optional=False))
+    schema_main.set(name="TestCar", schema=car_schema_main)
+    schema_main.process()
+    await registry.schema.update_schema_branch(
+        db=db, branch=default_branch, schema=schema_main, limit=["TestCar"], update_db=True
+    )
+
+    schema_branch = registry.schema.get_schema_branch(name=branch2.name)
+    person_schema_branch = schema_branch.get(name="TestPerson")
+    height_attr = person_schema_branch.get_attribute(name="height")
+    height_attr.unique = True
+    height_attr.optional = False
+    person_schema_branch.attributes.append(AttributeSchema(name="nickname", kind="Text", optional=False))
+    schema_branch.set(name="TestPerson", schema=person_schema_branch)
+    schema_branch.process()
+    await registry.schema.update_schema_branch(
+        db=db, branch=branch2, schema=schema_branch, limit=["TestPerson"], update_db=True
+    )
+    schema_analyzer = await _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
+
+    validations = await schema_analyzer.calculate_source_validations(
+        target_schema=schema_analyzer.get_candidate_schema()
+    )
+
+    assert sorted(
+        (
+            validation.constraint_name,
+            validation.path.schema_kind,
+            validation.path.field_name,
+            validation.path.property_name,
+        )
+        for validation in validations
+    ) == [
+        ("attribute.optional.update", "TestPerson", "height", "optional"),
+        ("attribute.unique.update", "TestPerson", "height", "unique"),
+        ("node.attribute.add", "TestPerson", "nickname", None),
+        ("node.hierarchical.update", "CoreGroup", "hierarchical", "hierarchical"),
+        ("node.uniqueness_constraints.update", "TestPerson", "uniqueness_constraints", "uniqueness_constraints"),
+    ]

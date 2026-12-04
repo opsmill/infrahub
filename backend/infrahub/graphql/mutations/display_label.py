@@ -5,11 +5,13 @@ from typing import TYPE_CHECKING, Any
 from graphene import Boolean, InputObjectType, Mutation, String
 
 from infrahub.core.account import ObjectPermission
+from infrahub.core.changelog.builder import build_relationship_changelog_getter
 from infrahub.core.constants import GlobalPermissions, PermissionAction, PermissionDecision
 from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.database import retry_db_transaction
 from infrahub.events import EventMeta
+from infrahub.events.constants import NodeMutationOrigin
 from infrahub.events.node_action import NodeUpdatedEvent
 from infrahub.exceptions import NodeNotFoundError, ValidationError
 from infrahub.graphql.context import apply_external_context
@@ -95,6 +97,11 @@ class UpdateDisplayLabel(Mutation):
             async with graphql_context.db.start_transaction() as dbt:
                 await target_node.save(db=dbt, fields=["display_label"], user_id=graphql_context.assigned_user_id)
 
+            # The node is loaded without the fields its HFID reads, so the HFID is read from storage before the event is sent.
+            await build_relationship_changelog_getter(db=graphql_context.db, branch=graphql_context.branch).enrich(
+                primary_changelog=target_node.node_changelog
+            )
+
             log_data = get_log_data()
             request_id = log_data.get("request_id", "")
 
@@ -109,6 +116,7 @@ class UpdateDisplayLabel(Mutation):
                     request_id=request_id,
                     account_id=graphql_context.active_account_session.account_id,
                     branch=graphql_context.branch,
+                    origin=NodeMutationOrigin.LIVE,
                 ),
             )
             await graphql_context.active_service.event.send(event=event)

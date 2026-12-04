@@ -10,8 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from infrahub.core.constants import RESTRICTED_NAMESPACES
 from infrahub.core.constants.schema import RESOURCE_POOL_REL_SUFFIX
 from infrahub.core.models import HashableModel
+from infrahub.core.utils import parse_node_kind
 from infrahub.exceptions import SchemaNotFoundError
 
+from .attribute_parameters import NumberPoolParameters
 from .attribute_schema import AttributeSchema
 from .basenode_schema import AttributePathParsingError, BaseNodeSchema, SchemaAttributePath, SchemaAttributePathValue
 from .definitions.core import core_models
@@ -44,6 +46,11 @@ class NodeExtensionSchema(BaseNodeExtensionSchema):
 
 class SchemaExtension(HashableModel):
     nodes: list[NodeExtensionSchema] = Field(default_factory=list)
+
+
+NUMBER_POOL_SHORTHAND_DEPRECATION = (
+    "Use of 'start_range' and 'end_range' on NumberPool attributes is deprecated, use 'ranges' instead"
+)
 
 
 class SchemaWarningType(Enum):
@@ -91,16 +98,34 @@ class SchemaRoot(BaseModel):
 
         raise SchemaNotFoundError(branch_name="undefined", identifier=name)
 
-    def validate_namespaces(self) -> list[str]:
+    def validate_reserved_names(self) -> list[str]:
+        """Validate that no model, attribute or relationship uses a name reserved for internal use.
+
+        Returns:
+            One error message per restricted namespace and per reserved name suffix found, empty when the schema is valid.
+
+        """
+        return self._validate_namespaces() + self._validate_reserved_suffixes()
+
+    def _validate_namespaces(self) -> list[str]:
         models = self.nodes + self.generics
         errors: list[str] = []
         for model in models:
             if model.namespace in RESTRICTED_NAMESPACES:
                 errors.append(f"Restricted namespace '{model.namespace}' used on '{model.name}'")
 
+        for extension in self.extensions.nodes:
+            try:
+                namespace = parse_node_kind(extension.kind).namespace
+            except ValueError:
+                # A kind that does not parse matches no existing node, so merging the extension rejects it.
+                continue
+            if namespace in RESTRICTED_NAMESPACES:
+                errors.append(f"Restricted namespace '{namespace}' used on extension of '{extension.kind}'")
+
         return errors
 
-    def validate_reserved_suffixes(self) -> list[str]:
+    def _validate_reserved_suffixes(self) -> list[str]:
         models = self.nodes + self.generics + self.extensions.nodes
         errors: list[str] = []
         for model in models:
@@ -154,7 +179,21 @@ class SchemaRoot(BaseModel):
                         )
                     )
 
+        warnings.extend(self._number_pool_shorthand_warnings())
         return warnings
+
+    def _number_pool_shorthand_warnings(self) -> list[SchemaWarning]:
+        models = self.nodes + self.generics + self.extensions.nodes
+        return [
+            SchemaWarning(
+                type=SchemaWarningType.DEPRECATION,
+                kinds=[SchemaWarningKind(kind=model.kind, field=attribute.name)],
+                message=NUMBER_POOL_SHORTHAND_DEPRECATION,
+            )
+            for model in models
+            for attribute in model.attributes
+            if isinstance(attribute.parameters, NumberPoolParameters) and attribute.parameters.has_shorthand
+        ]
 
     def generate_uuid(self) -> None:
         """Generate UUID for all nodes, attributes & relationships.

@@ -8,6 +8,7 @@ from infrahub.core.path import DataPath, GroupedDataPaths
 from infrahub.core.schema import GenericSchema
 
 from ..interface import ConstraintCheckerInterface
+from ..renamed_kinds import get_kinds_with_previous_names
 from ..shared import RelationshipSchemaValidatorQuery
 
 if TYPE_CHECKING:
@@ -21,17 +22,17 @@ if TYPE_CHECKING:
 class RelationshipPeerUpdateValidatorQuery(RelationshipSchemaValidatorQuery):
     name = "relationship_constraints_peer_validator"
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
-        peer_schema = db.schema.get(name=self.relationship_schema.peer, branch=self.branch, duplicate=False)
-        allowed_peer_kinds = [peer_schema.kind]
-        if isinstance(peer_schema, GenericSchema):
-            allowed_peer_kinds += peer_schema.used_by
+    def __init__(self, allowed_peer_kinds: list[str], **kwargs: Any) -> None:
+        self.allowed_peer_kinds = allowed_peer_kinds
+        super().__init__(**kwargs)
 
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string(), is_isolated=False)
         self.params.update(branch_params)
 
         self.params["relationship_id"] = self.relationship_schema.identifier
-        self.params["allowed_peer_kinds"] = allowed_peer_kinds
+        self.params["allowed_peer_kinds"] = self.allowed_peer_kinds
+        arrows = self.get_query_arrows(direction=self.relationship_schema.direction)
 
         # ruff: noqa: E501
         query = """
@@ -46,7 +47,7 @@ class RelationshipPeerUpdateValidatorQuery(RelationshipSchemaValidatorQuery):
         WITH full_path, active_node
         WHERE all(r in relationships(full_path) WHERE r.status = "active")
         CALL (active_node) {
-            MATCH path = (active_node)-[rrel1:IS_RELATED]-(rel:Relationship { name: $relationship_id })-[rrel2:IS_RELATED]-(peer:Node)
+            MATCH path = (active_node)%(lstart)s[rrel1:IS_RELATED]%(lend)s(rel:Relationship { name: $relationship_id })%(rstart)s[rrel2:IS_RELATED]%(rend)s(peer:Node)
             WHERE all(
                 r in relationships(path)
                 WHERE (%(branch_filter)s)
@@ -78,7 +79,14 @@ class RelationshipPeerUpdateValidatorQuery(RelationshipSchemaValidatorQuery):
         WITH start_node, current_peer, branch_name, current_path
         WHERE all(r in relationships(current_path) WHERE r.status = "active")
         AND NOT any(label IN LABELS(current_peer) WHERE label IN $allowed_peer_kinds)
-        """ % {"branch_filter": branch_filter, "node_kind": self.node_schema.kind}
+        """ % {
+            "branch_filter": branch_filter,
+            "node_kind": self.node_schema.kind,
+            "lstart": arrows.left.start,
+            "lend": arrows.left.end,
+            "rstart": arrows.right.start,
+            "rend": arrows.right.end,
+        }
 
         self.add_to_query(query)
         self.return_labels = ["start_node.uuid", "branch_name", "current_peer.uuid"]
@@ -102,6 +110,8 @@ class RelationshipPeerUpdateValidatorQuery(RelationshipSchemaValidatorQuery):
 
 class RelationshipPeerChecker(ConstraintCheckerInterface):
     query_classes = [RelationshipPeerUpdateValidatorQuery]
+    # Writing a relationship already checks the peer kind, so only a change to the peer in the schema can be refused.
+    triggered_by_data_change = False
 
     def __init__(self, db: InfrahubDatabase, branch: Branch | None = None) -> None:
         self.db = db
@@ -114,13 +124,30 @@ class RelationshipPeerChecker(ConstraintCheckerInterface):
     def supports(self, request: SchemaConstraintValidatorRequest) -> bool:
         return request.constraint_name == self.name
 
+    def _get_allowed_peer_kinds(self, request: SchemaConstraintValidatorRequest) -> list[str]:
+        if not request.schema_path.field_name:
+            raise ValueError("field_name is not defined")
+        relationship = request.node_schema.get_relationship(name=request.schema_path.field_name)
+        # The peer can be a kind added by the same schema change, so it is read from the candidate schema.
+        peer_schema = request.schema_branch.get(name=relationship.peer, duplicate=False)
+        candidate_kinds = [peer_schema.kind]
+        if isinstance(peer_schema, GenericSchema):
+            candidate_kinds += peer_schema.used_by
+
+        return get_kinds_with_previous_names(db=self.db, request=request, kinds=candidate_kinds)
+
     async def check(self, request: SchemaConstraintValidatorRequest) -> list[GroupedDataPaths]:
         grouped_data_paths_list: list[GroupedDataPaths] = []
+        allowed_peer_kinds = self._get_allowed_peer_kinds(request=request)
 
         for query_class in self.query_classes:
             # TODO add exception handling
             query = await query_class.init(
-                db=self.db, branch=self.branch, node_schema=request.node_schema, schema_path=request.schema_path
+                db=self.db,
+                branch=self.branch,
+                node_schema=request.node_schema,
+                schema_path=request.schema_path,
+                allowed_peer_kinds=allowed_peer_kinds,
             )
             await query.execute(db=self.db)
             grouped_data_paths_list.append(await query.get_paths())
@@ -143,14 +170,14 @@ class RelationshipPeerParentValidatorQuery(RelationshipSchemaValidatorQuery):
         self.parent_relationship = parent_relationship
         self.peer_parent_relationship = peer_parent_relationship
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string(), is_isolated=False)
         self.params.update(branch_params)
         self.params["peer_relationship_id"] = self.relationship.identifier
         self.params["parent_relationship_id"] = self.parent_relationship.identifier
         self.params["peer_parent_relationship_id"] = self.peer_parent_relationship.identifier
 
-        parent_arrows = self.parent_relationship.get_query_arrows()
+        parent_arrows = self.get_query_arrows(direction=self.parent_relationship.direction)
         parent_match = (
             "MATCH (active_node)%(lstart)s[r1:IS_RELATED]%(lend)s"
             "(rel:Relationship { name: $parent_relationship_id })%(rstart)s[r2:IS_RELATED]%(rend)s(parent:Node)"
@@ -161,7 +188,7 @@ class RelationshipPeerParentValidatorQuery(RelationshipSchemaValidatorQuery):
             "rend": parent_arrows.right.end,
         }
 
-        peer_parent_arrows = self.relationship.get_query_arrows()
+        peer_parent_arrows = self.get_query_arrows(direction=self.relationship.direction)
         peer_match = (
             "MATCH (active_node)%(lstart)s[r1:IS_RELATED]%(lend)s"
             "(r:Relationship {name: $peer_relationship_id })%(rstart)s[r2:IS_RELATED]%(rend)s(peer:Node)"
@@ -172,7 +199,7 @@ class RelationshipPeerParentValidatorQuery(RelationshipSchemaValidatorQuery):
             "rend": peer_parent_arrows.right.end,
         }
 
-        peer_parent_arrows = self.peer_parent_relationship.get_query_arrows()
+        peer_parent_arrows = self.get_query_arrows(direction=self.peer_parent_relationship.direction)
         peer_parent_match = (
             "MATCH (peer:Node)%(lstart)s[r1:IS_RELATED]%(lend)s"
             "(r:Relationship {name: $peer_parent_relationship_id})%(rstart)s[r2:IS_RELATED]%(rend)s(peer_parent:Node)"

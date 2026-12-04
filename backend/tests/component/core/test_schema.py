@@ -22,11 +22,19 @@ from infrahub.core.schema import (
     core_models,
     internal_schema,
 )
-from infrahub.core.schema.attribute_parameters import TextAttributeParameters
-from infrahub.core.schema.attribute_schema import TextAttributeSchema
+from infrahub.core.schema.attribute_parameters import (
+    NumberPoolParameters,
+    NumberPoolRangeParameters,
+    TextAttributeParameters,
+)
+from infrahub.core.schema.attribute_schema import NumberPoolSchema, TextAttributeSchema
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+
+NUMBER_POOL_SHORTHAND_WARNING = (
+    "Use of 'start_range' and 'end_range' on NumberPool attributes is deprecated, use 'ranges' instead"
+)
 
 
 @dataclass
@@ -159,6 +167,111 @@ SCHEMA_WARNING_TESTCASES: list[SchemaWarningTestCaseData] = [
                             kind="Text",
                             parameters=TextAttributeParameters(regex="^[a-zA-Z][a-zA-Z0-9._-]*$"),
                         )
+                    ],
+                )
+            ]
+        ),
+        warnings=[],
+    ),
+    SchemaWarningTestCaseData(
+        name="number_pool_shorthand_warns_once_per_attribute",
+        schema=SchemaRoot(
+            nodes=[
+                NodeSchema(
+                    namespace="Test",
+                    name="Vlan",
+                    attributes=[
+                        NumberPoolSchema(
+                            name="vlan_id",
+                            kind="NumberPool",
+                            parameters=NumberPoolParameters(start_range=100, end_range=200),
+                        ),
+                        NumberPoolSchema(
+                            name="tag",
+                            kind="NumberPool",
+                            parameters=NumberPoolParameters(start_range=5),
+                        ),
+                        NumberPoolSchema(
+                            name="ranked",
+                            kind="NumberPool",
+                            parameters=NumberPoolParameters(end_range=50),
+                        ),
+                    ],
+                )
+            ]
+        ),
+        warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.DEPRECATION,
+                kinds=[SchemaWarningKind(kind="TestVlan", field=field)],
+                message=NUMBER_POOL_SHORTHAND_WARNING,
+            )
+            for field in ("vlan_id", "tag", "ranked")
+        ],
+    ),
+    SchemaWarningTestCaseData(
+        name="number_pool_shorthand_on_generic_and_extension_warns",
+        schema=SchemaRoot(
+            generics=[
+                GenericSchema(
+                    namespace="Test",
+                    name="Numbered",
+                    attributes=[
+                        NumberPoolSchema(
+                            name="number",
+                            kind="NumberPool",
+                            parameters=NumberPoolParameters(start_range=1, end_range=9),
+                        )
+                    ],
+                )
+            ],
+            extensions=SchemaExtension(
+                nodes=[
+                    NodeExtensionSchema(
+                        kind="TestDevice",
+                        attributes=[
+                            NumberPoolSchema(
+                                name="slot",
+                                kind="NumberPool",
+                                parameters=NumberPoolParameters(start_range=1, end_range=9),
+                            )
+                        ],
+                    )
+                ]
+            ),
+        ),
+        warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.DEPRECATION,
+                kinds=[SchemaWarningKind(kind="TestNumbered", field="number")],
+                message=NUMBER_POOL_SHORTHAND_WARNING,
+            ),
+            SchemaWarning(
+                type=SchemaWarningType.DEPRECATION,
+                kinds=[SchemaWarningKind(kind="TestDevice", field="slot")],
+                message=NUMBER_POOL_SHORTHAND_WARNING,
+            ),
+        ],
+    ),
+    SchemaWarningTestCaseData(
+        name="number_pool_ranges_or_no_range_no_warning",
+        schema=SchemaRoot(
+            nodes=[
+                NodeSchema(
+                    namespace="Test",
+                    name="Vlan",
+                    attributes=[
+                        NumberPoolSchema(
+                            name="vlan_id",
+                            kind="NumberPool",
+                            parameters=NumberPoolParameters(
+                                ranges=[
+                                    NumberPoolRangeParameters(start=100, end=200, weight=10),
+                                    NumberPoolRangeParameters(start=205, end=300),
+                                ]
+                            ),
+                        ),
+                        NumberPoolSchema(name="tag", kind="NumberPool", parameters=NumberPoolParameters()),
                     ],
                 )
             ]
@@ -659,9 +772,9 @@ def test_validate_python_keywords_multiple_keywords() -> None:
     assert keyword_found, f"Expected Python keyword error, got: {error_message}"
 
 
-def test_validate_namespaces_and_keyword_separation() -> None:
+def test_validate_reserved_names_and_keyword_separation() -> None:
     """Test that namespace and Python keyword validation work separately in their proper contexts."""
-    # Test that SchemaRoot.validate_namespaces() only catches namespace issues
+    # Test that SchemaRoot reserved-name validation only catches namespace issues
     SCHEMA_WITH_NAMESPACE_ISSUE: dict[str, Any] = {
         "nodes": [
             {
@@ -671,14 +784,14 @@ def test_validate_namespaces_and_keyword_separation() -> None:
                 "branch": BranchSupportType.AWARE.value,
                 "attributes": [
                     {"name": "name", "kind": "Text", "unique": True},
-                    {"name": "from", "kind": "Text"},  # Python keyword (not caught by SchemaRoot.validate)
+                    {"name": "from", "kind": "Text"},  # Python keyword (not caught by reserved-name validation)
                 ],
             }
         ]
     }
 
     schema_root = SchemaRoot(**SCHEMA_WITH_NAMESPACE_ISSUE)
-    errors = schema_root.validate_namespaces()
+    errors = schema_root.validate_reserved_names()
     assert len(errors) == 1
     assert "Restricted namespace 'Internal' used on 'TestNode'" in errors[0]
 
@@ -700,7 +813,7 @@ def test_validate_namespaces_and_keyword_separation() -> None:
 
     schema_root = SchemaRoot(**SCHEMA_WITH_KEYWORD_ISSUE)
     # SchemaRoot validation should pass (no namespace issues)
-    errors = schema_root.validate_namespaces()
+    errors = schema_root.validate_reserved_names()
     assert len(errors) == 0
 
     # But SchemaBranch validation should catch the Python keyword
@@ -713,7 +826,7 @@ def test_validate_namespaces_and_keyword_separation() -> None:
     assert "Python keyword 'from' cannot be used as an attribute name" in str(exc.value)
 
 
-def test_validate_reserved_suffixes_attribute() -> None:
+def test_validate_reserved_names_suffix_attribute() -> None:
     attr_name = f"foo{RESOURCE_POOL_REL_SUFFIX}"
     schema_root = SchemaRoot(
         nodes=[
@@ -725,14 +838,14 @@ def test_validate_reserved_suffixes_attribute() -> None:
             }
         ]
     )
-    errors = schema_root.validate_reserved_suffixes()
+    errors = schema_root.validate_reserved_names()
     assert len(errors) == 1
     assert (
         f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on attribute '{attr_name}' in 'TestTestNode'" in errors[0]
     )
 
 
-def test_validate_reserved_suffixes_relationship() -> None:
+def test_validate_reserved_names_suffix_relationship() -> None:
     rel_name = f"bar{RESOURCE_POOL_REL_SUFFIX}"
     schema_root = SchemaRoot(
         nodes=[
@@ -751,14 +864,14 @@ def test_validate_reserved_suffixes_relationship() -> None:
             }
         ]
     )
-    errors = schema_root.validate_reserved_suffixes()
+    errors = schema_root.validate_reserved_names()
     assert len(errors) == 1
     assert (
         f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on relationship '{rel_name}' in 'TestTestNode'" in errors[0]
     )
 
 
-def test_validate_reserved_suffixes_valid_schema() -> None:
+def test_validate_reserved_names_valid_schema() -> None:
     schema_root = SchemaRoot(
         nodes=[
             {
@@ -769,25 +882,25 @@ def test_validate_reserved_suffixes_valid_schema() -> None:
             }
         ]
     )
-    errors = schema_root.validate_reserved_suffixes()
+    errors = schema_root.validate_reserved_names()
     assert errors == []
 
 
-def test_validate_reserved_suffixes_extension_attribute() -> None:
+def test_validate_reserved_names_suffix_extension_attribute() -> None:
     attr_name = f"foo{RESOURCE_POOL_REL_SUFFIX}"
     schema_root = SchemaRoot(
         extensions=SchemaExtension(
             nodes=[NodeExtensionSchema(kind="TestTestNode", attributes=[{"name": attr_name, "kind": "Text"}])]
         )
     )
-    errors = schema_root.validate_reserved_suffixes()
+    errors = schema_root.validate_reserved_names()
     assert len(errors) == 1
     assert (
         f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on attribute '{attr_name}' in 'TestTestNode'" in errors[0]
     )
 
 
-def test_validate_reserved_suffixes_extension_relationship() -> None:
+def test_validate_reserved_names_suffix_extension_relationship() -> None:
     rel_name = f"bar{RESOURCE_POOL_REL_SUFFIX}"
     schema_root = SchemaRoot(
         extensions=SchemaExtension(
@@ -799,7 +912,7 @@ def test_validate_reserved_suffixes_extension_relationship() -> None:
             ]
         )
     )
-    errors = schema_root.validate_reserved_suffixes()
+    errors = schema_root.validate_reserved_names()
     assert len(errors) == 1
     assert (
         f"Reserved suffix '{RESOURCE_POOL_REL_SUFFIX}' used on relationship '{rel_name}' in 'TestTestNode'" in errors[0]

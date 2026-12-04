@@ -9,12 +9,14 @@ from .attribute import (
     DropdownFields,
     DropdownType,
     IntAttributeType,
+    IPAddressType,
     IPHostType,
     IPNetworkType,
     JSONAttributeType,
     ListAttributeType,
     MacAddressType,
     NumberAttributeType,
+    NumberPoolRangeInput,
     RelatedIPAddressNodeInput,
     RelatedIPPrefixNodeInput,
     RelatedNodeInput,
@@ -26,6 +28,11 @@ from .interface import InfrahubInterface
 from .node import InfrahubObject
 from .permission import PaginatedObjectPermission
 from .relationship import RelationshipNode
+from .repository_branch_status import (
+    InfrahubRepositoryBranchStatusEdge,
+    InfrahubRepositoryBranchStatusNode,
+    InfrahubRepositoryBranchStatusType,
+)
 from .standard_node import InfrahubObjectType
 from .task import TaskNodes
 from .task_log import TaskLog, TaskLogEdge, TaskLogNodes
@@ -40,6 +47,7 @@ __all__ = [
     "CheckboxAttributeType",
     "DropdownFields",
     "DropdownType",
+    "IPAddressType",
     "IPHostType",
     "IPNetworkType",
     "InfrahubBranch",
@@ -47,11 +55,15 @@ __all__ = [
     "InfrahubInterface",
     "InfrahubObject",
     "InfrahubObjectType",
+    "InfrahubRepositoryBranchStatusEdge",
+    "InfrahubRepositoryBranchStatusNode",
+    "InfrahubRepositoryBranchStatusType",
     "IntAttributeType",
     "JSONAttributeType",
     "ListAttributeType",
     "MacAddressType",
     "NumberAttributeType",
+    "NumberPoolRangeInput",
     "PaginatedObjectPermission",
     "RelatedIPAddressNodeInput",
     "RelatedIPPrefixNodeInput",

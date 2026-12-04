@@ -1,26 +1,26 @@
-import { gql } from "@apollo/client";
-import { jsonToGraphQLQuery } from "json-to-graphql-query";
+import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
 import {
   type AddAttributesToRequestOptions,
   addAttributesToRequest,
   addFiltersToRequest,
+  addOrderByToRequest,
   addRelationshipsToRequest,
 } from "@/shared/api/graphql/utils";
 import type { ContextParams, PaginationParams } from "@/shared/api/types";
-import type { Filter } from "@/shared/hooks/useFilters";
 
-import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/types";
+import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import type { Sort } from "@/entities/nodes/sort/domain/model/sort";
+import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/domain/model/schema";
 
 interface GetObjectsQueryParams {
   schemaKind: string;
   attributes: AttributeSchema[];
   relationships: RelationshipSchema[];
-  limit?: number;
-  offset?: number;
   filters?: Array<Filter>;
+  sort?: Sort[] | null;
   attributesOptions?: AddAttributesToRequestOptions;
   relationshipsOptions?: AddAttributesToRequestOptions;
 }
@@ -29,21 +29,25 @@ const getObjectsQuery = ({
   schemaKind,
   attributes,
   relationships,
-  limit,
-  offset,
   filters,
+  sort,
   attributesOptions,
   relationshipsOptions,
 }: GetObjectsQueryParams) => {
-  return gql(
+  return graphql(
     jsonToGraphQLQuery({
       query: {
         __name: `GetObjects${schemaKind}`,
+        __variables: {
+          limit: "Int",
+          offset: "Int",
+        },
         [schemaKind]: {
           __args: {
-            limit,
-            offset,
-            ...(filters ? addFiltersToRequest(filters) : {}),
+            limit: new VariableType("limit"),
+            offset: new VariableType("offset"),
+            ...(filters?.length ? addFiltersToRequest(filters) : {}),
+            ...(sort?.length ? addOrderByToRequest(sort) : {}),
           },
           edges: {
             node: {
@@ -72,6 +76,7 @@ export async function getObjectsFromApi({
   branchName,
   atDate,
   filters,
+  sort,
   attributesOptions,
   relationshipsOptions,
 }: GetObjectsFromApiParams) {
@@ -80,12 +85,12 @@ export async function getObjectsFromApi({
       schemaKind,
       attributes,
       relationships,
-      limit,
-      offset,
       filters,
+      sort,
       attributesOptions,
       relationshipsOptions,
     }),
+    variables: { limit, offset },
     context: {
       branch: branchName,
       date: atDate,

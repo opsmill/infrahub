@@ -50,6 +50,8 @@ class NodePropertyMixin:
 
     branch: Branch
     at: Timestamp
+    source_id: str | UUID | None
+    owner_id: str | UUID | None
 
     def _init_node_property_mixin(self, kwargs: dict | None = None) -> None:
         for node in self._node_properties:
@@ -117,7 +119,7 @@ class NodePropertyMixin:
         item = getattr(self, f"_{name}", None)
         if not item:
             raise LookupError(
-                f"The property {name} is not present locally, you must retrive it with get_{name}() instead."
+                f"The property {name} is not present locally, you must retrieve it with get_{name}() instead."
             )
 
         return item

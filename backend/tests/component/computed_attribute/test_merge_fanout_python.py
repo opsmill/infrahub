@@ -1,0 +1,100 @@
+"""Measure the node fan-out of a Python computed-attribute recompute.
+
+A recompute is dispatched per affected attribute and then resolves the nodes to
+process. This records how many nodes that resolution selects, so a widening that
+reaches the whole kind is visible as a number.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.computed_attribute.tasks import trigger_update_python_computed_attributes
+from infrahub.core.node import Node
+from infrahub.workflows.catalogue import COMPUTED_ATTRIBUTE_PROCESS_TRANSFORM
+from tests.component.computed_attribute._base import (
+    CAR_PERSON_PYTHON_SCHEMA,
+    ScopedRecomputeTestBase,
+    create_transform01,
+)
+from tests.helpers.schema import load_schema
+
+if TYPE_CHECKING:
+    from infrahub_sdk import InfrahubClient
+
+    from infrahub.core.branch import Branch
+    from infrahub.core.protocols import CoreAccount
+    from infrahub.database import InfrahubDatabase
+    from tests.adapters.workflow import WorkflowRecorder
+
+CAR_COUNT = 5
+
+
+class TestMergeFanoutPython(ScopedRecomputeTestBase):
+    # The fan-out is dispatched as one process-transform per chunk of node ids.
+    WORKFLOW = COMPUTED_ATTRIBUTE_PROCESS_TRANSFORM
+
+    @pytest.fixture(scope="class")
+    async def transform_dataset(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        client: InfrahubClient,
+        admin_account: CoreAccount,
+    ) -> set[str]:
+        """One transform reading TestCar.name, plus CAR_COUNT cars owned by one person.
+
+        Returns the ids of every car, so the test can compare the fan-out against the
+        full population of the kind.
+        """
+        await create_transform01(db=db, branch_name=default_branch.name)
+
+        await load_schema(db=db, schema=CAR_PERSON_PYTHON_SCHEMA, update_db=True)
+
+        owner = await Node.init(db=db, schema="TestPerson")
+        await owner.new(db=db, name="owner01")
+        await owner.save(db=db)
+
+        car_ids: set[str] = set()
+        for index in range(CAR_COUNT):
+            car = await Node.init(db=db, schema="TestCar")
+            await car.new(db=db, name=f"car{index}", owner=owner)
+            await car.save(db=db)
+            car_ids.add(car.id)
+
+        return car_ids
+
+    def _fanned_out_ids(self, recorder: WorkflowRecorder) -> set[str]:
+        ids: set[str] = set()
+        for call in recorder.get_submit_calls_for(self.WORKFLOW):
+            ids.update(call["parameters"].get("object_ids") or [])
+        return ids
+
+    def _chain_parameters(self, recorder: WorkflowRecorder) -> list[tuple[bool, int]]:
+        return [
+            (call["parameters"]["coalesced"], call["parameters"]["recompute_depth"])
+            for call in recorder.get_submit_calls_for(self.WORKFLOW)
+        ]
+
+    async def test_recompute_fans_out_to_every_node_of_the_kind(
+        self,
+        transform_dataset: set[str],
+        workflow_recorder: WorkflowRecorder,
+        default_branch: Branch,
+        admin_account: CoreAccount,
+    ) -> None:
+        car_ids = transform_dataset
+
+        await trigger_update_python_computed_attributes(
+            branch_name=default_branch.name,
+            computed_attribute_name="computed_desc_python",
+            computed_attribute_kind="TestCar",
+            context=self._context(admin_account, default_branch),
+            coalesced=True,
+            recompute_depth=2,
+        )
+
+        assert self._fanned_out_ids(workflow_recorder) == car_ids
+        assert self._chain_parameters(workflow_recorder) == [(True, 2)]

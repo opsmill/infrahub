@@ -1,9 +1,8 @@
-import { Icon } from "@iconify-icon/react";
-import { parseAsJson, parseAsString, useQueryStates } from "nuqs";
+import { parseAsArrayOf, parseAsJson, parseAsString, useQueryStates } from "nuqs";
 import React from "react";
 
 import { Row } from "@/shared/components/container";
-import { removeFiltersNotInSchema } from "@/shared/components/filters/utils/remove-filters-not-in-schema";
+import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 import {
   Combobox,
@@ -13,13 +12,26 @@ import {
   ComboboxTrigger,
 } from "@/shared/components/ui/combobox";
 import { QSP } from "@/shared/config/qsp";
-import { FilterSchema } from "@/shared/hooks/useFilters";
 
+import { FilterSchema } from "@/entities/nodes/filters/domain/model/filter";
+import { removeFiltersNotInSchema } from "@/entities/nodes/filters/domain/rules/remove-filters-not-in-schema";
 import { useObjectTableContext } from "@/entities/nodes/object/ui/object-table/object-table-context";
-import { getSchema } from "@/entities/schema/domain/get-schema";
-import type { ModelSchema } from "@/entities/schema/types";
-import { getSchemaIcon } from "@/entities/schema/utils/get-schema-icon";
-import { isGenericSchema } from "@/entities/schema/utils/is-generic-schema";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
+import { isGenericSchema } from "@/entities/schema/domain/rules/is-generic-schema";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
+
+/**
+ * Column choices are cleared on a kind switch, exactly as filters are pruned to the new schema.
+ *
+ * The alternative — carrying them across — silently destroys them: `useColumnVisibility` writes back
+ * the *validated* lists, so a name the new kind has no column for is erased from the URL by the next
+ * hide the user makes under that kind. Clearing up front is the predictable half of that choice.
+ */
+const CLEARED_COLUMN_PARAMS = {
+  [QSP.HIDE_COLUMNS]: null,
+  [QSP.SHOW_COLUMNS]: null,
+} as const;
 
 export function ObjectTableSchemaSelector() {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -27,11 +39,19 @@ export function ObjectTableSchemaSelector() {
     {
       [QSP.KIND]: parseAsString,
       [QSP.FILTER]: parseAsJson(FilterSchema).withDefault([]),
+      // Declared only so the kind switch can clear them; nothing here reads their value.
+      [QSP.HIDE_COLUMNS]: parseAsArrayOf(parseAsString),
+      [QSP.SHOW_COLUMNS]: parseAsArrayOf(parseAsString),
     },
     { history: "push" }
   );
 
   const { baseSchema, selectedSchema } = useObjectTableContext();
+  // Column choices belong to the schema they were made under, so picking the kind already in view
+  // leaves them alone rather than throwing away work the user can still see.
+  const columnParamsForSwitchTo = (targetSchema: ModelSchema) =>
+    targetSchema.kind === selectedSchema.kind ? {} : CLEARED_COLUMN_PARAMS;
+
   const items = React.useMemo<ModelSchema[]>(() => {
     if (!isGenericSchema(baseSchema)) return [];
     const inheritingKind = baseSchema.used_by ?? [];
@@ -60,13 +80,14 @@ export function ObjectTableSchemaSelector() {
       >
         <ComboboxList shouldFilter>
           <ComboboxItem
-            value={baseSchema.hash}
+            value={baseSchema.hash!}
             selectedValue={selectedSchema.hash}
             onSelect={() => {
               const pruned = removeFiltersNotInSchema(filters, baseSchema);
               setObjectTableQueryParams({
                 kind: null,
                 filters: pruned,
+                ...columnParamsForSwitchTo(baseSchema),
               });
               setIsOpen(false);
             }}
@@ -78,13 +99,14 @@ export function ObjectTableSchemaSelector() {
               <ComboboxItem
                 keywords={[schema.label!, schema.kind!]}
                 key={schema.hash}
-                value={schema.hash}
+                value={schema.hash!}
                 selectedValue={selectedSchema.hash}
                 onSelect={() => {
                   const pruned = removeFiltersNotInSchema(filters, schema);
                   setObjectTableQueryParams({
                     kind: schema.kind,
                     filters: pruned,
+                    ...columnParamsForSwitchTo(schema),
                   });
                   setIsOpen(false);
                 }}

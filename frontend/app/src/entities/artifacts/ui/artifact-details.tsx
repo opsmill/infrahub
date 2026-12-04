@@ -1,4 +1,4 @@
-import { Card, CardHeader } from "@infrahub/ui/card";
+import { Card, CardHeader } from "@infrahub/ui";
 
 import { Separator } from "@/shared/components/aria/separator";
 import { Col, Row } from "@/shared/components/container";
@@ -7,13 +7,13 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
-import { assertArtifactObject } from "@/entities/artifacts/types";
+import { assertArtifactObject } from "@/entities/artifacts/domain/rules/assert-artifact-object";
 import { ArtifactFile } from "@/entities/artifacts/ui/artifact-file";
 import { ArtifactHeader } from "@/entities/artifacts/ui/artifact-header";
 import { NodeEvents } from "@/entities/events/ui/node-details-events";
 import { NodeDescription } from "@/entities/nodes/object/ui/node-description";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
-import type { ModelSchema } from "@/entities/schema/types";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 export interface ArtifactsDetailsProps {
   artifactSchema: ModelSchema;
@@ -67,7 +67,7 @@ export function ArtifactsDetails({ artifactId, artifactSchema }: ArtifactsDetail
             className="m-1 grow overflow-hidden"
           />
         ) : (
-          <div className="flex grow items-center justify-center p-4 text-gray-500">
+          <div className="flex grow items-center justify-center p-4 text-foreground-muted">
             No artifact content available
           </div>
         )}

@@ -1,10 +1,7 @@
-import { Icon } from "@iconify-icon/react";
+import { FloatingPanel } from "@infrahub/graph";
 import { Button } from "@infrahub/ui";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
-
-import { Tooltip } from "@/shared/components/aria/tooltip";
-import Content from "@/shared/components/layout/content";
 
 import { DependenciesModeMain } from "./dependencies-mode/dependencies-mode-main";
 import { DependenciesModeSidebar } from "./dependencies-mode/dependencies-mode-sidebar";
@@ -18,12 +15,12 @@ const MODE_META: Record<Mode, { title: string; description: string; activeClass:
   path: {
     title: "Path Traversal",
     description: "Find paths between two objects in the graph.",
-    activeClass: "bg-blue-100 text-blue-700",
+    activeClass: "bg-blue-100 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300",
   },
   dependencies: {
     title: "Dependencies",
     description: "Find all connected objects of specific kinds.",
-    activeClass: "bg-amber-100 text-amber-700",
+    activeClass: "bg-amber-100 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300",
   },
 };
 
@@ -59,26 +56,12 @@ export function PathTraversalPage() {
       </main>
 
       {parametersOpen && (
-        <Content.Card className="absolute top-4 right-4 bottom-4 z-10 flex w-80 flex-col overflow-hidden shadow-xl">
-          <div className="border-gray-200 border-b p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-semibold text-lg">{meta.title}</h2>
-                <p className="mt-1 text-gray-500 text-sm">{meta.description}</p>
-              </div>
-              <Tooltip message="Close panel">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  shape="square"
-                  onPress={toggleParameters}
-                  className="-mt-1 -mr-1 text-gray-400"
-                >
-                  <Icon icon="mdi:close" className="text-lg" />
-                </Button>
-              </Tooltip>
-            </div>
-
+        <FloatingPanel
+          title={meta.title}
+          description={meta.description}
+          onClose={toggleParameters}
+          className="absolute top-4 right-4 bottom-4 z-10 flex w-80 flex-col shadow-xl"
+          headerContent={
             <div className="mt-2 flex gap-1">
               {MODES.map((m) => (
                 <Button
@@ -87,19 +70,17 @@ export function PathTraversalPage() {
                   size="xs"
                   onPress={() => setMode(m)}
                   className={`flex-1 font-medium text-xs ${
-                    mode === m ? MODE_META[m].activeClass : "text-gray-500"
+                    mode === m ? MODE_META[m].activeClass : "text-subtle-muted"
                   }`}
                 >
                   {MODE_LABELS[m]}
                 </Button>
               ))}
             </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto">
-            {mode === "path" ? <PathModeSidebar /> : <DependenciesModeSidebar />}
-          </div>
-        </Content.Card>
+          }
+        >
+          {mode === "path" ? <PathModeSidebar /> : <DependenciesModeSidebar />}
+        </FloatingPanel>
       )}
     </div>
   );

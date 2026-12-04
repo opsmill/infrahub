@@ -1,6 +1,6 @@
-import { graphql, type VariablesOf } from "gql.tada";
+import { graphql, graphqlClient, type VariablesOf } from "@/shared/api/graphql/client";
 
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import type { TaskRequestOptions } from "@/entities/tasks/api/get-task-list-from-api";
 
 const TASK_DETAILS_CHECK = graphql(`
   query TASK_DETAILS_CHECK(
@@ -24,9 +24,13 @@ const TASK_DETAILS_CHECK = graphql(`
 
 export interface CheckTaskDetailsFromApiParams extends VariablesOf<typeof TASK_DETAILS_CHECK> {}
 
-export function checkTaskDetailsFromApi(variables: CheckTaskDetailsFromApiParams) {
+export function checkTaskDetailsFromApi(
+  variables: CheckTaskDetailsFromApiParams,
+  { silenceErrors = false }: TaskRequestOptions = {}
+) {
   return graphqlClient.query({
     query: TASK_DETAILS_CHECK,
     variables,
+    context: silenceErrors ? { processErrorMessage: () => {} } : undefined,
   });
 }

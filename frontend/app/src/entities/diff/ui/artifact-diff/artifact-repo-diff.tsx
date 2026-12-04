@@ -1,7 +1,7 @@
 import { Row } from "@/shared/components/container";
 import Accordion from "@/shared/components/display/accordion";
 
-import type { ArtifactDiff } from "@/entities/diff/domain/get-artifacts-diff";
+import type { ArtifactDiff } from "@/entities/diff/domain/use-cases/get-artifacts-diff";
 import { ArtifactContentDiff } from "@/entities/diff/ui/artifact-diff/artifact-content-diff";
 import { DiffBadge } from "@/entities/diff/ui/node-diff/utils";
 
@@ -11,7 +11,7 @@ interface ArtifactRepoDiffProps {
 
 export function ArtifactRepoDiff({ diff }: ArtifactRepoDiffProps) {
   return (
-    <div className="rounded-lg bg-white p-2 text-sm shadow-sm" id={diff.id}>
+    <div className="rounded-lg bg-content p-2 text-sm shadow-sm" id={diff.id}>
       <Accordion
         title={
           <Row>

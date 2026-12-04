@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
+from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
 
@@ -72,7 +73,7 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     name = "migration_node_remove_in"
     insert_return: bool = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params.update(self._build_params())
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
@@ -114,6 +115,14 @@ class NodeRemoveMigrationQueryIn(NodeRemoveMigrationBaseQuery):
     CALL (peer_node) {
         WITH peer_node
         WHERE $set_metadata
+        SET peer_node.previous_updated_at = CASE
+                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_at
+                ELSE peer_node.previous_updated_at
+            END,
+            peer_node.previous_updated_by = CASE
+                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_by
+                ELSE peer_node.previous_updated_by
+            END
         SET peer_node.updated_at = $current_time, peer_node.updated_by = $user_id
     }
 
@@ -209,7 +218,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     name = "migration_node_remove_out"
     insert_return: bool = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: dict[str, Any]) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params.update(self._build_params())
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
@@ -236,6 +245,14 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     CALL (active_node) {
         WITH active_node
         WHERE $set_metadata
+        SET active_node.previous_updated_at = CASE
+                WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $current_time THEN active_node.updated_at
+                ELSE active_node.previous_updated_at
+            END,
+            active_node.previous_updated_by = CASE
+                WHEN active_node.updated_at IS NULL OR active_node.updated_at <> $current_time THEN active_node.updated_by
+                ELSE active_node.previous_updated_by
+            END
         SET active_node.updated_at = $current_time, active_node.updated_by = $user_id
     }
 
@@ -261,6 +278,14 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     CALL (peer_node) {
         WITH peer_node
         WHERE $set_metadata AND (peer_node:Attribute OR peer_node:Relationship)
+        SET peer_node.previous_updated_at = CASE
+                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_at
+                ELSE peer_node.previous_updated_at
+            END,
+            peer_node.previous_updated_by = CASE
+                WHEN peer_node.updated_at IS NULL OR peer_node.updated_at <> $current_time THEN peer_node.updated_by
+                ELSE peer_node.previous_updated_by
+            END
         SET peer_node.updated_at = $current_time, peer_node.updated_by = $user_id
     }
 

@@ -1,26 +1,20 @@
-import { Icon } from "@iconify-icon/react";
-import { Button } from "@infrahub/ui";
+import { Popover as AriaPopover, Button, Menu, MenuItem, MenuTrigger, Sheet } from "@infrahub/ui";
+import { EllipsisVerticalIcon, PencilLineIcon } from "lucide-react";
 import { useState } from "react";
 
 import { queryClient } from "@/shared/api/rest/client";
-import SlideOver, { SlideOverTitle } from "@/shared/components/display/slide-over";
+import { Icon } from "@/shared/components/display/icon";
+import { SlideOverTitle } from "@/shared/components/display/slide-over";
 import ErrorScreen from "@/shared/components/errors/error-screen";
-import { TableCell } from "@/shared/components/table/table-cell";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuItemWithTooltip,
-  DropdownMenuTrigger,
-} from "@/shared/components/ui/dropdown-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/components/ui/popover";
 
+import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
+import { StickyRightCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
-import ObjectItemEditComponent from "@/entities/nodes/object-item-edit/object-item-edit-paginated";
+import { canDissociateRelationship } from "@/entities/nodes/relationships/domain/rules/can-dissociate-relationship";
 import { DissociateRelationshipsModal } from "@/entities/nodes/relationships/ui/dissociate-relationships-modal";
 import { RelationshipProperties } from "@/entities/nodes/relationships/ui/relationship-properties";
-import { canDissociateRelationship } from "@/entities/nodes/relationships/utils/can-dissociate-relationship";
-import type { Permission } from "@/entities/permission/types";
+import type { Permission } from "@/entities/permission/domain/model/permission";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface ActionsCellProps {
@@ -63,52 +57,49 @@ export function RelationshipActionsCell({
 
   return (
     <Popover open={showPropertiesModal} onOpenChange={setShowPropertiesModal}>
-      <TableCell className="sticky right-0 -ml-px size-10 items-center justify-center border-gray-200 border-l bg-white">
-        <div className="pointer-events-none absolute top-0 bottom-0 -left-4 w-4 bg-linear-to-r from-transparent to-gray-300/30" />
-        <DropdownMenu>
+      <StickyRightCell>
+        <MenuTrigger>
           <PopoverAnchor>
-            <DropdownMenuTrigger asChild>
-              <Button
-                size="sm"
-                shape="square"
-                variant="ghost"
-                data-testid={`actions-cell-${relationshipLabel}`}
-              >
-                <Icon icon={"mdi:dots-vertical"} className="text-gray-500" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Button
+              size="sm"
+              shape="square"
+              variant="ghost"
+              data-testid={`actions-cell-${relationshipLabel}`}
+            >
+              <EllipsisVerticalIcon className="text-foreground-muted" />
+            </Button>
           </PopoverAnchor>
 
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setShowPropertiesModal(true)}>
-              <Icon icon="mdi:info-outline" className="text-base" />
-              View properties
-            </DropdownMenuItem>
+          <AriaPopover placement="bottom end">
+            <Menu aria-label="Relationship actions">
+              <MenuItem onAction={() => setShowPropertiesModal(true)}>
+                <Icon icon="mdi:info-outline" className="text-base" />
+                View properties
+              </MenuItem>
 
-            <DropdownMenuItemWithTooltip
-              disabled={!isEditAllowed}
-              tooltipEnabled={!isEditAllowed}
-              tooltipContent={editTooltipMessage}
-              onClick={() => isEditAllowed && setShowEditForm(true)}
-            >
-              <Icon icon="mdi:edit-outline" className="text-base" />
-              Edit
-            </DropdownMenuItemWithTooltip>
-
-            {isDissociateAllowed && (
-              <DropdownMenuItemWithTooltip
-                disabled={!isEditAllowed}
-                tooltipEnabled={!isEditAllowed}
-                tooltipContent={editTooltipMessage}
-                onClick={() => isEditAllowed && setShowDissociateModal(true)}
+              <MenuItem
+                isDisabled={!isEditAllowed}
+                tooltip={editTooltipMessage}
+                onAction={() => setShowEditForm(true)}
               >
-                <Icon icon="mdi:link-variant-remove" className="text-base" />
-                Dissociate
-              </DropdownMenuItemWithTooltip>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </TableCell>
+                <PencilLineIcon />
+                <span>Edit</span>
+              </MenuItem>
+
+              {isDissociateAllowed && (
+                <MenuItem
+                  isDisabled={!isEditAllowed}
+                  tooltip={editTooltipMessage}
+                  onAction={() => setShowDissociateModal(true)}
+                >
+                  <Icon icon="mdi:link-variant-remove" />
+                  <span>Dissociate</span>
+                </MenuItem>
+              )}
+            </Menu>
+          </AriaPopover>
+        </MenuTrigger>
+      </StickyRightCell>
 
       <PopoverContent>
         <RelationshipProperties
@@ -119,29 +110,22 @@ export function RelationshipActionsCell({
         />
       </PopoverContent>
 
-      {showEditForm && (
-        <SlideOver
-          title={
-            <SlideOverTitle
-              schema={parentSchema}
-              currentObjectLabel={relationshipLabel}
-              title={`Edit ${relationshipLabel}`}
-            />
-          }
-          open={true}
-          setOpen={() => setShowEditForm(false)}
-        >
-          <ObjectItemEditComponent
-            closeDrawer={() => setShowEditForm(false)}
-            onUpdateComplete={async () => {
-              await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
-              setShowEditForm(false);
-            }}
-            objectId={relationshipId}
-            objectname={relationshipKind}
-          />
-        </SlideOver>
-      )}
+      <Sheet isOpen={showEditForm} onOpenChange={() => setShowEditForm(false)}>
+        <SlideOverTitle
+          schema={parentSchema}
+          currentObjectLabel={relationshipLabel}
+          title={`Edit ${relationshipLabel}`}
+        />
+        <ObjectEdit
+          closeDrawer={() => setShowEditForm(false)}
+          onUpdateComplete={async () => {
+            await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
+            setShowEditForm(false);
+          }}
+          objectId={relationshipId}
+          objectKind={relationshipKind}
+        />
+      </Sheet>
 
       {showDissociateModal && (
         <DissociateRelationshipsModal

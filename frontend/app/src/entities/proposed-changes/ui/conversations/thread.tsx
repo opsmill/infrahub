@@ -1,20 +1,16 @@
-import { Button } from "@infrahub/ui";
-import { Card } from "@infrahub/ui/card";
+import { Button, Card, Checkbox, Tooltip } from "@infrahub/ui";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { queryClient } from "@/shared/api/rest/client";
-import { Tooltip } from "@/shared/components/aria/tooltip";
-import { Checkbox } from "@/shared/components/inputs/checkbox";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
-import { PROPOSED_CHANGES_THREAD_COMMENT_OBJECT } from "@/shared/config/constants";
-import { classNames } from "@/shared/utils/common";
 
 import { getThreadTitle } from "@/entities/diff/ui/diff-utils";
 import { useCreateObjectMutation } from "@/entities/nodes/object/ui/queries/create-object.mutation";
 import { useUpdateObjectMutation } from "@/entities/nodes/object/ui/queries/update-object.mutation";
 import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-object-permissions.query";
+import { PROPOSED_CHANGES_THREAD_COMMENT_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change-thread";
 
 import { AddComment } from "./add-comment";
 import { Comment } from "./comment";
@@ -142,34 +138,25 @@ export const Thread = (props: tThread) => {
     })) ?? [];
 
   const isResolved = thread?.resolved?.value;
-  const idForLabel = `checkbox-resolve-thread${thread?.id}`;
 
   const MarkAsResolved = (
-    <div className="flex items-center gap-2 text-sm">
-      <Checkbox
-        id={idForLabel}
-        disabled={isResolved}
-        checked={isResolved || markAsResolved}
-        onChange={() => setConfirmModal(true)}
-      />
-      <label htmlFor={idForLabel} className={isResolved ? "cursor-default" : "cursor-pointer"}>
-        {isResolved ? "Resolved" : "Resolve thread"}
-      </label>
-    </div>
+    <Checkbox
+      isDisabled={isResolved}
+      isSelected={isResolved || markAsResolved}
+      onChange={() => setConfirmModal(true)}
+    >
+      {isResolved ? "Resolved" : "Resolve thread"}
+    </Checkbox>
   );
 
   const MarkAsResolvedWithTooltip = (
-    <Tooltip message={"The resolution will be done after submitting the comment"}>
+    <Tooltip message="The resolution will be done after submitting the comment">
       {MarkAsResolved}
     </Tooltip>
   );
 
   return (
-    <Card
-      className={classNames("relative gap-2 rounded-md p-2", isResolved && "bg-gray-200")}
-      data-testid="thread"
-      data-cy="thread"
-    >
+    <Card className="relative gap-2 p-2" data-testid="thread">
       {displayContext && getThreadTitle(thread)}
 
       {comments.map((comment: any, index: number) => (
@@ -178,7 +165,7 @@ export const Thread = (props: tThread) => {
           author={comment?.metadata?.created_by?.display_label}
           createdAt={comment?.metadata?.created_at}
           content={comment?.text?.value ?? ""}
-          className={"border border-gray-200"}
+          className="border"
         />
       ))}
 

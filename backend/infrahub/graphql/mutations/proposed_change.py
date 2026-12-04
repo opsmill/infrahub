@@ -39,6 +39,7 @@ from infrahub.proposed_change.constants import ProposedChangeApprovalDecision, P
 from infrahub.proposed_change.models import RequestProposedChangePipeline
 from infrahub.workers.dependencies import get_event_service
 from infrahub.workflows.catalogue import PROPOSED_CHANGE_MERGE, REQUEST_PROPOSED_CHANGE_PIPELINE
+from infrahub.workflows.constants import WorkflowPriority
 
 from ...core.node.lock_utils import build_object_lock_name
 from .main import InfrahubMutationOptions
@@ -162,7 +163,7 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
             kind=cls._meta.schema.kind,
             id=data.get("id"),
             branch=branch,
-            include_metadata=MetadataOptions.LINKED_NODES,
+            include_metadata=MetadataOptions.LINKED_NODES | MetadataOptions.TRACKING_POOL,
         )
         state = ProposedChangeState(obj.state.value.value)
         state.validate_updatable()
@@ -216,6 +217,7 @@ class InfrahubProposedChangeMutation(InfrahubMutationMixin, Mutation):
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
                 },
+                priority=WorkflowPriority.HIGH,
             )
             # When the PROPOSED_CHANGE_MERGE succeeds it will have correctly changed the state
             # from the overridden "merging" value, so here we change it back to reflect the
@@ -367,7 +369,9 @@ class ProposedChangeReview(Mutation):
         approved_by_ids = [node.id for _, node in approved_by.items()]
         rejected_by_ids = [node.id for _, node in rejected_by.items()]
         event: InfrahubEvent | None = None
-        event_meta = EventMeta.from_context(context=context.get_context().to_event_context())
+        # Proposed changes are branch-agnostic; scope the review events to the default branch regardless of the branch the review mutation ran on.
+        default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+        event_meta = EventMeta.from_context(context=context.get_context().to_event_context(), branch=default_branch)
 
         match decision:
             case ProposedChangeApprovalDecision.APPROVE:
@@ -490,6 +494,7 @@ class ProposedChangeMerge(Mutation):
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
                 },
+                priority=WorkflowPriority.HIGH,
             )
         else:
             workflow = await graphql_context.service.workflow.submit_workflow(
@@ -499,6 +504,7 @@ class ProposedChangeMerge(Mutation):
                     "proposed_change_id": proposed_change.id,
                     "proposed_change_name": proposed_change.name.value,
                 },
+                priority=WorkflowPriority.HIGH,
             )
             task = {"id": workflow.id}
 

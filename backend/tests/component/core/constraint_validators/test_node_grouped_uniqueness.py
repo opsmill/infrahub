@@ -8,10 +8,15 @@ from infrahub.core.branch import Branch
 from infrahub.core.node import Node
 from infrahub.core.node.constraints.grouped_uniqueness import NodeGroupedUniquenessConstraint
 from infrahub.core.node.constraints.uniqueness_violation_message import UniquenessViolationMessageBuilder
+from infrahub.core.query.node import NodeListGetAttributeQuery, NodeListGetInfoQuery
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.validators.uniqueness.query import UniquenessValidationQuery
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import HFIDViolatedError, ValidationError
+from infrahub.pools.number_pool_conflict import NumberPoolConflictFinder
+from infrahub.pools.number_pool_repository import NumberPoolRepository
+from infrahub.pools.number_pool_usage_nodes import NumberHolderNodeReader
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.node_creation import create_and_save
 
 
@@ -24,6 +29,9 @@ class TestNodeGroupedUniquenessConstraint:
             branch=branch,
             message_builder=UniquenessViolationMessageBuilder(
                 schema_branch=registry.schema.get_schema_branch(branch.name)
+            ),
+            number_pool_conflict_finder=NumberPoolConflictFinder(
+                pool_name_reader=NumberPoolRepository(db=db), holder_reader=NumberHolderNodeReader(db=db)
             ),
         )
         await constraint.check(node=node, filters=filters)
@@ -147,6 +155,26 @@ class TestNodeGroupedUniquenessConstraint:
         car_node.get_schema().uniqueness_constraints = [["previous_owner"]]
 
         await self.__call_system_under_test(db=db, branch=default_branch, node=car_node)
+
+    async def test_uniqueness_constraint_relationship_does_not_read_the_peer(
+        self, db: InfrahubDatabase, default_branch: Branch, car_person_generics_data_simple: dict[str, Node]
+    ) -> None:
+        """The constraint compares the peer this node points at, which its id identifies."""
+        person: Node = car_person_generics_data_simple["p2"]
+        car: Node = car_person_generics_data_simple["c1"]
+        await car.previous_owner.update(db=db, data=person)
+        await car.save(db=db)
+        # Read the car back, so its relationship carries the id of its peer rather than the peer itself.
+        car_node = await registry.manager.get_one(db=db, id=car.get_id(), branch=default_branch, raise_on_error=True)
+        car_node.get_schema().uniqueness_constraints = [["previous_owner"]]
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+
+        await self.__call_system_under_test(db=counting_db, branch=default_branch, node=car_node)
+
+        assert await car_node.previous_owner.get_peer_id(db=db) == person.get_id()
+        assert counting_db.count_for(UniquenessValidationQuery.name) > 0
+        assert counting_db.count_for(NodeListGetInfoQuery.name) == 0
+        assert counting_db.count_for(NodeListGetAttributeQuery.name) == 0
 
     async def test_uniqueness_constraint_conflict_one_relationship(
         self, db: InfrahubDatabase, default_branch: Branch, car_person_generics_data_simple: dict[str, Node]
@@ -341,8 +369,11 @@ class TestNodeGroupedUniquenessConstraint:
         _ = await create_and_save(db=db, schema="TestCar", name="mercedes", owner=person_john)
         car_mercedes_2 = await create_and_save(db=db, schema="TestCar", name="mercedes", owner=person_john)
 
-        with pytest.raises(HFIDViolatedError, match="Violates uniqueness constraint 'name-owner'"):
+        with pytest.raises(HFIDViolatedError, match=r"^Violates uniqueness constraint 'name-owner'$") as exc_info:
             await self.__call_system_under_test(db=db, branch=default_branch, node=car_mercedes_2)
+
+        assert exc_info.value.node_kind == "TestCar"
+        assert exc_info.value.fields == ["name", "owner"]
 
     async def test_subset_hfid_violated(
         self, db: InfrahubDatabase, default_branch: Branch, car_person_schema_hfid: SchemaRoot
@@ -352,6 +383,8 @@ class TestNodeGroupedUniquenessConstraint:
         _ = await create_and_save(db=db, schema="TestCar", name="mercedes", owner=person_john)
         car_mercedes_of_maria = await create_and_save(db=db, schema="TestCar", name="mercedes", owner=person_maria)
 
-        with pytest.raises(ValidationError, match="Violates uniqueness constraint 'name'") as exc_info:
+        with pytest.raises(ValidationError, match=r"^Violates uniqueness constraint 'name'$") as exc_info:
             await self.__call_system_under_test(db=db, branch=default_branch, node=car_mercedes_of_maria)
         assert not isinstance(exc_info.value, HFIDViolatedError), "HFIDViolatedError should not be raised here"
+        assert exc_info.value.node_kind == "TestCar"
+        assert exc_info.value.fields == ["name"]

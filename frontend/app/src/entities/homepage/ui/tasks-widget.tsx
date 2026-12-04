@@ -1,7 +1,6 @@
-import { Icon } from "@iconify-icon/react";
-
 import { constructPath } from "@/shared/api/rest/fetch";
 import { Row } from "@/shared/components/container";
+import { Icon } from "@/shared/components/display/icon";
 
 import { HomeCard } from "@/entities/homepage/ui/home-card";
 import {
@@ -10,7 +9,7 @@ import {
   TASK_STATE_FAILED,
   TASK_STATE_PENDING,
   TASK_STATE_RUNNING,
-} from "@/entities/tasks/constants";
+} from "@/entities/tasks/domain/model/task";
 import {
   TaskHomepageColumn,
   TaskHomepageColumnHeader,

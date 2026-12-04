@@ -23,8 +23,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.core.timestamp import Timestamp
-
-from .factories import (
+from tests.helpers.diff_factories import (
     EnrichedAttributeFactory,
     EnrichedConflictFactory,
     EnrichedNodeFactory,
@@ -780,6 +779,7 @@ class TestDiffCombiner:
                 ("abc", "xyz"),
                 (ConflictSelection.DIFF_BRANCH, ConflictSelection.DIFF_BRANCH, ConflictSelection.DIFF_BRANCH),
             ),
+            (("abc", "def"), ("xyz", "def"), (ConflictSelection.DIFF_BRANCH, None, None)),
         ],
     )
     async def test_conflict_value_and_selection_update(

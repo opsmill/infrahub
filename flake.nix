@@ -16,12 +16,13 @@
           buildInputs = with pkgs; [
             git
             gh
+            jq
             lychee
             vale
             stdenv.cc.cc.lib
             nodejs_24
           ] ++ lib.optionals stdenv.isLinux [
-            # bonsai (enterprise extra) has no Linux wheel, so it compiles from
+            # bonsai (enterprise extra) has no aarch64 Linux wheel, so it compiles from
             # sdist and links libldap + libsasl2. macOS uses a prebuilt wheel
             # against the system OpenLDAP, so neither is needed there.
             openldap
@@ -33,6 +34,7 @@
             echo "Available tools:"
             echo "  - git: $(git --version)"
             echo "  - gh (GitHub CLI): $(gh --version | head -n1)"
+            echo "  - jq (JSON processor): $(jq --version)"
             echo "  - lychee (link checker): $(lychee --version)"
             echo "  - vale (prose linter): $(vale --version)"
           '';

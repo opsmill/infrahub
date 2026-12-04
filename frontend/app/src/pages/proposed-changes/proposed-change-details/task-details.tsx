@@ -1,8 +1,9 @@
-import { Icon } from "@iconify-icon/react";
 import { Link } from "react-router";
 
-import { useProposedChangeOutlet } from "@/entities/proposed-changes/ui/use-proposed-change-outlet";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/utils";
+import { Icon } from "@/shared/components/display/icon";
+
+import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
+import { useProposedChangeOutlet } from "@/entities/proposed-changes/ui/routing/use-proposed-change-outlet";
 import { TaskItemDetails } from "@/entities/tasks/ui/task-item-details";
 
 export function Component() {
@@ -10,7 +11,7 @@ export function Component() {
 
   return (
     <div>
-      <div className="flex bg-white text-sm">
+      <div className="flex bg-content text-sm">
         <Link
           to={getProposedChangeDetailsUrl(proposedChangeData.id, "tasks")}
           className="flex items-center p-2"

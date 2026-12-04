@@ -1,6 +1,4 @@
-import { Icon } from "@iconify-icon/react";
-import { LinkButton, Spinner } from "@infrahub/ui";
-import { Card, CardContent } from "@infrahub/ui/card";
+import { Card, CardContent, LinkButton, Spinner } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { useQueryState } from "nuqs";
 import { useState } from "react";
@@ -9,6 +7,7 @@ import { toast } from "react-toastify";
 
 import { BranchStatus } from "@/shared/api/graphql/generated/types";
 import { constructPath } from "@/shared/api/rest/fetch";
+import { Icon } from "@/shared/components/display/icon";
 import { MarkdownEditor } from "@/shared/components/editor/markdown";
 import { RelationshipManyInput } from "@/shared/components/inputs/relationship-many";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
@@ -22,13 +21,16 @@ import {
 } from "@/shared/components/ui/combobox";
 import { Form, FormField, FormInput, FormLabel, FormMessage } from "@/shared/components/ui/form";
 import { Input } from "@/shared/components/ui/input";
-import { PROPOSED_CHANGES_OBJECT } from "@/shared/config/constants";
 import { QSP } from "@/shared/config/qsp";
 
 import { branchesState } from "@/entities/branches/stores";
-import { branchesToSelectOptions } from "@/entities/branches/utils";
+import { branchesToSelectOptions } from "@/entities/branches/ui/branches-to-select-options";
 import type { Node } from "@/entities/nodes/getObjectItemDisplayValue";
-import { DRAFT_STATE, OPEN_STATE } from "@/entities/proposed-changes/constants";
+import { PROPOSED_CHANGE_OBJECT } from "@/entities/proposed-changes/domain/model/proposed-change";
+import {
+  DRAFT_STATE,
+  OPEN_STATE,
+} from "@/entities/proposed-changes/domain/model/proposed-change-state";
 import { useCreateProposedChange } from "@/entities/proposed-changes/ui/queries/create-proposed-change.mutation";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
@@ -44,7 +46,7 @@ export const ProposedChangeCreateForm = () => {
   const navigate = useNavigate();
   const [state, setState] = useState(OPEN_STATE);
 
-  const { schema: proposedChangeSchema } = useSchema(PROPOSED_CHANGES_OBJECT);
+  const { schema: proposedChangeSchema } = useSchema(PROPOSED_CHANGE_OBJECT);
 
   const { mutateAsync: createProposedChange, error } = useCreateProposedChange();
 
@@ -72,7 +74,7 @@ export const ProposedChangeCreateForm = () => {
         navigate(url);
       }}
     >
-      <Card className="w-full border-gray-300 shadow-xs">
+      <Card className="w-full border-border-strong shadow-xs">
         <CardContent className="flex flex-row flex-wrap items-start justify-center gap-4 md:flex-nowrap">
           <FormField
             name="source_branch"
@@ -129,7 +131,7 @@ export const ProposedChangeCreateForm = () => {
 
           <Icon
             icon="mdi:arrow-bottom"
-            className="shrink-0 text-gray-500 text-xl md:mt-8 md:-rotate-90"
+            className="shrink-0 text-subtle-muted text-xl md:mt-8 md:-rotate-90"
           />
 
           <FormField
@@ -207,7 +209,7 @@ export const ProposedChangeCreateForm = () => {
       </div>
 
       {error && (
-        <div className="rounded-md bg-red-100 p-4 text-red-800 text-sm">
+        <div className="rounded-md bg-danger-surface p-4 text-danger text-sm">
           {(error as Error).message}
         </div>
       )}

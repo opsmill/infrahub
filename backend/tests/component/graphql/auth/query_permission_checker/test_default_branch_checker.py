@@ -16,6 +16,7 @@ from infrahub.graphql.auth.query_permission_checker.default_branch_checker impor
 from infrahub.graphql.auth.query_permission_checker.interface import CheckerResolution
 from infrahub.graphql.initialization import GraphqlContext, GraphqlParams
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
+from infrahub.graphql.resolvers.object_by_id import ObjectByIdResolver
 from infrahub.permissions import PermissionManager
 
 if TYPE_CHECKING:
@@ -109,6 +110,7 @@ class TestDefaultBranchPermission:
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
             account_metadata_resolver=AccountMetadataResolver(),
+            object_by_id_resolver=ObjectByIdResolver(),
             account_session=session,
             permissions=permission_manager,
         )
@@ -159,6 +161,7 @@ class TestDefaultBranchPermission:
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
             account_metadata_resolver=AccountMetadataResolver(),
+            object_by_id_resolver=ObjectByIdResolver(),
             account_session=session,
             permissions=permission_manager,
         )
@@ -214,6 +217,7 @@ class TestDefaultBranchPermission:
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
             account_metadata_resolver=AccountMetadataResolver(),
+            object_by_id_resolver=ObjectByIdResolver(),
             account_session=session,
             permissions=permission_manager,
         )
@@ -257,6 +261,51 @@ class TestDefaultBranchPermission:
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
             account_metadata_resolver=AccountMetadataResolver(),
+            object_by_id_resolver=ObjectByIdResolver(),
+            account_session=session,
+            permissions=permission_manager,
+        )
+        query_parameters = GraphqlParams(schema=MagicMock(), context=graphql_context)
+
+        resolution = await checker.check(
+            db=db,
+            account_session=session,
+            analyzed_query=graphql_query,
+            query_parameters=query_parameters,
+            branch=permissions_helper.default_branch,
+        )
+        assert resolution == CheckerResolution.NEXT_CHECKER
+
+    async def test_set_preferences_exempt_for_user_without_permission(
+        self,
+        db: InfrahubDatabase,
+        default_permission_backend: None,
+        permissions_helper: PermissionsHelper,
+    ) -> None:
+        checker = DefaultBranchPermissionChecker()
+        session = AccountSession(
+            authenticated=True, account_id=permissions_helper.second.id, session_id=str(uuid4()), auth_type=AuthType.JWT
+        )
+        permission_manager = await PermissionManager.load_for_account(
+            db=db,
+            branch=permissions_helper.default_branch,
+            default_branch_name=permissions_helper.default_branch.name,
+            account_session=session,
+        )
+
+        graphql_query = create_autospec(spec=InfrahubGraphQLQueryAnalyzer)
+        graphql_query.branch = None
+        graphql_query.contains_mutation = True
+        graphql_query.operation_names = ["InfrahubSetPreferences"]
+
+        graphql_context = GraphqlContext(
+            db=MagicMock(),
+            branch=MagicMock(),
+            types=MagicMock(),
+            single_relationship_resolver=MagicMock(),
+            many_relationship_resolver=MagicMock(),
+            account_metadata_resolver=AccountMetadataResolver(),
+            object_by_id_resolver=ObjectByIdResolver(),
             account_session=session,
             permissions=permission_manager,
         )

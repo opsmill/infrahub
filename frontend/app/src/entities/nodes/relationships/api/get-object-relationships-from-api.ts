@@ -1,18 +1,17 @@
-import { gql } from "@apollo/client";
-import { jsonToGraphQLQuery } from "json-to-graphql-query";
+import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import {
   addAttributesToRequest,
   addFiltersToRequest,
   addRelationshipsToRequest,
 } from "@/shared/api/graphql/utils";
 import type { ContextParams, PaginationParams } from "@/shared/api/types";
-import type { Filter } from "@/shared/hooks/useFilters";
 
-import { getAttributesVisibleInListView } from "@/entities/nodes/object/utils/get-attributes-visible-in-list-view";
-import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/utils/get-relationships-visible-in-list-view";
-import type { ModelSchema } from "@/entities/schema/types";
+import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { getAttributesVisibleInListView } from "@/entities/nodes/object/domain/rules/get-attributes-visible-in-list-view";
+import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-list-view";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 type GenerateObjectRelationshipsQueryParams = PaginationParams & {
   parentKind: string;
@@ -24,13 +23,10 @@ type GenerateObjectRelationshipsQueryParams = PaginationParams & {
 
 const generateObjectRelationshipsQuery = ({
   parentKind,
-  parentId,
   relationshipName,
   relationshipSchema,
-  limit = 0,
-  offset = 0,
   filters,
-}: GenerateObjectRelationshipsQueryParams) => {
+}: Omit<GenerateObjectRelationshipsQueryParams, "limit" | "offset" | "parentId">) => {
   const { kind: relationshipKind, attributes = [], relationships = [] } = relationshipSchema;
   const attributesVisible = getAttributesVisibleInListView(attributes);
   const relationshipsVisible = getRelationshipsVisibleInListView(relationships);
@@ -38,26 +34,27 @@ const generateObjectRelationshipsQuery = ({
   const request = {
     query: {
       __name: `Get${parentKind}Relationships${relationshipKind}`,
+      __variables: {
+        parentIds: "[ID]",
+        limit: "Int",
+        offset: "Int",
+      },
       [parentKind]: {
         __args: {
-          ids: [parentId],
+          ids: new VariableType("parentIds"),
         },
         edges: {
           node: {
             [relationshipName]: {
               __args: {
-                limit,
-                offset,
+                limit: new VariableType("limit"),
+                offset: new VariableType("offset"),
                 ...(filters ? addFiltersToRequest(filters) : {}),
               },
               edges: {
                 node: {
                   __on: {
                     __typeName: relationshipKind,
-                    __args: {
-                      limit,
-                      offset,
-                    },
                     id: true,
                     hfid: true,
                     display_label: true,
@@ -82,12 +79,17 @@ export type GetObjectRelationshipsFromApiParams = ContextParams &
 export const getObjectRelationshipsFromApi = ({
   branchName,
   atDate,
+  // An omitted bound is sent as an explicit zero rather than null.
+  limit = 0,
+  offset = 0,
+  parentId,
   ...params
 }: GetObjectRelationshipsFromApiParams) => {
-  const query = gql(generateObjectRelationshipsQuery(params));
+  const query = graphql(generateObjectRelationshipsQuery(params));
 
   return graphqlClient.query({
     query,
+    variables: { parentIds: [parentId], limit, offset },
     context: {
       branch: branchName,
       date: atDate,

@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from graphql import GraphQLError
 
+from infrahub.errors.catalogue import CATALOGUE
 from infrahub.errors.exceptions import (
     AttributeConstraintViolationError,
     AttributeInvalidTypeError,
@@ -14,11 +15,18 @@ from infrahub.errors.exceptions import (
 from infrahub.errors.validation import MultiFieldValidationError
 from infrahub.exceptions import (
     AuthorizationError,
+    BranchAlreadyMergedError,
+    BranchNeedsRebaseError,
     BranchNotFoundError,
     Error,
+    HFIDViolatedError,
+    MergeInProgressError,
+    MergeRecoveryRequiredError,
     NodeNotFoundError,
     PermissionDeniedError,
     SchemaNotFoundError,
+    UniquenessViolationError,
+    WorkerTimeoutError,
 )
 from infrahub.graphql.error_formatter import (
     UNDEFINED_ERROR_CODE,
@@ -109,6 +117,34 @@ CASES = [
         },
     ),
     CodeCase(
+        name="uniqueness_violation_single_field",
+        exc=UniquenessViolationError("Violates uniqueness constraint 'name'", node_kind="BuiltinTag", fields=["name"]),
+        expected_code="UNIQUENESS_VIOLATION",
+        expected_http_status=422,
+        expected_data={"node_kind": "BuiltinTag", "fields": ["name"]},
+    ),
+    CodeCase(
+        name="uniqueness_violation_composite_constraint",
+        exc=UniquenessViolationError(
+            "Violates uniqueness constraint 'name-owner'", node_kind="TestCar", fields=["name", "owner"]
+        ),
+        expected_code="UNIQUENESS_VIOLATION",
+        expected_http_status=422,
+        expected_data={"node_kind": "TestCar", "fields": ["name", "owner"]},
+    ),
+    CodeCase(
+        name="hfid_violated_resolves_via_parent_class",
+        exc=HFIDViolatedError(
+            "Violates uniqueness constraint 'name'",
+            node_kind="BuiltinTag",
+            fields=["name"],
+            matching_nodes_ids={"abc-123"},
+        ),
+        expected_code="UNIQUENESS_VIOLATION",
+        expected_http_status=422,
+        expected_data={"node_kind": "BuiltinTag", "fields": ["name"]},
+    ),
+    CodeCase(
         name="branch_not_found",
         exc=BranchNotFoundError(identifier="missing"),
         expected_code="BRANCH_NOT_FOUND",
@@ -122,7 +158,70 @@ CASES = [
         expected_http_status=422,
         expected_data={"kind": "MissingKind"},
     ),
+    CodeCase(
+        name="branch_already_merged",
+        exc=BranchAlreadyMergedError(identifier="feature-branch", message="Branch 'feature-branch' has been merged"),
+        expected_code="BRANCH_ALREADY_MERGED",
+        expected_http_status=400,
+        expected_data={"branch_name": "feature-branch"},
+    ),
+    CodeCase(
+        name="branch_needs_rebase",
+        exc=BranchNeedsRebaseError(identifier="feature-branch", message="Branch feature-branch must be rebased"),
+        expected_code="BRANCH_NEEDS_REBASE",
+        expected_http_status=400,
+        expected_data={"branch_name": "feature-branch"},
+    ),
+    CodeCase(
+        name="merge_in_progress",
+        exc=MergeInProgressError(
+            identifier="main",
+            message="A merge is currently in progress; writes are temporarily blocked. Please retry shortly.",
+            merging_branch="feature-branch",
+        ),
+        expected_code="MERGE_IN_PROGRESS",
+        expected_http_status=423,
+        expected_data={"branch_name": "main", "merging_branch": "feature-branch"},
+    ),
+    CodeCase(
+        name="merge_recovery_required",
+        exc=MergeRecoveryRequiredError(
+            identifier="main",
+            message="A previous merge failed and left the default branch protected.",
+            merging_branch="feature-branch",
+        ),
+        expected_code="MERGE_RECOVERY_REQUIRED",
+        expected_http_status=423,
+        expected_data={"branch_name": "main", "merging_branch": "feature-branch"},
+    ),
+    CodeCase(
+        name="worker_timeout",
+        exc=WorkerTimeoutError(operation="git.repository.connectivity", timeout_seconds=30),
+        expected_code="WORKER_TIMEOUT",
+        expected_http_status=504,
+        expected_data={
+            "operation": "git.repository.connectivity",
+            "timeout_seconds": 30,
+            "retry_after_seconds": 30,
+        },
+    ),
+    CodeCase(
+        name="worker_timeout_sub_second",
+        exc=WorkerTimeoutError(operation="git.repository.connectivity", timeout_seconds=0.25),
+        expected_code="WORKER_TIMEOUT",
+        expected_http_status=504,
+        expected_data={
+            "operation": "git.repository.connectivity",
+            "timeout_seconds": 1,
+            "retry_after_seconds": 1,
+        },
+    ),
 ]
+
+
+def test_every_catalogued_code_has_a_case() -> None:
+    # UNDEFINED_ERROR is the fallback for anything uncatalogued and has its own tests below.
+    assert {case.expected_code for case in CASES} == set(CATALOGUE) - {"UNDEFINED_ERROR"}
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
@@ -254,3 +353,18 @@ def test_resolve_catalogue_code_walks_mro_for_subclasses() -> None:
 
     code = resolve_catalogue_code(BuiltinTagNotFoundError(node_type="BuiltinTag", identifier="x"))
     assert code == "NODE_NOT_FOUND"
+
+
+def test_merge_recovery_required_resolves_to_distinct_code() -> None:
+    """The recovery signal must not collapse into the transient MERGE_IN_PROGRESS code.
+
+    MergeRecoveryRequiredError is deliberately a sibling of MergeInProgressError, not a subclass, so
+    the MRO walk in the resolver cannot route it to the retryable code.
+    """
+    assert not issubclass(MergeRecoveryRequiredError, MergeInProgressError)
+
+    recovery = MergeRecoveryRequiredError(identifier="main", message="recover", merging_branch="feature-branch")
+    in_progress = MergeInProgressError(identifier="main", message="retry", merging_branch="feature-branch")
+
+    assert resolve_catalogue_code(recovery) == "MERGE_RECOVERY_REQUIRED"
+    assert resolve_catalogue_code(in_progress) == "MERGE_IN_PROGRESS"

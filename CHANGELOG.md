@@ -11,6 +11,1396 @@ This project uses [*towncrier*](https://towncrier.readthedocs.io/) and the chang
 
 <!-- towncrier release notes start -->
 
+## [Infrahub - v1.12.5](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.5) - 2026-12-02
+
+### Added
+
+- Added the `INFRAHUB_DB_WRITER_READ_PRIORITIES` setting, which runs the read-only database sessions of the chosen request priorities (`high`, `medium` or `low`), such as GraphQL queries, on the Neo4j cluster leader. The read sessions of the other priorities run where Neo4j routes them: with Neo4j's default settings, on a follower or a secondary, and on the leader only when no other cluster member exists. The setting requires the `neo4j` database type and the `neo4j` protocol.
+- Added usage counts to the anonymous telemetry report: daily runs of Generators, artifact generations, checks, Transformations rendered through the API and proposed change pipelines, the number of started validators per kind, the number of artifact, check and Generator definitions, and five totals on the default branch: the objects that can have an artifact, the objects that have an artifact, the objects that have an artifact with stored content, the artifacts with stored content, and the objects that have a Generator instance. The report still contains no name defined in a customer's schema.
+
+### Changed
+
+- Allocating a prefix from an IP prefix pool with an identifier is now faster in databases with many IP prefix pools: finding the pool no longer reads every IP prefix pool.
+- Creating an object that takes a number from a number pool is now faster in databases with many number pools: finding the pool no longer reads every number pool.
+- Large database reads are now faster. A read of 5,000 rows or more, the default query size limit, ran its query again for each block of 5,000 rows, and each run had to compute all the rows before the block. Such a read now runs its query once.
+- Loading an object with a relationship to many peers, such as a Profile with all its objects or a group with all its members, is now faster. The check for duplicate peers no longer compares each peer with all the other peers.
+- Loading the permissions of an account, or of the anonymous access role, is now faster in databases with many accounts or roles: it no longer reads every account or role.
+- Workflows that did not send their priority on the GraphQL queries they make through the Python SDK now send it. API load shedding counted these queries as medium. It now applies the workflow's priority to them, and so does the new `INFRAHUB_DB_WRITER_READ_PRIORITIES` setting.
+- A schema load that sets `parent: ""` or `children: ""` on an existing node kind in a hierarchy now saves the empty value, which means that objects of that kind can have no parent, or no children. Before, when the kind already had another value, the empty value removed it, and the kind then accepted any kind of its hierarchy. Infrahub checks the change against the stored objects and refuses the schema load when objects of that kind already have a parent, or children. If your schema files use `parent: ""` or `children: ""` to accept any kind of the hierarchy, remove these lines before you load them. ([#11722](https://github.com/opsmill/infrahub/issues/11722))
+
+### Fixed
+
+- Fixed the error `Branch: <name> not found.` that appeared repeatedly on the activity and task lists after a branch was merged and deleted. ([#10577](https://github.com/opsmill/infrahub/issues/10577))
+- Fixed schema loads that change `hierarchical` on an existing generic, or that add existing node kinds to a hierarchy: Infrahub now checks them against the stored objects instead of refusing them. Turning off `hierarchical` on a generic is accepted when no node kind uses its hierarchy, and refused otherwise. Infrahub refuses adding a hierarchy to a node kind or generic that defines its own `parent`, `children`, `ancestors` or `descendants`. ([#11722](https://github.com/opsmill/infrahub/issues/11722))
+- Fixed tabs being hidden with no cue when they do not fit on the screen: a horizontal scroll bar now shows under the tabs of an object detail view, a proposed change and the role management page whenever some tabs are out of view. ([#11746](https://github.com/opsmill/infrahub/issues/11746))
+- Fixed `database_restore_backup` in the `infrahub-testcontainers` package raising a `TypeError` instead of starting the Neo4j cluster nodes when the stack runs with the `cluster` deployment type and one of the three database containers is not running.
+- Fixed the "+ Add new" create form opening behind the bulk edit form on object lists.
+- Fixed the Back button returning to a branch after that branch was deleted or merged.
+- Fixed the branch list still showing a branch that was deleted by its merge, by refreshing the list when the merge or rebase task ends.
+- Fixed the default branch of a new Git repository being imported a second time when the repository was added while another task worker had no copy of it yet, which sent its sync status back to syncing until the second import finished.
+- Fixed unreadable text on the "+ Add new" and "+ Add option" buttons in relationship, dropdown and enum fields, and low-contrast text on several other buttons and links in light or dark mode, including warning, danger and merge buttons, the "Load more" items in relationship and permission pickers and the current page number in pagination.
+- The completion message of a Python computed attribute recompute task now counts only the values that were saved as written, and reports values that already matched the stored value as unchanged.
+
+## [Infrahub - v1.12.4](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.4) - 2026-11-27
+
+### Security
+
+- The GraphQL API now classifies an operation written inside a top-level inline fragment or fragment spread as the operation it is, so its permission checks run before it executes. A caller can no longer bypass authentication or object permissions by wrapping a mutation in `... on Mutation { ... }` alongside a harmless authorized operation (GHSA-299f-9wgh-7jhv).
+
+### Added
+
+- Added an instance label and an instance color that an administrator sets on the Global preferences page without restarting Infrahub: the label is shown in a badge in the top header and above the logo on the login page and starts the browser tab title, the color is shown as a thin bar at the top of the application pages and the login page and as the color of the browser tab icon, and the `INFRAHUB_INSTANCE_LABEL` and `INFRAHUB_INSTANCE_COLOR` environment variables set deployment defaults that a saved value overrides.
+
+### Fixed
+
+- Loading a schema now fails when an extension targets a kind in a restricted namespace, such as `Core`, `Builtin`, `Profile` or `Template`, in the same way as defining a node in one of those namespaces fails. Before this fix, an extension could add attributes and relationships to built-in kinds such as `BuiltinTag` or `CoreNumberPool`, and could remove existing ones: removing the `password` attribute from `CoreAccount` made login fail. After the upgrade, a schema file or Git repository that extends a built-in kind fails to load until you remove that extension. See the [guide to removing extensions of built-in kinds](https://docs.infrahub.app/release-notes/deprecation-guides/restricted-namespace-extensions). ([#10418](https://github.com/opsmill/infrahub/issues/10418))
+- Fixed the IP prefix pool and IP address pool details pages not showing the prefixes and addresses allocated on the selected branch. ([#11614](https://github.com/opsmill/infrahub/issues/11614))
+- Fixed a Git repository branch staying in the syncing state when its import failed before the objects were applied, for example when the repository lock could not be taken; the branch now shows an import error.
+- Fixed the default branch of a Git repository staying in the syncing state, with no import running, after its import stopped partway, for example when a task worker restarted.
+- Fixed the whole web interface being replaced by an error screen when the configuration fails to reload after it loaded once, for example after saving the instance label or color, or when a browser tab regains focus: the pages now keep the values already loaded.
+
+## [Infrahub - v1.12.3](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.3) - 2026-11-25
+
+### Changed
+
+- Creating a node or updating its text area, JSON or list attributes is now faster in large databases: the value is found through an index instead of reading every attribute value. The upgrade sets the index on the values already stored.
+- Rebasing a branch, updating its diff, and merging a branch or a proposed change are faster on large databases.
+- The form that adds members on a group's Members tab now accepts several nodes of the chosen kind and adds them all to the group when you save.
+
+### Fixed
+
+- Fixed branch deletions, schema updates and Python transform changes recording one task run for every open branch in the task manager database. ([#11165](https://github.com/opsmill/infrahub/issues/11165))
+- Fixed pressing Escape in a field that selects several related nodes: it closed the list of options and also tried to close the side panel that holds the form. Escape now closes only the list.
+
+## [Infrahub - v1.12.2](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.2) - 2026-11-20
+
+### Security
+
+- Added a temporary mitigation for [CVE-2026-114938](https://access.redhat.com/security/vulnerabilities/RHSB-2026-018), a Java bug that can affect Neo4j on x86-64 servers whose processor has AVX-512 VBMI (Intel server processors from Ice Lake, AMD processors from Zen 4). The Neo4j service in the Docker Compose file now sets `NEO4J_server_jvm_additional` to `-XX:-UseBASE64Intrinsics`, and applying the new file restarts Neo4j, so requests fail until it is back. If you use your own Compose file or an override file that sets `NEO4J_server_jvm_additional`, or you run Neo4j yourself, add the same option to your Neo4j Java options: separate several options in the variable with a space, and put each option on its own `server.jvm.additional=` line in `neo4j.conf`.
+- Upgraded `opentelemetry-api` to 1.45.2, with the matching OpenTelemetry exporter and instrumentation packages, to fix [GHSA-mf5v-w3w3-f6cg](https://github.com/advisories/GHSA-mf5v-w3w3-f6cg). The new version limits the length of the incoming `traceparent` header.
+
+### Added
+
+- Added support for running the Docker image as a non-root user, which lets Podman users run Infrahub.
+- Added the INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS setting, which sets how long a request for a lock in exclusive mode waits for the holders of the lock in shared mode to finish before it fails, and the INFRAHUB_CACHE_SHARED_LOCK_TTL_SECS setting, which sets how long the hold of a worker that stopped keeps requests in exclusive mode waiting.
+- Search anywhere now loads more objects as you scroll through the results, so you can view every matching object instead of only the first 4.
+
+### Changed
+
+- Allocating from an IP prefix or IP address pool on a branch where the pool's namespace does not exist, or where none of its source prefixes exist, now fails with an error that names the pool and the branch. An IP prefix pool with no room left now raises a `PoolExhaustedError`, the error type an IP address pool raises, instead of an unhandled `IndexError`.
+- Creating or updating an IP address or IP prefix is now faster in databases with many IP addresses and prefixes: finding the address or prefix to place in the IP hierarchy no longer reads every address or prefix.
+- Creating or updating an IP address or IP prefix is now faster in large IP namespaces: finding its parent reads either the relationships of the namespace or those of the possible parent prefixes, whichever are fewer, and no longer reads every child prefix of each possible parent.
+- Generating artifacts and running Generators for a subset of a group with many members is now faster.
+- Infrahub now reads only the changes made in the time window when it checks whether a branch has new changes, and when it lists the nodes with an added or removed attribute or relationship to update a branch diff. Previously, the check read every relationship in the database and the list could read every node. The first start of the Infrahub server after the upgrade creates 14 new database indexes that these reads use. The database builds them in the background, and the reads use them when they are ready.
+- Looking up nodes by the exact value of an attribute, other than a text area, JSON or list attribute, or by the IDs of related nodes is now faster on kinds with many nodes. The lookup starts from that value or those nodes when they have few links in the database, instead of reading every node of the kind.
+- Reading the attributes of an object that many other objects are related to, such as an IP namespace or a device type, is now faster: its time no longer grows with the number of related objects.
+- Search anywhere now shows the best matches first, follows the time machine date, and returns results faster by leaving out the content of Text area, JSON and List attributes.
+- Selecting the artifacts and Generators to run again after a merge or in a proposed change is now faster for groups with many members.
+- The `RelationshipAdd` mutation is now faster when it adds many peers: it reads each peer given by ID once instead of twice.
+
+### Fixed
+
+- Fixed the dropdown of a relationship that accepts several peers of a hierarchical kind, such as IP prefixes, opening as a narrow strip at the right edge of the field in object forms. ([#10888](https://github.com/opsmill/infrahub/issues/10888))
+- Fixed deleting an IP namespace by its human-friendly ID failing with an HTTP 500 error. Deleting a namespace by human-friendly ID now deletes it, and deleting the default namespace by human-friendly ID returns HTTP 422 with the message "Cannot delete default IPAM namespace", as it already did when deleting it by ID. ([#11240](https://github.com/opsmill/infrahub/issues/11240))
+- Fixed IP prefix and IP address pools allocating a new value on every request with the same identifier, on a branch that could not view the value first reserved under that identifier. ([#11249](https://github.com/opsmill/infrahub/issues/11249))
+- Fixed changes made by a Generator being recorded against the task worker's account instead of the account that ran the Generator. ([#11480](https://github.com/opsmill/infrahub/issues/11480))
+- Fixed deleting the default IP namespace when a request sent the name of the namespace, `default`, in the `id` field of `IpamNamespaceDelete`. Releases before this fix deleted the default namespace in that case. The request now returns HTTP 422 with the message "Cannot delete default IPAM namespace", the same as a request that names the namespace by ID or by human-friendly ID. ([#11633](https://github.com/opsmill/infrahub/issues/11633))
+- Creating an object from a template now takes the locks of the resource pools that the template, its component templates and the `NumberPool` attributes of its components draw from before it starts writing. Before, the create could block when another request took a number from the same number pool at the same time, and both requests waited for each other until the client gave up.
+- Fixed IP prefix and IP address pools allocating a value that another branch still holds, or that the default branch still holds after the pool's namespace was deleted on a branch.
+- Fixed Infrahub processes that run GraphQL queries keeping earlier versions of the GraphQL schema in memory after schema changes, which increased their memory use with each schema update.
+- Fixed a Proposed Change staying refused after the data that failed its Schema Integrity check was fixed, when the fix left the branch with no changes of its own, such as deleting the only object that the branch created. Running the checks now replaces the earlier failure of the Schema Integrity check with a passing result.
+- Fixed deleting a branch sometimes failing with an HTTP 503 error even though the branch was deleted, which also left the deleted branch listed in the branch selector.
+- Fixed merging a branch, merging its Proposed Change and rebasing a branch being accepted when an object on the default branch, created or changed after the branch was created or last rebased, does not comply with a schema change made on the branch. Infrahub now refuses the operation for an attribute made unique or mandatory, a uniqueness constraint added, a mandatory attribute added without a default value, a mandatory relationship added, the kind of an attribute changed, a regular expression, an enum or a length limit added or changed, Profiles turned off for a kind that has Profiles, and an element of a number pool's allocation scope removed or made optional.
+- Fixed merging or rebasing a branch that adds a mandatory relationship to a kind being refused for every object of that kind, including objects that set the relationship. Infrahub now refuses only the objects that do not set it.
+- Fixed screen readers not announcing an active filter on an object table column header: the header now reads "filtered" after the column name, as it already did for the sort direction.
+
+## [Infrahub - v1.12.1](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.1) - 2026-11-12
+
+### Security
+
+- Updated documentation dependencies to address `minimatch`, RE2JS, and UUID security advisories, and updated `minimatch` in the frontend plugin template.
+
+### Changed
+
+- Getting the next available prefix in a parent prefix that holds many subnets is now faster.
+- Loading many objects together with their relationships is now faster.
+
+### Fixed
+
+- Fixed the utilization of an IP prefix with `is_pool` set to true depending on the fields of the GraphQL query: a query that did not request `is_pool` left the network and broadcast addresses out of the usable total and returned a utilization that was too high. ([#11260](https://github.com/opsmill/infrahub/issues/11260))
+- Fixed the single sign-on buttons on the login page, which did not open the identity provider when clicked. ([#11541](https://github.com/opsmill/infrahub/issues/11541))
+
+## [Infrahub - v1.12.0](https://github.com/opsmill/infrahub/tree/infrahub-v1.12.0) - 2026-11-10
+
+Infrahub 1.12 focuses on how Infrahub works with your Git repositories. Before you merge an Infrahub branch, you can check which commit it imported from each repository and whether the import succeeded. If Infrahub cannot push a merge back to Git, you can view the cause and retry. The release also changes how number pools allocate numbers, reduces the processing after large merges, adds tracing for slow automation, and introduces dark mode as an alpha.
+
+This release contains breaking changes that need action before you upgrade. See [Before you upgrade](#before-you-upgrade).
+
+### Release highlights
+
+- **[Review changes to automation and data together with greater confidence](#review-and-troubleshoot-git-repository-changes).** Verify that schemas, templates, Transformations, and Generator definitions have been imported successfully from Git before merging an Infrahub branch. If synchronization fails, you can identify the cause and recover while continuing to test changes on other branches.
+- **[Automate on the infrastructure you already operate](#allocate-new-numbers-while-preserving-existing-assignments).** Record the numbers your objects already hold in a number pool and allocate new numbers alongside them. A pool can now contain multiple ranges and keep a separate allocation sequence for each site or other scope.
+- **[Keep making changes efficiently as your infrastructure grows](#merge-and-review-large-changes-with-fewer-delays).** Reduce the processing required to update computed attributes and validate large Proposed Changes, and [trace slow Generators, Transformations, and API requests](#diagnose-api-response-times-and-automation-delays) to identify where time is spent.
+- **[Work in dark mode (alpha)](#announcing-dark-mode).** Choose a dark appearance or match your operating system's theme.
+
+### Before you upgrade
+
+Review the [breaking changes and required actions](#breaking-changes-and-required-actions), particularly if you use any of the following:
+
+| If you use… | Preparation |
+|---|---|
+| Generators that manage objects | Before upgrading, update each Generator to save every object it must retain on every run, including unchanged objects. |
+| Git repositories that define objects | Before upgrading, restore any removed object files and their `objects:` entries if you want to retain those objects in Infrahub. |
+| SSO with existing accounts | Link existing accounts to their SSO identities before the account-name fallback default changes. |
+| Experimental NATS drivers | Before upgrading, replace the NATS message broker with RabbitMQ and the NATS cache with Redis. |
+| Number pools for unique attributes | Before allocating numbers after upgrading, record existing assignments in their pools and resolve overlapping pool ranges. |
+| Local `infrahubctl` commands | Before running Generators, Transformations, or checks after upgrading, select the intended Infrahub branch explicitly or enable selection from your current Git branch. |
+
+### Announcing Dark Mode
+
+You can now work in Infrahub in dark mode or match your operating system's appearance. The [**Theme** menu](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/faq/faq.mdx#does-the-web-interface-have-a-dark-theme) in your account offers **Dark**, **Light**, and **System**. Dark mode is available as an alpha; some pages may still display incorrect colors.
+
+### Review and troubleshoot Git repository changes
+
+Before merging an Infrahub branch, you can now confirm that it successfully imported the intended changes to schemas, templates, and automation definitions stored in a connected Git repository. If the merge completes in Infrahub but updating Git fails, you can also resolve that error without repeating the Infrahub merge.
+
+- **Resolve repository import errors before merging.** Compare [the imported commit and import status](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/git-integration/branch-synchronization.mdx#checking-a-repositorys-status-on-every-branch) across Infrahub branches on the repository page. When reviewing a Proposed Change, failed or incomplete imports now appear in its checks, with the affected repository and correction needed. A merge fails until [required imports succeed](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/branches/merge.mdx#before-the-merge-starts-repository-imports).
+- **Complete the Git update after an Infrahub merge.** You can now inspect why the connected Git repository could not be updated and [retry after correcting the cause](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/git-integration/branch-synchronization.mdx#retry-the-pending-pushes). Alternatively, abandon the Git update while keeping the completed Infrahub merge. Temporary failures are retried automatically.
+- **Review new Git commits before importing them into Infrahub.** For read-only repositories, automatic checks make new commits available to review in the [**Commits** tab](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/git-integration/overview.mdx#commits-tab). Choose when to import them; until then, Infrahub uses the previously imported version.
+- **Continue working on other branches while correcting an import error.** Errors in one Git branch's schema, object data files, or GraphQL queries no longer stop imports from other Git branches.
+- **Continue using a Git branch after rebasing it.** Rebased or force-pushed branches in connected read-write repositories now import without the false merge conflicts that previously interrupted synchronization.
+
+### Allocate new numbers while preserving existing assignments
+
+Allocate numbers to objects alongside the numbers already in use in your infrastructure. You can now [record existing assignments in a number pool](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/track-existing-numbers.mdx) without changing their values. The pool marks those numbers as used and excludes them when allocating new ones.
+
+- **Assign a specific number from a pool.** You can now [choose the number an object receives](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/allocate-number.mdx#request-a-specific-number) instead of taking the next available number. The pool records the assignment and excludes that number from subsequent allocations.
+- **Allocate around gaps in your numbering plan.** A pool can now contain [multiple ranges](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/allocate-number.mdx#change-the-ranges-of-a-pool), such as 100–199 and 300–399, leaving 200–299 outside automatic allocation. You can also choose which range the pool uses first.
+- **Reuse the same numbers across sites or other scopes from one pool.** [Allocation scopes](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/allocate-numbers-per-scope.mdx) let one pool keep a separate allocation sequence for each value of an attribute or relationship you choose, such as the site an object belongs to. The pool can assign the same number to objects at different sites without allocating it twice within one site.
+- **Identify where more numbers are needed.** You can now [check how much of each range or allocation scope is in use](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/allocate-number.mdx#view-how-much-of-a-pool-is-in-use) to decide where to expand a pool. You can also view which object holds each number and on which branch.
+
+### Merge and review large changes with fewer delays
+
+When you change data across a large infrastructure, you can review and merge your changes with fewer delays from recalculating computed attributes and running checks.
+
+- **Get updated computed attribute values sooner after a merge or rebase.** Merges and rebases now recalculate each affected [Python computed attribute](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/computed-attributes/overview.mdx#python-computed-attribute) in batches of objects, instead of starting one task for every changed object. In a test merge of an AI data center fabric with 1,504 interfaces, this took 7 tasks instead of 1,504 on Infrahub 1.11.3, so the values are up to date sooner when you generate artifacts or run Generators. This applies when the attribute's Transformation uses a [query that targets a single object](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/development-resources/graphql/single-target-queries.mdx). Otherwise, Infrahub recalculates the attribute for every object of its kind.
+- **Check requirements across large groups of objects with fewer API requests.** Before merging a Proposed Change, you can [check requirements](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/checks/overview.mdx), such as naming conventions, across the objects in your target groups. Previously, the API load of these checks grew with the square of the number of objects in the group. Artifact checks receive the same improvement. Proposed Changes with many checks also finish validation sooner, because Infrahub now reads the state of all running checks together instead of one at a time.
+- **Complete artifact checks for large groups of objects.** The CI pipeline of a Proposed Change [generates the artifacts from your branch](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/proposed-changes/overview.mdx#artifact-generation), so you can compare them before merging. For artifact definitions that target about a thousand objects, these artifact checks no longer stay in progress after a connection pool timeout, which blocked the merge.
+- **Edit one automation definition without rerunning the others.** When you [change an artifact or Generator definition in `.infrahub.yml`](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/proposed-changes/overview.mdx#understanding-artifact-regeneration), Infrahub now regenerates the artifacts or runs the Generator for that definition only. An edit that changes no definition, such as a comment, regenerates nothing. A definition that still regenerates on any repository file change, or that lists `.infrahub.yml` under `watch.files`, runs on every edit.
+
+### Diagnose API response times and automation delays
+
+When an API request takes longer than expected to return, or a Generator or Transformation takes longer to complete, you can now trace the operation to its database queries and check for waits on task workers or database connections.
+
+- **Find the query behind a slow task.** [Enable tracing](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/run-observe/own-monitoring.mdx) and follow a Generator or Transformation through its API calls to the database queries in one connected trace. Identify which query accounts for the delay and inspect the related process logs.
+- **Investigate capacity constraints and slow queries.** You can now see how long tasks wait to start and how long queries wait for database connections, alongside running tasks and connection usage. Use this information to investigate whether work is waiting for capacity or taking longer to execute, through the [supplied Grafana panels](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/run-observe/metrics.mdx) or dashboards you configure in your own monitoring system.
+- **Capture intermittent problems without restarting.** With tracing enabled, administrators with `super_admin` permission can now [temporarily record more traces](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/install-configure/install/observability-stack.mdx#record-more-traces-during-an-incident) while an incident is happening. Set a duration of up to 24 hours; trace collection then returns to the configured default rate without manual intervention.
+
+### UI improvements
+
+- **Customize, save and share table views.** Show or hide columns in object lists, relationship tabs, and IPAM address and prefix lists from the **Columns** menu in the toolbar. Bookmark your customized view for later use or share it with other users via the page URL.
+- **Read labels and follow connections in SVG diagrams.** Zoom into large diagrams and pan across them in the artifact and file object viewers.
+- **Run a Generator from an object's detail page.** You can now [start a Generator](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/generators/overview.mdx) for the service or device you're viewing from its **Actions** menu. The run processes that object only, rather than every member of the Generator's target group.
+- **Choose the kind of IP address or prefix to allocate from a pool.** When a relationship accepts several IP address or prefix kinds, the **Type to allocate** field on the **From pool** tab lets you choose which kind to create, instead of always using the pool's default kind. See allocating [addresses](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/allocate-ip-address.mdx) and [prefixes](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/allocate-ip-prefix.mdx) from a pool.
+
+### Identify objects from webhook payloads without additional API queries
+
+[Webhook payloads](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/webhooks/overview.mdx#identifying-objects-in-node-events) now include:
+
+- The human-friendly ID of the object that changed.
+- Display labels and human-friendly IDs for related objects.
+
+Webhooks with **Branch scope** set to **Default Branch** now also trigger correctly for branch merges and Proposed Change reviews.
+
+### Python SDK
+
+#### Query selected data directly with the Python SDK
+
+You can now use `only` to [retrieve a specific set of attributes and relationships](https://github.com/opsmill/infrahub-sdk-python/blob/a3c30b0ff52eb2f720d703f5bf4a13d263bd629b/docs/docs/python-sdk/guides/query_data.mdx#fetching-only-the-named-attributes-and-relationships), along with required object identifiers. This lets you limit the data your script retrieves without writing a custom GraphQL query.
+
+#### Respond to specific API errors
+
+You can now define how your automation responds when a required attribute is missing, a uniqueness constraint is violated, or a branch needs rebasing. In your Python code, use a `try`/`except` block to [identify the specific SDK exception and read its error details](https://github.com/opsmill/infrahub-sdk-python/blob/a3c30b0ff52eb2f720d703f5bf4a13d263bd629b/docs/docs/python-sdk/topics/error_handling.mdx), such as the fields involved in a uniqueness violation, without parsing error-message text.
+
+- **Set connection timeouts separately from API response timeouts.** You can now configure your Python automation to stop a connection attempt after, for example, 5 seconds while allowing up to 60 seconds to receive an API response once connected. The new [connection timeout](https://github.com/opsmill/infrahub-sdk-python/blob/a3c30b0ff52eb2f720d703f5bf4a13d263bd629b/docs/docs/python-sdk/reference/config.mdx#connect_timeout) defaults to 10 seconds.
+
+### Security fixes
+
+- **Prevent unauthorized API token deletion.** Fixed an authorization flaw that allowed a signed-in user who knew another account’s API token ID to delete that token, potentially interrupting automation that used it.
+- **Apply global permission changes only after merging.** Fixed an issue where changes to account group membership, roles, or [global permissions](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/user-management/permissions-roles/overview.mdx#global-permissions) on an Infrahub branch could alter users’ access before the branch was merged into the default branch.
+- **Exclude sensitive information from traces.** Removed SSO credentials and identity-provider user details from OpenTelemetry traces. Infrahub also [masks sensitive trace attributes](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/install-configure/install/observability-stack.mdx#values-that-spans-never-contain), including client IP addresses, URL query strings, and account names, before export. Previously stored traces remain unchanged; this masking does not apply to log entries.
+- **Fix GraphQL denial-of-service vulnerabilities.** Updated `graphql-core` to address vulnerabilities that could cause excessive CPU or memory consumption when processing queries: [CVE-2026-75507](https://github.com/graphql-python/graphql-core/security/advisories/GHSA-vj8h-fx38-h3vc) and [CVE-2026-75508](https://github.com/graphql-python/graphql-core/security/advisories/GHSA-r77w-qph3-7vf8).
+
+### Breaking changes and required actions
+
+#### Git repositories
+
+**Errors in files referenced by `.infrahub.yml` now stop the Git import.** The following problems previously allowed the import to continue or caused a failure later, when generating an artifact:
+
+- A schema file or directory does not exist, or a schema directory contains no `.yml`, `.yaml`, or `.json` files.
+- A Jinja2 template file is missing, empty, outside the repository, not UTF-8 encoded, or has invalid syntax.
+- A Python Transformation or check names a class that is not defined in the specified Python file.
+
+Before the next import after upgrading, correct these references or files, or remove definitions that are no longer needed. The [repository import documentation](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/git-integration/overview.mdx#entries-in-infrahubyml-that-fail-the-import) explains how to identify and resolve the errors.
+
+**Merging an Infrahub branch now fails if a required Git repository import failed or has not completed.** The branch and its Proposed Change stay open, and the error identifies the repository. For branches synchronized with Git, the merge also fails if Infrahub has not recorded the latest Git commits. These [checks apply to both Proposed Changes and direct branch merges](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/branches/merge.mdx#before-the-merge-starts-repository-imports).
+
+**Read-write Git repositories require credentials with write access.** When adding a repository to Infrahub, use a Git account or access token that can write to that repository. No action is required for existing repositories before upgrading; credentials are checked when you add a repository or run **Check connectivity**.
+
+**Check connectivity** does not test branch protections or push rules. A successful check does not guarantee that the Git server will accept a later push.
+
+**Adding a read-write Git repository now fails if its configured `default_branch` does not exist in Git.** This setting identifies the Git branch imported into Infrahub’s default branch and defaults to `main`. When adding a repository, set it to the existing Git branch you intend to use. Infrahub does not automatically select the Git server’s default branch. Read-only repositories are unaffected. See [connecting a repository](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/git-integration/connect-repository.mdx).
+
+**Branches with Sync with Git disabled no longer import changes from Git.** **Before upgrading**, check whether your workflow relies on pushing changes to a Git branch and importing them into an Infrahub branch created with this setting disabled. To continue importing those changes, use a branch created with **Sync with Git** enabled. Infrahub’s default branch is unaffected.
+
+**Removing the last object file from a Git repository now deletes the objects it defined.** Infrahub tracks the objects that each repository's object files define and, on every import, deletes the tracked objects that the files no longer define. This already happened when you removed one object file among several. It now also happens when you remove the last object file or clear the `objects:` list in `.infrahub.yml`, which previously left those objects in Infrahub.
+
+If you made either change before upgrading, those objects are deleted during the first import after upgrading. **To keep them, restore the object files and their `objects:` entries before upgrading.**
+
+If another object still refers to one of these objects through a mandatory relationship, the import reports a warning instead of deleting it, and the next import tries the deletion again.
+
+#### Generators
+
+**Objects tracked by a Generator are now deleted if no `save()` calls are made when you run it.** For example, if your Generator code calls `save()` only when values change, the existing objects can be deleted when all values are unchanged.
+
+**Before upgrading**, update your Generator code to call `save()` for every object in the Generator group that you want to retain, including unchanged objects.
+
+**Running the Generator on a separate branch does not protect branch-agnostic objects from deletion.** These objects are shared across branches. If deleted during the Generator run, they are removed from the default branch immediately, without a merge.
+
+If you use a Generator to update existing objects that should remain independently of the Generator—for example, adding a checksum to a device—use `save(update_group_context=False)`.
+
+**Before running the updated Generator**, remove those objects from its Generator group if they are already members. Changing the `save()` call alone does not remove their membership, and they can still be deleted.
+
+#### Number pools and IP pools
+
+**Before allocating numbers after upgrading**, [attach manually assigned values within the pool’s ranges to that pool](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/track-existing-numbers.mdx). The existing values remain unchanged and are excluded from subsequent allocations.
+
+**Number pools for the same unique attribute can no longer have overlapping ranges.** If existing pools overlap, [attach the numbers assigned within the overlapping range to one pool](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/track-existing-numbers.mdx), then change the other pool’s ranges to remove the overlap.
+
+**When you attach a number pool to an attribute that already holds a non-default number, specifying `from_pool` alone now returns an error.** Send the existing `value` with `from_pool` to retain the number, or `value: null` with `from_pool` to request a replacement. Naming the pool that already tracks the attribute leaves its number unchanged. If the attribute is empty or still holds its schema default, `from_pool` alone allocates a number. The [number-pool documentation includes examples of both options](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/track-existing-numbers.mdx#send-the-number-with-the-pool-not-the-pool-alone).
+
+**Renaming a kind or attribute used by a number pool now fails schema validation.** While the pool exists, changing the kind’s namespace or making it inherit from another generic is also restricted. Before loading schema changes, check whether they affect [kinds or attributes used by number pools](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/schema/migration.mdx#number-pool).
+
+**Allocating an IP prefix through the API now fails if `prefix_type` specifies a kind that the relationship does not accept.** If your scripts specify `prefix_type`, update them to use a kind accepted by the relationship receiving the allocated prefix.
+
+**Setting a number attribute to `null` through the API now requires detaching its assigned number from the pool.** This also applies when resetting the attribute to its default or assigning a number outside the pool’s ranges. Include `from_pool: null` in the same API update as the value change. The [documentation includes examples of detaching a number](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/resource-manager/track-existing-numbers.mdx#detach-a-number-from-its-pool).
+
+**Creating, updating, or deleting number-pool ranges now requires permissions on `CoreNumberPoolRange`.** Before users or service accounts perform these operations, grant the corresponding create, update, or delete permission in addition to their pool permissions. This includes [creating a pool with ranges](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/release-notes/deprecation-guides/number-pool-ranges.mdx#create-a-pool).
+
+**Scripts that read whole-pool usage from `InfrahubResourcePoolUtilization.edges` must now use the top-level fields instead.** After upgrading, entries in `edges` contain usage for individual ranges. Update those scripts to read `utilization`, `utilization_default_branch`, and `utilization_branches` directly from the query result.
+
+#### Authentication
+
+**Check SSO account links.** `INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK` now defaults to `false`. If an existing account is not linked to its SSO identity, its first SSO login creates a separate account or fails instead of linking by display name. Linked accounts are unaffected. Complete linking before upgrading, or plan a controlled migration using the [SSO migration guide](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/release-notes/deprecation-guides/sso-account-name-fallback.mdx). Temporarily enabling the fallback retains its account takeover exposure when users can change display names; disable it after linking. Removal is scheduled for 1.13.
+
+#### Deployment and monitoring
+
+**Deployments using NATS must switch to RabbitMQ and Redis before upgrading.** The experimental NATS drivers have been removed. If `INFRAHUB_BROKER_DRIVER` is set to `nats`, configure RabbitMQ as the message broker. If `INFRAHUB_CACHE_DRIVER` is set to `nats`, configure Redis as the cache. Infrahub 1.12 cannot start with either driver set to `nats`.
+
+**API server logs now use a different trace ID format.** The `trace_id` field now contains exactly 32 lowercase hexadecimal characters, including leading zeros, without the previous `0x` prefix. Update log queries, parsers, and alert rules that depend on the previous format. See [correlating logs and traces](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/run-observe/own-monitoring.mdx).
+
+**When tracing is enabled, Infrahub now records 10% of new traces by default instead of every trace.** To continue recording every new trace, set `INFRAHUB_TRACE_SAMPLE_RATIO=1` on the API server and every task worker before starting the upgraded services. Requests that arrive with an existing trace context retain the caller’s sampling decision. See [trace sampling](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/install-configure/install/observability-stack.mdx#trace-sampling).
+
+**The standalone Docker Compose observability stack now enables tracing by default.** Set `INFRAHUB_TRACE_ENABLE=false` if you do not want it enabled.
+
+**Custom Gunicorn startup commands must now load Infrahub’s metrics configuration.** Add `--config backend/infrahub/serve/gunicorn_config.py` to the command before starting 1.12. Without it, `/metrics` continues reporting gauge values from stopped workers. The supplied Docker Compose files and Helm charts already load this configuration. See [API server metrics](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/run-observe/metrics.mdx#where-metrics-are-exposed).
+
+#### API clients and local commands
+
+**Local `infrahubctl` commands now use the configured default Infrahub branch instead of the current Git branch.** This affects Generators, Transformations, and checks run without an explicit branch selection. The configured default is `INFRAHUB_DEFAULT_BRANCH`, which defaults to `main`. If you previously relied on your Git checkout to select a test branch, you could now read or change data on `main` instead.
+
+Before running these commands after upgrading, pass `--branch` to select the intended Infrahub branch. To retain the previous behavior, set `INFRAHUB_DEFAULT_BRANCH_FROM_GIT=true`. See [branch configuration](https://github.com/opsmill/infrahub-sdk-python/blob/a3c30b0ff52eb2f720d703f5bf4a13d263bd629b/docs/docs/python-sdk/reference/config.mdx#default_branch_from_git).
+
+**The wording of some SDK API error messages has changed.** If your Python code compares error-message text to decide what to do after a failure, those comparisons may no longer match after upgrading the SDK. For example, code intended to continue after a duplicate-value error could stop instead.
+
+Before upgrading the SDK, replace these text comparisons with checks on `exc.code`, such as `exc.code == "UNIQUENESS_VIOLATION"`, or catch the corresponding exception class. See [SDK error handling](https://github.com/opsmill/infrahub-sdk-python/blob/a3c30b0ff52eb2f720d703f5bf4a13d263bd629b/docs/docs/python-sdk/topics/error_handling.mdx).
+
+**SDK tracking-group cleanup failures now raise `TrackingGroupCleanupError` instead of `GraphQLError`.** If your code catches `GraphQLError` around Generator or tracking-group cleanup, also catch `TrackingGroupCleanupError`. Failures such as a lost connection still raise their original exception.
+
+**SDK protocols now define related object types more precisely and correct the base classes used by generated synchronous classes.** If you use these definitions to type-check your Python automation, your type checker may report new errors after updating. Protocols describe the attributes, relationships, and methods available on Infrahub objects.
+
+If you maintain generated protocols for your schema, regenerate them with `infrahubctl protocols` to use the corrected definitions. Run your type checker after updating and review any new errors. See [updating generated protocols](https://github.com/opsmill/infrahub-sdk-python/blob/a3c30b0ff52eb2f720d703f5bf4a13d263bd629b/docs/docs/python-sdk/guides/python-typing.mdx#keep-protocols-in-sync-with-your-schema).
+
+**The SDK’s `CoreGenericAccount` protocol no longer includes `tokens` or `external_identities`.** These relationships were present in the Python definition but were not available through the API. If your code references either relationship on `CoreGenericAccount`, review how that code retrieves account tokens or external identities before updating the SDK.
+
+**API operations now return HTTP 503 instead of 500 if Infrahub cannot start a background task or monitor it through completion.** This affects operations where the API waits for the task’s result. If your integration handles this condition by checking for HTTP 500, extend that handling to include HTTP 503 before upgrading Infrahub.
+
+**A GraphQL query now fails before execution if validating it requires more than 250,000 field comparisons.** The API returns `Query is too complex to validate`. This limit applies to comparisons between field selections while checking the query, not to the number of objects returned.
+
+If you encounter this error after upgrading, simplify repeated field selections or divide the query into smaller requests, then test again.
+
+### Deprecations
+
+**`start_range` and `end_range`, which define the lower and upper limits of a number pool, are deprecated in favor of `ranges`.** These fields remain supported in 1.12 for pools with a single range. If you add multiple ranges to a pool, reading the old fields returns `null`, and attempts to change them fail.
+
+Replace the old fields with `ranges` in schema definitions and in code that creates pools or reads or changes their ranges. Make these code changes before adding multiple ranges to a pool. If you use the Python SDK or `infrahubctl`, first upgrade to `infrahub-sdk` 1.24.0 or later; earlier versions do not support `ranges`.
+
+Follow the [number-pool migration guide](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/release-notes/deprecation-guides/number-pool-ranges.mdx) for schema, GraphQL, and Python SDK examples. The guide does not specify when the old fields will be removed.
+
+**From 1.13, a first SSO login will no longer give access to an existing Infrahub account just because the names match.** If you are moving users from local passwords to SSO, complete the [account migration procedure](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/release-notes/deprecation-guides/sso-account-name-fallback.mdx) before upgrading to 1.13 so they can keep their existing accounts and permissions.
+
+The name-matching option, `security.sso_account_name_fallback`, is already disabled by default in 1.12. The guide explains how to use it temporarily for migration and disable it afterward. Users whose SSO login is already connected to their Infrahub account are unaffected.
+
+**`infrahub-sdk` 1.24.0 is the last SDK release that supports Python 3.10.** If your automation uses Python 3.10, upgrade its Python environment before installing the next SDK release.
+
+**`infrahub-testcontainers` 1.12.0 is the last version that supports Python 3.10.** This package starts Infrahub instances in Docker for integration tests. If you run those tests with Python 3.10, update the Python environment that runs them—including any CI jobs—before installing the next package release. Python 3.10 remains supported with version 1.12.0.
+
+### Upgrade an existing instance
+
+**To upgrade to Infrahub 1.12, your instance must first be on 1.11.** If you are on 1.10 or older, upgrade through each intervening minor version—for example, 1.9 → 1.10 → 1.11 → 1.12.
+
+Complete applicable [upgrade preparation](#before-you-upgrade), back up the database, and test restoration. Remove branches you no longer need to reduce migration processing. See [backup and restore](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/maintain-upgrade/database-backup/overview.mdx).
+
+Follow the instructions for [Community](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/maintain-upgrade/upgrade/community.mdx) or [Enterprise](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/maintain-upgrade/upgrade/enterprise.mdx). Use the 1.12.0 images and run `infrahub upgrade` in the upgraded environment.
+
+After the command reports `Upgrade complete SUCCESS`, run `infrahub db showmigrations` against the same database. Confirm that every migration is marked `[X]` and that the database version matches the target version.
+
+Restart the services specified in your deployment guide, including the API server and task workers. Workers that remain running from before the migration can continue using the old schema.
+
+If the upgrade reports branches that need rebasing, rebase them before merging. You can rebase them individually afterward or include `--rebase-branches` when running `infrahub upgrade`.
+
+If you use the observability stack, follow its [upgrade instructions](https://github.com/opsmill/infrahub/blob/99b0f19f17b674642d757506a9438bb4c3db4032/docs/docs/deploy-manage/maintain-upgrade/upgrade/observability-stack.mdx). Docker Compose deployments may require services to be recreated to load updated monitoring configuration.
+
+Existing number pools keep their allocated numbers. Each pool initially contains one range with its previous lower and upper limits.
+
+The first Git repository import after upgrading reruns Generators, regenerates artifacts produced by Python Transformations, and recalculates Python computed attributes. Complete the Generator preparation described in the breaking changes before this import.
+
+That import also deletes repository-managed objects whose defining files were removed. Restore the files and their `objects:` entries before upgrading if those objects must remain.
+
+If you revert to an earlier version while pushes to remote Git repositories are pending, they do not resume automatically. Push the changes manually or merge again, then run a full regeneration of the default branch to replace the regeneration that was waiting for the pending pushes.
+
+### Full changelog
+
+**Security**
+
+- Upgraded `graphql-core` from 3.2.8 to 3.2.13, which fixes two denial-of-service vulnerabilities in the library, CVE-2026-75507 and CVE-2026-75508. The GraphQL API now rejects a query whose validation needs more than 250,000 field comparisons with a "Query is too complex to validate" error.
+
+**Removed**
+
+- Removed the skip of numbers already set on a unique attribute when a number pool allocates, added in 1.10.8 and 1.11.0: a pool now offers only numbers its own records leave free, so before allocating from a pool whose range holds numbers set by hand, attach each of those numbers to the pool by saving its object with the number as `value` and the pool as `from_pool`.
+
+**Deprecated**
+
+- Deprecated `start_range` and `end_range` on `NumberPool` attributes and on `CoreNumberPool` in favor of `ranges`; see [How to migrate number pools to `ranges`](https://docs.infrahub.app/release-notes/deprecation-guides/number-pool-ranges).
+- The deprecated `INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK` (`security.sso_account_name_fallback`) setting and the account-name fallback it controls will be removed in Infrahub 1.13, after which a first SSO login never claims an existing account. See [How to migrate off the SSO account-name fallback](https://docs.infrahub.app/release-notes/deprecation-guides/sso-account-name-fallback).
+- Deprecated support for Python 3.10 in the `infrahub-testcontainers` package. Infrahub 1.12.0 is the last release of `infrahub-testcontainers` that supports Python 3.10, and the next release removes that support.
+
+**Added**
+
+- Added Repositories and Git state columns to the branches list, showing each branch's Git repositories with the worst Git state first and a link to the branch for the full list.
+- Added an alpha dark theme that follows the operating system's appearance by default, with System, Light, and Dark available from the Theme option in the account menu.
+- `CoreGenericRepository` now defines a `commit` attribute, so the current commit of any repository can be read without knowing whether it is a managed or a read-only repository. Both concrete kinds continue to override the attribute with their own branch scope, so their behaviour is unchanged.
+- Added the handling of a failed push to the Git remote after a branch merge. When Infrahub cannot push the merge of a branch to the remote of a read-write repository, the merge stays complete in Infrahub and waits in the push queue of the repository until the push succeeds or a user abandons it. Infrahub retries the push automatically when the cause can clear by itself, for example an unreachable remote, and records the cause and the message of the remote on the repository. Nine new read-only attributes of the repository, such as `delivery_status`, `delivery_failure_cause` and `delivery_queue`, show the push state through GraphQL. The new `InfrahubRepositoryDeliveryRetry` mutation pushes the pending merges again, and the new `InfrahubRepositoryDeliveryAbandon` mutation drops them.
+
+  The details page of a read-write repository shows the push state in a **Push to remote** card: the status, the cause and the required action of a failed push, the message of the remote, the pending merges, and the last abandoned push. The **Retry push** and **Abandon pending push** actions of the repository menu push the pending merges again or drop them, and a disabled action shows why it is unavailable.
+
+  While pushes are pending, Infrahub does not import the remote default branch of the repository, refuses **Reimport current commit** and the conversion to a read-only repository, keeps the remote source branch of a pending merge, and holds the artifacts, Generators and Python computed attributes that the repository defines until the push succeeds or the queue is abandoned. If someone pushes to the remote default branch while pushes are pending, Infrahub refuses to merge another branch that changes the files of the repository until the pending pushes reach the remote or are abandoned. Infrahub also records a pushed commit that a later rewrite of the remote default branch removed, and stops the fetch and the push of the pending merges when an HTTP or HTTPS remote stalls.
+
+  When Infrahub cannot start a background task in the task manager, or cannot follow the task until it ends, an API request that waits for the result of that task now fails with the HTTP status 503 (service unavailable) instead of 500.
+
+  A revert to an earlier version keeps the data valid, because the earlier version ignores the nine new `delivery_*` attributes of the repository. Two effects remain after a revert. Merges still in a push queue are never pushed: push them by hand, or merge again. Held regeneration is never released: run a full regeneration of the default branch.
+- When allocating a resource from an IP pool through a relationship that points at the generic `BuiltinIPAddress` or `BuiltinIPPrefix`, the target object kind can now be chosen instead of always using the pool's `default_address_type` / `default_prefix_type`. In the UI, the "Type to allocate" field of the "From pool" tab selects which concrete kind is allocated; over GraphQL, pass `address_type` (new on `IPAddressPoolInput`) or `prefix_type` inside `from_pool`.
+
+  The requested kind is validated server-side: it must be one of the kinds implementing the relationship's peer generic, and it cannot be changed on an identifier that already holds a reservation. Note that `prefix_type` was previously accepted on `IPPrefixPoolInput` without any validation, so a client sending a kind unrelated to the relationship's peer now receives an error instead of an unexpectedly-typed node.
+
+  Object templates are not covered: a template's `<relationship>_from_resource_pool` link stores only the pool, so an object created from a template still allocates the pool's default kind. Sending a target kind or a prefix length on that link previously made the mutation fail, and is now correctly omitted.
+- Choose which columns a list view shows. Every schema-driven table — the object list, relationship tabs, and the IPAM address and prefix lists — now has a **Columns** control. Wherever column headers offer a menu, that menu also carries a **Hide column** shortcut; relationship tabs have read-only headers, so there the Columns control is the way. The control stays open as you tick columns on and off, so setting up the view you want is a single visit.
+
+  Your choice lives in the URL, so a reload keeps it and the link can be shared with a colleague who will see the same view. On the object list you can also reveal attributes the schema marks as secondary (`display: "extra"`), which previously had no way to appear in a list at all. Only the columns you change are recorded, so a schema that later gains a column shows it on an existing link. Reset restores the schema's own layout.
+- Read-only repositories are now checked for upstream movement of the refs they track, so a branch or tag that advances on the remote is noticed without waiting for someone to trigger an import. The check runs on a schedule. A user with permission to update the repository can also start it from the "Check remote now" button on the repository's Commits tab, or through the `InfrahubReadOnlyRepositoryCheckRefs` mutation, which previously accepted a request and did nothing. Every check that reaches the remote records a check time, which the Commits tab shows even if the remote has not moved. A repository whose tracked ref has moved has the new objects brought into every worker's copy, while the commit Infrahub has imported stays exactly where it was: nothing here writes the tracked commit, triggers an import, or changes which commit a worker has checked out.
+
+  `INFRAHUB_GIT_READ_ONLY_REFS_CHECK_INTERVAL_MINS` sets how long the system waits before checking one repository again, defaulting to 15 minutes. Lengthening it is the way to make the check less frequent; an idle repository costs one refs listing per interval and transfers nothing. A repository whose remote cannot be reached is recorded with the reason and retried sooner than a full interval, without holding up the others.
+
+  When the check finds that a tracked branch or tag has been deleted from the remote, the repository's sync status shows "Tracked Ref Missing" on the default branch, if it tracks that ref, and on every branch that set its own ref to it. Those other branches fail their proposed-change check and cannot be merged. A branch that only inherits the default branch's ref is not affected. To recover, restore the ref on the remote or change the repository's ref, then run "Reimport current commit". A reimport run while the ref is still missing keeps the status.
+- Added the GraphQL API for repository git visibility. `InfrahubRepositoryCommits` answers for the branch you are viewing with the remote branch or tracked ref it follows, the commit Infrahub has imported, and a paged commit log read live from a worker's local copy, each commit labelled as imported, pending, history, unrelated or at the remote head. On a branch that does not sync with Git, it lists the repository's own default branch and labels the commits the branch does not run yet as not on this branch, since only a rebase brings them to the branch, except the newest, which stays the remote head; on the branch a repository was added on, those commits stay pending import until the branch is merged. It reports when the remote history was rewritten, when the imported commit no longer exists in the local copy, and when a read-only repository's tracked branch or tag has been deleted upstream as of the worker's last fetch, in which case it still lists the history Infrahub is running. A worker that has no local copy yet answers that the log is not available and starts a single background clone that reaches every worker; a read-write repository that has imported nothing yet is instead left to its next sync, which creates the copy along with the first import. `InfrahubReadOnlyRepositoryCheckRefs` is published alongside it so consumers can build against the full surface.
+- The repository page has a new Commits tab. Once Infrahub can read a repository's commit history, the tab lists the commits of the branch you are viewing, newest first, with the short hash, summary, author and date of each one. It marks the commit Infrahub has imported and the current head of the remote, shows how many commits are pending import, and says when the tracked ref was rewritten so the imported commit is no longer part of its history. On a branch that does not sync with Git, for a read-write repository that was not added on that branch, the tab lists the history of the repository's default branch, says how many commits the branch is behind it or that it is up to date, and marks those commits as behind. When the branch is behind, has diverged from the default branch, for example after a force push, or uses a commit that is missing from the remote, it asks for a rebase, which moves the branch to the commit Infrahub's default branch uses. For a read-write repository added on that branch, the tab says the next sync imports its pending commits. The tab title shows how many commits are waiting and whether an import or a rebase is needed, and a warning when the history was rewritten, the imported commit is missing from the remote or the tracked ref was deleted. The top of the tab states whether the branch is up to date, behind, diverged or waiting for an import, says what brings the missing commits, and shows the tracked ref and when the remote was last checked. It offers Import latest commit and Check remote now on a read-only repository, and Rebase branch on a branch that does not sync with Git, after a confirmation that the whole branch is rebased onto the default branch. It also offers Check remote now when the commit log of a read-only repository is not available, and says when a read-only repository has imported no commit yet and offers Import latest commit. Check remote now is offered only for a read-only repository that is active on the branch you are viewing, so not for one added on that branch. When the tracked ref of a read-only repository no longer exists on the remote, it says to change the tracked ref in the repository's Edit form or restore it in Git. While an import, a rebase or a check runs, the tab says so. A disabled action says why it is disabled: you are not signed in, the branch needs a rebase, is being merged, is merged or its merge failed, you lack the permission, or the branch is the default branch. Each commit has a menu to copy its full hash or, for repositories hosted on GitHub, view the commit on GitHub.
+
+  Until Infrahub can read a repository's commit history, the tab says the commit log is not available.
+- Connecting a repository now checks that its configured default branch exists on the remote, as part of the connectivity check that already runs. When the branch is absent, the request is rejected with an error naming the branch Infrahub looked for and, where the remote has one, the branch it uses as its own default. No repository is left behind - previously the repository was created and only failed later, during its first synchronization. A default branch that exists but differs from the remote's own default is a supported configuration and is accepted. Read-only repositories are unaffected: their `ref` may be a tag or a commit hash, which a branch listing cannot confirm.
+- When a read-write repository's `default_branch` differs from Infrahub's default branch, Infrahub cannot import a remote branch with the same name as Infrahub's default branch. Infrahub now records that skipped branch as a warning in the repository's Tasks tab, not only in the worker's process log. The warning appears when you add the repository on Infrahub's default branch, and again on any synchronization that imports a branch or detects a new commit on the skipped branch. Successful synchronizations where nothing changed on the remote add no task. With more than one task worker, a push to the skipped branch is not always reported, and the same push can be reported more than once.
+- See at a glance how a repository stands on every branch. A repository's detail page now carries a **Branches** card listing one row per branch — the branch name, the branch status, its sync status, the commit shown for that branch, and, for a read-only repository, the ref it tracks — with the default branch marked and the total shown beside the title.
+
+  The card is paginated, and searching or filtering narrows the set on the server rather than in the browser, so the count and the pages always describe the same set. Filter by branch name, branch status or sync status, for example to list only the branches whose import failed, and sort by when a branch was created or last updated. The page, the filters and the sort all live in the URL, so a reload keeps the view and the link can be shared with a colleague.
+
+  A repository's details are also split in two, so it is clear which values describe the whole repository and which describe only the branch you are on: a repository-wide card, then an **On this branch** card captioned with the branch name, then the branches card. Switching branch changes the second card alone. Every other kind of object keeps its single details card.
+- Added the allocation scopes of a number pool to its details page. The page lists the pool's allocation scopes, sorted by usage and searchable, and opens the ranges and allocated numbers of one scope on the same page, kept in the address so it can be shared. A pool with an allocation scope no longer shows ranges and numbers for the whole pool, and the header names the fields the pool is scoped by.
+- Added a Repository activity card to the repository page, which shows the run working on the repository now with its step, branch and running time, who holds the repository lock, and what the last run of each operation changed or failed on.
+- When the import of a Git repository branch fails, the task log now names the import step that was running when the import stopped, the steps that ran before it and the steps that did not run, or states that nothing was imported when the failure happened while the repository was read. A step with nothing to import is listed among the steps that ran. A failure caused by a connection or credential error is not followed by this summary.
+- Added the branch's Git repositories and tasks to the branch details page, on branches other than the default branch. The repositories table shows each repository's Git state and commit. When an import fails, the page shows the last error line of the failed import when it can find it, and when a repository's remote can't be reached, it shows a warning that the commit shown may be out of date. The tasks table lists the tasks that ran on the branch.
+- Added a "Number" input to the "From pool" tab of a number attribute in object forms, so you can type a number and record it in the selected number pool; when editing, typing a number in the "Value" tab removes the number from its pool.
+- Added the `InfrahubRepositoryActivity` GraphQL query, which shows the runs working on a repository now, the last run of each operation and which worker holds the repository lock, with the same answer on every branch.
+- Added the `InfrahubRepositoryBranchStatus` GraphQL query, returning one row per branch with the repository's `commit`, `sync_status` and `internal_status` as that branch resolves them, plus `ref` for a read-only repository, filterable with `name__value`, `partial_match`, `status__value`, `sync_status__value`, `internal_status__value`, and `own_values_only`.
+- Added a proposed change check that fails when the last object import of a repository on the source branch failed or has not completed, blocking the merge until the import succeeds.
+- Added the `last_rewrite_previous_commit`, `last_rewrite_commit`, `last_rewrite_at` and `rewrite_count` attributes to Git repositories, which record per branch the commit Infrahub had imported before the remote history was rewritten, the commit it moved to, when that happened and how many rewrites the branch has seen, including those on the default branch before the branch was created, and which do not count a change of the repository's default branch as a rewrite; on a read-only repository, "Import latest commit" updates them when the tracked branch was force-pushed, and does not count a change of `ref` or `commit` as a rewrite unless it runs while that change is still being applied.
+- Added a repository sync status indicator to the application header. It turns red with a pulsing dot when any Git repository on the branch you are viewing has failed to import, on every page, and links straight to the repository list filtered to those failures.
+
+  It reads repository sync status rather than task state, so an import that left the branch broken is reported even when the task that ran it finished successfully. When nothing is failing it links to the full repository list, and it always reports current status regardless of the time-frame selector.
+- The daily anonymous telemetry report now includes the CPU and memory available to the API server and the task workers, and the CPU count and memory set for the database. Two new blocks, `server` and `task_workers`, count the processes of each component the same way `workers` does. Each also reports `processes_per_container`, the number of processes that share one container, and a `per_container` object with the CPU count a process in that container can use (`processor_available`), the CPU limit set on the container (`processor_assigned`), and the memory and free memory of the container (`memory_total`, `memory_available`). Multiplying `per_container` by `active` and dividing by `processes_per_container` gives the total for the component. The database block gains `processor_assigned`, the CPU count set for the Neo4j parallel query engine, and `memory_heap_max_size` and `memory_pagecache_size`, the Neo4j heap and page cache sizes as Neo4j reports them, such as `1.00GiB`, or `null` when not set. The `workers` block and every other existing field are unchanged, and a new figure that cannot be read is reported as `null` without affecting the rest of the report.
+- Added the type and version of the task manager database, such as PostgreSQL 16.4, to the anonymous usage telemetry.
+- Added a Generators section to an object's Actions menu that runs a Generator for that object only, listing the Generators whose target group contains objects of the same kind.
+- Added telemetry to find which component makes an instance slow. When the Python SDK sends the trace context, a background task shares one trace with the API calls and database queries it sends. `INFRAHUB_TRACE_SAMPLE_RATIO` sets the share of recorded traces (default 0.1), and an administrator can raise it for up to 24 hours without a restart through `/api/troubleshooting/trace-sample-ratio` or `infrahubctl troubleshooting trace-sample-ratio`. New metrics show long query and request durations, connection pool usage and task worker queue delays. Traces no longer contain single sign-on secrets and mask personal data, the bundled Grafana dashboards work in any Grafana, and the Compose observability stack turns tracing on. `gunicorn` must start with `--config backend/infrahub/serve/gunicorn_config.py`, as the Compose files and Helm charts do.
+- Added pan and zoom to SVG files in the artifact and file viewers: drag to pan, and zoom with the mouse wheel or the zoom in, zoom out, and reset buttons.
+- Uniqueness constraint violations on GraphQL mutations now return the catalogued `UNIQUENESS_VIOLATION` code instead of falling back to `UNDEFINED_ERROR`. The `extensions.data` payload carries `node_kind` and `fields`, so consumers can identify the colliding constraint members (which may be relationships as well as attributes) without parsing the error message. HFID collisions resolve to the same code.
+- Connecting a read-write `Repository` now verifies that Infrahub can push to the remote, not only read from it. A credential that can read but not push is caught when the repository is connected, and the connection is rejected with a credential error naming the cause, rather than the problem surfacing later at the first branch creation or merge. Read-only repositories are unaffected. A push that fails at the transport level (for example an expired token or a refused connection) is now classified and recorded on the repository's operational status the same way a fetch failure already was.
+
+  The write check is effective on Git servers that enforce write authorization when advertising the receive-pack service (such as GitHub and GitLab). It confirms repository-level write access and does not evaluate branch protection, push rules, or pre-receive hooks. ([#10637](https://github.com/opsmill/infrahub/issues/10637))
+- Node events delivered to webhooks now identify the objects they mention: the changelog carries the node's human-friendly ID (`hfid`), and each relationship peer carries its display label (`peer_display_label`) and human-friendly ID (`peer_hfid`). This applies to node mutations and to the node events a branch merge or rebase emits, so a receiver no longer has to query Infrahub to resolve the IDs. ([#9671](https://github.com/opsmill/infrahub/issues/9671))
+
+**Changed**
+
+- When a change to a related object alters a display label or human-friendly ID, only the artifacts and Generator instances of the targets that show that label or ID are now regenerated after a merge or in a Proposed Change, instead of every target of the definition.
+- Post-merge regeneration now narrows to the affected members when the changed data is read through a relationship, such as an interface field used in a device's configuration, instead of regenerating every member of the definition. Changes that cannot be attributed to specific members still regenerate the whole group.
+- Mermaid diagrams in Markdown now use Pele, with an updated style that follows the Infrahub theme.
+- Deprecated attributes and relationships of the nodes that Infrahub provides no longer produce a warning in the server logs each time the schema is processed, including at startup. Deprecated attributes and relationships of your own schema nodes still produce this warning.
+- Generators now try to delete every node from an earlier run that the current run does not save again, including when a run saves no nodes at all. Previously, a run that saved nothing deleted nothing, and the cleanup stopped at the first node it could not delete, so nodes the Generator no longer produced could stay in place. Now a node the server refuses to delete stays in the Generator's group, the cleanup continues with the other nodes, and the Generator run reports an error. Any other failure, such as a lost connection or an expired token, stops the cleanup, and the nodes it has not reached stay in the group. On a branch, the cleanup deletes on that branch, and deleting a node of a branch-agnostic kind removes it from every branch, including the default branch.
+
+  Before upgrading, check Generators that skip saving nodes when their inputs have not changed: those nodes are now deleted on the next run. A Generator must save every node it wants to keep on every run. Nodes that a Generator updates but does not own, such as a node it only adds a checksum to, should be saved with update_group_context=False so they are not added to the Generator's group. A node that an earlier run already added to the group is still deleted on the first run that saves it with update_group_context=False, so remove it from the Generator's group before that run.
+- A merge or a rebase no longer starts one recompute task per changed node for Python transform computed attributes. It now derives the affected attributes from the whole change set and submits one recompute per affected attribute per batch of changed nodes, as it already did for Jinja2 computed attributes, display labels and human-friendly ids. The stored values are the same.
+
+  An attribute whose transform query is not pinned to a single object recomputes its whole kind instead. Pin the query to get the narrowed recompute. See [Single-target queries](https://docs.infrahub.app/development-resources/graphql/single-target-queries).
+- A live change to a node that feeds a Python transform computed attribute no longer starts duplicated recompute tasks. A change to a node the transform query reads now recomputes only the attributes that query feeds, on the nodes that read the changed node through it, instead of every Python computed attribute of every kind subscribed to any query group that holds the changed node. The stored values are the same.
+
+  The automations that carry this are rebuilt on the next reconcile, which `infrahub upgrade` performs, so the previous behavior continues until then.
+- Limited how long Infrahub waits for a task worker when it checks the connection to a repository you add or when you check its connectivity, fetch a file from it, or view its commits: after the time set by the new `INFRAHUB_BROKER_RPC_TIMEOUT` setting (120 seconds by default) the request now fails with an error instead of waiting indefinitely, and if no worker answers while you add a repository, Infrahub removes it so that you can add it again.
+- Changed the number pool details page to list the pool's ranges in the order the pool fills them, with how much of each is used, next to a table of the numbers in the selected range that shows the node holding each one, its branch and whether the pool allocated it or a user provided it. The table can be filtered by source and by branch.
+- Added a header to the number pool details page. It shows whether the schema manages the pool and what the pool allocates to. Its Actions menu disables Edit, Groups and Delete on pools that the schema created.
+- Changed the number pool form so that creating a pool sets its node, number attribute, optional allocation scope and several weighted ranges, each of which can leave its start or end empty, in one save, and editing a pool changes its name, description and ranges while its node, attribute and scope stay read-only.
+- Infrahub now refuses a schema change that renames a kind, by its name or its namespace, or renames an attribute, while a number pool allocates numbers for it. A number pool refers to its kind and its attribute by name, so the rename left the pool referring to a kind or an attribute the schema no longer has. The error names each pool that blocks the rename. Infrahub also refuses a schema change that makes such a kind inherit from another generic, because the objects of the kind are migrated as for a rename.
+- A Git repository import now fails, and sets the branch to an import error, when an entry in `.infrahub.yml` cannot be used: a schema path that does not exist, a schema directory that contains no `.yml`, `.yaml` or `.json` file, or a Jinja2 transform whose template file is missing, is empty, is not UTF-8 text, cannot be parsed or is outside the repository. Previously the import skipped a schema path with a warning and continued, and registered the Jinja2 transform, so the template problem appeared only when an artifact was generated. After the upgrade, the next import of a branch whose `.infrahub.yml` has one of these entries shows an import error, and none of that import is applied until the entry is fixed.
+- Number pools that allocate for the same unique attribute can no longer have overlapping ranges, because each pool now offers only the numbers its own records leave free: saving an overlapping range is refused, and for pools whose ranges already overlap, attach the numbers in the overlap to one pool by saving each object with its number as `value` and that pool as `from_pool`, then change the ranges of the other pool so they no longer overlap.
+- Clarified the description of the `default_branch` attribute on repositories. It now states that the value is the remote branch Infrahub maps onto its own default branch, and that it does not have to be the remote's default branch.
+- Reduced the number of database queries the repository sync runs when reading each branch's commit and internal status. The read now costs a small fixed number of queries for the repository nodes plus one query per 100 branches, instead of one query per branch.
+- Changed the default of `INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK` (`security.sso_account_name_fallback`) from `true` to `false`, in the application and in the shipped `docker-compose.yml`, so a first SSO login no longer claims an existing unlinked account whose name matches the display name from the identity provider; while the setting is enabled, each Infrahub process now logs a warning when it loads its configuration. If some existing accounts are not yet linked to an SSO identity, set the value to `true` until those users have logged in once: otherwise their first SSO login creates a new, separate account, or fails when neither their display name nor their email is available as an account name. See [How to migrate off the SSO account-name fallback](https://docs.infrahub.app/release-notes/deprecation-guides/sso-account-name-fallback).
+- **Breaking:** Changed the format of the `trace_id` log field of the API server from a `0x` hexadecimal number without leading zeros, for example `0xaf7651916cd43dd8448eb211c80319c`, to the 32-character form that Tempo and Grafana use, for example `0af7651916cd43dd8448eb211c80319c`. Update the log queries and alerts that read `trace_id`.
+- Upgraded the GraphQL sandbox to GraphiQL 6, which replaces the Explorer pane with a query builder, adds operation collections, response views (JSON, tree and table) and display settings, and shows the HTTP status, duration and size of each response.
+- Updated the frontend `zod` validation library to 4.6.7.
+- Merging a branch, through the `BranchMerge` mutation, `branch.merge` in the Python SDK or a proposed change, is now refused when the last import of a repository on that branch failed or has not completed. The branch stays open, and the error names each repository and how to clear it: push a fix, run "Reimport current commit" or set the repository to inactive on the branch for a failed import, or run "Reimport current commit" for an import that does not complete. ([#10498](https://github.com/opsmill/infrahub/issues/10498))
+- A branch created in Infrahub with "Sync with Git" turned off no longer receives commits when a branch with the same name is later created in a connected Git repository, whether or not branch import rules are configured. Infrahub used to import commits from that Git branch into the Infrahub branch, although merging the branch never sent its changes back to Git. After the upgrade, such a branch keeps the last commit it imported and receives no new ones. ([#10684](https://github.com/opsmill/infrahub/issues/10684))
+- Editing a repository's `.infrahub.yml` no longer regenerates every artifact and re-runs every Generator in that repository. The manifest used to be part of every Transformation's and Generator's dependency closure, so a comment-only edit, or an entry belonging to an unrelated definition, re-rendered everything; a manifest edit now affects only the definitions whose own configuration it changed, unless a definition still falls back to regenerating on any file change or names `.infrahub.yml` under its `watch.files`. On the first import after upgrading, fingerprints are recomputed for Python Transformations, Generator definitions, and Python-Transformation-backed artifact definitions, which regenerates their artifacts, re-runs those Generators once, and recomputes once every computed attribute backed by a Python Transformation. ([#9643](https://github.com/opsmill/infrahub/issues/9643))
+- Improved rendering performance of the proposed change diff view: offscreen diff cards skip layout and paint while scrolling large diffs.
+
+**Fixed**
+
+- Fixed choosing another object of the same kind from the breadcrumb of the object you are viewing, which opened that object on its details tab instead of the tab you were on.
+- Fixed the node events Infrahub emits for the peers of a relationship change. A peer reached through several changed relationships now receives one event instead of one per relationship. Adding or swapping a one-cardinality peer records the protection, owner and source of the new edge, removing one keeps the removed parent, and a peer that holds the mutated node as its parent names it as parent and root node.
+- Fixed long attribute and relationship labels on the object details and convert views wrapping onto several center-aligned lines or overlapping the value: a long label now ends with an ellipsis, and hovering it or moving to it with the keyboard shows the full label in a tooltip.
+- Fixed the `@expand` directive being ignored when the node it annotates is selected through a named fragment (for example `edges { ...EdgeFields }` with `node @expand` inside `EdgeFields`); the node's attributes are now expanded the same way as when the selection is written inline.
+- Fixed one Git branch that failed to synchronize preventing the other branches of the same repository from updating on the other workers, and one failing repository stopping the synchronization of the repositories after it.
+- A repository whose default branch is not Infrahub's own default branch could intermittently be read on the wrong branch. Once a worker had cloned the repository, later operations on that worker - artifact generation, transforms, generators, computed attributes and proposed change checks - fell back to Infrahub's default branch instead of the repository's configured default branch. Depending on the remote, this produced output built from the wrong branch's files or a failure naming a branch that was never configured. The configured default branch is now resolved every time the repository is accessed, so all workers behave the same whether or not they already had a local copy.
+- Focusing the Infrahub logo in the sidebar with the keyboard now shows the full focus ring: a border in the focus colour with space between it and the logo.
+- Fixed a schema load taking the `number_pool_id` of a NumberPool attribute from the loaded file: the load now ignores it with a warning, so a schema exported from another instance gets its own number pools instead of pointing to pools that do not exist.
+- `RelationshipRemove` now refuses to remove a node whose own side of the relationship is mandatory with a single peer, instead of leaving that node without the peer its schema requires.
+- Fixed Python computed attributes that could stay empty, and artifacts that could be missing, after you added a read-write repository. When the periodic Git synchronization imported the new repository first, it imported the objects before it recorded the repository's commit, so the computed attribute and artifact tasks failed and did not run again.
+- Computed attributes, display labels, human-friendly ids and Profile refresh no longer recompute twice for a change made on a branch that carries its own schema. The duplicate work appeared once two or more branches differed from the default branch, and it was most visible on a rebase, where every replayed node was processed twice. The stored values were always correct.
+- Fixed a branch merge being recorded against an external repository even when the remote rejected the push (for example on a protected branch); the rejection now fails the repository merge task with an error describing it, and Infrahub keeps the last commit the remote actually accepted.
+- A branch merge that Infrahub refuses for a reason you can fix, such as unresolved conflicts, a failed repository import or a repository that is not synchronized, no longer shows a Python traceback in the task log. The log keeps the message that explains why the merge was refused.
+- A branch merge that is refused because an earlier merge failed now says that an administrator must recover that merge, instead of reporting a merge in progress. A merge refused because the remote of a repository rejects the credentials now logs the error output of Git as a warning in the task log.
+- A Python transform or check whose `class_name` is not defined in its module now fails the branch import with a message that names the entry, instead of being skipped silently and having its existing definition deleted from Infrahub.
+- Fixed converting an object to another kind freeing a number it held from a number pool, which let the pool hand the same number out again. The pool keeps accounting for the number when the new kind is one the pool tracks, such as another kind inheriting from the generic the pool is attached to.
+- Fixed a read-only repository that stayed on its old commit when its `ref` or `commit` changed through an upsert, for example with `infrahubctl object load` or the SDK `save(allow_upsert=True)`: the upsert now pulls and imports the new target, as an update does.
+- Fixed Infrahub's default branch no longer receiving commits from a repository when branch import rules are configured and the repository's default branch has a different name, such as develop, that no rule matches.
+- Viewing the files changed in a branch no longer fails when that branch contains a repository that was added or synced for the first time while the branch was open, or one whose commit was removed. Such a repository has no earlier commit to compare against, and the resulting error stopped the entire comparison, so the files changed in the branch's other repositories were not listed either. A repository with nothing to compare against is now left out of the list, and the remaining repositories report their changed files as usual.
+- Fixed a failed import of a repository branch showing in the repository's task log on the default branch instead of on the branch that failed.
+- The scheduled repository sync now reads a repository's operational status from the database instead of always seeing `unknown`, so a repository that is online again gets tagged when a sync fails.
+- A Python computed attribute that shares its transform with another computed attribute is now recomputed automatically. The automations were indexed by transform name, so out of several attributes fed by one transform only one got an automation. A sibling attribute on another kind was then never refreshed when a node changed, and kept the value of its last successful compute. Each attribute now gets its own automation for a change to a node of its own kind, and the transform's query automations cover every attribute it feeds. A schema change on a branch now also recomputes the Python computed attributes that branch shares with the default branch.
+- Fixed the count at the bottom of a table being covered by the other footer cells when you scroll the table horizontally.
+- Telemetry snapshots are now still produced and sent when Infrahub cannot read the database host's memory and processor information; that field is reported as empty instead.
+- Fixed stray style names being written onto every row of a tree or a list. Internal state names from the underlying component library were passed through as if they were style names, which changed nothing visually but could have collided with a real style name added later.
+- Fixed the GraphQL sandbox ignoring the request headers entered in its Headers tab.
+- Fixed the GraphQL sandbox requiring a page reload once the session token expired.
+- Removing the last object file from a repository, or clearing the `objects:` list in `.infrahub.yml`, now deletes the objects that file defined. Previously an import pass that ended up tracking no objects skipped the cleanup entirely, so those objects stayed in the instance as orphans and the repository's tracking group kept listing them. Removing one object file among several already worked. The empty case also covered removing every object file except those that define Generator actions or trigger rules, since those are imported in a later pass with a tracking group of their own.
+
+  Objects left orphaned by earlier versions are deleted on the first import after upgrading. If you worked around this by removing object files one at a time, or by keeping a placeholder object file, neither is needed any more.
+
+  An object that cannot be deleted because another node still references it through a mandatory relationship no longer aborts the rest of the cleanup. Every other object is still removed, the failures are reported together, and the objects that could not be deleted stay in the tracking group so the next import retries them. The import itself continues: menus, checks, Generators and artifact definitions are still applied, and the failed deletions are reported as a warning on the import task rather than failing the repository sync. ([#10134](https://github.com/opsmill/infrahub/issues/10134))
+- Fixed GraphQL queries silently returning missing or null values when a selection reached a field through a fragment nested inside an inline fragment, or selected the same field more than once under one response key through repeated fields, sibling fragment spreads, or sibling inline fragments. The backend now reads the union of everything the query selects at every nesting depth instead of dropping or overwriting the overlapping branches; a query whose dropped field was non-null previously failed outright with a "Cannot return null for non-nullable field" error. ([#10653](https://github.com/opsmill/infrahub/issues/10653))
+- Infrahub now refuses a Number attribute value below -9223372036854775807 or above 9223372036854775807 with a validation error; such values previously caused a server error, except -9223372036854775808, which was stored. ([#11247](https://github.com/opsmill/infrahub/issues/11247))
+- Fixed a GraphQL query that selects the same top-level field more than once (for example `BuiltinTag { count }` alongside `BuiltinTag { edges { ... } }`) returning only the first occurrence's selection and dropping the rest. When a dropped selection held a non-null field the whole response failed with a "Cannot return null for non-nullable field" error. The selections from every occurrence are now merged into one result. ([#5430](https://github.com/opsmill/infrahub/issues/5430))
+- Fixed the synchronization of a Git branch whose history was rewritten and force-pushed: the branch now follows the new remote history and its objects are imported again with no user action, instead of the repository going to the error status with a merge conflict that did not exist. ([#6299](https://github.com/opsmill/infrahub/issues/6299))
+- Common Git repository import failures caused by the repository's content, such as an invalid schema, object file or query, are now logged once as a readable message that names the failing entry and file in `.infrahub.yml`, without a Python traceback. A failure the import does not recognise is still logged once with its traceback. A failed import of one branch no longer stops the import of other branches, except for a connection or credential error, which still stops the repository's sync for that cycle. ([#7498](https://github.com/opsmill/infrahub/issues/7498))
+- Fixed the repository sync logging "New commit detected" every minute for a branch it does not import; the sync now logs "New commit detected" or "New branch detected" at info level only for a branch it is about to try to import, and logs at debug level the branches it skips because the repository is staging or inactive, or because their Infrahub branch does not sync with Git or does not accept a commit. ([#8859](https://github.com/opsmill/infrahub/issues/8859))
+- Fixed a merge of a branch that syncs with Git, through a Proposed Change or directly, that could skip the Git merge or put commits removed by a force push back in the Git repository, when Infrahub had not yet recorded the latest commit of the branch. Infrahub now refuses the merge until it records the latest commit pushed to the branch and to the branch it merges into. The branch stays open, so you can merge again after the next synchronization. When the Git repository is rewritten during the merge, Infrahub pushes nothing, keeps the merge in the push queue of the repository, and records the cause on the repository. ([#9499](https://github.com/opsmill/infrahub/issues/9499))
+- Branch merge and proposed change review events are now emitted on the default branch, so webhooks scoped to the default branch reliably match them regardless of which branch triggered the change. ([#9761](https://github.com/opsmill/infrahub/issues/9761))
+- Fixed read-only repositories failing to follow a tracked tag that was moved upstream: an import either failed or kept the commit the tag used to point at, and workers other than the one running the import could not pick up the new commit. ([#9826](https://github.com/opsmill/infrahub/issues/9826))
+
+**Housekeeping**
+
+- Consolidated the frontend on a single linter and formatter. `frontend/packages/ui` and `frontend/packages/graph` used `oxlint` + `oxfmt`, which nothing in CI ever ran, while `frontend/app` used Biome; both packages had therefore been unchecked since they were created. Biome now owns the whole `frontend/` pnpm workspace from one root configuration, and the `frontend-lint` CI job gates the app and the packages in a single step.
+- Fixed intermittent failures in the frontend unit test job. A dependency discovered during a test run made the page reload, which discarded module mocks and failed whichever test file was running at the time. Those dependencies are now loaded before the run starts, including ones owned by other packages in the frontend workspace, which the previous test configuration failed to resolve.
+- The BLE (flake8-blind-except) ruff rule is now enforced — blind `except Exception` handlers are either narrowed to the specific exception types they guard against or carry an explicit justified `# noqa: BLE001`.
+
+## [Infrahub - v1.11.12](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.12) - 2026-11-10
+
+### Changed
+
+- Changed the task manager to keep its database connections open between requests instead of reconnecting under load, which reduces database CPU and speeds up background tasks on smaller deployments.
+- Creating or updating IP addresses on the default branch no longer waits for every other IP address change in the same namespace. Only changes to the same address value wait for each other, so loading many IP addresses at once is faster.
+- Reduced the load on the task manager by no longer requesting a CSRF token for every task; if you enable CSRF protection on the task manager, also set `PREFECT_CLIENT_CSRF_SUPPORT_ENABLED=true` on the Infrahub server and task workers.
+- Reduced the time to save a node with many peers on a relationship, which grew with the square of the number of peers.
+
+### Fixed
+
+- Creating or updating nodes whose uniqueness constraint combines a relationship and an attribute, such as an interface unique per device and name, no longer slows down as more nodes share the attribute value. The check now reads only the nodes linked to the same peer.
+- Fixed the memory use of API servers growing with every node created or updated until the server restarted.
+- Fixed zombie flow-run detection acting on flow runs that had already finished, and adding load to the task manager, whenever the task manager fell behind on processing events.
+
+## [Infrahub - v1.11.11](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.11) - 2026-11-06
+
+### Security
+
+- Fixed GraphQL subscriptions bypassing authentication and saved-query permissions. WebSocket connections now require a bearer token, API key or session cookie when `allow_anonymous_access` is disabled, and each run of a subscribed saved query is checked against the permissions of the connected account, or of the anonymous role when no credentials are sent. A subscription ends when its credentials expire or are revoked.
+- Fixed an issue where an account signed in with a JWT token could delete an API token that belongs to another account, including an administrator account, if it knew the ID of that token.
+- Fixed security vulnerabilities in frontend rendering, tracing, documentation, and development dependencies.
+
+### Removed
+
+- Removed the experimental NATS JetStream driver for the message bus and the cache, so a deployment that sets `INFRAHUB_BROKER_DRIVER` or `INFRAHUB_CACHE_DRIVER` to `nats` now fails to load its configuration and must use RabbitMQ and Redis.
+
+### Added
+
+- Added the `--performance-result-compress`, `--performance-result-required` and `--performance-result-file` options to the `infrahub-testcontainers` pytest plugin, which send the performance results gzip-compressed, fail a passing session when the results cannot be stored, and also write them to a file.
+
+### Changed
+
+- Reduced the load that the artifact checks of a proposed change put on the API server, which grew with the square of the number of artifacts to check.
+- Reduced the load that the user checks of a proposed change put on the API server, which grew with the square of the number of members in the group that a check definition targets.
+- Rewrote the key concepts documentation with concise explanations, infrastructure examples, and diagrams.
+- Shortened the validation of a proposed change with many checks and reduced the requests it sends to the task manager: Infrahub now reads the state of all the runs a validation waits on together, once a second, instead of reading each run separately.
+
+### Fixed
+
+- Fixed proposed change Generator checks that failed when a Generator instance remained after its target object was deleted. ([#6293](https://github.com/opsmill/infrahub/issues/6293))
+- Fixed the JSON schema endpoint returning a 500 error for kinds with a `List` or `Any` attribute, such as `CoreGraphQLQuery`. ([#10685](https://github.com/opsmill/infrahub/issues/10685))
+- Fixed the IPAM tree crashing with "Invalid array length", or hiding prefixes, when scrolling loaded more prefixes. ([#10719](https://github.com/opsmill/infrahub/issues/10719))
+- Fixed branch creation waiting for an unrelated branch merge to finish when it ran on the task worker executing that merge. ([#10845](https://github.com/opsmill/infrahub/issues/10845))
+- Fixed the task worker that ran a branch merge occasionally treating the merged branch as still merging until its next registry refresh. ([#10850](https://github.com/opsmill/infrahub/issues/10850))
+- Fixed the list view search and the IP prefix and IP address filters returning no result when an IPv6 value was typed with leading zeros or in its full form. ([#10926](https://github.com/opsmill/infrahub/issues/10926))
+- Fixed schema loads accepting malformed human-friendly ID paths and reporting unclear errors for invalid stored uniqueness constraints. ([#10942](https://github.com/opsmill/infrahub/issues/10942))
+- Fixed time-range diffs of the default branch reporting a node deleted by a branch merge as updated instead of removed. ([#11344](https://github.com/opsmill/infrahub/issues/11344))
+- Fixed time-range diffs of the default branch reporting the first value ever, instead of the value at the start of the range, as the previous value of a deleted node. ([#11345](https://github.com/opsmill/infrahub/issues/11345))
+- Fixed time-range diffs of the default branch reporting the first value ever, instead of the value at the start of the range, as the previous value of a property of a removed relationship peer. ([#11358](https://github.com/opsmill/infrahub/issues/11358))
+- Fixed flows failing with `MaxConnectionsError: Too many connections` when many of them used Redis at once: the Redis connection pools of the cache and the locks now hold up to 1000 connections by default, set with `INFRAHUB_CACHE_MAX_CONNECTIONS`. ([#11423](https://github.com/opsmill/infrahub/issues/11423))
+- Fixed a task worker occasionally using the previous status of a branch until its next registry refresh, after the worker rolled back, flagged or recovered a failed merge of that branch, or migrated the branch to a new graph version.
+- Fixed an account's global permissions changing before a branch is merged, when the members of an account group, the roles of a group or the global permissions of a role were changed on that branch. Global permissions and the roles listed at login now come from the default branch, whatever branch the request is sent to.
+- Fixed the `infrahub-testcontainers` pytest plugin losing the performance results after one failed upload: it now retries the upload up to 3 times, a number that `--performance-result-retries` changes.
+- Fixed the artifact checks of a proposed change crashing with `httpx.PoolTimeout` and staying in progress when the artifact definition targets about a thousand objects.
+- Improved performance for queries that look up nodes with the top-level ids filter
+
+## [Infrahub - v1.11.10](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.10) - 2026-10-30
+
+### Security
+
+- Updated the base Python version of the Infrahub container image and the development environment from 3.14.7 to 3.14.10, so the `pip` bundled in the image no longer ships a `certifi` version affected by GHSA-6q48-6c7w-9gw2.
+
+### Added
+
+- Added Redis Sentinel support: when `INFRAHUB_CACHE_URL` is set to a `redis+sentinel://` URL, Infrahub connects to the Sentinel nodes and follows a failover of the Redis master, so a `redis-sentinel-proxy` is no longer needed. See [High availability](https://docs.infrahub.app/deploy-manage/install-configure/production-deployment/high-availability). ([#9449](https://github.com/opsmill/infrahub/issues/9449))
+- Added the `INFRAHUB_BROKER_QUEUE_TYPE` setting to declare the durable RabbitMQ queues as quorum queues, so that they stay available when a node of a RabbitMQ cluster stops.
+
+### Changed
+
+- **Breaking:** Raised the Redis requirement to version 6.0 or later, or a Redis-compatible service that supports the `HELLO` command, because Infrahub now opens every Redis connection with `HELLO`, which Redis 5.0 and earlier reject. ([#9449](https://github.com/opsmill/infrahub/issues/9449))
+- Changed the error message for a GraphQL query with a syntax error to start with "Query is not valid, ". ([#11232](https://github.com/opsmill/infrahub/issues/11232))
+- Removed the concurrency limit from the `clean-up-deadlocks` task, so a run that never finishes, for example after a task worker restarts while the run is starting, no longer stops later runs from removing locks left behind by inactive task workers.
+
+### Fixed
+
+- Fixed creating or upserting an object whose computed attribute reads a related object given by a human-friendly ID: a related object that does not exist is now reported by name instead of causing an internal server error that clients retried for several minutes, and a related object of a generic kind given with its specific kind is now found. ([#11018](https://github.com/opsmill/infrahub/issues/11018))
+- Fixed repository sync ignoring a changed `transformation` on an existing artifact definition in `.infrahub.yml`, which also deleted the artifact definition when its Transformation was renamed. ([#11036](https://github.com/opsmill/infrahub/issues/11036))
+- The Git repository sync, deadlock clean-up and failed-merge detection tasks, which run every minute, no longer store a result in the task manager database and the cache for each run. ([#11166](https://github.com/opsmill/infrahub/issues/11166))
+- Fixed filters, search, and finding an object by name or human-friendly ID on a branch matching objects by a value that the branch had already changed. ([#11218](https://github.com/opsmill/infrahub/issues/11218))
+- Fixed an invalid GraphQL query, a GraphQL query with a syntax error, a webhook rename to an existing name and the deletion of the default IP namespace returning HTTP 500 instead of 422, which made the SDK retry a repository import for 5 minutes before it failed. ([#11232](https://github.com/opsmill/infrahub/issues/11232))
+- Fixed proposed change checks that stayed in progress forever, and blocked the merge, when one of their runs failed or timed out. ([#11277](https://github.com/opsmill/infrahub/issues/11277))
+- Fixed GraphQL queries that request two or more custom root fields in one request, such as two `InfrahubResourcePoolUtilization` fields, failing with a database read error or hanging.
+- Fixed certain schema changes being accepted when data violates them: a schema load or a branch merge is now refused when existing values fall outside a Number attribute's new `min_value`, `max_value` or `excluded_values`, outside a schema-defined number pool's new `start_range` or `end_range`, or no longer match a relationship's new `peer` or a hierarchical node's new `parent` or `children`.
+- Fixed merges that re-run a Generator set to execute after merge leaving an unused diff stored in the database. Upgrading deletes the diffs that earlier merges left behind.
+- Fixed repository sync ignoring a changed `class_name` on an existing Python Transformation in `.infrahub.yml`.
+- Fixed repository sync ignoring a changed `class_name` on an existing check definition in `.infrahub.yml`.
+- Fixed repository sync ignoring added, changed or removed `targets` on an existing check definition in `.infrahub.yml`, and made the sync fail with an import error when the target group does not exist.
+- Fixed task results accumulating in Redis without ever expiring: results now expire two days after they are written.
+- Fixed the "Documentation" links in the web interface for built-in object types, such as artifacts, generators, transformations, repositories and accounts: they pointed to documentation pages that no longer exist. Added "Documentation" links to built-in object types that had none, such as check definitions, trigger rules, groups, webhooks, resource pools and permissions. When a schema's `documentation` value starts with `http`, the "Documentation" link now opens that URL directly, instead of the documentation home page or a broken link; any other value still opens that path in the documentation that ships with Infrahub. Links to the documentation that ships with Infrahub now end with a trailing slash, so they open the page directly instead of through a redirect that fails when Infrahub runs behind a reverse proxy.
+- Fixed the `infrahub-testcontainers` package starting Neo4j 2025.10.1 instead of 2026.05.0, the version that Infrahub ships with, in test runs of Infrahub Community that do not set `NEO4J_DOCKER_IMAGE`.
+- Fixed the scroll bars of tables, such as object lists, being hidden behind the table's pinned header, footer and actions column, which stopped mouse users from scrolling.
+
+### Housekeeping
+
+- The container image build now installs the `uv` version defined in `define-versions.yml` (0.13.6) instead of the latest release, and stops when no version is given.
+
+## [Infrahub - v1.11.9](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.9) - 2026-10-22
+
+### Security
+
+- Updated `certifi` to 2026.10.19, which removes the emSign root certificates after intermediates were revoked due to key compromise (GHSA-6q48-6c7w-9gw2).
+
+### Changed
+
+- In the GraphQL schema, the `node_metadata` field of the `NestedEdged` type of every generic can now be null: its type changes from `InfrahubNodeMetadata!` to `InfrahubNodeMetadata`, as it already was on the `NestedEdged` types of node kinds. Teams that generate client types from the GraphQL schema will see `node_metadata` on these types as optional and must handle a null value. ([#11100](https://github.com/opsmill/infrahub/issues/11100))
+- Artifacts and Generators that read a relationship with a filter are no longer regenerated when a change only affects related objects that the filter excludes.
+
+### Fixed
+
+- Fixed GraphQL queries failing with a "Cannot return null for non-nullable field" error when they requested `node_metadata` on a relationship whose peer kind is a generic. An empty cardinality-one relationship, such as the `parent` of a node at the top of a hierarchy, now returns `node` and `node_metadata` as null. The `ancestors` and `descendants` of a hierarchical node now return the `node_metadata` of each node. ([#11100](https://github.com/opsmill/infrahub/issues/11100))
+- Fixed proposed changes that showed data conflicts on the fingerprint of Generator and Transformation definitions after another branch with Git changes was merged.
+
+## [Infrahub - v1.11.8](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.8) - 2026-10-19
+
+### Added
+
+- Added support for Python 3.15 to the `infrahub-testcontainers` package.
+
+### Changed
+
+- Changed proposed-change and post-merge regeneration to follow a `display_label` or `human_friendly_id` read on a generic through the value that each implementation defines or inherits, instead of selecting every target when the generic defines none.
+- Changed proposed-change and post-merge regeneration to select only the targets that read a changed node when the query reaches that node through an inline or named fragment, instead of every target of the definition.
+- Changed proposed-change and post-merge regeneration to select only the targets that read a changed node when the query reads its kind both at the root and through a relationship, instead of every target of the definition.
+
+### Fixed
+
+- Fixed GraphQL queries ignoring the fields read through a named fragment used inside another fragment, such as `... on InfraDevice { ...DeviceInterfaces }`. When such a field changes, artifacts and Generators that read it are now regenerated and computed attributes based on a Python transform are recomputed. Object permissions are now checked on these fields.
+- Fixed artifacts and Generators not being selected after a change to an object whose kind was added to a generic after their query was saved, when the query reads that generic. The kinds a query reads are now taken from the query text each time a change is checked, instead of from the list stored when the query was saved. The `models` attribute of a GraphQL query is still computed only when the query text is saved, so it can miss kinds the query reads, such as a kind added to a generic afterwards. It no longer affects which artifacts and Generators are regenerated.
+- Fixed artifacts not being regenerated and Generators not being run after a change to a field that their query reads only inside a fragment on a generic.
+- Fixed the `infrahub-git-credential` helper returning "No such command 'erase'" in the task log after Git fails to authenticate with a remote repository.
+- Fixed the scheduled job that revokes approvals on updated proposed changes (Enterprise) checking every proposed change, including merged, closed and canceled ones, instead of only the open ones. On an instance with many old proposed changes, the job started one whole-graph scan per proposed change every 10 minutes and could make the database too slow to log in.
+
+## [Infrahub - v1.11.7](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.7) - 2026-10-14
+
+### Fixed
+
+- Concurrent creates of the same IP address on a branch other than the default branch now leave a single IP address when the schema declares a uniqueness constraint on it. The extra creates are rejected with the uniqueness error, as they are on the default branch. ([#11059](https://github.com/opsmill/infrahub/issues/11059))
+- Fixed the "info" severity badge in task logs having the same color as the "warning" badge; it is now blue.
+
+## [Infrahub - v1.11.6](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.6) - 2026-10-13
+
+### Changed
+
+- Post-merge and proposed-change regeneration now regenerate only the affected members when a Generator or artifact query reads a `display_label` or `human_friendly_id` built from a related node's attribute and that related node changes. A query that does not target unique objects, or whose `display_label` or `human_friendly_id` path cannot be resolved, still regenerates every member of the definition.
+- Post-merge regeneration now narrows to the affected members when the changed data is read through a relationship (for example an owner's name rendered by an artifact, or an interface's field on a device), instead of regenerating every member of the definition. Changes that cannot be attributed to specific members unambiguously still regenerate the whole group.
+
+### Fixed
+
+- Fixed artifacts and Generators not being regenerated after a merge or in a proposed change when the change was to a field their query filters on, such as moving an object to the related node the query selects by. ([#11024](https://github.com/opsmill/infrahub/issues/11024))
+- Fixed Generators not running in a proposed change or after a merge when the only change was to a Profile of a kind their query reads.
+
+## [Infrahub - v1.11.5](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.5) - 2026-10-08
+
+### Security
+
+- Updated `PyJWT` to 2.15.0, `urllib3` to 2.8.0, `oauthlib` to 4.0.0, `dulwich` to 1.2.9, `fsspec` to 2026.6.0 and `GitPython` to 3.1.62 to fix published security vulnerabilities, including the critical PyJWT vulnerability [CVE-2026-102268](https://github.com/advisories/GHSA-ffc3-869f-jxw9). ([#10803](https://github.com/opsmill/infrahub/pull/10803), [#10903](https://github.com/opsmill/infrahub/pull/10903), [#10837](https://github.com/opsmill/infrahub/pull/10837))
+
+### Fixed
+
+- Fixed the repository import getting stuck in an error state when a single commit removed a GraphQL query from `.infrahub.yml` and also removed the Transformations or Generator definitions that used it, or pointed them at another query. A query removed from `.infrahub.yml` is now deleted even when the repository declares no other queries. Deleting a removed Transformation also deletes every artifact definition that references it, including artifact definitions created outside the repository, along with their artifacts. ([#10109](https://github.com/opsmill/infrahub/issues/10109))
+- Fixed a node getting a duplicate uniqueness constraint when an existing constraint lists its human-friendly ID fields in a different order. Infrahub removes the duplicate from an existing schema the next time that node's schema is loaded. ([#10793](https://github.com/opsmill/infrahub/issues/10793))
+- Fixed a slow creation, update and refresh of objects when many objects use the same Profile.
+- Fixed a slow deletion of a Profile, and a slow removal of objects from a Profile, when many objects use the Profile.
+- Fixed a slow update of a Profile with many objects, when the update does not include `related_nodes` or `related_templates`.
+- Fixed branch creation and other high-priority tasks waiting behind a large backlog of background tasks before they start.
+- Fixed missing related objects in large GraphQL queries, when objects share related objects and the relationship has more rows than the query size limit (5,000 by default).
+- Fixed searches returning no results when the search text starts or ends with a space, for example after pasting it from another application. This affects the search box on node list views and on the branches, tasks, proposed changes and IPAM namespaces pages. It also affects the search in relationship fields on create and edit forms, and in the relationship filter of list views.
+
+## [Infrahub - v1.11.4](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.4) - 2026-10-01
+
+### Security
+
+- Prevented Infrahub from serving an artifact file that no longer matches its checksum, for example after it was modified in the object storage; reading it now returns an error asking to regenerate the artifact, and Re-generate on the artifact page stores a correct copy.
+
+### Added
+
+- Added `INFRAHUB_STORAGE_TLS_INSECURE` to skip certificate validation of the S3 endpoint, and a per-destination `tls_insecure` setting that does the same for log-forwarding syslog servers (Enterprise), for test environments.
+- Added the `infrahub db delete-diffs` command, which deletes the stored named diffs that are not frozen, and with `--include-branch-diffs` the unfrozen branch diffs too, for every branch or for a single branch with `--branch`.
+
+### Changed
+
+- Changed the node events sent when a branch is rebased: every rebase now replays all of the branch's own changes onto the new base, and the default branch's changes only for the object types whose schema the branch changed, instead of every change made on the default branch since the branch was created or last rebased. Webhooks and action rules receive an event for each of the branch's changes on every rebase.
+
+### Fixed
+
+- Fixed the file and artifact diffs displaying the lines around hidden unchanged lines as if they were adjacent; a separator now marks each block of hidden lines and expands it on click. ([#6938](https://github.com/opsmill/infrahub/issues/6938))
+- Fixed IPHost, IPNetwork and IPAddress attribute values not being normalized when updated. This broke value filters and the Schema Integrity check on proposed changes, and let an update bypass a uniqueness constraint when the address was written without its prefix length ([#10616](https://github.com/opsmill/infrahub/issues/10616))
+- Fixed a branch with conflicts against the default branch being unable to leave the `NEED_UPGRADE_REBASE` status: a rebase now accepts a conflict on an attribute once it is resolved in favor of the branch, and its error says, for each conflict that still blocks it, whether to resolve it in favor of the branch or to update the data.
+- Fixed a conflict going unreported when the default branch changed a relationship before a branch first changed the same relationship.
+- Fixed a display label or Jinja2 computed attribute that fails to render on one node preventing the refresh of the other nodes processed with it.
+- Fixed diff updates and branch rebases slowing down sharply when the diff contains a node related to thousands of objects, such as an IP namespace after a bulk IP address import.
+- Fixed diff updates on large branches stalling for tens of seconds after the diff was computed and storing a copy of the whole diff in Redis.
+- Fixed display labels, human-friendly IDs and computed attributes taking too long to refresh on kinds with many nodes after their schema definition or their Python transform changed.
+- Fixed rebasing a branch after large changes on the default branch taking a long time and exhausting worker memory.
+- Fixed rebasing a branch with changes of its own not releasing the branch-agnostic attribute and relationship values of objects deleted on the default branch, which kept counting towards uniqueness constraints and kept resource pool values allocated.
+- Fixed recreating a branch's diff, as happens after a rebase, reading the whole default branch side of the previous diff. A diff stored by an earlier version can hold every change made on the default branch since the branch was created, so the refresh could take minutes, exhaust worker memory and hold up a merge of the branch.
+- Fixed refreshing a computed attribute for a whole kind skipping some nodes when the kind is sorted on that computed attribute.
+- Fixed startup failing on a CA bundle setting left empty, such as a blanked `INFRAHUB_TLS_CA_BUNDLE` or `AWS_CA_BUNDLE` variable; an empty value is now read as unset
+- Fixed the "Infrahub is busy" notice closing early, and reopening instead of updating, when several retried requests completed within half a second of each other
+- Fixed the artifact and file viewers showing "Sorry, no data found." when the content could not be loaded; they now show the reason returned by the server.
+- Fixed the diff of a branch showing a relationship peer as added on the default branch when the default branch had added and removed it again before the branch changed that relationship.
+- Fixed the diff of a branch without changes of its own collecting every change made on the default branch since the branch was created, which made updating its diff and rebasing it slow and could exhaust database memory.
+- Fixed the diff update of a branch with tens of thousands of changed nodes taking many minutes longer than its data justifies: the diff is now calculated one chunk of changed nodes at a time, saved in batches that cost the same at any size and are written several at a time (bounded by the new `diff_save_concurrency` database setting), and its display labels are read from the nodes instead of being recomputed for every changed node.
+- Fixed the warning logged when an artifact or Generator definition regenerates every target, which always blamed target uniqueness; it now states the actual reason, and the reason is also logged after a merge.
+- Fixed the web UI being replaced by a raw JSON error body when the server is shedding load: a page load is no longer shed, so opening or refreshing Infrahub under heavy load reaches the app and its own retry handles the requests the page then makes.
+- Sped up artifact generation and transform rendering when the GraphQL query returns a large response.
+
+## [Infrahub - v1.11.3](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.3) - 2026-09-23
+
+### Added
+
+- Added an `X-Infrahub-Admission: shed` marker header to load-shed `429` responses, exposed to cross-origin clients along with the `Retry-After` hint, so a client can tell an admission shed from any other `429`.
+- Added the `INFRAHUB_TLS_CA_BUNDLE` setting, a CA bundle given as a file path or as PEM text and trusted by every component that opens outbound TLS connections, including git repositories and S3 object storage, so Infrahub can run against a private certificate authority without a custom Docker image; git also gained `INFRAHUB_GIT_TLS_CA_FILE` and `INFRAHUB_GIT_TLS_INSECURE`. Every component CA setting now accepts PEM text as well as a path and is validated at startup. The clients the task worker and the git credential commands use to reach the Infrahub API now follow these settings as well, instead of the `INFRAHUB_TLS_CA_FILE` and `INFRAHUB_TLS_INSECURE` environment variables read by the Python SDK.
+- Added the `infrahub db reset` command to delete all data from the graph database and the task manager database, resetting whichever of the two the current environment is configured for, for example to start over on a development or test deployment without recreating the containers.
+
+### Changed
+
+- **Breaking:** `POST /api/schema/load` and `POST /api/schema/check` now return one `422` entry per offending field, located on that field through `loc` and carrying the value received there in `input`. Previously a rejected schema produced a single entry located at the schema index, with every violation concatenated into its `msg` and the whole submitted schema as its `input`. A consumer that read the joined message text now sees only the first violation there and must read `loc` and `input` on each entry instead. The wording of each reason, the set of payloads accepted or rejected, and the offline `validate_schema` output are unchanged. ([#10601](https://github.com/opsmill/infrahub/issues/10601))
+- Changed the web UI to wait and retry when the server is shedding load, telling the user how long the wait is, instead of failing the request immediately.
+- Replaced the per-lab documentation pages under Learn with a single "Infrahub Labs" link to the labs catalogue at [docs.infrahub.app/labs](https://docs.infrahub.app/labs), which describes every lab in full and also covers labs hosted for partners and the community.
+- Updated the homepage's Getting Started "Schema Library" card to point to the Infrahub Marketplace instead of the GitHub schema-library repository.
+- Upgraded Prefect to `3.8.6` (from `3.7.5`) and `prefect-redis` to `0.2.15` (from `0.2.14`). The first start after this upgrade can take longer than usual while the task manager database is updated, on deployments with a long task history. Later starts are unaffected.
+
+### Fixed
+
+- Branch-agnostic attributes and relationships on branch-aware objects no longer stay reserved forever after the object is deleted. Previously the value was left in place for every branch, so it still counted towards uniqueness constraints and an allocated resource pool value stayed allocated to an object that no longer existed. An attribute's value is now released once no branch can still read its object, and a relationship's once no branch can still read both of its peers; released pool values become allocatable again. Upgrading releases the values earlier versions left behind. See [Branch-agnostic data](https://docs.infrahub.app/branches/branch-agnostic-data). ([#9762](https://github.com/opsmill/infrahub/issues/9762))
+- Fixed a repository's first import failing when its objects declared Generator actions or trigger rules referencing a Generator definition from the same repository; those objects are now imported after the definitions they depend on, so the import succeeds on an empty instance without a manual reload. ([#10063](https://github.com/opsmill/infrahub/issues/10063))
+- The Tasks tab of a Generator instance now lists the flow runs that executed the Generator for that target, so an instance's execution history is visible from the instance itself. ([#10107](https://github.com/opsmill/infrahub/issues/10107))
+- Fixed the sidebar menu hiding your object items on a short window. The lower (built-in) menu no longer takes all the vertical space: both menu sections now shrink and scroll, and the object section keeps a minimum height so its items stay reachable at any window size or zoom level. ([#10158](https://github.com/opsmill/infrahub/issues/10158))
+- Running a Generator definition whose targets include a failing member now reports which targets failed and how many succeeded, instead of collapsing into a single opaque failure. ([#10199](https://github.com/opsmill/infrahub/issues/10199))
+- Attaching or removing a child now reports the change on the hierarchical parent's `children` relationship, instead of on its `parent` relationship. A Python transform computed attribute or an action rule that matches `children` now reacts. Deleting a node that has both a parent and a child now reports both sides. ([#10485](https://github.com/opsmill/infrahub/issues/10485))
+- Fixed repository sync failures reporting only the branch name; the failing step and reason are now included in the error and surfaced in the Tasks tab. ([#10526](https://github.com/opsmill/infrahub/issues/10526))
+- Fixed the branch merge mutation reporting a "branch not found" error for a merge that succeeded when automatic branch deletion after merge is enabled. ([#10578](https://github.com/opsmill/infrahub/issues/10578))
+- Converting a node that has already been converted now returns a clear not-found error instead of an HTTP 500. ([#10646](https://github.com/opsmill/infrahub/issues/10646))
+- Fix refreshing the diff of a proposed change failing with "Cannot find diff" when no diff had been stored yet. A diff update that found the update lock already held assumed the holder had saved a diff, but the queries that read a diff take the same lock only to wait for any update in flight, so the update can now find nothing stored. It calculates the diff itself in that case instead of returning an error.
+- Fixed HTTPS clones of repositories whose certificate cannot be verified being reported as a generic error instead of the connection error status and certificate hint.
+- Fixed `INFRAHUB_HTTP_TLS_INSECURE` being ignored when a CA bundle was configured alongside it, which made the clients that reach the Infrahub API keep validating certificates. Disabling verification no longer requires removing the bundle first, matching the documented precedence and the behavior of the other components.
+- Fixed a long rebase, merge or diff update of a large branch failing with "Cannot release a lock that's no longer owned" after all its work was done: a worker busy on a CPU-heavy step could miss its heartbeat, and the periodic deadlock cleanup then deleted the locks it was still holding. The heartbeat now runs on its own thread, so a worker only looks inactive once it has actually stopped.
+- Fixed a merge or schema-update rollback leaving branch-agnostic object, attribute, and relationship timestamps wrong: it could revert the timestamps of an unrelated branch-agnostic change made in the same window, and could clear timestamps it had already restored.
+- Fixed large listings slowing down as they page through results: Neo4j planned every page of a paginated database query from scratch because the page bounds were written into the query text, and all pages now share one cached plan.
+- Fixed saving the diff of a large branch slowing down as more nodes were written: every batch of diff nodes now costs the same however many nodes the diff already holds.
+- Fixed the diff calculation of a large branch re-reading every change on the branch for each page of results: attribute, relationship and property changes are now calculated one chunk of changed nodes at a time.
+- Fixed the diff update of a branch with an open proposed change stalling for minutes after the diff was saved when the branch holds tens of thousands of changed objects, which also blocked every other task on that worker for the duration.
+- Fixed the display label enrichment of a large diff keeping a worker busy for tens of seconds: the labels are now read from the display labels stored on the nodes instead of being recomputed through a full node object for every changed node.
+- In graph traversal results (path and dependency modes), both ends of a hierarchy edge were reported as `parent`. Each end now reports its own side (`children` on the parent end); when the hierarchy does not pin its parent and children kinds, the sides are a consistent best guess.
+
+## [Infrahub - v1.11.2](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.2) - 2026-09-03
+
+### Fixed
+
+- In Account settings → Preferences, the date format and timezone fields now preview the value that saving would produce, including the organisation default that takes over when a personal override is cleared. The information icon describes the value you are about to save rather than the one already stored. ([#10200](https://github.com/opsmill/infrahub/issues/10200))
+- An SSO user's account can be deleted without leaving broken data behind. Deleting an account now also removes its external identities, its API tokens and its refresh tokens, which were left behind before. The ones left by an earlier release are removed on upgrade. ([#10304](https://github.com/opsmill/infrahub/issues/10304))
+- Deleting a branch now purges its settled tasks, so a new branch created with the same name no longer inherits the deleted branch's completed tasks. ([#10474](https://github.com/opsmill/infrahub/issues/10474))
+- A branch that cannot be refreshed into a worker's in-memory registry no longer aborts the periodic branch refresh. The failure is logged and the remaining branches are still refreshed.
+- Artifacts and Generators whose query reads an object's display label or human-friendly ID are now regenerated when a change to a backing field moves that value, instead of being skipped and left stale after a merge.
+- Update the in-memory cache for branches after a branch change is saved to prevent the cache diverging from the database. The BranchUpdate mutation and the Prefect task to run database migrations against a branch are both fixed.
+
+## [Infrahub - v1.11.1](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.1) - 2026-08-31
+
+### Added
+
+- Added the optional INFRAHUB_DB_MAX_CONNECTION_LIFETIME and INFRAHUB_DB_LIVENESS_CHECK_TIMEOUT database settings to protect queries from hanging on pooled connections that a firewall, NAT gateway or load balancer silently dropped while idle
+- Traces can now be exported to an OTLP collector that terminates TLS with a private or self-signed certificate. `INFRAHUB_TRACE_TLS_CA_BUNDLE` points at the certificate authority bundle used to verify the collector, and `INFRAHUB_TRACE_TLS_INSECURE` skips verification entirely in test environments. See the [observability documentation](https://docs.infrahub.app/deploy-manage/install-configure/install/observability-stack#exporting-to-a-collector-that-uses-tls) for the supported combinations.
+
+### Changed
+
+- Creating and updating objects is now faster: a mutation reads the peers of the relationships in its payload once, instead of once per validation step, and reading an object together with its relationships no longer costs an extra query for each relationship without a peer. Bulk loads and repeated upserts of unchanged data benefit the most.
+- Creating objects from an object template is now faster when the objects it creates share a related object, such as the transceiver model used by every interface of a device template.
+- Creating objects from an object template is now significantly faster, and no longer slows down as more objects are created from the same template. Bulk loads from templates, such as loading object files or synchronizing with the SDK, benefit the most.
+
+### Fixed
+
+- Attributes gained when an existing node kind starts inheriting from a generic are now created on pre-existing nodes, including their Profile and Template instances, with NumberPool attributes allocated from the generic's pool. Schema migrations now run kind-update migrations to completion before all other migrations to prevent them from racing each other. ([#9284](https://github.com/opsmill/infrahub/issues/9284))
+- Long values in an object table's first column no longer overflow onto the row action menu and the horizontal scrollbar. Table columns are now capped and truncated, with the full value shown on hover. ([#9743](https://github.com/opsmill/infrahub/issues/9743))
+- `INFRAHUB_TRACE_INSECURE` now takes effect: the gRPC OTLP trace exporter connects without TLS when it is true (the default), instead of always attempting a TLS connection and failing against plaintext collectors with `StatusCode.UNAVAILABLE`. An endpoint with an explicit `https://` scheme still uses TLS regardless of the setting. ([#9869](https://github.com/opsmill/infrahub/issues/9869))
+- Fixed flow runs that stopped being watched for crashes once they entered a retry wait. A run whose process died while waiting out a retry backoff, such as a webhook delivery between attempts, stayed scheduled forever instead of being marked as crashed. ([#10338](https://github.com/opsmill/infrahub/issues/10338))
+- Fixed the dropdown option list overflowing its container and hiding option labels when a choice had a long description. ([#10366](https://github.com/opsmill/infrahub/issues/10366))
+- The web UI no longer sends you back to the homepage on the default branch when a single refresh of the branch list happens to omit the branch you are working on. The branch is now re-checked against a freshly fetched list before the redirect, so a branch that still exists keeps its page and its selection, while a branch that really was deleted still redirects. If the default branch itself is missing from the deployment, the web UI now shows an error instead of redirecting in a loop. ([#10389](https://github.com/opsmill/infrahub/issues/10389))
+- Fixed adding a branch-agnostic attribute to an existing kind writing its edges to the branch the
+  schema update ran on instead of the global branch.
+- Fixed repositories whose default branch differs from the Infrahub default branch being flipped to the `error` operational status when a task worker synchronized them by pulling instead of checking out a pinned commit. The pull now targets the repository's own default branch instead of the Infrahub branch name, which does not exist on the remote.
+- Fixed unbounded memory growth in API server processes: the GraphQL type registry now evicts the previous schema of a branch when its schema changes, instead of retaining every historical GraphQL schema until restart.
+- Schema-change recompute scoping now applies to a Python computed attribute whose transform query reads a human-friendly id or display label. Such a read could not be mapped to the schema elements it depends on, so the attribute recomputed on every schema change, across every node of its kind. A derived value built from the kind's own attributes is now scoped to that kind; one that reaches through a relationship still recomputes on any schema change, because its impact cannot be determined.
+- Sped up GraphQL query execution by keeping non-mutation requests on the synchronous resolution path. The branch-status middleware previously wrapped every resolved field in a coroutine, which made large read queries — most visibly the GraphQL sandbox's schema introspection — take 10+ seconds and starve other requests handled by the same API worker while they ran.
+- The `BranchCreate` GraphQL mutation now rejects a client-supplied `branched_from` value with an error, and the field is marked deprecated. `branched_from` is an internal field managed by the application. The `origin_branch` field, which was already rejected for any value other than the default branch, is now also marked deprecated. An empty string is now rejected for either field instead of being silently accepted, and an explicit `null` on an optional field is treated the same as omitting it.
+- Upgrading now repairs nodes left without attribute rows by earlier versions, where an existing node kind that started inheriting from a generic never got rows created for the inherited attributes on its pre-existing nodes. Such nodes read the attribute back as unset, accepted updates that silently persisted nothing, and never matched a filter on its value. The upgrade repairs the default branch and every other branch is repaired when rebased. Profile and Template instances are repaired alongside concrete ones wherever they support the attribute. Rows are created at the time the repair runs: attributes with a default value carry it, attributes without one become editable rows holding no value, and NumberPool attributes are allocated from the generic's pool, which is created if it is missing. The repair is idempotent and writes nothing on healthy installs, and the upgrade fails with per-kind detail if any damage is left behind.
+
+### Housekeeping
+
+- Updated the base Python version of the Infrahub container image and the development environment from 3.14.3 to 3.14.7.
+
+## [Infrahub - v1.11.0](https://github.com/opsmill/infrahub/tree/infrahub-v1.11.0) - 2026-08-17
+
+We're excited to announce the release of Infrahub, v1.11.0!
+
+### Release highlights
+
+The headline of 1.11 is **scale and performance**. Until now, almost any change caused Infrahub to redo work the change could not have affected: merging a branch re-ran every Generator and regenerated every artifact, and a single commit to a linked repository recomputed every Transformation-based computed attribute in the instance. On a large dataset that meant thousands of background tasks and an instance that stayed busy long after the merge finished. 1.11 makes that work proportional to what actually changed.
+
+Alongside this, **webhook deliveries become first-class tasks you can inspect, retry and cancel**. A delivery used to be an anonymous step inside a larger task, so you could not see what was sent, read what came back, or resend anything without re-firing the original event.
+
+The release centers on three themes: **performance at scale** — selective regeneration after a merge, precise Generator and computed-attribute triggers, and narrower schema validation; **operational visibility and recovery** — webhook delivery operability, and detection of and recovery from a failed merge; and **day-to-day usability** — server-side sorting and filtering, and personal date and time preferences.
+
+### Before upgrading
+
+#### Breaking changes
+
+> **⚠️ Breaking changes in this release**
+>
+> - **Artifact workflows after target removal:** If your workflow relies on an artifact remaining available after its target is removed from the artifact definition's target group, Infrahub deletes that artifact on the next full generation pass. Capture any required content, or update the workflow, before removing the target.
+> - **`infrahub git-agent`:** Scripts or automation that still call this command will no longer work after upgrading. Replace those calls with the task worker.
+> - **Generated OpenAPI clients:** Code that depends on the previous component schema names in `openapi.json` needs to be updated and regenerated.
+>
+> The full Breaking changes section below explains the impact of each and the action to take.
+
+#### Upgrade preparation
+
+> **📌 Non-breaking preparation**
+>
+> - **Separately managed Neo4j deployments:** Upgrade Neo4j to `2026.05.0` alongside Infrahub.
+> - **Python Transformations and generator definitions with external dependencies:** Add `watch` entries for modules imported from outside the Transformation's package directory.
+>
+> The Infrahub container image includes Python 3.14 and Neo4j 2026.05.0. Expect a one-time recomputation the first time each Transformation is imported after upgrading.
+
+### Scale and performance
+
+#### Work proportional to the change
+
+##### Regenerate only what a merge actually changed
+
+When you merge a branch or a Proposed Change, Infrahub now regenerates only the artifact and Generator definitions whose inputs the merge actually changed, and only for the members affected — instead of regenerating every definition for every member.
+
+A merge captures its own diff and uses it to decide what to run. A definition is regenerated when its GraphQL query, its definition object, or its code changed, and its members are narrowed to the objects the change touched. Across the scenarios used to validate this, the number of regeneration tasks a merge produces fell by between 73% and 100%. When a merge runs a Generator, Infrahub waits for it to finish and then regenerates the artifacts built from the objects that Generator created or changed.
+
+The rule the selection follows is that regenerating too much is acceptable and regenerating too little is not.
+
+- **Fallback behavior.** A missing or unreadable diff, a definition with no fingerprint yet, and an incomplete dependency list each cause Infrahub to regenerate every member of that definition. This creates more tasks than necessary, but no affected artifact is left stale.
+- **Data referenced through relationships.** An interface's description or an owner's name cannot always be resolved to specific members, so Infrahub regenerates all members of the affected definitions. Definitions that render relationship data therefore see a smaller reduction than those built directly from the changed objects.
+
+Selective regeneration is controlled by `selective_execution_after_merge` (`INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE`) and is **enabled by default**. Setting it to `false` restores full regeneration after every merge.
+
+##### Re-run only affected Generators when a integrated repository is updated
+
+Generators, Transformations, and GraphQL queries usually live together in a repository shared by an automation team, and any commit to the repository used to re-run every Generator across every member of its target group. Within a Proposed Change, a Generator is now re-run only when the commits in the branch affected its source file, its GraphQL query, or its definition. A typo fixed in an unrelated README no longer re-runs anything.
+
+This extends to Generators the precise regeneration that 1.10 introduced for artifacts. Each decision to run or skip is recorded in the Proposed Change's task log, naming the file, query, or definition field responsible, so a reviewer can see why a Generator ran without tracing the repository themselves. Read-only repositories participate on the same terms, even on branches where `sync_with_git` is disabled.
+
+Generators imported before this upgrade keep working unchanged. Infrahub applies the narrower dependency checks to a Generator definition the next time it imports that definition; until then it may re-run that Generator on any file change in the repository, so no output goes stale during the transition. Editing `.infrahub.yml` re-runs every Generator in that repository, because the file defines what each of them depends on.
+
+For dependencies Infrahub cannot detect on its own — a helper module imported at runtime from a sibling package, for example — declare them with the optional `watch:` key on `generator_definitions` in `.infrahub.yml`:
+
+```yaml
+generator_definitions:
+  - name: interface_generator
+    file_path: "generators/interfaces.py"
+    class_name: InterfaceGenerator
+    targets: network-devices
+    query: device_interfaces
+    watch:
+      files:
+        - "generators/shared/"          # directory entries are recursive
+        - "generators/helpers/naming.py"
+```
+
+##### Recompute computed attributes only when their inputs change
+
+Two separate causes of unnecessary recomputation are addressed.
+
+- **A commit to a linked repository** used to recompute every Transformation-based computed attribute in the instance, for every object of its kind. Infrahub now recomputes only the attributes whose Python Transformation actually changed. An edit and its exact revert leave the Transformation unchanged and trigger no work at all.
+- **A schema change** used to recompute every computed attribute on the branch. A computed attribute is now recomputed only when the change affects a schema element its value depends on, including elements reached through a relationship. Where the impact cannot be determined, Infrahub falls back to recomputing every computed attribute on the branch, so nothing goes stale.
+
+Underneath both, definitions that produce output from a repository — GraphQL queries, Transformations, artifact definitions and Generator definitions — now include a `fingerprint` attribute holding a content hash of their inputs. Because the fingerprint is branch-aware, a change to a definition is detected the same way whether it arrived by a Git import, a branch merge, a rebase or a direct edit. A null fingerprint means the definition has not been imported since upgrading.
+
+A Python Transformation that declares no `watch` key has the commit id folded into its fingerprint, so it continues to recompute on every commit to its repository — scoped to its own attributes only, rather than to every computed attribute in the instance. Declaring `watch` with an explicit list, including an empty one, opts that Transformation into precise, commit-independent recomputation. Jinja2 Transformations no longer need the empty declaration that 1.10 required, because Infrahub resolves their dependencies from the `include`, `import`, and `extends` graph; a template dependency it cannot resolve still recomputes on every commit.
+
+Declaring `watch` on any Transformation is now a best practice, so its outputs are regenerated only when a real dependency changes. The first import of a Transformation after upgrading computes its attributes once; that is a one-time cost, not a per-commit one.
+
+```yaml
+python_transforms:
+  - name: cabling_plan
+    class_name: CablingPlan
+    file_path: "./transforms/cabling_plan.py"
+    # cabling_plan.py imports from the src package, which Infrahub cannot detect
+    # from the Transformation's own directory. Declaring it here completes the
+    # dependency list, so the artifact regenerates only on a real dependency change.
+    watch:
+      files:
+        - src/infrahub_solution_ai_dc/protocols.py
+```
+
+More information can be found in the [documentation](https://docs.infrahub.app/git-integration/infrahub-yml#declaring-extra-dependencies-with-watch).
+
+##### Reduce recomputation work after a large merge or rebase
+
+Merging or rebasing a branch now runs a single combined recompute pass for computed attributes, display labels and human-friendly IDs, instead of one recompute job per changed node. The work after the operation scales with the number of derived values actually affected rather than with how many nodes were touched, and the resulting values are unchanged.
+
+Recomputed values are also now written in bulk. Previously each value took its own update task and its own API call; results are now persisted together in bounded transactions. For computed attributes backed by a Python transform, a batch initializes the transform's Git repository once for the whole batch rather than once per object, and an object whose recomputed value is unchanged is skipped entirely — so it neither writes nor triggers further recomputation. That last point removes a self-sustaining cycle in which recomputing already-correct values dispatched more recomputation.
+
+On the reference dataset used during development, a large post-merge recomputation went from about 1,500 background tasks to two, and from about 275 seconds to about one second. Results vary with the dataset, schema, and automation definitions in each environment.
+
+##### Validate only the constraints a change can violate
+
+Schema constraint validation during Proposed Change checks, merges and rebases used to run against every kind in the schema, even for a branch that changed only data. It is now scoped twice over:
+
+- to the **kinds** the change touched — plus the generics they inherit from and any kind whose uniqueness constraint reads an attribute of a changed kind;
+- to the **fields** a constraint actually guards — changing an attribute that participates in no uniqueness constraint no longer re-validates that kind's uniqueness, and re-parenting a child no longer triggers the children check on the parent.
+
+The amount of validation work no longer grows with the total size of your schema. Schema diffs between two identical branches now correctly come back empty.
+
+#### Task and API priority
+
+##### Task priority lanes
+
+Background work and the operations a user is waiting on used to share a single queue, so clicking "merge" while the instance worked through a backlog meant waiting behind all of it. Infrahub now runs three priority lanes. Every task required to complete a branch create, merge, rebase, delete or validation operation is processed at the priority of that operation, and the same applies to the tasks created when a Proposed Change is merged.
+
+- **High.** Branch create, merge, rebase, delete and validate; Proposed Change merges; Generator definition runs; schema load and check; Transformation rendering; and on-demand artifact generation.
+- **Medium.** IPAM reconciliation.
+- **Low.** Profile refresh, and post-merge follow-ups such as Proposed Change cancellation, automatic branch deletion, and artifact and Generator regeneration — which previously inherited the merge's own high priority.
+
+The queues are created automatically on startup, so an upgraded instance needs no manual migration.
+
+##### Keep the UI responsive when the instance is busy
+
+Heavy background work and the web UI compete for the same finite API and database capacity. Because the API could not tell the two apart, a busy instance could stop serving the UI altogether and the application appeared to hang.
+
+Requests can now declare their priority with an `X-Priority` header (`high`, `medium` or `low`; anything missing or invalid is treated as `medium`). Under sustained overload Infrahub asks lower-priority requests to retry first, returning `429 Too Many Requests` with a `Retry-After` header before the request does any work, so interactive traffic keeps flowing. The web UI sends `high` on its own calls and `low` on background traffic that can retry later.
+
+An initial data load or a deliberate full regeneration goes through the same back-off, which protects the instance under peak load but can make that run take longer. On a normally loaded deployment no requests are rejected. Admission metrics are published on `/metrics`, and the whole layer can be switched off with `INFRAHUB_API_BACKPRESSURE_ENABLED=false`.
+
+#### Where the performance improvements apply
+
+These changes reduce the regeneration, recomputation, and validation created around a change. They do not make the underlying operations themselves faster.
+
+- Changing a Transformation, artifact definition, or Generator still regenerates every artifact that depends on it.
+- The time to compute and apply a merge, rebase, or diff is unchanged; the reduction is in what happens around and after those operations.
+- Schema loading itself is unchanged; the reduction applies to the computed-attribute recomputation and constraint validation that follow a schema update.
+
+### Operations and recovery
+
+#### Webhook deliveries
+
+When a downstream system stops acting on Infrahub events, the first question is whether the webhook fired at all. The webhook's own Tasks tab used to report no deliveries, a successful delivery recorded no payload or response, and a failure showed a Python traceback with the cause buried inside it.
+
+Every delivery is now its own task, listed in the Tasks tab and in the webhook's related-tasks panel, recording the request URL and headers, the response status code and body, and how long the target took to respond. Large response bodies are truncated. Infrahub masks the signature, any header value sourced from the environment, and well-known credential headers such as `Authorization` and `X-API-Key`, so inspecting a delivery does not expose them.
+
+- **Failures are readable.** An expected delivery failure — an unreachable target, a TLS problem, a timeout, an HTTP error from the receiver, a misconfiguration — is reported as a named reason with a remediation hint, such as "The target rejected the request; check the URL and authentication." Unexpected errors keep their stack trace, so a genuine defect still looks like one.
+- **Deliveries retry on their own.** A failed delivery is retried up to three times, two minutes apart, rather than exhausting its retries in a few seconds as before. Every failure is retried, including a `4xx` response or a header value Infrahub cannot resolve.
+- **You can retry a settled delivery.** Retrying replays the payload captured when the event fired, resolves the webhook configuration again so a corrected URL, header or signing key applies, and runs as a new delivery. The original delivery is preserved as a record.
+- **You can cancel one still running.** Infrahub checks for a cancellation before each attempt, so cancelling during the wait stops the remaining ones. A request already sent cannot be recalled, and a delivery that has already settled cannot be cancelled.
+
+#### Merge protection and recovery
+
+If the worker running a merge is killed partway through, the instance used to be left with a half-merged default branch, a branch stuck in `MERGING`, and no way back other than restoring a backup or running manual database queries. 1.11 makes that state detectable, visible, and recoverable.
+
+- **Writes are blocked for the duration of a merge.** Writes to both the default branch and the source branch are refused while a merge runs, and a new merge or rebase is refused until it completes. A blocked write receives a transient message asking the caller to retry shortly, and the block lifts automatically when the merge finishes or is rolled back.
+- **A stalled merge is detected.** Infrahub notices when a merge's worker is no longer running, records the branch as failed, and keeps the default branch protected. Writes then receive a distinct, non-retryable error telling the operator that recovery is required — separate from the transient "merge in progress" case, so a client does not retry forever.
+- **`infrahub recover merge` puts things back.** The command rolls back the partial merge on the default branch, resets the branch and any associated Proposed Change to `OPEN`, and lifts the write protection. It shows what it will do and asks for confirmation (`--yes` to skip), and it is safe to run twice — an interrupted recovery can simply be run again. Object, attribute and relationship timestamps are restored to their pre-merge values, including for objects affected by a schema migration.
+
+The original work stays available for inspection, so once the underlying problem is resolved the same branch goes through the normal validation and review workflow again.
+
+Branch-status rejections now also include structured GraphQL error codes — `BRANCH_ALREADY_MERGED`, `BRANCH_NEEDS_REBASE` and `MERGE_IN_PROGRESS` — so API and SDK clients can react to a code instead of matching message text.
+
+#### Delete a repository and its related objects
+
+Deleting a repository used to fail, because the objects it imports and generates — Transformations, checks, GraphQL queries, Generators, and the artifact definitions, artifacts, Generator instances and validators below them — are attached by mandatory relationships that Infrahub correctly refuses to break. The only way through was to delete the whole tree manually, leaf first.
+
+Deleting a repository now removes the objects it owns along with it. Infrahub still refuses the deletion, naming the dependency, if one of those objects is required by something outside the repository, and makes no partial deletion. Validators attached to Proposed Changes, and the artifacts and Generator instances they produced, are removed too, which is the intended ownership relationship.
+
+### Schema and data modeling
+
+#### Write schemas against a published contract
+
+The model that described the schema you write was a partial copy of Infrahub's internal model, and it was wrong in two directions.
+
+Fields that only Infrahub sets — inherited, used_by, hierarchy, a derived kind — appeared in it as though you could set them. A schema that set one looked correct, loaded, and then behaved in a way the schema file did not explain.
+
+Bounded fields were described as free-form text. As far as the published model was concerned an attribute kind was a string, with no list of the kinds that exist, so a kind that Infrahub does not have was accepted at the boundary and failed later in the load. Writing a schema meant carrying facts in your head, or in the reference
+documentation, that the model should have carried itself. An AI assistant generating a schema had no list to work from at all, which is the main reason schemas generated that way needed several corrections before they loaded.
+
+1.11 generates two contracts from the single source of truth instead: a write contract, holding exactly the fields you may set and the values each one accepts, and a read contract, which adds the fields Infrahub computes and returns. POST /api/schema/load validates every node, generic, and extension you submit against the write
+contract, and reports what it will not apply.
+
+- Read the allowed values from the contract itself. An attribute kind, a relationship kind and cardinality, and the other bounded fields are published as enums. An invalid attribute kind is reported on the attribute, because kind selects which attribute contract applies, and the message lists every kind that exists.
+- Correct a bad value from the message. A constrained field set outside its allowed values, or a value out of range or of the wrong type, is rejected with the field path and the value received.
+- See which of your values Infrahub ignored, instead of finding out later. A field Infrahub computes and owns is accepted, dropped, and reported as a warning naming every kind and element that carried it. Reading a schema back from GET /api/schema, editing it, and loading it again keeps working, with nothing to strip out first.
+- Validate a schema file before a server sees it. `infrahubctl validate schema <file>` reports the same errors and warnings with no server involved…
+- Check a schema in CI against the contract your server enforces. The write contract ships as a committed model in the Python SDK. The model is versioned with the SDK, so installing the SDK that matches your Infrahub version gives you the contract that server applies.
+
+The same contract is what an AI assistant reads, so a generated schema can be corrected against the allowed values before it is submitted rather than after a failed load.
+
+#### Model an IP address without a prefix length
+
+Use the new `IPAddress` kind when the value represents an address only, such as a DNS record, an NTP or syslog target, a monitoring target, or an ACL entry. Where `IPHost` normalizes `192.0.2.1` to `192.0.2.1/32`, an `IPAddress` value keeps the address you entered,  a value that includes a prefix length or netmask is rejected. IPv6 values are stored in compressed lowercase form, and values sort lexically rather than numerically.
+
+#### Normalize values before changing an attribute's kind
+
+If you change an attribute to `IPHost`, `IPNetwork`, `IPAddress` or `MacAddress`, the existing values must already match the storage format the new kind requires; Infrahub now rejects the conversion when they do not. A `Text` value of `aa-bb-cc-dd-ee-ff`, for example, must be normalized before conversion to `MacAddress`, where the value is stored as `AA:BB:CC:DD:EE:FF`.
+
+#### New ordered property on attribute schema
+
+Attribute schemas gain an `ordered` flag. Setting it to `false` on a `List` or `JSON` attribute means reordering that attribute's elements is no longer reported as a conflict during a merge or rebase, while adding or removing an element still is.
+
+The built-in `enum`, dropdown `choices`, `used_by` and `restricted_namespaces` attributes now use this. That resolves a case where two branches ended up holding the same set of dropdown choices in a different order and the branch could not be rebased.
+
+### UI improvements
+
+#### Sort and filter object and IPAM lists
+
+Object and IPAM lists can now be sorted and filtered from the UI, using the backend ordering support added in 1.10. Sorting runs on the server, so it applies to the complete result set rather than the current page, and stays responsive on large inventories.
+
+From a column header, sort ascending or descending, filter from the same menu, or sort by a supported attribute on a related object when the column references a single related object. From the toolbar, add multiple sort fields, reorder them to change which takes precedence, and remove the ones you no longer need. A device list can be sorted by site and then by role, or a prefix view organized by namespace while you review address capacity.
+
+The selected sort is stored in the page URL, so the resulting view can be bookmarked or shared.
+
+#### Set personal and organization-wide date and time preferences
+
+Dates in the UI followed the browser's locale, and an organization had no way to set a house format. Each user can now choose their own date format and timezone from a **Preferences** card on the account Profile tab, and the choice applies wherever you sign in with the same account. Administrators holding the new `manage_global_preferences` permission set organization-wide defaults on a **Global preferences** tab. A field left unset inherits the organization default, and falls back to the browser's setting when no default exists. Personal preferences are private: reading or writing them only ever touches your own record.
+
+#### Choose a prefix length when allocating from a pool
+
+Allocate an IP address or prefix using the prefix length that request needs, rather than always taking the pool default. The prefix length can be set from the allocation form in the UI and inline in a GraphQL mutation. Allocating with a prefix length that conflicts with an existing reservation now returns a clear error instead of silently reusing that reservation.
+
+
+#### Also in the UI
+
+- Sort the Proposed Changes list by any sortable field; newest created appears first by default.
+- A branch's details page shows whether you are working on that branch, and offers a one-click switch when you are not.
+- The default branch is identified by the flag the API returns rather than by the name `main`, which reported the wrong branch when `INFRAHUB_INITIAL_DEFAULT_BRANCH` was set.
+- Lists show current values immediately after records are created, edited, or deleted.
+- Relationship selectors honor the schema's `common_parent` property, offering only peers that share the parent selected elsewhere in the same form.
+- Hierarchical relationships show the related kind's label — **Region** or **Site** — in place of generic **Parent** and **Children** labels.
+- Adding a child from a hierarchical object pre-fills the parent field.
+- Markdown artifacts render Mermaid diagrams.
+- The branch **Sync with Git** flag explains that it controls whether an Infrahub-created branch is propagated to Git, not whether the branch originated in Git.
+
+### Minor changes
+
+**Performance**
+
+- When you request only the `id` of a cardinality-one relationship's peer, Infrahub no longer builds the full peer node.
+- For very large merge and rebase diffs, Infrahub retrieves field summaries in pages bounded by `database.query_size_limit`, reducing the risk of exhausting the Neo4j heap during validation.
+
+**Reliability**
+
+- Merging or rebasing a branch that deletes a node refreshes the derived values of the nodes that read it across a relationship, so computed attributes, display labels and human-friendly IDs no longer reference the deleted object.
+- Creating a node no longer fails when a Jinja2 computed attribute formats a value allocated from a number pool.
+- Infrahub marks a Jinja2 Transformation as updated only when its content has changed.
+- Repository synchronization continues when a branch that was already merged in Infrahub still exists on the remote.
+- Removing a relationship from the schema closes the underlying relationship data, so stale peers do not reappear if the same identifier is added again later.
+- A flow waiting for an automatic retry is given more time before it can be marked as crashed.
+- TLS certificate verification failures are reported as TLS errors instead of generic connection errors.
+
+**Telemetry**
+
+- The daily anonymous telemetry payload adds adoption and activity signals: active accounts and account groups, open non-system branches, node counts that respect branches and time, and activity from the previous full UTC day. Each field is collected independently, and reporting remains opt-out through `INFRAHUB_TELEMETRY_OPTOUT`.
+
+**Dependencies**
+
+- Infrahub uses `@urql/core` instead of `@apollo/client` for frontend GraphQL requests, reducing the JavaScript bundle size without changing request behavior.
+- The container image is smaller: the build toolchain is excluded from the runtime image, and `numpy` and `pyarrow` are no longer installed by default. `pyarrow` remains available through the `object-transfer` extra for `infrahubctl object load`.
+
+### Breaking changes
+
+Read this section before upgrading.
+
+#### Artifact workflows after target removal
+
+**Impact.** If your workflow relies on an artifact remaining available after its target is removed from the artifact definition's target group, Infrahub deletes that artifact on the next full generation pass instead of retaining a stale copy.
+
+**What to do.** Capture any artifact content another workflow still needs, or update that workflow so it no longer depends on the artifact after the target is removed.
+
+Full generation runs after a merge, after an artifact definition update, or when the generate endpoint is called with no node filter. A run limited to specific members does not delete artifacts outside that scope.
+
+#### `infrahub git-agent`
+
+**Impact.** Scripts, deployment automation, or operational procedures that still call `infrahub git-agent` will no longer work after upgrading, because the deprecated command has been removed.
+
+**What to do.** Replace any remaining calls with the task worker before upgrading.
+
+#### Generated OpenAPI clients
+
+**Impact.** Generated clients or application code that depend on the previous component schema names in `openapi.json` need to be updated. The response body from `GET /api/schema` is unchanged.
+
+**What to do.** Update the renamed component types and regenerate affected clients:
+
+- `APINodeSchema` → `NodeSchemaRead`
+- `APIGenericSchema` → `GenericSchemaRead`
+- `APIProfileSchema` → `ProfileSchemaRead`
+- `APITemplateSchema` → `TemplateSchemaRead`
+
+### Upgrade notes
+
+#### Runtime versions
+
+**If:** You run Neo4j separately from the version shipped with Infrahub.
+
+**Then:** Upgrade Neo4j to `2026.05.0` alongside Infrahub 1.11.
+
+**Notes:** The container image includes Neo4j `2026.05.0`, up from `2025.10.1`, and Python 3.14, up from Python 3.13.
+
+### Declare the `watch` property for Python Transformations and Generator definitions in `.infrahub.yml`
+
+**If:** You use a Python Transformation and Generators that imports modules from outside its package directory.
+
+**Then:** Declare those files with the `watch` key on the entry in `.infrahub.yml`. An empty `watch` list opts in.
+
+**Notes:** Without a complete dependency declaration, Infrahub recomputes the computed attributes produced by that Transformation after every commit to its linked repository. Jinja2 Transformations no longer need the empty `watch` declaration that 1.10 required. After upgrading, the first import of each Transformation recomputes its computed attributes once.
+
+#### Migration of an Infrahub instance
+
+Before upgrading:
+
+1. Delete branches that are no longer needed, so migrations are not run against unused branches.
+2. Review the Breaking changes section above.
+3. Upgrade existing `infrahub-sdk` installations to `v1.23.0`.
+4. Back up the Infrahub instance and verify the restore procedure. See https://docs.infrahub.app/backup
+
+Stop the existing instance:
+
+```bash
+docker compose down
+```
+
+For Docker Compose deployments, download the updated Compose file:
+
+```bash
+curl https://infrahub.opsmill.io -o docker-compose.yml
+```
+
+Set the version and start the environment:
+
+```bash
+export VERSION="1.11.0"
+docker compose pull
+docker compose up -d
+```
+
+For Kubernetes deployments, use the latest Helm chart supplied with this release.
+
+Run the migrations:
+
+```bash
+docker compose exec infrahub-server infrahub upgrade
+```
+
+Restart all Infrahub services:
+
+```bash
+docker compose restart
+```
+
+### Full changelog
+
+#### Security
+
+- Bumped transitive docs dependencies to address Dependabot advisories: `dompurify` >= 3.4.0, `follow-redirects` >= 1.16.0, `lodash` and `lodash-es` >= 4.18.0, `postcss` >= 8.5.10, and `uuid` (v11) >= 11.1.1.
+
+#### Removed
+
+- Removed the `infrahub git-agent` command line utility, which was deprecated long ago and replaced by the task worker. ([#5584](https://github.com/opsmill/infrahub/issues/5584))
+
+#### Deprecated
+
+- Deprecated the `has_schema_changes` field on the `Branch` and `InfrahubBranch` GraphQL types. Use `schema_differs_from_default_branch` instead. `has_schema_changes` still returns the same value and is scheduled for removal in Infrahub 1.14.0.
+
+#### Added
+
+- Removing a relationship from a schema now closes the relationship data using that schema instead of leaving them active, but unreachable, in the graph. Previously the data was orphaned, which would resurface stale peers if a relationship with the same identifier was re-added later. ([#2474](https://github.com/opsmill/infrahub/issues/2474))
+- Object Templates now expose `member_of_groups_for_instances` and `subscriber_of_groups_for_instances` relationships. Groups assigned through these fields are propagated to every object created from the template, mirroring the resource-pool pattern. The existing `member_of_groups` and `subscriber_of_groups` on a template continue to apply to the template itself only. ([#9094](https://github.com/opsmill/infrahub/issues/9094))
+- Per-provider `groups_claim` setting for OAuth2 and OIDC providers: configure the JSON key used to extract the user's groups from the IdP claim payload (default `groups`). See the SSO guide for details. ([#9144](https://github.com/opsmill/infrahub/issues/9144))
+- Added a Sort picker to the proposed changes list to order it by any sortable field, including creation and update dates. The list now defaults to newest created first. ([#9915](https://github.com/opsmill/infrahub/issues/9915))
+- A branch's details page now says whether you're working on that branch, and lets you switch to it. When the page you're viewing isn't the branch you're working on, a notice explains that edits won't land there and offers a one-click switch.
+- Added a **Global preferences** tab (`/profile/global-preferences`) to account settings, visible only to users holding the `manage_global_preferences` permission, where administrators set the organisation-wide default date format and timezone that apply to every user without a personal override.
+- Added a `schema_differs_from_default_branch` field to the `Branch` and `InfrahubBranch` GraphQL types. It reports whether a branch's schema differs from the default branch, replacing the misleadingly named `has_schema_changes` field with a name that reflects what the value actually means.
+- Added a `selective_execution_after_merge` setting (env `INFRAHUB_SELECTIVE_EXECUTION_AFTER_MERGE`) that narrows post-merge regeneration to the artifact and Generator definitions the merge actually affected, instead of regenerating every definition for every member. When enabled, a merge captures its diff and dispatches only the definitions whose query, definition, or code inputs changed, and only for the affected members. Every uncertain signal, such as a disabled flag, a missing or unreadable diff summary, a definition with no computed fingerprint, or an incomplete dependency closure, falls back to full regeneration, so no affected artifact or Generator can be left stale. On a direct merge that runs a Generator, the artifacts consuming that Generator's output are regenerated after the Generator completes. The setting is enabled by default.
+- Added a database-stress signal derived from the reference permission query and used it to make API load shedding progressively tiered. The signal tracks the query's all-time fastest measured execution time (the "floor", timed over read executions of the query only) and, over a rolling window, how much slower the database currently is; new Prometheus gauges expose it (`infrahub_db_reference_query_floor_seconds`, `infrahub_db_reference_query_window_min_seconds`, `infrahub_db_reference_query_stress_ratio_median`). Database stress is now an independent shed trigger in the admission layer alongside CoDel: as a class's stress ratio climbs past its trigger, a growing fraction of that class is shed (20% within 1–2x the trigger, 50% within 2–5x, 80% at or beyond 5x) rather than the whole class at once. The triggers are tiered per class (low 5x, medium 20x, high 100x), so low-priority traffic sheds first, then medium, and high-priority (interactive) traffic is protected until the database is under extreme load. Stress-driven sheds are reported under a distinct `reason="stress"` label on `infrahub_admission_rejected_total`. New `INFRAHUB_API_BACKPRESSURE_*` settings tune the window, warm-up sample count, per-class stress thresholds, and per-class backstop caps.
+- Added a new `IPAddress` attribute kind that stores a bare IP address. Unlike `IPHost`, which normalizes `192.0.2.1` to `192.0.2.1/32`, an `IPAddress` value must not carry a prefix length or netmask, and any value that does is rejected. IPv6 values are normalized to their compressed lowercase form. Note that values sort lexically rather than numerically.
+- Added a personal **Preferences** card to the account Profile tab, where each user picks their own date format (from curated presets) and timezone (searchable IANA list). A field left unset inherits the organisation default, or the browser default when none is set.
+- Added an `input` style variant to the Button component and adopted it for selector triggers (sort, filter, user preferences, number pool) so they match the styling of form inputs.
+- Added graph path traversal feature with visual topology explorer. Users can discover paths between any two nodes, find dependencies from a source node, filter by kind and namespace, and explore the graph interactively with React Flow visualization.
+- Added the `infrahub recover merge` CLI command to recover from a failed branch merge. It rolls back the partial merge on the default branch, resets the branch and any associated proposed change to `OPEN`, and lifts the write protection so the default branch is writable again. The command is operator-confirmed (skip the prompt with `--yes`) and idempotent: a run with nothing to recover reports so and makes no changes. While a branch is in the failed state, all mutations against it, including its deletion, are refused until recovery has run.
+- Added the `manage_global_preferences` global permission. The `InfrahubSetPreferences` mutation enforces it when `scope` is `GLOBAL`, and the `InfrahubGlobalPreferences` query enforces it before reading the organisation-wide row (super admins implicitly pass). Writing your own preferences (`scope: USER`) or reading them (`InfrahubUserPreferences`) needs no permission — those paths only ever touch the calling account's own row.
+- Added the ability to request a specific prefix length when allocating from an IP address or IP prefix pool, instead of always using the pool's default.
+- Added user and global preferences as internal `StandardNode` objects (not schema nodes). A single `Preference` model holds both layers: one row per user stores that user's overrides, and a separate row stores the organisation-wide defaults (`date_format`, `timezone`). Rows are lazily created on first write; a missing row means nothing is set. The `InfrahubEffectivePreferences` GraphQL query returns the merged effective values for the calling user (user override → global default → the client's built-in default), each with the layer it was resolved from. User preferences are private by construction — there is no generic query, and the custom query and mutation only ever touch the caller's own row.
+- Branch-status write rejections now carry structured GraphQL error codes in the error `extensions`: `BRANCH_ALREADY_MERGED`, `BRANCH_NEEDS_REBASE`, and `MERGE_IN_PROGRESS`. `MERGE_IN_PROGRESS` (HTTP status 423) signals a transient block while a merge is running and includes the branch being written and the branch being merged, so API and SDK clients can retry on the code instead of matching the message text.
+- Infrahub can now auto-create account groups from identity-provider claims on SSO login. Opt in by configuring a claim filter under `security.auto_create_groups_filter`, with an optional per-login cap.
+- Markdown artifacts now render Mermaid diagrams from ```mermaid code blocks.
+- Priority-aware API backpressure. The API now accepts an optional `X-Priority` request header (`high`, `medium`, or `low`; defaults to `medium` when absent or invalid). Under sustained overload the admission layer sheds lower-priority traffic first, returning `429 Too Many Requests` with a `Retry-After` header while the request handler never runs, so interactive `high` traffic keeps flowing. Eight new `infrahub_admission_*` Prometheus metric families are exposed on `/metrics` for observability. The layer is disabled-inert on a normally-loaded deployment and can be turned off entirely with `INFRAHUB_API_BACKPRESSURE_ENABLED=false`.
+- The GraphQL `order` argument now uses a single, structured interface for ordering results:
+
+  - `order: {by: [{field: "name__value", direction: ASC}, {field: "node_metadata__created_at", direction: DESC}]}`
+  - `field` is an attribute (`name__value`), a relationship attribute (`owner__name__value`), or node metadata (`node_metadata__created_at` / `node_metadata__updated_at`). It no longer carries a trailing `__asc`/`__desc` suffix.
+  - `direction` is an enum (`ASC` / `DESC`) and defaults to `ASC` when omitted.
+  - When provided, `by` fully replaces the schema's `order_by` default. It works at the root level, on many-relationship fields, and on hierarchical (`ancestors` / `descendants`) relationships.
+
+  The `node_metadata` field on the `order` argument is deprecated; order by metadata through `by` using the `node_metadata__created_at` / `node_metadata__updated_at` fields instead. `node_metadata` cannot be combined with `by` in the same input.
+
+  Schema-level `order_by` entries are unchanged and still reference object-level metadata (`node_metadata__created_at`) with an optional `__asc`/`__desc` suffix. A UUID tiebreaker is always appended so ordering is stable across paths.
+
+  Breaking change: `node_metadata` is a reserved attribute and relationship name. Schemas that literally use `node_metadata` as an attribute or relationship name will fail to load and must rename the offending element.
+- The daily anonymous telemetry payload now reports additional adoption and activity signals. New fields cover active accounts and account groups (`accounts.active`, `accounts.groups`), the count of open non-system branches (`branches.active`), and two branch- and temporal-correct node counts computed the same way the product counts nodes, distinct from the existing raw vertex total: `database.node_count.corenode` (all managed nodes) and `database.node_count.user` (user/business nodes in user-defined namespaces, excluding internal and built-in objects).
+
+  A new `activity_24h` object summarizes what happened over the previous full UTC calendar day: logins and unique logins, validation checks started/passed/failed, artifacts created/updated, branches created/merged/deleted, and webhook deliveries that succeeded or failed.
+
+  All changes are additive and backwards-compatible. Each field is reported independently, so a single failing source yields `null` for that field while the rest of the payload is still gathered and sent; a source that succeeds with nothing to count reports `0`. The `payload_format` identifier is advanced to reflect the new payload version.
+- The frontend now declares request priority on every API call via the `X-Priority` header, sending `high` by default and `low` for opt-in background traffic. The API CORS allowed-headers list now includes `x-priority` so the header is accepted from the browser.
+- Webhook deliveries are now first-class, observable tasks. Each delivery runs as its own task, retries automatically on failure, reports a classified failure reason with a remediation hint instead of a raw stack trace for expected delivery errors, records the request it sent and the response it received, and can be retried or cancelled by an operator.
+- Writes to the default branch and to the source branch are now blocked for the full duration of a branch merge, and a new merge or rebase is refused while a merge is in progress. Blocked writes receive a transient message asking the caller to retry shortly, and the protection is lifted automatically once the merge completes (or is rolled back).
+- `CoreGraphQLQuery`, `CoreTransformation`, `CoreArtifactDefinition`, and `CoreGeneratorDefinition` now carry an optional, branch-aware `fingerprint` attribute. It holds a content hash of the definition's inputs, laying the groundwork for change-driven regeneration. A null value means the node predates the feature or has not been re-imported since; nothing is backfilled.
+
+#### Changed
+
+- **Breaking:** artifact generation now deletes artifacts whose target is no longer a member of the artifact definition's target group. Previously such artifacts were left behind indefinitely as stale copies, for example after merging a branch or proposed change that removed the target from the group. Any workflow that relied on reading those leftover artifacts must capture their content before the target is removed: the next full generation pass over the definition (after a merge, a definition update, or a call to the generate endpoint without a node filter) deletes them. ([#9790](https://github.com/opsmill/infrahub/issues/9790))
+- **Breaking:** GraphQL error responses now carry a stable string code in `extensions.code` (for example, `"NODE_NOT_FOUND"`, `"AUTHENTICATION_REQUIRED"`) and a typed `extensions.data` payload, plus a new integer `extensions.http_status`. Previously `extensions.code` was an integer mirroring the HTTP status. Consumers reading the integer code (most commonly on the `/graphql` auth-short-circuit path) must migrate to switching on the string code; numeric checks now read `extensions.http_status`. REST `/api/...` responses are unchanged.
+- Added an explanation to the branch "Sync with Git" flag (in both the branch details view and the create-branch form) clarifying that it controls whether an Infrahub-created branch is propagated to Git, and does not indicate whether the branch originated from Git. ([#9883](https://github.com/opsmill/infrahub/issues/9883))
+- Allocating from an IP address or prefix pool with a conflicting prefix length now returns a clear error instead of silently reusing the existing reservation.
+- Changing an attribute's kind is now rejected when the existing values are not already stored in the canonical form of the new kind. This affects conversions into `IPHost`, `IPNetwork`, `IPAddress` and `MacAddress`. For example converting a `Text` attribute holding `aa-bb-cc-dd-ee-ff` to `MacAddress` is now refused, because the canonical form is `AA:BB:CC:DD:EE:FF`. Normalize the values first, then change the kind.
+- Column headers in object lists and IPAM IP address/prefix lists now open a menu to sort the list directly from the column: sortable attribute columns offer "Sort ascending" and "Sort descending", and to-one relationship columns offer a "Sort by" entry listing the related object's sortable attributes. The header shows a direction indicator for the active sort, selecting the active direction again restores the default order, and the sort stays in sync with the toolbar Sort control and the page URL. Per-column filtering, previously opened by clicking the header, is now the "Filter" item in this menu.
+- Data fetching in the web UI is being consolidated onto TanStack Query, with a shared query cache.
+- Flow runs that stop sending heartbeats are marked as crashed only after a longer grace period, so a run waiting out an automatic retry is no longer prematurely marked as crashed.
+- HFID attribute values are now indexed in Neo4j for faster retrieval. A migration normalizes existing HFID values to consistent all-string format and adds database indexes. The HFID lookup query has been simplified to match directly on the stored value instead of reconstructing per-field filters.
+- Hierarchical `parent` and `children` relationships now display the related kind's label (for example "Region" or "Site") instead of the generic "Parent"/"Children" everywhere they appear — the object detail view, tabs, table column headers, filters, the sort picker, and create/edit forms.
+- Improve merge performance by moving the logic to the database level
+- Improved design of the account token list page
+- Merging or rebasing a branch now runs a single coalesced recompute for computed attributes, display labels, and human-friendly ids instead of one recompute job per changed node. The work after a merge or rebase scales with the number of affected derived values rather than the changed-node count, so a large merge or rebase returns the instance to normal much faster while producing the same derived values.
+- Prefect task read queries optimized to fetch only required fields. `client.all()` and `client.filters()` calls replaced with targeted `execute_graphql()` queries in `display_labels`, `hfid`, `computed_attribute`, `git`, and `generators` tasks, significantly reducing data transfer per workflow execution.
+- Recomputing a Python-transform computed attribute for a batch of nodes now initializes the transform's git repository once for the whole batch instead of once per node, and persists the results in a single bulk write instead of a GraphQL mutation per node. A node whose recomputed value is unchanged is now skipped, so it neither writes nor triggers a further recompute. This shortens the trailing recompute after a merge or rebase that affects many nodes of the same kind (for example a device-type change that refreshes every device's computed description).
+- Refined graph path traversal API: renamed `InfrahubDependencies` to `InfrahubReachableNodes`, renamed `node_filter` input to `kind_filter`, added generic-kind support in filters, and hardened default-branch edge filtering.
+- Rewrote the CLI reference and upgrade documentation for the 1.10 upgrade/migrate UX. The `--verbose` flag on `infrahub db migrate` and `infrahub upgrade` now correctly describes that it controls internal `infrahub`/`prefect` logger output (not per-migration progress, which is always shown). Developer-facing `Raises:` blocks are no longer leaked into the rendered CLI reference. The upgrade overview now explains the six-step upgrade pipeline, what operators should expect to see during an upgrade, and how to use `db showmigrations`, `db showmigration N`, and `db migrate --plan`. Every migration now carries a required `description` field that `db showmigration N` surfaces, so operators can see what each migration does without reading the source. Migrations 068–073 ship with real descriptions; older migrations are stubbed as `N/A` for now. The migration console no longer renders Rich `file.py:NNN` debug tags on every line.
+- Several built-in `Core` generic schemas that have special handling in Infrahub now restrict inheritance to the `Core` namespace via the `restricted_namespaces` field. This prevents user-defined schemas from inheriting from generics whose code paths assume a specific internal structure.
+
+  **Breaking change.** Any user-defined node schema that inherits from one of the generics listed below must be removed (and its data deleted) before upgrading. Infrahub will refuse to load a schema that violates these restrictions and the upgrade will not complete.
+
+  The newly restricted generics are:
+
+  - `CoreCredential`
+  - `CoreGenericAccount`
+  - `CoreResourcePool`
+  - `CoreIPPool`
+  - `CoreTransformation`
+  - `CoreBasePermission`
+  - `CoreMenu`
+  - `CoreComment`
+  - `CoreThread`
+  - `CoreValidator`
+  - `CoreKeyValue`
+  - `CoreTriggerRule`
+  - `CoreAction`
+  - `CoreNodeTriggerMatch`
+- Tab navigation on detail pages (Profile, Branch details, Proposed change, Object details) now uses URL path segments (`/profile/tokens`, `/branches/foo/data`, `/proposed-changes/abc/checks`, `/objects/CoreTag/abc/members`) instead of `?tab=` query parameters. Browser back/forward navigates between tabs as distinct history entries, and each tab's content is lazy-loaded per route. Bookmarks to old `?tab=` URLs render the default tab.
+- Tasks a user is blocked on now run at high priority: branch mutations (create, merge, rebase, delete, validate), proposed-change merge, and generator-definition runs dispatch at high priority when waiting for completion, as do the schema load/check, transform rendering, and on-demand artifact generation endpoints. Profile refresh tasks now run at low priority alongside the other derived-value tasks, and post-merge follow-ups (proposed-change cancellation, automatic branch deletion, artifact and Generator regeneration) run at low priority instead of inheriting high priority from the merge, with IPAM reconciliation kept at medium.
+- Upgraded Python to 3.14 (from 3.13).
+  Upgraded Neo4j to 2026.05.0 (from 2025.10.1).
+- When a Git commit changes a Python transform, Infrahub now recomputes only the computed attributes whose transform actually changed, instead of recomputing every transform-based computed attribute on any commit. The first time a transform is imported it still recomputes its attributes once, so the initial import keeps a one-time recompute cost.
+- When a proposed change includes commits to a linked repository, Infrahub now re-runs only the Generators whose source, GraphQL query, or definition was actually affected by the change, instead of running every Generator in the repository on any file change. This extends the precise regeneration already applied to artifacts. Each run or skip decision is recorded in the proposed change's task log, naming the file, query, or definition field that triggered it. Read-only repositories participate on the same terms, even on branches where `sync_with_git` is disabled. Generators imported before this change keep working unchanged and adopt the precise behavior automatically on their next import; until then they conservatively re-run on any file change in their repository.
+
+  For dependencies Infrahub cannot detect automatically, such as helper modules imported at runtime from a sibling package, you can declare extra files with the optional `watch:` key on `generator_definitions` entries in `.infrahub.yml`. Changes to a declared file or directory then re-run that Generator's instances.
+- When a proposed change includes commits to a linked repository, Infrahub now regenerates only the artifacts whose transform source, GraphQL query, or artifact definition was actually affected by the change, instead of regenerating every artifact in the repository. Each regeneration decision is recorded in the proposed change's task log, naming the file, query, or definition field that triggered it. Transformations imported before this change keep working unchanged and adopt the precise behavior automatically on their next import; until then they conservatively regenerate on any file change in their repository.
+
+  For dependencies Infrahub cannot detect automatically, such as templates pulled in dynamically or helper modules imported at runtime, you can declare extra files with a new optional `watch:` key on `jinja2_transforms` and `python_transforms` entries in `.infrahub.yml`. Changes to a declared file or directory then trigger regeneration of that transform's artifacts.
+- `POST /api/schema/load` now validates every submitted node, generic, and extension against a user-facing *write* contract, and reports the fields it does not apply instead of ignoring them.
+
+  Constrained fields (for example an attribute `kind` or a relationship `cardinality`) set outside their allowed values, and out-of-range values, are rejected with a field-level error naming the field and the invalid value:
+
+  ```text
+  nodes[0].relationships[0].cardinality: Input should be 'one' or 'many' (received: 'several')
+  ```
+
+  Attribute `parameters` belonging to a different attribute `kind` are rejected too — for example `start_range` on a `Number` attribute, which earlier versions accepted and then discarded, so the setting silently had no effect.
+
+  Fields Infrahub computes and owns are accepted and reported as a warning, one per distinct field, naming every kind and element that carried it. These are `inherited`, `used_by`, `hierarchy`, a relationship's `hierarchical`, a node's derived `kind` and `hash`, and the bookkeeping a schema dumped from Infrahub carries on nested blocks such as `parameters`. The submitted value is ignored, so reading a schema back from Infrahub, editing it, and loading it again keeps working:
+
+  ```text
+  'inherited' is a read-only field, the submitted value is ignored [InfraDevice.name, InfraDevice.interfaces]
+  ```
+
+  `infrahubctl schema load` and `infrahubctl schema check` print these warnings; `infrahubctl validate schema` reports them offline. A field the contract does not recognize at all — a typo, or a field removed in a newer version — is rejected as before, now with the same field-level path.
+
+  `GET /api/schema` returns the same response body as before and still includes read-only fields such as `inherited` and `used_by`. Its OpenAPI component schemas are now named after the generated read models — `NodeSchemaRead`, `GenericSchemaRead`, `ProfileSchemaRead`, and `TemplateSchemaRead` in place of `APINodeSchema`, `APIGenericSchema`, `APIProfileSchema`, and `APITemplateSchema` — so a client generating types from `openapi.json` needs to update those type names.
+
+  The write contract is published as a committed model in the Python SDK (`infrahub_sdk.schema.generated.write`); the SDK `validate_schema()` helper reproduces the server verdict offline, including the warnings, so a payload can be checked before submission. `client.schema.validate()` reaches the same verdict and raises `ValueError` rather than a pydantic `ValidationError`.
+
+#### Fixed
+
+- Removed the required asterisk from the "Sync with Git" checkbox on the create-branch form, since the checkbox is optional and the asterisk misleadingly implied it had to be checked. ([#IFC-2747](https://github.com/opsmill/infrahub/issues/IFC-2747))
+- Branches containing only data changes no longer trigger every validator across every kind in the schema. Schema diffs between identical branches now come back empty, and constraint validation is scoped to the kinds with changed data or schemas. ([#2592](https://github.com/opsmill/infrahub/issues/2592))
+- Fixed issue where Jinja2 Transformations were always marked as being updated during repository imports even though there were no changes. ([#3094](https://github.com/opsmill/infrahub/issues/3094))
+- Added a new boolean input, allowing users to explicitly submit true, false, or null values. ([#4418](https://github.com/opsmill/infrahub/issues/4418))
+- Stop `infrahub upgrade` from overwriting the status of merged or deleting branches. Branches in a terminal state (`MERGED`, `DELETING`) are now skipped, so they no longer reappear as `NEED_UPGRADE_REBASE` after an upgrade. ([#9103](https://github.com/opsmill/infrahub/issues/9103))
+- Stop object-type conversion of agnostic nodes with aware attributes from re-opening merged or deleting branches. The "needs rebase" status now only applies to non-terminal branches. ([#9103](https://github.com/opsmill/infrahub/issues/9103))
+- Prevent duplicated Node, Generic, Attribute, and Relationship schemas from being created in the case of a worker's in-memory schema cache being stale while updating schemas. ([#9250](https://github.com/opsmill/infrahub/issues/9250))
+- Fix a bug in the merge logic that prevented the merge operation from deleting an object that had its kind or inheritance updated on the default branch after the branch being merged forked. ([#9283](https://github.com/opsmill/infrahub/issues/9283))
+- Within a proposed change, Generator instances are now only re-run when the diff touches a field that the Generator's GraphQL query actually reads. Previously a Generator was dispatched for every instance sharing a relationship target with a changed node, even when the change touched no field the query depended on. ([#9378](https://github.com/opsmill/infrahub/issues/9378))
+- Scope computed-attribute recompute to the schema elements a change actually touches. Previously any schema change recomputed every computed attribute on the branch (for Python-transform attributes, one recompute job per object of its kind), regardless of relevance. A computed attribute is now recomputed only when the change affects a schema element its value depends on — including elements reached through relationships — while changes whose impact cannot be determined still fall back to a full recompute so nothing goes stale. ([#9415](https://github.com/opsmill/infrahub/issues/9415))
+- A Python Transformation's auto-detected dependency closure is now the file named by its `file_path` alone, rather than every Git-tracked file in the directory containing it. Keeping several Transformations in one directory - a common layout, where each sits next to its own query and helper modules - made every artifact rooted in that directory regenerate on any single-file edit there, including edits to files it never used. Helper modules a Transformation depends on are declared with the `watch.files` key in `.infrahub.yml`, where naming the containing directory covers all of them at once. Declaring `watch` with an empty `files` list on a Transformation that depends on nothing but its own file is what lets Infrahub stop treating every commit to the repository as a possible change to it. ([#9644](https://github.com/opsmill/infrahub/issues/9644))
+- Added an `ordered` flag to attribute schemas. When set to `false` on a `List` or `JSON`-array attribute, reordering its elements is no longer reported as a conflict during branch merge and rebase (element counts still matter, so adding or removing an element is still a conflict). The built-in schema `enum`, dropdown `choices`, generic `used_by`, and `restricted_namespaces` attributes now use this so that two branches reordering the same list can be merged without a manual conflict resolution. ([#9764](https://github.com/opsmill/infrahub/issues/9764))
+- Fixed some GraphQL requests returning an unexpected HTTP 500 error instead of a proper node-not-found (404) response. ([#9926](https://github.com/opsmill/infrahub/issues/9926))
+- Fixed the proposed change Data diff tab crashing with `RangeError: Invalid array length` when the diff spans more than one page (300+ nodes). Each page also ships the ancestors of its own nodes as hierarchy context, so the same node could arrive several times; the duplicated entries corrupted the diff tree collection and crashed rendering. Each node is now kept once, preferring its changed entry when a page also delivered it as an unchanged placeholder. ([#10155](https://github.com/opsmill/infrahub/issues/10155))
+- Fixed DateTime attributes on object detail pages dropping the time component of the user's preferred date format (or showing a relative phrase), while the list view rendered the full datetime. ([#10172](https://github.com/opsmill/infrahub/issues/10172))
+- Fixed future dates more than a week away rendering as a relative phrase (such as "in 4 years") instead of the user's preferred date format. ([#10173](https://github.com/opsmill/infrahub/issues/10173))
+- Fixed the date-format "Example" preview (and the source info tooltip) in the preferences forms rendering in the browser's timezone instead of the timezone preference being edited, which could show a time off by the zone offset or even the wrong calendar day. ([#10175](https://github.com/opsmill/infrahub/issues/10175))
+- Fixed `CoreNumberPool` allocation stalling on a value that already exists on the target kind but was created outside the pool. Previously the pool kept offering such a value, the attribute's uniqueness constraint rejected it, and because the failed allocation reserved nothing the pool re-offered the same value on every subsequent attempt, parking permanently at that value. When the target attribute is unique, the pool now skips values already present on the target and advances to the next free one, so pools can be declared over ranges that already contain data. Attributes that are not unique on their own (including per-relationship uniqueness constraints) are unaffected and remain fully allocatable. ([#10179](https://github.com/opsmill/infrahub/issues/10179))
+- Node and group mutation events no longer overflow the Prefect related-resources maximum after Prefect enlarges them. Events were truncated to exactly the configured maximum, and Prefect's events worker then appended its own run-context resources (flow run, task run, flow, deployment, work queue, work pool and one per flow-run tag) to the list in place, which skips the client-side validation. The enlarged event was refused by the Prefect API, which closes the event stream rather than dropping the single event. Events are now truncated to a budget that leaves room for that append. ([#10241](https://github.com/opsmill/infrahub/issues/10241))
+- A TLS certificate verification failure when Infrahub connects to an external HTTPS endpoint (such as a webhook target or an SSO provider) is now reported as a TLS error instead of a generic connection error.
+- Artifact and Generator regeneration during a proposed change no longer fails when a definition references a repository that has no changes in the branch diff; the missing repository is now skipped instead of aborting the task.
+- Artifact generation no longer deletes artifacts that a narrowed run never examined. A run limited to specific members was treated as having evaluated the whole target group, so the stale-artifact cleanup could remove artifacts whose target was still a member. The cleanup now runs only for a pass that examined every member.
+- Fix the "Resource Pool" tab on the IP prefix detail view so that it now lists both `CoreIPPrefixPool` and `CoreIPAddressPool` pools that have the prefix as a resource. A new `CoreIPPool` generic groups the two pool types and the `BuiltinIPPrefix.resource_pool` relationship now points at it. A database migration retroactively consolidates the IP pool ↔ IP prefix relationships.
+
+  **Breaking change for GraphQL clients.** Because `BuiltinIPPrefix.resource_pool` now returns the abstract `CoreIPPool` generic (instead of the concrete `CoreIPAddressPool`), any existing GraphQL queries that selected fields directly under `resource_pool` will need to be updated to use inline fragments for fields that are specific to `CoreIPAddressPool` or `CoreIPPrefixPool`. For example:
+
+  ```graphql
+  # Before
+  query {
+    BuiltinIPPrefix {
+      edges { node { resource_pool { edges { node { name { value } default_address_type { value } } } } } }
+    }
+  }
+
+  # After
+  query {
+    BuiltinIPPrefix {
+      edges { node { resource_pool { edges { node {
+        name { value }
+        ... on CoreIPAddressPool { default_address_type { value } }
+        ... on CoreIPPrefixPool  { default_prefix_type  { value } }
+      } } } } }
+    }
+  }
+  ```
+
+  Fields that exist on the `CoreResourcePool` generic (`name`, `description`) can still be selected directly without a fragment.
+- Fixed Python transform based computed attributes not being configured after a repository commit update. The trigger template referenced `event.payload['commit']` instead of `event.payload['data']['commit']`; starting with Prefect 3.7 an undefined template reference fails the whole automation action instead of rendering an empty string, so the setup workflow never ran.
+- Fixed display labels and human-friendly ids that read across a relationship not refreshing when they were recomputed by their own id. Resolving a cross-node template overwrote the cached own-id filter in place, so a later self recompute queried with the relationship filter, matched no node, and left the stored value stale.
+- Fixed the focus ring on text inputs being clipped on the left and right edges when an object form is opened inside a sheet (for example the "Add object" form). The form no longer adds its own redundant scroll container, so the ring is drawn in full.
+- Merging or rebasing a branch that deletes a node now refreshes the derived values of the nodes that read the deleted node across a relationship. Their computed attributes, display labels, and human-friendly ids no longer keep naming the deleted node.
+- Proposed change action buttons (approve, reject, merge, close, draft) now surface the actual backend error message in the toast instead of a generic "An error occurred" message, making failures easier to diagnose.
+- Python computed attributes no longer recompute on updates to nodes their query never reads. When a query followed a relationship whose peer is a generic, a trigger was created for every member kind of that generic, including kinds no field was read from. Those triggers carried no field filter, so any update to such a node started a recompute, and the values that recompute wrote could match the same triggers again and cascade.
+- Python computed attributes now recompute when a `hfid` they read changes, and no longer recompute on every update to a kind whose `display_label` they read. A query that only read the `hfid` of a node got no trigger at all, because the query analyzer did not record `hfid` as a field. A query that read a `display_label` got a trigger with no field filter, so any update to that kind started a recompute. Both node properties are now reported under the name the schema and the change events use, so the trigger filters on them directly.
+- Recovering from a failed branch merge now restores `updated_at`/`updated_by` metadata for objects, attributes, and relationships affected by a schema migration, such as changing the inheritance of a schema or adding a new attribute.
+- Rolling back a failed branch merge now fully restores `updated_at`/`updated_by` metadata. Objects that first landed on the default branch as part of the failed merge have their merge-time stamps cleared instead of keeping the failed merge timestamp, and a recovery that is interrupted partway through can be re-run without leaving merge-time metadata or orphaned graph records behind.
+- Schema and graph migrations now retry transient database errors (such as deadlocks) on a fresh transaction instead of failing the migration, matching the retry behavior already applied to mutations and resolvers.
+- Schema constraint validation triggered by a data change now runs only the node-level constraints (uniqueness and hierarchy) whose specific field or path was actually modified, instead of every node-level constraint defined on the changed kind. A change to an attribute that participates in no uniqueness constraint no longer re-validates the kind's uniqueness, reducing the work performed during proposed-change checks, merges, and rebase operations.
+- Selective regeneration after a merge now narrows Generator instances to the members actually impacted, instead of rerunning every instance in the group.
+- Selective regeneration no longer skips an artifact or Generator when the change lands on a node the definition's query reads through a relationship. Such a node is not tracked as a member of the query's target group, so narrowing previously resolved it to no subscriber at all and left the output stale; these changes now regenerate every member of the definition instead. This also covers a kind the query reads both directly and through a relationship, which was mistaken for a directly-targeted kind.
+- The SSO default group (`sso_user_default_group`) is now only assigned on a user's first login, when their external identity is created. Previously it was re-applied on every login whenever the identity provider returned no group claims, so an administrator who removed a user from the default group would find them added back on their next login. Groups derived from identity-provider claims continue to be synchronized on every login.
+- Webhook task runs are now discoverable from the webhook related tasks panel.
+- When adding a child to a hierarchical object (for example a Country under a Continent), the creation form now pre-fills the parent field with that object, so the parent no longer has to be selected by hand.
+- `POST /api/schema/load` now returns the warnings it collected even when the submitted schema matches the one already loaded. Previously the response for an unchanged schema omitted them, so a deprecation or read-only-field warning went unreported on every load after the first.
+
+#### Housekeeping
+
+- Upgraded FastAPI to `0.141.1` and the OpenTelemetry instrumentation and exporter stack to the `0.65b0`/`1.44.0` line. This unblocks native FastAPI frontend serving and picks up the OpenTelemetry instrumentation fix required for FastAPI 0.137 and later. ([#10101](https://github.com/opsmill/infrahub/issues/10101))
+- Introduced a shared `isRelationshipSchema` type guard in the frontend schema entity and routed the previously inline `"peer" in fieldSchema` field-schema checks through it, so attribute/relationship discrimination now lives in one tested place instead of being duplicated across form, table, filter and detail components.
+- Made the Neo4j Bolt connector thread-pool ceiling tunable in the testcontainers stacks via the `INFRAHUB_TESTING_DB_BOLT_THREAD_POOL_MAX_SIZE` environment variable (defaulting to Neo4j's own `400`, so normal test runs are unaffected). Heavy dataset/performance runs can raise it to avoid `Neo.TransientError.Request.NoThreadsAvailable` when a wide computed-attribute recompute fan-out saturates the pool.
+- Refactored permission system to extract decision logic into a single `PermissionResolver` class. `PermissionManager` now delegates resolution to the resolver and the permission report uses the same resolver, ensuring the GraphQL pipeline and UI report always agree.
+- Replaced the frontend GraphQL transport (`@apollo/client`) with the lighter `@urql/core`, reducing the JavaScript bundle size. Apollo was used transport-only (no hooks, no cache); all request behavior — auth, request priority, error routing, token refresh, and file uploads — is preserved. No user-facing behavior changes.
+- Restructured the frontend tooling around a pnpm workspace:
+
+  - All frontend packages (`app`, `packages/ui`, and the `schema-visualizer` git submodule) are now members of a single pnpm workspace at `frontend/` with one shared lock file; local edits to packages are live-symlinked into the app without re-installing.
+  - Cross-package dependency versions are managed through the pnpm `catalog:`, giving a single source of truth for shared dependencies.
+  - Hardened the pnpm configuration: install-time build scripts are disallowed (`allowBuilds`), and Playwright versions are pinned via `overrides`.
+  - Restructured the node stages of `development/Dockerfile` (shared node base, frontend, docs) with BuildKit cache mounts, enabling parallel builds and much better layer-cache reuse; `pnpm install` only re-runs when a manifest changes.
+- Significantly reduced the size of the Infrahub container image: the build toolchain now lives in a dedicated build stage that is excluded from the runtime image, and the `numpy` and `pyarrow` dependencies are no longer installed by default (`pyarrow` remains available via the `object-transfer` extra for `infrahubctl object load`).
+
+## [Infrahub - v1.10.9](https://github.com/opsmill/infrahub/tree/infrahub-v1.10.9) - 2026-08-19
+
+### Fixed
+
+- Fixed a crash when loading the Tasks page where a task was tagged with a related node whose kind could no longer be resolved (for example a deleted definition or a stale tag). Such unresolvable related nodes are now omitted from the task instead of causing a GraphQL resolver error. ([#9662](https://github.com/opsmill/infrahub/issues/9662))
+- Renaming an attribute in a schema on a branch now correctly closes the old attribute instead of only opening a newer path to the new attribute. This issue would have been mostly invisible to the user unless an attribute was renamed on a user's branch and that branch was then rebased, in which case there could be duplicated paths to the new attribute which could result in unexpected behavior when updating its value.
+
 ## [Infrahub - v1.10.8](https://github.com/opsmill/infrahub/tree/infrahub-v1.10.8) - 2026-08-14
 
 ### Fixed
@@ -519,7 +1909,7 @@ This release introduces a file objects feature, adds stronger branch life-cycle 
 
 Infrahub can now store files -- Text files, PDFs, images, spreadsheets, KMZ files, and any other format -- directly as objects in the database. With the new `CoreFileObject` generic, you can define custom file types in your schema. Object files behave as all other objects in Infrahub, you can fully customize the schema and relate (or attach) them to other objects.
 
-The contents of the file will be rendered in Infrahub's web interface, if the file has one of the following file types: 
+The contents of the file will be rendered in Infrahub's web interface, if the file has one of the following file types:
 
 - application/json
 - application/yaml

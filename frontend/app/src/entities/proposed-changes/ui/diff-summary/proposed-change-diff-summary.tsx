@@ -8,7 +8,7 @@ import {
   DiffSummaryTag,
   DiffSummaryTagGroup,
 } from "@/entities/proposed-changes/ui/diff-summary/diff-summary-tag-group";
-import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/utils";
+import { getProposedChangeDetailsUrl } from "@/entities/proposed-changes/ui/routing/proposed-change-urls";
 
 interface ProposedChangeDiffSummaryProps {
   branchName: string;
@@ -32,7 +32,7 @@ export function ProposedChangeDiffSummary({
       <ErrorScreen
         message={error?.message ?? "No diff summary available."}
         hideIcon
-        className="items-start p-0 text-gray-600 text-sm"
+        className="items-start p-0 text-foreground-muted text-sm"
       />
     );
   }

@@ -1,16 +1,15 @@
 import { Navigate } from "react-router";
 import { toast } from "react-toastify";
 
-import { Row } from "@/shared/components/container";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
+import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
+import { RelationshipsButtons } from "@/entities/nodes/object/ui/object-details/action-buttons/relationships-buttons";
 import { ObjectTableProvider } from "@/entities/nodes/object/ui/object-table/object-table-context";
-import { RelationshipsButtons } from "@/entities/nodes/object-item-details/action-buttons/relationships-buttons";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { RelationshipTable } from "@/entities/nodes/relationships/ui/relationship-table/relationship-table";
-import type { NodeObject } from "@/entities/nodes/types";
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
-import type { Permission } from "@/entities/permission/types";
-import type { ModelSchema } from "@/entities/schema/types";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export interface ObjectRelationshipsManagerProps {
@@ -48,19 +47,19 @@ export function ObjectRelationshipsManager({
 
   return (
     <ObjectTableProvider schema={relationshipSchema}>
-      <Row className="justify-end p-2">
-        <RelationshipsButtons
-          permission={permission}
-          schema={parentNodeSchema}
-          objectDetailsData={parentNodeData}
-          relationshipName={relationshipName}
-        />
-      </Row>
       <RelationshipTable
         parentKind={parentNodeSchema.kind!}
         parentId={parentNodeData.id}
         relationshipName={relationshipName}
         relationshipSchema={relationshipSchema}
+        toolbarEndActions={
+          <RelationshipsButtons
+            permission={permission}
+            schema={parentNodeSchema}
+            objectDetailsData={parentNodeData}
+            relationshipName={relationshipName}
+          />
+        }
       />
     </ObjectTableProvider>
   );

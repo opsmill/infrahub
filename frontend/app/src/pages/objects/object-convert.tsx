@@ -3,7 +3,7 @@ import { Navigate, useParams } from "react-router";
 import { constructPath } from "@/shared/api/rest/fetch";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 
-import { useAuth } from "@/entities/authentication/ui/useAuth";
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { ObjectConvert } from "@/entities/nodes/convert/ui/object-convert";
 import { RequireObjectPermissions } from "@/entities/permission/ui/require-object-permissions";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
@@ -26,7 +26,7 @@ function ObjectConvertPage() {
   }
 
   return (
-    <RequireObjectPermissions objectKind={schema.kind!} loadingClassName="h-[calc(100vh-10.5rem)]">
+    <RequireObjectPermissions objectKind={schema.kind!} loadingClassName="h-page-body">
       {({ permission }) => {
         return <ObjectConvert objectSchema={schema} objectId={objectId} permission={permission} />;
       }}

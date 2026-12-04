@@ -19,7 +19,7 @@ The steps below use LDAP as the running example.
 - [ ] Register the method in `AUTH_METHODS`
 - [ ] Add tests for the new `resolve` branch and any new render logic
 - [ ] Update or add a `LoginErrorCode` if the method needs a distinct error message
-- [ ] Run `pnpm biome:fix && pnpm test && pnpm test:e2e -- login`
+- [ ] Run `pnpm biome:fix && pnpm test`, then the login e2e tests (see step 7)
 
 ## 1. Extend the `AuthMethod` union
 
@@ -87,17 +87,27 @@ Rules:
 `frontend/app/src/entities/authentication/ui/queries/login-with-ldap.mutation.ts`:
 
 ```ts
-import { mutationOptions, useMutation } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { loginWithLdap } from "@/entities/authentication/domain/login-with-ldap";
+import { clearSessionCache } from "@/entities/authentication/ui/queries/clear-session-cache";
 
 export function loginWithLdapMutationOptions() {
   return mutationOptions({ mutationKey: ["login-with-ldap"], mutationFn: loginWithLdap });
 }
 
 export function useLoginWithLdap() {
-  return useMutation(loginWithLdapMutationOptions());
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...loginWithLdapMutationOptions(),
+    onSuccess: () => {
+      clearSessionCache(queryClient);
+    },
+  });
 }
 ```
+
+Call `clearSessionCache` in `onSuccess`, not `queryClient.clear()`. It removes the previous session's cached data but keeps the config query, which the app reads from above the router; `clear()` removes that query too, so later config changes, such as a saved instance label, appear only after a page reload.
 
 ## 3. Build the render component
 
@@ -196,14 +206,14 @@ Resist adding bespoke error mappers per-method. The shared classifier is what ke
 - **`use-available-auth-methods.test.ts`** — one test per `resolve` outcome of the new method (enabled, disabled, edge cases).
 - **`<XxxCredentialsForm>.test.tsx`** — only if the wrapper has logic beyond passing `mutateAsync` to `<CredentialsForm>`. Otherwise the `CredentialsForm` suite already covers the behavior.
 - **`login-method-picker.test.tsx`** — add a test for the 3-method picker if the toggle ordering or default-selection logic needs to change.
-- **`tests/e2e/login.spec.ts`** — add a happy-path spec using the new toggle label.
+- **`tests/e2e/test_login.py`** (repo root) — add a happy-path pytest-playwright test using the new toggle label.
 
 ## 7. Verify
 
 ```bash
 cd frontend/app && pnpm biome:fix
 cd frontend/app && pnpm test
-cd frontend/app && pnpm test:e2e -- login
+uv run pytest -c tests/e2e/pytest.ini tests/e2e/test_login.py  # from the repo root
 ```
 
 Run a manual smoke test of the picker in `pnpm dev`: confirm (a) the toggle shows when the method is enabled, (b) it hides when disabled, (c) the last-used selection persists across reloads.

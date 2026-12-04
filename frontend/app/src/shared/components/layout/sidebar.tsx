@@ -5,8 +5,6 @@ import * as React from "react";
 import { useLocalStorage } from "@/shared/hooks/useLocalStorage";
 import { classNames } from "@/shared/utils/common";
 
-import { SIDEBAR_STATE_KEY } from "@/entities/navigation/constants";
-
 type SidebarContextProps = {
   isCollapsed: boolean;
   toggleSidebar: () => void;
@@ -22,6 +20,8 @@ export function useSidebar() {
 
   return context;
 }
+
+const SIDEBAR_STATE_KEY = "sidebar_state";
 
 export function SidebarProvider({ children }: { children?: React.ReactNode }) {
   const [storedState, setStoredState] = useLocalStorage(SIDEBAR_STATE_KEY);
@@ -48,7 +48,9 @@ export function Sidebar({ className, children, ...props }: React.ComponentProps<
 
   return (
     <Card
+      variant="secondary"
       className={classNames(
+        // biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: a transition property list is not a design value; the timing is already tokenised
         "group w-64 shrink-0 overflow-hidden transition-[width] duration-200 ease-linear data-[state=collapsed]:w-14",
         className
       )}
@@ -68,7 +70,7 @@ export function SidebarTrigger({ className, onPress, ...props }: ButtonProps) {
       variant="ghost"
       shape="square"
       size="sm"
-      className={classNames("text-gray-400 data-hovered:text-neutral-600", className)}
+      className={classNames("text-subtle-muted data-hovered:text-subtle", className)}
       onPress={(event) => {
         onPress?.(event);
         toggleSidebar();

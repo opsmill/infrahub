@@ -1,6 +1,4 @@
-import { graphql, type VariablesOf } from "gql.tada";
-
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import { graphql, graphqlClient, type VariablesOf } from "@/shared/api/graphql/client";
 import type { BranchContextParams } from "@/shared/api/types";
 
 const IMPORT_CURRENT_COMMIT = graphql(`
@@ -27,6 +25,7 @@ export const importCurrentCommitFromApi = async ({
     variables: {
       repositoryId,
     },
-    context: { branch: branchName },
+    // Each caller's error toast shows the refusal message, so the global toast would repeat it.
+    context: { branch: branchName, processErrorMessage: () => {} },
   });
 };

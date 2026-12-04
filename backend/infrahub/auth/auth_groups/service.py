@@ -20,17 +20,19 @@ to suppress emission.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING
 
 from infrahub.core import registry
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node
 from infrahub.core.protocols import CoreAccount, CoreAccountGroup
-from infrahub.exceptions import ValidationError
+from infrahub.exceptions import UniquenessViolationError
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from infrahub.core.node import Node
     from infrahub.database import InfrahubDatabase
 
@@ -166,7 +168,8 @@ class AutoCreatedGroupsService:
         group that won.
 
         Raises:
-            ValidationError: when creation fails and no reusable group can be found afterwards.
+            UniquenessViolationError: when the create races and no reusable group can be found afterwards.
+            ValidationError: when creation fails for any other reason; such errors are not treated as a race.
 
         """
         existing = await self._lookup_by_name(name)
@@ -181,7 +184,7 @@ class AutoCreatedGroupsService:
                 branch=branch,
                 schema=CoreAccountGroup,
             )
-        except ValidationError:
+        except UniquenessViolationError:
             existing = await self._lookup_by_name(name)
             if existing is None:
                 raise
@@ -224,7 +227,7 @@ class AutoCreatedGroupsService:
             log.warning("auth_groups.group_disappeared_after_create", group_id=group.id)
             return False
         members_rel = refreshed.get_relationship(name="members")
-        members = await members_rel.get_peers(db=self._db, branch_agnostic=True, peer_type=CoreAccount)
+        members = await members_rel.get_peers(db=self._db, peer_type=CoreAccount)
         if self._account.id in members:
             return True
         await members_rel.add(db=self._db, data={"id": self._account.id})

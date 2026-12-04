@@ -1,8 +1,9 @@
 <!-- markdownlint-disable MD013 -->
 # Infrahub e2e suite (pytest-playwright + infrahub-testcontainers)
 
-This is the Python e2e suite that is replacing the legacy TypeScript Playwright
-suite (`frontend/app/tests/e2e/`). It drives the same browser flows with
+This is the Python e2e suite that replaced the legacy TypeScript Playwright
+suite (formerly `frontend/app/tests/e2e/`, removed once this suite reached
+parity). It drives the same browser flows with
 [`pytest-playwright`](https://playwright.dev/python/docs/test-runners) but:
 
 - spins up Infrahub with **infrahub-testcontainers** instead of
@@ -11,9 +12,9 @@ suite (`frontend/app/tests/e2e/`). It drives the same browser flows with
 - loads the dataset through **composable pytest fixtures**, so every test
   declares exactly the data it needs.
 
-The two CI jobs (`E2E-testing-playwright` and `E2E-testing-pytest-playwright`)
-run side by side until this suite reaches parity; then the TypeScript job is
-removed.
+This suite runs in CI as the `E2E-testing-pytest-playwright` job. The legacy
+TypeScript job (`E2E-testing-playwright`) ran side by side until parity was
+reached and has since been removed.
 
 ## Running
 
@@ -61,8 +62,8 @@ CI builds and uses its own `local-<runner>-<sha>` tag.
 ### Response-delay mode
 
 Set `INFRAHUB_TESTING_RESPONSE_DELAY=1` to add a deliberate 1s delay to every
-GraphQL request, surfacing UI loading-state races — parity with the TS
-`E2E-testing-playwright` job. In CI it is applied to the main pytest run only on
+GraphQL request, surfacing UI loading-state races — parity with what the
+legacy TS suite's CI job did. In CI it is applied to the main pytest run only on
 PRs that touch `tests/e2e/**` (gated on the `e2e_pytest_tests` files-changed
 output); locally:
 
@@ -125,6 +126,7 @@ slices in `tests/e2e/data/`.
 | `data_rbac` / `data_locations` / `data_org_registry` / `data_profiles_groups` / `data_ipam_pools` / `data_patch_template` / `data_sites` / `data_topology` / `data_scenario_branches` | session | — | The individual dataset slices (each returns a typed handle, see `data/handles.py`); tests can depend on just the slice they need. |
 | `infrastructure_data_monolith` | session | — | The legacy `infrahubctl run models/infrastructure_edge.py` loader, kept ONLY as the reference for the parity dump (`INFRAHUB_E2E_PARITY=monolith`). |
 | `demo_edge_repo` | session | `invoke dev.infra-git-import dev.infra-git-create` | Registers + syncs the `demo-edge` repo via the SDK `GitRepo` helper. |
+| `demo_edge_copy_location` | session | — | Location of an unregistered copy of the `demo-edge` fixture repository, for specs that register a repository through the UI. Falls back to the public GitHub repository against an externally provisioned stack. |
 | `branch_api` | function | `tests/e2e/utils/graphql.ts` | Create/merge/delete throwaway branches via the API. |
 | `page` | function | anonymous Playwright page | Unauthenticated; base URL points at the stack. |
 | `admin_page` / `read_write_page` / `read_only_page` | function | `test.use({ storageState })` | Logged-in pages; storage states are built once per role by `login()` (port of `auth.setup.ts`). The read-write/read-only roles need only the `data_rbac` slice (their accounts), not the full dataset. |
@@ -229,9 +231,9 @@ when porting, e.g. `re.compile(r"10\.0\.0\.0\/16.*IP Prefix")`.
 - **(d) Mutate main / leave residue** — `objects/profiles/multi-profiles`,
   `resource-manager/resource-pool`, `webhook`, `triggers`, docs tutorials.
   Order/isolation matters; prefer their own branch or run last.
-- **(e) External / heavy infra** — `repository/repository-objects` (clones a
-  GitHub repo), `objects/artifact*`, `proposed-changes` checks/diff. Need
-  `demo_edge_repo` and async-effect polling.
+- **(e) External / heavy infra** — `repository/repository-objects` (registers a
+  local copy of the demo-edge repository), `objects/artifact*`,
+  `proposed-changes` checks/diff. Need `demo_edge_repo` and async-effect polling.
 
 ## Migration status
 
@@ -270,9 +272,10 @@ Done:
 - **Repo-dependent group (via `demo_edge_repo`)** — `objects/artifact` +
   `artifact-definition` (3, async artifact generation), `proposed-changes` (3
   specs, 12 tests — validators/checks/diff; 2 `fixme` sub-tests skipped),
-  `repository/repository-objects` (2, registers a GitHub repo — needs network
-  egress), root `breadcrumb` (19), and `objects/CoreGraphQLQuery` (3). Verified
-  against a stable image.
+  `repository/repository-objects` (2, registers a local copy of the demo-edge
+  repository; GitHub only against an externally provisioned stack), root
+  `breadcrumb` (19), and `objects/CoreGraphQLQuery` (3). Verified against a
+  stable image.
 - **`activities` (9), `resource-manager` (9), `profile` (6), `form` (4),
   `webhook` (3), `triggers` (3), `events` (1)** — verified against a stable
   image. `events` (active test `fixme`) and `triggers` ("update the matches"
@@ -326,4 +329,9 @@ all three are now fixed and enabled:
 Trace/video capture for authenticated tests is wired: the `admin_page` /
 `read_*_page` fixtures build their context via pytest-playwright's `new_context`
 factory (not `browser.new_context`), so failures produce a trace/video/screenshot
-under `--output` (`test-results/`).
+under `--output` (`test-results/`). Open a captured trace with the Playwright
+trace viewer (the Python package ships the same CLI):
+
+```bash
+uv run playwright show-trace test-results/<test-dir>/trace.zip
+```

@@ -2,7 +2,7 @@ import { Button, Spinner } from "@infrahub/ui";
 import type { PopoverTriggerProps } from "@radix-ui/react-popover";
 import React from "react";
 
-import type { PoolValue } from "@/shared/components/form/pool-selector";
+import type { PoolValue } from "@/shared/components/form/type";
 import { Badge } from "@/shared/components/ui/badge";
 import {
   Combobox,
@@ -18,10 +18,10 @@ import { useDebounce } from "@/shared/hooks/useDebounce";
 import { classNames } from "@/shared/utils/common";
 
 import type { Node } from "@/entities/nodes/getObjectItemDisplayValue";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
+import type { NodeFieldsWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 import { AddRelationshipAction } from "@/entities/nodes/relationships/ui/add-relationship-action";
 import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
-import type { NodeFieldsWithMetadata } from "@/entities/nodes/types";
 
 export interface RelationshipInputProps extends Omit<PopoverTriggerProps, "value" | "onChange"> {
   className?: string;
@@ -31,6 +31,8 @@ export interface RelationshipInputProps extends Omit<PopoverTriggerProps, "value
   options?: Array<Node>;
   parent?: { name?: string; value?: string };
   addNewInitialObject?: NodeFieldsWithMetadata;
+  /** Shown while nothing is picked. */
+  placeholder?: string;
   ref?: React.Ref<React.ComponentRef<typeof PopoverTrigger>>;
 }
 
@@ -42,6 +44,7 @@ export const RelationshipInput = ({
   peer,
   parent,
   addNewInitialObject,
+  placeholder = "Select an object",
   ref,
   ...props
 }: RelationshipInputProps) => {
@@ -70,15 +73,17 @@ export const RelationshipInput = ({
         {...props}
         className={classNames(
           inputStyle,
-          "has-[>:last-child:focus-visible]:outline-hidden has-[>:last-child:focus-visible]:ring-2 has-[>:last-child:focus-visible]:ring-custom-blue-500 has-[>:last-child:focus-visible]:ring-offset-2",
+          "has-[>:last-child:focus-visible]:outline-hidden has-[>:last-child:focus-visible]:ring-2 has-[>:last-child:focus-visible]:ring-ring has-[>:last-child:focus-visible]:ring-offset-2",
           "cursor-pointer",
           className
         )}
       >
-        {value && (
+        {value ? (
           <span data-testid="select-value">
             {"from_pool" in value ? "Allocated by pool" : getNodeLabel(value)}
           </span>
+        ) : (
+          <span className="text-subtle-muted">{placeholder}</span>
         )}
 
         {isRelationshipListLoading && <Spinner className="ml-auto" />}
@@ -133,7 +138,7 @@ export const RelationshipInput = ({
             <div className="pt-2">
               <Button
                 variant={"ghost"}
-                className="w-full border-custom-blue-500/10 font-normal text-custom-blue-700 not-data-disabled:data-hovered:bg-custom-blue-500/10"
+                className="w-full border-accent/10 font-normal text-accent not-data-disabled:data-hovered:bg-accent/5"
                 onPress={() => fetchNextPage()}
                 isDisabled={isFetchingNextPage}
               >

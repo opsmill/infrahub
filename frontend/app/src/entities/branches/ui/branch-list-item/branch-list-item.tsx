@@ -5,14 +5,14 @@ import { Col, Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { classNames } from "@/shared/utils/common";
 
-import type { BranchListItem as BranchListItemType } from "@/entities/branches/domain/branch.mappers";
+import type { BranchListItem as BranchListItemType } from "@/entities/branches/domain/model/branch";
 import { BranchDefaultBadge } from "@/entities/branches/ui/branch-list-item/branch-default-badge";
 import { BranchGitSyncBadge } from "@/entities/branches/ui/branch-list-item/branch-git-sync-badge";
 import { BranchMetadata } from "@/entities/branches/ui/branch-list-item/branch-metadata";
 import { BranchSchemaChangesBadge } from "@/entities/branches/ui/branch-list-item/branch-schema-changes-badge";
 import { BranchStatusBadge } from "@/entities/branches/ui/branch-list-item/branch-status-badge";
-import { getBranchDetailsUrl } from "@/entities/branches/utils";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
+import { getBranchDetailsUrl } from "@/entities/branches/ui/routing/branch-urls";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 
 interface BranchListItemProps extends ListBoxItemProps {
   branch: BranchListItemType;
@@ -25,10 +25,11 @@ export function BranchListItem({ branch, className, ...props }: BranchListItemPr
       href={getBranchDetailsUrl(branch.name)}
       className={classNames(
         focusVisibleStyle,
-        "grid grid-cols-[minmax(200px,1fr)_auto_1fr] items-center gap-4 px-6 py-4",
-        "border border-transparent not-last:border-b-gray-200",
+        // biome-ignore lint/nursery/noTailwindArbitraryValue: structure: intrinsic track list; the label width itself comes from --detail-label-width
+        "grid grid-cols-[minmax(var(--detail-label-width),1fr)_auto_1fr] items-center gap-4 px-6 py-4",
+        "border border-transparent not-last:border-b-border",
         "first:rounded-t-lg last:rounded-b-lg",
-        "hover:bg-neutral-100",
+        "hover:bg-highlight",
         className
       )}
       {...props}
@@ -43,10 +44,10 @@ export function BranchListItem({ branch, className, ...props }: BranchListItemPr
             <BranchStatusBadge status={branch.status} />
           )}
 
-          {branch.has_schema_changes && <BranchSchemaChangesBadge />}
+          {branch.schema_differs_from_default_branch && <BranchSchemaChangesBadge />}
         </Row>
 
-        <p className="truncate text-gray-600 text-xs">{branch.description}</p>
+        <p className="truncate text-foreground-muted text-xs">{branch.description}</p>
       </Col>
 
       <div className="min-w-8">{branch.sync_with_git && <BranchGitSyncBadge />}</div>

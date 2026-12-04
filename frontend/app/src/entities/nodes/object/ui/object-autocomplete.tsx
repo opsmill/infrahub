@@ -1,29 +1,30 @@
-import { Icon } from "@iconify-icon/react";
+import { Autocomplete, ListBox, ListBoxItem, ListBoxLoadMoreItem } from "@infrahub/ui";
 import React from "react";
-import { Collection, ListLayout, Virtualizer } from "react-aria-components";
+import { Collection } from "react-aria-components";
 
-import { Autocomplete } from "@/shared/components/aria/autocomplete";
-import { ListBox, ListBoxItem, ListBoxLoadMoreItem } from "@/shared/components/aria/list-box";
+import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import { debounce } from "@/shared/utils/common";
 
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import type { GetRelationshipsParams } from "@/entities/nodes/relationships/domain/get-relationships/get-relationships";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import type { GetRelationshipsParams } from "@/entities/nodes/relationships/domain/use-cases/get-relationships";
 import { useRelationships } from "@/entities/nodes/relationships/ui/queries/get-relationships.query";
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
-import { getSchema } from "@/entities/schema/domain/get-schema";
-import { getSchemaIcon } from "@/entities/schema/utils/get-schema-icon";
+import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 interface ObjectAutocompleteProps {
   objectKind: string;
   filterQuery?: GetRelationshipsParams["filterQuery"];
   className?: string;
+  getItemHref: (node: NodeCore) => string;
 }
 
 export function ObjectAutocomplete({
   objectKind,
   filterQuery,
   className,
+  getItemHref,
 }: ObjectAutocompleteProps) {
   const [search, setSearch] = React.useState("");
   const setSearchDebounced = debounce(setSearch, 300);
@@ -33,7 +34,7 @@ export function ObjectAutocomplete({
   if (isPending) {
     return (
       <Autocomplete onInputChange={setSearchDebounced}>
-        <ListBox className="p-1">
+        <ListBox>
           <ListBoxLoadMoreItem isLoading />
         </ListBox>
       </Autocomplete>
@@ -46,33 +47,25 @@ export function ObjectAutocomplete({
 
   return (
     <Autocomplete onInputChange={setSearchDebounced}>
-      <Virtualizer
-        layout={ListLayout}
-        layoutOptions={{ rowHeight: 30, loaderHeight: 30, padding: 4 }}
-      >
-        <ListBox className={className} emptyMessage="No result found">
-          <Collection items={flatData}>
-            {(node) => {
-              const { schema } = getSchema(node.__typename);
-              const nodeLabel = getNodeLabel(node);
+      <ListBox virtualized className={className} emptyMessage="No result found">
+        <Collection items={flatData}>
+          {(node) => {
+            const { schema } = getSchema(node.__typename);
+            const nodeLabel = getNodeLabel(node);
 
-              return (
-                <ListBoxItem
-                  textValue={nodeLabel}
-                  href={getObjectDetailsUrl(node.__typename, node.id)}
-                >
-                  <Icon icon={getSchemaIcon(schema)} />
-                  <span className="truncate">{nodeLabel}</span>
-                </ListBoxItem>
-              );
-            }}
-          </Collection>
+            return (
+              <ListBoxItem textValue={nodeLabel} href={getItemHref(node)}>
+                <Icon icon={getSchemaIcon(schema)} />
+                <span className="truncate">{nodeLabel}</span>
+              </ListBoxItem>
+            );
+          }}
+        </Collection>
 
-          {hasNextPage && (
-            <ListBoxLoadMoreItem isLoading={isFetchingNextPage} onLoadMore={fetchNextPage} />
-          )}
-        </ListBox>
-      </Virtualizer>
+        {hasNextPage && (
+          <ListBoxLoadMoreItem isLoading={isFetchingNextPage} onLoadMore={fetchNextPage} />
+        )}
+      </ListBox>
     </Autocomplete>
   );
 }

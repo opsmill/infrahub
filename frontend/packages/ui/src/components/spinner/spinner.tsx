@@ -1,17 +1,17 @@
 import type React from "react";
-
 import { cn } from "tailwind-variants";
 
 export interface SpinnerProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "className"> {
   className?: React.HTMLAttributes<SVGSVGElement>["className"];
 }
 
-export const Spinner = ({ className, ...props }: SpinnerProps) => {
+export function Spinner({ className, ...props }: SpinnerProps) {
   return (
+    // role="status" rather than <output>: this is a generic loading indicator, not an output value.
     <div role="status" {...props}>
       <svg
         aria-hidden="true"
-        className={cn("size-4 animate-spin fill-cyan-600 text-neutral-200", className)}
+        className={cn("size-4 animate-spin fill-accent text-subtle-muted", className)}
         viewBox="0 0 100 101"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -28,4 +28,4 @@ export const Spinner = ({ className, ...props }: SpinnerProps) => {
       <span className="sr-only">Loading...</span>
     </div>
   );
-};
+}

@@ -1,17 +1,19 @@
-import { Icon } from "@iconify-icon/react";
-import { Button } from "@infrahub/ui";
+import { Button, Tooltip } from "@infrahub/ui";
 import { toast } from "react-toastify";
 
 import { queryClient } from "@/shared/api/rest/client";
-import { Tooltip } from "@/shared/components/aria/tooltip";
+import { Icon } from "@/shared/components/display/icon";
 import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
 
-import { useAuth } from "@/entities/authentication/ui/useAuth";
-import { APPROVE_DECISION, CANCEL_APPROVE_DECISION } from "@/entities/proposed-changes/constants";
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import {
+  APPROVE_DECISION,
+  CANCEL_APPROVE_DECISION,
+} from "@/entities/proposed-changes/domain/model/proposed-change-review";
+import { hasUserApprovedProposedChange } from "@/entities/proposed-changes/domain/rules/has-user-approved-proposed-change";
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 import { usePcActionsContext } from "@/entities/proposed-changes/ui/pc-actions-permissions-context";
 import { useUpdateProposedChangeReview } from "@/entities/proposed-changes/ui/queries/update-review.mutation";
-import { hasUserApprovedProposedChange } from "@/entities/proposed-changes/utils/has-user-approved-proposed-change";
 
 import type { ProposedChangeActionButtonProps } from "./types";
 
@@ -56,7 +58,7 @@ export const ApproveButton = ({ setOpen }: ProposedChangeActionButtonProps) => {
     <>
       <Tooltip message={isUnavailable ? tooltipMessage : undefined} className="whitespace-pre">
         <Button
-          className="flex h-full grow flex-wrap gap-2 rounded-r-none border-r-white"
+          className="flex h-full grow flex-wrap gap-2 rounded-r-none"
           onPress={handleAction}
           variant={"primary"}
           isPending={isPending}

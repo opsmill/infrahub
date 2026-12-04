@@ -12,11 +12,13 @@ import { exportGraph } from "infrahub-schema-visualizer";
 import { type ReactNode, useState } from "react";
 import "@xyflow/react/dist/style.css";
 
+import type { LayoutDirection } from "@infrahub/graph";
+
 import { constructPath } from "@/shared/api/rest/fetch";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
-import type { PathResult } from "../domain/path-traversal.types";
-import { BottomToolbar, type LayoutDirection } from "./bottom-toolbar";
+import type { PathResult } from "../domain/model/path-traversal";
+import { BottomToolbar } from "./bottom-toolbar";
 import { InfraNode, type InfraNodeData } from "./infra-node";
 import { type EdgeStyle, PathEdge } from "./path-edge";
 
@@ -120,30 +122,30 @@ function NodeContextMenu({
         onClick={onClose}
       />
       <div
-        className="fixed z-50 min-w-[180px] rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+        className="fixed z-50 min-w-45 rounded-md border bg-popover py-1 shadow-lg backdrop-blur-lg"
         style={{ left: menu.x, top: menu.y }}
       >
-        <div className="border-gray-100 border-b px-3 py-1.5">
+        <div className="border-b px-3 py-1.5">
           <div className="truncate font-medium text-xs">{menu.nodeLabel}</div>
-          <div className="truncate text-[10px] text-gray-400">{menu.nodeKind}</div>
+          <div className="truncate text-subtle-muted text-xxs">{menu.nodeKind}</div>
         </div>
         <a
           href={detailsUrl}
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-gray-50"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-highlight"
           onClick={onClose}
         >
           Open details
         </a>
         <a
           href={pathAsSourceUrl}
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-gray-50"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-highlight"
           onClick={onClose}
         >
           Set as source
         </a>
         <a
           href={pathAsDestUrl}
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-gray-50"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-highlight"
           onClick={onClose}
         >
           Set as destination
@@ -151,20 +153,20 @@ function NodeContextMenu({
         <button
           type="button"
           onClick={handleCopyId}
-          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-gray-50"
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-highlight"
         >
           Copy ID
         </button>
         {onExcludeKind && (
           <>
-            <div className="mx-2 my-0.5 border-gray-100 border-t" />
+            <div className="mx-2 my-0.5 border-t" />
             <button
               type="button"
               onClick={() => {
                 onExcludeKind(menu.nodeKind);
                 onClose();
               }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-red-600 text-xs hover:bg-red-50"
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger text-xs hover:bg-danger-surface"
             >
               Exclude {menu.nodeKind}
             </button>
@@ -222,7 +224,7 @@ function buildGraph(
         type: "path",
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isHighlighted ? "#3b82f6" : "#d1d5db",
+          color: isHighlighted ? "#3b82f6" : "var(--color-border-strong)",
         },
         data: {
           label: toHop.relationship?.from_label ?? "",
@@ -312,7 +314,12 @@ export function PathFlowGraph({
         elementsSelectable={false}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#e5e7eb" />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1}
+          color="var(--color-border-strong)"
+        />
 
         <BottomToolbar
           isParametersOpen={parametersOpen}

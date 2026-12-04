@@ -1,8 +1,9 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { AccountLoggedInEventType } from "@/shared/api/graphql/generated/types";
 
 import { render } from "../../../../../tests/components/render";
+import { generateBranch } from "../../../../../tests/fake/branch";
 import { AccountLoggedInEventTitle } from "./account-logged-in-event-title";
 
 const loginEvent: AccountLoggedInEventType = {
@@ -47,6 +48,10 @@ const loginEvent: AccountLoggedInEventType = {
 };
 
 describe("AccountLoggedInEventTitle", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   test("renders login with password auth method", async () => {
     // GIVEN
     const component = await render(<AccountLoggedInEventTitle {...loginEvent} />);
@@ -63,5 +68,27 @@ describe("AccountLoggedInEventTitle", () => {
 
     // THEN
     await expect.element(component.getByText("logged in via OAuth2")).toBeVisible();
+  });
+
+  test("requests the account name from the current branch, not from the event's branch", async () => {
+    // GIVEN
+    const currentBranchName = generateBranch().name;
+    const fetchSpy = vi.fn((_input: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(JSON.stringify({ data: { CoreAccount: { edges: [] } } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+
+    // WHEN
+    await render(<AccountLoggedInEventTitle {...loginEvent} branch="merged-and-deleted" />);
+
+    // THEN
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const requestedUrls = fetchSpy.mock.calls.map(([input]) => String(input));
+    expect(requestedUrls.every((url) => url.includes(`/graphql/${currentBranchName}`))).toBe(true);
   });
 });

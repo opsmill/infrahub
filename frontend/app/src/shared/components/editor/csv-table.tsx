@@ -11,8 +11,12 @@ const parseCSV = (csv: string): string[][] => {
     let current = "";
     let inQuotes = false;
 
-    for (const char of line) {
-      if (char === '"') {
+    for (let index = 0; index < line.length; index++) {
+      const char = line[index];
+      if (inQuotes && char === '"' && line[index + 1] === '"') {
+        current += char;
+        index++;
+      } else if (char === '"') {
         inQuotes = !inQuotes;
       } else if (char === "," && !inQuotes) {
         values.push(current.trim());
@@ -26,7 +30,7 @@ const parseCSV = (csv: string): string[][] => {
   });
 };
 
-const cellStyle = "whitespace-nowrap border border-neutral-700 px-4 py-3";
+const cellStyle = "whitespace-nowrap border border-stone-600 px-4 py-3";
 
 export function CsvTable({ content }: CsvTableProps) {
   const rows = parseCSV(content);
@@ -39,7 +43,7 @@ export function CsvTable({ content }: CsvTableProps) {
   const dataRows = rows.slice(1);
 
   return (
-    <table className="border-collapse border border-neutral-700 text-sm">
+    <table className="border-collapse text-sm">
       <thead className="bg-neutral-900">
         <tr>
           {headers.map((header, index) => (

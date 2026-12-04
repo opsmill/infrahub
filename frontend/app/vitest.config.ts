@@ -6,11 +6,57 @@ import viteConfig from "./vite.config";
 export default mergeConfig(
   viteConfig,
   defineConfig({
+    // A dep discovered mid-run makes Vite reload the page, dropping the vi.mock() registrations
+    // made before it. `entries` widens the initial scan, which browser mode otherwise seeds with
+    // the test files alone, missing anything reachable only from a page no test imports.
+    // `include` covers the rest; each entry resolves from frontend/app, so a dep owned by a
+    // workspace package needs Vite's nested `<owner> > <dep>` form. A bare specifier that does
+    // not resolve is dropped with a warning and protects nothing.
+    //
+    // Verifying a change here: dev/guides/frontend/writing-component-tests.md
+    optimizeDeps: {
+      entries: ["index.html", "src/**/*.{ts,tsx}"],
+      include: [
+        "@infrahub/ui > @radix-ui/react-scroll-area",
+        "@infrahub/ui > react-resizable-panels",
+        "@infrahub/ui > tailwind-variants",
+        "@infrahub/graph > tailwind-variants",
+        "infrahub-schema-visualizer > @dagrejs/dagre",
+        "infrahub-schema-visualizer > html-to-image",
+        "@date-fns/tz",
+        "react-aria-components",
+        "lucide-react",
+        "tailwind-merge",
+        "@tanstack/react-query-devtools",
+        "graphiql",
+        "graphql",
+        "jotai/utils",
+        "react-dom/client",
+        "react-error-boundary",
+        "react-scan",
+        "@headlessui/react",
+        "dagre",
+        "@radix-ui/react-progress",
+        "react-paginate",
+        "react-diff-view",
+        "recharts",
+        "sha1",
+        "unidiff",
+      ],
+      // react-aria's virtualizer reads `process.env.VIRT_ON` once NODE_ENV is "test", and the
+      // browser has no `process`; enabling it keeps the real-browser sizing the app uses.
+      rolldownOptions: {
+        transform: { define: { "process.env.VIRT_ON": JSON.stringify("true") } },
+      },
+    },
     test: {
       browser: {
         enabled: true,
         headless: true,
         provider: playwright(),
+        locators: {
+          exact: false,
+        },
         instances: [
           {
             browser: "chromium",
@@ -26,16 +72,15 @@ export default mergeConfig(
         reporter: ["text", "lcovonly"],
         include: ["src/**/*.{ts,tsx}"],
         exclude: [
-          "mocks/",
-          "node_modules/",
-          "playwright-report/",
-          "tests/",
+          "mocks/**",
+          "node_modules/**",
+          "tests/**",
           "**/*.d.ts",
-          "src/shared/api/graphql/generated/",
+          "src/shared/api/graphql/generated/**",
           "src/shared/api/rest/types.generated.ts",
         ],
       },
-      exclude: ["**/node_modules/**", "**/dist/**", "**/e2e/**", "**/playwright-report/**"],
+      exclude: ["**/node_modules/**", "**/dist/**"],
     },
   })
 );

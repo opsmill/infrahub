@@ -7,7 +7,7 @@ from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.attribute_schema import AttributeSchema
 from infrahub.core.schema.node_schema import NodeSchema
 from infrahub.database import InfrahubDatabase
-from infrahub.database.validation import verify_no_duplicate_relationships, verify_no_edges_added_after_node_delete
+from infrahub.database.validation import verify_graph
 from tests.constants import TestKind
 from tests.helpers.schema import DEVICE_SCHEMA
 
@@ -56,6 +56,7 @@ class TestSchemaLifecycleTemplateUpdate(TestSchemaLifecycleBase):
     async def test_step_03_check_main_template(self, client: InfrahubClient) -> None:
         device_template = await client.schema.get(kind=f"Template{TestKind.DEVICE}", branch="test")
         assert device_template.human_friendly_id == ["template_name__value"]
+        assert device_template.uniqueness_constraints is not None
         assert len(device_template.uniqueness_constraints) == 1
         assert device_template.uniqueness_constraints[0] == ["template_name__value"]
 
@@ -64,9 +65,9 @@ class TestSchemaLifecycleTemplateUpdate(TestSchemaLifecycleBase):
             kind=f"Template{TestKind.PHYSICAL_INTERFACE}", branch="test"
         )
         assert physical_interface_template.human_friendly_id == ["device__template_name__value", "template_name__value"]
+        assert physical_interface_template.uniqueness_constraints is not None
         assert len(physical_interface_template.uniqueness_constraints) == 1
         assert physical_interface_template.uniqueness_constraints[0] == ["template_name__value", "device"]
 
     async def test_final_validate(self, db: InfrahubDatabase) -> None:
-        await verify_no_duplicate_relationships(db=db)
-        await verify_no_edges_added_after_node_delete(db=db)
+        await verify_graph(db=db)

@@ -2,7 +2,7 @@ import { ClockAlertIcon, ClockFadingIcon, KeySquareIcon } from "lucide-react";
 
 import type { AccountTokenNode } from "@/shared/api/graphql/generated/types";
 import { Row } from "@/shared/components/container";
-import { formatFullDate } from "@/shared/utils/date";
+import { useFormatDate } from "@/shared/context/date-preferences-context";
 
 import { AccountTokenDeleteAction } from "@/entities/user-profile/ui/account-token-delete-action";
 
@@ -13,7 +13,7 @@ export interface AccountTokenItemProps {
 export function AccountTokenItem({ token }: AccountTokenItemProps) {
   return (
     <Row className="gap-3 p-3 text-sm" data-testid={`account-token-${token.name}`}>
-      <KeySquareIcon className="size-5 text-stone-600" />
+      <KeySquareIcon className="size-5 text-foreground-muted" />
 
       <div className="min-w-0">
         <div className="truncate font-medium">{token.name}</div>
@@ -26,6 +26,8 @@ export function AccountTokenItem({ token }: AccountTokenItemProps) {
 }
 
 export const ExpirationDate = ({ date }: { date?: string | null }) => {
+  const { formatDate } = useFormatDate();
+
   if (!date) {
     return (
       <Row className="text-amber-600">
@@ -38,15 +40,15 @@ export const ExpirationDate = ({ date }: { date?: string | null }) => {
 
   if (isExpired) {
     return (
-      <Row className="text-red-600">
-        <ClockAlertIcon className="size-4" /> Expired on {formatFullDate(date)}
+      <Row className="text-danger">
+        <ClockAlertIcon className="size-4" /> Expired on {formatDate(date, "datetime")}
       </Row>
     );
   }
 
   return (
-    <Row className="text-gray-500">
-      <ClockFadingIcon className="size-4" /> Expires {formatFullDate(date)}
+    <Row className="text-foreground-muted">
+      <ClockFadingIcon className="size-4" /> Expires {formatDate(date, "datetime")}
     </Row>
   );
 };

@@ -8,9 +8,31 @@ from infrahub.events.limits import (
     MAX_RUN_CONTEXT_RESOURCES,
     get_prefect_max_related_resources,
     get_related_resource_budget,
+    get_submission_chunk_size,
 )
 
 ENV_VAR = "PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES"
+
+
+@dataclass
+class ChunkSizeCase:
+    name: str
+    configured_max: str
+    expected: int
+
+
+CHUNK_SIZE_CASES = [
+    ChunkSizeCase(name="one_floored_to_one", configured_max="1", expected=1),  # 1 // 2 == 0 without the floor
+    ChunkSizeCase(name="two_floored_to_one", configured_max="2", expected=1),
+    ChunkSizeCase(name="ten_halved", configured_max="10", expected=5),
+    ChunkSizeCase(name="default_halved", configured_max="500", expected=250),
+]
+
+
+@pytest.mark.parametrize("case", CHUNK_SIZE_CASES, ids=lambda case: case.name)
+def test_submission_chunk_size_is_floored_at_one(case: ChunkSizeCase, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(ENV_VAR, case.configured_max)
+    assert get_submission_chunk_size() == case.expected
 
 
 @dataclass
@@ -52,12 +74,12 @@ SURVIVAL_CASES = [
 def test_event_on_the_budget_survives_the_prefect_run_context_append(
     case: SurvivalCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An event emitted on the budget must still be accepted once Prefect has enlarged it.
+    """An event emitted on the budget must still carry its run context once Prefect has enlarged it.
 
-    Prefect's events worker extends the related list in place, which skips the client-side
-    validation, so the enlarged event is only ever checked by the Prefect API. Emitting on the
-    maximum rather than under it therefore produces an event the API refuses. The cases span both
-    sides of the reservation, so the floor is covered as well as the proportional part.
+    Prefect's events worker attaches only as many run-context resources as fit under the maximum
+    and drops the rest, so emitting on the maximum rather than under it costs the event the run
+    context it is filtered by. The cases span both sides of the reservation, so the floor is
+    covered as well as the proportional part.
     """
     monkeypatch.setenv(ENV_VAR, str(case.configured_max))
     with temporary_settings({PREFECT_SERVER_EVENTS_MAXIMUM_RELATED_RESOURCES: case.configured_max}):

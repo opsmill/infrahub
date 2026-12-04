@@ -1,14 +1,13 @@
-import { Icon } from "@iconify-icon/react";
 import type React from "react";
 import { useState } from "react";
 import type { TagProps } from "react-aria-components";
 
+import { Icon } from "@/shared/components/display/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
-import useFilters from "@/shared/hooks/useFilters";
 
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import type { NodeCore } from "@/entities/nodes/types";
-import type { AttributeSchema, RelationshipSchema } from "@/entities/schema/types";
+import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
+import type { NodeCore } from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
 
 import { FilterTag } from "./global-filter-tag";
 import { GlobalKindFilterForm } from "./global-kind-filter-form";
@@ -16,10 +15,9 @@ import { GlobalKindFilterForm } from "./global-kind-filter-form";
 interface FilterTagProps extends TagProps {
   label: React.ReactNode;
   name: string;
-  fieldSchema: AttributeSchema | RelationshipSchema;
 }
 
-export function GlobalKindFilter({ label, name, fieldSchema, ...props }: FilterTagProps) {
+export function GlobalKindFilter({ label, name, ...props }: FilterTagProps) {
   const [filters, setFilters] = useFilters();
   const [showFilters, setShowFilters] = useState(false);
 
@@ -43,37 +41,37 @@ export function GlobalKindFilter({ label, name, fieldSchema, ...props }: FilterT
         <PopoverTrigger className="flex h-6 items-center pl-1">
           <span>{label}</span>
 
-          <div className="ml-1 w-px self-stretch bg-gray-300" />
+          <div className="ml-1 w-px self-stretch bg-border-strong" />
 
           {(currentFilter?.value === undefined || currentFilter?.value === null) && (
             <Icon
               icon="mdi:plus-circle-outline"
-              className="mx-1 text-base text-gray-400 transition-all group-hover:text-custom-blue-700"
+              className="mx-1 text-base text-subtle-muted transition-all group-hover:text-accent"
             />
           )}
 
           {currentFilter?.value !== undefined && currentFilter?.value !== null && (
             <div
-              className="flex h-6 items-center gap-1 rounded-r-full px-1 transition-all hover:bg-gray-300"
+              className="flex h-6 items-center gap-1 rounded-r-full px-1 transition-all hover:bg-highlight"
               onClick={(event) => {
                 event.stopPropagation();
                 handleRemoveFilter(name);
               }}
             >
-              <div className="inline-flex items-center font-medium text-custom-blue-700">
+              <div className="inline-flex items-center font-medium text-accent">
                 {getFilterDisplayValue()}
               </div>
 
               <Icon
                 icon="mdi:close-circle-outline"
-                className="text-base text-gray-400 transition-all group-hover:text-custom-blue-700"
+                className="text-base text-subtle-muted transition-all group-hover:text-accent"
               />
             </div>
           )}
         </PopoverTrigger>
 
         <PopoverContent className="relative rounded-tl-none" align="start">
-          <div className="absolute -top-[1.8rem] -left-px rounded-t-md border border-gray-200 border-b-0 bg-white px-2 py-1">
+          <div className="absolute -top-filter-tab -left-px rounded-t-md border border-b-0 bg-input px-2 py-1">
             Filter by
             <span className="ml-1 font-semibold">{label}</span>
           </div>

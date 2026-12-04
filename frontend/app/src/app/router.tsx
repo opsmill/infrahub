@@ -4,8 +4,8 @@ import { Slide, ToastContainer } from "react-toastify";
 import { ReactAriaRouterProvider } from "@/app/providers/react-aria-router-provider";
 
 import { ErrorBoundaryRouter } from "@/shared/components/errors/error-boundary-router";
-import { ARTIFACT_OBJECT } from "@/shared/config/constants";
 
+import { ARTIFACT_OBJECT } from "@/entities/artifacts/domain/model/artifact";
 import { RequireAuth } from "@/entities/authentication/ui/require-auth";
 import { BranchesProvider } from "@/entities/branches/ui/branches-provider";
 import { SchemaProvider } from "@/entities/schema/ui/providers/schema-provider";
@@ -148,6 +148,10 @@ export const router = createBrowserRouter([
                             lazy: () => import("@/pages/objects/object-details/repository-objects"),
                           },
                           {
+                            path: "repository_commits",
+                            lazy: () => import("@/pages/objects/object-details/repository-commits"),
+                          },
+                          {
                             path: ":relationshipName",
                             lazy: () => import("@/pages/objects/object-details/relationship"),
                           },
@@ -187,6 +191,10 @@ export const router = createBrowserRouter([
                     element: <Navigate to="/profile" replace />,
                   },
                 ],
+              },
+              {
+                path: "/global-preferences",
+                lazy: () => import("@/pages/global-preferences"),
               },
               {
                 path: "/proposed-changes",
@@ -299,6 +307,9 @@ export const router = createBrowserRouter([
                         path: "resources/:resourceId",
                         lazy: () => import("@/pages/resource-manager/resource-allocation-details"),
                       },
+                      {
+                        path: "ranges/:rangeId",
+                      },
                     ],
                   },
                 ],
@@ -361,6 +372,11 @@ export const router = createBrowserRouter([
                                 path: "repository_objects",
                                 lazy: () =>
                                   import("@/pages/objects/object-details/repository-objects"),
+                              },
+                              {
+                                path: "repository_commits",
+                                lazy: () =>
+                                  import("@/pages/objects/object-details/repository-commits"),
                               },
                               {
                                 path: ":relationshipName",

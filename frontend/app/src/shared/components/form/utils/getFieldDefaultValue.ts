@@ -12,18 +12,21 @@ import type {
   AttributeValueFromUser,
   FormAttributeValue,
 } from "@/shared/components/form/type";
+import { makePoolSource } from "@/shared/components/form/utils/make-pool-source";
 
 import type { FieldSchema } from "@/entities/nodes/getObjectItemDisplayValue";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
 import type {
   NodeAttributeWithMetadata,
   NodeCore,
   NodeObject,
   NodeRelationshipOneWithMetadata,
-} from "@/entities/nodes/types";
-import { getSchema } from "@/entities/schema/domain/get-schema";
-import { isPoolSchema } from "@/entities/schema/utils/is-pool-schema";
-import { isTemplateSchema } from "@/entities/schema/utils/is-template-schema";
+} from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { NUMBER_POOL_KIND } from "@/entities/resource-manager/domain/model/pool";
+import { isPoolSchema } from "@/entities/schema/domain/rules/is-pool-schema";
+import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
+import { isTemplateSchema } from "@/entities/schema/domain/rules/is-template-schema";
+import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 
 export type GetFieldDefaultValue = {
   fieldSchema: FieldSchema;
@@ -158,12 +161,11 @@ const getDefaultValueFromPoolRelationship = (
   const poolNode = companionData.node;
 
   return {
-    source: {
-      type: "pool",
+    source: makePoolSource({
       id: poolNode.id,
       label: getNodeLabel(poolNode),
       kind: poolNode.__typename,
-    },
+    }),
     value: { from_pool: { id: poolNode.id } },
   };
 };
@@ -184,13 +186,26 @@ const getDefaultValueFromPool = (
 
   if (!source.id) return null;
 
+  const poolSource = makePoolSource({
+    id: source.id,
+    label: source.display_label || null,
+    kind: source.__typename,
+  });
+
+  if (poolSource.kind === NUMBER_POOL_KIND) {
+    return {
+      source: poolSource,
+      value: {
+        from_pool: {
+          id: source.id,
+          number: typeof currentField.value === "number" ? currentField.value : null,
+        },
+      },
+    };
+  }
+
   return {
-    source: {
-      type: "pool",
-      id: source.id,
-      label: source.display_label || null,
-      kind: source.__typename,
-    },
+    source: poolSource,
     value: currentField.value as unknown as AttributeValueFromPool["value"],
   };
 };
@@ -210,13 +225,12 @@ export const getDefaultValueFromTemplate = (
       const { schema: sourceSchema } = getSchema(currentField.source.__typename);
       if (sourceSchema && isPoolSchema(sourceSchema)) {
         return {
-          source: {
-            type: "pool",
+          source: makePoolSource({
             fromTemplate: true,
             id: currentField.source.id,
             label: getNodeLabel(currentField.source),
             kind: currentField.source.__typename,
-          },
+          }),
           value: { from_pool: { id: currentField.source.id } },
         };
       }
@@ -252,10 +266,12 @@ export const getDefaultValueFromTemplate = (
 export const getDefaultValueFromSchema = (
   fieldSchema: FieldSchema
 ): AttributeValueFromUser | null => {
-  return "default_value" in fieldSchema
-    ? {
-        source: { type: "schema" },
-        value: fieldSchema.default_value as AttributeValueFromUser["value"],
-      }
-    : null;
+  if (isRelationshipSchema(fieldSchema)) {
+    return null;
+  }
+
+  return {
+    source: { type: "schema" },
+    value: fieldSchema.default_value as AttributeValueFromUser["value"],
+  };
 };

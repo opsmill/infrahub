@@ -3,15 +3,11 @@ from __future__ import annotations
 import inspect
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generator
+from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.changelog.models import (
-    ChangelogRelationshipMapper,
-    RelationshipCardinalityManyChangelog,
-    RelationshipCardinalityOneChangelog,
-)
+from infrahub.core.changelog.relationship_mapper import ChangelogRelationshipMapper
 from infrahub.core.constants import InfrahubKind, MetadataOptions, RelationshipDirection, RelationshipStatus
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.order import METADATA_CREATED_AT, METADATA_UPDATED_AT, OrderModel
@@ -28,12 +24,17 @@ from infrahub.core.utils import extract_field_filters
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from uuid import UUID
 
     from neo4j.graph import Relationship as Neo4jRelationship
 
     from infrahub.constants.enums import OrderDirection
     from infrahub.core.branch import Branch
+    from infrahub.core.changelog.models import (
+        RelationshipCardinalityManyChangelog,
+        RelationshipCardinalityOneChangelog,
+    )
     from infrahub.core.node import Node
     from infrahub.core.relationship import Relationship
     from infrahub.core.schema import MainSchemaTypes, NodeSchema, RelationshipSchema
@@ -76,33 +77,15 @@ class NodePropertyData:
 @dataclass
 class RelationshipPeerData:
     branch: str
-
     source_id: UUID
-    """UUID of the Source Node."""
-
     source_db_id: str
-    """Internal DB ID of the Source Node."""
-
     source_kind: str
-    """Kind of the Source Node."""
-
     peer_id: UUID
-    """UUID of the Peer Node."""
-
     peer_db_id: str
-    """Internal DB ID of the Peer Node."""
-
     peer_kind: str
-    """Kind of the Peer Node."""
-
     properties: dict[str, FlagPropertyData | NodePropertyData]
-    """UUID of the Relationship Node."""
-
     rel_node_id: UUID
-    """UUID of the Relationship Node."""
-
     rel_node_db_id: str | None = None
-    """Internal DB ID of the Relationship Node."""
 
     rels: list[RelData] | None = None
     """Both relationships pointing at this Relationship Node."""
@@ -165,7 +148,7 @@ class RelationshipQuery(Query):
         schema: RelationshipSchema | None = None,
         branch: Branch | None = None,
         at: Timestamp | str | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         if not source and not source_id:
             raise ValueError("Either source or source_id must be provided.")
@@ -190,7 +173,7 @@ class RelationshipQuery(Query):
 
         self.rel = rel
         self.rel_id = rel_id
-        self.schema = schema or self.rel.schema
+        self.schema = schema or self.rel.schema  # type: ignore[misc]  # self.rel is type[Relationship] | Relationship | None
 
         if not branch and inspect.isclass(rel) and not hasattr(rel, "branch"):
             raise ValueError("Either an instance of Relationship or a valid branch must be provided.")
@@ -282,16 +265,16 @@ class RelationshipCreateQuery(RelationshipQuery):
 
     def __init__(
         self,
-        destination: Node = None,
+        destination: Node | None = None,
         destination_id: UUID | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         if not destination and not destination_id:
             raise ValueError("Either destination or destination_id must be provided.")
 
         super().__init__(destination=destination, destination_id=destination_id, **kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params["name"] = self.schema.identifier
         self.params["branch_support"] = self.schema.branch.value
 
@@ -314,7 +297,7 @@ class RelationshipCreateQuery(RelationshipQuery):
         self.params["rel_prop"] = self.get_relationship_properties_dict(
             status=RelationshipStatus.ACTIVE, user_id=self.user_id
         )
-        arrows = self.schema.get_query_arrows()
+        arrows = self.get_query_arrows(direction=self.schema.direction)
         r1 = f"{arrows.left.start}[r1:IS_RELATED $rel_prop ]{arrows.left.end}"
         r2 = f"{arrows.right.start}[r2:IS_RELATED $rel_prop ]{arrows.right.end}"
 
@@ -405,7 +388,7 @@ class RelationshipUpdatePropertyQuery(RelationshipQuery):
         self,
         flag_properties_to_update: dict[str, bool],
         node_properties_to_update: dict[str, str],
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         if not flag_properties_to_update and not node_properties_to_update:
             raise ValueError("Either flag_properties_to_update or node_properties_to_update must be set")
@@ -413,8 +396,8 @@ class RelationshipUpdatePropertyQuery(RelationshipQuery):
         self.node_properties_to_update = node_properties_to_update
         super().__init__(**kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
-        self.params["rel_node_id"] = self.rel_id or (self.rel.id if self.rel else None)
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        self.params["rel_node_id"] = self.rel_id or (self.rel.id if self.rel else None)  # type: ignore[misc]  # self.rel is type[Relationship] | Relationship | None
         self.params["branch"] = self.branch.name
         self.params["branch_level"] = self.branch.hierarchy_level
         self.params["user_id"] = self.user_id
@@ -564,7 +547,7 @@ class RelationshipDeleteQuery(RelationshipQuery):
     insert_return = False
     raise_error_if_empty = False
 
-    def __init__(self, source_branch: Branch, destination_branch: Branch, **kwargs) -> None:
+    def __init__(self, source_branch: Branch, destination_branch: Branch, **kwargs: Any) -> None:
         self.source_branch = source_branch
         self.destination_branch = destination_branch
         super().__init__(**kwargs)
@@ -574,9 +557,9 @@ class RelationshipDeleteQuery(RelationshipQuery):
                 "An instance of Relationship or a relationship ID must be provided to RelationshipDeleteQuery"
             )
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         rel_filter, rel_params = self.branch.get_query_filter_path(at=self.at, variable_name="edge")
-        self.params["rel_id"] = self.rel_id or self.rel.id
+        self.params["rel_id"] = self.rel_id or self.rel.id  # type: ignore[misc]  # self.rel is type[Relationship] | Relationship | None
         self.params["branch"] = self.branch.name
         self.params["rel_prop"] = self.get_relationship_properties_dict(
             status=RelationshipStatus.DELETED, user_id=self.user_id
@@ -585,7 +568,7 @@ class RelationshipDeleteQuery(RelationshipQuery):
         self.params["at"] = self.at.to_string()
         self.params.update(rel_params)
 
-        arrows = self.schema.get_query_arrows()
+        arrows = self.get_query_arrows(direction=self.schema.direction)
         r1 = f"{arrows.left.start}[r1:IS_RELATED $rel_prop ]{arrows.left.end}"
         r2 = f"{arrows.right.start}[r2:IS_RELATED $rel_prop ]{arrows.right.end}"
 
@@ -697,7 +680,7 @@ class RelationshipGetPeerQuery(Query):
         at: Timestamp | str | None = None,
         include_metadata: MetadataOptions = MetadataOptions.NONE,
         requested_order: OrderModel | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         if not source and not source_ids:
             raise ValueError("Either source or source_ids must be provided.")
@@ -951,7 +934,7 @@ RETURN updated_at, updated_by
             self.params.update(subquery_params)
             self.add_subquery(subquery=subquery, node_alias="peer")
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(
             at=self.at, branch_agnostic=self.branch_agnostic
         )
@@ -966,7 +949,7 @@ RETURN updated_at, updated_by
         self.params["peer_kind"] = self.schema.peer
         self.params["source_kind"] = self.source_kind
 
-        arrows = self.schema.get_query_arrows()
+        arrows = self.get_query_arrows(direction=self.schema.direction)
 
         path_str = f"{arrows.left.start}[r1:IS_RELATED]{arrows.left.end}(rl){arrows.right.start}[r2:IS_RELATED]{arrows.right.end}"
 
@@ -1038,6 +1021,7 @@ RETURN updated_at, updated_by
                 branch_filter=branch_filter,
                 branch=self.branch,
                 subquery_idx=filter_cnt,
+                branch_agnostic=self.branch_agnostic,
             )
             self.params.update(subquery_params)
 
@@ -1061,6 +1045,8 @@ RETURN updated_at, updated_by
         # ----------------------------------------------------------------------------
         await self._add_peer_order_by(db=db, peer_schema=peer_schema, branch_filter=branch_filter)
         self.order_by.append("peer.uuid ASC")
+        # Source nodes can share a peer, and a read in pages needs a total order to not skip rows.
+        self.order_by.append("source_node.uuid ASC")
 
     def get_peer_ids(self) -> list[str]:
         """Return a list of UUID of nodes associated with this relationship."""
@@ -1140,7 +1126,7 @@ class RelationshipGetByIdentifierQuery(Query):
         identifiers: list[str] | None = None,
         full_identifiers: list[FullRelationshipIdentifier] | None = None,
         excluded_namespaces: list[str] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         if (not identifiers and not full_identifiers) or (identifiers and full_identifiers):
             raise ValueError("one and only one of identifiers or full_identifiers is required")
@@ -1153,13 +1139,9 @@ class RelationshipGetByIdentifierQuery(Query):
             self.full_identifiers = []
         self.excluded_namespaces = excluded_namespaces or []
 
-        # Always exclude relationships with internal nodes
-        if "Internal" not in self.excluded_namespaces:
-            self.excluded_namespaces.append("Internal")
-
         super().__init__(**kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params["identifiers"] = self.identifiers
         self.params["full_identifiers"] = [
             [full_id.source_kind, full_id.identifier, full_id.destination_kind] for full_id in self.full_identifiers
@@ -1234,7 +1216,7 @@ class RelationshipCountPerNodeQuery(Query):
         node_ids: list[str],
         identifier: str,
         direction: RelationshipDirection,
-        **kwargs,
+        **kwargs: Any,
     ) -> None:
         self.node_ids = node_ids
         self.identifier = identifier
@@ -1242,7 +1224,7 @@ class RelationshipCountPerNodeQuery(Query):
 
         super().__init__(**kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string())
         self.params.update(branch_params)
 
@@ -1337,11 +1319,11 @@ class RelationshipDeleteAllQuery(Query):
     type = QueryType.WRITE
     insert_return = False
 
-    def __init__(self, node_id: str, **kwargs) -> None:
+    def __init__(self, node_id: str, **kwargs: Any) -> None:
         self.node_id = node_id
         super().__init__(**kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
         self.params["source_id"] = kwargs["node_id"]
         self.params["branch"] = self.branch.name
         self.params["user_id"] = self.user_id
@@ -1381,10 +1363,15 @@ class RelationshipDeleteAllQuery(Query):
 
         for arrow_left, arrow_right in (("<-", "-"), ("-", "->")):
             for edge_type in edge_types:
+                # Resolve the latest edge to each peer and close it
                 sub_query = """
                     CALL (rl) {
                         MATCH (rl)%(arrow_left)s[active_edge:%(edge_type)s]%(arrow_right)s(n)
-                        WHERE %(active_rel_filter)s AND active_edge.status ="active"
+                        WHERE %(active_rel_filter)s
+                        WITH rl, active_edge, n
+                        ORDER BY %(id_func)s(rl), %(id_func)s(n), active_edge.from DESC
+                        WITH rl, n, head(collect(active_edge)) AS active_edge
+                        WHERE active_edge.status = "active"
                         CREATE (rl)%(arrow_left)s[deleted_edge:%(edge_type)s $rel_prop]%(arrow_right)s(n)
                         SET deleted_edge.hierarchy = active_edge.hierarchy
                         WITH active_edge, n
@@ -1396,6 +1383,7 @@ class RelationshipDeleteAllQuery(Query):
                     "arrow_right": arrow_right,
                     "active_rel_filter": active_rel_filter,
                     "edge_type": edge_type,
+                    "id_func": db.get_id_function_name(),
                 }
 
                 self.add_to_query(sub_query)
@@ -1466,14 +1454,17 @@ class RelationshipDeleteAllQuery(Query):
     def get_deleted_relationships_changelog(
         self, node_schema: NodeSchema
     ) -> list[RelationshipCardinalityOneChangelog | RelationshipCardinalityManyChangelog]:
-        rel_identifier_to_changelog_mapper: dict[str, ChangelogRelationshipMapper] = {}
+        # Both sides of a hierarchy share one identifier, so it cannot be the key.
+        rel_name_to_changelog_mapper: dict[str, ChangelogRelationshipMapper] = {}
 
         for item in self.get_data():
             if item.uuid == self.node_id:
                 continue
 
             deleted_rel_schemas = [
-                rel_schema for rel_schema in node_schema.relationships if rel_schema.identifier == item.rel_identifier
+                rel_schema
+                for rel_schema in node_schema.relationships
+                if rel_schema.get_identifier() == item.rel_identifier
             ]
 
             if len(deleted_rel_schemas) == 0:
@@ -1495,14 +1486,14 @@ class RelationshipDeleteAllQuery(Query):
                 deleted_rel_schema = deleted_rel_schemas[0]
 
             try:
-                changelog_mapper = rel_identifier_to_changelog_mapper[item.rel_identifier]
+                changelog_mapper = rel_name_to_changelog_mapper[deleted_rel_schema.name]
             except KeyError:
                 changelog_mapper = ChangelogRelationshipMapper(schema=deleted_rel_schema)
-                rel_identifier_to_changelog_mapper[item.rel_identifier] = changelog_mapper
+                rel_name_to_changelog_mapper[deleted_rel_schema.name] = changelog_mapper
 
             changelog_mapper.delete_relationship(peer_id=item.uuid, peer_kind=item.kind, rel_schema=deleted_rel_schema)
 
-        return [changelog_mapper.changelog for changelog_mapper in rel_identifier_to_changelog_mapper.values()]
+        return [changelog_mapper.changelog for changelog_mapper in rel_name_to_changelog_mapper.values()]
 
 
 class GetAllPeersIds(Query):
@@ -1512,12 +1503,12 @@ class GetAllPeersIds(Query):
     type: QueryType = QueryType.READ
     insert_return = False
 
-    def __init__(self, node_id: str, exclude_identifiers: list[str], **kwargs) -> None:
+    def __init__(self, node_id: str, exclude_identifiers: list[str], **kwargs: Any) -> None:
         self.node_id = node_id
         self.exclude_identifiers = exclude_identifiers
         super().__init__(**kwargs)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs) -> None:  # noqa: ARG002
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params["source_id"] = kwargs["node_id"]
         self.params["branch"] = self.branch.name
         self.params["exclude_identifiers"] = self.exclude_identifiers

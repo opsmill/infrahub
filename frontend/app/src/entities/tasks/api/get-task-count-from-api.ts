@@ -1,6 +1,6 @@
-import { graphql, type VariablesOf } from "gql.tada";
+import { graphql, graphqlClient, type VariablesOf } from "@/shared/api/graphql/client";
 
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import type { TaskRequestOptions } from "@/entities/tasks/api/get-task-list-from-api";
 
 const TASK_COUNT = graphql(`
   query TASK_COUNT(
@@ -22,9 +22,13 @@ const TASK_COUNT = graphql(`
 
 export interface GetTaskCountFromApiParams extends VariablesOf<typeof TASK_COUNT> {}
 
-export function getTaskCountFromApi(variables?: GetTaskCountFromApiParams) {
+export function getTaskCountFromApi(
+  variables?: GetTaskCountFromApiParams,
+  { silenceErrors = false }: TaskRequestOptions = {}
+) {
   return graphqlClient.query({
     query: TASK_COUNT,
     variables,
+    context: silenceErrors ? { processErrorMessage: () => {} } : undefined,
   });
 }

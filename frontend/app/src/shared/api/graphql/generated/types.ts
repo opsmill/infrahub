@@ -12,7 +12,7 @@ export type Scalars = {
    * `BigInt` is not constrained to 32-bit like the `Int` type and thus is a less
    * compatible type.
    */
-  BigInt: { input: string; output: string; }
+  BigInt: { input: number; output: number; }
   /**
    * The `DateTime` scalar type represents a DateTime
    * value as specified by
@@ -275,6 +275,7 @@ export type Branch = {
   created_at: Maybe<Scalars['String']['output']>;
   description: Maybe<Scalars['String']['output']>;
   graph_version: Maybe<Scalars['Int']['output']>;
+  /** @deprecated Use schema_differs_from_default_branch instead. has_schema_changes is scheduled for removal in Infrahub 1.14.0. */
   has_schema_changes: Maybe<Scalars['Boolean']['output']>;
   id: Scalars['String']['output'];
   is_default: Maybe<Scalars['Boolean']['output']>;
@@ -282,6 +283,7 @@ export type Branch = {
   is_isolated: Maybe<Scalars['Boolean']['output']>;
   name: Scalars['String']['output'];
   origin_branch: Maybe<Scalars['String']['output']>;
+  schema_differs_from_default_branch: Maybe<Scalars['Boolean']['output']>;
   status: BranchStatus;
   sync_with_git: Maybe<Scalars['Boolean']['output']>;
 };
@@ -294,12 +296,14 @@ export type BranchCreate = {
 };
 
 export type BranchCreateInput = {
+  /** @deprecated branched_from is set by the server and cannot be provided. Will be removed after version 1.12. */
   branched_from?: InputMaybe<Scalars['String']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
   id?: InputMaybe<Scalars['String']['input']>;
-  /** @deprecated Non isolated mode is not supported anymore */
+  /** @deprecated Non-isolated mode is not supported anymore. Will be removed after version 1.12. */
   is_isolated?: InputMaybe<Scalars['Boolean']['input']>;
   name: Scalars['String']['input'];
+  /** @deprecated Branches can only be created from the default branch. Will be removed after version 1.12. */
   origin_branch?: InputMaybe<Scalars['String']['input']>;
   sync_with_git?: InputMaybe<Scalars['Boolean']['input']>;
 };
@@ -460,6 +464,7 @@ export type BranchRelativePermissionDecision = typeof BranchRelativePermissionDe
 export const BranchStatus = {
   DELETING: 'DELETING',
   MERGED: 'MERGED',
+  MERGE_FAILED: 'MERGE_FAILED',
   MERGING: 'MERGING',
   NEED_REBASE: 'NEED_REBASE',
   NEED_UPGRADE_REBASE: 'NEED_UPGRADE_REBASE',
@@ -2521,6 +2526,8 @@ export type CoreArtifactDefinition = CoreNode & CoreTaskTarget & {
   /** None */
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -2697,6 +2704,8 @@ export type CoreArtifactDefinitionCreateInput = {
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -2728,6 +2737,8 @@ export type CoreArtifactDefinitionUpdateInput = {
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -2754,6 +2765,8 @@ export type CoreArtifactDefinitionUpsertInput = {
   /** MIME type of the generated artifacts */
   content_type?: InputMaybe<TextAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -6261,6 +6274,10 @@ export type CoreGeneratorDefinition = CoreNode & CoreTaskTarget & {
   class_name: Maybe<TextAttribute>;
   /** Whether to convert the GraphQL response to SDK objects */
   convert_query_response: Maybe<CheckboxAttribute>;
+  /** Canonical repo-relative paths feeding this generator's output. Null falls back to legacy file gate. */
+  dependencies: Maybe<ListAttribute>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete: Maybe<CheckboxAttribute>;
   /** None */
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
@@ -6270,6 +6287,8 @@ export type CoreGeneratorDefinition = CoreNode & CoreTaskTarget & {
   execute_in_proposed_change: Maybe<CheckboxAttribute>;
   /** Path to the Python file containing the generator class (required) */
   file_path: Maybe<TextAttribute>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -6426,6 +6445,10 @@ export type CoreGeneratorDefinitionCreateInput = {
   class_name?: InputMaybe<TextAttributeCreate>;
   /** Whether to convert the GraphQL response to SDK objects */
   convert_query_response?: InputMaybe<CheckboxAttributeCreate>;
+  /** Canonical repo-relative paths feeding this generator's output. Null falls back to legacy file gate. */
+  dependencies?: InputMaybe<ListAttributeCreate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Whether to run this generator after a merge */
   execute_after_merge?: InputMaybe<CheckboxAttributeCreate>;
@@ -6433,6 +6456,8 @@ export type CoreGeneratorDefinitionCreateInput = {
   execute_in_proposed_change?: InputMaybe<CheckboxAttributeCreate>;
   /** Path to the Python file containing the generator class */
   file_path?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -6464,6 +6489,10 @@ export type CoreGeneratorDefinitionUpdateInput = {
   class_name?: InputMaybe<TextAttributeUpdate>;
   /** Whether to convert the GraphQL response to SDK objects */
   convert_query_response?: InputMaybe<CheckboxAttributeUpdate>;
+  /** Canonical repo-relative paths feeding this generator's output. Null falls back to legacy file gate. */
+  dependencies?: InputMaybe<ListAttributeUpdate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Whether to run this generator after a merge */
   execute_after_merge?: InputMaybe<CheckboxAttributeUpdate>;
@@ -6471,6 +6500,8 @@ export type CoreGeneratorDefinitionUpdateInput = {
   execute_in_proposed_change?: InputMaybe<CheckboxAttributeUpdate>;
   /** Path to the Python file containing the generator class */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -6497,6 +6528,10 @@ export type CoreGeneratorDefinitionUpsertInput = {
   class_name?: InputMaybe<TextAttributeUpdate>;
   /** Whether to convert the GraphQL response to SDK objects */
   convert_query_response?: InputMaybe<CheckboxAttributeUpdate>;
+  /** Canonical repo-relative paths feeding this generator's output. Null falls back to legacy file gate. */
+  dependencies?: InputMaybe<ListAttributeUpdate>;
+  /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
+  dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   /** Whether to run this generator after a merge */
   execute_after_merge?: InputMaybe<CheckboxAttributeUpdate>;
@@ -6504,6 +6539,8 @@ export type CoreGeneratorDefinitionUpsertInput = {
   execute_in_proposed_change?: InputMaybe<CheckboxAttributeUpdate>;
   /** Path to the Python file containing the generator class */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   instances?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -7207,6 +7244,8 @@ export type CoreGenericAccountUpdateInput = {
 /** A Git Repository integrated with Infrahub */
 export type CoreGenericRepository = {
   checks: NestedPaginatedCoreCheckDefinition;
+  /** Current commit hash being tracked */
+  commit: Maybe<TextAttribute>;
   credential: NestedEdgedCoreCredential;
   /** Description of the repository */
   description: Maybe<TextAttribute>;
@@ -7219,6 +7258,12 @@ export type CoreGenericRepository = {
   id: Maybe<Scalars['String']['output']>;
   /** Internal status of the repository on this branch */
   internal_status: Maybe<Dropdown>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at: Maybe<TextAttribute>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit: Maybe<TextAttribute>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit: Maybe<TextAttribute>;
   /** URL or path to the Git repository */
   location: Maybe<TextAttribute>;
   member_of_groups: NestedPaginatedCoreGroup;
@@ -7227,6 +7272,8 @@ export type CoreGenericRepository = {
   /** Connectivity status of the repository */
   operational_status: Maybe<Dropdown>;
   queries: NestedPaginatedCoreGraphQlQuery;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count: Maybe<NumberAttribute>;
   subscriber_of_groups: NestedPaginatedCoreGroup;
   /** Current synchronization status of the repository */
   sync_status: Maybe<Dropdown>;
@@ -7290,6 +7337,16 @@ export type CoreGenericRepositoryGeneratorsArgs = {
   convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -7313,6 +7370,11 @@ export type CoreGenericRepositoryGeneratorsArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -7417,6 +7479,11 @@ export type CoreGenericRepositoryQueriesArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -7531,6 +7598,11 @@ export type CoreGenericRepositoryTransformationsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -7562,6 +7634,8 @@ export type CoreGenericRepositoryUpdate = {
 
 export type CoreGenericRepositoryUpdateInput = {
   checks?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Current commit hash being tracked */
+  commit?: InputMaybe<TextAttributeUpdate>;
   credential?: InputMaybe<RelatedNodeInput>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
@@ -7571,6 +7645,12 @@ export type CoreGenericRepositoryUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeUpdate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -7579,6 +7659,8 @@ export type CoreGenericRepositoryUpdateInput = {
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
@@ -7763,6 +7845,8 @@ export type CoreGraphQlQuery = CoreNode & {
   /** None */
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** total number of fields requested in the query */
   height: Maybe<NumberAttribute>;
   /** Human friendly identifier */
@@ -7922,6 +8006,8 @@ export type CoreGraphQlQueryCreate = {
 
 export type CoreGraphQlQueryCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   name?: InputMaybe<TextAttributeCreate>;
@@ -8170,6 +8256,8 @@ export type CoreGraphQlQueryUpdate = {
 
 export type CoreGraphQlQueryUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -8191,6 +8279,8 @@ export type CoreGraphQlQueryUpsert = {
 
 export type CoreGraphQlQueryUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -10841,9 +10931,14 @@ export type CoreNodeUpdateInput = {
 /** A pool of number resources */
 export type CoreNumberPool = CoreNode & CoreResourcePool & LineageSource & {
   __typename: 'CoreNumberPool';
+  /** Ordered fields that divide the pool's space, each as {id, name}: the field's schema id on the default branch and its name */
+  allocation_scope: Maybe<ListAttribute>;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
-  /** The end range for the pool (required) */
+  /**
+   * The end of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated end_range is deprecated, use ranges instead
+   */
   end_range: Maybe<NumberAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
@@ -10857,7 +10952,11 @@ export type CoreNumberPool = CoreNode & CoreResourcePool & LineageSource & {
   node_attribute: Maybe<TextAttribute>;
   /** Defines how this number pool was created */
   pool_type: Maybe<TextAttribute>;
-  /** The start range for the pool (required) */
+  ranges: NestedPaginatedCoreNumberPoolRange;
+  /**
+   * The start of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated start_range is deprecated, use ranges instead
+   */
   start_range: Maybe<NumberAttribute>;
   subscriber_of_groups: NestedPaginatedCoreGroup;
 };
@@ -10893,6 +10992,34 @@ export type CoreNumberPoolMember_Of_GroupsArgs = {
   name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   order?: InputMaybe<OrderInput>;
+};
+
+
+/** A pool of number resources */
+export type CoreNumberPoolRangesArgs = {
+  allocation_weight__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  allocation_weight__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  allocation_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
+  allocation_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
+  allocation_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  end__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  end__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  end__source__id?: InputMaybe<Scalars['ID']['input']>;
+  end__value?: InputMaybe<Scalars['BigInt']['input']>;
+  end__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  start__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  start__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  start__source__id?: InputMaybe<Scalars['ID']['input']>;
+  start__value?: InputMaybe<Scalars['BigInt']['input']>;
+  start__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
 };
 
 
@@ -10936,8 +11063,13 @@ export type CoreNumberPoolCreate = {
 };
 
 export type CoreNumberPoolCreateInput = {
+  /** Ordered fields that divide the pool's space, each as {id, name}: the field's schema id on the default branch and its name */
+  allocation_scope?: InputMaybe<ListAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
-  /** The end range for the pool */
+  /**
+   * The end of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated end_range is deprecated, use ranges instead
+   */
   end_range?: InputMaybe<NumberAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -10946,7 +11078,11 @@ export type CoreNumberPoolCreateInput = {
   node?: InputMaybe<TextAttributeCreate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeCreate>;
-  /** The start range for the pool */
+  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  /**
+   * The start of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated start_range is deprecated, use ranges instead
+   */
   start_range?: InputMaybe<NumberAttributeCreate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
@@ -10957,6 +11093,159 @@ export type CoreNumberPoolDelete = {
   ok: Maybe<Scalars['Boolean']['output']>;
 };
 
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRange = CoreNode & CoreWeightedPoolResource & {
+  __typename: 'CoreNumberPoolRange';
+  /** Weight determines allocation priority, resources with higher values are selected first. */
+  allocation_weight: Maybe<NumberAttribute>;
+  display_label: Maybe<Scalars['String']['output']>;
+  /** The last number of the range, included */
+  end: Maybe<NumberAttribute>;
+  /** Human friendly identifier */
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  /** Unique identifier */
+  id: Scalars['String']['output'];
+  member_of_groups: NestedPaginatedCoreGroup;
+  pool: NestedEdgedCoreNumberPool;
+  /** The first number of the range, included */
+  start: Maybe<NumberAttribute>;
+  subscriber_of_groups: NestedPaginatedCoreGroup;
+};
+
+
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRangeMember_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRangeSubscriber_Of_GroupsArgs = {
+  description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  description__value?: InputMaybe<Scalars['String']['input']>;
+  description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  group_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  group_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  group_type__value?: InputMaybe<Scalars['String']['input']>;
+  group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  label__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  label__source__id?: InputMaybe<Scalars['ID']['input']>;
+  label__value?: InputMaybe<Scalars['String']['input']>;
+  label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+};
+
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRangeCreate = {
+  __typename: 'CoreNumberPoolRangeCreate';
+  object: Maybe<CoreNumberPoolRange>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreNumberPoolRangeCreateInput = {
+  /** Weight determines allocation priority, resources with higher values are selected first. */
+  allocation_weight?: InputMaybe<NumberAttributeCreate>;
+  /** The last number of the range, included */
+  end?: InputMaybe<NumberAttributeCreate>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  pool?: InputMaybe<RelatedNodeInput>;
+  /** The first number of the range, included */
+  start?: InputMaybe<NumberAttributeCreate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRangeDelete = {
+  __typename: 'CoreNumberPoolRangeDelete';
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRangeUpdate = {
+  __typename: 'CoreNumberPoolRangeUpdate';
+  object: Maybe<CoreNumberPoolRange>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreNumberPoolRangeUpdateInput = {
+  /** Weight determines allocation priority, resources with higher values are selected first. */
+  allocation_weight?: InputMaybe<NumberAttributeUpdate>;
+  /** The last number of the range, included */
+  end?: InputMaybe<NumberAttributeUpdate>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  pool?: InputMaybe<RelatedNodeInput>;
+  /** The first number of the range, included */
+  start?: InputMaybe<NumberAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
+/** A range of numbers a number pool allocates from */
+export type CoreNumberPoolRangeUpsert = {
+  __typename: 'CoreNumberPoolRangeUpsert';
+  object: Maybe<CoreNumberPoolRange>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+};
+
+export type CoreNumberPoolRangeUpsertInput = {
+  /** Weight determines allocation priority, resources with higher values are selected first. */
+  allocation_weight?: InputMaybe<NumberAttributeUpdate>;
+  /** The last number of the range, included */
+  end?: InputMaybe<NumberAttributeUpdate>;
+  hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  pool?: InputMaybe<RelatedNodeInput>;
+  /** The first number of the range, included */
+  start?: InputMaybe<NumberAttributeUpdate>;
+  subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+};
+
 /** A pool of number resources */
 export type CoreNumberPoolUpdate = {
   __typename: 'CoreNumberPoolUpdate';
@@ -10965,8 +11254,13 @@ export type CoreNumberPoolUpdate = {
 };
 
 export type CoreNumberPoolUpdateInput = {
+  /** Ordered fields that divide the pool's space, each as {id, name}: the field's schema id on the default branch and its name */
+  allocation_scope?: InputMaybe<ListAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
-  /** The end range for the pool */
+  /**
+   * The end of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated end_range is deprecated, use ranges instead
+   */
   end_range?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
@@ -10976,7 +11270,11 @@ export type CoreNumberPoolUpdateInput = {
   node?: InputMaybe<TextAttributeUpdate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeUpdate>;
-  /** The start range for the pool */
+  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  /**
+   * The start of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated start_range is deprecated, use ranges instead
+   */
   start_range?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
@@ -10989,8 +11287,13 @@ export type CoreNumberPoolUpsert = {
 };
 
 export type CoreNumberPoolUpsertInput = {
+  /** Ordered fields that divide the pool's space, each as {id, name}: the field's schema id on the default branch and its name */
+  allocation_scope?: InputMaybe<ListAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
-  /** The end range for the pool */
+  /**
+   * The end of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated end_range is deprecated, use ranges instead
+   */
   end_range?: InputMaybe<NumberAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
@@ -11000,7 +11303,11 @@ export type CoreNumberPoolUpsertInput = {
   node?: InputMaybe<TextAttributeUpdate>;
   /** The attribute of the selected model */
   node_attribute?: InputMaybe<TextAttributeUpdate>;
-  /** The start range for the pool */
+  ranges?: InputMaybe<Array<NumberPoolRangeInput>>;
+  /**
+   * The start of the pool's single range. Null unless the pool holds exactly one range.
+   * @deprecated start_range is deprecated, use ranges instead
+   */
   start_range?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
@@ -12204,6 +12511,12 @@ export type CoreReadOnlyRepository = CoreGenericRepository & CoreNode & CoreTask
   id: Scalars['String']['output'];
   /** Internal status of the repository on this branch */
   internal_status: Maybe<Dropdown>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at: Maybe<TextAttribute>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit: Maybe<TextAttribute>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit: Maybe<TextAttribute>;
   /** URL or path to the Git repository */
   location: Maybe<TextAttribute>;
   member_of_groups: NestedPaginatedCoreGroup;
@@ -12214,6 +12527,8 @@ export type CoreReadOnlyRepository = CoreGenericRepository & CoreNode & CoreTask
   queries: NestedPaginatedCoreGraphQlQuery;
   /** Git reference (branch or tag) to track */
   ref: Maybe<TextAttribute>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count: Maybe<NumberAttribute>;
   subscriber_of_groups: NestedPaginatedCoreGroup;
   /** Current synchronization status of the repository */
   sync_status: Maybe<Dropdown>;
@@ -12277,6 +12592,16 @@ export type CoreReadOnlyRepositoryGeneratorsArgs = {
   convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -12300,6 +12625,11 @@ export type CoreReadOnlyRepositoryGeneratorsArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -12404,6 +12734,11 @@ export type CoreReadOnlyRepositoryQueriesArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -12518,6 +12853,11 @@ export type CoreReadOnlyRepositoryTransformationsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -12559,6 +12899,12 @@ export type CoreReadOnlyRepositoryCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeCreate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeCreate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeCreate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeCreate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeCreate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -12569,6 +12915,8 @@ export type CoreReadOnlyRepositoryCreateInput = {
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeCreate>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeCreate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeCreate>;
@@ -12602,6 +12950,12 @@ export type CoreReadOnlyRepositoryUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeUpdate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -12612,6 +12966,8 @@ export type CoreReadOnlyRepositoryUpdateInput = {
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeUpdate>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
@@ -12639,6 +12995,12 @@ export type CoreReadOnlyRepositoryUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeUpdate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -12649,6 +13011,8 @@ export type CoreReadOnlyRepositoryUpsertInput = {
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Git reference (branch or tag) to track */
   ref?: InputMaybe<TextAttributeUpdate>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
@@ -12663,8 +13027,26 @@ export type CoreRepository = CoreGenericRepository & CoreNode & CoreTaskTarget &
   /** Current commit hash being tracked */
   commit: Maybe<TextAttribute>;
   credential: NestedEdgedCoreCredential;
-  /** Default branch name in the Git repository */
+  /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch: Maybe<TextAttribute>;
+  /** Message of the last failed push, import or release step, with credentials removed. */
+  delivery_error: Maybe<TextAttribute>;
+  /** Why the last push to the remote, or the import that follows it, failed. */
+  delivery_failure_cause: Maybe<Dropdown>;
+  /** Definitions and Python computed attributes held until a release after a push or an abandonment. */
+  delivery_held_regeneration: Maybe<JsonAttribute>;
+  /** Who abandoned the last pending pushes, when, and which merged changes were dropped. */
+  delivery_last_abandonment: Maybe<JsonAttribute>;
+  /** Commit of the last push that reached the remote. */
+  delivery_last_delivered_commit: Maybe<TextAttribute>;
+  /** Times when the push attempt started and last moved, and when the next automatic retry is due. */
+  delivery_progress: Maybe<JsonAttribute>;
+  /** Merged changes that wait to be pushed to the remote, in merge order. */
+  delivery_queue: Maybe<JsonAttribute>;
+  /** A pushed commit that a rewrite of the remote branch history discarded. */
+  delivery_reverted: Maybe<JsonAttribute>;
+  /** Whether merged changes wait to be pushed to the remote, and whether a user must act. */
+  delivery_status: Maybe<Dropdown>;
   /** Description of the repository */
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
@@ -12676,6 +13058,12 @@ export type CoreRepository = CoreGenericRepository & CoreNode & CoreTaskTarget &
   id: Scalars['String']['output'];
   /** Internal status of the repository on this branch */
   internal_status: Maybe<Dropdown>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at: Maybe<TextAttribute>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit: Maybe<TextAttribute>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit: Maybe<TextAttribute>;
   /** URL or path to the Git repository */
   location: Maybe<TextAttribute>;
   member_of_groups: NestedPaginatedCoreGroup;
@@ -12684,6 +13072,8 @@ export type CoreRepository = CoreGenericRepository & CoreNode & CoreTaskTarget &
   /** Connectivity status of the repository */
   operational_status: Maybe<Dropdown>;
   queries: NestedPaginatedCoreGraphQlQuery;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count: Maybe<NumberAttribute>;
   subscriber_of_groups: NestedPaginatedCoreGroup;
   /** Current synchronization status of the repository */
   sync_status: Maybe<Dropdown>;
@@ -12747,6 +13137,16 @@ export type CoreRepositoryGeneratorsArgs = {
   convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -12770,6 +13170,11 @@ export type CoreRepositoryGeneratorsArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -12874,6 +13279,11 @@ export type CoreRepositoryQueriesArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -12988,6 +13398,11 @@ export type CoreRepositoryTransformationsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -13022,7 +13437,7 @@ export type CoreRepositoryCreateInput = {
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeCreate>;
   credential?: InputMaybe<RelatedNodeInput>;
-  /** Default branch name in the Git repository */
+  /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeCreate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeCreate>;
@@ -13031,6 +13446,12 @@ export type CoreRepositoryCreateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeCreate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeCreate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeCreate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeCreate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeCreate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -13039,6 +13460,8 @@ export type CoreRepositoryCreateInput = {
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeCreate>;
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeCreate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeCreate>;
@@ -13286,7 +13709,7 @@ export type CoreRepositoryUpdateInput = {
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
   credential?: InputMaybe<RelatedNodeInput>;
-  /** Default branch name in the Git repository */
+  /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeUpdate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
@@ -13296,6 +13719,12 @@ export type CoreRepositoryUpdateInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeUpdate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -13304,6 +13733,8 @@ export type CoreRepositoryUpdateInput = {
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
@@ -13323,7 +13754,7 @@ export type CoreRepositoryUpsertInput = {
   /** Current commit hash being tracked */
   commit?: InputMaybe<TextAttributeUpdate>;
   credential?: InputMaybe<RelatedNodeInput>;
-  /** Default branch name in the Git repository */
+  /** Remote branch that Infrahub maps onto its own default branch. Need not be the remote default branch. */
   default_branch?: InputMaybe<TextAttributeUpdate>;
   /** Description of the repository */
   description?: InputMaybe<TextAttributeUpdate>;
@@ -13333,6 +13764,12 @@ export type CoreRepositoryUpsertInput = {
   id?: InputMaybe<Scalars['String']['input']>;
   /** Internal status of the repository on this branch */
   internal_status?: InputMaybe<TextAttributeUpdate>;
+  /** When Infrahub detected the last rewrite of this branch */
+  last_rewrite_at?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub moved this branch onto after the last rewrite */
+  last_rewrite_commit?: InputMaybe<TextAttributeUpdate>;
+  /** The commit Infrahub had imported on this branch before the last rewrite */
+  last_rewrite_previous_commit?: InputMaybe<TextAttributeUpdate>;
   /** URL or path to the Git repository */
   location?: InputMaybe<TextAttributeUpdate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -13341,6 +13778,8 @@ export type CoreRepositoryUpsertInput = {
   /** Connectivity status of the repository */
   operational_status?: InputMaybe<TextAttributeUpdate>;
   queries?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** How many rewrites this branch has seen, including those on the default branch before this branch was created */
+  rewrite_count?: InputMaybe<NumberAttributeUpdate>;
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
   /** Current synchronization status of the repository */
   sync_status?: InputMaybe<TextAttributeUpdate>;
@@ -15230,6 +15669,8 @@ export type CoreTransformJinja2 = CoreNode & CoreTransformation & {
   dependencies_complete: Maybe<CheckboxAttribute>;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -15268,6 +15709,11 @@ export type CoreTransformJinja2Artifact_DefinitionsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -15388,6 +15834,8 @@ export type CoreTransformJinja2CreateInput = {
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
   dependencies_complete?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -15422,6 +15870,8 @@ export type CoreTransformJinja2UpdateInput = {
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
   dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
@@ -15451,6 +15901,8 @@ export type CoreTransformJinja2UpsertInput = {
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
   dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
@@ -15482,6 +15934,8 @@ export type CoreTransformPython = CoreNode & CoreTransformation & {
   display_label: Maybe<Scalars['String']['output']>;
   /** Path to the Python file in the repository (required) */
   file_path: Maybe<TextAttribute>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -15518,6 +15972,11 @@ export type CoreTransformPythonArtifact_DefinitionsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -15644,6 +16103,8 @@ export type CoreTransformPythonCreateInput = {
   description?: InputMaybe<TextAttributeCreate>;
   /** Path to the Python file in the repository */
   file_path?: InputMaybe<TextAttributeCreate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeCreate>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeCreate>;
   member_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
@@ -15682,6 +16143,8 @@ export type CoreTransformPythonUpdateInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   /** Path to the Python file in the repository */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
@@ -15715,6 +16178,8 @@ export type CoreTransformPythonUpsertInput = {
   description?: InputMaybe<TextAttributeUpdate>;
   /** Path to the Python file in the repository */
   file_path?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
@@ -15737,6 +16202,8 @@ export type CoreTransformation = {
   dependencies_complete: Maybe<CheckboxAttribute>;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -15773,6 +16240,11 @@ export type CoreTransformationArtifact_DefinitionsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -15893,6 +16365,8 @@ export type CoreTransformationUpdateInput = {
   /** True when the dependency closure can be trusted. False when auto-detection found unresolved references. */
   dependencies_complete?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
+  /** Content hash of the definition's inputs, recomputed on each import */
+  fingerprint?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
   label?: InputMaybe<TextAttributeUpdate>;
@@ -16662,6 +17136,16 @@ export type CoreWeightedPoolResourceUpdateInput = {
   subscriber_of_groups?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
 };
 
+/** Semantic date-format keys. The stored date_format is one of these keys (not a rendering pattern); each client maps the key to its own formatter. Single source of truth for the value on Preference.date_format. */
+export const DateFormat = {
+  EU_DATETIME: 'EU_DATETIME',
+  ISO_8601: 'ISO_8601',
+  ISO_DATETIME: 'ISO_DATETIME',
+  ISO_DATETIME_SECONDS: 'ISO_DATETIME_SECONDS',
+  US_12H: 'US_12H'
+} as const;
+
+export type DateFormat = typeof DateFormat[keyof typeof DateFormat];
 export type DeleteInput = {
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   id?: InputMaybe<Scalars['String']['input']>;
@@ -17227,6 +17711,13 @@ export type EdgedCoreNumberPool = {
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
+/** A range of numbers a number pool allocates from */
+export type EdgedCoreNumberPoolRange = {
+  __typename: 'EdgedCoreNumberPoolRange';
+  node: Maybe<CoreNumberPoolRange>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+};
+
 /** Component template to create pre-shaped objects. */
 export type EdgedCoreObjectComponentTemplate = {
   __typename: 'EdgedCoreObjectComponentTemplate';
@@ -17514,6 +18005,39 @@ export type EdgedProfileIpamNamespace = {
   node_metadata: Maybe<InfrahubNodeMetadata>;
 };
 
+/**
+ * An effective `date_format` value and the source it was resolved from.
+ *
+ * `value` is a DateFormat key, or null when nothing is set. `inherited` is what the caller would
+ * fall back to with no override of their own, null when nothing is set for them to inherit.
+ */
+export type EffectiveDateFormat = {
+  __typename: 'EffectiveDateFormat';
+  inherited: Maybe<DateFormat>;
+  source: PreferenceSource;
+  value: Maybe<DateFormat>;
+};
+
+/** The caller's resolved preferences (user → global → default) as typed, self-describing fields. */
+export type EffectivePreferencesType = {
+  __typename: 'EffectivePreferencesType';
+  date_format: EffectiveDateFormat;
+  timezone: EffectiveTimezone;
+};
+
+/**
+ * An effective `timezone`: the resolved IANA name (null when nothing is set) and its source.
+ *
+ * `inherited` is the IANA name the caller would fall back to with no override of their own, null
+ * when nothing is set for them to inherit.
+ */
+export type EffectiveTimezone = {
+  __typename: 'EffectiveTimezone';
+  inherited: Maybe<Scalars['String']['output']>;
+  source: PreferenceSource;
+  value: Maybe<Scalars['String']['output']>;
+};
+
 export type EventNodeInterface = {
   /** The account ID that triggered the event. */
   account_id: Maybe<Scalars['String']['output']>;
@@ -17586,6 +18110,15 @@ export type GenericPoolInput = {
   data?: InputMaybe<Scalars['GenericScalar']['input']>;
   id: Scalars['String']['input'];
   identifier?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** The organisation-wide raw preferences, plus the instance identity that exists at that scope only. */
+export type GlobalPreferencesType = {
+  __typename: 'GlobalPreferencesType';
+  date_format: Maybe<DateFormat>;
+  instance_color: Maybe<InstanceColor>;
+  instance_label: Maybe<Scalars['String']['output']>;
+  timezone: Maybe<Scalars['String']['output']>;
 };
 
 export type GraphQlQueryReport = {
@@ -17744,6 +18277,37 @@ export type GroupEvent = EventNodeInterface & {
   related_nodes: Array<RelatedNode>;
 };
 
+export type HttpRequest = {
+  __typename: 'HttpRequest';
+  /** Request headers as sent, with secret values masked */
+  headers: Scalars['GenericScalar']['output'];
+  url: Scalars['String']['output'];
+};
+
+export type HttpResponse = {
+  __typename: 'HttpResponse';
+  body: Maybe<Scalars['String']['output']>;
+  latency_ms: Maybe<Scalars['Float']['output']>;
+  status_code: Maybe<Scalars['Int']['output']>;
+};
+
+/** Attribute of type IPAddress */
+export type IpAddress = AttributeInterface & {
+  __typename: 'IPAddress';
+  id: Maybe<Scalars['String']['output']>;
+  is_default: Maybe<Scalars['Boolean']['output']>;
+  is_from_profile: Maybe<Scalars['Boolean']['output']>;
+  is_protected: Maybe<Scalars['Boolean']['output']>;
+  owner: Maybe<LineageOwner>;
+  permissions: Maybe<PermissionType>;
+  source: Maybe<LineageSource>;
+  /** Date/Time when the attribute was last modified by a user or a system task */
+  updated_at: Maybe<Scalars['DateTime']['output']>;
+  updated_by: Maybe<CoreGenericAccount>;
+  value: Maybe<Scalars['String']['output']>;
+  version: Maybe<Scalars['Int']['output']>;
+};
+
 export type IpAddressGetNextAvailable = {
   __typename: 'IPAddressGetNextAvailable';
   address: Scalars['String']['output'];
@@ -17771,6 +18335,7 @@ export type IpAddressPoolGetResourceInput = {
 };
 
 export type IpAddressPoolInput = {
+  address_type?: InputMaybe<Scalars['String']['input']>;
   data?: InputMaybe<Scalars['GenericScalar']['input']>;
   id: Scalars['String']['input'];
   identifier?: InputMaybe<Scalars['String']['input']>;
@@ -17953,6 +18518,7 @@ export type InfrahubBranch = {
   created_at: Maybe<Scalars['String']['output']>;
   description: Maybe<NonRequiredStringValueField>;
   graph_version: Maybe<NonRequiredIntValueField>;
+  /** @deprecated Use schema_differs_from_default_branch instead. has_schema_changes is scheduled for removal in Infrahub 1.14.0. */
   has_schema_changes: Maybe<NonRequiredBooleanValueField>;
   id: Scalars['String']['output'];
   is_default: Maybe<NonRequiredBooleanValueField>;
@@ -17960,6 +18526,7 @@ export type InfrahubBranch = {
   is_isolated: Maybe<NonRequiredBooleanValueField>;
   name: RequiredStringValueField;
   origin_branch: Maybe<NonRequiredStringValueField>;
+  schema_differs_from_default_branch: Maybe<NonRequiredBooleanValueField>;
   status: StatusField;
   sync_with_git: Maybe<NonRequiredBooleanValueField>;
 };
@@ -18053,6 +18620,92 @@ export type InfrahubRelationshipMetadata = {
   updated_by: Maybe<CoreGenericAccount>;
 };
 
+/**
+ * One branch's view of a repository.
+ *
+ * The branch fields carry the same value-field wrappers and nullability as the branch query, so a
+ * client reads `name.value` and `commit.value` through one access pattern across the whole row.
+ */
+export type InfrahubRepositoryBranchStatus = {
+  __typename: 'InfrahubRepositoryBranchStatus';
+  /** Fork point from the default branch; inherited rows resolve as of this time */
+  branched_from: Maybe<NonRequiredStringValueField>;
+  /** Imported commit as this branch resolves it */
+  commit: Maybe<TextAttribute>;
+  /** Defined on CoreGenericRepository, present for both kinds */
+  internal_status: Maybe<Dropdown>;
+  is_default: Maybe<NonRequiredBooleanValueField>;
+  /** Branch name; joins the repository's per-branch attribute edges */
+  name: RequiredStringValueField;
+  /** CoreReadOnlyRepository only; null for CoreRepository */
+  ref: Maybe<TextAttribute>;
+  status: StatusField;
+  /** Import status as this branch resolves it (defined on CoreGenericRepository, present for both kinds) */
+  sync_status: Maybe<Dropdown>;
+  /** Always true on CoreRepository, which selects on it; varies per row on CoreReadOnlyRepository, whose row set is every branch */
+  sync_with_git: Maybe<NonRequiredBooleanValueField>;
+};
+
+export type InfrahubRepositoryBranchStatusEdge = {
+  __typename: 'InfrahubRepositoryBranchStatusEdge';
+  node: InfrahubRepositoryBranchStatus;
+  node_metadata: InfrahubNodeMetadata;
+};
+
+export type InfrahubRepositoryBranchStatusType = {
+  __typename: 'InfrahubRepositoryBranchStatusType';
+  /** Number of rows after all filters, before limit and offset */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubRepositoryBranchStatusEdge>;
+};
+
+/**
+ * Write preferences for one writable scope, USER or GLOBAL.
+ *
+ * scope=USER   → the calling account's OWN Preference row (owner_id = account_session.account_id;
+ *                no account argument, so there is no path to write another user's preferences).
+ * scope=GLOBAL → the organisation-wide row (owner_id = a fixed sentinel), gated on
+ *                manage_global_preferences (super admins bypass) checked BEFORE any read.
+ *
+ * The _UNSET sentinel leaves an omitted field unchanged while an explicit `null` resets it. The row
+ * is lazily created on first write under a per-owner lock — the only path that ever creates a
+ * Preference row.
+ */
+export type InfrahubSetPreferences = {
+  __typename: 'InfrahubSetPreferences';
+  date_format: Maybe<DateFormat>;
+  instance_color: Maybe<InstanceColor>;
+  instance_label: Maybe<Scalars['String']['output']>;
+  ok: Maybe<Scalars['Boolean']['output']>;
+  timezone: Maybe<Scalars['String']['output']>;
+};
+
+/** Cancel an in-flight delivery, stopping any remaining retries without recalling a sent request. */
+export type InfrahubTaskCancel = {
+  __typename: 'InfrahubTaskCancel';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
+/** Retry a settled delivery by replaying its frozen payload as a new, independent delivery. */
+export type InfrahubTaskRetry = {
+  __typename: 'InfrahubTaskRetry';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
+/** Preset colors for the instance badge, bar and tab icon. The stored instance_color is one of these keys; each client maps the key to its own theme. */
+export const InstanceColor = {
+  AMBER: 'AMBER',
+  BLUE: 'BLUE',
+  GRAY: 'GRAY',
+  GREEN: 'GREEN',
+  INDIGO: 'INDIGO',
+  PURPLE: 'PURPLE',
+  RED: 'RED'
+} as const;
+
+export type InstanceColor = typeof InstanceColor[keyof typeof InstanceColor];
 /** Token for User Account */
 export type InternalAccountToken = CoreNode & {
   __typename: 'InternalAccountToken';
@@ -19484,6 +20137,14 @@ export type Mutation = {
   CoreNumberPoolCreate: Maybe<CoreNumberPoolCreate>;
   /** A pool of number resources */
   CoreNumberPoolDelete: Maybe<CoreNumberPoolDelete>;
+  /** A range of numbers a number pool allocates from */
+  CoreNumberPoolRangeCreate: Maybe<CoreNumberPoolRangeCreate>;
+  /** A range of numbers a number pool allocates from */
+  CoreNumberPoolRangeDelete: Maybe<CoreNumberPoolRangeDelete>;
+  /** A range of numbers a number pool allocates from */
+  CoreNumberPoolRangeUpdate: Maybe<CoreNumberPoolRangeUpdate>;
+  /** A range of numbers a number pool allocates from */
+  CoreNumberPoolRangeUpsert: Maybe<CoreNumberPoolRangeUpsert>;
   /** A pool of number resources */
   CoreNumberPoolUpdate: Maybe<CoreNumberPoolUpdate>;
   /** A pool of number resources */
@@ -19665,10 +20326,32 @@ export type Mutation = {
   InfrahubIPAddressPoolGetResource: Maybe<IpAddressPoolGetResource>;
   InfrahubIPPrefixPoolGetResource: Maybe<IpPrefixPoolGetResource>;
   InfrahubProfilesRefresh: Maybe<InfrahubProfilesRefresh>;
+  InfrahubReadOnlyRepositoryCheckRefs: Maybe<ReadOnlyRepositoryCheckRefs>;
   InfrahubReadOnlyRepositoryImportLastCommit: Maybe<ReadOnlyRepositoryImportLastCommit>;
   InfrahubRecomputeComputedAttribute: Maybe<RecomputeComputedAttribute>;
   InfrahubRepositoryConnectivity: Maybe<ValidateRepositoryConnectivity>;
+  /** Abandon every pending merge of a repository. Nothing is removed from the remote, and no remote branch is deleted. Repository objects of the abandoned merges can stay on the default branch until the current commit is reimported. */
+  InfrahubRepositoryDeliveryAbandon: Maybe<RepositoryDeliveryAbandon>;
+  /** Push every pending merge of a repository to its remote, in order, in a single push. */
+  InfrahubRepositoryDeliveryRetry: Maybe<RepositoryDeliveryRetry>;
   InfrahubRepositoryProcess: Maybe<ProcessRepository>;
+  /**
+   * Write preferences for one writable scope, USER or GLOBAL.
+   *
+   * scope=USER   → the calling account's OWN Preference row (owner_id = account_session.account_id;
+   *                no account argument, so there is no path to write another user's preferences).
+   * scope=GLOBAL → the organisation-wide row (owner_id = a fixed sentinel), gated on
+   *                manage_global_preferences (super admins bypass) checked BEFORE any read.
+   *
+   * The _UNSET sentinel leaves an omitted field unchanged while an explicit `null` resets it. The row
+   * is lazily created on first write under a per-owner lock — the only path that ever creates a
+   * Preference row.
+   */
+  InfrahubSetPreferences: Maybe<InfrahubSetPreferences>;
+  /** Cancel an in-flight delivery, stopping any remaining retries without recalling a sent request. */
+  InfrahubTaskCancel: Maybe<InfrahubTaskCancel>;
+  /** Retry a settled delivery by replaying its frozen payload as a new, independent delivery. */
+  InfrahubTaskRetry: Maybe<InfrahubTaskRetry>;
   InfrahubUpdateComputedAttribute: Maybe<UpdateComputedAttribute>;
   InfrahubUpdateDisplayLabel: Maybe<UpdateDisplayLabel>;
   InfrahubUpdateHFID: Maybe<UpdateHfid>;
@@ -20760,6 +21443,30 @@ export type MutationCoreNumberPoolDeleteArgs = {
 };
 
 
+export type MutationCoreNumberPoolRangeCreateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreNumberPoolRangeCreateInput;
+};
+
+
+export type MutationCoreNumberPoolRangeDeleteArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: DeleteInput;
+};
+
+
+export type MutationCoreNumberPoolRangeUpdateArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreNumberPoolRangeUpdateInput;
+};
+
+
+export type MutationCoreNumberPoolRangeUpsertArgs = {
+  context?: InputMaybe<ContextInput>;
+  data: CoreNumberPoolRangeUpsertInput;
+};
+
+
 export type MutationCoreNumberPoolUpdateArgs = {
   context?: InputMaybe<ContextInput>;
   data: CoreNumberPoolUpdateInput;
@@ -21329,6 +22036,11 @@ export type MutationInfrahubProfilesRefreshArgs = {
 };
 
 
+export type MutationInfrahubReadOnlyRepositoryCheckRefsArgs = {
+  data: IdentifierInput;
+};
+
+
 export type MutationInfrahubReadOnlyRepositoryImportLastCommitArgs = {
   data: IdentifierInput;
 };
@@ -21345,8 +22057,37 @@ export type MutationInfrahubRepositoryConnectivityArgs = {
 };
 
 
+export type MutationInfrahubRepositoryDeliveryAbandonArgs = {
+  data: RepositoryDeliveryAbandonInput;
+};
+
+
+export type MutationInfrahubRepositoryDeliveryRetryArgs = {
+  data: RepositoryDeliveryRetryInput;
+};
+
+
 export type MutationInfrahubRepositoryProcessArgs = {
   data: IdentifierInput;
+};
+
+
+export type MutationInfrahubSetPreferencesArgs = {
+  date_format?: InputMaybe<DateFormat>;
+  instance_color?: InputMaybe<InstanceColor>;
+  instance_label?: InputMaybe<Scalars['String']['input']>;
+  scope: PreferenceWriteScope;
+  timezone?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationInfrahubTaskCancelArgs = {
+  data: TaskActionInput;
+};
+
+
+export type MutationInfrahubTaskRetryArgs = {
+  data: TaskActionInput;
 };
 
 
@@ -21533,7 +22274,7 @@ export type MutationSchemaEnumRemoveArgs = {
 export type NestedEdgedBuiltinIpAddress = {
   __typename: 'NestedEdgedBuiltinIPAddress';
   node: Maybe<BuiltinIpAddress>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21542,7 +22283,7 @@ export type NestedEdgedBuiltinIpAddress = {
 export type NestedEdgedBuiltinIpNamespace = {
   __typename: 'NestedEdgedBuiltinIPNamespace';
   node: Maybe<BuiltinIpNamespace>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21551,7 +22292,7 @@ export type NestedEdgedBuiltinIpNamespace = {
 export type NestedEdgedBuiltinIpPrefix = {
   __typename: 'NestedEdgedBuiltinIPPrefix';
   node: Maybe<BuiltinIpPrefix>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21596,7 +22337,7 @@ export type NestedEdgedCoreAccountRole = {
 export type NestedEdgedCoreAction = {
   __typename: 'NestedEdgedCoreAction';
   node: Maybe<CoreAction>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21632,7 +22373,7 @@ export type NestedEdgedCoreArtifactDefinition = {
 export type NestedEdgedCoreArtifactTarget = {
   __typename: 'NestedEdgedCoreArtifactTarget';
   node: Maybe<CoreArtifactTarget>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21659,7 +22400,7 @@ export type NestedEdgedCoreArtifactValidator = {
 export type NestedEdgedCoreBasePermission = {
   __typename: 'NestedEdgedCoreBasePermission';
   node: Maybe<CoreBasePermission>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21686,7 +22427,7 @@ export type NestedEdgedCoreChangeThread = {
 export type NestedEdgedCoreCheck = {
   __typename: 'NestedEdgedCoreCheck';
   node: Maybe<CoreCheck>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21704,7 +22445,7 @@ export type NestedEdgedCoreCheckDefinition = {
 export type NestedEdgedCoreComment = {
   __typename: 'NestedEdgedCoreComment';
   node: Maybe<CoreComment>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21713,7 +22454,7 @@ export type NestedEdgedCoreComment = {
 export type NestedEdgedCoreCredential = {
   __typename: 'NestedEdgedCoreCredential';
   node: Maybe<CoreCredential>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21767,7 +22508,7 @@ export type NestedEdgedCoreFileCheck = {
 export type NestedEdgedCoreFileObject = {
   __typename: 'NestedEdgedCoreFileObject';
   node: Maybe<CoreFileObject>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21848,7 +22589,7 @@ export type NestedEdgedCoreGeneratorValidator = {
 export type NestedEdgedCoreGenericAccount = {
   __typename: 'NestedEdgedCoreGenericAccount';
   node: Maybe<CoreGenericAccount>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21857,7 +22598,7 @@ export type NestedEdgedCoreGenericAccount = {
 export type NestedEdgedCoreGenericRepository = {
   __typename: 'NestedEdgedCoreGenericRepository';
   node: Maybe<CoreGenericRepository>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21893,7 +22634,7 @@ export type NestedEdgedCoreGraphQlQueryGroup = {
 export type NestedEdgedCoreGroup = {
   __typename: 'NestedEdgedCoreGroup';
   node: Maybe<CoreGroup>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21929,7 +22670,7 @@ export type NestedEdgedCoreIpAddressPool = {
 export type NestedEdgedCoreIpPool = {
   __typename: 'NestedEdgedCoreIPPool';
   node: Maybe<CoreIpPool>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21947,7 +22688,7 @@ export type NestedEdgedCoreIpPrefixPool = {
 export type NestedEdgedCoreKeyValue = {
   __typename: 'NestedEdgedCoreKeyValue';
   node: Maybe<CoreKeyValue>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21956,7 +22697,7 @@ export type NestedEdgedCoreKeyValue = {
 export type NestedEdgedCoreMenu = {
   __typename: 'NestedEdgedCoreMenu';
   node: Maybe<CoreMenu>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21974,7 +22715,7 @@ export type NestedEdgedCoreMenuItem = {
 export type NestedEdgedCoreNode = {
   __typename: 'NestedEdgedCoreNode';
   node: Maybe<CoreNode>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -21992,7 +22733,7 @@ export type NestedEdgedCoreNodeTriggerAttributeMatch = {
 export type NestedEdgedCoreNodeTriggerMatch = {
   __typename: 'NestedEdgedCoreNodeTriggerMatch';
   node: Maybe<CoreNodeTriggerMatch>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22024,11 +22765,20 @@ export type NestedEdgedCoreNumberPool = {
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
 
+/** A range of numbers a number pool allocates from */
+export type NestedEdgedCoreNumberPoolRange = {
+  __typename: 'NestedEdgedCoreNumberPoolRange';
+  node: Maybe<CoreNumberPoolRange>;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
+  properties: Maybe<RelationshipProperty>;
+  relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
+};
+
 /** Component template to create pre-shaped objects. */
 export type NestedEdgedCoreObjectComponentTemplate = {
   __typename: 'NestedEdgedCoreObjectComponentTemplate';
   node: Maybe<CoreObjectComponentTemplate>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22046,7 +22796,7 @@ export type NestedEdgedCoreObjectPermission = {
 export type NestedEdgedCoreObjectTemplate = {
   __typename: 'NestedEdgedCoreObjectTemplate';
   node: Maybe<CoreObjectTemplate>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22073,7 +22823,7 @@ export type NestedEdgedCorePasswordCredential = {
 export type NestedEdgedCoreProfile = {
   __typename: 'NestedEdgedCoreProfile';
   node: Maybe<CoreProfile>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22127,7 +22877,7 @@ export type NestedEdgedCoreRepositoryValidator = {
 export type NestedEdgedCoreResourcePool = {
   __typename: 'NestedEdgedCoreResourcePool';
   node: Maybe<CoreResourcePool>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22190,7 +22940,7 @@ export type NestedEdgedCoreStaticKeyValue = {
 export type NestedEdgedCoreTaskTarget = {
   __typename: 'NestedEdgedCoreTaskTarget';
   node: Maybe<CoreTaskTarget>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22199,7 +22949,7 @@ export type NestedEdgedCoreTaskTarget = {
 export type NestedEdgedCoreThread = {
   __typename: 'NestedEdgedCoreThread';
   node: Maybe<CoreThread>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22235,7 +22985,7 @@ export type NestedEdgedCoreTransformPython = {
 export type NestedEdgedCoreTransformation = {
   __typename: 'NestedEdgedCoreTransformation';
   node: Maybe<CoreTransformation>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22244,7 +22994,7 @@ export type NestedEdgedCoreTransformation = {
 export type NestedEdgedCoreTriggerRule = {
   __typename: 'NestedEdgedCoreTriggerRule';
   node: Maybe<CoreTriggerRule>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22262,7 +23012,7 @@ export type NestedEdgedCoreUserValidator = {
 export type NestedEdgedCoreValidator = {
   __typename: 'NestedEdgedCoreValidator';
   node: Maybe<CoreValidator>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22271,7 +23021,7 @@ export type NestedEdgedCoreValidator = {
 export type NestedEdgedCoreWebhook = {
   __typename: 'NestedEdgedCoreWebhook';
   node: Maybe<CoreWebhook>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22280,7 +23030,7 @@ export type NestedEdgedCoreWebhook = {
 export type NestedEdgedCoreWeightedPoolResource = {
   __typename: 'NestedEdgedCoreWeightedPoolResource';
   node: Maybe<CoreWeightedPoolResource>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22343,7 +23093,7 @@ export type NestedEdgedIpamNamespace = {
 export type NestedEdgedLineageOwner = {
   __typename: 'NestedEdgedLineageOwner';
   node: Maybe<LineageOwner>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22352,7 +23102,7 @@ export type NestedEdgedLineageOwner = {
 export type NestedEdgedLineageSource = {
   __typename: 'NestedEdgedLineageSource';
   node: Maybe<LineageSource>;
-  node_metadata: InfrahubNodeMetadata;
+  node_metadata: Maybe<InfrahubNodeMetadata>;
   properties: Maybe<RelationshipProperty>;
   relationship_metadata: Maybe<InfrahubRelationshipMetadata>;
 };
@@ -22815,6 +23565,14 @@ export type NestedPaginatedCoreNumberPool = {
   permissions: PaginatedObjectPermission;
 };
 
+/** A range of numbers a number pool allocates from */
+export type NestedPaginatedCoreNumberPoolRange = {
+  __typename: 'NestedPaginatedCoreNumberPoolRange';
+  count: Scalars['Int']['output'];
+  edges: Array<NestedEdgedCoreNumberPoolRange>;
+  permissions: PaginatedObjectPermission;
+};
+
 /** Component template to create pre-shaped objects. */
 export type NestedPaginatedCoreObjectComponentTemplate = {
   __typename: 'NestedPaginatedCoreObjectComponentTemplate';
@@ -23222,6 +23980,163 @@ export type NumberAttributeUpdate = {
   owner?: InputMaybe<Scalars['String']['input']>;
   source?: InputMaybe<Scalars['String']['input']>;
   value?: InputMaybe<Scalars['BigInt']['input']>;
+};
+
+/** One tracked number as held on one branch. A number held on several branches gives one row per branch. */
+export type NumberPoolAllocation = {
+  __typename: 'NumberPoolAllocation';
+  /** The branch on which the holding object's attribute holds this value. */
+  branch: Scalars['String']['output'];
+  /** The object whose attribute holds the value, read on the row's branch. */
+  holder: NumberPoolHolder;
+  /** The identifier given when the number was allocated, if any. */
+  identifier: Maybe<Scalars['String']['output']>;
+  /** ALLOCATED when the pool picked the number, PROVIDED when a user gave it. */
+  provenance: PoolRecordProvenance;
+  /** The range whose bounds hold the value. */
+  range: NumberPoolRangeRef;
+  /** The number held. */
+  value: Scalars['BigInt']['output'];
+};
+
+/** A page of the numbers a pool tracks. */
+export type NumberPoolAllocations = {
+  __typename: 'NumberPoolAllocations';
+  /** The page, ordered by value, then branch, then the holding object's id. */
+  allocations: Array<NumberPoolAllocation>;
+  /** Number of rows matching the filters, before offset and limit. */
+  count: Scalars['BigInt']['output'];
+};
+
+/** One combination of values of the allocation scope, with its own number space. */
+export type NumberPoolDivision = {
+  __typename: 'NumberPoolDivision';
+  /** The entries' display labels joined with " / ". */
+  display_label: Scalars['String']['output'];
+  /** One entry per scope element, in scope order. */
+  entries: Array<NumberPoolDivisionEntry>;
+  /** Figures for this division, over all the values the pool can allocate. */
+  figures: NumberPoolUtilizationFigures;
+};
+
+/** One attribute or relationship of the allocation scope and the value a division holds for it. */
+export type NumberPoolDivisionEntry = {
+  __typename: 'NumberPoolDivisionEntry';
+  /** For a relationship, the peer's display label read on any branch, or the peer's id when the peer cannot be read. For an attribute, the value as text. */
+  display_label: Scalars['String']['output'];
+  /** The schema element id of the attribute or relationship. */
+  id: Scalars['String']['output'];
+  /** The name of the scope attribute or relationship. */
+  path: Scalars['String']['output'];
+  /** For a relationship, the peer's kind when the peer can be read. Null otherwise. */
+  peer_kind: Maybe<Scalars['String']['output']>;
+  /** For a relationship, the peer's id. For an attribute, the value as the attribute stores it: a number for a Number, NumberPool or Bandwidth attribute, a boolean for a Boolean or Checkbox attribute, and a text for any other kind. An empty string when the holding object has no value for it. */
+  value: Scalars['GenericScalar']['output'];
+};
+
+/** One attribute or relationship of the allocation scope and the value the requested division holds for it. */
+export type NumberPoolDivisionEntryInput = {
+  /** The name of the scope attribute or relationship. */
+  path: Scalars['String']['input'];
+  /** For a relationship, the peer's id. For an attribute, a value as the attribute stores it: a number for a Number, NumberPool or Bandwidth attribute, a boolean for a Boolean or Checkbox attribute, and a text for any other kind. An empty string names the objects that hold no value for it. */
+  value: Scalars['GenericScalar']['input'];
+};
+
+/** The divisions of one number pool, each with its figures. */
+export type NumberPoolDivisions = {
+  __typename: 'NumberPoolDivisions';
+  /** The pool's allocation scope, in scope order. */
+  allocation_scope: Array<NumberPoolScopeElement>;
+  /** Number of divisions listed. */
+  count: Scalars['Int']['output'];
+  /** Every division that holds at least one value the pool tracks on any live branch. Each holding object counts under every division it occupies on any live branch. Ordered by utilization descending, then by display_label. Empty for an unscoped pool. */
+  divisions: Array<NumberPoolDivision>;
+};
+
+/** The object holding a tracked number. */
+export type NumberPoolHolder = {
+  __typename: 'NumberPoolHolder';
+  display_label: Scalars['String']['output'];
+  /** The holding object's human-friendly id. Null when its kind declares none. */
+  hfid: Maybe<Array<Scalars['String']['output']>>;
+  id: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+};
+
+export type NumberPoolRangeInput = {
+  /** Ranges with a higher weight are allocated from first. Left out, a range declared with the bounds of a stored range keeps the stored range's weight; null removes it. */
+  allocation_weight?: InputMaybe<Scalars['BigInt']['input']>;
+  /** The last number of the range, included */
+  end?: InputMaybe<Scalars['BigInt']['input']>;
+  /** The first number of the range, included */
+  start?: InputMaybe<Scalars['BigInt']['input']>;
+};
+
+/** A reference to one range of the pool. */
+export type NumberPoolRangeRef = {
+  __typename: 'NumberPoolRangeRef';
+  display_label: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+};
+
+/** One range of a number pool with its own figures. */
+export type NumberPoolRangeUtilization = {
+  __typename: 'NumberPoolRangeUtilization';
+  /** The range's bounds written as "start - end", from start and end. An end at the largest supported number is written as MAX. */
+  display_label: Scalars['String']['output'];
+  /** Last value of the range, included. For a range without an end, the target attribute's max_value on the requested branch. Null when the range has an unbounded end. */
+  end: Maybe<Scalars['BigInt']['output']>;
+  /** Figures over the range's values. On a scoped pool, only the values held in the division passed in the division argument. */
+  figures: NumberPoolUtilizationFigures;
+  /** The range node's id. */
+  id: Scalars['String']['output'];
+  /** First value of the range, included. For a range without a start, the larger of 1 and the target attribute's min_value on the requested branch. */
+  start: Scalars['BigInt']['output'];
+  /** The range's allocation weight. 0 when the range declares none. */
+  weight: Scalars['BigInt']['output'];
+};
+
+/** One attribute or relationship of a pool's allocation scope. */
+export type NumberPoolScopeElement = {
+  __typename: 'NumberPoolScopeElement';
+  /** The schema element id of the attribute or relationship, on the default branch. */
+  id: Scalars['String']['output'];
+  /** The attribute or relationship name, as currently declared on the default branch. */
+  name: Scalars['String']['output'];
+};
+
+/** Utilization of one number pool and of each of its ranges. For a number pool, prefer this over InfrahubResourcePoolUtilization. */
+export type NumberPoolUtilization = {
+  __typename: 'NumberPoolUtilization';
+  /** The pool's allocation scope, in scope order. Empty for an unscoped pool. */
+  allocation_scope: Array<NumberPoolScopeElement>;
+  /** The pool's display label. */
+  display_label: Scalars['String']['output'];
+  /** Figures over all the values the pool can allocate. On a scoped pool, only the values held in the division passed in the division argument, which is required. */
+  figures: NumberPoolUtilizationFigures;
+  /** The pool's id, as given in pool_id. */
+  id: Scalars['String']['output'];
+  /** The pool's ranges ordered by start, each with its own figures. */
+  ranges: Array<NumberPoolRangeUtilization>;
+};
+
+/** Absolute and relative utilization of a pool, a range or a division. */
+export type NumberPoolUtilizationFigures = {
+  __typename: 'NumberPoolUtilizationFigures';
+  /** Number of values the pool, range or division can allocate. 0 when the pool has no range. Null when the pool's range is unbounded. */
+  size: Maybe<Scalars['BigInt']['output']>;
+  /** Number of these values in use on any branch. A value used on several branches counts once. */
+  used: Scalars['BigInt']['output'];
+  /** Number of these values in use only on other branches, not on the default branch. */
+  used_branches: Scalars['BigInt']['output'];
+  /** Number of these values in use on the default branch. */
+  used_default_branch: Scalars['BigInt']['output'];
+  /** used as a percentage of size. 0 when size is 0. Null when the pool's range is unbounded. */
+  utilization: Maybe<Scalars['Float']['output']>;
+  /** used_branches as a percentage of size. 0 when size is 0. Null when the pool's range is unbounded. */
+  utilization_branches: Maybe<Scalars['Float']['output']>;
+  /** used_default_branch as a percentage of size. 0 when size is 0. Null when the pool's range is unbounded. */
+  utilization_default_branch: Maybe<Scalars['Float']['output']>;
 };
 
 export type ObjectPermission = {
@@ -23708,6 +24623,14 @@ export type PaginatedCoreNumberPool = {
   permissions: PaginatedObjectPermission;
 };
 
+/** A range of numbers a number pool allocates from */
+export type PaginatedCoreNumberPoolRange = {
+  __typename: 'PaginatedCoreNumberPoolRange';
+  count: Scalars['Int']['output'];
+  edges: Array<EdgedCoreNumberPoolRange>;
+  permissions: PaginatedObjectPermission;
+};
+
 /** Component template to create pre-shaped objects. */
 export type PaginatedCoreObjectComponentTemplate = {
   __typename: 'PaginatedCoreObjectComponentTemplate';
@@ -24155,8 +25078,17 @@ export type PoolAllocatedNode = {
   identifier: Maybe<Scalars['String']['output']>;
   /** The node kind */
   kind: Scalars['String']['output'];
+  /** Whether the number pool allocated the value the branch holds or a user provided it; null for IP pools */
+  provenance: Maybe<PoolRecordProvenance>;
 };
 
+/** Whether the pool allocated a value or a user provided it. */
+export const PoolRecordProvenance = {
+  ALLOCATED: 'ALLOCATED',
+  PROVIDED: 'PROVIDED'
+} as const;
+
+export type PoolRecordProvenance = typeof PoolRecordProvenance[keyof typeof PoolRecordProvenance];
 export type PoolUtilization = {
   __typename: 'PoolUtilization';
   /** The number of resources within the selected pool. */
@@ -24170,6 +25102,21 @@ export type PoolUtilization = {
   utilization_default_branch: Scalars['Float']['output'];
 };
 
+/** Where an effective preference value came from: USER = the caller's own override, GLOBAL = the organisation-wide default, DEFAULT = nothing is stored anywhere and the client applies its built-in default. */
+export const PreferenceSource = {
+  DEFAULT: 'DEFAULT',
+  GLOBAL: 'GLOBAL',
+  USER: 'USER'
+} as const;
+
+export type PreferenceSource = typeof PreferenceSource[keyof typeof PreferenceSource];
+/** Which set of preferences to write: USER for the current user's own preferences, GLOBAL for the organisation-wide defaults. */
+export const PreferenceWriteScope = {
+  GLOBAL: 'GLOBAL',
+  USER: 'USER'
+} as const;
+
+export type PreferenceWriteScope = typeof PreferenceWriteScope[keyof typeof PreferenceWriteScope];
 export type ProcessRepository = {
   __typename: 'ProcessRepository';
   ok: Maybe<Scalars['Boolean']['output']>;
@@ -25331,6 +26278,7 @@ export type Query = {
   CoreNodeTriggerRelationshipMatch: PaginatedCoreNodeTriggerRelationshipMatch;
   CoreNodeTriggerRule: PaginatedCoreNodeTriggerRule;
   CoreNumberPool: PaginatedCoreNumberPool;
+  CoreNumberPoolRange: PaginatedCoreNumberPoolRange;
   CoreObjectComponentTemplate: PaginatedCoreObjectComponentTemplate;
   CoreObjectPermission: PaginatedCoreObjectPermission;
   CoreObjectTemplate: PaginatedCoreObjectTemplate;
@@ -25368,18 +26316,34 @@ export type Query = {
   InfrahubAccountToken: AccountTokenEdges;
   /** Retrieve paginated information about active branches. */
   InfrahubBranch: InfrahubBranchType;
+  InfrahubEffectivePreferences: EffectivePreferencesType;
   InfrahubEvent: Events;
+  InfrahubGlobalPreferences: GlobalPreferencesType;
   /** Analyze a GraphQL query string and return a report describing how Infrahub will interpret it. */
   InfrahubGraphQLQueryReport: GraphQlQueryReport;
   InfrahubIPAddressGetNextAvailable: IpAddressGetNextAvailable;
   InfrahubIPPrefixGetNextAvailable: IpPrefixGetNextAvailable;
   InfrahubInfo: Info;
+  /** The numbers one number pool tracks, filtered and paginated. */
+  InfrahubNumberPoolAllocations: NumberPoolAllocations;
+  /** The divisions of one number pool that hold at least one value, with their figures over the whole pool. */
+  InfrahubNumberPoolDivisions: NumberPoolDivisions;
+  /** Utilization of one number pool and of its ranges. On a scoped pool, division is required and the figures are those of that division. */
+  InfrahubNumberPoolUtilization: NumberPoolUtilization;
   /** Find all shortest paths between two nodes in the graph */
   InfrahubPathTraversal: PathTraversalResultType;
   InfrahubPermissions: AccountPermissionsEdges;
   /** Find all nodes of specified kinds reachable from a source node */
   InfrahubReachableNodes: ReachableNodesResultType;
+  /** What is running on a repository now, the last run of each operation, and which worker holds the repository lock. The answer is the same on every branch. */
+  InfrahubRepositoryActivity: RepositoryActivity;
+  /** Status of one repository as seen from every relevant branch, one row per branch. Resolved entirely from the graph; never contacts a task worker. Requires view permission on the repository's kind covering both the default and non-default branches (ALLOW_ALL, or ALLOW_DEFAULT plus ALLOW_OTHER). Always reports the present: a request carrying an 'at' query parameter is rejected, because the branch list this query builds its rows from has no historical form. */
+  InfrahubRepositoryBranchStatus: InfrahubRepositoryBranchStatusType;
+  /** Paged commit log for a repository on the request branch. */
+  InfrahubRepositoryCommits: RepositoryCommits;
+  /** The IP prefixes or IP addresses inside one resource of a pool, paginated. For a number pool, resource_id and the allocation scope are ignored, every value the pool tracks inside its bounds is listed and display_label is the value itself; read InfrahubNumberPoolAllocations instead. */
   InfrahubResourcePoolAllocated: PoolAllocated;
+  /** Utilization of one resource pool and of each of its resources. For a number pool, the figures cover the whole pool and ignore its allocation scope; read InfrahubNumberPoolUtilization and InfrahubNumberPoolDivisions instead. */
   InfrahubResourcePoolUtilization: PoolUtilization;
   InfrahubSearchAnywhere: NodeEdges;
   /** Retrieve the status of all infrahub workers. */
@@ -25387,6 +26351,7 @@ export type Query = {
   InfrahubTask: Tasks;
   /** Return the list of all pending or running tasks that can modify the data, for a given branch */
   InfrahubTaskBranchStatus: Tasks;
+  InfrahubUserPreferences: RawPreferencesType;
   IpamNamespace: PaginatedIpamNamespace;
   LineageOwner: PaginatedLineageOwner;
   LineageSource: PaginatedLineageSource;
@@ -26501,6 +27466,11 @@ export type QueryCoreArtifactArgs = {
   definition__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   definition__display_label__value?: InputMaybe<Scalars['String']['input']>;
   definition__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -26809,6 +27779,12 @@ export type QueryCoreArtifactDefinitionArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -26906,6 +27882,11 @@ export type QueryCoreArtifactDefinitionArgs = {
   transformation__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformation__display_label__value?: InputMaybe<Scalars['String']['input']>;
   transformation__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  transformation__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  transformation__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  transformation__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  transformation__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  transformation__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   transformation__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   transformation__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformation__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -27252,6 +28233,11 @@ export type QueryCoreArtifactValidatorArgs = {
   definition__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   definition__display_label__value?: InputMaybe<Scalars['String']['input']>;
   definition__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -27864,6 +28850,11 @@ export type QueryCoreCheckDefinitionArgs = {
   query__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   query__display_label__value?: InputMaybe<Scalars['String']['input']>;
   query__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  query__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  query__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  query__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   query__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   query__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   query__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -27896,6 +28887,11 @@ export type QueryCoreCheckDefinitionArgs = {
   query__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   query__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   query__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -27911,6 +28907,21 @@ export type QueryCoreCheckDefinitionArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -27926,6 +28937,11 @@ export type QueryCoreCheckDefinitionArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -28305,6 +29321,11 @@ export type QueryCoreCustomWebhookArgs = {
   transformation__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   transformation__file_path__value?: InputMaybe<Scalars['String']['input']>;
   transformation__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  transformation__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  transformation__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  transformation__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  transformation__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  transformation__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   transformation__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   transformation__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformation__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -29073,6 +30094,51 @@ export type QueryCoreFileThreadArgs = {
   repository__default_branch__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__default_branch__value?: InputMaybe<Scalars['String']['input']>;
   repository__default_branch__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__delivery_error__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_error__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_error__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_error__value?: InputMaybe<Scalars['String']['input']>;
+  repository__delivery_error__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__delivery_failure_cause__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_failure_cause__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_failure_cause__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_failure_cause__value?: InputMaybe<Scalars['String']['input']>;
+  repository__delivery_failure_cause__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__delivery_held_regeneration__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_held_regeneration__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_held_regeneration__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_held_regeneration__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  repository__delivery_held_regeneration__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__delivery_last_abandonment__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_last_abandonment__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_last_abandonment__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_last_abandonment__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  repository__delivery_last_abandonment__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__delivery_last_delivered_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_last_delivered_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_last_delivered_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_last_delivered_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__delivery_last_delivered_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__delivery_progress__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_progress__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_progress__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_progress__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  repository__delivery_progress__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__delivery_queue__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_queue__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_queue__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_queue__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  repository__delivery_queue__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__delivery_reverted__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_reverted__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_reverted__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_reverted__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  repository__delivery_reverted__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__delivery_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__delivery_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_status__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__delivery_status__value?: InputMaybe<Scalars['String']['input']>;
+  repository__delivery_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29088,6 +30154,21 @@ export type QueryCoreFileThreadArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29103,6 +30184,11 @@ export type QueryCoreFileThreadArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29155,6 +30241,16 @@ export type QueryCoreGeneratorActionArgs = {
   generator__convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   generator__convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   generator__convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  generator__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generator__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generator__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generator__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  generator__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  generator__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generator__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generator__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generator__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  generator__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   generator__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   generator__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   generator__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29178,6 +30274,11 @@ export type QueryCoreGeneratorActionArgs = {
   generator__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   generator__file_path__value?: InputMaybe<Scalars['String']['input']>;
   generator__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  generator__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generator__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generator__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generator__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  generator__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   generator__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   generator__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   generator__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -29527,6 +30628,18 @@ export type QueryCoreGeneratorDefinitionArgs = {
   convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29554,6 +30667,12 @@ export type QueryCoreGeneratorDefinitionArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   instances__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -29623,6 +30742,11 @@ export type QueryCoreGeneratorDefinitionArgs = {
   query__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   query__display_label__value?: InputMaybe<Scalars['String']['input']>;
   query__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  query__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  query__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  query__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   query__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   query__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   query__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29655,6 +30779,11 @@ export type QueryCoreGeneratorDefinitionArgs = {
   query__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   query__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   query__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29670,6 +30799,21 @@ export type QueryCoreGeneratorDefinitionArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29685,6 +30829,11 @@ export type QueryCoreGeneratorDefinitionArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29883,6 +31032,16 @@ export type QueryCoreGeneratorInstanceArgs = {
   definition__convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   definition__convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   definition__convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  definition__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  definition__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  definition__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   definition__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   definition__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   definition__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -29906,6 +31065,11 @@ export type QueryCoreGeneratorInstanceArgs = {
   definition__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   definition__file_path__value?: InputMaybe<Scalars['String']['input']>;
   definition__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -30052,6 +31216,16 @@ export type QueryCoreGeneratorValidatorArgs = {
   definition__convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   definition__convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   definition__convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  definition__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  definition__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  definition__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   definition__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   definition__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   definition__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30075,6 +31249,11 @@ export type QueryCoreGeneratorValidatorArgs = {
   definition__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   definition__file_path__value?: InputMaybe<Scalars['String']['input']>;
   definition__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  definition__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  definition__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  definition__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  definition__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   definition__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   definition__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   definition__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -30323,6 +31502,12 @@ export type QueryCoreGenericRepositoryArgs = {
   checks__timeout__source__id?: InputMaybe<Scalars['ID']['input']>;
   checks__timeout__value?: InputMaybe<Scalars['BigInt']['input']>;
   checks__timeout__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  commit__value?: InputMaybe<Scalars['String']['input']>;
+  commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   credential__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   credential__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   credential__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30362,6 +31547,16 @@ export type QueryCoreGenericRepositoryArgs = {
   generators__convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   generators__convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   generators__convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  generators__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  generators__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  generators__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   generators__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   generators__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   generators__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30385,6 +31580,11 @@ export type QueryCoreGenericRepositoryArgs = {
   generators__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   generators__file_path__value?: InputMaybe<Scalars['String']['input']>;
   generators__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  generators__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  generators__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   generators__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   generators__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   generators__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -30435,6 +31635,24 @@ export type QueryCoreGenericRepositoryArgs = {
   internal_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   internal_status__value?: InputMaybe<Scalars['String']['input']>;
   internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_previous_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   location__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -30493,6 +31711,11 @@ export type QueryCoreGenericRepositoryArgs = {
   queries__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   queries__display_label__value?: InputMaybe<Scalars['String']['input']>;
   queries__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  queries__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  queries__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  queries__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  queries__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  queries__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   queries__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   queries__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   queries__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30525,6 +31748,12 @@ export type QueryCoreGenericRepositoryArgs = {
   queries__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   queries__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   queries__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  rewrite_count__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -30577,6 +31806,11 @@ export type QueryCoreGenericRepositoryArgs = {
   transformations__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformations__display_label__value?: InputMaybe<Scalars['String']['input']>;
   transformations__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  transformations__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  transformations__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  transformations__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  transformations__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  transformations__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   transformations__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   transformations__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformations__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -30706,6 +31940,12 @@ export type QueryCoreGraphQlQueryArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   height__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   height__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30795,6 +32035,11 @@ export type QueryCoreGraphQlQueryArgs = {
   query_groups__parameters__source__id?: InputMaybe<Scalars['ID']['input']>;
   query_groups__parameters__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   query_groups__parameters__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30810,6 +32055,21 @@ export type QueryCoreGraphQlQueryArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30825,6 +32085,11 @@ export type QueryCoreGraphQlQueryArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -30987,6 +32252,11 @@ export type QueryCoreGraphQlQueryGroupArgs = {
   query__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   query__display_label__value?: InputMaybe<Scalars['String']['input']>;
   query__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  query__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  query__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  query__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   query__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   query__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   query__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -32749,6 +34019,12 @@ export type QueryCoreNodeTriggerRuleArgs = {
 
 
 export type QueryCoreNumberPoolArgs = {
+  allocation_scope__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  allocation_scope__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  allocation_scope__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  allocation_scope__source__id?: InputMaybe<Scalars['ID']['input']>;
+  allocation_scope__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  allocation_scope__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
   any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   any__owner__id?: InputMaybe<Scalars['ID']['input']>;
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -32822,12 +34098,148 @@ export type QueryCoreNumberPoolArgs = {
   pool_type__source__id?: InputMaybe<Scalars['ID']['input']>;
   pool_type__value?: InputMaybe<Scalars['String']['input']>;
   pool_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ranges__allocation_weight__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  ranges__allocation_weight__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  ranges__allocation_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
+  ranges__allocation_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
+  ranges__allocation_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  ranges__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  ranges__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  ranges__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  ranges__end__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  ranges__end__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  ranges__end__source__id?: InputMaybe<Scalars['ID']['input']>;
+  ranges__end__value?: InputMaybe<Scalars['BigInt']['input']>;
+  ranges__end__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  ranges__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  ranges__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  ranges__start__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  ranges__start__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  ranges__start__source__id?: InputMaybe<Scalars['ID']['input']>;
+  ranges__start__value?: InputMaybe<Scalars['BigInt']['input']>;
+  ranges__start__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   start_range__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   start_range__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   start_range__owner__id?: InputMaybe<Scalars['ID']['input']>;
   start_range__source__id?: InputMaybe<Scalars['ID']['input']>;
   start_range__value?: InputMaybe<Scalars['BigInt']['input']>;
   start_range__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  subscriber_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  subscriber_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  subscriber_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  subscriber_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
+export type QueryCoreNumberPoolRangeArgs = {
+  allocation_weight__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  allocation_weight__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  allocation_weight__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  allocation_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
+  allocation_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
+  allocation_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  any__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  any__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  any__source__id?: InputMaybe<Scalars['ID']['input']>;
+  any__value?: InputMaybe<Scalars['String']['input']>;
+  any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  display_label__value?: InputMaybe<Scalars['String']['input']>;
+  display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  end__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  end__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  end__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  end__source__id?: InputMaybe<Scalars['ID']['input']>;
+  end__value?: InputMaybe<Scalars['BigInt']['input']>;
+  end__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__group_type__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__group_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  member_of_groups__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  member_of_groups__label__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  member_of_groups__name__value?: InputMaybe<Scalars['String']['input']>;
+  member_of_groups__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  node_metadata__created_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__created_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__created_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  node_metadata__updated_at?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__after?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_at__before?: InputMaybe<Scalars['DateTime']['input']>;
+  node_metadata__updated_by__id?: InputMaybe<Scalars['ID']['input']>;
+  node_metadata__updated_by__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<OrderInput>;
+  partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__allocation_scope__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__allocation_scope__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__allocation_scope__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__allocation_scope__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  pool__allocation_scope__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  pool__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__description__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__description__value?: InputMaybe<Scalars['String']['input']>;
+  pool__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  pool__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__display_label__value?: InputMaybe<Scalars['String']['input']>;
+  pool__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  pool__end_range__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__end_range__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__end_range__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__end_range__value?: InputMaybe<Scalars['BigInt']['input']>;
+  pool__end_range__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  pool__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
+  pool__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__name__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__name__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__name__value?: InputMaybe<Scalars['String']['input']>;
+  pool__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  pool__node__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__node__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__node__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__node__value?: InputMaybe<Scalars['String']['input']>;
+  pool__node__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  pool__node_attribute__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__node_attribute__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__node_attribute__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__node_attribute__value?: InputMaybe<Scalars['String']['input']>;
+  pool__node_attribute__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  pool__pool_type__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__pool_type__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__pool_type__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__pool_type__value?: InputMaybe<Scalars['String']['input']>;
+  pool__pool_type__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  pool__start_range__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  pool__start_range__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__start_range__source__id?: InputMaybe<Scalars['ID']['input']>;
+  pool__start_range__value?: InputMaybe<Scalars['BigInt']['input']>;
+  pool__start_range__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  start__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  start__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  start__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  start__source__id?: InputMaybe<Scalars['ID']['input']>;
+  start__value?: InputMaybe<Scalars['BigInt']['input']>;
+  start__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -33674,6 +35086,16 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   generators__convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   generators__convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   generators__convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  generators__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  generators__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  generators__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   generators__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   generators__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   generators__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33697,6 +35119,11 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   generators__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   generators__file_path__value?: InputMaybe<Scalars['String']['input']>;
   generators__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  generators__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  generators__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   generators__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   generators__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   generators__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -33747,6 +35174,24 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   internal_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   internal_status__value?: InputMaybe<Scalars['String']['input']>;
   internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_previous_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   location__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -33805,6 +35250,11 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   queries__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   queries__display_label__value?: InputMaybe<Scalars['String']['input']>;
   queries__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  queries__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  queries__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  queries__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  queries__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  queries__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   queries__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   queries__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   queries__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33843,6 +35293,12 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   ref__source__id?: InputMaybe<Scalars['ID']['input']>;
   ref__value?: InputMaybe<Scalars['String']['input']>;
   ref__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  rewrite_count__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -33895,6 +35351,11 @@ export type QueryCoreReadOnlyRepositoryArgs = {
   transformations__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformations__display_label__value?: InputMaybe<Scalars['String']['input']>;
   transformations__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  transformations__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  transformations__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  transformations__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  transformations__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  transformations__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   transformations__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   transformations__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformations__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -33988,6 +35449,60 @@ export type QueryCoreRepositoryArgs = {
   default_branch__source__id?: InputMaybe<Scalars['ID']['input']>;
   default_branch__value?: InputMaybe<Scalars['String']['input']>;
   default_branch__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  delivery_error__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_error__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_error__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_error__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_error__value?: InputMaybe<Scalars['String']['input']>;
+  delivery_error__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  delivery_failure_cause__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_failure_cause__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_failure_cause__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_failure_cause__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_failure_cause__value?: InputMaybe<Scalars['String']['input']>;
+  delivery_failure_cause__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  delivery_held_regeneration__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_held_regeneration__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_held_regeneration__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_held_regeneration__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_held_regeneration__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  delivery_held_regeneration__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  delivery_last_abandonment__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_last_abandonment__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_last_abandonment__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_last_abandonment__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_last_abandonment__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  delivery_last_abandonment__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  delivery_last_delivered_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_last_delivered_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_last_delivered_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_last_delivered_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_last_delivered_commit__value?: InputMaybe<Scalars['String']['input']>;
+  delivery_last_delivered_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  delivery_progress__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_progress__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_progress__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_progress__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_progress__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  delivery_progress__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  delivery_queue__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_queue__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_queue__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_queue__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_queue__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  delivery_queue__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  delivery_reverted__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_reverted__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_reverted__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_reverted__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_reverted__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  delivery_reverted__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  delivery_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_status__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  delivery_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_status__source__id?: InputMaybe<Scalars['ID']['input']>;
+  delivery_status__value?: InputMaybe<Scalars['String']['input']>;
+  delivery_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34007,6 +35522,16 @@ export type QueryCoreRepositoryArgs = {
   generators__convert_query_response__source__id?: InputMaybe<Scalars['ID']['input']>;
   generators__convert_query_response__value?: InputMaybe<Scalars['Boolean']['input']>;
   generators__convert_query_response__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
+  generators__dependencies__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies__value?: InputMaybe<Scalars['GenericScalar']['input']>;
+  generators__dependencies__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  generators__dependencies_complete__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies_complete__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies_complete__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__dependencies_complete__value?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__dependencies_complete__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   generators__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   generators__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   generators__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34030,6 +35555,11 @@ export type QueryCoreRepositoryArgs = {
   generators__file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   generators__file_path__value?: InputMaybe<Scalars['String']['input']>;
   generators__file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  generators__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  generators__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  generators__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  generators__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   generators__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   generators__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   generators__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -34080,6 +35610,24 @@ export type QueryCoreRepositoryArgs = {
   internal_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   internal_status__value?: InputMaybe<Scalars['String']['input']>;
   internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_at__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_previous_commit__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   location__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -34138,6 +35686,11 @@ export type QueryCoreRepositoryArgs = {
   queries__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   queries__display_label__value?: InputMaybe<Scalars['String']['input']>;
   queries__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  queries__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  queries__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  queries__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  queries__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  queries__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   queries__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   queries__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   queries__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34170,6 +35723,12 @@ export type QueryCoreRepositoryArgs = {
   queries__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   queries__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   queries__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  rewrite_count__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   subscriber_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
   subscriber_of_groups__description__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   subscriber_of_groups__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
@@ -34222,6 +35781,11 @@ export type QueryCoreRepositoryArgs = {
   transformations__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformations__display_label__value?: InputMaybe<Scalars['String']['input']>;
   transformations__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  transformations__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  transformations__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  transformations__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  transformations__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  transformations__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   transformations__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   transformations__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   transformations__label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -34349,6 +35913,11 @@ export type QueryCoreRepositoryGroupArgs = {
   parent__name__value?: InputMaybe<Scalars['String']['input']>;
   parent__name__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34364,6 +35933,21 @@ export type QueryCoreRepositoryGroupArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34379,6 +35963,11 @@ export type QueryCoreRepositoryGroupArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34529,6 +36118,11 @@ export type QueryCoreRepositoryValidatorArgs = {
   proposed_change__total_comments__source__id?: InputMaybe<Scalars['ID']['input']>;
   proposed_change__total_comments__value?: InputMaybe<Scalars['BigInt']['input']>;
   proposed_change__total_comments__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34544,6 +36138,21 @@ export type QueryCoreRepositoryValidatorArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -34559,6 +36168,11 @@ export type QueryCoreRepositoryValidatorArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35674,6 +37288,11 @@ export type QueryCoreTransformJinja2Args = {
   artifact_definitions__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifact_definitions__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifact_definitions__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifact_definitions__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifact_definitions__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifact_definitions__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifact_definitions__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  artifact_definitions__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifact_definitions__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifact_definitions__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifact_definitions__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -35707,6 +37326,12 @@ export type QueryCoreTransformJinja2Args = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -35761,6 +37386,11 @@ export type QueryCoreTransformJinja2Args = {
   query__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   query__display_label__value?: InputMaybe<Scalars['String']['input']>;
   query__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  query__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  query__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  query__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   query__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   query__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   query__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35793,6 +37423,11 @@ export type QueryCoreTransformJinja2Args = {
   query__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   query__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   query__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35808,6 +37443,21 @@ export type QueryCoreTransformJinja2Args = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35823,6 +37473,11 @@ export type QueryCoreTransformJinja2Args = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -35895,6 +37550,11 @@ export type QueryCoreTransformPythonArgs = {
   artifact_definitions__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifact_definitions__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifact_definitions__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifact_definitions__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifact_definitions__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifact_definitions__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifact_definitions__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  artifact_definitions__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifact_definitions__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifact_definitions__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifact_definitions__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -35946,6 +37606,12 @@ export type QueryCoreTransformPythonArgs = {
   file_path__source__id?: InputMaybe<Scalars['ID']['input']>;
   file_path__value?: InputMaybe<Scalars['String']['input']>;
   file_path__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -36000,6 +37666,11 @@ export type QueryCoreTransformPythonArgs = {
   query__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   query__display_label__value?: InputMaybe<Scalars['String']['input']>;
   query__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  query__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  query__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  query__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   query__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   query__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   query__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36032,6 +37703,11 @@ export type QueryCoreTransformPythonArgs = {
   query__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   query__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   query__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36047,6 +37723,21 @@ export type QueryCoreTransformPythonArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36062,6 +37753,11 @@ export type QueryCoreTransformPythonArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36128,6 +37824,11 @@ export type QueryCoreTransformationArgs = {
   artifact_definitions__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifact_definitions__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifact_definitions__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifact_definitions__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifact_definitions__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifact_definitions__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifact_definitions__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  artifact_definitions__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifact_definitions__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifact_definitions__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifact_definitions__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -36161,6 +37862,12 @@ export type QueryCoreTransformationArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   label__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -36215,6 +37922,11 @@ export type QueryCoreTransformationArgs = {
   query__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   query__display_label__value?: InputMaybe<Scalars['String']['input']>;
   query__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  query__fingerprint__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  query__fingerprint__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__source__id?: InputMaybe<Scalars['ID']['input']>;
+  query__fingerprint__value?: InputMaybe<Scalars['String']['input']>;
+  query__fingerprint__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   query__height__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   query__height__owner__id?: InputMaybe<Scalars['ID']['input']>;
   query__height__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36247,6 +37959,11 @@ export type QueryCoreTransformationArgs = {
   query__variables__source__id?: InputMaybe<Scalars['ID']['input']>;
   query__variables__value?: InputMaybe<Scalars['GenericScalar']['input']>;
   query__variables__values?: InputMaybe<Array<InputMaybe<Scalars['GenericScalar']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36262,6 +37979,21 @@ export type QueryCoreTransformationArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36277,6 +38009,11 @@ export type QueryCoreTransformationArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36587,6 +38324,11 @@ export type QueryCoreUserValidatorArgs = {
   proposed_change__total_comments__source__id?: InputMaybe<Scalars['ID']['input']>;
   proposed_change__total_comments__value?: InputMaybe<Scalars['BigInt']['input']>;
   proposed_change__total_comments__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  repository__commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36602,6 +38344,21 @@ export type QueryCoreUserValidatorArgs = {
   repository__internal_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__internal_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_at__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_at__value?: InputMaybe<Scalars['DateTime']['input']>;
+  repository__last_rewrite_at__values?: InputMaybe<Array<InputMaybe<Scalars['DateTime']['input']>>>;
+  repository__last_rewrite_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__last_rewrite_previous_commit__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__last_rewrite_previous_commit__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__last_rewrite_previous_commit__value?: InputMaybe<Scalars['String']['input']>;
+  repository__last_rewrite_previous_commit__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   repository__location__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__location__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__location__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -36617,6 +38374,11 @@ export type QueryCoreUserValidatorArgs = {
   repository__operational_status__source__id?: InputMaybe<Scalars['ID']['input']>;
   repository__operational_status__value?: InputMaybe<Scalars['String']['input']>;
   repository__operational_status__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  repository__rewrite_count__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  repository__rewrite_count__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__source__id?: InputMaybe<Scalars['ID']['input']>;
+  repository__rewrite_count__value?: InputMaybe<Scalars['BigInt']['input']>;
+  repository__rewrite_count__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
   repository__sync_status__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   repository__sync_status__owner__id?: InputMaybe<Scalars['ID']['input']>;
   repository__sync_status__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -37091,6 +38853,28 @@ export type QueryInfrahubIpPrefixGetNextAvailableArgs = {
 };
 
 
+export type QueryInfrahubNumberPoolAllocationsArgs = {
+  branch?: InputMaybe<Scalars['String']['input']>;
+  division?: InputMaybe<Array<NumberPoolDivisionEntryInput>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  pool_id: Scalars['String']['input'];
+  provenance?: InputMaybe<PoolRecordProvenance>;
+  range_id?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryInfrahubNumberPoolDivisionsArgs = {
+  pool_id: Scalars['String']['input'];
+};
+
+
+export type QueryInfrahubNumberPoolUtilizationArgs = {
+  division?: InputMaybe<Array<NumberPoolDivisionEntryInput>>;
+  pool_id: Scalars['String']['input'];
+};
+
+
 export type QueryInfrahubPathTraversalArgs = {
   data: PathTraversalInput;
 };
@@ -37098,6 +38882,32 @@ export type QueryInfrahubPathTraversalArgs = {
 
 export type QueryInfrahubReachableNodesArgs = {
   data: ReachableNodesInput;
+};
+
+
+export type QueryInfrahubRepositoryActivityArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type QueryInfrahubRepositoryBranchStatusArgs = {
+  id: Scalars['String']['input'];
+  internal_status__value?: InputMaybe<Scalars['String']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  name__value?: InputMaybe<Scalars['String']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order?: InputMaybe<MetadataOrderInput>;
+  own_values_only?: InputMaybe<Scalars['Boolean']['input']>;
+  partial_match?: InputMaybe<Scalars['Boolean']['input']>;
+  status__value?: InputMaybe<BranchStatus>;
+  sync_status__value?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryInfrahubRepositoryCommitsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  repository_id: Scalars['String']['input'];
 };
 
 
@@ -37870,6 +39680,18 @@ export type QueryRelationshipArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
+/**
+ * Raw stored preferences for a single scope (USER = the caller's own, GLOBAL = organisation-wide).
+ *
+ * Each field is null when nothing is stored for it. Unlike the effective view there is no `source`
+ * — the scope IS the source.
+ */
+export type RawPreferencesType = {
+  __typename: 'RawPreferencesType';
+  date_format: Maybe<DateFormat>;
+  timezone: Maybe<Scalars['String']['output']>;
+};
+
 export type ReachableNodeType = {
   __typename: 'ReachableNodeType';
   /** Hops from source node */
@@ -37903,6 +39725,12 @@ export type ReachableNodesResultType = {
   dependencies: Array<ReachableNodeType>;
   /** The source node */
   source: PathNodeType;
+};
+
+export type ReadOnlyRepositoryCheckRefs = {
+  __typename: 'ReadOnlyRepositoryCheckRefs';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
 };
 
 export type ReadOnlyRepositoryImportLastCommit = {
@@ -38015,6 +39843,256 @@ export type Relationships = {
   edges: Array<RelationshipNode>;
 };
 
+/** What is running on a repository now, across every branch. */
+export type RepositoryActivity = {
+  __typename: 'RepositoryActivity';
+  /** Runs working on this repository now. Empty when nothing is running. A run whose worker stopped without cleaning up disappears within 5 minutes. */
+  active_runs: RepositoryActivityRuns;
+  /** The most recent finished run of each operation in the last 30 days, newest first. */
+  last_runs: RepositoryActivityLastRuns;
+  /** Holder of the repository lock. Null when the lock is not held. Short tasks such as fetches also hold the lock, so a held lock does not mean that a run is active. */
+  lock: Maybe<RepositoryActivityLock>;
+  /** ID of the repository the answer is for. */
+  repository_id: Scalars['String']['output'];
+};
+
+/** One entry in the list of branch results. */
+export type RepositoryActivityBranchEdge = {
+  __typename: 'RepositoryActivityBranchEdge';
+  /** One branch result. */
+  node: RepositoryActivityBranchNode;
+};
+
+/** The result of a run for one branch. */
+export type RepositoryActivityBranchNode = {
+  __typename: 'RepositoryActivityBranchNode';
+  /** Infrahub branch. */
+  branch_name: Scalars['String']['output'];
+  /** Result of the run for this branch. */
+  outcome: RepositoryActivityBranchOutcome;
+};
+
+/** Result of a run for one branch. */
+export const RepositoryActivityBranchOutcome = {
+  /** The run failed on this branch. The task log shows why. */
+  FAILED: 'FAILED',
+  /** The run changed the branch: it imported objects into it, created it in Git, or merged into it. */
+  IMPORTED: 'IMPORTED'
+} as const;
+
+export type RepositoryActivityBranchOutcome = typeof RepositoryActivityBranchOutcome[keyof typeof RepositoryActivityBranchOutcome];
+/** The branches the run changed or failed on. */
+export type RepositoryActivityBranches = {
+  __typename: 'RepositoryActivityBranches';
+  /** The branch results of the run. */
+  edges: Array<RepositoryActivityBranchEdge>;
+};
+
+/** One entry in the list of last runs. */
+export type RepositoryActivityLastRunEdge = {
+  __typename: 'RepositoryActivityLastRunEdge';
+  /** The last run of one operation. */
+  node: RepositoryActivityLastRunNode;
+};
+
+/** The most recent finished run of one operation. */
+export type RepositoryActivityLastRunNode = {
+  __typename: 'RepositoryActivityLastRunNode';
+  /** Branches that the run changed or failed on. Branches without a change are left out. */
+  branches: RepositoryActivityBranches;
+  /** When the run ended, whether it succeeded or failed. */
+  finished_at: Scalars['DateTime']['output'];
+  /** What the run did. */
+  operation: RepositoryActivityOperation;
+  /** When the run started, by the worker's clock. */
+  started_at: Scalars['DateTime']['output'];
+};
+
+/** The most recent finished run of each operation. */
+export type RepositoryActivityLastRuns = {
+  __typename: 'RepositoryActivityLastRuns';
+  /** One last run per operation, newest first. */
+  edges: Array<RepositoryActivityLastRunEdge>;
+};
+
+/** The holder of a repository lock. */
+export type RepositoryActivityLock = {
+  __typename: 'RepositoryActivityLock';
+  /** When the worker asked for the lock, by its clock. It can have waited for the lock after that. Null when it cannot be read. */
+  requested_at: Maybe<Scalars['DateTime']['output']>;
+  /** Worker holding the lock, as listed by InfrahubStatus. */
+  worker_id: Scalars['String']['output'];
+};
+
+/** Operation that a repository run performs. */
+export const RepositoryActivityOperation = {
+  /** First clone and import after the repository was added. */
+  ADD: 'ADD',
+  /** Creation of the git branch for a new Infrahub branch. */
+  BRANCH_CREATE: 'BRANCH_CREATE',
+  /** Merge of a branch's git changes into its target branch. */
+  MERGE: 'MERGE',
+  /** Import of the latest commit of the ref a read-only repository tracks. */
+  PULL: 'PULL',
+  /** Import of one branch requested by a user. */
+  REIMPORT: 'REIMPORT',
+  /** Periodic check of every tracked branch for new commits, and import of those commits. */
+  SYNC: 'SYNC'
+} as const;
+
+export type RepositoryActivityOperation = typeof RepositoryActivityOperation[keyof typeof RepositoryActivityOperation];
+/** Step of a run. */
+export const RepositoryActivityPhase = {
+  /** Writing the imported objects to Infrahub for one branch. */
+  APPLYING: 'APPLYING',
+  /** Reading and validating the repository files for one branch. */
+  BUILDING: 'BUILDING',
+  /** Fetching from the remote. Covers every branch. */
+  FETCHING: 'FETCHING'
+} as const;
+
+export type RepositoryActivityPhase = typeof RepositoryActivityPhase[keyof typeof RepositoryActivityPhase];
+/** One entry in the list of active runs. */
+export type RepositoryActivityRunEdge = {
+  __typename: 'RepositoryActivityRunEdge';
+  /** One active run. */
+  node: RepositoryActivityRunNode;
+};
+
+/** A run that is working on a repository now. */
+export type RepositoryActivityRunNode = {
+  __typename: 'RepositoryActivityRunNode';
+  /** Infrahub branch being built or applied. Null while fetching, because a fetch covers every branch. */
+  branch_name: Maybe<Scalars['String']['output']>;
+  /** What the run is doing. */
+  operation: RepositoryActivityOperation;
+  /** Step the run is in. Null until the run reports its first step, and for an operation without separate steps. */
+  phase: Maybe<RepositoryActivityPhase>;
+  /** Identifier of the run, unique while the run is active. */
+  run_id: Scalars['String']['output'];
+  /** When the run started, by the worker's clock. */
+  started_at: Scalars['DateTime']['output'];
+  /** When the worker last confirmed that the run is still active. */
+  updated_at: Scalars['DateTime']['output'];
+  /** Worker running the run, as listed by InfrahubStatus. */
+  worker_id: Scalars['String']['output'];
+};
+
+/** The runs working on a repository now. */
+export type RepositoryActivityRuns = {
+  __typename: 'RepositoryActivityRuns';
+  /** The active runs, oldest first. */
+  edges: Array<RepositoryActivityRunEdge>;
+};
+
+/** A commit read live from a worker's local clone. Never persisted. */
+export type RepositoryCommit = {
+  __typename: 'RepositoryCommit';
+  author_name: Scalars['String']['output'];
+  authored_at: Scalars['DateTime']['output'];
+  committed_at: Scalars['DateTime']['output'];
+  /** Full commit hash. */
+  hash: Scalars['String']['output'];
+  /** Full commit message. */
+  message: Scalars['String']['output'];
+  /** First 7 characters of the hash. */
+  short_hash: Scalars['String']['output'];
+  state: RepositoryCommitState;
+  /** First line of the commit message. */
+  summary: Scalars['String']['output'];
+};
+
+export type RepositoryCommitNode = {
+  __typename: 'RepositoryCommitNode';
+  node: RepositoryCommit;
+};
+
+/** Explicit state of one commit relative to the imported commit and the remote head. */
+export const RepositoryCommitState = {
+  HEAD: 'HEAD',
+  HISTORY: 'HISTORY',
+  IMPORTED: 'IMPORTED',
+  NOT_ON_BRANCH: 'NOT_ON_BRANCH',
+  PENDING: 'PENDING',
+  UNRELATED: 'UNRELATED'
+} as const;
+
+export type RepositoryCommitState = typeof RepositoryCommitState[keyof typeof RepositoryCommitState];
+/** Commit log of a repository as seen from the request branch, newest first. */
+export type RepositoryCommits = {
+  __typename: 'RepositoryCommits';
+  /** The Infrahub branch the answer was computed for. */
+  branch_name: Scalars['String']['output'];
+  /** When the remote was last checked for movement. Read-only repositories only; null for read-write, where fetched_at already carries it. */
+  checked_at: Maybe<Scalars['DateTime']['output']>;
+  condition: RepositoryGitCondition;
+  edges: Array<RepositoryCommitNode>;
+  /** When the answering worker last fetched from the remote. Null before the first fetch, and after a failed fetch. */
+  fetched_at: Maybe<Scalars['DateTime']['output']>;
+  /** Remote branch or tracked ref whose history is listed. On a branch that does not sync with Git, this is the repository's default branch, which the branch receives commits from only through a rebase. Null when no ref can be listed. */
+  git_ref: Maybe<Scalars['String']['output']>;
+  /** Commit Infrahub runs on this branch, from the repository's commit attribute. */
+  imported_commit: Maybe<Scalars['String']['output']>;
+  /** Number of commits between imported_commit and remote_head. Only set when condition is BEHIND. */
+  pending_count: Maybe<Scalars['Int']['output']>;
+  /** Head of the remote branch or tracked ref as last fetched by the answering worker. */
+  remote_head: Maybe<Scalars['String']['output']>;
+  repository_id: Scalars['String']['output'];
+  unavailable: Maybe<RepositoryGitUnavailable>;
+};
+
+export type RepositoryDeliveryAbandon = {
+  __typename: 'RepositoryDeliveryAbandon';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
+export type RepositoryDeliveryAbandonInput = {
+  /** The id of the CoreRepository */
+  id: Scalars['String']['input'];
+  /** The version of the delivery queue the user saw. The request is refused if the queue changed since. */
+  queue_version: Scalars['Int']['input'];
+};
+
+export type RepositoryDeliveryRetry = {
+  __typename: 'RepositoryDeliveryRetry';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
+export type RepositoryDeliveryRetryInput = {
+  /** The id of the CoreRepository */
+  id: Scalars['String']['input'];
+};
+
+/** How the remote head relates to the commit Infrahub has imported on the request branch. */
+export const RepositoryGitCondition = {
+  BEHIND: 'BEHIND',
+  IN_SYNC: 'IN_SYNC',
+  NOT_TRACKED: 'NOT_TRACKED',
+  NO_REMOTE: 'NO_REMOTE',
+  ORPHANED: 'ORPHANED',
+  REF_MISSING: 'REF_MISSING',
+  REWRITTEN: 'REWRITTEN',
+  UNAVAILABLE: 'UNAVAILABLE'
+} as const;
+
+export type RepositoryGitCondition = typeof RepositoryGitCondition[keyof typeof RepositoryGitCondition];
+/** Set when condition is UNAVAILABLE. Distinct from an error: the request succeeded, git had no answer yet. */
+export type RepositoryGitUnavailable = {
+  __typename: 'RepositoryGitUnavailable';
+  /** Human-readable explanation safe to display. */
+  message: Scalars['String']['output'];
+  reason: RepositoryGitUnavailableReason;
+};
+
+/** Why no git-derived answer was produced. */
+export const RepositoryGitUnavailableReason = {
+  NOT_CLONED: 'NOT_CLONED',
+  NOT_IMPLEMENTED: 'NOT_IMPLEMENTED'
+} as const;
+
+export type RepositoryGitUnavailableReason = typeof RepositoryGitUnavailableReason[keyof typeof RepositoryGitUnavailableReason];
 export type RequiredStringValueField = {
   __typename: 'RequiredStringValueField';
   value: Scalars['String']['output'];
@@ -38159,6 +40237,31 @@ export type SubscriptionQueryArgs = {
   params?: InputMaybe<Scalars['GenericScalar']['input']>;
 };
 
+export type TaskAction = {
+  __typename: 'TaskAction';
+  action: TaskActionType;
+  available: Scalars['Boolean']['output'];
+  unavailability_reason: Maybe<Scalars['String']['output']>;
+};
+
+export type TaskActionInput = {
+  id: Scalars['String']['input'];
+};
+
+/** Recovery actions a task run can expose. */
+export const TaskActionType = {
+  CANCEL: 'CANCEL',
+  RETRY: 'RETRY'
+} as const;
+
+export type TaskActionType = typeof TaskActionType[keyof typeof TaskActionType];
+export type TaskError = {
+  __typename: 'TaskError';
+  message: Scalars['String']['output'];
+  remediation: Scalars['String']['output'];
+  status_class: Scalars['String']['output'];
+};
+
 export type TaskInfo = {
   __typename: 'TaskInfo';
   id: Maybe<Scalars['String']['output']>;
@@ -38184,11 +40287,39 @@ export type TaskLogNodes = {
   node: Maybe<TaskLog>;
 };
 
-export type TaskNode = {
+export type TaskNode = TaskNodeInterface & {
   __typename: 'TaskNode';
+  available_actions: Array<TaskAction>;
   branch: Maybe<Scalars['String']['output']>;
   conclusion: Scalars['String']['output'];
   created_at: Scalars['String']['output'];
+  /** Classified failure reason with a remediation hint; null unless the task failed with one */
+  error: Maybe<TaskError>;
+  id: Scalars['String']['output'];
+  logs: Maybe<TaskLogEdge>;
+  parameters: Maybe<Scalars['GenericScalar']['output']>;
+  progress: Maybe<Scalars['Float']['output']>;
+  /** @deprecated This field is deprecated and it will be removed in a future release, use related_nodes instead */
+  related_node: Maybe<Scalars['String']['output']>;
+  /** @deprecated This field is deprecated and it will be removed in a future release, use related_nodes instead */
+  related_node_kind: Maybe<Scalars['String']['output']>;
+  related_nodes: Maybe<Array<Maybe<TaskRelatedNode>>>;
+  start_time: Maybe<Scalars['String']['output']>;
+  state: Maybe<StateType>;
+  tags: Maybe<Array<Maybe<Scalars['String']['output']>>>;
+  title: Scalars['String']['output'];
+  updated_at: Scalars['String']['output'];
+  workflow: Maybe<Scalars['String']['output']>;
+};
+
+/** Fields shared by every task run; concrete types are discriminated by the run's workflow name. */
+export type TaskNodeInterface = {
+  available_actions: Array<TaskAction>;
+  branch: Maybe<Scalars['String']['output']>;
+  conclusion: Scalars['String']['output'];
+  created_at: Scalars['String']['output'];
+  /** Classified failure reason with a remediation hint; null unless the task failed with one */
+  error: Maybe<TaskError>;
   id: Scalars['String']['output'];
   logs: Maybe<TaskLogEdge>;
   parameters: Maybe<Scalars['GenericScalar']['output']>;
@@ -38208,7 +40339,7 @@ export type TaskNode = {
 
 export type TaskNodes = {
   __typename: 'TaskNodes';
-  node: Maybe<TaskNode>;
+  node: Maybe<TaskNodeInterface>;
 };
 
 export type TaskRelatedNode = {
@@ -38278,4 +40409,31 @@ export type ValidateRepositoryConnectivity = {
 export type ValueType = {
   __typename: 'ValueType';
   value: Scalars['String']['output'];
+};
+
+export type WebhookDeliveryTask = TaskNodeInterface & {
+  __typename: 'WebhookDeliveryTask';
+  available_actions: Array<TaskAction>;
+  branch: Maybe<Scalars['String']['output']>;
+  conclusion: Scalars['String']['output'];
+  created_at: Scalars['String']['output'];
+  /** Classified failure reason with a remediation hint; null unless the task failed with one */
+  error: Maybe<TaskError>;
+  http_request: Maybe<HttpRequest>;
+  http_response: Maybe<HttpResponse>;
+  id: Scalars['String']['output'];
+  logs: Maybe<TaskLogEdge>;
+  parameters: Maybe<Scalars['GenericScalar']['output']>;
+  progress: Maybe<Scalars['Float']['output']>;
+  /** @deprecated This field is deprecated and it will be removed in a future release, use related_nodes instead */
+  related_node: Maybe<Scalars['String']['output']>;
+  /** @deprecated This field is deprecated and it will be removed in a future release, use related_nodes instead */
+  related_node_kind: Maybe<Scalars['String']['output']>;
+  related_nodes: Maybe<Array<Maybe<TaskRelatedNode>>>;
+  start_time: Maybe<Scalars['String']['output']>;
+  state: Maybe<StateType>;
+  tags: Maybe<Array<Maybe<Scalars['String']['output']>>>;
+  title: Scalars['String']['output'];
+  updated_at: Scalars['String']['output'];
+  workflow: Maybe<Scalars['String']['output']>;
 };

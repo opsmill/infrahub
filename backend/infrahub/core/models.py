@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from infrahub_sdk.utils import compare_lists, deep_merge_dict, duplicates, intersection
 from pydantic import BaseModel, ConfigDict, Field
 from rich import print as rprint
-from typing_extensions import Self
 
 from infrahub.core.constants import (
     HashableModelState,
@@ -157,6 +156,11 @@ class SchemaUpdateConstraintInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
     path: SchemaPath
     constraint_name: str
+    node_uuids: list[str] | None = None
+    """When set, restrict validation to these nodes; None means validate the full population.
+
+    node_uuids=None indicates that all possible matching objects must be checked
+    """
 
     @property
     def routing_key(self) -> str:

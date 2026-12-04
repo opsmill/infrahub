@@ -1,16 +1,64 @@
-import { gql } from "@apollo/client";
+import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 import type { ContextParams } from "@/shared/api/types";
 
-import {
-  type GetObjectAncestorsQueryParams,
-  getObjectAncestorsQuery,
-} from "@/entities/nodes/hierarchy/api/get-object-ancestors.query";
+export interface GetObjectAncestorsFromApiParams extends ContextParams {
+  objectKind: string;
+  objectId: string;
+}
 
-export interface GetObjectAncestorsFromApiParams
-  extends GetObjectAncestorsQueryParams,
-    ContextParams {}
+function getObjectAncestorsQuery({
+  objectKind,
+}: Pick<GetObjectAncestorsFromApiParams, "objectKind">): string {
+  return jsonToGraphQLQuery({
+    query: {
+      __name: `Get${objectKind}Ancestors`,
+      __variables: {
+        ids: "[ID]",
+      },
+      [objectKind]: {
+        __args: {
+          ids: new VariableType("ids"),
+        },
+        edges: {
+          node: {
+            id: true,
+            hfid: true,
+            display_label: true,
+            __typename: true,
+            parent: {
+              node: {
+                id: true,
+                hfid: true,
+                display_label: true,
+                __typename: true,
+              },
+            },
+            ancestors: {
+              edges: {
+                node: {
+                  id: true,
+                  hfid: true,
+                  display_label: true,
+                  __typename: true,
+                  parent: {
+                    node: {
+                      id: true,
+                      hfid: true,
+                      display_label: true,
+                      __typename: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+}
 
 export const getObjectAncestorsFromApi = async ({
   objectKind,
@@ -18,10 +66,11 @@ export const getObjectAncestorsFromApi = async ({
   branchName,
   atDate,
 }: GetObjectAncestorsFromApiParams) => {
-  const query = getObjectAncestorsQuery({ objectKind, objectId });
+  const query = getObjectAncestorsQuery({ objectKind });
 
   return graphqlClient.query({
-    query: gql(query),
+    query: graphql(query),
+    variables: { ids: [objectId] },
     context: {
       branch: branchName,
       date: atDate,

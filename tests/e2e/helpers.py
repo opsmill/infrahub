@@ -72,13 +72,38 @@ async def save_screenshot_for_docs(page: Page, filename: str) -> None:
     """
     if not os.environ.get("UPDATE_DOCS_SCREENSHOTS"):
         return
+    # The published documentation is written against the light theme, while a test may have chosen
+    # or emulated dark. Without pinning it here, a regeneration run would quietly turn those
+    # screenshots dark.
+    await page.evaluate(
+        """() => {
+            localStorage.setItem("infrahub.theme.choice", "light");
+            window.dispatchEvent(new StorageEvent("storage", { key: "infrahub.theme.choice" }));
+        }"""
+    )
+    # The flip re-renders every theme consumer (diagrams and the sandbox rebuild whole subtrees),
+    # so settle the network and let two frames paint before capturing.
     await page.wait_for_load_state("networkidle")
+    await page.evaluate("() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     await page.screenshot(path=str(_DOCS_MEDIA_DIR / f"{filename}.png"), animations="disabled")
 
 
 def get_data_table_row(page: Page, name: str) -> Locator:
     """Port of getDataTableRow: the data-table row containing a link with the exact name."""
     return page.get_by_test_id("data-table-row").filter(has=page.get_by_role("link", name=name, exact=True))
+
+
+async def select_pool(page: Page, pool_name: str) -> None:
+    """Switch a pool-backed field to its pool tab and select the pool by name.
+
+    The "open the resource-pool dropdown, then click the named pool" pair is
+    identical across every from-pool allocation flow (IPAM create, object
+    create / relationship / bulk-edit, object templates), so it lives here once.
+    Callers keep their own surrounding navigation, field fills and assertions.
+    """
+    await page.get_by_role("tab", name="From pool").click()
+    await page.get_by_test_id("select-open-pool-option-button").click()
+    await page.get_by_role("option", name=pool_name).click()
 
 
 async def login(page: Page, username: str, password: str) -> None:
@@ -100,6 +125,23 @@ async def login(page: Page, username: str, password: str) -> None:
     await page.get_by_role("button", name="Log in", exact=True).click()
 
     await expect(page.get_by_test_id(AUTHENTICATED_MENU_TRIGGER)).to_be_visible()
+
+
+async def select_combobox_option(page: Page, label: str, option: str) -> None:
+    """Open a Combobox by its accessible name and pick an option by its exact label.
+
+    The preference forms use a searchable Combobox — a button trigger (its
+    accessible name is ``label``) that opens a dialog holding a searchbox and a
+    listbox. Typing into the search narrows the list, which the virtualized
+    timezone picker needs (only rendered options are in the DOM) and the short
+    date-format list tolerates. The option is then clicked by its exact label, so
+    a value that is a prefix of another (``yyyy-MM-dd HH:mm`` vs
+    ``yyyy-MM-dd HH:mm:ss``) still resolves unambiguously.
+    """
+    await page.get_by_role("button", name=label, exact=True).click()
+    dialog = page.get_by_role("dialog", name=label)
+    await dialog.get_by_role("searchbox").fill(option)
+    await dialog.get_by_role("option", name=option, exact=True).click()
 
 
 class BranchAPI:

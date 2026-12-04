@@ -1,5 +1,4 @@
-import { Icon } from "@iconify-icon/react";
-import { Card, CardContent, CardHeader } from "@infrahub/ui/card";
+import { Card, CardContent, CardHeader, Tooltip } from "@infrahub/ui";
 import type { HTMLAttributes } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -7,20 +6,23 @@ import { constructPath } from "@/shared/api/rest/fetch";
 import Accordion from "@/shared/components/display/accordion";
 import { Avatar } from "@/shared/components/display/avatar";
 import { DateDisplay } from "@/shared/components/display/date-display";
+import { Icon } from "@/shared/components/display/icon";
 import { MarkdownRender } from "@/shared/components/editor/markdown/markdown-render";
 import { type Property, PropertyList } from "@/shared/components/table/property-list";
 import { Badge } from "@/shared/components/ui/badge";
-import { Tooltip } from "@/shared/components/ui/tooltip";
 import { classNames } from "@/shared/utils/common";
 
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import type { GetProposedChangeDetailsResult } from "@/entities/proposed-changes/domain/get-proposed-change-details";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import type { GetProposedChangeDetailsResult } from "@/entities/proposed-changes/domain/use-cases/get-proposed-change-details";
 import { PcActionButton } from "@/entities/proposed-changes/ui/action-button/pc-action-button";
 import { PcReviewButton } from "@/entities/proposed-changes/ui/action-button/pc-review-button";
+import { getProposedChangesStateBadgeType } from "@/entities/proposed-changes/ui/get-proposed-changes-state-badge-type";
 import { Overview } from "@/entities/proposed-changes/ui/overview";
 import { ProposedChangeEditTrigger } from "@/entities/proposed-changes/ui/proposed-change-edit-trigger";
-import { getProposedChangesStateBadgeType } from "@/entities/proposed-changes/utils/proposed-changes";
-import { PROPOSED_CHANGE_MERGE_WORKFLOW, TASK_ONGOING_STATES } from "@/entities/tasks/constants";
+import {
+  PROPOSED_CHANGE_MERGE_WORKFLOW,
+  TASK_ONGOING_STATES,
+} from "@/entities/tasks/domain/model/task";
 import { useCheckTaskDetails } from "@/entities/tasks/ui/queries/check-task-details.query";
 import { TaskDisplay } from "@/entities/tasks/ui/task-display";
 
@@ -97,7 +99,7 @@ export const ProposedChangeDetails = ({
     {
       name: "Created by",
       value: metadata.created_by ? (
-        <Tooltip content={getNodeLabel(metadata.created_by)} enabled>
+        <Tooltip message={getNodeLabel(metadata.created_by)} nonInteractiveTrigger>
           <Avatar
             size={"sm"}
             name={getNodeLabel(metadata.created_by)}
@@ -115,7 +117,7 @@ export const ProposedChangeDetails = ({
     {
       name: "Updated by",
       value: metadata.updated_by ? (
-        <Tooltip content={getNodeLabel(metadata.updated_by)} enabled>
+        <Tooltip message={getNodeLabel(metadata.updated_by)} nonInteractiveTrigger>
           <Avatar
             size="sm"
             name={getNodeLabel(metadata.updated_by)}
@@ -135,7 +137,7 @@ export const ProposedChangeDetails = ({
       value: (
         <div className="flex flex-wrap gap-2">
           {reviewers.map((reviewer: any, index: number) => (
-            <Tooltip key={index} content={getNodeLabel(reviewer)} enabled>
+            <Tooltip key={index} message={getNodeLabel(reviewer)} nonInteractiveTrigger>
               <Avatar size={"sm"} name={getNodeLabel(reviewer)} />
             </Tooltip>
           ))}
@@ -147,7 +149,7 @@ export const ProposedChangeDetails = ({
       value: (
         <div className="flex flex-wrap gap-2">
           {approvedBy.map((user: any, index: number) => (
-            <Tooltip key={index} content={getNodeLabel(user)} enabled>
+            <Tooltip key={index} message={getNodeLabel(user)} nonInteractiveTrigger>
               <Avatar size={"sm"} name={getNodeLabel(user)} />
             </Tooltip>
           ))}
@@ -159,7 +161,7 @@ export const ProposedChangeDetails = ({
       value: (
         <div className="flex flex-wrap gap-2">
           {rejectedBy.map((user: any, index: number) => (
-            <Tooltip key={index} content={getNodeLabel(user)} enabled>
+            <Tooltip key={index} message={getNodeLabel(user)} nonInteractiveTrigger>
               <Avatar size={"sm"} name={getNodeLabel(user)} />
             </Tooltip>
           ))}
@@ -169,7 +171,7 @@ export const ProposedChangeDetails = ({
   ];
 
   return (
-    <div className="flex grow flex-col gap-2.5 bg-stone-50 p-2.5">
+    <div className="flex grow flex-col gap-2.5 bg-background p-2.5">
       {!loadingCheck && !!checkCount && (
         <Card>
           <CardContent>
@@ -199,7 +201,7 @@ export const ProposedChangeDetails = ({
 
                 <DateDisplay
                   date={proposedChangeData.description.updated_at}
-                  className="ml-auto font-normal text-gray-600 text-xs"
+                  className="ml-auto font-normal text-foreground-muted text-xs"
                 />
               </CardHeader>
 
@@ -210,11 +212,11 @@ export const ProposedChangeDetails = ({
           <Overview />
         </div>
 
-        <Card className="col-start-3 col-end-4 min-w-[300px]">
+        <Card className="col-start-3 col-end-4 min-w-75">
           <CardHeader className="flex items-center justify-between">
             <div
               onClick={() => navigate(path)}
-              className="cursor-pointer font-semibold text-base text-gray-900 leading-6 hover:underline"
+              className="cursor-pointer font-semibold text-base text-foreground leading-6 hover:underline"
             >
               Proposed change
             </div>
@@ -224,7 +226,7 @@ export const ProposedChangeDetails = ({
 
           <PropertyList properties={proposedChangeProperties} />
 
-          <div className="flex grow gap-2 border-gray-200 border-t p-2">
+          <div className="flex grow gap-2 border-t p-2">
             <PcReviewButton />
             <PcActionButton />
           </div>

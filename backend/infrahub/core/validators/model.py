@@ -16,6 +16,17 @@ class SchemaConstraintValidatorRequest(BaseModel):
     node_schema: NodeSchema | GenericSchema = Field(..., description="Schema of Node or Generic to validate")
     schema_path: SchemaPath = Field(..., description="SchemaPath to the element of the schema to validate")
     schema_branch: SchemaBranch = Field(..., description="SchemaBranch of the element to validate")
+    node_uuids: list[str] | None = Field(
+        default=None,
+        description="When set, restrict validation to these nodes; None validates the full population",
+    )
+    is_isolated: bool = Field(
+        default=True,
+        description=(
+            "Whether to read the default branch as it was when the branch was created or last rebased; False reads its "
+            "current data, which a merge or a rebase produces"
+        ),
+    )
 
     @model_serializer()
     def serialize_model(self) -> dict[str, Any]:
@@ -25,6 +36,8 @@ class SchemaConstraintValidatorRequest(BaseModel):
             "node_schema": self.node_schema.model_dump(),
             "schema_path": self.schema_path.model_dump(),
             "schema_branch": self.schema_branch.to_dict_schema_object(),
+            "node_uuids": self.node_uuids,
+            "is_isolated": self.is_isolated,
         }
 
     @field_validator("schema_branch", mode="before")

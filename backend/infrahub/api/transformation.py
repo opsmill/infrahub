@@ -24,6 +24,7 @@ from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.graphql.utils import extract_data
 from infrahub.transformations.models import TransformJinjaTemplateData, TransformPythonData
 from infrahub.workflows.catalogue import TRANSFORM_JINJA2_RENDER, TRANSFORM_PYTHON_RENDER
+from infrahub.workflows.constants import WorkflowPriority
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
@@ -54,7 +55,7 @@ async def transform_python(
     query = await transform.query.get_peer(db=db, raise_on_error=True)
     repository = await transform.repository.get_peer(db=db, raise_on_error=True)
 
-    if repository.commit.value is None:  # type: ignore[attr-defined]
+    if repository.commit.value is None:
         raise TransformError(
             repository_name=repository.name.value,
             location=repository.location.value,
@@ -83,7 +84,7 @@ async def transform_python(
         repository_id=repository.id,
         repository_name=repository.name.value,
         repository_kind=repository.get_kind(),
-        commit=repository.commit.value,  # type: ignore[attr-defined]
+        commit=repository.commit.value,
         branch=branch_params.branch.name,
         transform_location=f"{transform.file_path.value}::{transform.class_name.value}",
         timeout=transform.timeout.value,
@@ -92,7 +93,10 @@ async def transform_python(
     )
 
     response = await service.workflow.execute_workflow(
-        workflow=TRANSFORM_PYTHON_RENDER, context=context, parameters={"message": message}
+        workflow=TRANSFORM_PYTHON_RENDER,
+        context=context,
+        parameters={"message": message},
+        priority=WorkflowPriority.HIGH,
     )
     return JSONResponse(content=response)
 
@@ -119,7 +123,7 @@ async def transform_jinja2(
     query = await transform.query.get_peer(db=db, raise_on_error=True)
     repository = await transform.repository.get_peer(db=db, raise_on_error=True)
 
-    if repository.commit.value is None:  # type: ignore[attr-defined]
+    if repository.commit.value is None:
         raise TransformError(
             repository_name=repository.name.value,
             location=repository.location.value,
@@ -146,7 +150,7 @@ async def transform_jinja2(
         repository_id=repository.id,
         repository_name=repository.name.value,
         repository_kind=repository.get_kind(),
-        commit=repository.commit.value,  # type: ignore[attr-defined]
+        commit=repository.commit.value,
         branch=branch_params.branch.name,
         template_location=transform.template_path.value,
         timeout=transform.timeout.value,
@@ -156,6 +160,10 @@ async def transform_jinja2(
     service: InfrahubServices = request.app.state.service
 
     response = await service.workflow.execute_workflow(
-        workflow=TRANSFORM_JINJA2_RENDER, context=context, expected_return=str, parameters={"message": message}
+        workflow=TRANSFORM_JINJA2_RENDER,
+        context=context,
+        expected_return=str,
+        parameters={"message": message},
+        priority=WorkflowPriority.HIGH,
     )
     return PlainTextResponse(content=response)

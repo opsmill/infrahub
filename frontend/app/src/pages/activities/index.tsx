@@ -5,11 +5,11 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
-import useFilters from "@/shared/hooks/useFilters";
 
 import { GlobalEventsFilters } from "@/entities/events/ui/filters/global-events-filters";
 import { Event } from "@/entities/events/ui/global-event";
 import { useGetEvents } from "@/entities/events/ui/queries/get-events.query";
+import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { FilterResetButton } from "@/entities/nodes/object/ui/filters/filter-reset-button";
 
 export function Component() {
@@ -77,7 +77,7 @@ export function Component() {
         <EmptyActivitiesView hasFilters={filters.length > 0} />
       ) : (
         <>
-          <div className="grid grid-cols-8 gap-2 px-4 py-2 font-semibold text-gray-500 text-xs">
+          <div className="grid grid-cols-8 gap-2 px-4 py-2 font-semibold text-foreground-muted text-xs">
             <span>Date</span>
             <span className="col-span-5">Event</span>
             <span>Branch</span>
@@ -114,7 +114,7 @@ function FiltersSection({ hasFilters }: { hasFilters: boolean }) {
 
 function EmptyActivitiesView({ hasFilters }: { hasFilters: boolean }) {
   return (
-    <div className="flex grow flex-col items-center justify-center p-8 text-gray-500">
+    <div className="flex grow flex-col items-center justify-center p-8 text-foreground-muted">
       <p className="mb-2 font-medium text-lg">No activities found</p>
       <p className="text-center text-sm">
         {hasFilters

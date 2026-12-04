@@ -1,10 +1,7 @@
+import { Select, SelectItem, SelectList, SelectTrigger } from "@infrahub/ui";
 import type { SelectProps } from "react-aria-components";
 
-import { ListBox, ListBoxItem } from "@/shared/components/aria/list-box";
-import { Popover } from "@/shared/components/aria/popover";
-import { Select, SelectTrigger } from "@/shared/components/aria/select";
-
-import type { FilterDefinition } from "@/entities/nodes/object/domain/filter-definition";
+import type { FilterDefinition } from "@/entities/nodes/object/domain/model/filter-definition";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -65,6 +62,8 @@ export const METADATA_USER_FILTER_CONDITION_OPTIONS: Array<{
 
 export interface FilterConditionSelectProps extends SelectProps<string> {
   filterType: FilterDefinition["type"] | "datetime";
+  /** Narrows the menu to the conditions the caller's backend contract is able to honour. */
+  filterConditions?: readonly FilterCondition[];
 }
 
 function getFilterConditionOptions(filterType: FilterConditionSelectProps["filterType"]) {
@@ -84,7 +83,22 @@ function getFilterConditionOptions(filterType: FilterConditionSelectProps["filte
   }
 }
 
-export function FilterConditionSelect({ filterType, ...props }: FilterConditionSelectProps) {
+export function getAvailableFilterConditions(
+  filterType: FilterConditionSelectProps["filterType"],
+  filterConditions?: readonly FilterCondition[]
+) {
+  const options = getFilterConditionOptions(filterType);
+
+  return filterConditions
+    ? options.filter((option) => filterConditions.includes(option.key))
+    : options;
+}
+
+export function FilterConditionSelect({
+  filterType,
+  filterConditions,
+  ...props
+}: FilterConditionSelectProps) {
   return (
     <Select
       defaultValue="is any of"
@@ -95,11 +109,12 @@ export function FilterConditionSelect({ filterType, ...props }: FilterConditionS
     >
       <SelectTrigger className="h-auto min-h-auto border-transparent bg-transparent px-1 py-0" />
 
-      <Popover>
-        <ListBox items={getFilterConditionOptions(filterType)} className="p-1">
-          {(item) => <ListBoxItem>{item.label}</ListBoxItem>}
-        </ListBox>
-      </Popover>
+      <SelectList
+        items={getAvailableFilterConditions(filterType, filterConditions)}
+        width="content"
+      >
+        {(item) => <SelectItem>{item.label}</SelectItem>}
+      </SelectList>
     </Select>
   );
 }

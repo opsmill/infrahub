@@ -76,6 +76,41 @@ describe("parseCatalogueError", () => {
     expect(parsed.data).toEqual({ action: "update", resource_kind: "CoreAccount" });
   });
 
+  it("narrows UNIQUENESS_VIOLATION with a single-field constraint", () => {
+    // GIVEN
+    const extensions = {
+      code: "UNIQUENESS_VIOLATION",
+      http_status: 422,
+      data: { node_kind: "BuiltinTag", fields: ["name"] },
+    };
+
+    // WHEN
+    const parsed = parseCatalogueError(extensions);
+
+    // THEN
+    expect(parsed).toEqual({
+      code: ERROR_CODES.UNIQUENESS_VIOLATION,
+      http_status: 422,
+      data: { node_kind: "BuiltinTag", fields: ["name"] },
+    });
+  });
+
+  it("narrows UNIQUENESS_VIOLATION with a composite constraint", () => {
+    // GIVEN
+    const extensions = {
+      code: "UNIQUENESS_VIOLATION",
+      http_status: 422,
+      data: { node_kind: "TestCar", fields: ["name", "owner"] },
+    };
+
+    // WHEN
+    const parsed = parseCatalogueError(extensions);
+
+    // THEN
+    expect(parsed.code).toBe(ERROR_CODES.UNIQUENESS_VIOLATION);
+    expect(parsed.data).toEqual({ node_kind: "TestCar", fields: ["name", "owner"] });
+  });
+
   it.each([
     ["ATTRIBUTE_REQUIRED", { node_kind: "CoreAccount", field_name: "name" }, 422],
     [
@@ -99,6 +134,9 @@ describe("parseCatalogueError", () => {
       422,
     ],
     ["BRANCH_NOT_FOUND", { branch_name: "feature-x" }, 400],
+    ["BRANCH_ALREADY_MERGED", { branch_name: "feature-x" }, 400],
+    ["BRANCH_NEEDS_REBASE", { branch_name: "feature-x" }, 400],
+    ["MERGE_IN_PROGRESS", { branch_name: "main", merging_branch: "feature-x" }, 423],
     ["SCHEMA_NOT_FOUND", { kind: "CoreAccount" }, 422],
   ])("narrows %s passing through http_status and data", (code, data, httpStatus) => {
     // GIVEN
@@ -227,8 +265,14 @@ describe("ErrorCode exhaustiveness", () => {
         case ERROR_CODES.ATTRIBUTE_REQUIRED:
         case ERROR_CODES.ATTRIBUTE_INVALID_TYPE:
         case ERROR_CODES.ATTRIBUTE_CONSTRAINT_VIOLATION:
+        case ERROR_CODES.UNIQUENESS_VIOLATION:
         case ERROR_CODES.BRANCH_NOT_FOUND:
+        case ERROR_CODES.BRANCH_ALREADY_MERGED:
+        case ERROR_CODES.BRANCH_NEEDS_REBASE:
+        case ERROR_CODES.MERGE_IN_PROGRESS:
+        case ERROR_CODES.MERGE_RECOVERY_REQUIRED:
         case ERROR_CODES.SCHEMA_NOT_FOUND:
+        case ERROR_CODES.WORKER_TIMEOUT:
         case ERROR_CODES.UNDEFINED_ERROR:
           return code;
         default: {

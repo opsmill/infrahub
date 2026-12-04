@@ -1,13 +1,12 @@
-import { Button } from "@infrahub/ui";
-import { Card, CardHeader } from "@infrahub/ui/card";
+import { Button, Card, CardHeader } from "@infrahub/ui";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import React from "react";
 
+import type { NodeObjectWithMetadata } from "@/entities/nodes/object/domain/model/node";
+import { hasExtraFields } from "@/entities/nodes/object/domain/rules/has-extra-fields";
 import { ObjectDataDisplay } from "@/entities/nodes/object/ui/object-details/object-data-display/object-data-display";
-import { hasExtraFields } from "@/entities/nodes/object/utils/has-extra-fields";
-import type { NodeObjectWithMetadata } from "@/entities/nodes/types";
-import type { Permission } from "@/entities/permission/types";
-import type { ModelSchema } from "@/entities/schema/types";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
 interface ObjectDetailsCardProps {
   objectSchema: ModelSchema;
@@ -15,6 +14,7 @@ interface ObjectDetailsCardProps {
   permission: Permission;
   className?: string;
   excludeRelationships?: string[];
+  title?: React.ReactNode;
 }
 
 export function ObjectDetailsCard({
@@ -23,14 +23,25 @@ export function ObjectDetailsCard({
   permission,
   className,
   excludeRelationships,
+  title = "Details",
 }: ObjectDetailsCardProps) {
+  const id = React.useId();
+  const titleId = `${id}-title`;
   const [showExtra, setShowExtra] = React.useState(false);
   const schemaHasExtraFields = hasExtraFields(objectSchema);
 
   return (
-    <Card className={className} data-testid="object-details">
-      <CardHeader className="flex justify-between">
-        Details
+    <Card
+      className={className}
+      role="region"
+      aria-labelledby={titleId}
+      data-testid="object-details"
+    >
+      <CardHeader className="flex items-center justify-between gap-2">
+        <h2 id={titleId} className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+          {title}
+        </h2>
+
         {schemaHasExtraFields && (
           <Button
             variant="ghost"

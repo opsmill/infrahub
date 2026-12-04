@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Sequence
+from collections.abc import Sequence  # noqa: TC003  needed for pydantic
+from typing import TYPE_CHECKING
 
 from infrahub.core import registry
 from infrahub.core.diff.payload_builder import get_display_labels_per_kind
@@ -56,7 +57,9 @@ async def validate_nulls_in_uniqueness_constraints(db: InfrahubDatabase) -> Migr
         if not includes_optional_attr:
             continue
 
-        non_unique_nodes = await uniqueness_checker.check_one_schema(schema=schema)
+        non_unique_nodes = await uniqueness_checker.check_one_schema(
+            schema=schema, branch=default_branch, schema_branch=schema_branch
+        )
         if non_unique_nodes:
             non_unique_nodes_by_kind[schema_kind] = non_unique_nodes
 

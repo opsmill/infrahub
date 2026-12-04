@@ -1,20 +1,21 @@
-import { gql } from "@apollo/client";
 import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
+import type { GraphQLRequestContext } from "@/shared/api/graphql/types";
 import type { BranchContextParams } from "@/shared/api/types";
 import {
   RELATIONSHIP_BULK_ADD_PREFIX,
   RELATIONSHIP_BULK_REMOVE_PREFIX,
 } from "@/shared/components/form/constants";
 
-import { getRelationshipMutation } from "@/entities/nodes/object/utils/get-relationship-mutations";
+import { getRelationshipMutation } from "@/entities/nodes/object/domain/rules/get-relationship-mutations";
 
 export interface UpdateObjectFromApiParams extends BranchContextParams {
   objectKind: string;
   data: Record<string, unknown>;
   profileIds?: Array<string>;
   file?: File;
+  processErrorMessage?: GraphQLRequestContext["processErrorMessage"];
 }
 
 export function updateObjectFromApi({
@@ -23,6 +24,7 @@ export function updateObjectFromApi({
   profileIds,
   branchName,
   file,
+  processErrorMessage,
 }: UpdateObjectFromApiParams) {
   const objectData: Record<string, unknown> = Object.entries(data).reduce((acc, [key, value]) => {
     const valueWithProp = value as { value?: unknown };
@@ -123,10 +125,11 @@ export function updateObjectFromApi({
   });
 
   return graphqlClient.mutate({
-    mutation: gql(mutation),
+    mutation: graphql(mutation),
     variables: file ? { file } : undefined,
     context: {
       branch: branchName,
+      ...(processErrorMessage && { processErrorMessage }),
     },
   });
 }

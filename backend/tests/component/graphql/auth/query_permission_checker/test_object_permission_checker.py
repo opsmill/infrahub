@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 from uuid import uuid4
@@ -48,6 +49,18 @@ query {
     edges {
       node {
         display_label
+      }
+    }
+  }
+}
+"""
+
+QUERY_REPOS_HFID = """
+query {
+  CoreRepository {
+    edges {
+      node {
+        hfid
       }
     }
   }
@@ -231,6 +244,92 @@ mutation {
 """
 
 
+# The repository is read only through a named fragment spread inside another fragment.
+QUERY_GRAPHQL_AND_REPO_IN_A_SPREAD_IN_AN_INLINE_FRAGMENT = """
+fragment QueryRepository on CoreGraphQLQuery { repository { node { display_label } } }
+
+query {
+  CoreGraphQLQuery {
+    edges {
+      node {
+        display_label
+        ... on CoreGraphQLQuery { ...QueryRepository }
+      }
+    }
+  }
+}
+"""
+
+QUERY_GRAPHQL_AND_REPO_IN_A_SPREAD_IN_A_NAMED_FRAGMENT = """
+fragment QueryRepository on CoreGraphQLQuery { repository { node { display_label } } }
+fragment QueryFields on CoreGraphQLQuery { display_label ...QueryRepository }
+
+query {
+  CoreGraphQLQuery {
+    edges {
+      node { ...QueryFields }
+    }
+  }
+}
+"""
+
+
+@dataclass(frozen=True)
+class QueryCase:
+    name: str
+    query: str
+
+
+REPO_READ_THROUGH_A_SPREAD_INSIDE_A_FRAGMENT = [
+    QueryCase(name="spread_in_an_inline_fragment", query=QUERY_GRAPHQL_AND_REPO_IN_A_SPREAD_IN_AN_INLINE_FRAGMENT),
+    QueryCase(name="spread_in_a_named_fragment", query=QUERY_GRAPHQL_AND_REPO_IN_A_SPREAD_IN_A_NAMED_FRAGMENT),
+]
+
+
+# A repository create hidden behind a top-level fragment, the shape the vulnerability used to hide a
+# mutation from the permission checker.
+MUTATION_REPOSITORY_IN_AN_INLINE_FRAGMENT = """
+mutation {
+  ... on Mutation {
+    CoreRepositoryCreate(data: {name: {value: "Test"}, location: {value: "/var/random"}}) {
+      ok
+    }
+  }
+}
+"""
+
+MUTATION_REPOSITORY_IN_AN_INLINE_FRAGMENT_WITHOUT_TYPE_CONDITION = """
+mutation {
+  ... {
+    CoreRepositoryCreate(data: {name: {value: "Test"}, location: {value: "/var/random"}}) {
+      ok
+    }
+  }
+}
+"""
+
+MUTATION_REPOSITORY_IN_A_FRAGMENT_SPREAD = """
+fragment HiddenCreate on Mutation {
+  CoreRepositoryCreate(data: {name: {value: "Test"}, location: {value: "/var/random"}}) {
+    ok
+  }
+}
+
+mutation {
+  ...HiddenCreate
+}
+"""
+
+REPO_CREATE_HIDDEN_IN_A_FRAGMENT = [
+    QueryCase(name="inline_fragment", query=MUTATION_REPOSITORY_IN_AN_INLINE_FRAGMENT),
+    QueryCase(
+        name="inline_fragment_without_type_condition",
+        query=MUTATION_REPOSITORY_IN_AN_INLINE_FRAGMENT_WITHOUT_TYPE_CONDITION,
+    ),
+    QueryCase(name="fragment_spread", query=MUTATION_REPOSITORY_IN_A_FRAGMENT_SPREAD),
+]
+
+
 class TestObjectPermissions:
     async def test_setup(
         self,
@@ -335,6 +434,39 @@ class TestObjectPermissions:
                 query_parameters=gql_params,
             )
 
+    async def test_first_account_repos_hfid_only(
+        self, db: InfrahubDatabase, permissions_helper: PermissionsHelper
+    ) -> None:
+        """Reading only the hfid of a kind needs the same view permission as any other read.
+
+        The hfid is built from the object's own data, so handing it out without a view
+        permission leaks the attributes that permission protects.
+        """
+        checker = ObjectPermissionChecker()
+        session = AccountSession(
+            authenticated=True, account_id=permissions_helper.first.id, session_id=str(uuid4()), auth_type=AuthType.JWT
+        )
+
+        gql_params = await prepare_graphql_params(
+            db=db, include_mutation=True, branch=permissions_helper.default_branch, account_session=session
+        )
+        schema_branch = registry.schema.get_schema_branch(name=permissions_helper.default_branch.name)
+        analyzed_query = InfrahubGraphQLQueryAnalyzer(
+            query=QUERY_REPOS_HFID,
+            schema=gql_params.schema,
+            branch=permissions_helper.default_branch,
+            schema_branch=schema_branch,
+        )
+
+        with pytest.raises(PermissionDeniedError, match=r":Repository:view:"):
+            await checker.check(
+                db=db,
+                account_session=session,
+                analyzed_query=analyzed_query,
+                branch=permissions_helper.default_branch,
+                query_parameters=gql_params,
+            )
+
     async def test_first_account_graphql(
         self, db: InfrahubDatabase, default_permission_backend: None, permissions_helper: PermissionsHelper
     ) -> None:
@@ -391,6 +523,74 @@ class TestObjectPermissions:
                 branch=permissions_helper.default_branch,
                 query_parameters=gql_params,
             )
+
+    @pytest.mark.parametrize("case", REPO_READ_THROUGH_A_SPREAD_INSIDE_A_FRAGMENT, ids=lambda case: case.name)
+    async def test_first_account_repos_read_through_a_spread_inside_a_fragment(
+        self, db: InfrahubDatabase, permissions_helper: PermissionsHelper, case: QueryCase
+    ) -> None:
+        """A kind read only through a fragment spread inside another fragment needs its view permission."""
+        checker = ObjectPermissionChecker()
+        session = AccountSession(
+            authenticated=True, account_id=permissions_helper.first.id, session_id=str(uuid4()), auth_type=AuthType.JWT
+        )
+
+        gql_params = await prepare_graphql_params(
+            db=db, include_mutation=True, branch=permissions_helper.default_branch, account_session=session
+        )
+        schema_branch = registry.schema.get_schema_branch(name=permissions_helper.default_branch.name)
+        analyzed_query = InfrahubGraphQLQueryAnalyzer(
+            query=case.query,
+            schema=gql_params.schema,
+            branch=permissions_helper.default_branch,
+            schema_branch=schema_branch,
+        )
+
+        with pytest.raises(PermissionDeniedError) as exc_info:
+            await checker.check(
+                db=db,
+                account_session=session,
+                analyzed_query=analyzed_query,
+                branch=permissions_helper.default_branch,
+                query_parameters=gql_params,
+            )
+        assert str(exc_info.value) == (
+            "You do not have one of the following permissions: "
+            "object:Core:GraphQLQuery:view:allow_default | object:Core:GenericRepository:view:allow_default | "
+            "object:Core:ReadOnlyRepository:view:allow_default | object:Core:Repository:view:allow_default"
+        )
+
+    @pytest.mark.parametrize("case", REPO_CREATE_HIDDEN_IN_A_FRAGMENT, ids=lambda case: case.name)
+    async def test_first_account_mutation_hidden_in_a_fragment_needs_permission(
+        self, db: InfrahubDatabase, permissions_helper: PermissionsHelper, case: QueryCase
+    ) -> None:
+        """An authenticated account cannot escape the create permission by wrapping a mutation in a top-level fragment."""
+        checker = ObjectPermissionChecker()
+        session = AccountSession(
+            authenticated=True, account_id=permissions_helper.first.id, session_id=str(uuid4()), auth_type=AuthType.JWT
+        )
+
+        gql_params = await prepare_graphql_params(
+            db=db, include_mutation=True, branch=permissions_helper.default_branch, account_session=session
+        )
+        schema_branch = registry.schema.get_schema_branch(name=permissions_helper.default_branch.name)
+        analyzed_query = InfrahubGraphQLQueryAnalyzer(
+            query=case.query,
+            schema=gql_params.schema,
+            branch=permissions_helper.default_branch,
+            schema_branch=schema_branch,
+        )
+
+        with pytest.raises(PermissionDeniedError) as exc_info:
+            await checker.check(
+                db=db,
+                account_session=session,
+                analyzed_query=analyzed_query,
+                branch=permissions_helper.default_branch,
+                query_parameters=gql_params,
+            )
+        assert str(exc_info.value) == (
+            "You do not have one of the following permissions: object:Core:Repository:create:allow_default"
+        )
 
 
 class TestAccountManagerPermissions:

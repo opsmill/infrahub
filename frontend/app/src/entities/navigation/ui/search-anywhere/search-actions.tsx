@@ -1,17 +1,17 @@
-import { Icon } from "@iconify-icon/react";
 import { useCommandState } from "cmdk";
 import { useAtomValue } from "jotai";
 import { useId, useMemo } from "react";
 
 import { constructPath } from "@/shared/api/rest/fetch";
+import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
-import type { MenuItem } from "@/entities/navigation/types";
+import type { MenuItem } from "@/entities/navigation/domain/model/menu";
 import { useMenu } from "@/entities/navigation/ui/queries/get-menu.query";
 import { SearchAnywhereGroup } from "@/entities/navigation/ui/search-anywhere/search-anywhere-group";
 import { SearchAnywhereItem } from "@/entities/navigation/ui/search-anywhere/search-anywhere-item";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { genericSchemasAtom, nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
-import type { ModelSchema } from "@/entities/schema/types";
 
 export const SearchActions = () => {
   const query = useCommandState((state) => state.search);

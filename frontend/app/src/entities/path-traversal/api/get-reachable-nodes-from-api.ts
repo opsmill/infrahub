@@ -1,12 +1,11 @@
-import { gql } from "@apollo/client";
-import { jsonToGraphQLQuery } from "json-to-graphql-query";
+import { jsonToGraphQLQuery, VariableType } from "json-to-graphql-query";
 
-import graphqlClient from "@/shared/api/graphql/graphqlClientApollo";
+import { graphql, graphqlClient } from "@/shared/api/graphql/client";
 
 import type {
   GetReachableNodesParams,
   ReachableNodesResponse,
-} from "@/entities/path-traversal/domain/path-traversal.types";
+} from "@/entities/path-traversal/domain/model/path-traversal";
 
 const nodeFields = {
   id: true,
@@ -54,8 +53,11 @@ export async function getReachableNodesFromApi(params: GetReachableNodesParams) 
   const queryString = jsonToGraphQLQuery({
     query: {
       __name: "GetReachableNodes",
+      __variables: {
+        data: "ReachableNodesInput!",
+      },
       InfrahubReachableNodes: {
-        __args: { data: dataArgs },
+        __args: { data: new VariableType("data") },
         source: nodeFields,
         dependencies: {
           node: nodeFields,
@@ -68,7 +70,8 @@ export async function getReachableNodesFromApi(params: GetReachableNodesParams) 
   });
 
   return graphqlClient.query<{ InfrahubReachableNodes: ReachableNodesResponse }>({
-    query: gql(queryString),
+    query: graphql(queryString),
+    variables: { data: dataArgs },
     context: { branch: branchName, date: atDate },
   });
 }

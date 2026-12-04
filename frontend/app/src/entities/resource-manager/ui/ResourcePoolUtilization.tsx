@@ -1,7 +1,8 @@
+import { Tooltip } from "@infrahub/ui";
+
 import MultipleProgressBar, {
   type MultipleProgressBarProps,
 } from "@/shared/components/stats/multiple-progress-bar";
-import { Tooltip } from "@/shared/components/ui/tooltip";
 import { classNames } from "@/shared/utils/common";
 import { roundNumber } from "@/shared/utils/number";
 
@@ -31,7 +32,7 @@ const ResourcePoolUtilization = ({
                 description="Utilization of pool within the default branch"
               />
             ),
-            color: "#0987a8",
+            color: "var(--accent-strong)",
           },
           {
             value: utilizationOtherBranches,
@@ -41,19 +42,19 @@ const ResourcePoolUtilization = ({
                 description="Utilization of pool within other branches"
               />
             ),
-            color: "#54b6cf",
+            color: "color-mix(in oklch, var(--accent-strong) 45%, transparent)",
           },
         ]}
         {...props}
       />
       <Tooltip
-        content={
+        message={
           <ResourceUtilizationTooltipContent
             value={utilizationOverall}
             description="The overall utilization of the pool"
           />
         }
-        enabled
+        nonInteractiveTrigger
       >
         <span className="w-8 text-right font-medium text-cyan-700">
           {roundNumber(utilizationOverall, 0)}%

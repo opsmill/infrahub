@@ -41,11 +41,13 @@ Component and Parent typically belong together:
 The `Component` relationship is typically paired with the `Parent` relationship.
 This ensures a strong relationship in both directions, where the parent node can manage its components, and the component refers back to its parent.
 
+Because the `Parent` side is mandatory, a component can't be removed from its parent's `Component` relationship. To detach a component, update its `Parent` relationship to point to another parent, or delete the component.
+
 :::
 
 :::warning Cascade deletion
 
-Relationships of kind `Component` include an implicit `on_delete: cascade`. This means that if you delete a node with a `Component` relationship, the related nodes connected by this relationship will also be deleted.
+When `on_delete` is not set explicitly, its default is derived from the relationship kind: `Component` relationships default to `cascade`, and all other kinds default to `no-action`. As a result, deleting a node with a `Component` relationship also deletes the related nodes connected by it. Set `on_delete` explicitly on any relationship to override this default — deletion behavior is driven by the resolved `on_delete` value, not by the relationship kind directly.
 
 :::
 

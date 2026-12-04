@@ -1,42 +1,49 @@
-import { Icon } from "@iconify-icon/react";
-import { Button, type ButtonProps } from "@infrahub/ui";
-import { jsonToGraphQLQuery } from "json-to-graphql-query";
+import {
+  Button,
+  type ButtonProps,
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuTrigger,
+  Popover,
+  Sheet,
+} from "@infrahub/ui";
 import { BookTextIcon, ChevronDownIcon, GroupIcon, PencilLineIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import TasksStatusIcon from "@/assets/icons/tasks-status.svg?react";
 
-import { nodeCoreFragment } from "@/shared/api/graphql/fragments";
 import { queryClient } from "@/shared/api/rest/client";
 import { constructPath } from "@/shared/api/rest/fetch";
-import {
-  CopyToClipboardMenuItem,
-  Menu,
-  MenuItem,
-  MenuItemWithTooltip,
-  MenuSection,
-  MenuTrigger,
-} from "@/shared/components/aria/menu";
-import { Popover } from "@/shared/components/aria/popover";
-import SlideOver, { SlideOverTitle } from "@/shared/components/display/slide-over";
-import { INFRAHUB_DOC_LOCAL } from "@/shared/config/config";
-import { GENERIC_REPOSITORY_KIND } from "@/shared/config/constants";
-import { QSP } from "@/shared/config/qsp";
+import { Icon } from "@/shared/components/display/icon";
+import { SlideOverTitle } from "@/shared/components/display/slide-over";
+import { CopyToClipboardMenuItem } from "@/shared/components/menu/copy-to-clipboard-menu-item";
 
+import { NodeGeneratorsMenuSection } from "@/entities/generators/ui/node-generators-menu-section";
 import { GroupsManager } from "@/entities/groups/ui/groups-manager";
+import type { NodeObject } from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { isNodeRelationshipOne } from "@/entities/nodes/object/domain/rules/is-node-relationship-one";
 import ModalDeleteObject from "@/entities/nodes/object/ui/modal-delete-object";
+import ObjectEdit from "@/entities/nodes/object/ui/object-edit/object-item-edit-paginated";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import { isNodeRelationshipOne } from "@/entities/nodes/object/utils/is-node-relationship-one";
-import ObjectItemEditComponent from "@/entities/nodes/object-item-edit/object-item-edit-paginated";
-import type { NodeObject } from "@/entities/nodes/types";
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
-import type { Permission } from "@/entities/permission/types";
+import {
+  getDocumentationUrl,
+  getObjectDetailsUrl,
+  getObjectGraphqlSandboxUrl,
+  getObjectTasksUrl,
+} from "@/entities/nodes/object/ui/routing/object-urls";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import {
+  GENERIC_REPOSITORY_KIND,
+  REPOSITORY_KIND,
+} from "@/entities/repository/domain/model/repository";
+import { AbandonRepositoryPushModal } from "@/entities/repository/ui/abandon-repository-push-modal";
 import { CheckConnectivityModal } from "@/entities/repository/ui/check-connectivity-modal";
 import { RepositoryMenuSection } from "@/entities/repository/ui/repository-menu-section";
-import type { ModelSchema } from "@/entities/schema/types";
-import { isOfKind } from "@/entities/schema/utils/is-of-kind";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
+import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
 
 export interface ObjectDetailsMenuProps extends ButtonProps {
   objectSchema: ModelSchema;
@@ -54,6 +61,7 @@ export function ObjectDetailsMenu({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isCheckConnectivityOpen, setIsCheckConnectivityOpen] = useState(false);
+  const [isAbandonPushOpen, setIsAbandonPushOpen] = useState(false);
   const navigate = useNavigate();
 
   const nodeLabel = getNodeLabel(objectData);
@@ -82,11 +90,7 @@ export function ObjectDetailsMenu({
             </MenuSection>
 
             <MenuSection title="Go to">
-              <MenuItem
-                href={constructPath(
-                  `/tasks?${QSP.FILTER}=[{"name":"node__value","value":"${objectData.id}"}]`
-                )}
-              >
+              <MenuItem href={getObjectTasksUrl(objectData.id)}>
                 <TasksStatusIcon width="12" height="12" className="ml-0.5" />
                 Tasks
               </MenuItem>
@@ -102,44 +106,17 @@ export function ObjectDetailsMenu({
                 <Icon icon="mdi:code-json" />
                 View schema
               </MenuItem>
-              <MenuItem
-                href={constructPath("/graphql", [
-                  {
-                    name: "query",
-                    value: jsonToGraphQLQuery(
-                      {
-                        query: {
-                          [objectData.__typename]: {
-                            __args: {
-                              ids: [objectData.id],
-                            },
-                            edges: {
-                              node: nodeCoreFragment,
-                            },
-                          },
-                        },
-                      },
-                      {
-                        pretty: true,
-                      }
-                    ),
-                  },
-                ])}
-              >
+              <MenuItem href={getObjectGraphqlSandboxUrl(objectData.__typename, objectData.id)}>
                 <Icon icon="mdi:graphql" />
                 GraphQL sandbox
               </MenuItem>
               {objectSchema.documentation && (
                 <MenuItem
-                  href={
-                    objectSchema.documentation.startsWith("http")
-                      ? objectSchema.documentation
-                      : `${INFRAHUB_DOC_LOCAL}${objectSchema.documentation}`
-                  }
+                  href={getDocumentationUrl(objectSchema.documentation)}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <BookTextIcon className="size-3.5" />
+                  <BookTextIcon />
                   Documentation
                 </MenuItem>
               )}
@@ -150,97 +127,82 @@ export function ObjectDetailsMenu({
                 repositoryId={objectData.id}
                 objectSchema={objectSchema}
                 onCheckConnectivity={() => setIsCheckConnectivityOpen(true)}
+                onAbandonPush={() => setIsAbandonPushOpen(true)}
                 permission={permission}
               />
             )}
 
+            <NodeGeneratorsMenuSection node={objectData} />
+
             <MenuSection title="Manage">
-              <MenuItemWithTooltip
+              <MenuItem
                 isDisabled={!isEditAllowed}
-                tooltipEnabled={!isEditAllowed}
-                tooltipContent={editTooltipMessage}
+                tooltip={editTooltipMessage}
                 onAction={() => setIsEditModalOpen(true)}
               >
-                <PencilLineIcon className="size-3.5" />
+                <PencilLineIcon />
                 <span>Edit</span>
-              </MenuItemWithTooltip>
+              </MenuItem>
 
-              <MenuItemWithTooltip
+              <MenuItem
                 isDisabled={!isEditAllowed}
-                tooltipEnabled={!isEditAllowed}
-                tooltipContent={editTooltipMessage}
+                tooltip={editTooltipMessage}
                 onAction={() => setIsManageGroupsDrawerOpen(true)}
               >
-                <GroupIcon className="size-3.5" />
+                <GroupIcon />
                 <span>Groups</span>
-              </MenuItemWithTooltip>
+              </MenuItem>
 
-              <MenuItemWithTooltip
+              <MenuItem
                 isDisabled={!isEditAllowed}
-                tooltipEnabled={!isEditAllowed}
-                tooltipContent={editTooltipMessage}
+                tooltip={editTooltipMessage}
                 href={constructPath(`/objects/${objectData.__typename}/${objectData.id}/convert`)}
               >
                 <Icon icon="mdi:swap-horizontal" className="size-3" />
                 Convert object type
-              </MenuItemWithTooltip>
+              </MenuItem>
 
-              <MenuItemWithTooltip
+              <MenuItem
                 isDisabled={!isDeleteAllowed}
-                tooltipEnabled={!isDeleteAllowed}
-                tooltipContent={deleteTooltipMessage}
-                className="text-red-500"
+                tooltip={deleteTooltipMessage}
+                className="text-danger"
                 onAction={() => setIsDeleteModalOpen(true)}
               >
-                <Trash2Icon className="size-3.5" />
+                <Trash2Icon />
                 <span>Delete</span>
-              </MenuItemWithTooltip>
+              </MenuItem>
             </MenuSection>
           </Menu>
         </Popover>
       </MenuTrigger>
 
-      <SlideOver
-        open={isManageGroupsDrawerOpen}
-        setOpen={setIsManageGroupsDrawerOpen}
-        title={
-          <SlideOverTitle
-            schema={objectSchema}
-            currentObjectLabel={nodeLabel}
-            title="Manage groups"
-            subtitle="Add and unassign groups"
-          />
-        }
-      >
-        <GroupsManager
+      <Sheet isOpen={isManageGroupsDrawerOpen} onOpenChange={setIsManageGroupsDrawerOpen}>
+        <SlideOverTitle
           schema={objectSchema}
-          objectId={objectData.id}
-          className="overflow-auto p-4"
+          currentObjectLabel={nodeLabel}
+          title="Manage groups"
+          subtitle="Add and unassign groups"
         />
-      </SlideOver>
+        <GroupsManager schema={objectSchema} objectId={objectData.id} />
+      </Sheet>
 
-      <SlideOver
-        title={
-          <SlideOverTitle
-            schema={objectSchema}
-            currentObjectLabel={nodeLabel}
-            title={`Edit ${nodeLabel}`}
-            subtitle={objectSchema.description}
-          />
-        }
-        open={isEditModalOpen}
-        setOpen={setIsEditModalOpen}
-      >
-        <ObjectItemEditComponent
+      <Sheet isOpen={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+        <SlideOverTitle
+          schema={objectSchema}
+          currentObjectLabel={nodeLabel}
+          title={`Edit ${nodeLabel}`}
+          subtitle={objectSchema.description}
+        />
+        <ObjectEdit
           closeDrawer={() => setIsEditModalOpen(false)}
           onUpdateComplete={async () => {
             await queryClient.invalidateQueries({ queryKey: objectQueryKeys.all });
             setIsEditModalOpen(false);
           }}
           objectId={objectData.id!}
-          objectname={objectSchema.kind!}
+          objectKind={objectSchema.kind!}
         />
-      </SlideOver>
+      </Sheet>
 
       <ModalDeleteObject
         label={objectSchema.label}
@@ -263,6 +225,14 @@ export function ObjectDetailsMenu({
           repositoryId={objectData.id}
           isOpen
           onOpenChange={() => setIsCheckConnectivityOpen(false)}
+        />
+      )}
+
+      {isOfKind(REPOSITORY_KIND, objectSchema) && (
+        <AbandonRepositoryPushModal
+          repositoryId={objectData.id}
+          isOpen={isAbandonPushOpen}
+          onOpenChange={setIsAbandonPushOpen}
         />
       )}
     </>

@@ -1,20 +1,19 @@
-import { Spinner } from "@infrahub/ui";
+import { Card, Spinner } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { Navigate, Outlet } from "react-router";
 
 import { constructPath } from "@/shared/api/rest/fetch";
-import { Row } from "@/shared/components/container";
+import { Col } from "@/shared/components/container";
 import Content from "@/shared/components/layout/content";
 import { useRequiredParams } from "@/shared/hooks/use-required-params";
 import { useTitle } from "@/shared/hooks/useTitle";
 
-import type { BranchListItem } from "@/entities/branches/domain/branch.mappers";
+import type { BranchListItem } from "@/entities/branches/domain/model/branch";
 import { branchesState } from "@/entities/branches/stores";
-import { BranchDefaultBadge } from "@/entities/branches/ui/branch-list-item/branch-default-badge";
-import { BranchStatusBadge } from "@/entities/branches/ui/branch-list-item/branch-status-badge";
+import { BranchDetailsHeader } from "@/entities/branches/ui/branch-details/branch-details-header";
 import { BranchTabs } from "@/entities/branches/ui/branch-tabs";
-import type { BranchDetailsOutletContext } from "@/entities/branches/ui/use-branch-details-outlet";
-import { NodeMetadataPopover } from "@/entities/nodes/object/ui/object-details/node-metadata-popover";
+import { BranchWorkingNotice } from "@/entities/branches/ui/branch-working-notice";
+import type { BranchDetailsOutletContext } from "@/entities/branches/ui/routing/use-branch-details-outlet";
 
 function BranchDetailsLayout() {
   const { branchName } = useRequiredParams("branchName");
@@ -22,7 +21,7 @@ function BranchDetailsLayout() {
 
   if (branches.length === 0) {
     return (
-      <Content.Card className="flex min-h-[400px] items-center justify-center p-5">
+      <Content.Card className="flex min-h-100 items-center justify-center p-5">
         <Spinner />
       </Content.Card>
     );
@@ -42,24 +41,16 @@ function BranchDetailsContent({ branch }: { branch: BranchListItem }) {
 
   return (
     <Content.Card>
-      <header className="p-5 pb-2">
-        <Row>
-          <h1 className="font-bold text-xl">{branch.name}</h1>
-          <NodeMetadataPopover objectKind="InfrahubBranch" objectId={branch.id} />
-          {branch.is_default ? (
-            <BranchDefaultBadge className="text-sm" />
-          ) : (
-            <BranchStatusBadge status={branch.status} className="text-sm" />
-          )}
-        </Row>
-        {branch.description && <p className="text-sm">{branch.description}</p>}
-      </header>
+      <BranchWorkingNotice branch={branch} />
 
-      {!branch.is_default && <BranchTabs />}
+      <BranchDetailsHeader branch={branch} />
 
-      <div className="p-2">
-        <Outlet context={{ branch } satisfies BranchDetailsOutletContext} />
-      </div>
+      <Col className="gap-0 p-1">
+        {!branch.is_default && <BranchTabs />}
+        <Card variant="panel" className="overflow-auto">
+          <Outlet context={{ branch } satisfies BranchDetailsOutletContext} />
+        </Card>
+      </Col>
     </Content.Card>
   );
 }

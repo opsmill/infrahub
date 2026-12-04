@@ -22,6 +22,7 @@ from .mutations.diff_conflict import ResolveDiffConflict
 from .mutations.display_label import UpdateDisplayLabel
 from .mutations.generator import GeneratorDefinitionRequestRun
 from .mutations.hfid import UpdateHFID
+from .mutations.preferences import InfrahubSetPreferences
 from .mutations.profile import InfrahubProfilesRefresh
 from .mutations.proposed_change import (
     ProposedChangeCheckForApprovalRevoke,
@@ -30,31 +31,60 @@ from .mutations.proposed_change import (
     ProposedChangeReview,
 )
 from .mutations.relationship import RelationshipAdd, RelationshipRemove
-from .mutations.repository import ProcessRepository, ReadOnlyRepositoryImportLastCommit, ValidateRepositoryConnectivity
-from .mutations.resource_manager import IPAddressPoolGetResource, IPPrefixPoolGetResource
+from .mutations.repository import (
+    ProcessRepository,
+    ReadOnlyRepositoryCheckRefs,
+    ReadOnlyRepositoryImportLastCommit,
+    RepositoryDeliveryAbandon,
+    RepositoryDeliveryRetry,
+    ValidateRepositoryConnectivity,
+)
+from .mutations.resource_manager.ip_pools import IPAddressPoolGetResource, IPPrefixPoolGetResource
 from .mutations.schema import SchemaDropdownAdd, SchemaDropdownRemove, SchemaEnumAdd, SchemaEnumRemove
+from .mutations.task import InfrahubTaskCancel, InfrahubTaskRetry
 from .queries import (
     AccountPermissions,
     AccountToken,
     BranchQueryList,
     InfrahubBranchQueryList,
+    InfrahubEffectivePreferences,
+    InfrahubGlobalPreferences,
     InfrahubGraphQLQueryReport,
     InfrahubInfo,
     InfrahubIPAddressGetNextAvailable,
     InfrahubIPPrefixGetNextAvailable,
+    InfrahubNumberPoolAllocations,
+    InfrahubNumberPoolDivisions,
+    InfrahubNumberPoolUtilization,
     InfrahubPathTraversal,
     InfrahubReachableNodes,
+    InfrahubRepositoryActivity,
+    InfrahubRepositoryCommits,
     InfrahubResourcePoolAllocated,
     InfrahubResourcePoolUtilization,
     InfrahubSearchAnywhere,
     InfrahubStatus,
+    InfrahubUserPreferences,
     ProposedChangeAvailableActions,
     Relationship,
 )
 from .queries.convert_object_type_mapping import FieldsMappingTypeConversion
 from .queries.diff.tree import DiffTreeQuery, DiffTreeSummaryQuery
 from .queries.event import Event
+from .queries.repository_branch_status.field import InfrahubRepositoryBranchStatus
 from .queries.task import Task, TaskBranchStatus
+
+# Root query fields that require an authenticated session even when anonymous read access is
+# enabled: they resolve data bound to the caller's identity. Enforced fail-closed at the edge by the
+# permission-checker pipeline, on top of each resolver's own check.
+QUERIES_REQUIRING_AUTHENTICATION = frozenset(
+    {
+        "InfrahubAccountToken",
+        "InfrahubEffectivePreferences",
+        "InfrahubUserPreferences",
+        "InfrahubGlobalPreferences",
+    }
+)
 
 
 class InfrahubBaseQuery(ObjectType):
@@ -68,6 +98,9 @@ class InfrahubBaseQuery(ObjectType):
     Relationship = Relationship
 
     InfrahubBranch = InfrahubBranchQueryList
+    InfrahubEffectivePreferences = InfrahubEffectivePreferences
+    InfrahubUserPreferences = InfrahubUserPreferences
+    InfrahubGlobalPreferences = InfrahubGlobalPreferences
     InfrahubGraphQLQueryReport = InfrahubGraphQLQueryReport
     InfrahubInfo = InfrahubInfo
     InfrahubStatus = InfrahubStatus
@@ -76,9 +109,13 @@ class InfrahubBaseQuery(ObjectType):
     InfrahubReachableNodes = InfrahubReachableNodes
     InfrahubSearchAnywhere = InfrahubSearchAnywhere
 
+    InfrahubRepositoryCommits = InfrahubRepositoryCommits
+    InfrahubRepositoryActivity = InfrahubRepositoryActivity
+
     InfrahubTask = Task
     InfrahubEvent = Event
     InfrahubTaskBranchStatus = TaskBranchStatus
+    InfrahubRepositoryBranchStatus = InfrahubRepositoryBranchStatus
 
     CoreProposedChangeAvailableActions = ProposedChangeAvailableActions
 
@@ -86,6 +123,9 @@ class InfrahubBaseQuery(ObjectType):
     InfrahubIPPrefixGetNextAvailable = InfrahubIPPrefixGetNextAvailable
     InfrahubResourcePoolAllocated = InfrahubResourcePoolAllocated
     InfrahubResourcePoolUtilization = InfrahubResourcePoolUtilization
+    InfrahubNumberPoolUtilization = InfrahubNumberPoolUtilization
+    InfrahubNumberPoolDivisions = InfrahubNumberPoolDivisions
+    InfrahubNumberPoolAllocations = InfrahubNumberPoolAllocations
 
     FieldsMappingTypeConversion = FieldsMappingTypeConversion
 
@@ -111,8 +151,22 @@ class InfrahubBaseMutation(ObjectType):
 
     DiffUpdate = DiffUpdateMutation.Field()
 
+    InfrahubTaskRetry = InfrahubTaskRetry.Field()
+    InfrahubTaskCancel = InfrahubTaskCancel.Field()
+
+    InfrahubReadOnlyRepositoryCheckRefs = ReadOnlyRepositoryCheckRefs.Field()
     InfrahubReadOnlyRepositoryImportLastCommit = ReadOnlyRepositoryImportLastCommit.Field()
     InfrahubRepositoryProcess = ProcessRepository.Field()
+    InfrahubRepositoryDeliveryRetry = RepositoryDeliveryRetry.Field(
+        description="Push every pending merge of a repository to its remote, in order, in a single push."
+    )
+    InfrahubRepositoryDeliveryAbandon = RepositoryDeliveryAbandon.Field(
+        description=(
+            "Abandon every pending merge of a repository. Nothing is removed from the remote, and no remote branch "
+            "is deleted. Repository objects of the abandoned merges can stay on the default branch until the current "
+            "commit is reimported."
+        )
+    )
     InfrahubRepositoryConnectivity = ValidateRepositoryConnectivity.Field()
     InfrahubUpdateComputedAttribute = UpdateComputedAttribute.Field()
     InfrahubUpdateDisplayLabel = UpdateDisplayLabel.Field()
@@ -130,3 +184,5 @@ class InfrahubBaseMutation(ObjectType):
     ConvertObjectType = ConvertObjectType.Field()
     CoreProposedChangeCheckForApprovalRevoke = ProposedChangeCheckForApprovalRevoke.Field()
     InfrahubProfilesRefresh = InfrahubProfilesRefresh.Field()
+
+    InfrahubSetPreferences = InfrahubSetPreferences.Field()

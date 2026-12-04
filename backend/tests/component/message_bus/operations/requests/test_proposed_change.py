@@ -1,3 +1,4 @@
+from copy import deepcopy
 from uuid import uuid4
 
 import pytest
@@ -27,6 +28,7 @@ from infrahub.proposed_change.tasks import (
 from infrahub.workers.dependencies import build_cache
 from tests.adapters.cache import MemoryCache
 from tests.conftest import TestHelper
+from tests.helpers.dependency_override import override_dependency
 
 SOURCE_BRANCH_A = "branch2"
 DST_BRANCH_A = "main"
@@ -128,143 +130,45 @@ async def test_get_proposed_change_schema_integrity_constraints(
 ) -> None:
     schema = registry.schema.get_schema_branch(name=default_branch.name)
     constraints = await _get_proposed_change_schema_integrity_constraints(
-        schema=schema, diff_summary=branch_diff_01_summary
+        db=db, schema=schema, diff_summary=branch_diff_01_summary, branch=default_branch
     )
-    non_generate_profile_constraints = [c for c in constraints if c.constraint_name != "node.generate_profile.update"]
-    # should be updated/removed when ConstraintValidatorDeterminer is updated (#2592)
-    assert len(constraints) == 249
-    assert len(non_generate_profile_constraints) == 151
-    dumped_constraints = [c.model_dump() for c in non_generate_profile_constraints]
-    assert {
-        "constraint_name": "relationship.optional.update",
-        "path": {
-            "field_name": "cars",
-            "path_type": SchemaPathType.RELATIONSHIP,
-            "property_name": "optional",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "relationship.peer.update",
-        "path": {
-            "field_name": "cars",
-            "path_type": SchemaPathType.RELATIONSHIP,
-            "property_name": "peer",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "relationship.cardinality.update",
-        "path": {
-            "field_name": "cars",
-            "path_type": SchemaPathType.RELATIONSHIP,
-            "property_name": "cardinality",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "relationship.min_count.update",
-        "path": {
-            "field_name": "cars",
-            "path_type": SchemaPathType.RELATIONSHIP,
-            "property_name": "min_count",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "relationship.max_count.update",
-        "path": {
-            "field_name": "cars",
-            "path_type": SchemaPathType.RELATIONSHIP,
-            "property_name": "max_count",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "attribute.optional.update",
-        "path": {
-            "field_name": "height",
-            "path_type": SchemaPathType.ATTRIBUTE,
-            "property_name": "optional",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "attribute.unique.update",
-        "path": {
-            "field_name": "height",
-            "path_type": SchemaPathType.ATTRIBUTE,
-            "property_name": "unique",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "attribute.optional.update",
-        "path": {
-            "field_name": "name",
-            "path_type": SchemaPathType.ATTRIBUTE,
-            "property_name": "optional",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "attribute.unique.update",
-        "path": {
-            "field_name": "name",
-            "path_type": SchemaPathType.ATTRIBUTE,
-            "property_name": "unique",
-            "schema_id": None,
-            "schema_kind": "TestPerson",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "node.parent.update",
-        "path": {
-            "field_name": "parent",
-            "path_type": SchemaPathType.NODE,
-            "property_name": "parent",
-            "schema_id": None,
-            "schema_kind": "CoreStandardGroup",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "node.children.update",
-        "path": {
-            "field_name": "children",
-            "path_type": SchemaPathType.NODE,
-            "property_name": "children",
-            "schema_id": None,
-            "schema_kind": "CoreStandardGroup",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "node.parent.update",
-        "path": {
-            "field_name": "parent",
-            "path_type": SchemaPathType.NODE,
-            "property_name": "parent",
-            "schema_id": None,
-            "schema_kind": "CoreGraphQLQueryGroup",
-        },
-    } in dumped_constraints
-    assert {
-        "constraint_name": "node.children.update",
-        "path": {
-            "field_name": "children",
-            "path_type": SchemaPathType.NODE,
-            "property_name": "children",
-            "schema_id": None,
-            "schema_kind": "CoreGraphQLQueryGroup",
-        },
-    } in dumped_constraints
+    # the diff changes name on one TestPerson and height+cars on another; only name participates in
+    # uniqueness, so the uniqueness check is scoped to just the node that changed name. The kind and
+    # optional checks of an attribute read the nodes that changed it, while the unique and relationship
+    # checks span the population (node_uuids=None)
+    name_changed = ("11111111-1111-1111-1111-111111111111",)
+    height_changed = ("22222222-2222-2222-2222-222222222222",)
+    actual = {
+        (
+            c.constraint_name,
+            c.path.schema_kind,
+            c.path.field_name,
+            c.path.property_name,
+            c.path.path_type,
+            tuple(c.node_uuids) if c.node_uuids is not None else None,
+        )
+        for c in constraints
+    }
+    assert actual == {
+        ("attribute.kind.update", "TestPerson", "name", "kind", SchemaPathType.ATTRIBUTE, name_changed),
+        ("attribute.kind.update", "TestPerson", "height", "kind", SchemaPathType.ATTRIBUTE, height_changed),
+        ("attribute.optional.update", "TestPerson", "name", "optional", SchemaPathType.ATTRIBUTE, name_changed),
+        ("attribute.optional.update", "TestPerson", "height", "optional", SchemaPathType.ATTRIBUTE, height_changed),
+        ("attribute.unique.update", "TestPerson", "name", "unique", SchemaPathType.ATTRIBUTE, None),
+        ("attribute.unique.update", "TestPerson", "height", "unique", SchemaPathType.ATTRIBUTE, None),
+        ("relationship.optional.update", "TestPerson", "cars", "optional", SchemaPathType.RELATIONSHIP, None),
+        ("relationship.cardinality.update", "TestPerson", "cars", "cardinality", SchemaPathType.RELATIONSHIP, None),
+        ("relationship.min_count.update", "TestPerson", "cars", "min_count", SchemaPathType.RELATIONSHIP, None),
+        ("relationship.max_count.update", "TestPerson", "cars", "max_count", SchemaPathType.RELATIONSHIP, None),
+        (
+            "node.uniqueness_constraints.update",
+            "TestPerson",
+            "uniqueness_constraints",
+            "uniqueness_constraints",
+            SchemaPathType.NODE,
+            name_changed,
+        ),
+    }
 
 
 async def test_schema_integrity(
@@ -280,7 +184,7 @@ async def test_schema_integrity(
     person_john_main: Node,
 ) -> None:
     cache = MemoryCache()
-    with dependency_provider.scope(build_cache, lambda: cache):
+    with override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider):
         branch2 = await create_branch(branch_name=SOURCE_BRANCH_A, db=db)
 
         person = await Node.init(db=db, schema="TestPerson", branch=branch2)
@@ -294,8 +198,11 @@ async def test_schema_integrity(
         name_attr.parameters.regex = r"^[A-Z]+$"
         branch2_schema.set(name="TestPerson", schema=person_schema)
 
+        # the kind check reads the nodes the diff lists, so the diff lists John as the person whose name changed
+        diff_summary = deepcopy(branch_diff_01_summary)
+        diff_summary[0]["id"] = person_john_main.id
         await set_diff_summary_cache(
-            pipeline_id=schema_integrity_01.branch_diff.pipeline_id, diff_summary=branch_diff_01_summary, cache=cache
+            pipeline_id=schema_integrity_01.branch_diff.pipeline_id, diff_summary=diff_summary, cache=cache
         )
 
         await run_proposed_change_schema_integrity_check(model=schema_integrity_01)
@@ -357,7 +264,7 @@ async def test_schema_integrity_process_validation_error(
     dependency_provider: Provider,
 ) -> None:
     cache = MemoryCache()
-    with dependency_provider.scope(build_cache, lambda: cache):
+    with override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider):
         branch2 = await create_branch(branch_name=SOURCE_BRANCH_A, db=db)
         branch2_schema = registry.schema.get_schema_branch(name=branch2.name)
         person_schema = branch2_schema.get(name="TestPerson")

@@ -4,22 +4,27 @@ import { Link, type LinkProps } from "react-router";
 import { Row, type RowProps } from "@/shared/components/container";
 import { classNames, sortByOrderWeight } from "@/shared/utils/common";
 
-import { getPrefixAttributesVisibleInListView } from "@/entities/ipam/ip-prefixes/utils/get-prefix-attributes-visible-in-list-view";
-import { NodeMetadataPopover } from "@/entities/nodes/object/ui/object-details/node-metadata-popover";
-import { ObjectDetailsMenu } from "@/entities/nodes/object/ui/object-details/object-details-menu";
-import { getNodeLabel } from "@/entities/nodes/object/utils/get-node-label";
-import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/utils/get-relationships-visible-in-list-view";
-import { DetailsButtons } from "@/entities/nodes/object-item-details/action-buttons/details-buttons";
+import { getPrefixAttributesVisibleInListView } from "@/entities/ipam/ip-prefixes/domain/rules/get-prefix-attributes-visible-in-list-view";
 import type {
   NodeAttribute,
   NodeCore,
   NodeObject,
   NodeRelationshipMany,
   NodeRelationshipOne,
-} from "@/entities/nodes/types";
-import { getObjectDetailsUrl } from "@/entities/nodes/utils";
-import type { Permission } from "@/entities/permission/types";
-import type { AttributeSchema, ModelSchema, RelationshipSchema } from "@/entities/schema/types";
+} from "@/entities/nodes/object/domain/model/node";
+import { getNodeLabel } from "@/entities/nodes/object/domain/rules/get-node-label";
+import { getRelationshipsVisibleInListView } from "@/entities/nodes/object/domain/rules/get-relationships-visible-in-list-view";
+import { NodeMetadataPopover } from "@/entities/nodes/object/ui/metadata/node-metadata-popover";
+import { DetailsButtons } from "@/entities/nodes/object/ui/object-details/action-buttons/details-buttons";
+import { ObjectDetailsMenu } from "@/entities/nodes/object/ui/object-details/object-details-menu";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import type { Permission } from "@/entities/permission/domain/model/permission";
+import type {
+  AttributeSchema,
+  ModelSchema,
+  RelationshipSchema,
+} from "@/entities/schema/domain/model/schema";
+import { isRelationshipSchema } from "@/entities/schema/domain/rules/is-relationship-schema";
 
 interface IpPrefixDetailsHeaderProps extends RowProps {
   ipPrefixSchema: ModelSchema;
@@ -52,12 +57,12 @@ export function IpamDetailsHeader({
 
       <NodeMetadataPopover objectId={ipPrefixNode.id} objectKind={ipPrefixNode.__typename} />
 
-      <Row className="relative grow gap-2.5 overflow-hidden">
-        <Fade />
+      {/* biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: Tailwind has no mask-image utility; the fade length is local to this header */}
+      <Row className="grow gap-2.5 overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-10rem),transparent)]">
         {orderedFields.map((field, index) => {
           let displayValue: React.ReactNode = "-";
 
-          if ("peer" in field) {
+          if (isRelationshipSchema(field)) {
             if (field.cardinality === "many") {
               const relData = ipPrefixNode[field.name] as NodeRelationshipMany | undefined;
               if (relData && relData.edges?.length > 0) {
@@ -111,7 +116,7 @@ export function IpamDetailsHeader({
   );
 }
 
-const Divider = () => <div className="h-5 w-px shrink-0 bg-gray-200" />;
+const Divider = () => <div className="h-5 w-px shrink-0 bg-border" />;
 
 const Group = ({ className, children, ...props }: React.HTMLProps<HTMLDivElement>) => (
   <div className={classNames("not-last:max-w-50 text-xs", className)} {...props}>
@@ -126,19 +131,9 @@ const Title = ({ className, children, ...props }: React.HTMLProps<HTMLDivElement
 );
 
 const Value = ({ className, children, ...props }: React.HTMLProps<HTMLDivElement>) => (
-  <div className={classNames("truncate font-medium text-gray-600", className)} {...props}>
+  <div className={classNames("truncate font-medium text-foreground-muted", className)} {...props}>
     {children}
   </div>
-);
-
-const Fade = ({ className, ...props }: React.HTMLProps<HTMLDivElement>) => (
-  <div
-    className={classNames(
-      "pointer-events-none absolute top-0 right-0 bottom-0 w-40 bg-gradient-to-r from-transparent via-white/70 to-white",
-      className
-    )}
-    {...props}
-  />
 );
 
 interface RelationshipDisplayProps extends Omit<LinkProps, "to"> {

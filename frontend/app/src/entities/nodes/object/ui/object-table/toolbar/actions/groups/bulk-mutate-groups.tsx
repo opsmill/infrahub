@@ -1,11 +1,12 @@
 import React from "react";
 
+import { GROUP_GENERIC } from "@/entities/groups/domain/model/group";
 import {
   ProcessingGroupsPanel,
   type ProcessingGroupsPanelProps,
 } from "@/entities/nodes/object/ui/object-table/toolbar/actions/groups/processing-groups-panel";
 import { SelectedGroupsPanel } from "@/entities/nodes/object/ui/object-table/toolbar/actions/groups/selected-groups-panel";
-import type { RelationshipNode } from "@/entities/nodes/relationships/domain/types";
+import type { RelationshipNode } from "@/entities/nodes/relationships/domain/model/relationships";
 import {
   RelationshipComboboxList,
   type RelationshipComboboxListProps,
@@ -39,7 +40,7 @@ export function BulkMutateGroups({
     <div className="flex">
       <RelationshipComboboxList
         autoFocus
-        peer="CoreGroup"
+        peer={GROUP_GENERIC}
         onSelect={(group) => {
           setSelectedGroups((prev) => [...prev, group]);
         }}

@@ -7,6 +7,7 @@ import { Link } from "@/shared/components/ui/link";
 import { formatNumberDisplay } from "@/shared/utils/number";
 
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
+import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 
 import { ComputedAttributeDisplay } from "./computed-attribute-display";
 import { AccordionStyled, NullDisplay, PropertyRow, PropertyTitle } from "./styled";
@@ -16,7 +17,7 @@ export const AttributeDisplay = ({
   onKindClick,
   defaultOpen = false,
 }: {
-  attribute: components["schemas"]["AttributeSchema-Output"];
+  attribute: AttributeSchema;
   onKindClick?: (kind: string) => void;
   defaultOpen?: boolean;
 }) => {
@@ -80,7 +81,7 @@ export const AttributeDisplay = ({
 const ChoicesRow = ({
   choices,
 }: {
-  choices: components["schemas"]["DropdownChoice"][] | null | undefined;
+  choices: components["schemas"]["DropdownChoiceRead"][] | null | undefined;
 }) => {
   if (choices === undefined) return null;
   if (choices === null) return <NullDisplay />;
@@ -89,7 +90,7 @@ const ChoicesRow = ({
   return (
     <div className="grow space-y-1">
       {choices.map((choice) => {
-        const color = choice.color === "" ? "#f1f1f1" : choice.color;
+        const color = choice.color === "" ? "var(--content-strong)" : choice.color;
         return (
           <Accordion
             key={choice.name}
@@ -98,7 +99,7 @@ const ChoicesRow = ({
                 {choice.label || choice.name} <span>{choice.color}</span>
               </div>
             }
-            className="grow divide-y divide-gray-600 rounded-md px-1.5 py-0.5"
+            className="grow divide-y rounded-md px-1.5 py-0.5"
             style={{ backgroundColor: color ?? undefined }}
           >
             <PropertyRow title="Name" value={choice.name} />
@@ -112,13 +113,26 @@ const ChoicesRow = ({
   );
 };
 
-const AttributeParameters = ({
-  attribute,
-}: {
-  attribute: components["schemas"]["AttributeSchema-Output"];
-}) => {
+type NumberPoolParameters = components["schemas"]["NumberPoolParametersRead"];
+type NumberPoolRange = components["schemas"]["NumberPoolRangeRead"];
+
+const formatBound = (bound: number | null | undefined, openLabel?: string) =>
+  typeof bound === "number" ? formatNumberDisplay(bound) : openLabel;
+
+const formatRange = ({ start, end, weight }: NumberPoolRange) => {
+  const bounds = `${formatBound(start, "MIN")} – ${formatBound(end, "MAX")}`;
+  return typeof weight === "number" ? `${bounds} (weight ${weight})` : bounds;
+};
+
+// Leaving out ranges declares one range with no start or end, while an empty list declares no range.
+const getPoolRanges = ({ start_range, end_range, ranges }: NumberPoolParameters) => {
+  if (start_range != null || end_range != null) return [{ start: start_range, end: end_range }];
+  return ranges ?? [{ start: null, end: null }];
+};
+
+const AttributeParameters = ({ attribute }: { attribute: AttributeSchema }) => {
   if (attribute.kind === "Text") {
-    const parameters = attribute.parameters as components["schemas"]["TextAttributeParameters"];
+    const parameters = attribute.parameters as components["schemas"]["TextAttributeParametersRead"];
     return (
       <div>
         <PropertyTitle title="Parameters" />
@@ -133,7 +147,8 @@ const AttributeParameters = ({
   }
 
   if (attribute.kind === "Number") {
-    const parameters = attribute.parameters as components["schemas"]["NumberAttributeParameters"];
+    const parameters =
+      attribute.parameters as components["schemas"]["NumberAttributeParametersRead"];
     return (
       <div>
         <PropertyTitle title="Parameters" />
@@ -148,7 +163,8 @@ const AttributeParameters = ({
   }
 
   if (attribute.kind === "NumberPool") {
-    const parameters = attribute.parameters as components["schemas"]["NumberPoolParameters"];
+    const parameters = attribute.parameters as NumberPoolParameters;
+    const ranges = getPoolRanges(parameters).map(formatRange);
     return (
       <div>
         <PropertyTitle title="Parameters" />
@@ -162,8 +178,16 @@ const AttributeParameters = ({
               </Link>
             }
           />
-          <PropertyRow title="Start range" value={formatNumberDisplay(parameters.start_range)} />
-          <PropertyRow title="End range" value={formatNumberDisplay(parameters.end_range)} />
+          <PropertyRow title="Ranges" value={ranges.length > 0 ? ranges : "No range"} />
+          <PropertyRow
+            title="Allocation scope"
+            value={parameters.allocation_scope?.length ? parameters.allocation_scope : null}
+          />
+          <PropertyRow
+            title="Start range (deprecated)"
+            value={formatBound(parameters.start_range)}
+          />
+          <PropertyRow title="End range (deprecated)" value={formatBound(parameters.end_range)} />
         </div>
       </div>
     );

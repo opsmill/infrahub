@@ -6,10 +6,10 @@ import { PeerInput } from "@/shared/components/inputs/peer";
 
 import type { Node } from "@/entities/nodes/getObjectItemDisplayValue";
 import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.query";
+import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { nodeSchemasAtom } from "@/entities/schema/stores/schema.atom";
-import type { ModelSchema } from "@/entities/schema/types";
 
-import { isVisibleNamespace } from "./utils";
+import { isVisibleNamespace } from "../domain/rules/visible-namespace";
 
 type ObjectPickerProps = {
   label: string;
@@ -76,7 +76,7 @@ export function ObjectPicker({ label, value, onChange }: ObjectPickerProps) {
 
   return (
     <div className="space-y-1.5">
-      <span className="block font-medium text-gray-700 text-sm">{label}</span>
+      <span className="block font-medium text-sm text-subtle">{label}</span>
 
       <NodeKindSelect
         value={selectedKind}

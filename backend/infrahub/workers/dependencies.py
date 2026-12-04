@@ -9,8 +9,11 @@ from infrahub.components import ComponentType
 from infrahub.constants.environment import INSTALLATION_TYPE
 from infrahub.core.registry import registry
 from infrahub.database import InfrahubDatabase, get_db
+from infrahub.events.models import workflow_priority_to_request_priority
+from infrahub.execution_priority import get_execution_priority
 from infrahub.ldap_auth.service import LDAPAuthService, LDAPAuthServiceCommunity
 from infrahub.log_forwarding.service import LogForwardingService, LogForwardingServiceCommunity
+from infrahub.serve.processes import processes_per_container
 from infrahub.services.adapters.cache import InfrahubCache
 from infrahub.services.adapters.event import InfrahubEventService
 from infrahub.services.adapters.http import InfrahubHTTP
@@ -20,6 +23,7 @@ from infrahub.services.adapters.workflow import InfrahubWorkflow
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from infrahub.services.adapters.workflow.worker import WorkflowWorkerExecution
 from infrahub.services.component import InfrahubComponent
+from infrahub.telemetry.resources import ProcessResources, PsutilMachine
 from infrahub.tls.registry import TlsContextRegistry
 
 _singletons: dict[str, Any] = {}
@@ -44,10 +48,15 @@ def get_component_type() -> ComponentType:
 
 def build_client() -> InfrahubClient:
     client_config = Config(address=config.SETTINGS.main.internal_address, retry_on_failure=True)
+    # Only a bound priority replaces the default priority that the environment can set for every client.
+    priority = workflow_priority_to_request_priority(get_execution_priority())
+    if priority is not None:
+        client_config.priority = priority
     tls_regsistry = get_tls_registry()
-    tls_ca_bundle = config.SETTINGS.http.tls_ca_bundle
+    # No force_verify: `http.tls_insecure` outranks the CA bundle for every component, so a bundle that
+    # stays configured next to it does not put verification back on.
     ssl_context = tls_regsistry.get(
-        insecure=config.SETTINGS.http.tls_insecure, ca_bundle=tls_ca_bundle, force_verify=bool(tls_ca_bundle)
+        insecure=config.SETTINGS.http.tls_insecure, ca_bundle=config.SETTINGS.http.tls_ca_bundle
     )
     client_config.set_ssl_context(context=ssl_context)
     client = InfrahubClient(config=client_config)
@@ -75,7 +84,10 @@ def get_installation_type(installation_type: str = Depends(build_installation_ty
 
 async def build_database(singleton: bool = True) -> InfrahubDatabase:
     if not singleton or "database" not in _singletons:
-        db = InfrahubDatabase(driver=await get_db(retry=5))
+        db = InfrahubDatabase(
+            driver=await get_db(retry=5),
+            writer_read_priorities=frozenset(config.SETTINGS.database.writer_read_priorities),
+        )
 
         if singleton:
             _singletons["database"] = db
@@ -173,6 +185,9 @@ async def build_component() -> InfrahubComponent:
             component_type=get_component_type(),
             db=await get_database(),
             message_bus=await get_message_bus(),
+            process_resources=ProcessResources(
+                machine=PsutilMachine(), processes_per_container=processes_per_container()
+            ),
         )
     return _singletons["component"]
 
