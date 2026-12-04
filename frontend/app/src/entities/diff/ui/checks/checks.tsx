@@ -10,7 +10,7 @@ import { QSP } from "@/shared/config/qsp";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
 import { CATEGORIES } from "@/entities/diff/domain/model/check";
-import { failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
+import { categoryOf, failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 
@@ -51,7 +51,7 @@ export const Checks = ({
   const groups = CATEGORIES.map((category) => ({
     category,
     validators: needsAttentionFirst(
-      validators.filter((v) => category.kinds.includes(v.__typename))
+      validators.filter((v) => categoryOf(v.__typename) === category)
     ),
   })).filter((group) => group.category.alwaysShown || group.validators.length > 0);
   const ordered = groups.flatMap((group) => group.validators);

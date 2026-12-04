@@ -15,6 +15,7 @@ import {
   failedCountOf,
   hasFailedToRun,
   isArtifactValidator,
+  isKnownKind,
   isUnresolved,
   isValidatorRunning,
 } from "@/entities/diff/domain/rules/check";
@@ -34,6 +35,7 @@ const NOT_OPEN = "Only an open proposed change can run checks";
 const WAIT_FOR_RUN = "Wait for the current run to finish";
 const NOTHING_FAILED = "Nothing failed";
 const NO_FAILED_CHECK = "It recorded no failed check to retry; use Run all";
+const UNSUPPORTED = "This page cannot run this check type on its own";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
 const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
@@ -117,7 +119,8 @@ export function useCheckActions({
     blocked ?? (pendingKeys.includes(key) ? SENDING : reason);
 
   const isBusy = (v: ValidatorItem) => isValidatorRunning(v) || tracker.isAwaited(v);
-  const canRetryNow = (v: ValidatorItem) => canRetry(v) && !tracker.isAwaited(v);
+  const canRetryNow = (v: ValidatorItem) =>
+    isKnownKind(v.__typename) && canRetry(v) && !tracker.isAwaited(v);
   const retryableCountOf = (scope: ValidatorItem[]) =>
     sumBy(scope.filter(canRetryNow), (v) => v.failed_checks.count);
 
@@ -158,7 +161,9 @@ export function useCheckActions({
   };
 
   const nothingToRetryReason = (scope: ValidatorItem[], failed: number) => {
-    if (failed > 0 || scope.some(isBusy)) return;
+    if (scope.some(isBusy)) return;
+    // With no run in progress, a failure that cannot retry is of a type this page cannot run.
+    if (failed > 0) return UNSUPPORTED;
     return scope.some(hasFailedToRun) ? NO_FAILED_CHECK : NOTHING_FAILED;
   };
 
@@ -176,7 +181,9 @@ export function useCheckActions({
     retryLabel: retryLabel(retryableCountOf(validators) || sumBy(validators, failedCountOf)),
     retryReason: reasonFor(
       "summary:retry",
-      validators.some(canRetryNow) ? undefined : WAIT_FOR_RUN
+      validators.some(canRetryNow)
+        ? undefined
+        : (nothingToRetryReason(validators, sumBy(validators, failedCountOf)) ?? WAIT_FOR_RUN)
     ),
     runAllReason: reasonFor("summary:run"),
     isRetryPending: pendingKeys.includes("summary:retry"),
@@ -190,9 +197,14 @@ export function useCheckActions({
       }),
   };
 
+  const unavailableReasonOf = (v: ValidatorItem) => {
+    if (!isKnownKind(v.__typename)) return UNSUPPORTED;
+    return isBusy(v) ? WAIT_FOR_RUN : undefined;
+  };
+
   const validatorActions = (v: ValidatorItem): ScopeAction[] => {
     const failed = failedCountOf(v);
-    const running = isBusy(v) ? WAIT_FOR_RUN : undefined;
+    const unavailable = unavailableReasonOf(v);
     const runKey = `validator:${v.id}:run`;
     const retryKey = `validator:${v.id}:retry`;
     const artifact = isArtifactValidator(v);
@@ -204,7 +216,7 @@ export function useCheckActions({
         description: artifact
           ? "Renders again the artifacts of this definition that this branch changes, including those that passed"
           : description,
-        reason: reasonFor(runKey, running),
+        reason: reasonFor(runKey, unavailable),
         onPress: artifact
           ? () => setConfirmRunAll(v)
           : () =>
@@ -220,7 +232,7 @@ export function useCheckActions({
         description: artifact ? RENDERS_FAILED : description,
         reason: reasonFor(
           retryKey,
-          running ??
+          unavailable ??
             (failed === 0 ? (hasFailedToRun(v) ? NO_FAILED_CHECK : NOTHING_FAILED) : undefined)
         ),
         onPress: () => retry([v], retryKey, `of ${nameOf(v)}`),

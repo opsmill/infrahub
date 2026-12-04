@@ -8,6 +8,7 @@ import { classNames } from "@/shared/utils/common";
 
 import { CATEGORIES, KIND_LABELS, VALIDATOR_KINDS } from "@/entities/diff/domain/model/check";
 import {
+  categoryOf,
   failedCountOf,
   hasFailedToRun,
   hasPassed,
@@ -114,7 +115,7 @@ export function ChecksSummary({
   const failedByCategory = CATEGORIES.map((category) => ({
     label: category.label,
     count: sumBy(
-      validators.filter((v) => category.kinds.includes(v.__typename)),
+      validators.filter((v) => categoryOf(v.__typename) === category),
       failedCountOf
     ),
   })).filter((group) => group.count > 0);

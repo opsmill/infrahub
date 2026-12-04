@@ -598,6 +598,39 @@ describe("CI Pipeline tab", () => {
       .toBeVisible();
   });
 
+  test("lists a validator of a type this page does not know under System checks, without actions", async () => {
+    // GIVEN
+    const future = {
+      ...generateOtherValidator("CoreDataValidator", {
+        display_label: "Future check",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 1 },
+      }),
+      id: "future-validator",
+      __typename: "CoreFutureValidator",
+    } as unknown as ValidatorItem;
+    givenValidators([future]);
+    const component = await renderChecks();
+    const systemChecks = component.getByRole("region", { name: "System checks" });
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for Future check" }).first().click();
+
+    // THEN
+    await expect.element(systemChecks.getByText("Future check")).toBeVisible();
+    await expect
+      .element(
+        component
+          .getByRole("menuitem", { name: /^Run all/ })
+          .getByText("This page cannot run this check type on its own")
+      )
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Retry 1 failed" }))
+      .toHaveAttribute("aria-disabled", "true");
+    expect(sentRequests()).toEqual([]);
+  });
+
   test("points to Run all when the only problem of a category is a check that failed to run", async () => {
     // GIVEN
     givenValidators([

@@ -22,6 +22,7 @@ import {
   hasFailedToRun,
   hasId,
   isArtifactValidator,
+  isKnownKind,
   isValidatorRunning,
 } from "@/entities/diff/domain/rules/check";
 import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
@@ -96,7 +97,9 @@ function ValidatorHeader({
       </h2>
       <Row className="ml-auto min-w-0 flex-wrap justify-end gap-x-2 gap-y-1">
         <span className="min-w-0 truncate text-foreground-muted text-xs tabular-nums">
-          {KIND_LABELS[validator.__typename]} check
+          {isKnownKind(validator.__typename)
+            ? `${KIND_LABELS[validator.__typename]} check`
+            : "Check"}
           {running && " · Running…"}
           {!running && isStarting && " · Starting…"}
           {!running &&

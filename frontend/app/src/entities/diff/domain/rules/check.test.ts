@@ -5,6 +5,7 @@ import type { ValidatorKind } from "@/entities/diff/domain/model/check";
 import { generateArtifactValidator, generateOtherValidator } from "../../../../../tests/fake/check";
 import {
   canRetry,
+  categoryOf,
   checkTypesRunBy,
   checkTypesToRun,
   failedCountOf,
@@ -123,5 +124,17 @@ describe("check rules", () => {
 
     // THEN
     expect(checkTypes).toEqual(["USER", "REPOSITORY"]);
+  });
+
+  test("puts a validator of a type this page does not know under System checks", () => {
+    // GIVEN
+    const kind = "CoreFutureValidator";
+
+    // WHEN
+    const category = categoryOf(kind);
+
+    // THEN
+    expect(category?.id).toBe("system");
+    expect(categoryOf("CoreGeneratorValidator")?.id).toBe("generators");
   });
 });

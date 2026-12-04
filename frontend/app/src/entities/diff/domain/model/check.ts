@@ -46,6 +46,8 @@ export type Category = {
   label: string;
   kinds: ValidatorKind[];
   alwaysShown?: boolean;
+  /** Receives the validators of a type this page does not know, such as one added after it was built. */
+  isDefault?: boolean;
 };
 
 /** Data, schema and repository checks are the pipeline's own checks, so only their category is always listed. */
@@ -58,6 +60,7 @@ export const CATEGORIES: Category[] = [
     label: "System checks",
     kinds: ["CoreDataValidator", "CoreSchemaValidator", "CoreRepositoryValidator"],
     alwaysShown: true,
+    isDefault: true,
   },
 ];
 

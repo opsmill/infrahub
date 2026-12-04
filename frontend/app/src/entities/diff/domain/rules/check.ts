@@ -1,6 +1,7 @@
 import type { CheckType } from "@/shared/api/graphql/generated/types";
 
 import {
+  CATEGORIES,
   CHECK_TYPES,
   type CheckFields,
   KINDS_WITH_TARGETS,
@@ -18,6 +19,14 @@ export const isArtifactValidator = <T extends { __typename: ValidatorKind }>(
   validator: T
 ): validator is Extract<T, { __typename: "CoreArtifactValidator" }> =>
   validator.__typename === "CoreArtifactValidator";
+
+/** The API can return a validator type added after this page was built, which has no check type to request. */
+export const isKnownKind = (kind: string): kind is ValidatorKind =>
+  Object.hasOwn(CHECK_TYPES, kind);
+
+export const categoryOf = (kind: string) =>
+  CATEGORIES.find((category) => isKnownKind(kind) && category.kinds.includes(kind)) ??
+  CATEGORIES.find((category) => category.isDefault);
 
 export const isValidatorRunning = (validator: Pick<ValidatorFields, "state">) =>
   validator.state?.value !== VALIDATION_STATES.COMPLETED;
