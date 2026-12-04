@@ -116,9 +116,10 @@ hash differs from the stored one, so the stored hash must always describe the st
 - **Out-of-process recovery.** `MergeFailureRecoverer` realigns with the `schema_changed_at`
   persisted on the source branch and refreshes the cached destination branch, but does not set the
   schema registry.
-- **Registry refresh.** A refresh applies the schema diff to the cached schema in place and never
-  writes the stored hash, so a stored hash that does not describe the stored schema can leave a
-  process with a partial schema until a restart.
+- **Registry refresh.** A refresh applies the schema diff to a copy of the cached schema and never
+  writes the stored hash. When a stored hash that does not describe the stored schema makes that
+  diff fail to process, the refresh logs a warning and loads the whole schema from the database, as
+  a restart does, so the cached schema is never left partly updated.
 
 **Known gap in invariant 2.** A schema load that passed the write-block check before the merge set
 its key, but gets the schema lock only once the merge releases the graph lock, writes during the
