@@ -51,9 +51,9 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 7: Polish
 
-- [ ] T027 `dev/knowledge/backend/licensing.md` rewritten for stage 1; `backend/AGENTS.md` licensing line; `dev/README.md` index entry still correct
-- [ ] T028 Changelog fragment through the `creating-changelog-entries` skill; run Vale on it
-- [ ] T029 `uv run invoke docs.generate` (configuration reference), `uv run invoke format`, `uv run invoke lint`, `uv run invoke docs.validate`; grep for `INFRAHUB_LICENSE_KEY`, `LicenseFailureReason`, `NoticeMode` and remove leftovers
+- [X] T027 `dev/knowledge/backend/licensing.md` rewritten for stage 1; `backend/AGENTS.md` licensing line; `dev/README.md` index entry still correct
+- [X] T028 Changelog fragment through the `creating-changelog-entries` skill; run Vale on it
+- [X] T029 `uv run invoke docs.generate` (configuration reference), `uv run invoke format`, `uv run invoke lint`, `uv run invoke docs.validate`; grep for `INFRAHUB_LICENSE_KEY`, `LicenseFailureReason`, `NoticeMode` and remove leftovers
 
 ## Dependencies
 

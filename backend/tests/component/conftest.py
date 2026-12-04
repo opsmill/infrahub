@@ -3258,7 +3258,7 @@ def paused_branch_list(monkeypatch: pytest.MonkeyPatch) -> PausedBranchList:
 
 
 @pytest.fixture
-def use_license_service(dependency_provider: Provider) -> Generator[Callable[[LicenseService], None], None, None]:
+def use_license_service(dependency_provider: Provider) -> Generator[Callable[[LicenseService], None]]:
     """Resolve the license service to the one passed in, from the call until the end of the test."""
     with ExitStack() as stack:
 

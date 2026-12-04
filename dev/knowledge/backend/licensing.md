@@ -1,218 +1,176 @@
 # Licensing
 
-> Part of: `dev/knowledge/backend/` | Related: [Telemetry](telemetry.md), [Permissions](permissions.md)
+> Part of: `dev/knowledge/backend/` | Related: [Telemetry](telemetry.md), [Neo4j database schema](database-schema.md)
 
-How Infrahub derives a license state, who gets told about it, and where. Infrahub Community needs no
-license, and an edition that does replaces one service. Every surface that shows the license reads
-that service's interface and nothing else, so the edition decides the state and the shared code
-decides how each surface shows it. Read this before touching the license service, a license
-surface, or the `INFRAHUB_LICENSE_KEY` setting. Code paths in the prose are relative to
-`backend/infrahub/`.
+How Infrahub reports whether the Infrahub license agreement is accepted and whether an evaluation is
+running or has ended. Infrahub Community needs no agreement; an edition that requires one replaces the
+license service. Every surface reads the state through that service and nothing else. Read this before
+touching the license service, a license surface, the `INFRAHUB_LICENSE_AGREEMENT` setting or the
+evaluation start on the Root node. Code paths in the prose are relative to `backend/infrahub/`.
 
-## The service contract
+## States and banner
 
-`license/service.py::LicenseService` has three members:
+`license/models.py::LicenseStatus` has one `LicenseState` and only the details that state carries.
+Constructing any other combination raises `ValueError`, so no surface handles an impossible status.
 
-| Member | Returns | Rule |
-|--------|---------|------|
-| `notice_mode` | `NoticeMode.QUIET` or `NoticeMode.ENFORCE` | A per-release constant; must never raise |
-| `enforcing_release` | The release in which every user starts seeing license problems, or `None` | A per-release constant; must never raise |
-| `status(now=None)` | `LicenseStatus` at `now`, the current UTC time by default | Documented never to raise; the shared code still contains it when it does |
+| State | Meaning | Details set besides `state` |
+|-------|---------|-----------------------------|
+| `not_required` | Infrahub Community: no agreement is needed | None |
+| `agreement_accepted` | The agreement is accepted without an evaluation | `accepted` |
+| `evaluation` | An evaluation is running | `accepted`, both evaluation dates, `days_remaining` |
+| `evaluation_ended` | The evaluation has ended; nothing is disabled | `accepted`, both evaluation dates, `days_since_end` |
+| `unknown` | The license service failed, so the state could not be determined | None |
 
-`LicenseServiceCommunity` answers `QUIET`, `None` and `not_required`.
+`unknown` reports a defect in the license service, not a licensing problem of the deployment, so it
+never shows a banner.
 
-`license/models.py::LicenseStatus` carries the `state`, a `reason` (only for `invalid`), the verified
-`License` (whenever verification produced one, even if it is expired or not yet valid), and
-`days_remaining` / `days_since_expiry`. Which of these a state sets is fixed; see [States](#states).
+`license/status.py::evaluation_status(started_at, now)` derives the two evaluation states, with
+`accepted` set to `eval`: the evaluation ends `EVALUATION_PERIOD` (30 days) after its start, and
+`evaluation_ends_at` is the first instant after it. `days_remaining` rounds up and `days_since_end`
+rounds down, so one second before the end reads 1 day left and the end itself reads
+`evaluation_ended` with 0 days since.
 
-`License` raises `ValueError` when it is constructed with:
+`license/status.py::banner_for(status)` decides the banner: `evaluation_ended` goes to `all_users` and
+cannot be dismissed; every other state has audience `none`. `all_users` includes visitors who are not
+signed in when anonymous access is on. The UI follows `banner`, not `state`, so the banner rule lives
+only in the backend.
 
-- a text field (`license_id`, `customer_name`, `license_type`, `product_tier`, `support_tier`,
-  `issuer`) that is not a `str`;
-- a date (`starts_at`, `ends_at`, `issued_at`) that is not a timezone-aware `datetime`, such as an
-  integer timestamp copied from the token;
-- an end not after its start.
+## The license service contract
 
-An edition's checker must report that error as `invalid` / `malformed`, so a malformed token fails
-during verification rather than in a surface such as `/api/info`. `License` stores every date in
-UTC. `ends_at` is the first instant the license is no longer valid. A `license_type` that is not
-`evaluation` is treated as commercial.
+`license/service.py::LicenseService` has three methods. `LicenseServiceCommunity` is the default:
 
-An edition's service verifies the key once, keeps the outcome (`License`, `LicenseFailure` or `None`
-for no key), and returns `license/status.py::evaluate(outcome, now)` from `status()`. The state rules
-therefore live once, in this repository, and the edition only verifies.
+| Method | Question | Community answer | Called by |
+|--------|----------|------------------|-----------|
+| `may_start()` | May this API server or task worker start? Reads settings only and writes nothing | `True` | API server and task worker before they connect to the database; `infrahub upgrade` to report |
+| `on_startup(db)` | Startup step, after `validate_graph_version` | Nothing | API server and task worker only |
+| `status(db, now=None)` | What is the state at `now` (current UTC time by default)? Writes nothing | `not_required` | Startup log line, `/api/info`, `infrahub upgrade`, telemetry |
 
-### How an edition replaces it
+`may_start` is separate from `on_startup` because `infrahub upgrade` has to report whether the agreement
+is accepted without writing to the database. `on_startup` is the only place where a replacing service
+records what it needs, such as the evaluation start. No `infrahub` command runs `on_startup` or stops
+because of licensing.
 
-`workers/dependencies.py::build_license_service` is the override point: by default it returns
+### Containment helpers
+
+Call the service only through these helpers in `license/service.py`, one per method. Each turns a
+defect in the service into a logged error, so that only an explicit refusal stops a process:
+
+- `license_allows_start(service)`: an exception counts as allowed and is logged with its traceback.
+  `license/startup.py::ensure_license_allows_start` raises `LicenseAgreementNotAcceptedError` only on
+  `False`; the error names `INFRAHUB_LICENSE_AGREEMENT`.
+- `run_license_startup(service, db)`: an exception is logged and the startup continues.
+- `read_license_status(service, db, now=None)`: an exception gives `unknown`. It is logged the first
+  time each exception type is raised in the process, so a service that keeps failing does not log on
+  every request.
+
+`workers/dependencies.py::get_license_service()` never raises either. When the builder raises, it logs
+the error once and caches `LicenseServiceUnavailable` for the rest of the process: it allows every start,
+does nothing at startup and reports `unknown`.
+
+`license/startup.py::apply_license_at_startup` runs `run_license_startup` and then logs the state read
+through `read_license_status`. `server.py::app_initialization` and
+`workers/infrahub_async.py::InfrahubWorkerAsync.setup` call it inside a database session right after
+`validate_graph_version`.
+
+### How an edition replaces the service
+
+`workers/dependencies.py::build_license_service` is the override point; by default it returns
 `LicenseServiceCommunity`, cached in `_singletons`. An edition overrides it through the
-`dependency_provider` in every process that reads the license: the API server, the task worker and
-the command line. An edition that registers no service gets the community default and reports
-`not_required`.
+`dependency_provider` in every process that reads the license: the API server, the task worker and the
+command line. The overriding builder must cache its instance, because `get_license_service()` resolves
+the builder on every request.
 
-The overriding builder must cache its instance, as the default one does. `get_license_service()`
-resolves the builder on every call, which means on every request, and an edition's service verifies
-the key once, when it is constructed. A builder that constructs a new service on each call verifies
-the key on every request.
+The 30-day arithmetic (`evaluation_status`) and the record of the evaluation start
+(`EvaluationStartRepository`) are shared helpers; a replacing service decides when to call them.
 
-Surfaces never call `build_license_service`. They call `get_license_service()` and then
-`read_license_status(service)`; see [Failure containment](#failure-containment) for why that pair
-needs no guard of its own.
+A replacing service that finds `eval` accepted and no evaluation start recorded yet, for example when
+`infrahub upgrade` runs before the first server start, reports
+`evaluation_status(started_at=now, now=now)` (an evaluation with the full 30 days left) and writes
+nothing. It records the start only in `on_startup`.
 
-## States
+## The license agreement setting
 
-A status has exactly one state. `evaluate(outcome, now)` derives all of them except `not_required`,
-which only the community default returns:
+`config.py::LicenseSettings.agreement`, set by `INFRAHUB_LICENSE_AGREEMENT`. Infrahub Community ignores
+the value; a replacing service reads it. The accepted values in the models are `eval` and `yes`
+(`AcceptedValue`).
 
-| State | When | Fields set besides `state` |
-|-------|------|----------------------------|
-| `not_required` | The community default; no license is needed | None |
-| `unlicensed` | No key was supplied | None |
-| `invalid` | Verification failed; `reason` says why | `reason` |
-| `not_yet_valid` | `now` is before `starts_at` | `license`, `days_remaining` |
-| `expiring` | `now` is within 30 days (`EXPIRING_WINDOW`) of `ends_at` | `license`, `days_remaining` |
-| `valid` | Otherwise, before `ends_at` | `license`, `days_remaining` |
-| `expired` | `now` is at or after `ends_at` | `license`, `days_since_expiry` |
+- The variable name is a working name, so it is defined once: build it from `LICENSE_AGREEMENT_ENV_VAR`
+  (and `LICENSE_SETTINGS_ENV_PREFIX`) instead of writing it out in code or messages.
+- A blank or whitespace-only value counts as unset, because deployment templates render an unset
+  variable as an empty string.
+- The section is `Settings.license`, outside `MainSettings`, because `GET /api/config` returns
+  `MainSettings` to callers who are not signed in.
+- The top-level settings read an environment variable named after each section, and a bare `LICENSE`
+  variable often holds unrelated text. `Settings.settings_customise_sources` therefore drops the
+  sections listed in `_SECTIONS_NOT_READ_FROM_ENVIRONMENT` from the environment source. The section
+  still reads its own prefixed variables and the `[license]` table of the configuration file.
 
-Constructing a `LicenseStatus` with any other combination raises `ValueError`, so no surface has to
-handle an impossible status, such as an expired status with no license. `evaluate`, the community
-default and the stand-in build only these combinations. `status()` must not let that error escape;
-if an edition's service lets it escape, `read_license_status` reports it as `invalid` /
-`internal_error`.
+An edition reads the setting in each process, so it must be set on every API server and task worker,
+and in the environment where `infrahub upgrade` runs. Both `docker-compose.yml` and
+`development/docker-compose.yml` declare `INFRAHUB_LICENSE_AGREEMENT` in the shared
+`x-infrahub-config` environment, because Compose forwards only declared variables.
 
-`days_remaining` rounds up and `days_since_expiry` rounds down, so a license that ended an hour ago
-reads "expired today" rather than "expired 1 day ago".
+## Evaluation start on the Root node
 
-The `invalid` reasons are `malformed`, `bad_signature`, `unknown_key`, `wrong_issuer`,
-`wrong_product` and `internal_error`. `internal_error` is the only one that is not about the
-customer's license: it means Infrahub itself failed to determine the state.
+`core/root.py::Root.evaluation_started_at` holds the first start of an evaluation as optional text. A
+Root node stored before the property existed reads it as `None`, so there is no migration.
 
-## Who is told: notices
+`license/evaluation.py::EvaluationStartRepository` is the only reader and writer:
 
-`license/status.py::notice_for(status, mode)` returns a `Notice`: who sees the banner, whether they
-can dismiss it, and whether API responses carry the header.
+- `record(at)` runs one query that stores `at` only when the value is empty (missing or the text
+  `NULL`) and returns the stored value. The query first writes and removes a throwaway property, which
+  takes the node's write lock before the read, so two concurrent records store one value.
+- `get()` returns the stored value or `None`.
 
-| State | Quiet mode | Enforce mode |
-|-------|------------|--------------|
-| `not_required`, `valid` | Nobody | Nobody |
-| `expiring` | Super-admins, dismissible | Super-admins, dismissible, header |
-| `unlicensed`, `invalid`, `not_yet_valid`, `expired` | Super-admins, dismissible | All users, not dismissible, header |
-| `invalid` with `internal_error` | Super-admins, dismissible | Super-admins, dismissible |
-
-The mode comes from the service, not from the state. Quiet mode lets a release ship licensing while
-only super-admins learn about a problem and no response carries the header; enforce mode shows
-problems to every user. `enforcing_release` names the release that enforces, so quiet-mode messages
-can say when the change lands. `internal_error` stays with super-admins in both modes, because a
-defect in Infrahub must never put a banner in front of every user.
-
-`shown_to_all_users_when_enforced(status, mode)` is true when the mode is quiet and the enforce-mode
-audience for the same status is all users. The server sends it inside the banner object and the
-upgrade output uses it, so neither the frontend nor the CLI holds a copy of the notice table.
+A whole-node save never writes the value: `Root._exclude_attrs` leaves it out of `to_db`, and Root
+updates use `core/query/standard_node.py::RootNodeUpdateQuery` (`SET n += $node_prop`), chosen through
+the `StandardNode._update_query` class attribute. A Root node loaded before the start was recorded,
+such as the one `infrahub upgrade` saves after each migration, therefore cannot clear it.
+`infrahub db reset-deployment-id` keeps it too.
 
 ## Surfaces
 
 | Surface | Code | What it shows |
 |---------|------|---------------|
-| Startup log | `server.py::app_initialization`, `workers/infrahub_async.py::InfrahubWorkerAsync.setup` → `license/reporting.py::log_license_state` | One line per process, at INFO, WARNING or ERROR by urgency, with the state, reason, license ID, type, dates and day count as structured fields |
-| `GET /api/info` | `api/internal.py::get_info` → `LicenseInfoAPI.from_status` | The full license object, including the customer name and the banner decision, to signed-in callers; `license: null` to anonymous ones |
-| Banner and About rows | `frontend/app/src/entities/license/` | Reads the `/api/info` license object; see below |
-| Response header | `license/middleware.py::LicenseStatusHeaderMiddleware` | `X-Infrahub-License-Status: <state>` on `/api` and `/graphql` paths when the notice asks for it |
-| Telemetry | `license/reporting.py::license_block` | The license block of the daily snapshot; see [Telemetry](telemetry.md#license-block) |
-| `infrahub upgrade` | `cli/upgrade.py::_print_license_section` → `license/reporting.py::license_report_lines` | A license section after the branch report in `--check`, and after "Upgrade complete" in a real upgrade; nothing for `not_required` |
+| Startup log | `license/reporting.py::log_license_state` | One line per API server and task worker: INFO, WARNING for `evaluation_ended`, ERROR for `unknown`; the state, accepted value, evaluation dates and day count as structured fields |
+| `GET /api/info` | `api/internal.py::get_info` → `LicenseInfoAPI.from_status` | `license`: `state`, `accepted`, `starts_at`, `ends_at`, `days_remaining`, `days_since_end` and `banner` (`audience`, `dismissible`) |
+| `infrahub upgrade` | `cli/upgrade.py::_print_license_section` → `license/reporting.py::license_report_lines` | Whether the agreement is accepted in the settings of this command and the evaluation end; nothing for `not_required` |
+| Telemetry | `license/reporting.py::license_block` | The `license` block of the daily snapshot, absent for `not_required`; see [Telemetry](telemetry.md#license-block) |
 
-`GET /api/config` needs no sign-in and carries no license information. `/api/info` answers anonymous
-callers when anonymous access is on, so it returns `license: null` to them in every state: whether
-and to whom a deployment is licensed is for signed-in users only.
+`/api/info` returns the same license object to every caller, including a caller who is not signed in
+when anonymous access is on, because the banner reaches those visitors too. `GET /api/config` carries
+no license information.
 
-The header is the one deliberate anonymous signal. It is sent whatever the authentication, including
-on a 401, but only in enforce mode, and it carries the state alone: never the customer name, the
-reason or any other detail. An API client such as the SDK therefore learns the state even from a
-rejected request. It is not in the CORS expose list (`middleware.py::CORS_EXPOSE_HEADERS`), so browser code on another
-origin cannot read it.
+The upgrade section appears after "Upgrade complete" in a real upgrade and after the branch report in
+`--check`. It reads the state only when the start is allowed. Licensing never changes the exit code and
+never prompts, and any error while building the section is logged and the section skipped, because
+upgrades run unattended. It prints with Rich markup turned off. The section shows the end date as the
+last day the evaluation covers, in UTC: the day of the instant one microsecond before
+`evaluation_ends_at`.
 
-The frontend shows the banner from `banner.audience`: to every signed-in user for `all_users`, and
-for `super_admins` only once the super-admin permission check has answered, so a regular user never
-sees it flash. A dismissal is kept in `sessionStorage` per license ID, state and failure reason, so a
-new license, a new state or a new reason shows the banner again: dismissing an `internal_error`
-notice does not hide a later `bad_signature` one. The app-info query refetches hourly and on window
-focus, because the state changes with the clock. The About dialog adds license rows for every
-signed-in user and none for `not_required`; for `not_yet_valid` it adds a "Starts" row, so a license
-that has not started does not look like an active one.
+The startup error names `INFRAHUB_LICENSE_AGREEMENT`; it does not link to the agreement text.
 
-The banner, the About dialog and the upgrade output show an end date as the last day the license
-covers, in UTC: the day of the instant just before `ends_at`. The frontend subtracts one millisecond, the smallest unit a browser `Date`
-keeps, and the upgrade output subtracts one microsecond, the smallest unit a `License` datetime
-keeps. Either way, an end at `00:00:00.500Z` still shows that day.
+## Test containers
 
-The upgrade section prints with Rich markup turned off, because the customer name comes from the
-license and may contain square brackets.
+`python_testcontainers/` passes `INFRAHUB_TESTING_LICENSE_AGREEMENT` to the API servers and task
+workers as `INFRAHUB_LICENSE_AGREEMENT` in `docker-compose.test.yml` and
+`docker-compose-cluster.test.yml`, with no default. When `INFRAHUB_TESTING_ENTERPRISE` is set and the
+value is missing or blank, `infrahub_testcontainers/container.py::InfrahubDockerCompose.create_env_file`
+raises `ValueError` before any container starts.
 
-## Failure containment
+## Not in this code
 
-A license problem must never fail a startup, a request, a telemetry snapshot or an upgrade. Three
-layers contain it.
-
-**Building the service.** `get_license_service()` never raises. When the builder raises, it logs the
-traceback once, caches a `LicenseServiceUnavailable` stand-in in `_singletons`, and returns it for
-the rest of the process without retrying the builder. The stand-in reports `invalid` with
-`internal_error`, in quiet mode and with no enforcing release. Only super-admins see it, because
-`notice_for` keeps `internal_error` with super-admins in both modes.
-
-**Reading the status.** `read_license_status(service)` catches any exception from `status()` and
-returns `invalid` with `internal_error`. It logs the traceback the first time each exception type is
-raised in the process, so a service that keeps failing does not log on every request.
-
-**What each surface still guards.** Those two calls are safe, so a surface adds a guard only for
-what they do not cover:
-
-- The header middleware wraps its whole computation, including `notice_mode`. On an error it sends
-  the response without the header and logs once per middleware instance.
-- `/api/info` wraps the build of its license object, including the `notice_mode` and
-  `enforcing_release` reads. On an error it answers with `invalid` / `internal_error` in quiet mode
-  with no enforcing release, instead of a 500, and logs the traceback on the first failure in the
-  process.
-- The upgrade section wraps its whole computation, including `notice_mode`. On an error it logs and
-  prints no section, because upgrades run unattended.
-- The telemetry block is gathered through `safe_metric`, so a block that cannot be built is stored
-  as `null`.
-- The startup log adds nothing.
-
-An edition must still keep `notice_mode` and `enforcing_release` constant and non-raising, because
-each guard above answers with a fallback instead of the edition's own answer.
-
-## Where the key is read
-
-The key is `config.py::LicenseSettings.key`, set by `INFRAHUB_LICENSE_KEY`. A blank or
-whitespace-only value counts as unset (`treat_blank_key_as_unset`), because deployment templates
-render an unset variable as an empty string.
-
-Only an edition's service reads the key's value. The shared code checks only whether a key is set:
-the startup log on Community says the key is ignored when one is set. No log line, response, header,
-telemetry snapshot or upgrade line carries the key. Three tests guard that:
-
-- `backend/tests/component/api/test_license_key_never_leaks.py`: the startup log and the `/api/info`
-  and `/api/config` responses;
-- `test_stored_snapshot_never_carries_the_license_key` in
-  `backend/tests/component/telemetry/test_tasks.py`: the stored telemetry snapshot;
-- `test_print_license_section_never_prints_the_license_key` in
-  `backend/tests/unit/cli/test_upgrade_license.py`: the upgrade output.
-
-An edition's service verifies the key in each process on its own, so the key must be set on every
-API server and task worker, and in the environment where `infrahub upgrade` runs. Both `docker-compose.yml` and
-`development/docker-compose.yml` declare `INFRAHUB_LICENSE_KEY` in the shared `x-infrahub-config`
-environment, because compose forwards only declared variables.
+- No license key or license file is read; the setting holds only the accepted value.
+- No response header carries the license state.
 
 ## Testing
 
 - `backend/tests/adapters/license.py`:
-  - `RecordingLicenseService` reports a fixed status and records each `now` it was asked for.
-  - `FailingLicenseService` raises on every status read.
-  - `FailingNoticeModeLicenseService` raises on `notice_mode`.
-  - `build_license(**overrides)` builds a commercial license valid from 2026-01-01 to 2027-01-01 UTC.
-  - `build_license_status(state, reason)` builds a complete status in any state through `evaluate`
-    or the community default, so a test cannot build a combination the status rejects.
-- `use_license_service` in `backend/tests/component/conftest.py` swaps a service in for the rest of
-  a component test.
+  - `RecordingLicenseService` answers with a fixed start decision and status, and records each startup
+    step and status read.
+  - `FailingLicenseService` raises from every method.
+- `use_license_service` in `backend/tests/component/conftest.py` swaps a service in for the rest of a
+  component test.
 - `unreported_license_failures`, autouse in `backend/tests/unit/conftest.py`, clears the
   once-per-exception record, so log assertions hold in any test order.
 - A test that overrides `build_license_service` with a builder that raises must save and restore
@@ -222,11 +180,12 @@ environment, because compose forwards only declared variables.
 
 | Path | Purpose |
 |------|---------|
-| `backend/infrahub/license/models.py` | States, reasons, `License`, `LicenseStatus`, `Notice` |
-| `backend/infrahub/license/status.py` | State rules (`evaluate`) and notice rules (`notice_for`) |
-| `backend/infrahub/license/service.py` | Service contract, community default, stand-in, `read_license_status` |
-| `backend/infrahub/license/reporting.py` | Startup log line, telemetry block, upgrade section |
-| `backend/infrahub/license/middleware.py` | Response header |
+| `backend/infrahub/license/models.py` | States, accepted values, banner, `LicenseStatus` |
+| `backend/infrahub/license/status.py` | Evaluation arithmetic and banner rule |
+| `backend/infrahub/license/service.py` | Service contract, Community default, stand-in, containment helpers |
+| `backend/infrahub/license/startup.py` | Start check and startup step of the API server and task worker |
+| `backend/infrahub/license/evaluation.py` | Evaluation start on the Root node |
+| `backend/infrahub/license/reporting.py` | Startup log line, telemetry block, upgrade lines |
 | `backend/infrahub/workers/dependencies.py` | Override point and `get_license_service` |
+| `backend/infrahub/config.py` | `LicenseSettings` and the variable name |
 | `backend/infrahub/api/internal.py` | License object on `/api/info` |
-| `frontend/app/src/entities/license/` | Banner, dismissal and About rows |
