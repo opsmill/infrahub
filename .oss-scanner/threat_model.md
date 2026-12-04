@@ -90,11 +90,3 @@ The image has every service installed, and clients reach them on localhost.
   next `.oss-scanner/start-services.sh all` resets the database so the admin account and token work again.
 - Frontend unit tests: `cd frontend/app && pnpm vitest run <path>`. They run in a headless Chromium that the image
   build tries to install; if the build log shows a warning about it, these tests cannot run.
-
-## How we would like reports and patches
-
-- One report per root cause. Group findings that share the same missing check.
-- Include a proof of concept that runs against the API server started above (a `curl` command or a short Python
-  script), and the role and permissions of the account that sends it.
-- Patches should be minimal, follow the existing code style, and add a test under `backend/tests/` or
-  `frontend/app/tests/` that fails without the fix.
