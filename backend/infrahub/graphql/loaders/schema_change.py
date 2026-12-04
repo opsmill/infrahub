@@ -11,6 +11,8 @@ from infrahub.core.schema_change.factory import build_schema_change_history_read
 from infrahub.core.schema_change.history_reader import (
     SchemaChangeApplicationPage,
     SchemaChangeMigrationPage,
+    SchemaOperationKey,
+    SchemaOperationMigrationPage,
     SchemaOperationPage,
 )
 
@@ -76,6 +78,22 @@ class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage
         return [pages.get(key, SchemaChangeMigrationPage(count=0, migrations=[])) for key in keys]
 
 
+class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaOperationMigrationPage]):
+    """Load one page of the migration records that each operation caused, with one query for all the keys of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+        self.params = params
+
+    async def batch_load_fn(self, keys: list[SchemaOperationKey]) -> list[SchemaOperationMigrationPage]:
+        async with self.open_session(read_only=True) as db:
+            pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
+                operations=keys, limit=self.params.limit, offset=self.params.offset
+            )
+        return [pages.get(key, SchemaOperationMigrationPage(count=0, links=[])) for key in keys]
+
+
 class SchemaChangeLoaders:
     """The loaders of one schema change history request, shared by every schema change of its page.
 
@@ -89,6 +107,7 @@ class SchemaChangeLoaders:
         self._operations: dict[PageParams, SchemaChangeOperationsDataLoader] = {}
         self._applications: dict[PageParams, SchemaChangeApplicationsDataLoader] = {}
         self._migrations: dict[PageParams, SchemaChangeMigrationsDataLoader] = {}
+        self._operation_migrations: dict[PageParams, SchemaOperationMigrationsDataLoader] = {}
 
     def operations(self, *, limit: int, offset: int) -> SchemaChangeOperationsDataLoader:
         params = PageParams(limit=limit, offset=offset)
@@ -109,3 +128,11 @@ class SchemaChangeLoaders:
         if params not in self._migrations:
             self._migrations[params] = SchemaChangeMigrationsDataLoader(open_session=self.open_session, params=params)
         return self._migrations[params]
+
+    def operation_migrations(self, *, limit: int, offset: int) -> SchemaOperationMigrationsDataLoader:
+        params = PageParams(limit=limit, offset=offset)
+        if params not in self._operation_migrations:
+            self._operation_migrations[params] = SchemaOperationMigrationsDataLoader(
+                open_session=self.open_session, params=params
+            )
+        return self._operation_migrations[params]

@@ -302,6 +302,8 @@ class TestAttributeNumberPoolLifecycle(TestInfrahubApp):
         assert schema_load_response.errors
         assert len(schema_load_response.errors["errors"]) == 1
         assert schema_load_response.errors["errors"][0]["message"] == (
+            "node.attribute.add on SnowIncident.new_number2 failed. "
+            "Cause: the added attribute 'new_number2' of SnowIncident.\n"
             "The size of the NumberPool is smaller than the number of existing nodes 3 < 6."
         )
 

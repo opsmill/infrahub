@@ -4,7 +4,11 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from infrahub.core.constants import RelationshipCardinality
+from infrahub.core.constants import (
+    SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE,
+    SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE,
+    RelationshipCardinality,
+)
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
 from infrahub.core.validators.enum import ConstraintIdentifier
@@ -57,7 +61,7 @@ class DeclaringAttribute:
 
 
 RENAME_CONSTRAINTS = frozenset({"attribute.name.update", "relationship.name.update"})
-REMOVE_CONSTRAINTS = frozenset({"node.attribute.remove", "node.relationship.remove"})
+REMOVE_CONSTRAINTS = frozenset({SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE, SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE})
 ALLOCATION_SCOPE_CONSTRAINT = ConstraintIdentifier.ATTRIBUTE_PARAMETERS_ALLOCATION_SCOPE_UPDATE.value
 UNIQUENESS_CONSTRAINTS = ConstraintIdentifier.NODE_UNIQUENESS_CONSTRAINTS_UPDATE.value
 UNIQUE_CONSTRAINT = "attribute.unique.update"

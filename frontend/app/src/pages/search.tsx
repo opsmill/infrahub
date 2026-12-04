@@ -1,49 +1,80 @@
+import { Button } from "@infrahub/ui";
+import { XIcon } from "lucide-react";
 import React from "react";
+import { useLocation, useNavigate } from "react-router";
 
+import { constructPath } from "@/shared/api/rest/fetch";
 import Content from "@/shared/components/layout/content";
+import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTitle } from "@/shared/hooks/useTitle";
-import { toPageNumber } from "@/shared/utils/table-pagination";
+import { hasModifierKey } from "@/shared/utils/keyboard";
 
 import { useSearchResultsParams } from "@/entities/search/ui/hooks/use-search-results-params";
-import { SearchCaseSensitiveToggle } from "@/entities/search/ui/search-case-sensitive-toggle";
+import { isOpenedFromSearchDialog } from "@/entities/search/ui/routing/search-results-urls";
+import { SearchResultsField } from "@/entities/search/ui/search-results/search-results-field";
 import { SearchResultsList } from "@/entities/search/ui/search-results/search-results-list";
 
+const SEARCH_RESULTS_DEBOUNCE_MS = 300;
+
 export function Component() {
-  const [params, setParams] = useSearchResultsParams();
-  const search = params.search.trim();
-  const { caseSensitive, page } = params;
-  const topRef = React.useRef<HTMLDivElement>(null);
+  const [{ search, caseSensitive }, setParams] = useSearchResultsParams();
+  const searchDebounced = useDebounce(search.trim(), SEARCH_RESULTS_DEBOUNCE_MS);
+  const fieldRef = React.useRef<HTMLDivElement>(null);
+  const resultsRef = React.useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
 
-  const title = search ? `Search results for "${search}"` : "Search results";
+  useTitle(searchDebounced ? `Search results for "${searchDebounced}"` : "Search");
 
-  useTitle(title);
+  const focusFirstResult = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "ArrowDown" || hasModifierKey(event)) return;
 
-  const goToPage = (nextPage: number) => {
-    setParams({ page: nextPage });
-    topRef.current?.scrollIntoView({ block: "start" });
+    const firstResult = resultsRef.current?.querySelector("a");
+    if (!firstResult) return;
+
+    event.preventDefault();
+    firstResult.focus();
+  };
+
+  const closeSearch = () => {
+    // Going back, rather than opening that page again, keeps Back from returning to the search page.
+    if (isOpenedFromSearchDialog(location.state)) navigate(-1);
+    else navigate(constructPath("/"));
   };
 
   return (
-    <Content.Card className="grow">
-      <div ref={topRef} />
+    <Content.Card className="flex min-h-0 grow flex-col overflow-hidden">
+      <header className="flex shrink-0 items-center gap-4 border-b p-4">
+        <h1 className="font-semibold text-lg">Search</h1>
 
-      <Content.CardTitle
-        title={title}
-        end={
-          <SearchCaseSensitiveToggle
-            isSelected={caseSensitive}
-            onChange={(nextCaseSensitive) =>
-              setParams({ caseSensitive: nextCaseSensitive, page: null })
-            }
-          />
-        }
-      />
+        <SearchResultsField
+          ref={fieldRef}
+          value={search}
+          onChange={(nextSearch) => setParams({ search: nextSearch })}
+          caseSensitive={caseSensitive}
+          onCaseSensitiveChange={(nextCaseSensitive) =>
+            setParams({ caseSensitive: nextCaseSensitive })
+          }
+          onKeyDown={focusFirstResult}
+          className="max-w-2xl grow"
+        />
+
+        <Button
+          variant="ghost"
+          shape="square"
+          aria-label="Close search"
+          onPress={closeSearch}
+          className="ml-auto shrink-0 text-foreground-muted"
+        >
+          <XIcon />
+        </Button>
+      </header>
 
       <SearchResultsList
-        search={search}
+        search={searchDebounced}
         caseSensitive={caseSensitive}
-        page={toPageNumber(page)}
-        onPageChange={goToPage}
+        resultsRef={resultsRef}
+        onExitTop={() => fieldRef.current?.querySelector("input")?.focus()}
       />
     </Content.Card>
   );

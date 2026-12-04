@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import type React from "react";
 
+import { Col, Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Skeleton } from "@/shared/components/loading/skeleton";
 import { Badge } from "@/shared/components/ui/badge";
 import { useFormatDate } from "@/shared/context/date-preferences-context";
-import { classNames } from "@/shared/utils/common";
 
 import { IP_ADDRESS_GENERIC } from "@/entities/ipam/ip-addresses/domain/model/ip-address";
 import { IP_PREFIX_GENERIC } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix";
@@ -18,18 +18,21 @@ import { useGetObject } from "@/entities/nodes/object/ui/queries/get-object.quer
 import { ATTRIBUTE_KIND } from "@/entities/schema/domain/model/attribute-kind";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { isOfKind } from "@/entities/schema/domain/rules/is-of-kind";
-import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 
-export function useGetSearchResultObject(node: ObjectResult) {
-  const { schema } = useSchema(node.kind);
+interface SearchResultNodeContentProps {
+  node: ObjectResult;
+  schema: ModelSchema;
+}
+
+export function SearchResultNodeContent({ node, schema }: SearchResultNodeContentProps) {
   const {
     data: object,
     isPending,
     error,
   } = useGetObject(
     {
-      objectSchema: schema!,
+      objectSchema: schema,
       objectId: node.id,
       getRelationshipsVisible: (relationships) =>
         relationships.filter((rel) => rel.cardinality === "one"),
@@ -37,63 +40,48 @@ export function useGetSearchResultObject(node: ObjectResult) {
     { refetchOnWindowFocus: false } // Otherwise every loaded row refetches at once.
   );
 
-  return { schema, object, isPending, error };
+  if (isPending) return <SearchResultNodeSummarySkeleton />;
+
+  if (error || !object) return <SearchResultNodeError schema={schema} error={error} />;
+
+  return <SearchResultNodeSummary schema={schema} object={object} />;
 }
 
-const MAX_ATTRIBUTE_COLUMNS = 7;
-
-// Tracks of the same width put each attribute at the same position on every row, whatever its value.
-const ATTRIBUTE_COLUMNS_STYLE = {
-  gridTemplateColumns: `repeat(${MAX_ATTRIBUTE_COLUMNS}, minmax(0, 1fr))`,
-};
+const MAX_ATTRIBUTES = 7;
 
 interface SearchResultNodeSummaryProps {
   schema: ModelSchema;
   object: NodeObjectWithMetadata;
-  attributeLayout?: "inline" | "columns";
 }
 
-export function SearchResultNodeSummary({
-  schema,
-  object,
-  attributeLayout = "inline",
-}: SearchResultNodeSummaryProps) {
+function SearchResultNodeSummary({ schema, object }: SearchResultNodeSummaryProps) {
   const displayIpNamespace =
     isOfKind(IP_PREFIX_GENERIC, schema) || isOfKind(IP_ADDRESS_GENERIC, schema);
 
   const columns = getSchemaObjectColumns({
     schema,
     forListView: true,
-    limit: displayIpNamespace ? MAX_ATTRIBUTE_COLUMNS - 1 : MAX_ATTRIBUTE_COLUMNS,
+    limit: displayIpNamespace ? MAX_ATTRIBUTES - 1 : MAX_ATTRIBUTES,
     forSearchAnywhere: true,
   });
 
+  const label = getNodeLabel(object);
+
   return (
     <>
-      <Icon
-        icon={schema.icon || "mdi:code-braces-box"}
-        className="px-2 py-0.5 text-accent text-lg"
-      />
+      <SearchResultNodeIcon schema={schema} />
 
-      <div className="grow overflow-auto text-sm">
-        <div className="flex justify-between">
-          <span className="mr-1 font-semibold text-accent">{getNodeLabel(object)}</span>
+      <div className="min-w-0 grow text-sm">
+        <Row className="justify-between">
+          <span title={label} className="min-w-24 truncate font-semibold text-accent">
+            {label}
+          </span>
 
-          <div className="inline-flex items-center gap-1">
-            <Badge variant="blue" className="py-0 text-xxs">
-              {schema.namespace}
-            </Badge>
-            <span className="mr-2 font-medium text-xxs">{schema.label}</span>
-          </div>
-        </div>
+          <SearchResultNodeKind schema={schema} />
+        </Row>
 
-        <div
-          className={classNames(
-            "mt-1 gap-x-5 text-foreground-muted",
-            attributeLayout === "columns" ? "grid" : "flex"
-          )}
-          style={attributeLayout === "columns" ? ATTRIBUTE_COLUMNS_STYLE : undefined}
-        >
+        {/* A fixed height keeps loaded rows as high as the loading rows, and hides the attributes that wrap. */}
+        <Row className="mt-1 h-7 flex-wrap items-stretch gap-x-5 gap-y-1 overflow-hidden text-foreground-muted">
           {displayIpNamespace && (
             <NodeAttribute title={"IP Namespace"} value={object.ip_namespace} />
           )}
@@ -108,23 +96,65 @@ export function SearchResultNodeSummary({
                 value={object[column.name]}
               />
             ))}
-        </div>
+        </Row>
       </div>
     </>
   );
 }
+
+interface SearchResultNodeErrorProps {
+  schema: ModelSchema;
+  error: Error | null;
+}
+
+function SearchResultNodeError({ schema, error }: SearchResultNodeErrorProps) {
+  return (
+    <>
+      <SearchResultNodeIcon schema={schema} />
+
+      <Row className="min-w-0 grow items-start justify-between text-sm">
+        <span className="wrap-anywhere min-w-0 text-foreground-muted">
+          Could not load this {schema.label ?? schema.kind}:{" "}
+          {(error?.message ?? "no data returned").replace(/\.$/, "")}. Select the row to open it.
+        </span>
+
+        <SearchResultNodeKind schema={schema} />
+      </Row>
+    </>
+  );
+}
+
+const SearchResultNodeIcon = ({ schema }: { schema: ModelSchema }) => (
+  <Icon
+    icon={schema.icon || "mdi:code-braces-box"}
+    className="shrink-0 px-2 py-0.5 text-accent text-lg"
+  />
+);
+
+// The kind keeps its width up to half of the row, so a long node name is cut short before the kind disappears.
+const SearchResultNodeKind = ({ schema }: { schema: ModelSchema }) => (
+  <Row className="min-w-0 max-w-1/2 shrink-0 gap-1">
+    <Badge variant="blue" className="shrink-0 py-0 text-xxs">
+      {schema.namespace}
+    </Badge>
+    <span title={schema.label ?? undefined} className="mr-2 truncate font-medium text-xxs">
+      {schema.label}
+    </span>
+  </Row>
+);
 
 export function SearchResultNodeSummarySkeleton() {
   return (
     <>
       <Skeleton className="mx-1 mr-2 h-6 w-6 rounded-sm" />
 
-      <div className="grow space-y-2">
-        <div className="flex space-x-2">
+      {/* As high as a loaded summary: a 20 px name line and a 28 px attribute line. */}
+      <div className="grow">
+        <Row className="h-5">
           <Skeleton className="h-3 w-40" />
           <Skeleton className="h-3 w-20" />
-        </div>
-        <div className="space-y-1">
+        </Row>
+        <div className="mt-1 h-7 space-y-1">
           <Skeleton className="h-3 max-w-xl" />
           <Skeleton className="h-3 max-w-xl" />
         </div>
@@ -153,7 +183,7 @@ const isDropdownAttribute = (value: NodeAttributeWithMetadata): value is Dropdow
 const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
   const { formatDate } = useFormatDate();
 
-  const formatValue = (): ReactNode => {
+  const formatValue = (): React.ReactNode => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 
     if ("node" in value) {
@@ -165,14 +195,15 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       return value.edges.map(({ node }) => (node ? getNodeLabel(node) : "")).join(", ");
     }
 
-    if (!value.value) return null;
+    // False and 0 are values, so only a missing value shows as a dash.
+    if (value.value === null || value.value === undefined || value.value === "") return null;
 
     switch (kind) {
       case ATTRIBUTE_KIND.BOOLEAN:
         return <Icon icon={value.value ? "mdi:check" : "mdi:remove"} className="text-sm" />;
       case ATTRIBUTE_KIND.COLOR:
         return (
-          <div className="mt-0.5 h-4 w-4 rounded-sm" style={{ background: String(value.value) }} />
+          <div className="mt-0.5 size-3.5 rounded-sm" style={{ background: String(value.value) }} />
         );
       case ATTRIBUTE_KIND.DATETIME: {
         const date = typeof value.value === "string" ? new Date(value.value) : new Date();
@@ -204,7 +235,7 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
       : undefined;
 
   return (
-    <div className="flex flex-col overflow-hidden whitespace-nowrap text-xxs leading-3">
+    <Col className="min-w-0 max-w-48 gap-0 overflow-hidden whitespace-nowrap text-xxs leading-3">
       <span title={title} className="truncate">
         {title}
       </span>
@@ -212,8 +243,8 @@ const NodeAttribute = ({ title, kind, value }: NodeAttributeProps) => {
         title={valueText}
         className="max-w-full self-start truncate font-medium text-foreground"
       >
-        {formattedValue || "-"}
+        {formattedValue ?? "-"}
       </span>
-    </div>
+    </Col>
   );
 };

@@ -2,6 +2,7 @@ from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     base_generic_definition,
@@ -40,13 +41,13 @@ def test_an_attribute_added_to_a_generic_reaches_a_kind_that_the_target_gained(
         .operations
     )
 
-    applied = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=target, operations=operations, default_branch_schema=equivalence_base_schema
     )
 
-    loopback_mtu = applied.get(name=LOOPBACK_INTERFACE_KIND, duplicate=False).get_attribute(name="mtu")
+    loopback_mtu = applied.schema.get(name=LOOPBACK_INTERFACE_KIND, duplicate=False).get_attribute(name="mtu")
     assert (loopback_mtu.kind, loopback_mtu.optional, loopback_mtu.inherited) == ("Number", True, True)
-    result = validate_candidate_schema(branch_schema=target, candidate_schema=applied)
+    result = validate_candidate_schema(branch_schema=target, candidate_schema=applied.schema)
     assert sorted(
         (migration.migration_name, migration.path.get_path()) for migration in result.validation.migrations
     ) == [
@@ -75,9 +76,9 @@ def test_a_label_change_keeps_a_change_that_the_target_made_to_the_same_kind(
         .operations
     )
 
-    applied = SchemaChangeApplier().apply(
+    applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=target, operations=operations, default_branch_schema=equivalence_base_schema
     )
 
-    applied_device = applied.get(name=TestKind.DEVICE, duplicate=False)
+    applied_device = applied.schema.get(name=TestKind.DEVICE, duplicate=False)
     assert (applied_device.label, applied_device.get_attribute(name="manufacturer").label) == ("Chassis", "Maker")
