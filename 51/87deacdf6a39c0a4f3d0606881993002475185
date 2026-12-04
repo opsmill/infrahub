@@ -1,0 +1,19 @@
+backend/tests/component/graphql/mutations/test_schema.py
+  s_fb93ba73175985::t_38ea365ea2fc67 11-12,542-569,579,589,605-639
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5187deacdf6a39c0a4f3d0606881993002475185",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
