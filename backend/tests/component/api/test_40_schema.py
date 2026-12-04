@@ -25,6 +25,12 @@ from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.conftest import BusRPCMock, TestHelper
+from tests.helpers.schema_load import (
+    lab_node_names,
+    lab_node_schema,
+    load_schema_on_branch,
+    store_the_registry_schema,
+)
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -922,3 +928,45 @@ async def test_schema_load_keeps_a_branch_change_made_while_it_waits_for_the_sch
     assert stored_feature.description == "changed while the load waited"
     assert stored_feature.active_schema_hash.main == response.json()["hash"]
     assert (await registry.schema.load_schema_from_db(db=db, branch=stored_feature)).has(name="TestingWidget")
+
+
+async def test_schema_load_keeps_a_schema_another_process_stored(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+) -> None:
+    """A load handled by a process whose registry has not seen a stored schema change keeps that change."""
+    with client:
+        await store_the_registry_schema(db=db, branch=registry.get_branch_from_registry(branch=default_branch.name))
+        cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
+        cached_main_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+        await load_schema_on_branch(
+            db=db,
+            branch=registry.get_branch_from_registry(branch=default_branch.name),
+            schema=SchemaRoot(**lab_node_schema(name="Xnet")),
+        )
+        assert lab_node_names(await registry.schema.load_schema_from_db(db=db, branch=default_branch)) == {"LabXnet"}
+        # The process handling the load has not refreshed since the other process stored its change.
+        registry.schema.set_schema_branch(name=default_branch.name, schema=cached_main_schema)
+        registry.branch[default_branch.name] = cached_main
+
+        response = client.post(
+            "/api/schema/load", headers=admin_headers, json={"schemas": [lab_node_schema(name="Ynet")]}
+        )
+
+    assert response.status_code == 200, response.text
+    stored_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+    assert lab_node_names(stored_schema) == {"LabXnet", "LabYnet"}
+    assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+    assert response.json()["hash"] == stored_schema.get_hash()
+    registry_schema = registry.schema.get_schema_branch(name=default_branch.name)
+    assert lab_node_names(registry_schema) == {"LabXnet", "LabYnet"}
+    assert registry_schema.get_hash() == stored_schema.get_hash()
+    assert registry.get_branch_from_registry(branch=default_branch.name).active_schema_hash.main == (
+        stored_schema.get_hash()
+    )

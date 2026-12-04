@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub.api.schema import evaluate_candidate_schemas
 from infrahub.core import registry
@@ -11,6 +11,7 @@ from infrahub.core.timestamp import Timestamp
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
 
@@ -34,3 +35,36 @@ async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: Sc
         update_db=True,
         update_registry=True,
     )
+
+
+async def store_the_registry_schema(db: InfrahubDatabase, branch: Branch) -> None:
+    """Store the whole registry schema of a branch with its hash, as a deployed database holds it, and cache it back."""
+    await registry.schema.load_schema_to_db(
+        schema=registry.schema.get_schema_branch(name=branch.name), branch=branch, db=db, at=Timestamp()
+    )
+    registry.schema.set_schema_branch(
+        name=branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=branch)
+    )
+    branch.update_schema_hash()
+    await branch.save(db=db)
+
+
+LAB_NAMESPACE = "Lab"
+
+
+def lab_node_schema(name: str) -> dict[str, Any]:
+    """Return a schema payload holding one node of the namespace no shared fixture uses."""
+    return {
+        "version": "1.0",
+        "nodes": [
+            {
+                "name": name,
+                "namespace": LAB_NAMESPACE,
+                "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+            }
+        ],
+    }
+
+
+def lab_node_names(schema: SchemaBranch) -> set[str]:
+    return {name for name in schema.node_names if name.startswith(LAB_NAMESPACE)}
