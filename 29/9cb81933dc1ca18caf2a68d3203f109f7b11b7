@@ -1,0 +1,34 @@
+backend/infrahub/core/schema/branch_synchronizer.py
+  s_186cd9e54ad7af::t_3be725df75cfc6 1-43
+  s_186cd9e54ad7af::t_bfdd09d82b4e5b 44-47
+backend/tests/component/api/test_40_schema.py
+  s_186cd9e54ad7af::t_f82ba36e5d9d6e 915,919-921
+  s_186cd9e54ad7af::t_d02bb9133dedf3 885-914,916-918,922-943
+  s_186cd9e54ad7af::t_ee6726f56251b9 28
+backend/infrahub/api/schema.py
+  s_186cd9e54ad7af::t_1df148a39cf95d 54,387-390,400,440-441
+backend/infrahub/core/merge/builder.py
+  s_186cd9e54ad7af::t_c608e2531b38b5 20,168
+backend/infrahub/core/merge/orchestrator.py
+  s_186cd9e54ad7af::t_4305d2a26539da 23,33,92,111,277,279,282-283
+backend/tests/component/core/merge/test_orchestrator.py
+  s_186cd9e54ad7af::t_7660865a00fb9b 33,279
+backend/tests/helpers/schema_load.py
+  s_186cd9e54ad7af::t_aea494470f0cf0 37-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "299cb81933dc1ca18caf2a68d3203f109f7b11b7",
+  "prompts": {},
+  "sessions": {
+    "s_186cd9e54ad7af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e33e7db4-4d98-42d3-91f2-13d13fe6e622",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
