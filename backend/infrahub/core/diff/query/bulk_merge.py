@@ -1228,7 +1228,7 @@ WITH holder, src, child, edge_type, parent_is_alive
 WHERE parent_is_alive = TRUE
 // -------------------------
 // A deleted owner or source stays in the list, so only the template of a copy must be alive on target.
-// The delete of a node closes each edge from an attribute to it as a source, so that source must be alive too
+// The merge of a node delete closes each attribute source edge to that node, so that source must be alive too
 // -------------------------
 CALL (holder, child, edge_type) {
     OPTIONAL MATCH (child)-[c_ipo:IS_PART_OF]->(:Root)

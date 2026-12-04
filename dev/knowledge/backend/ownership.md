@@ -334,8 +334,11 @@ The reserved names of the holders that are not attributes are in `core/ownership
   that no node holds.
 - The merge of the property edges of an attribute (`BulkMergeAttributePropertyEdgesQuery`) does not read
   `HAS_SOURCE`: `BulkMergeOwnershipEdgesQuery` copies the sources of an attribute as a set. It copies a `HAS_SOURCE`
-  edge of an attribute only when the source is active on the target branch, because the delete of a node closes
-  each edge from an attribute to it as a source. A deleted source of a node or of a relationship stays in the list.
+  edge of an attribute only when the source is active on the target branch, because the merge of a node delete
+  closes each edge from an attribute to that node as a source. The delete of a node, or the removal of its kind, on
+  the default branch does not close these edges. So the sources of an attribute keep a node deleted on the default
+  branch, and lose a node deleted on a branch once the branch merges. A deleted source of a node or of a relationship
+  stays in the list.
 - `ConflictsEnricher._have_same_value` (`core/diff/conflicts_enricher.py`) gives no conflict for an owner list or a
   source list with the same owner IDs on both branches, or with an update that keeps the same list.
 - `core/graph/index.py` has a range index on `branch`, on `from` and on `to` of each of `HAS_OWNER_SOURCE`,
