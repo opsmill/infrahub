@@ -185,6 +185,8 @@ queryOptions factories and useQuery/useMutation hooks live in `ui/queries/`, not
 
 Rationale: `queryOptions` configures TanStack Query, a framework concern. Caching strategy, query keys, and reactive subscriptions belong in the UI layer. A TUI or CLI would call domain async functions directly without TanStack.
 
+Give a query whose server work is expensive, such as one call to the task manager or to Git for each item, a `staleTime` as a named constant. The client default is 2 seconds, so without it each window focus and each remount runs the query again. The `branch-git-status` queries use `BRANCH_GIT_STATUS_STALE_TIME_MS`.
+
 From `entities/branches/domain/use-cases/get-branches.ts` — no React/TanStack imports:
 
 ```ts
