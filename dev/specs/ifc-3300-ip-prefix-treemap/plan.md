@@ -29,7 +29,7 @@ No backend, schema, dependency or auth change.
 
 **Project Type**: Web application, frontend slice only.
 
-**Performance Goals**: SC-001, a prefix with 256 direct children renders within 3 s warm; SC-005, 1,000 children render within 5 s with the page responsive.
+**Performance Goals**: SC-001, a prefix with 256 direct children renders within 3 s warm; SC-005, 1,000 children render within 5 s with the page responsive. SC-005 is not checked: the only recorded measurement (quickstart.md step 5) used 256 children.
 
 **Constraints**: No backend change in v1 (research R9). Cap of 1,000 children per map, address-ordered because the server computes free blocks only inside the fetched window (research R2). Exact address arithmetic across IPv4 and IPv6 (research R4). All colours through theme tokens.
 
@@ -152,8 +152,9 @@ These are the decisions the tasks must respect; the reasoning is in research.md.
 
 ## Spec amendments made during planning
 
-- FR-011 and User Story 5 scenario 1 now say the cap keeps the **first 1,000 children in address
-  order** and shows the uncovered space as one remainder tile, because the backend computes free
+- Superseded by the next bullet for the remainder tile: FR-011 and User Story 5 scenario 1 said
+  the cap keeps the **first 1,000 children in address order** and shows the uncovered space as one
+  remainder tile, because the backend computes free
   blocks only within the fetched window (research R2). The spec's Assumptions section records the
   reason.
 - After review of the first implementation (2026-10-04): FR-002a added for address adjacency; FR-011

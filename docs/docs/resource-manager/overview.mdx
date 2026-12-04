@@ -63,7 +63,7 @@ Key features:
 - Configurable prefix length for allocations
 - Efficient subnet management and tracking
 - Hierarchical allocation support
-- Visual representation of utilization: a pool is drawn in its own color on its parent prefix's [Tree Map](../ipam/visualize-prefix-utilization.mdx)
+- Visual representation of utilization: on a parent prefix's [Tree Map](../ipam/visualize-prefix-utilization.mdx), a child prefix whose `is_pool` attribute is true is drawn in its own color. The color depends on that attribute only, not on whether an IP prefix pool lists the prefix in its `resources`
 
 ### Number pools
 

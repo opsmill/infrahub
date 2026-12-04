@@ -126,8 +126,8 @@ rather than parsing them out of the CIDR string, parse only the network address 
 `BigInt` (`2n ** BigInt(maxLength - prefixLength)`; the shift form is ruled out by the lint rule on
 bitwise operators). Sums, block ends, the not-loaded range and cell membership are all computed in
 `BigInt`; the layout converts to a `number` only when it emits percentages. The API's
-`num_addresses` field is not used: it is a 32-bit `Int` and overflows for anything wider than an
-IPv4 /1.
+`num_addresses` field is not used: it is a signed 32-bit `Int` (maximum 2^31 - 1) and overflows
+for an IPv4 /1 (2^31 addresses) and anything wider.
 
 **Rationale**: An IPv6 /32 holds 2^96 addresses, past `Number.MAX_SAFE_INTEGER`. Powers of two are exact
 as doubles, but sums and differences of mixed powers are not once exponents differ by more than 53,
@@ -153,8 +153,10 @@ aggregates disjoint from the not-loaded range.
 
 **Rationale**: A depth keeps tile preparation a pure function of the data, so it is unit testable
 and deterministic, and it is the natural unit for an address-ordered layout (R3): a cell is one
-curve square. At the container size the tab gives (full content width, 2:1 aspect), 1/4096 of the
-area is a square of roughly 12 to 16 px, which is the smallest tile that still accepts a click. The
+curve square. The 4096 cells form a 64 by 64 grid, and the container's 2:1 aspect ratio
+(`TREE_MAP_ASPECT_RATIO`) stretches each cell to twice its height. At the container size the tab
+gives (full content width), a 1/4096 cell is therefore roughly 12 to 16 px wide and 6 to 8 px tall,
+not a square, so the smallest tiles are short. The threshold was kept at 12 bits regardless. The
 first implementation pooled every small tile into a single "N smaller prefixes" tile; with the
 layout now driven by address that would have torn members out of position, so aggregation moved to
 per cell. The spec says the exact threshold is a presentation choice.
@@ -271,7 +273,8 @@ palette classes; `multiple-progress-bar.tsx` is the precedent for `color-mix` on
   ends, CIDR formatting, range decomposition), `build-tree-map-tiles` (address order, exact
   coverage, per-cell aggregation, the not-loaded range, IPv4 and IPv6 extremes), `layout-tree-map`
   (rects inside bounds, area share equal to the block's share of the parent within 1e-6, no
-  overlap, every pair of consecutive blocks sharing an edge, odd-depth blocks as 2:1 rectangles).
+  overlap, every pair of consecutive same-size blocks sharing an edge, odd-depth blocks as 2:1
+  rectangles).
 - Component (Vitest browser mode, `frontend/app/tests/components/render.tsx`):
   `ip-prefix-tree-map-tile` for the three tile states and the 0, 50 and 100 percent fills; the
   disabled free tile when `permission.create.isAllowed` is false; the address-type empty state.

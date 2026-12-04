@@ -259,3 +259,21 @@ descriptions above keep their original wording and carry a rework note at the to
 and its screenshot were regenerated for the new layout. Gates after the rework: 79 IPAM unit and
 component tests pass, the full frontend suite passes (220 files, 1,678 tests), and Biome, knip,
 betterer, ruff, ty and markdownlint are clean.
+
+## Erratum 7 (2026-12-04, evidence for the gates and status of the next steps)
+
+- **Whole-suite frontend gate**: Erratum 6 states that the full frontend suite passed with 220
+  files and 1,678 tests but names no run. The `frontend-tests` job of CI run 37217574776 on commit
+  `d51994e79` (2026-10-04) logs `Test Files 220 passed (220)` and `Tests 1678 passed (1678)`:
+  <https://github.com/opsmill/infrahub/actions/runs/37217574776/job/111481409500>. The gate was
+  verified in CI on that commit, not locally; section 4 still describes the local runs.
+- **E2E**: the `E2E-testing-pytest-playwright (foundation)` job of the same run passed all nine
+  tests in `tests/e2e/ipam/test_ip_prefix_tree_map.py` and the test in
+  `tests/e2e/ipam/test_ip_prefix_create.py`:
+  <https://github.com/opsmill/infrahub/actions/runs/37217574776/job/111482163338>.
+- **Next steps in section 7**: step 1 is done (see the frontend-tests job above). Step 2 is done
+  (Erratum 5 and the E2E job above). Step 3 is not done: the
+  measurement recorded in quickstart.md timed navigation to the first tile painted with
+  Playwright, while quickstart.md step 5 asks for the time to the last tile painted using the
+  browser performance panel, so SC-001 is not yet checked against that method. Step 4 was closed
+  by the first erratum. Step 5 is not addressed by any erratum.

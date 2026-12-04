@@ -86,8 +86,8 @@ Request context carries `branch` and `date` as every other query does.
 - Free block: `prefix.value`, `prefix.prefixlen` and `prefix.version` describe the block,
   `utilization.value` is `null`, counts are `0`, `member_type.value` is a default and must be
   ignored.
-- `prefix.num_addresses` exists but is not selected: it is a 32-bit `Int` and overflows for any
-  block wider than an IPv4 /1.
+- `prefix.num_addresses` exists but is not selected: it is a signed 32-bit `Int` and overflows
+  for an IPv4 /1 (2^31 addresses) and any wider block.
 - Ordering: by prefix value, real and free interleaved.
 - Capping: when `count` is greater than the number of real children in `edges`, the resolver has
   fetched one look-ahead child beyond the page, so free blocks are returned up to that child and
@@ -144,8 +144,12 @@ values the sandbox returns for them.
 
 - Transport or GraphQL top-level error: the tab renders the shared error screen, as the Children
   tab does.
-- A node whose prefix fields are null or whose address does not parse: the use-case drops it with
-  a console warning, subtracts it from the child count, and the tile set is built from the rest;
-  the tab shows a note with the number of dropped children and a link to the Children tab;
-  the tab shows the standard error state only when the parent itself is missing or unparsable.
+- A real child whose prefix fields are null, whose address does not parse, or whose member type
+  is unknown: the use-case drops it with a console warning, subtracts it from the child count, and
+  the tile set is built from the rest; the tab shows a note with the number of dropped children
+  and a link to the Children tab.
+- A free block whose prefix fields are null or whose address does not parse: the use-case drops it
+  without a warning and without changing the child count or the dropped-children note.
+- The parent missing or unparsable: the use-case throws and the tab shows the standard error
+  state.
 - `utilization.value` null on a real child: rendered as unknown (FR-014).

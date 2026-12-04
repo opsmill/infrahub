@@ -29,7 +29,8 @@ supplies the length and the family; only the network address is parsed from the 
 
 Validation: throws a plain error for an unknown version, a length outside the family range, or an
 address that does not parse (IPv4 dotted quads; IPv6 with `::` compression and embedded IPv4).
-Callers treat a throw as a malformed response and drop the node. The same module provides the block
+Callers treat a throw as a malformed response: a child or free-block node is dropped, while a
+malformed parent makes the use-case throw and the tab show its error state. The same module provides the block
 end, CIDR formatting (IPv6 zero-run compression), the aligned block containing an address at a
 given length, and the decomposition of an arbitrary address range into aligned CIDR blocks.
 
@@ -137,8 +138,8 @@ Placement is by address along a Hilbert curve over the parent's space: a block a
 below the parent is one curve cell (a square), a block at an odd depth is the bounding box of two
 consecutive cells (a 2:1 rectangle). Invariants asserted in tests: every rect lies inside the unit
 container, no two rects overlap, `width * height / 10000` equals
-`tile.size.addressCount / parent.addressCount` within 1e-6, and any two tiles whose blocks are
-consecutive in address space share an edge. No sorting happens in the layout; the tile builder's
+`tile.size.addressCount / parent.addressCount` within 1e-6, and any two consecutive blocks of the
+same size share an edge. No sorting happens in the layout; the tile builder's
 address order is preserved.
 
 ## State transitions

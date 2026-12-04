@@ -19,7 +19,8 @@ cd frontend/app && pnpm test -- src/entities/ipam/ip-prefixes/domain
 
 Expected: tests for `prefix-size`, `build-tree-map-tiles` and `layout-tree-map` pass, including
 the IPv6 cases (a /48 and a /64 inside a /32, a /128 inside a /32), the not-loaded range when the
-map is capped, and the adjacency check that every pair of consecutive blocks shares an edge.
+map is capped, and the adjacency check that every pair of consecutive same-size blocks shares an
+edge.
 
 ## 2. Component tests for the tiles and the empty state
 
@@ -75,11 +76,13 @@ Record the result here:
 
 | Date | Children | Median render time | Pass (under 3 s) |
 |------|----------|--------------------|------------------|
-| 2026-10-04 | 256 | 1.86 s (warm median of 3 runs; cold first load 3.90 s) | yes |
+| 2026-10-04 | 256 | 1.86 s (warm median of 3 runs; cold first load 3.90 s) | not checked with the method above |
 
 Measured on a dev-stack build of this branch with the `infrahub-demo-dc` data loaded: a throwaway
 branch with 10.200.0.0/16 holding 256 direct /24 children, timed from navigation to the first tile
-painted with Playwright, logged in as admin.
+painted with Playwright, logged in as admin. This method differs from the one this section
+describes, which times navigation to the last tile painted using the browser performance panel. So
+SC-001 is not yet checked against the method in this section.
 
 If it fails, the follow-up is a batched utilisation lookup raised as its own gated change, not an
 amendment to this feature.
