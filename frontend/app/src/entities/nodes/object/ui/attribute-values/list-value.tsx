@@ -2,8 +2,6 @@ import { Button } from "@infrahub/ui";
 import { ListIcon } from "lucide-react";
 import React from "react";
 
-import { useIsOverflowing } from "@/shared/hooks/use-is-overflowing";
-import { classNames } from "@/shared/utils/common";
 import { pluralize } from "@/shared/utils/string";
 
 import { getListElements } from "@/entities/nodes/object/domain/rules/get-list-elements";
@@ -59,17 +57,10 @@ function ListElementsDialog({
 
 export function ListValueCell({ values, attributeLabel }: ListValueProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const { ref, isOverflowing } = useIsOverflowing<HTMLSpanElement>();
 
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <span
-        ref={ref}
-        className={classNames(
-          "flex min-w-0 items-center gap-1 overflow-hidden",
-          isOverflowing && "mask-r-from-85%"
-        )}
-      >
+      <span className="fade-r-on-overflow flex min-w-0 items-center gap-1">
         {getListElements(values.slice(0, LIST_CELL_MAX_BADGES), isKnownKind).map((element) => (
           <ListElementBadge
             key={element.position}

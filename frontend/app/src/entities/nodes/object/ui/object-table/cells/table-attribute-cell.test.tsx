@@ -111,6 +111,31 @@ describe("TableAttributeCell", () => {
     expect(component.getByText("11 of 30 elements").query()).toBeNull();
   });
 
+  test("fades the badges of a List only when the cell cuts them off", async () => {
+    // GIVEN
+    const schema = generateAttributeSchema({ name: "uplinks", kind: "List", label: "Uplinks" });
+    const component = await render(
+      <div>
+        <div className="flex w-40">
+          <TableAttributeCell attributeSchema={schema} attributeData={attribute(uplinks)} />
+        </div>
+        <div className="flex w-96">
+          <TableAttributeCell attributeSchema={schema} attributeData={attribute(["mgmt0"])} />
+        </div>
+      </div>
+    );
+
+    // WHEN
+    const maskOf = (text: string) => {
+      const badges = component.getByText(text, { exact: true }).element().closest("span.flex");
+      return badges ? getComputedStyle(badges).maskImage : null;
+    };
+
+    // THEN
+    await expect.poll(() => maskOf("Ethernet1/1")).toContain("linear-gradient");
+    expect(maskOf("mgmt0")).toBe("none");
+  });
+
   test("opens the whole value of a JSON attribute from its preview", async () => {
     // GIVEN
     const schema = generateAttributeSchema({ name: "config", kind: "JSON", label: "Config" });
