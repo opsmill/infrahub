@@ -37,7 +37,7 @@ COMPONENT_TEST_DIRECTORY = f"{MAIN_DIRECTORY}/tests/component"
 COMPONENT_TEST_SHARDS: dict[str, list[str]] = {
     "graphql": ["graphql", "pools"],
     "core-diff": ["core/diff", "core/changelog", "merge_recompute_coalescing"],
-    "core-migrations": ["core/migrations"],
+    "core-migrations": ["core/migrations", "core/ownership"],
     "core-schema": [
         "core/schema",
         "core/schema_manager",
