@@ -543,6 +543,13 @@ async def _complete_the_merge_of_feature(service: InfrahubServices) -> None:
         await feature.save(db=db)
 
 
+async def _describe_feature_while_waiting(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.description = "changed while the mutation waited"
+        await feature.save(db=db)
+
+
 async def _new_api_server_service(db: InfrahubDatabase) -> InfrahubServices:
     cache = MemoryCache()
     bus = BusRecorder()
@@ -634,3 +641,35 @@ async def test_add_enum_option_refused_when_its_branch_is_merged_while_it_waits_
     assert color_attr.enum == ["red", "green", "blue"]
     stored_hash_after = (await Branch.get_by_name(db=db, name=feature.name)).schema_hash
     assert stored_hash_after == stored_hash_before
+
+
+async def test_add_enum_option_keeps_a_branch_change_made_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_permission_backend: Generator[None, Any, Any],
+    default_branch: Branch,
+    choices_schema: None,
+    session_admin: AccountSession,
+    acting_on_the_schema_lock: Callable[[InfrahubServices, SchemaLockAction], None],
+) -> None:
+    """A mutation saves the branch as the database holds it once it has the schema lock, not as the request read it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+    service = await _new_api_server_service(db=db)
+    acting_on_the_schema_lock(service, _describe_feature_while_waiting)
+    gql_params = await prepare_graphql_params(db=db, branch=feature, account_session=session_admin, service=service)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=_ADD_YELLOW_TO_COLOR,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={},
+    )
+
+    assert result.errors is None
+    assert result.data == {"SchemaEnumAdd": {"ok": True}}
+    stored_feature = await Branch.get_by_name(db=db, name="feature")
+    assert stored_feature.description == "changed while the mutation waited"
+    color_attr = registry.schema.get_schema_branch(name=feature.name).get(name="BaseChoice").get_attribute("color")
+    assert color_attr.enum == ["red", "green", "blue", "yellow"]
+    assert registry.branch[feature.name].active_schema_hash.main == stored_feature.active_schema_hash.main

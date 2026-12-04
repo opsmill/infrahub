@@ -428,7 +428,7 @@ async def load_schema(
         raise SchemaNotValidError(message=", ".join(errors))
 
     async with lock.registry.global_schema_lock():
-        # A merge that started or ended while this load waited for the lock changed the branch after the first check.
+        # The branch may have changed while this load waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
 
@@ -446,7 +446,7 @@ async def load_schema(
         # Validate if the new schema is valid with the content of the database
         # ----------------------------------------------------------
         await _validate_migrations(
-            branch=branch,
+            branch=stored_branch,
             candidate_schema=candidate_schema,
             constraints=result.constraints,
             service=service,
@@ -465,7 +465,7 @@ async def load_schema(
         )
 
         updated_hash = await coordinator.execute(
-            branch=branch,
+            branch=stored_branch,
             origin_schema=origin_schema,
             rollback_schema=origin_schema,
             candidate_schema=candidate_schema,
@@ -480,6 +480,7 @@ async def load_schema(
             update_db=True,
             user_id=account_session.account_id,
         )
+        registry.refresh_cached_branch(stored_branch)
 
     await service.component.refresh_schema_hash(branches=[branch.name])
 
@@ -487,13 +488,13 @@ async def load_schema(
     request_id = log_data.get("request_id", "")
     event = SchemaUpdatedEvent(
         branch_name=branch.name,
-        schema_hash=branch.active_schema_hash.main,
+        schema_hash=stored_branch.active_schema_hash.main,
         changed_elements=build_changed_elements_payload(result.diff),
         meta=EventMeta(
             initiator_id=WORKER_IDENTITY,
             request_id=request_id,
             account_id=account_session.account_id,
-            branch=branch,
+            branch=stored_branch,
             context=context.to_event_context(),
         ),
     )

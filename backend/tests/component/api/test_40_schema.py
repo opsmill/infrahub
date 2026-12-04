@@ -820,6 +820,21 @@ async def _start_a_merge(service: InfrahubServices) -> None:
     await MergeWriteBlocker(cache=service.cache).set(branch="feature", state=MergeProtectionState.MERGING)
 
 
+_WIDGET_SCHEMA = {
+    "version": "1.0",
+    "nodes": [
+        {"name": "Widget", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]}
+    ],
+}
+
+
+async def _describe_feature_while_waiting(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.description = "changed while the load waited"
+        await feature.save(db=db)
+
+
 async def _complete_the_merge_of_feature(service: InfrahubServices) -> None:
     async with service.database.start_session() as db:
         feature = await Branch.get_by_name(db=db, name="feature")
@@ -881,3 +896,29 @@ async def test_schema_load_refused_when_its_branch_is_merged_while_it_waits_for_
     stored_schema = await registry.schema.load_schema_from_db(db=db, branch=feature)
     assert stored_schema.get_hash() == original_stored_hash
     assert not stored_schema.has(name="TestDevice")
+
+
+async def test_schema_load_keeps_a_branch_change_made_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load saves the branch as the database holds it once the load has the schema lock, not as the request read it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+
+    response = client_acting_on_the_schema_lock(_describe_feature_while_waiting).post(
+        "/api/schema/load?branch=feature",
+        headers=admin_headers,
+        json={"schemas": [_WIDGET_SCHEMA]},
+    )
+
+    assert response.status_code == 200
+    stored_feature = await Branch.get_by_name(db=db, name="feature")
+    assert stored_feature.description == "changed while the load waited"
+    assert stored_feature.active_schema_hash.main == response.json()["hash"]
+    assert (await registry.schema.load_schema_from_db(db=db, branch=stored_feature)).has(name="TestingWidget")

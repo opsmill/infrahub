@@ -317,7 +317,7 @@ async def update_registry(
     context: InfrahubContext,
 ) -> None:
     async with lock.registry.global_schema_lock():
-        # A merge that started or ended while this mutation waited for the lock changed the branch after the gate.
+        # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
             branch=stored_branch
@@ -339,9 +339,10 @@ async def update_registry(
                 await registry.schema.update_schema_branch(
                     schema=tmp_schema, db=dbt, branch=branch.name, limit=diff.all, update_db=True, user_id=account_id
                 )
-                branch.update_schema_hash()
-                log.info("Schema has been updated", branch=branch.name, hash=branch.active_schema_hash.main)
-                await branch.save(db=dbt, user_id=account_id)
+                stored_branch.update_schema_hash()
+                log.info("Schema has been updated", branch=branch.name, hash=stored_branch.active_schema_hash.main)
+                await stored_branch.save(db=dbt, user_id=account_id)
+            registry.refresh_cached_branch(stored_branch)
 
             await service.component.refresh_schema_hash(branches=[branch.name])
 
@@ -349,13 +350,13 @@ async def update_registry(
             request_id = log_data.get("request_id", "")
             event = SchemaUpdatedEvent(
                 branch_name=branch.name,
-                schema_hash=branch.active_schema_hash.main,
+                schema_hash=stored_branch.active_schema_hash.main,
                 changed_elements=build_changed_elements_payload(diff),
                 meta=EventMeta(
                     initiator_id=WORKER_IDENTITY,
                     request_id=request_id,
                     account_id=account_id,
-                    branch=branch,
+                    branch=stored_branch,
                     context=context.to_event_context(),
                 ),
             )
