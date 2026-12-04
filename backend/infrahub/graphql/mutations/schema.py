@@ -91,12 +91,10 @@ class SchemaDropdownAdd(Mutation):
         attribute = str(data.attribute)
         dropdown = str(data.dropdown)
         choice = DropdownChoice(name=dropdown, color=data.color, label=data.label, description=data.description)
-        edit = partial(add_dropdown_choice, attribute=attribute, choice=choice)
-        edit(graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=True))
 
         await update_registry(
             kind_name=str(data.kind),
-            edit=edit,
+            edit=partial(add_dropdown_choice, attribute=attribute, choice=choice),
             branch=graphql_context.branch,
             db=graphql_context.db,
             account_id=graphql_context.active_account_session.account_id,
@@ -157,12 +155,9 @@ class SchemaDropdownRemove(Mutation):
         if nodes_with_dropdown:
             raise ValidationError(f"There are still {kind.kind} objects using this dropdown")
 
-        edit = partial(remove_dropdown_choice, attribute=attribute, dropdown=dropdown)
-        edit(kind)
-
         await update_registry(
             kind_name=kind.kind,
-            edit=edit,
+            edit=partial(remove_dropdown_choice, attribute=attribute, dropdown=dropdown),
             branch=graphql_context.branch,
             db=graphql_context.db,
             account_id=graphql_context.active_account_session.account_id,
@@ -195,12 +190,9 @@ class SchemaEnumAdd(Mutation):
         _validate_schema_permission(graphql_context=graphql_context)
         await apply_external_context(graphql_context=graphql_context, context_input=context)
 
-        edit = partial(add_enum_value, attribute=str(data.attribute), enum=str(data.enum))
-        edit(graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=True))
-
         await update_registry(
             kind_name=str(data.kind),
-            edit=edit,
+            edit=partial(add_enum_value, attribute=str(data.attribute), enum=str(data.enum)),
             branch=graphql_context.branch,
             db=graphql_context.db,
             account_id=graphql_context.active_account_session.account_id,
@@ -246,12 +238,9 @@ class SchemaEnumRemove(Mutation):
         if nodes_with_enum:
             raise ValidationError(f"There are still {kind.kind} objects using this enum")
 
-        edit = partial(remove_enum_value, attribute=attribute, enum=enum)
-        edit(kind)
-
         await update_registry(
             kind_name=kind.kind,
-            edit=edit,
+            edit=partial(remove_enum_value, attribute=attribute, enum=enum),
             branch=graphql_context.branch,
             db=graphql_context.db,
             account_id=graphql_context.active_account_session.account_id,
