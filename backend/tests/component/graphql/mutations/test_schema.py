@@ -41,7 +41,10 @@ async def test_delete_last_dropdown_option(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -69,7 +72,10 @@ async def test_delete_last_enum_option(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -97,7 +103,10 @@ async def test_delete_enum_option_that_does_not_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -125,7 +134,10 @@ async def test_delete_drop_option_that_does_not_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -153,7 +165,10 @@ async def test_add_enum_option_that_exist(
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch, account_session=session_admin)
+    service = await _new_api_server_service(db=db)
+    gql_params = await prepare_graphql_params(
+        db=db, branch=default_branch, account_session=session_admin, service=service
+    )
     result = await graphql(
         schema=gql_params.schema,
         source=query,
@@ -573,6 +588,24 @@ mutation {
 """
 
 
+_ADD_CI_TO_SECTION = """
+mutation {
+    SchemaDropdownAdd(data: {kind: "BaseChoice", attribute: "section", dropdown: "ci"}) {
+        ok
+    }
+}
+"""
+
+
+_REMOVE_CI_FROM_SECTION = """
+mutation {
+    SchemaDropdownRemove(data: {kind: "BaseChoice", attribute: "section", dropdown: "ci"}) {
+        ok
+    }
+}
+"""
+
+
 _ADD_PURPLE_TO_COLOR = """
 mutation {
     SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "color", enum: "purple"}) {
@@ -774,4 +807,51 @@ async def test_add_enum_option_keeps_an_option_another_process_stored_on_the_sam
     assert stored_main.active_schema_hash.main == stored_schema.get_hash()
     registry_schema = registry.schema.get_schema_branch(name=default_branch.name)
     assert registry_schema.get(name="BaseChoice").get_attribute("color").enum == expected_colors
+    assert registry_schema.get_hash() == stored_schema.get_hash()
+
+
+async def test_remove_dropdown_choice_another_process_stored(
+    db: InfrahubDatabase,
+    default_permission_backend: Generator[None, Any, Any],
+    default_branch: Branch,
+    choices_schema: None,
+    session_admin: AccountSession,
+) -> None:
+    """A process whose registry lags a stored choice can remove that choice."""
+    service = await _new_api_server_service(db=db)
+    main = registry.get_branch_from_registry(branch=default_branch.name)
+    await store_the_registry_schema(db=db, branch=main)
+    cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    cached_main_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+    other_process_params = await prepare_graphql_params(
+        db=db, branch=main, account_session=session_admin, service=service
+    )
+    other_process_result = await graphql(
+        schema=other_process_params.schema,
+        source=_ADD_CI_TO_SECTION,
+        context_value=other_process_params.context,
+        root_value=None,
+        variable_values={},
+    )
+    assert other_process_result.errors is None
+    # The process handling the mutation has not refreshed since the other process stored its change.
+    registry.schema.set_schema_branch(name=default_branch.name, schema=cached_main_schema)
+    registry.branch[default_branch.name] = cached_main
+    gql_params = await prepare_graphql_params(db=db, branch=cached_main, account_session=session_admin, service=service)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=_REMOVE_CI_FROM_SECTION,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={},
+    )
+
+    assert result.errors is None
+    stored_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+    stored_choices = stored_schema.get(name="BaseChoice").get_attribute("section").choices or []
+    assert [choice.name for choice in stored_choices] == ["frontend", "backend"]
+    assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+    registry_schema = registry.schema.get_schema_branch(name=default_branch.name)
     assert registry_schema.get_hash() == stored_schema.get_hash()
