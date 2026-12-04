@@ -304,7 +304,7 @@ src/entities/schema/utils/is-generic-schema.test.ts
 
 ### Do
 
-- Name the test for the behavior, and assert every outcome the name states: a test named for a retry asserts the retry control, not only the error message
+- Name the test for the behavior, and assert every outcome the name states: a test named "sorts and removes duplicates" asserts the order and the removal
 - Use factories for test data if reusable
 - Keep tests independent - each test should run in isolation
 - Test behavior, not implementation details
