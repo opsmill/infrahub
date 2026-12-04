@@ -275,12 +275,17 @@ export const router = createBrowserRouter([
                 path: "/tasks",
                 children: [
                   {
-                    index: true,
-                    lazy: () => import("@/pages/tasks"),
-                  },
-                  {
-                    path: "scheduled",
-                    lazy: () => import("@/pages/tasks/scheduled"),
+                    lazy: () => import("@/pages/tasks/layout"),
+                    children: [
+                      {
+                        index: true,
+                        lazy: () => import("@/pages/tasks"),
+                      },
+                      {
+                        path: "scheduled",
+                        lazy: () => import("@/pages/tasks/scheduled"),
+                      },
+                    ],
                   },
                   {
                     path: ":taskId",

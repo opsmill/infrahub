@@ -2,35 +2,25 @@ import { Col } from "@/shared/components/container";
 import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
-import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
 import { getSummaryWindowHours } from "@/entities/tasks/domain/rules/get-summary-window-hours";
-import { getScheduledWorkflowsDescription } from "@/entities/tasks/ui/get-scheduled-workflows-description";
 import { useGetScheduledWorkflows } from "@/entities/tasks/ui/queries/get-scheduled-workflows.query";
 import { ScheduledWorkflowsTable } from "@/entities/tasks/ui/scheduled-workflows-table";
-import { TasksTabs } from "@/entities/tasks/ui/tasks-tabs";
 
 export function Component() {
   const { data, error, isRefetchError, isRefetching, refetch } = useGetScheduledWorkflows();
   const windowHours = data ? getSummaryWindowHours(data) : undefined;
 
   return (
-    <Content.Card>
-      <Content.CardTitle
-        title="Scheduled flows"
-        description={getScheduledWorkflowsDescription(windowHours)}
-      />
-      <TasksTabs />
-      <ScheduledWorkflowsBody
-        data={data}
-        error={error}
-        windowHours={windowHours}
-        isRefetchError={isRefetchError}
-        isRefetching={isRefetching}
-        onRetry={() => refetch()}
-      />
-    </Content.Card>
+    <ScheduledWorkflowsBody
+      data={data}
+      error={error}
+      windowHours={windowHours}
+      isRefetchError={isRefetchError}
+      isRefetching={isRefetching}
+      onRetry={() => refetch()}
+    />
   );
 }
 

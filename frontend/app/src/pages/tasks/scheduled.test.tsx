@@ -121,21 +121,4 @@ describe("ScheduledFlowsPage", () => {
       .toBeVisible();
     await expect.element(component.getByRole("table")).not.toBeInTheDocument();
   });
-
-  test("names the length of the summary window in the description", async () => {
-    // GIVEN
-    respondWith({ data: [workflow] });
-
-    // WHEN
-    const component = await render(<ScheduledFlowsPage />);
-
-    // THEN
-    await expect
-      .element(
-        component.getByText(
-          "Background flows that Infrahub runs on a schedule, with their runs of the last 24 hours"
-        )
-      )
-      .toBeVisible();
-  });
 });
