@@ -573,6 +573,15 @@ mutation {
 """
 
 
+_ADD_PURPLE_TO_COLOR = """
+mutation {
+    SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "color", enum: "purple"}) {
+        ok
+    }
+}
+"""
+
+
 async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_the_schema_lock(
     db: InfrahubDatabase,
     default_permission_backend: Generator[None, Any, Any],
@@ -718,3 +727,51 @@ async def test_add_enum_option_keeps_a_schema_another_process_stored(
     assert registry.get_branch_from_registry(branch=default_branch.name).active_schema_hash.main == (
         stored_schema.get_hash()
     )
+
+
+async def test_add_enum_option_keeps_an_option_another_process_stored_on_the_same_attribute(
+    db: InfrahubDatabase,
+    default_permission_backend: Generator[None, Any, Any],
+    default_branch: Branch,
+    choices_schema: None,
+    session_admin: AccountSession,
+) -> None:
+    """A mutation handled by a process whose registry lags a stored change to the same attribute keeps that change."""
+    service = await _new_api_server_service(db=db)
+    main = registry.get_branch_from_registry(branch=default_branch.name)
+    await store_the_registry_schema(db=db, branch=main)
+    cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    cached_main_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+    other_process_params = await prepare_graphql_params(
+        db=db, branch=main, account_session=session_admin, service=service
+    )
+    other_process_result = await graphql(
+        schema=other_process_params.schema,
+        source=_ADD_PURPLE_TO_COLOR,
+        context_value=other_process_params.context,
+        root_value=None,
+        variable_values={},
+    )
+    assert other_process_result.errors is None
+    # The process handling the mutation has not refreshed since the other process stored its change.
+    registry.schema.set_schema_branch(name=default_branch.name, schema=cached_main_schema)
+    registry.branch[default_branch.name] = cached_main
+    gql_params = await prepare_graphql_params(db=db, branch=cached_main, account_session=session_admin, service=service)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=_ADD_YELLOW_TO_COLOR,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={},
+    )
+
+    assert result.errors is None
+    stored_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+    expected_colors = ["red", "green", "blue", "purple", "yellow"]
+    assert stored_schema.get(name="BaseChoice").get_attribute("color").enum == expected_colors
+    assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+    registry_schema = registry.schema.get_schema_branch(name=default_branch.name)
+    assert registry_schema.get(name="BaseChoice").get_attribute("color").enum == expected_colors
+    assert registry_schema.get_hash() == stored_schema.get_hash()
