@@ -25,6 +25,10 @@ env:
   VMAGENT_PORT: 0
   PYTEST_XDIST_WORKER_COUNT: 4
   INFRAHUB_USE_TEST_CONTAINERS: 1
+  # The testcontainers stacks of develop run the experimental Redis message bus, while stable and release branches keep
+  # testing the default RabbitMQ one. For a stack, the branch the whole stack targets counts, not the level below.
+  INFRAHUB_TESTING_BROKER_DRIVER: >-
+    ${{ (github.ref_name == 'develop' || github.base_ref == 'develop' || github.event.pull_request.stack.base.ref == 'develop') && 'redis' || 'rabbitmq' }}
   VALE_VERSION: "3.12.0"
   GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
   METRICS_ENDPOINT: ${{ secrets.METRICS_ENDPOINT }}
