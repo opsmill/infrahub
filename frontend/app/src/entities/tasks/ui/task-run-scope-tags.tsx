@@ -28,7 +28,7 @@ export function TaskRunScopeTags() {
   const workflow = runScopeFilters.find((filter) => filter.name === WORKFLOW_FILTER)?.value;
 
   const setRunScopeFilters = (remaining: Filter[]) => {
-    // A wider list can have fewer pages before the current one, so it opens on its first page.
+    // The current offset belongs to the previous set of rows, so the changed list opens on its first page.
     setPagination({ ...pagination, offset: 0 });
     setFilters([...filters.filter((filter) => !isRunScopeFilter(filter)), ...remaining]);
   };
