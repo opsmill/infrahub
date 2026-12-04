@@ -36,7 +36,7 @@ Details and the alternatives considered are in [research.md](research.md).
 
 **Constraints**: The response shape of `POST /api/schema/load` does not change. The two new warning types need the matching SDK release, because SDK versions released before this change fail to parse them (research Decision 5).
 
-**Scale/Scope**: About 11 backend modules changed, 2 new modules, 3 SDK modules, 2 regenerated files (`schema/openapi.json`, frontend REST types), 1 docs page, 1 `dev/knowledge/backend/` note, 1 changelog fragment
+**Scale/Scope**: About 11 backend modules changed, 2 new modules, 3 SDK modules, 2 regenerated files (`schema/openapi.json`, frontend REST types), 1 docs page, 1 `dev/knowledge/backend/` note, 2 changelog fragments (the `optional` change has its own, added on 2026-12-04)
 
 ## Constitution Check
 
