@@ -39,9 +39,10 @@ async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: Sc
 
 async def store_the_registry_schema(db: InfrahubDatabase, branch: Branch) -> None:
     """Store the whole registry schema of a branch with its hash, as a deployed database holds it, and cache it back."""
-    await registry.schema.load_schema_to_db(
-        schema=registry.schema.get_schema_branch(name=branch.name), branch=branch, db=db, at=Timestamp()
-    )
+    async with db.start_transaction() as dbt:
+        await registry.schema.load_schema_to_db(
+            schema=registry.schema.get_schema_branch(name=branch.name), branch=branch, db=dbt, at=Timestamp()
+        )
     registry.schema.set_schema_branch(
         name=branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=branch)
     )
