@@ -53,6 +53,9 @@ export function CommandList({ className, ref, ...props }: CommandListProps) {
   );
 }
 
+export const commandItemStyle =
+  "flex cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-hidden";
+
 interface CommandItemProps extends React.ComponentProps<typeof CommandPrimitive.Item> {}
 
 export function CommandItem({ className, ref, ...props }: CommandItemProps) {
@@ -60,7 +63,7 @@ export function CommandItem({ className, ref, ...props }: CommandItemProps) {
     <CommandPrimitive.Item
       ref={ref}
       className={classNames(
-        "flex cursor-default select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-hidden",
+        commandItemStyle,
         "data-[disabled=true]:pointer-events-none data-[selected=true]:bg-highlight data-[selected=true]:text-highlight-foreground data-[disabled=true]:opacity-50",
         className
       )}
