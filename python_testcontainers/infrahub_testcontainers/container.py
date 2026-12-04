@@ -24,6 +24,7 @@ from infrahub_testcontainers.reaper import ComposeProjectReaper
 RYUK_PORT = 8080
 RYUK_CONNECTION_TIMEOUT_SECONDS = 10.0
 RYUK_ACKNOWLEDGEMENT_TIMEOUT_SECONDS = 10.0
+LICENSE_AGREEMENT_ENV_VARIABLE = "INFRAHUB_TESTING_LICENSE_AGREEMENT"
 
 
 @dataclass
@@ -139,8 +140,9 @@ class InfrahubDockerCompose(DockerCompose):
             context=directory,
             deployment_type=deployment_type,
         )
-        compose.create_docker_file(directory=directory)
+        # The env file goes first because it refuses a misconfigured stack before any file is written.
         compose.create_env_file(directory=directory, version=version)
+        compose.create_docker_file(directory=directory)
 
         return compose
 
@@ -189,7 +191,19 @@ class InfrahubDockerCompose(DockerCompose):
     def create_env_file(self, directory: Path, version: str) -> Path:
         env_file = directory / ".env"
 
+        license_agreement = os.environ.get(LICENSE_AGREEMENT_ENV_VARIABLE, "")
+        if os.environ.get("INFRAHUB_TESTING_ENTERPRISE") and not license_agreement.strip():
+            raise ValueError(
+                f"{LICENSE_AGREEMENT_ENV_VARIABLE} is not set: an Infrahub Enterprise test stack requires it, because "
+                "Infrahub Enterprise needs an accepted license agreement to start; set it before creating the stack"
+            )
+
         PROJECT_ENV_VARIABLES.update({"INFRAHUB_TESTING_IMAGE_VERSION": version})
+        if license_agreement:
+            PROJECT_ENV_VARIABLES.update({LICENSE_AGREEMENT_ENV_VARIABLE: license_agreement})
+        else:
+            # The map is shared by every stack of the process, so a value set for an earlier stack must not leak.
+            PROJECT_ENV_VARIABLES.pop(LICENSE_AGREEMENT_ENV_VARIABLE, None)
         if os.environ.get("INFRAHUB_TESTING_ENTERPRISE"):
             PROJECT_ENV_VARIABLES.update(
                 {

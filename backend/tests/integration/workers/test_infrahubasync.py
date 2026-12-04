@@ -1,7 +1,9 @@
 import asyncio
+import re
 from typing import TYPE_CHECKING
 
 import pytest
+from fast_depends import Provider
 from infrahub_sdk import InfrahubClient
 from prefect.client.orchestration import PrefectClient
 from prefect.client.schemas import StateType
@@ -12,16 +14,27 @@ from pydantic import ValidationError
 from infrahub import __version__ as infrahub_version
 from infrahub.core.branch import Branch
 from infrahub.database import InfrahubDatabase
+from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.startup import LicenseAgreementNotAcceptedError
 from infrahub.tasks.dummy import DUMMY_FLOW, DUMMY_FLOW_BROKEN, DummyInput, DummyOutput
+from infrahub.workers.dependencies import build_license_service
 from infrahub.workers.infrahub_async import (
     WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
     WORKER_QUERY_SECONDS,
     InfrahubWorkerAsync,
 )
+from tests.adapters.license import RecordingLicenseService
+from tests.helpers.dependency_override import override_dependency
+from tests.helpers.log import infrahub_log_payloads
 from tests.helpers.test_worker import TestWorkerInfrahubAsync
 
 if TYPE_CHECKING:
     from prefect.client.schemas.objects import FlowRun
+
+NOT_ACCEPTED_MESSAGE = (
+    "The Infrahub license agreement is not accepted. Set INFRAHUB_LICENSE_AGREEMENT to an accepted value "
+    "on every API server and task worker; they do not start without it."
+)
 
 
 class TestWorker(TestWorkerInfrahubAsync):
@@ -137,3 +150,50 @@ class TestWorker(TestWorkerInfrahubAsync):
 
         user_email = await self._run_git_command("config", "--global", "--get", "user.email")
         assert user_email == "infrahub@opsmill.com"
+
+    async def test_worker_setup_logs_one_license_line(
+        self,
+        client: InfrahubClient,
+        work_pool: WorkPool,
+        git_global_config_env_setting: None,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
+        try:
+            with caplog.at_level("INFO", logger="infrahub"):
+                await worker.setup(client=client, metric_port=0)
+        finally:
+            await worker.teardown(None, None, None)
+
+        license_lines = [payload for payload in infrahub_log_payloads(caplog) if "license_state" in payload]
+        assert license_lines == [
+            {
+                "event": "No license is required for this deployment",
+                "level": "info",
+                "logger": "infrahub",
+                "license_state": "not_required",
+            }
+        ]
+
+    async def test_worker_setup_refuses_to_start_when_the_license_service_refuses(
+        self,
+        client: InfrahubClient,
+        work_pool: WorkPool,
+        dependency_provider: Provider,
+    ) -> None:
+        service = RecordingLicenseService(
+            status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
+            allows_start=False,
+        )
+        worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
+
+        with (
+            override_dependency(
+                original=build_license_service, override=lambda: service, dependency_provider=dependency_provider
+            ),
+            pytest.raises(LicenseAgreementNotAcceptedError, match=rf"^{re.escape(NOT_ACCEPTED_MESSAGE)}$"),
+        ):
+            await worker.setup(client=client, metric_port=0)
+
+        assert service.startup_runs == []
+        assert service.requested_at == []

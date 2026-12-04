@@ -77,6 +77,7 @@ class StandardNodeCreateQuery(StandardNodeQuery):
 class StandardNodeUpdateQuery(StandardNodeQuery):
     name = "standard_node_update"
     type = QueryType.WRITE
+    set_properties = "SET n = $node_prop"
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.node.get_type()
@@ -85,12 +86,19 @@ class StandardNodeUpdateQuery(StandardNodeQuery):
         self.params["uuid"] = str(self.node.uuid)
 
         query = """
-        MATCH (n:%s { uuid: $uuid })
-        SET n = $node_prop
-        """ % (self.node.get_type(),)
+        MATCH (n:%(node_type)s { uuid: $uuid })
+        %(set_properties)s
+        """ % {"node_type": self.node.get_type(), "set_properties": self.set_properties}
 
         self.add_to_query(query=query)
         self.return_labels = ["n"]
+
+
+class RootNodeUpdateQuery(StandardNodeUpdateQuery):
+    """Update the Root node and keep the properties a whole-node save does not write."""
+
+    name = "root_node_update"
+    set_properties = "SET n += $node_prop"
 
 
 class StandardNodeDeleteQuery(StandardNodeQuery):

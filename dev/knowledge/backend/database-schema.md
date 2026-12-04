@@ -26,6 +26,12 @@ Single vertex anchoring the graph.
 | `uuid` | string | UUID |
 | `graph_version` | integer | Current graph version |
 | `default_branch` | string | Name of default branch |
+| `evaluation_started_at` | timestamp, optional | Start of an evaluation, recorded by a replacing license service |
+
+`evaluation_started_at` holds the time an evaluation first started. Only a set-if-empty query writes it; a
+save of the whole Root node never does, because Root updates add properties and leave the others in place.
+A missing property and the text `NULL` both mean that no evaluation has started. Because Root updates
+never remove a property, a field dropped from the Root model needs a migration that removes it.
 
 ### Branch
 

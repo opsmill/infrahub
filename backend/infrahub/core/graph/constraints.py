@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, ForwardRef, Optional, Self, Union, get_origin
+from types import UnionType
+from typing import TYPE_CHECKING, ForwardRef, Optional, Self, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -165,6 +166,10 @@ TYPE_MAPPING = {
 }
 
 
+# Before Python 3.14, an annotation written as `X | None` has the origin types.UnionType instead of typing.Union.
+OPTIONAL_ORIGINS = (Union, UnionType)
+
+
 class ConstraintManagerBase:
     constraint_node_class: Optional[type[ConstraintItem]] = ConstraintItem
     constraint_rel_class: Optional[type[ConstraintItem]] = ConstraintItem
@@ -195,8 +200,8 @@ class ConstraintManagerBase:
                     item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
                 elif field.annotation in TYPE_MAPPING:
                     item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:  # type: ignore[union-attr]
-                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]  # type: ignore[union-attr]
+                elif get_origin(field.annotation) in OPTIONAL_ORIGINS and get_args(field.annotation)[0] in TYPE_MAPPING:
+                    item_type = TYPE_MAPPING[get_args(field.annotation)[0]]
                     mandatory = False
                 if not item_type or not manager.constraint_node_class:
                     continue
@@ -221,8 +226,8 @@ class ConstraintManagerBase:
                     item_type = TYPE_MAPPING[field.annotation.__forward_arg__]
                 elif field.annotation in TYPE_MAPPING:
                     item_type = TYPE_MAPPING[field.annotation]
-                elif get_origin(field.annotation) == Union and field.annotation.__args__[0] in TYPE_MAPPING:  # type: ignore[union-attr]
-                    item_type = TYPE_MAPPING[field.annotation.__args__[0]]  # type: ignore[union-attr]
+                elif get_origin(field.annotation) in OPTIONAL_ORIGINS and get_args(field.annotation)[0] in TYPE_MAPPING:
+                    item_type = TYPE_MAPPING[get_args(field.annotation)[0]]
                     mandatory = False
                 if not item_type or not manager.constraint_rel_class:
                     continue

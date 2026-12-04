@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from datetime import datetime  # noqa: TC003
+from typing import TYPE_CHECKING, Self
 
 import ujson
 from fastapi import APIRouter, Depends, Request
@@ -22,13 +23,17 @@ from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.exceptions import NodeNotFoundError
 from infrahub.instance_identity import InstanceColor  # noqa: TC001
+from infrahub.license.models import AcceptedValue, BannerAudience, LicenseState  # noqa: TC001
+from infrahub.license.service import LicenseService, read_license_status
+from infrahub.license.status import banner_for
 from infrahub.log import get_logger
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.permissions.globals import SUPER_ADMIN_PERMISSION
-from infrahub.workers.dependencies import get_installation_type
+from infrahub.workers.dependencies import get_installation_type, get_license_service
 
 if TYPE_CHECKING:
     from infrahub.auth.session import AccountSession
+    from infrahub.license.models import LicenseStatus
     from infrahub.permissions import PermissionManager
     from infrahub.services import InfrahubServices
 
@@ -64,11 +69,54 @@ class ConfigAPI(BaseModel):
     )
 
 
+class BannerAPI(BaseModel):
+    """The license banner the UI shows, if any."""
+
+    audience: BannerAudience = Field(
+        description=(
+            "Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on;"
+            " `none` means no banner"
+        )
+    )
+
+
+class LicenseInfoAPI(BaseModel):
+    """The license state of this deployment and the banner the UI shows for it."""
+
+    state: LicenseState = Field(
+        description="License state of this deployment; `unknown` when the state could not be determined"
+    )
+    accepted: AcceptedValue | None = Field(
+        description="Value of the license agreement setting that accepts the agreement, when one is set"
+    )
+    starts_at: datetime | None = Field(
+        description="First instant of the evaluation, in UTC; set during an evaluation and after it ended"
+    )
+    ends_at: datetime | None = Field(
+        description="First instant after the evaluation, in UTC; set during an evaluation and after it ended"
+    )
+    banner: BannerAPI = Field(description="Banner the UI shows for the license; the UI follows this field, not `state`")
+
+    @classmethod
+    def from_status(cls, status: LicenseStatus) -> Self:
+        banner = banner_for(status)
+        return cls(
+            state=status.state,
+            accepted=status.accepted,
+            starts_at=status.starts_at,
+            ends_at=status.ends_at,
+            banner=BannerAPI(audience=banner.audience),
+        )
+
+
 class InfoAPI(BaseModel):
     deployment_id: str
     version: str
     storage_encryption_enabled: bool = Field(
         default=False, description="Whether new artifacts and files are stored encrypted"
+    )
+    license: LicenseInfoAPI = Field(
+        description="License state of this deployment, returned to every caller of this endpoint"
     )
 
 
@@ -127,11 +175,18 @@ async def get_config(
 
 
 @router.get("/info")
-async def get_info(request: Request, _: AccountSession = Depends(get_current_user)) -> InfoAPI:
+async def get_info(
+    request: Request,
+    _: AccountSession = Depends(get_current_user),
+    db: InfrahubDatabase = Depends(get_db),
+    license_service: LicenseService = Depends(get_license_service),
+) -> InfoAPI:
+    status = await read_license_status(service=license_service, db=db)
     return InfoAPI(
         deployment_id=str(registry.id),
         version=request.app.version,
         storage_encryption_enabled=config.SETTINGS.storage.encryption_enabled,
+        license=LicenseInfoAPI.from_status(status),
     )
 
 

@@ -1,5 +1,6 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,8 +14,11 @@ from infrahub.core.preferences.models import Preference
 from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.database import InfrahubDatabase
 from infrahub.instance_identity import InstanceColor
+from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.service import LicenseService
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.message_bus.operations.refresh import settings as refresh_settings
+from tests.adapters.license import FailingLicenseService, RecordingLicenseService
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.fixtures import get_fixtures_dir
 
@@ -25,7 +29,9 @@ async def test_config_endpoint(
     client_headers: dict[str, str],
     default_branch: Branch,
     register_core_models_schema: None,
+    use_license_service: Callable[[LicenseService], None],
 ) -> None:
+    use_license_service(RecordingLicenseService(status=EVALUATION_ENDED_STATUS))
     with client:
         response = client.get("/api/config", headers=client_headers)
 
@@ -46,6 +52,7 @@ async def test_config_endpoint(
         "policy",
         "sso",
     ]
+    assert "evaluation_ended" not in response.text
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
@@ -181,25 +188,156 @@ async def test_info_endpoint(
 
     result = response.json()
 
-    assert sorted(result.keys()) == ["deployment_id", "storage_encryption_enabled", "version"]
+    assert sorted(result.keys()) == ["deployment_id", "license", "storage_encryption_enabled", "version"]
     assert result["storage_encryption_enabled"] is False
+    assert result["license"] == {
+        "state": "not_required",
+        "accepted": None,
+        "starts_at": None,
+        "ends_at": None,
+        "banner": {"audience": "none"},
+    }
 
 
-@pytest.mark.parametrize("allow_anonymous_access", [False, True])
-async def test_info_endpoint_anonymous_account(
-    db: InfrahubDatabase,
-    client: TestClient,
-    default_branch: Branch,
-    register_core_models_schema: None,
-    allow_anonymous_access: bool,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", allow_anonymous_access)
+EVALUATION_STARTS_AT = datetime(2026, 10, 1, tzinfo=UTC)
+EVALUATION_ENDS_AT = datetime(2026, 10, 31, tzinfo=UTC)
+EVALUATION_ENDED_STATUS = LicenseStatus(
+    state=LicenseState.EVALUATION_ENDED,
+    accepted=AcceptedValue.EVAL,
+    starts_at=EVALUATION_STARTS_AT,
+    ends_at=EVALUATION_ENDS_AT,
+)
+EVALUATION_ENDED_OBJECT: dict[str, object] = {
+    "state": "evaluation_ended",
+    "accepted": "eval",
+    "starts_at": "2026-10-01T00:00:00Z",
+    "ends_at": "2026-10-31T00:00:00Z",
+    "banner": {"audience": "all_users"},
+}
+UNKNOWN_OBJECT: dict[str, object] = {
+    "state": "unknown",
+    "accepted": None,
+    "starts_at": None,
+    "ends_at": None,
+    "banner": {"audience": "none"},
+}
 
-    with client:
-        response = client.get("/api/info")
 
-    assert response.status_code == 200 if allow_anonymous_access else 401
+@dataclass
+class LicenseObjectCase:
+    name: str
+    status: LicenseStatus
+    expected: dict[str, object]
+
+
+LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
+    LicenseObjectCase(
+        name="licensed",
+        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
+        expected={
+            "state": "licensed",
+            "accepted": "yes",
+            "starts_at": None,
+            "ends_at": None,
+            "banner": {"audience": "none"},
+        },
+    ),
+    LicenseObjectCase(
+        name="evaluation",
+        status=LicenseStatus(
+            state=LicenseState.EVALUATION,
+            accepted=AcceptedValue.EVAL,
+            starts_at=EVALUATION_STARTS_AT,
+            ends_at=EVALUATION_ENDS_AT,
+        ),
+        expected={
+            "state": "evaluation",
+            "accepted": "eval",
+            "starts_at": "2026-10-01T00:00:00Z",
+            "ends_at": "2026-10-31T00:00:00Z",
+            "banner": {"audience": "none"},
+        },
+    ),
+    LicenseObjectCase(name="evaluation_ended", status=EVALUATION_ENDED_STATUS, expected=EVALUATION_ENDED_OBJECT),
+    LicenseObjectCase(name="unknown", status=LicenseStatus(state=LicenseState.UNKNOWN), expected=UNKNOWN_OBJECT),
+]
+
+
+class TestInfoEndpointLicense:
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in LICENSE_OBJECT_CASES])
+    async def test_reports_the_state_of_the_license_service(
+        self,
+        db: InfrahubDatabase,
+        client: TestClient,
+        client_headers: dict[str, str],
+        register_core_models_schema_scope_class: None,
+        use_license_service: Callable[[LicenseService], None],
+        case: LicenseObjectCase,
+    ) -> None:
+        service = RecordingLicenseService(status=case.status)
+        use_license_service(service)
+
+        with client:
+            # The application startup may also read the state, depending on what ran before in the session.
+            service.requested_at.clear()
+            response = client.get("/api/info", headers=client_headers)
+
+        assert response.status_code == 200
+        assert response.json()["license"] == case.expected
+        assert service.requested_at == [None]
+
+    async def test_anonymous_caller_receives_the_license_object_when_anonymous_access_is_on(
+        self,
+        db: InfrahubDatabase,
+        client: TestClient,
+        register_core_models_schema_scope_class: None,
+        use_license_service: Callable[[LicenseService], None],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", True)
+        use_license_service(RecordingLicenseService(status=EVALUATION_ENDED_STATUS))
+
+        with client:
+            response = client.get("/api/info")
+
+        assert response.status_code == 200
+        assert response.json()["license"] == EVALUATION_ENDED_OBJECT
+
+    async def test_anonymous_caller_is_refused_when_anonymous_access_is_off(
+        self,
+        db: InfrahubDatabase,
+        client: TestClient,
+        register_core_models_schema_scope_class: None,
+        use_license_service: Callable[[LicenseService], None],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(config.SETTINGS.main, "allow_anonymous_access", False)
+        service = RecordingLicenseService(status=EVALUATION_ENDED_STATUS)
+        use_license_service(service)
+
+        with client:
+            # The application startup may also read the state, depending on what ran before in the session.
+            service.requested_at.clear()
+            response = client.get("/api/info")
+
+        assert response.status_code == 401
+        assert service.requested_at == []
+
+    async def test_failing_license_service_reports_the_state_as_unknown(
+        self,
+        db: InfrahubDatabase,
+        client: TestClient,
+        client_headers: dict[str, str],
+        register_core_models_schema_scope_class: None,
+        use_license_service: Callable[[LicenseService], None],
+    ) -> None:
+        use_license_service(FailingLicenseService())
+
+        with client:
+            response = client.get("/api/info", headers=client_headers)
+
+        assert response.status_code == 200
+        assert response.json()["license"] == UNKNOWN_OBJECT
 
 
 @pytest.fixture

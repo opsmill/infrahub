@@ -23,7 +23,13 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from infrahub.constants.database import DatabaseType
 from infrahub.exceptions import InitializationError, ProcessingError
@@ -2189,6 +2195,26 @@ class LDAPSettings(BaseSettings):
         return []
 
 
+LICENSE_SETTINGS_ENV_PREFIX = "INFRAHUB_LICENSE_"
+LICENSE_AGREEMENT_ENV_VAR = f"{LICENSE_SETTINGS_ENV_PREFIX}AGREEMENT"
+
+
+class LicenseSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix=LICENSE_SETTINGS_ENV_PREFIX)
+    agreement: Annotated[str | None, BeforeValidator(_blank_setting_as_unset)] = Field(
+        default=None,
+        description=(
+            "Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. "
+            "Infrahub Community ignores it."
+        ),
+    )
+
+
+# The top-level settings never read these sections whole from the environment, because a variable named after
+# one, such as `LICENSE`, can hold unrelated text that would stop the settings from loading.
+_SECTIONS_NOT_READ_FROM_ENVIRONMENT = frozenset({"license"})
+
+
 @dataclass
 class Override:
     message_bus: InfrahubMessageBus | None = None
@@ -2314,6 +2340,10 @@ class ConfiguredSettings:
         return self.active_settings.instance
 
     @property
+    def license(self) -> LicenseSettings:
+        return self.active_settings.license
+
+    @property
     def enterprise_features(self) -> list[EnterpriseFeatures]:
         """Returns a list of enterprise features that are enabled based on the settings."""
         return self.active_settings.enterprise_features
@@ -2351,6 +2381,25 @@ class Settings(BaseSettings):
     log_forwarding: LogForwardingSettings = LogForwardingSettings()
     # A factory so an invalid label or color is reported when the settings load rather than on import.
     instance: InstanceSettings = Field(default_factory=InstanceSettings)
+    # A factory so the section reads its environment variables when the settings load rather than on import.
+    license: LicenseSettings = Field(default_factory=LicenseSettings)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],  # noqa: ARG003
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        if isinstance(env_settings, EnvSettingsSource):
+            env_settings.env_vars = {
+                name: value
+                for name, value in env_settings.env_vars.items()
+                if name.lower() not in _SECTIONS_NOT_READ_FROM_ENVIRONMENT
+            }
+        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     @model_validator(mode="after")
     def validate_git_branch_deletion_requires_branch_deletion(self) -> Self:

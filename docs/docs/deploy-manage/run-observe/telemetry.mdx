@@ -17,6 +17,17 @@ The daily telemetry workflow:
 
 Each snapshot includes a SHA-256 checksum for data integrity verification.
 
+## License information in snapshots
+
+In an edition of Infrahub that requires accepting the license agreement, Infrahub adds a `license` block to each snapshot. Infrahub Community snapshots have no `license` block.
+
+| Field | Description |
+|-------|-------------|
+| `state` | The license state when the snapshot was taken: `licensed`, `evaluation`, `evaluation_ended`, or `unknown` when the state could not be determined |
+| `accepted` | The value of the license agreement setting that accepted the agreement; `null` when the state is `unknown` |
+| `starts_at` | The first instant of the evaluation, as ISO 8601 text in UTC; `null` unless the state is `evaluation` or `evaluation_ended` |
+| `ends_at` | The first instant after the evaluation, as ISO 8601 text in UTC; `null` unless the state is `evaluation` or `evaluation_ended` |
+
 ## Viewing stored snapshots
 
 List stored telemetry snapshots:

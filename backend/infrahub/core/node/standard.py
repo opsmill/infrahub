@@ -34,6 +34,9 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
+STANDARD_NODE_EXCLUDED_ATTRS = ("id", "uuid", "_query")
+
+
 @dataclass
 class StandardNodeOrdering:
     order_by: OrderByField = field(default=OrderByField.ID)
@@ -55,7 +58,8 @@ class StandardNode(BaseModel):
     updated_at: str | None = Field(default=None, validate_default=True)
 
     _query: type[StandardNodeQuery] = StandardNodeCreateQuery
-    _exclude_attrs: list[str] = ["id", "uuid", "_query"]
+    _update_query: type[StandardNodeQuery] = StandardNodeUpdateQuery
+    _exclude_attrs: list[str] = list(STANDARD_NODE_EXCLUDED_ATTRS)
 
     @classmethod
     def get_type(cls) -> str:
@@ -218,7 +222,7 @@ class StandardNode(BaseModel):
         """
         self.updated_by = user_id
         self.updated_at = current_timestamp()
-        query: Query = await StandardNodeUpdateQuery.init(db=db, node=self)
+        query: Query = await self._update_query.init(db=db, node=self)
         await query.execute(db=db)
         result = query.get_result()
 
