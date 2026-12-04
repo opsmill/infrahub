@@ -8,6 +8,36 @@
       "source": "bundled",
       "installed_at": "2026-04-27T05:54:41.080920+00:00",
       "updated_at": "2026-04-27T05:54:41.080932+00:00"
+    },
+    "opsmill-prep": {
+      "name": "OpsMill preparation",
+      "version": "1.0.1",
+      "description": "Prepares a feature for implementation: specify, plan and critique, tasks, then an alignment check against the request. Each phase is one step, and the workflow sets when a phase is repeated and how often.",
+      "source": "catalog",
+      "catalog_name": "opsmill",
+      "url": "https://api.github.com/repos/opsmill/opsmill-speckit/releases/assets/799698028",
+      "installed_at": "2026-11-26T13:45:55.975842+00:00",
+      "updated_at": "2026-11-27T08:57:38.581430+00:00"
+    },
+    "opsmill-implement": {
+      "name": "OpsMill implementation",
+      "version": "1.0.1",
+      "description": "Implements the tasks of a spec directory chunk by chunk, reviews the result, then writes a report. Each phase is one step, and the workflow sets when the chunk step is repeated and how often.",
+      "source": "catalog",
+      "catalog_name": "opsmill",
+      "url": "https://api.github.com/repos/opsmill/opsmill-speckit/releases/assets/799698026",
+      "installed_at": "2026-11-26T13:45:56.373667+00:00",
+      "updated_at": "2026-11-27T08:57:39.516395+00:00"
+    },
+    "opsmill-auto": {
+      "name": "OpsMill end to end",
+      "version": "1.0.0",
+      "description": "Runs the opsmill-prep workflow, then the opsmill-implement workflow when prep reports that the spec is ready.",
+      "source": "catalog",
+      "catalog_name": "opsmill",
+      "url": "https://api.github.com/repos/opsmill/opsmill-speckit/releases/assets/796016999",
+      "installed_at": "2026-11-26T13:45:56.849859+00:00",
+      "updated_at": "2026-11-27T08:57:40.417221+00:00"
     }
   }
 }
