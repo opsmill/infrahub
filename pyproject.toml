@@ -1234,13 +1234,6 @@ include = [
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
 
-[[tool.ty.overrides]]
-include = ["backend/infrahub/core/schema/schema_branch.py"]
-
-[tool.ty.overrides.rules]
-not-subscriptable = "ignore"
-unsupported-operator = "ignore"
-
 ##################################################################################################
 # backend/infrahub/graphql/** type-check debt, scoped per file/module instead of graphql-wide.   #
 #                                                                                                #

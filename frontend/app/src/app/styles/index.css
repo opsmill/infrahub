@@ -42,6 +42,39 @@
   }
 }
 
+/* The form's button bar reads whether it is pinned from the marker after it, because a sticky element's own view timeline follows its pinned position. */
+@utility timeline-scope-form-end {
+  timeline-scope: --form-end;
+}
+
+@utility view-timeline-form-end {
+  view-timeline: --form-end block;
+}
+
+@utility pinned-until-form-end {
+  /* A browser that lacks any of the three properties in the @supports condition cannot tell when the bar is pinned, so it draws the separator and background at all times. */
+  border-top-color: var(--color-border-strong);
+  background-color: var(--color-table-cell-pinned);
+
+  @supports (timeline-scope: --form-end) and
+    (view-timeline: --form-end block) and
+    (animation-timeline: --form-end) {
+    border-top-color: transparent;
+    background-color: transparent;
+    animation: form-actions-pinned both step-start;
+    animation-timeline: --form-end;
+  }
+}
+
+@keyframes form-actions-pinned {
+  from {
+    border-top-color: var(--color-border-strong);
+    background-color: var(--color-table-cell-pinned);
+    /* Covers up to 2rem of scroll-area padding beneath the pinned bar; a shadow adds no scroll length. */
+    box-shadow: 0 2rem 0 var(--color-table-cell-pinned);
+  }
+}
+
 body {
   margin: 0;
   font-family: InterVariable, sans-serif;
