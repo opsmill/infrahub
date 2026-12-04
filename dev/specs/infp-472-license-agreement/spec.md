@@ -27,7 +27,7 @@ at startup with an error that names `INFRAHUB_LICENSE_AGREEMENT`. Every `infrahu
 **Independent test**: replace the license service with one that answers "no" and start the API server and
 the task worker; both stop with the error. With the Community default both start.
 
-**Acceptance scenarios**
+#### Acceptance scenarios
 
 1. Given a service that answers "no", when the API server or the task worker starts, then it stops with an
    error that names `INFRAHUB_LICENSE_AGREEMENT`, before it serves requests or runs flows.
@@ -46,7 +46,7 @@ The info endpoint returns a license object with the state and, for an evaluation
 the days left or the days since it ended, plus who views a banner. A caller who is not signed in receives
 the same object when anonymous access is on.
 
-**Acceptance scenarios**
+#### Acceptance scenarios
 
 1. Given the state `evaluation_ended`, when anyone calls `GET /api/info`, then the object names the state,
    the accepted value, the start and end of the evaluation, the days since the end, and a banner for all
@@ -62,7 +62,7 @@ the same object when anonymous access is on.
 The Root node holds an optional evaluation start. A helper sets it in one query only when it is empty (a
 missing value or the stored text `NULL`) and returns the stored value; a replacing service calls it.
 
-**Acceptance scenarios**
+#### Acceptance scenarios
 
 1. Given an empty value, when the helper runs, then it stores the time given and returns it.
 2. Given a stored value, when the helper runs again, then nothing changes and the stored value is returned.
@@ -77,7 +77,7 @@ missing value or the stored text `NULL`) and returns the stored value; a replaci
 and always exit zero because of licensing. The daily telemetry snapshot adds a license block for a
 replacing edition (state, accepted value, evaluation start and end as text), and nothing for Community.
 
-**Acceptance scenarios**
+#### Acceptance scenarios
 
 1. Given Community, the upgrade output has no license lines.
 2. Given a service that answers "no", the upgrade output says the agreement is not accepted for this
