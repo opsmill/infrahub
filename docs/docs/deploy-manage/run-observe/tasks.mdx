@@ -32,13 +32,15 @@ Infrahub also runs internal background flows for its own operation. Some run on 
 
 ### Filter tasks by workflow type
 
-Open the filters of the task list and set **Workflow type**:
+Select **Filter** above the task list, or open the menu of the **Type** column and select **Filter**, then select a type:
 
 * **Core**: operations that are part of Infrahub, such as a branch merge.
 * **User**: operations that run your code, such as Transforms, Generators and checks.
 * **Internal**: the background flows that Infrahub runs for its own operation, including scheduled flows.
 
-The workflow type filter combines with the other filters. For example, set **Workflow type** to **Internal** and **State** to **FAILED** to view the background flow runs that failed. The **Type** column shows the workflow type of each run.
+The type filter combines with the other filters: **Branch**, **State**, **Workflow** and **Expected start**. For example, filter **Type** on **Internal** and **State** on **FAILED** to view the background flow runs that failed. The **Type** column shows the workflow type of each run.
+
+Each filter appears as a tag above the list. Select a tag to change its value, or select its remove icon to remove the filter. The list loads more tasks as you scroll down.
 
 ### View the scheduled flows
 
@@ -52,4 +54,4 @@ Some scheduled flows cancel a new run while the previous run is still active. If
 
 The Git repository sync starts a separate flow to sync each repository. When the sync of a repository fails, that run appears in the default task list and under the **Internal** workflow type, like the sync that started it. It does not count in **Failed (24h)**.
 
-Select a row to view the runs of that flow from the last 24 hours. The list ends at the start of the minute when the summary was read, so it leaves out the runs that are planned but not due yet. Filter tags above the list show these limits: **Flow is** with the flow name, and **Expected start after** and **Expected start before** with the start and the end of the period. Select the remove icon of a tag to remove that limit. If you change the workflow type to a type other than **Internal**, the list also drops these limits.
+Select a row to view the runs of that flow from the last 24 hours. The list ends at the start of the minute when the summary was read, so it leaves out the runs that are planned but not due yet. Filter tags above the list show these limits: **Workflow** with the flow name, **Type** with **Internal**, and two **Expected start** tags with the start and the end of the period. Select a tag to change its value, or select its remove icon to remove that limit.

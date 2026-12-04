@@ -57,8 +57,6 @@ export interface ActiveFilterTagsProps extends Omit<TagGroupProps, "children"> {
   /** Narrows the conditions the edit form offers, for a caller whose request cannot honour them all. */
   filterConditions?: FilterConditionSelectProps["filterConditions"];
   additionalTags?: React.ReactNode;
-  /** Replaces the default "Clear filters" action, which removes every filter of the list. */
-  onReset?: () => void;
 }
 
 export function ActiveFilterTags({
@@ -67,7 +65,6 @@ export function ActiveFilterTags({
   filterDefinitions,
   filterConditions,
   additionalTags,
-  onReset,
   className,
   ...props
 }: ActiveFilterTagsProps) {
@@ -194,7 +191,7 @@ export function ActiveFilterTags({
           </TagList>
         </TagGroup>
 
-        {filters.length > 0 && <FilterResetButton onReset={onReset} />}
+        {filters.length > 0 && <FilterResetButton />}
       </Row>
 
       {editingFilter && (

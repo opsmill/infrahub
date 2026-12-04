@@ -1,0 +1,161 @@
+import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
+
+import { DateDisplay } from "@/shared/components/display/date-display";
+import { InlineDisplay } from "@/shared/components/display/inline-display";
+import { COLUMN_MAX_WIDTH } from "@/shared/components/table/style";
+import { TableCell } from "@/shared/components/table/table-cell";
+import { Id } from "@/shared/components/ui/id";
+import { Link } from "@/shared/components/ui/link";
+import { QSP } from "@/shared/config/qsp";
+
+import { TableColumnHeader } from "@/entities/nodes/object/ui/object-table/cells/table-column-header";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
+import { WORKFLOW_TYPE_LABELS } from "@/entities/tasks/domain/model/task";
+import type { getTaskList } from "@/entities/tasks/domain/use-cases/get-task-list";
+import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
+import {
+  TASK_FILTER_CONDITIONS,
+  type TaskFieldSchemas,
+} from "@/entities/tasks/ui/task-table/task-table-fields";
+
+export type TaskRow = Awaited<ReturnType<typeof getTaskList>>[number];
+
+const columnHelper = createColumnHelper<TaskRow>();
+
+// The title takes the width the other columns leave, so a long title does not push them off screen.
+export const taskGridTemplateColumns = (columnCount: number) =>
+  `minmax(16rem, 1fr) repeat(${columnCount - 1}, fit-content(${COLUMN_MAX_WIDTH}))`;
+
+interface GetTaskTableColumnsParams {
+  fields: TaskFieldSchemas;
+  getTaskUrl: (taskId: string) => string;
+  showRelatedNodes: boolean;
+}
+
+export function getTaskTableColumns({
+  fields,
+  getTaskUrl,
+  showRelatedNodes,
+}: GetTaskTableColumnsParams): Array<ColumnDef<TaskRow>> {
+  return [
+    columnHelper.display({
+      id: "title",
+      header: () => <TaskColumnHeader columnSchema={fields.title} isDisabled />,
+      cell: ({ row }) => (
+        <TableCell role="cell" data-testid={`task-title-cell-${row.original.id}`}>
+          <Link to={getTaskUrl(row.original.id)} className="truncate" title={row.original.title}>
+            {row.original.title}
+          </Link>
+        </TableCell>
+      ),
+    }),
+    columnHelper.display({
+      id: "branch",
+      header: () => <TaskColumnHeader columnSchema={fields.branch} />,
+      cell: ({ row }) => (
+        <TableCell role="cell">
+          <span className="truncate">{row.original.branch}</span>
+        </TableCell>
+      ),
+    }),
+    columnHelper.display({
+      id: "state",
+      header: () => <TaskColumnHeader columnSchema={fields.state} />,
+      cell: ({ row }) => (
+        <TableCell role="cell">
+          {row.original.state ? getStateBadge[row.original.state] : null}
+        </TableCell>
+      ),
+    }),
+    ...(showRelatedNodes
+      ? [
+          columnHelper.display({
+            id: "related_nodes",
+            header: () => <TaskColumnHeader columnSchema={fields.related_nodes} isDisabled />,
+            cell: ({ row }) => <RelatedNodesCell task={row.original} />,
+          }),
+        ]
+      : []),
+    columnHelper.display({
+      id: "progress",
+      header: () => <TaskColumnHeader columnSchema={fields.progress} isDisabled />,
+      cell: ({ row }) => <TableCell role="cell">{row.original.progress}</TableCell>,
+    }),
+    columnHelper.display({
+      id: "workflow",
+      header: () => <TaskColumnHeader columnSchema={fields.workflow} />,
+      cell: ({ row }) => (
+        <TableCell role="cell">
+          <span className="truncate">{row.original.workflow}</span>
+        </TableCell>
+      ),
+    }),
+    columnHelper.display({
+      id: "workflow_type",
+      header: () => <TaskColumnHeader columnSchema={fields.workflow_type} />,
+      cell: ({ row }) => (
+        <TableCell role="cell">
+          {row.original.workflow_type ? WORKFLOW_TYPE_LABELS[row.original.workflow_type] : null}
+        </TableCell>
+      ),
+    }),
+    columnHelper.display({
+      id: "updated_at",
+      header: () => <TaskColumnHeader columnSchema={fields.updated_at} isDisabled />,
+      cell: ({ row }) => (
+        <TableCell role="cell">
+          <DateDisplay date={row.original.updated_at} />
+        </TableCell>
+      ),
+    }),
+  ];
+}
+
+interface TaskColumnHeaderProps {
+  columnSchema: AttributeSchema;
+  /** For a column the task request cannot filter on. */
+  isDisabled?: boolean;
+}
+
+function TaskColumnHeader({ columnSchema, isDisabled }: TaskColumnHeaderProps) {
+  return (
+    <TableColumnHeader
+      columnSchema={columnSchema}
+      filterConditions={TASK_FILTER_CONDITIONS}
+      isDisabled={isDisabled}
+      role="columnheader"
+    />
+  );
+}
+
+function RelatedNodesCell({ task }: { task: TaskRow }) {
+  return (
+    <TableCell role="cell">
+      <InlineDisplay
+        items={task.related_nodes?.filter((node) => !!node) ?? []}
+        render={(item) => {
+          if (typeof item === "string") return null;
+          if (!item.id || !item.kind) return null;
+
+          return (
+            <Link
+              key={item.id}
+              to={getObjectDetailsUrl(item.kind, item.id, [
+                { name: QSP.BRANCH, value: task.branch },
+              ])}
+            >
+              <Id
+                id={item.id}
+                kind={item.kind}
+                branch={task.branch}
+                date={new Date(task.updated_at)}
+                preventCopy
+              />
+            </Link>
+          );
+        }}
+      />
+    </TableCell>
+  );
+}

@@ -4,19 +4,10 @@ import { Icon } from "@/shared/components/display/icon";
 
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 
-interface FilterResetButtonProps {
-  /** Replaces the default reset, which removes every filter of the list. */
-  onReset?: () => void;
-}
-
-export const FilterResetButton = ({ onReset }: FilterResetButtonProps) => {
+export const FilterResetButton = () => {
   const [, setFilters] = useFilters();
 
   const handleResetFilters = () => {
-    if (onReset) {
-      onReset();
-      return;
-    }
     setFilters([]);
   };
 

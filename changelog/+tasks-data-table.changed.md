@@ -1,0 +1,1 @@
+Changed the task list of the Tasks view, and of the Tasks tabs of objects and proposed changes, to load more tasks as you scroll instead of showing pages, and to filter like the object lists: from the Filter button or a column menu, with a tag for each active filter that you can edit or remove.
