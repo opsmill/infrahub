@@ -31,7 +31,7 @@ describe("useTaskListFilters", () => {
       { name: "state__value", value: "COMPLETED" },
       { name: "workflow_type__value", value: "INTERNAL" },
       { name: "workflow__value", value: "clean-up-deadlocks" },
-      { name: "expected_start_after__value", value: "2026-11-30T15:00:00+00:00" },
+      { name: "expected_start__after", value: "2026-11-30T15:00:00+00:00" },
     ]);
 
     // WHEN
@@ -52,8 +52,8 @@ describe("useTaskListFilters", () => {
     // GIVEN
     setUrlFilters([
       { name: "workflow_type__value", value: "NOT-A-TYPE" },
-      { name: "expected_start_after__value", value: "not-a-date" },
-      { name: "expected_start_before__value", value: "2026-12-01T15:00:00" },
+      { name: "expected_start__after", value: "not-a-date" },
+      { name: "expected_start__before", value: "2026-12-01T15:00:00" },
     ]);
 
     // WHEN
@@ -66,8 +66,8 @@ describe("useTaskListFilters", () => {
   test("passes the end of the period on with its start", async () => {
     // GIVEN
     setUrlFilters([
-      { name: "expected_start_after__value", value: "2026-11-30T15:00:00Z" },
-      { name: "expected_start_before__value", value: "2026-12-01T15:00:00+00:00" },
+      { name: "expected_start__after", value: "2026-11-30T15:00:00Z" },
+      { name: "expected_start__before", value: "2026-12-01T15:00:00+00:00" },
     ]);
 
     // WHEN

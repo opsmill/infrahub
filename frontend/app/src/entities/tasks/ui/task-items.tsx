@@ -22,8 +22,7 @@ import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 import { TaskFilters } from "@/entities/tasks/ui/task-filters";
 import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
-import { TaskRunScopeNotice } from "@/entities/tasks/ui/task-run-scope-notice";
-import { useClearTaskRunScope } from "@/entities/tasks/ui/use-clear-task-run-scope";
+import { TaskRunScopeTags } from "@/entities/tasks/ui/task-run-scope-tags";
 import { useTaskListFilters } from "@/entities/tasks/ui/use-task-list-filters";
 
 const REFRESHED_QUERY_KEYS = [tasksQueryKeys.all];
@@ -34,12 +33,9 @@ interface TaskItemsProps {
 
 export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   const location = useLocation();
-  const { workflow, expectedStartAfter, expectedStartBefore, requestFilters } =
-    useTaskListFilters(relatedNodeId);
+  const { requestFilters } = useTaskListFilters(relatedNodeId);
 
   const { pathname } = location;
-
-  const clearRunScope = useClearTaskRunScope();
 
   const {
     data: count,
@@ -170,12 +166,7 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         <TaskFilters />
       </Row>
 
-      <TaskRunScopeNotice
-        workflow={workflow}
-        since={expectedStartAfter}
-        until={expectedStartBefore}
-        onClear={clearRunScope}
-      />
+      <TaskRunScopeTags />
 
       {loading && !rows && <LoadingIndicator className="p-4" />}
 

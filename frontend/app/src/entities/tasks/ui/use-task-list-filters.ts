@@ -30,9 +30,6 @@ export function useTaskListFilters(relatedNodeId?: string) {
   const relatedNode = relatedNodeId || findValue("node__value");
 
   return {
-    workflow,
-    expectedStartAfter,
-    expectedStartBefore,
     requestFilters: {
       search: findValue(SEARCH_ANY_FILTER),
       branchName: findValue("branch__value"),

@@ -14,8 +14,8 @@ describe("TaskFilters", () => {
     const filters = JSON.stringify([
       { name: "workflow__value", value: "clean-up-deadlocks" },
       { name: "workflow_type__value", value: "INTERNAL" },
-      { name: "expected_start_after__value", value: "2026-11-30T15:00:00+00:00" },
-      { name: "expected_start_before__value", value: "2026-12-01T15:00:00+00:00" },
+      { name: "expected_start__after", value: "2026-11-30T15:00:00+00:00" },
+      { name: "expected_start__before", value: "2026-12-01T15:00:00+00:00" },
     ]);
     const pagination = JSON.stringify({ limit: 10, offset: 10 });
     window.history.replaceState(
@@ -42,8 +42,8 @@ describe("TaskFilters", () => {
       expect(readUrlFilters()).toEqual([
         { name: "workflow_type__value", value: "INTERNAL" },
         { name: "workflow__value", value: "clean-up-deadlocks" },
-        { name: "expected_start_after__value", value: "2026-11-30T15:00:00+00:00" },
-        { name: "expected_start_before__value", value: "2026-12-01T15:00:00+00:00" },
+        { name: "expected_start__after", value: "2026-11-30T15:00:00+00:00" },
+        { name: "expected_start__before", value: "2026-12-01T15:00:00+00:00" },
       ])
     );
   });

@@ -110,8 +110,8 @@ describe("ScheduledWorkflowsTable", () => {
     const href = decodeURIComponent(link.element().getAttribute("href") ?? "");
     expect(href).toContain('{"name":"workflow__value","value":"clean-up-deadlocks"}');
     expect(href).toContain('{"name":"workflow_type__value","value":"INTERNAL"}');
-    expect(href).toContain(`{"name":"expected_start_after__value","value":"${WINDOW_START}"}`);
-    expect(href).toContain(`{"name":"expected_start_before__value","value":"${WINDOW_END}"}`);
+    expect(href).toContain(`{"name":"expected_start__after","value":"${WINDOW_START}"}`);
+    expect(href).toContain(`{"name":"expected_start__before","value":"${WINDOW_END}"}`);
   });
 
   test("links the latest run to its details page", async () => {

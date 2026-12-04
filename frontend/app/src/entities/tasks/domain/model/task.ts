@@ -42,8 +42,9 @@ export const WORKFLOW_TYPE_LABELS: Record<WorkflowType, string> = {
 
 export const WORKFLOW_TYPE_FILTER = "workflow_type__value";
 export const WORKFLOW_FILTER = "workflow__value";
-export const EXPECTED_START_AFTER_FILTER = "expected_start_after__value";
-export const EXPECTED_START_BEFORE_FILTER = "expected_start_before__value";
+export const EXPECTED_START_FIELD = "expected_start";
+export const EXPECTED_START_AFTER_FILTER = `${EXPECTED_START_FIELD}__after`;
+export const EXPECTED_START_BEFORE_FILTER = `${EXPECTED_START_FIELD}__before`;
 // These filters limit the list to the runs of one flow in one period, and the filter form has no field for them.
 export const RUN_SCOPE_FILTERS = [
   WORKFLOW_FILTER,
