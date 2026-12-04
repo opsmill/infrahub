@@ -21,6 +21,7 @@ import {
 } from "@/entities/repository/domain/model/repository";
 import { getLatestRepositoryImportTask } from "@/entities/repository/domain/use-cases/get-latest-repository-import-task";
 import { reimportLastCommit } from "@/entities/repository/domain/use-cases/reimport-last-commit";
+import { syncRepository } from "@/entities/repository/domain/use-cases/sync-repository";
 import { isTaskFinished } from "@/entities/tasks/domain/use-cases/is-task-finished";
 
 import { render } from "../../../../tests/components/render";
@@ -36,12 +37,14 @@ vi.mock("@/entities/branches/domain/use-cases/rebase-branch");
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/repository/domain/use-cases/get-latest-repository-import-task");
 vi.mock("@/entities/repository/domain/use-cases/reimport-last-commit");
+vi.mock("@/entities/repository/domain/use-cases/sync-repository");
 vi.mock("@/entities/tasks/domain/use-cases/is-task-finished");
 
 const BRANCH_NAME = "feature-1";
 const DEFAULT_BRANCH_NAME = "trunk";
 const REBASE_TASK_ID = "rebase-task-1";
 const IMPORT_TASK_ID = "import-task-1";
+const SYNC_TASK_ID = "sync-task-1";
 
 const behindLog: RepositoryCommitLog = {
   repository_id: "repo-1",
@@ -111,6 +114,7 @@ describe("RepositoryCommitsHeader", () => {
       relatedTaskId: REBASE_TASK_ID,
     });
     vi.mocked(reimportLastCommit).mockResolvedValue({ ok: true, taskId: IMPORT_TASK_ID });
+    vi.mocked(syncRepository).mockResolvedValue({ ok: true, taskId: SYNC_TASK_ID });
   });
 
   afterEach(async () => {
@@ -289,6 +293,32 @@ describe("RepositoryCommitsHeader", () => {
       repositoryId: "repo-1",
       branchName: BRANCH_NAME,
     });
+  });
+
+  test("syncs a read-write repository and shows the running sync", async () => {
+    // GIVEN
+    const component = await renderHeader({ rebaseOnly: false });
+
+    // WHEN
+    await component.getByRole("button", { name: "Sync now" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("heading", { name: "Sync running" })).toBeVisible();
+    expect(syncRepository).toHaveBeenCalledWith({
+      repositoryId: "repo-1",
+      branchName: BRANCH_NAME,
+    });
+  });
+
+  test("does not offer Sync now on a branch that does not sync with Git", async () => {
+    // WHEN
+    const component = await renderHeader({ rebaseOnly: true });
+
+    // THEN
+    await expect.element(component.getByRole("button", { name: "Rebase branch" })).toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Sync now" }))
+      .not.toBeInTheDocument();
   });
 
   test("asks to rebase a branch that needs one before importing", async () => {

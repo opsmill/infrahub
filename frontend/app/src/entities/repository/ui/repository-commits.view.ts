@@ -332,7 +332,7 @@ export type CommitLogStatusIcon =
   | "unknown"
   | "running";
 
-export type CommitLogActionKind = "import" | "rebase" | "check";
+export type CommitLogActionKind = "import" | "rebase" | "check" | "sync";
 
 export type CommitLogTextPart = string | { code: string };
 
@@ -379,7 +379,7 @@ export interface CommitLogStatusContext {
   isActive: boolean;
   branchName: string;
   defaultBranchName: string | null;
-  running: "rebase" | "import" | null;
+  running: "rebase" | "import" | "sync" | null;
   repositoryAccess: ActionAccess;
   rebaseAccess: ActionAccess;
 }
@@ -402,6 +402,18 @@ export function getCheckAction({
   "isReadOnly" | "isActive" | "repositoryAccess"
 >): CommitLogAction | null {
   return isReadOnly && isActive ? { kind: "check", access: repositoryAccess } : null;
+}
+
+// A sync imports nothing into a branch that does not sync with Git.
+export function getSyncAction({
+  isReadOnly,
+  rebaseOnly,
+  repositoryAccess,
+}: Pick<
+  CommitLogStatusContext,
+  "isReadOnly" | "rebaseOnly" | "repositoryAccess"
+>): CommitLogAction | null {
+  return !isReadOnly && !rebaseOnly ? { kind: "sync", access: repositoryAccess } : null;
 }
 
 export function getCommitLogStatus(
@@ -446,8 +458,12 @@ export function getCommitLogStatus(
             secondary: getCheckAction(context),
           }
         : {
-            text: ["The next sync imports ", ...missing, ", usually within a minute."],
-            primary: null,
+            text: [
+              "Sync now to import ",
+              ...missing,
+              ", or wait for the next sync, usually within a minute.",
+            ],
+            primary: getSyncAction(context),
             secondary: null,
           };
     return {
@@ -468,6 +484,17 @@ export function getCommitLogStatus(
         " is being rebased on ",
         defaultBranch,
         ", with all its data and all its repositories. The commit log updates when the rebase ends.",
+      ],
+    };
+  }
+  if (running === "sync") {
+    return {
+      ...NO_ACTION,
+      tone: "info",
+      icon: "running",
+      headline: ["Sync running"],
+      detail: [
+        "New commits are being fetched from the remote and imported. The commit log updates when the sync ends.",
       ],
     };
   }
@@ -508,7 +535,7 @@ export function getCommitLogStatus(
           ref,
           ...(used ? [", ", used, "."] : ["."]),
         ],
-        secondary: getCheckAction(context),
+        secondary: getCheckAction(context) ?? getSyncAction(context),
       };
     case RepositoryGitCondition.BEHIND:
       if (rebaseOnly) {
@@ -564,7 +591,7 @@ export function getCommitLogStatus(
             ? " Change the tracked ref in the repository's Edit form, or restore it in Git and check the remote again."
             : " Restore the branch in Git, or change the default branch of the repository.",
         ],
-        secondary: getCheckAction(context),
+        secondary: getCheckAction(context) ?? getSyncAction(context),
       };
     case RepositoryGitCondition.NO_REMOTE:
       return {
@@ -575,6 +602,7 @@ export function getCommitLogStatus(
         detail: [
           "This branch syncs with Git, but the remote has no branch with this name. Push the branch to the remote; the next sync then imports its commits.",
         ],
+        secondary: getSyncAction(context),
       };
     case RepositoryGitCondition.NOT_TRACKED:
       if (isReadOnly) {

@@ -37,6 +37,7 @@ from .mutations.repository import (
     ReadOnlyRepositoryImportLastCommit,
     RepositoryDeliveryAbandon,
     RepositoryDeliveryRetry,
+    RepositorySync,
     ValidateRepositoryConnectivity,
 )
 from .mutations.resource_manager.ip_pools import IPAddressPoolGetResource, IPPrefixPoolGetResource
@@ -161,6 +162,12 @@ class InfrahubBaseMutation(ObjectType):
     InfrahubReadOnlyRepositoryCheckRefs = ReadOnlyRepositoryCheckRefs.Field()
     InfrahubReadOnlyRepositoryImportLastCommit = ReadOnlyRepositoryImportLastCommit.Field()
     InfrahubRepositoryProcess = ProcessRepository.Field()
+    InfrahubRepositorySync = RepositorySync.Field(
+        description=(
+            "Fetch and import the new commits of a read-write repository now, instead of at the next scheduled "
+            "synchronization."
+        )
+    )
     InfrahubRepositoryDeliveryRetry = RepositoryDeliveryRetry.Field(
         description="Push every pending merge of a repository to its remote, in order, in a single push."
     )

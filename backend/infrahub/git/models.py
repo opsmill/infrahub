@@ -255,6 +255,13 @@ class GitReadOnlyRepositoryCheckRefs(BaseModel):
     )
 
 
+class GitRepositorySync(BaseModel):
+    """Synchronize one read-write repository with its remote now, instead of at the next scheduled cycle."""
+
+    repository_id: str = Field(..., description="The unique ID of the Repository")
+    repository_name: str = Field(..., description="The name of the repository")
+
+
 class GitRepositoryWarmUp(BaseModel):
     """Create a repository's local copy on every worker, after a read found a worker without one."""
 

@@ -422,7 +422,7 @@ The repository sync status indicator in the header tells you whether anything is
 
    If you reimport while the ref is still missing from the remote, the status stays **Tracked Ref Missing**. For when Infrahub sets this status and what it blocks, see [when the tracked ref of a read-only repository is deleted](./overview.mdx#when-the-tracked-ref-of-a-read-only-repository-is-deleted).
 
-8. **Fix an `.infrahub.yml` entry that fails the import.** When the task log names an entry of `.infrahub.yml`, fix that entry in the repository and push the commit. Infrahub imports the new commit of a read-write repository at the next synchronization. For a read-only repository, run **Import latest commit**. The [entries that fail the import](./overview.mdx#entries-in-infrahubyml-that-fail-the-import) are listed on the Git integration overview.
+8. **Fix an `.infrahub.yml` entry that fails the import.** When the task log names an entry of `.infrahub.yml`, fix that entry in the repository and push the commit. Infrahub imports the new commit of a read-write repository at the next synchronization, or right away when you select **Sync now** on the repository's **Commits** tab. For a read-only repository, run **Import latest commit**. The [entries that fail the import](./overview.mdx#entries-in-infrahubyml-that-fail-the-import) are listed on the Git integration overview.
 
 :::success Validation
 A healthy repository connection should show `Online` for operational status and `In sync` for sync status once all operations complete.

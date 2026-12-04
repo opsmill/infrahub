@@ -108,6 +108,7 @@ This separation ensures that Git operations don't block API requests and enables
 **For standard Repositories:**
 
 - A background task polls for changes once a minute. While a synchronization is still running, Infrahub skips the next one
+- To synchronize one repository without waiting for the next poll, select **Sync now** on its **Commits** tab, as described in [sync a read-write repository now](#sync-now)
 - Each sync operation fetches from origin and compares local vs. remote state
 - New branches automatically trigger Infrahub branch creation
 - Updated branches trigger re-import of changed resources
@@ -311,6 +312,7 @@ query RepositoryRewrites($name: String!) {
 Beyond basic synchronization, repositories support administrative actions for troubleshooting and maintenance:
 
 - **Check connectivity**: Validates network access and authentication without modifying repository content. For a read-write **Repository** the check also confirms that Infrahub can push to the remote, so credentials that can read but not push are caught here rather than at the first branch creation or merge. The result is recorded in the repository's operational status: a successful check sets it to **Online**, while a failure sets it to the matching error state by cause - a permission or authentication failure to **Credential Error**, a transport failure (unreachable host, timeout, TLS) to **Connectivity Error**, and anything else to **Error**. **Online** confirms repository-level write access only; it does not evaluate branch protection, push rules, or pre-receive hooks, which apply only when a real push is attempted. The write check is also effective only on Git servers that enforce write authorization when advertising the receive-pack service (such as GitHub and GitLab); on servers that defer that check to the actual push, a read-only credential can still be recorded **Online**
+- **Sync now** (read-write repositories only): Fetches the new commits of the repository from the remote and imports them, without waiting for the next scheduled synchronization. The action is on the **Commits** tab. See [sync a read-write repository now](#sync-now)
 - **Reimport current commit**: Forces re-processing of the current commit without fetching new changes, useful for recovering from import errors. Refused while the repository has pending pushes
 - **Retry push** and **Abandon pending push** (read-write repositories only): Select **Retry push**, or send the `InfrahubRepositoryDeliveryRetry` mutation, to push the pending merges of the repository to the remote again. Select **Abandon pending push**, or send the `InfrahubRepositoryDeliveryAbandon` mutation, to drop every pending merge of the repository without a push. Infrahub keeps a record of the abandoned merges. See [retry the pending pushes](./branch-synchronization.mdx#retry-the-pending-pushes) and [what an abandonment leaves behind](./branch-synchronization.mdx#what-an-abandonment-leaves-behind)
 - **Import latest commit** (read-only repositories only): Fetches the latest commit from the remote for the tracked ref and imports its resources. This is useful when the remote repository has new changes and you want to pull them without manually updating the `ref` property. Unlike changing the `ref`, this operation keeps the same ref but updates to whatever commit that ref currently points to on the remote
@@ -379,11 +381,30 @@ On an Infrahub branch with `sync_with_git` off, the commit of a read-write repos
 - **Diverged from `<default_branch>`**: the commit the branch uses is no longer in the history of that Git branch, for example after a force push.
 - **Commit in use not found on the remote**: the commit the branch uses is no longer on the remote.
 
-This applies to every branch with `sync_with_git` off except the default branch, and except the branch you added the repository on: on that branch, the tab says that the next sync imports the pending commits.
+This applies to every branch with `sync_with_git` off except the default branch, and except the branch you added the repository on: on that branch, the tab offers **Sync now** and says that the next sync imports the pending commits otherwise.
 
 In the last three states, the tab shows a **Rebase branch** button. A rebase moves the branch to the commit that Infrahub's default branch uses for the repository. When the branch has diverged or its commit is not found, a branch that has a commit of its own in the repository keeps that commit. Before the rebase starts, you confirm it in the **Rebase the whole branch?** dialog, because the rebase applies to all the data and all the repositories of the branch, not only to this repository, as described in [Rebase a branch](../branches/rebase.mdx). While the rebase runs, the tab shows **Rebase running**.
 
 **Rebase branch** is disabled, with the reason shown below it, when you are not signed in, when you lack the permission to rebase branches, or when the branch is the default branch, is being merged, is merged, or its merge failed.
+
+### Sync a read-write repository now {#sync-now}
+
+After you push a commit to a Git branch of a read-write repository, the **Commits** tab does not list the commit until a task worker fetches the remote, which happens at the next synchronization. To fetch and import the commit without waiting, select **Sync now** at the top of the tab, or send the `InfrahubRepositorySync` mutation with the repository ID.
+
+**Sync now** runs the same synchronization as the scheduled one, for this repository only. It imports new commits into every Infrahub branch that the scheduled synchronization imports into, not only the branch you are viewing. While the sync you started runs, the tab shows **Sync running**, and the commit list reloads when it ends. A branch that fails to import is reported as in a scheduled synchronization, as described in [failures on other branches and repositories](#failures-on-other-branches-and-repositories).
+
+The tab shows **Sync now** on a branch that syncs with Git. It is the main action when commits are pending import. It is also shown when the branch is up to date, when the history was rewritten, when the commit in use was not found on the remote, when the Git branch named by `default_branch` no longer exists on the remote, and when the remote has no Git branch with the name of the Infrahub branch. It is not shown on a branch that does not sync with Git, because a synchronization imports nothing into that branch.
+
+**Sync now** is disabled, with the reason shown below it, when you are not signed in, when you lack the permission to update the repository, when the branch is being merged, is merged, its merge failed, or it needs a rebase, and on the default branch when you lack the permission to edit the default branch.
+
+```graphql
+mutation SyncRepository($id: String!) {
+  InfrahubRepositorySync(data: { id: $id }) {
+    ok
+    task { id }
+  }
+}
+```
 
 ### Updated and Checked times {#commits-freshness}
 
@@ -452,7 +473,7 @@ Infrahub currently supports only single-level branch hierarchy (branches created
 
 The polling-based synchronization approach:
 
-- Detects a change on the remote at the next synchronization, which Infrahub starts once a minute
+- Detects a change on the remote at the next synchronization, which Infrahub starts once a minute, or when you select [**Sync now**](#sync-now)
 - Avoids webhook complexity and firewall issues
 - May introduce slight delays compared to push-based systems
 
