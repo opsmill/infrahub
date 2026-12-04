@@ -12,7 +12,7 @@ Upgrading Infrahub involves pulling the latest container images, running databas
 
 **Backup first**: Even though a smooth migration is anticipated, we strongly recommend creating a backup before upgrading. See [Backup and restore](../database-backup/backup-and-restore.mdx).
 
-**Open branches**: Run `infrahub upgrade --check` before you start. It lists the open branches that will need a rebase after the upgrade. Only `infrahub upgrade --rebase-branches` runs the rebase during the upgrade. The check does not predict which branches will fail to rebase. Merge or delete branches you no longer need before you upgrade. The upgrade does not rebase merged or deleted branches, so it has fewer branches to process.
+**Open branches**: Run `infrahub upgrade --check` with the new Infrahub version, after you pull it and before you run `infrahub upgrade`. The check compares each branch with the version that runs it, so an older version does not list the branches the new version needs to rebase. It lists the open branches that will need a rebase after the upgrade. Only `infrahub upgrade --rebase-branches` runs the rebase during the upgrade. The check does not predict which branches will fail to rebase. Merge or delete branches you no longer need before you upgrade. The upgrade does not rebase merged or deleted branches, so it has fewer branches to process.
 
 **Release notes**: Review the [release notes](../../../release-notes/infrahub/) for any version-specific upgrade instructions. In Infrahub 1.2 and later, the upgrade process was streamlined with a unified upgrade command. For earlier versions, refer to the release notes for specific instructions.
 
@@ -27,7 +27,7 @@ Upgrading Infrahub involves pulling the latest container images, running databas
 | 3/6   | Core schema update |
 | 4/6   | Internal objects — menu and permissions |
 | 5/6   | Task manager — workflow blocks, worker pools, deployments |
-| 6/6   | Branch rebase (only writes when `--rebase-branches` is set) |
+| 6/6   | Branch rebase (marks outdated branches as `NEED_UPGRADE_REBASE`; runs the rebase only when `--rebase-branches` is set) |
 
 The command logs a header for each step, per-migration timing inside Step 1/6, and a final `Upgrade complete SUCCESS` line. Use `--check` to see what the upgrade would do without writing anything.
 
@@ -124,7 +124,7 @@ The third column of `showmigrations` reports the migration's class. The four typ
 - **GraphMigration** — applies one or more Cypher queries to the graph.
 - **InternalSchemaMigration** — updates the internal schema definition.
 - **ArbitraryMigration** — runs arbitrary Python logic. May print its own progress messages while it works.
-- **MigrationRequiringRebase** — rewrites data that any open branches were built on top of. After this kind of migration, every open branch needs to be rebased before it can be used again — see `infrahub upgrade --rebase-branches`.
+- **MigrationRequiringRebase** — rewrites data that any open branches were built on top of. After this kind of migration, every open branch needs to be rebased, and Infrahub does not allow merging it until the rebase succeeds — see `infrahub upgrade --rebase-branches`.
 
 ### Inspecting a single migration
 
@@ -182,8 +182,21 @@ For large database/schema migrations, you may encounter a `Transaction memory li
 
 :::info
 
-To work around this, you can disable the transaction memory limit by setting the `dbms.memory.transaction.total.max` to `0` in your Neo4j configuration. The memory is still allocated from the JVM heap, so `server.memory.heap.max_size` also has to be large enough for the operation.
+To work around this, raise the transaction memory limit `dbms.memory.transaction.total.max` in your Neo4j configuration for the duration of the upgrade. By default, Neo4j sets this limit to 70% of the heap. The memory comes from the JVM heap, so `server.memory.heap.max_size` also has to be large enough for the operation. In the Neo4j Docker image, set these with the `NEO4J_dbms_memory_transaction_total_max` and `NEO4J_server_memory_heap_max__size` environment variables. Restore the normal limit after the upgrade.
+
+Avoid setting the limit to `0`. A value of `0` removes the limit, so a large transaction can use the whole heap and cause an `OutOfMemory` error for the whole database instead of failing on its own.
 
 :::
 
 We are working on a more robust solution to handle large migrations without hitting this limit in future releases.
+
+### A branch fails to rebase during the upgrade
+
+When a branch fails to rebase, the upgrade logs `Rebased branch '<name>' (ID: ...) FAILED` and continues with the next branch. A branch with conflicts against the default branch fails before Infrahub changes any data on it. The branch stays in the `NEED_UPGRADE_REBASE` state, and Infrahub does not allow you to merge it.
+
+To retry the rebase:
+
+1. Fix the cause shown in the output, for example by updating the data that conflicts with the default branch, or by raising the memory limit described above.
+2. Run `infrahub upgrade --rebase-branches --interactive` and confirm only the branches you want to rebase.
+
+If you no longer need the branch, delete it instead.
