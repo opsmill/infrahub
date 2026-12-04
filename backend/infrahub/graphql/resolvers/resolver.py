@@ -10,10 +10,12 @@ from opentelemetry import trace
 from infrahub.core.constants import BranchSupportType, InfrahubKind, MetadataOptions, RelationshipHierarchyDirection
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
+from infrahub.core.node import prefetch_graphql_fields
 from infrahub.core.order import OrderModel
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError
 from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.loaders.hierarchy import QueryHierarchyParams
 from infrahub.graphql.metadata import build_metadata_query_options
 
 from ..order import deserialize_order_input
@@ -24,6 +26,7 @@ from .peer_filters import build_peer_filters
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
+    from infrahub.core.node import Node
     from infrahub.core.schema import MainSchemaTypes, NodeSchema
     from infrahub.graphql.initialization import GraphqlContext
 
@@ -298,6 +301,7 @@ async def default_paginated_list_resolver(
 
         # get peer IDs for relationships
         if objs:
+            await prefetch_graphql_fields(db=db, nodes=objs, fields=node_fields)
             objects = [
                 {
                     "node": await obj.to_graphql(
@@ -379,7 +383,41 @@ async def hierarchy_resolver(
 
     order_model = deserialize_order_input(input_data=order)
 
+    if "hfid" in node_fields:
+        node_fields["human_friendly_id"] = None
+
     response: dict[str, Any] = {"edges": [], "count": None}
+
+    # The nodes read may be of any kind in the hierarchy, so the metadata is built against its generic.
+    schema_branch = graphql_context.db.schema.get_schema_branch(name=graphql_context.branch.name)
+    hierarchy_schema = (
+        schema_branch.get(name=node_schema.hierarchy, duplicate=False) if node_schema.hierarchy else node_schema
+    )
+    include_metadata = build_metadata_query_options(
+        node_metadata_fields=node_metadata_fields,
+        node_fields=node_fields,
+        schema=hierarchy_schema,
+        schema_branch=schema_branch,
+    ) | MetadataQueryOptions.at_every_level(MetadataOptions.LINKED_NODES)
+
+    objs: list[Node] = []
+    if node_fields and not (offset or limit):
+        # A query per node of a large response exhausts the connection pool, and the loader groups only the reads
+        # requested before the resolvers wait on anything else, so this read comes before any other query.
+        objs = await graphql_context.hierarchy_resolver.load(
+            db=graphql_context.db,
+            node_id=parent["id"],
+            query_params=QueryHierarchyParams(
+                branch=graphql_context.branch,
+                direction=direction,
+                node_schema=node_schema,
+                filters=filters,
+                fields=node_fields,
+                at=graphql_context.at,
+                include_metadata=include_metadata,
+                order=order_model,
+            ),
+        )
 
     async with graphql_context.db.start_session(read_only=True) as db:
         if "count" in fields:
@@ -396,37 +434,32 @@ async def hierarchy_resolver(
         if not node_fields:
             return response
 
-        # The nodes read may be of any kind in the hierarchy, so the metadata is built against its generic.
-        schema_branch = graphql_context.db.schema.get_schema_branch(name=graphql_context.branch.name)
-        hierarchy_schema = (
-            schema_branch.get(name=node_schema.hierarchy, duplicate=False) if node_schema.hierarchy else node_schema
-        )
-        include_metadata = build_metadata_query_options(
-            node_metadata_fields=node_metadata_fields,
-            node_fields=node_fields,
-            schema=hierarchy_schema,
-            schema_branch=schema_branch,
-        ) | MetadataQueryOptions.at_every_level(MetadataOptions.LINKED_NODES)
-        objs = await NodeManager.query_hierarchy(
-            db=db,
-            id=parent["id"],
-            direction=direction,
-            node_schema=node_schema,
-            filters=filters,
-            include_metadata=include_metadata,
-            fields=node_fields,
-            offset=offset,
-            limit=limit,
-            at=graphql_context.at,
-            branch=graphql_context.branch,
-            order=order_model,
-        )
+        if offset or limit:
+            objs = list(
+                (
+                    await NodeManager.query_hierarchy(
+                        db=db,
+                        id=parent["id"],
+                        direction=direction,
+                        node_schema=node_schema,
+                        filters=filters,
+                        include_metadata=include_metadata,
+                        fields=node_fields,
+                        offset=offset,
+                        limit=limit,
+                        at=graphql_context.at,
+                        branch=graphql_context.branch,
+                        order=order_model,
+                    )
+                ).values()
+            )
+            await prefetch_graphql_fields(db=db, nodes=objs, fields=node_fields)
 
         if not objs:
             return response
 
         entries = []
-        for obj in objs.values():
+        for obj in objs:
             entry: dict[str, Any] = {"node": await obj.to_graphql(db=db, fields=node_fields), "properties": {}}
             if node_metadata_fields:
                 entry["node_metadata"] = await obj._build_meta_response("node_metadata", edges)

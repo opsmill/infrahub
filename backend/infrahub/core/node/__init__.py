@@ -109,6 +109,15 @@ def _build_peer_stub(relationship: Relationship) -> dict[str, Any]:
     return stub
 
 
+async def prefetch_graphql_fields(db: InfrahubDatabase, nodes: Sequence[Node], fields: dict | None) -> None:
+    """Read, for each class of these nodes, the requested GraphQL fields that rendering would read one node at a time."""
+    nodes_by_class: dict[type[Node], list[Node]] = {}
+    for node in nodes:
+        nodes_by_class.setdefault(type(node), []).append(node)
+    for node_class, class_nodes in nodes_by_class.items():
+        await node_class.prefetch_graphql_fields(db=db, nodes=class_nodes, fields=fields)
+
+
 def _requests_pool(value: Any) -> bool:
     """Whether the GraphQL value of an attribute asks for its value to be drawn from a resource pool."""
     return isinstance(value, dict) and "from_pool" in value
@@ -1426,6 +1435,10 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             )
 
         self._node_changelog = node_changelog
+
+    @classmethod
+    async def prefetch_graphql_fields(cls, db: InfrahubDatabase, nodes: Sequence[Node], fields: dict | None) -> None:
+        """Read, for all these nodes at once, the requested GraphQL fields that rendering would read one node at a time."""
 
     async def to_graphql(
         self,

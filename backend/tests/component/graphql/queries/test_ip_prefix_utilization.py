@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from copy import deepcopy
 from dataclasses import dataclass
 
 import pytest
@@ -8,10 +9,13 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.node import Node
 from infrahub.core.node.ipam import BuiltinIPPrefix
+from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.initialization import prepare_graphql_params
+from tests.component.conftest import do_register_ipam_schema
+from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.graphql import graphql
 
 UTILIZATION_ONLY_QUERY = """
@@ -201,3 +205,134 @@ class TestIPPrefixUtilization:
         assert result.errors is None
         assert result.data
         assert [edge["node"]["utilization"]["value"] for edge in result.data["IpamIPPrefix"]["edges"]] == [37]
+
+
+HIERARCHY_QUERY = """
+query($prefix: String!) {
+    IpamIPPrefix(prefix__value: $prefix) {
+        edges {
+            node {
+                utilization { value }
+                descendants { edges { node { hfid prefix { value } utilization { value } } } }
+                children { edges { node { hfid prefix { value } utilization { value } } } }
+            }
+        }
+    }
+}
+"""
+
+ADDRESS_PREFIX_QUERY = """
+query {
+    IpamIPAddress {
+        edges { node { address { value } ip_prefix { node { utilization { value } } } } }
+    }
+}
+"""
+
+# A child prefix with its addresses and the utilization those addresses give it.
+CHILD_PREFIXES = [
+    ("10.0.0.0/29", ["10.0.0.1/29", "10.0.0.2/29", "10.0.0.3/29"], 50),
+    ("10.0.0.8/29", [f"10.0.0.{host}/29" for host in range(9, 15)], 100),
+    ("10.0.0.16/30", ["10.0.0.17/30"], 50),
+]
+
+
+class TestIPPrefixFieldsOfManyPrefixes:
+    @pytest.fixture(scope="class")
+    def ip_prefix_node_class(self, default_branch_scope_class: Branch) -> Generator[None, None, None]:
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setitem(registry.node, InfrahubKind.IPPREFIX, BuiltinIPPrefix)
+            yield
+
+    @pytest.fixture(scope="class")
+    async def ipam_schema_with_namespace_hfid(
+        self,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        ipam_schema: SchemaRoot,
+    ) -> SchemaBranch:
+        schema = deepcopy(ipam_schema)
+        prefix_schema = next(node for node in schema.nodes if node.kind == "IpamIPPrefix")
+        prefix_schema.human_friendly_id = ["prefix__value", "ip_namespace__name__value"]
+        return do_register_ipam_schema(branch=default_branch_scope_class, ipam_schema=schema)
+
+    @pytest.fixture(scope="class")
+    async def parent_prefix(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        ipam_schema_with_namespace_hfid: SchemaBranch,
+        ip_prefix_node_class: None,
+    ) -> Node:
+        namespace = await Node.init(db=db, schema=InfrahubKind.NAMESPACE)
+        await namespace.new(db=db, name="ns-hierarchy")
+        await namespace.save(db=db)
+
+        parent = await Node.init(db=db, schema="IpamIPPrefix")
+        await parent.new(db=db, prefix="10.0.0.0/24", member_type="prefix", ip_namespace=namespace)
+        await parent.save(db=db)
+        for prefix, addresses, _ in CHILD_PREFIXES:
+            child = await Node.init(db=db, schema="IpamIPPrefix")
+            await child.new(db=db, prefix=prefix, member_type="address", ip_namespace=namespace, parent=parent)
+            await child.save(db=db)
+            for address in addresses:
+                address_node = await Node.init(db=db, schema="IpamIPAddress")
+                await address_node.new(db=db, address=address, ip_prefix=child, ip_namespace=namespace)
+                await address_node.save(db=db)
+        return parent
+
+    async def test_hierarchy_fields_read_utilization_and_hfid_once_per_list(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        gql_params.context.db = counting_db
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=HIERARCHY_QUERY,
+            context_value=gql_params.context,
+            variable_values={"prefix": "10.0.0.0/24"},
+        )
+
+        assert result.errors is None
+        assert result.data
+        [parent] = [edge["node"] for edge in result.data["IpamIPPrefix"]["edges"]]
+        expected_children = [
+            {"hfid": [prefix, "ns-hierarchy"], "prefix": {"value": prefix}, "utilization": {"value": utilization}}
+            for prefix, _, utilization in sorted(CHILD_PREFIXES)
+        ]
+        assert parent["utilization"] == {"value": 7}
+        for field_name in ("descendants", "children"):
+            nodes = sorted(
+                (edge["node"] for edge in parent[field_name]["edges"]), key=lambda node: node["prefix"]["value"]
+            )
+            assert nodes == expected_children
+        # One read for the listed prefix, one for its descendants and one for its children.
+        assert counting_db.count_for("ipprefix_utilization_prefix") == 3
+        # One read for the children; the stored HFID is returned, so the namespace of each prefix is not read.
+        assert counting_db.count_for("relationship_get_peer") == 1
+
+    async def test_prefixes_of_listed_addresses_read_their_utilization_once(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        gql_params.context.db = counting_db
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=ADDRESS_PREFIX_QUERY,
+            context_value=gql_params.context,
+        )
+
+        assert result.errors is None
+        assert result.data
+        utilization_by_address = {
+            edge["node"]["address"]["value"]: edge["node"]["ip_prefix"]["node"]["utilization"]["value"]
+            for edge in result.data["IpamIPAddress"]["edges"]
+        }
+        assert utilization_by_address == {
+            address: utilization for _, addresses, utilization in CHILD_PREFIXES for address in addresses
+        }
+        assert counting_db.count_for("ipprefix_utilization_prefix") == 1

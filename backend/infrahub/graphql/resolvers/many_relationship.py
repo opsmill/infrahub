@@ -9,6 +9,7 @@ from infrahub.core.constants import (
 )
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
+from infrahub.core.node import prefetch_graphql_fields
 from infrahub.core.order import OrderModel
 from infrahub.core.query.node import NodeGetHierarchyQuery
 from infrahub.core.relationship import Relationship
@@ -211,36 +212,51 @@ class ManyRelationshipResolver:
         if not relationships:
             return response
 
-        entries = []
         async with graphql_context.db.start_session(read_only=True) as db:
-            for rel in relationships:
-                node = await rel.to_graphql(
-                    db=db,
-                    fields=node_fields,
-                    related_node_ids=graphql_context.related_node_ids,
-                )
-                entry: dict[str, dict[str, Any]] = {"node": {}, "properties": {}}
-                for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
-                    value = node.pop(key, None)
-                    if value:
-                        entry["properties"][mapped] = value
-                entry["node"] = node
-
-                if metadata_fields.get("node_metadata"):
-                    peer = await rel.get_peer(db=db)
-                    if peer:
-                        entry["node_metadata"] = await peer._build_meta_response("node_metadata", edges)
-
-                if metadata_fields.get("relationship_metadata"):
-                    entry["relationship_metadata"] = self._build_relationship_meta_response(
-                        relationship=rel,
-                        metadata_fields=metadata_fields["relationship_metadata"],
-                    )
-
-                entries.append(entry)
-
-        response["edges"] = entries
+            response["edges"] = await self._build_entries(
+                db=db,
+                relationships=relationships,
+                node_fields=node_fields,
+                metadata_fields=metadata_fields,
+                edges=edges,
+                related_node_ids=graphql_context.related_node_ids,
+            )
         return response
+
+    async def _build_entries(
+        self,
+        db: InfrahubDatabase,
+        relationships: list[Relationship],
+        node_fields: dict[str, Any],
+        metadata_fields: dict[str, Any],
+        edges: dict[str, Any],
+        related_node_ids: set | None,
+    ) -> list[dict[str, Any]]:
+        peers = [await rel.get_peer(db=db) for rel in relationships]
+        await prefetch_graphql_fields(db=db, nodes=peers, fields=node_fields)
+        entries = []
+        for rel in relationships:
+            node = await rel.to_graphql(db=db, fields=node_fields, related_node_ids=related_node_ids)
+            entry: dict[str, dict[str, Any]] = {"node": {}, "properties": {}}
+            for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
+                value = node.pop(key, None)
+                if value:
+                    entry["properties"][mapped] = value
+            entry["node"] = node
+
+            if metadata_fields.get("node_metadata"):
+                peer = await rel.get_peer(db=db)
+                if peer:
+                    entry["node_metadata"] = await peer._build_meta_response("node_metadata", edges)
+
+            if metadata_fields.get("relationship_metadata"):
+                entry["relationship_metadata"] = self._build_relationship_meta_response(
+                    relationship=rel,
+                    metadata_fields=metadata_fields["relationship_metadata"],
+                )
+
+            entries.append(entry)
+        return entries
 
     async def _get_entities_simple(
         self,
