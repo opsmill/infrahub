@@ -573,6 +573,71 @@ describe("IpPrefixTreeMapTile", () => {
       .toHaveAttribute("href", "/ipam/IpamIPPrefix/parent-id/children");
   });
 
+  it.each([
+    { hiddenChildCount: 1, wording: "1 more child" },
+    { hiddenChildCount: 200, wording: "200 more children" },
+  ])(
+    "explains what is missing when hovering a not-loaded tile that hides $wording",
+    async ({ hiddenChildCount, wording }) => {
+      // GIVEN
+      const component = await render(
+        <div className="relative h-64 w-96">
+          <IpPrefixTreeMapTile
+            rect={generateTreeMapRect({
+              tile: generateNotLoadedTile({ cidr: "10.128.0.0/9", hiddenChildCount }),
+            })}
+            parent={PARENT}
+            permission={PERMISSION_ALLOW_ALL}
+            onCreateFromFreeBlock={noop}
+          />
+        </div>
+      );
+      await initPointerTracking(component.locator);
+
+      // WHEN
+      await component.getByRole("link", { name: "10.128.0.0/9 not loaded" }).hover();
+
+      // THEN
+      await expect
+        .element(component.getByRole("tooltip"))
+        .toHaveTextContent(
+          `Not loaded: ${wording} of 10.0.0.0/8 plus any free space from 10.128.0.0/9 onwards. Open the Children tab to see them all.`
+        );
+      await initPointerTracking(component.locator);
+    }
+  );
+
+  it("lists child and free-block CIDRs when hovering an aggregate that mixes both", async () => {
+    // GIVEN
+    const component = await render(
+      <div className="relative h-64 w-96">
+        <IpPrefixTreeMapTile
+          rect={generateTreeMapRect({
+            tile: generateAggregateAllocatedTile({
+              children: generateSlash24Children(2),
+              freeBlocks: ["10.0.2.0/23", "10.0.4.0/22"].map((cidr) =>
+                generateTreeMapFreeBlock({ cidr })
+              ),
+            }),
+          })}
+          parent={PARENT}
+          permission={PERMISSION_ALLOW_ALL}
+          onCreateFromFreeBlock={noop}
+        />
+      </div>
+    );
+    await initPointerTracking(component.locator);
+
+    // WHEN
+    await component.getByRole("link", { name: "10.0.0.0/20: 2 smaller prefixes" }).hover();
+
+    // THEN
+    await expect
+      .element(component.getByRole("tooltip"))
+      .toHaveTextContent("10.0.0.0/24, 10.0.1.0/24, 10.0.2.0/23 (free), 10.0.4.0/22 (free)");
+    await initPointerTracking(component.locator);
+  });
+
   it("exposes an aggregate of free blocks as an image that is neither a link nor a button", async () => {
     // GIVEN
     const rect = generateTreeMapRect({

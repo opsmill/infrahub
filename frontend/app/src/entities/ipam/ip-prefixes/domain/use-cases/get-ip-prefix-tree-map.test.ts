@@ -186,11 +186,14 @@ describe("getIpPrefixTreeMap", () => {
   });
 
   it("rejects with the messages of the errors the api returned", async () => {
-    // GIVEN an error response
-    mockedApi.mockResolvedValue({ data: undefined, errors: [{ message: "boom" }] });
+    // GIVEN a response with two errors
+    mockedApi.mockResolvedValue({
+      data: undefined,
+      errors: [{ message: "first failure" }, { message: "second failure" }],
+    });
 
     // WHEN the map is loaded
-    // THEN it rejects with the message
-    await expect(getIpPrefixTreeMap(PARAMS)).rejects.toThrow("boom");
+    // THEN it rejects with both messages joined
+    await expect(getIpPrefixTreeMap(PARAMS)).rejects.toThrow(/^first failure; second failure$/);
   });
 });

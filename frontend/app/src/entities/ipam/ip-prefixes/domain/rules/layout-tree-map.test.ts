@@ -60,7 +60,9 @@ describe("layoutTreeMap", () => {
     // WHEN they are laid out
     const rects = layoutTreeMap(tiles, PARENT.size);
 
-    // THEN they tile the unit square without overlap
+    // THEN they tile the unit square without overlap and cover all of it
+    expect(rects).toHaveLength(16);
+    expect(rects.reduce((sum, rect) => sum + rect.width * rect.height, 0)).toBeCloseTo(10_000, 6);
     for (const rect of rects) {
       expect(rect.x).toBeGreaterThanOrEqual(-EPSILON);
       expect(rect.y).toBeGreaterThanOrEqual(-EPSILON);
@@ -98,6 +100,7 @@ describe("layoutTreeMap", () => {
     const rects = layoutTreeMap(tiles, PARENT.size);
 
     // THEN each block touches the next one along the address order
+    expect(rects).toHaveLength(64);
     for (let index = 0; index + 1 < rects.length; index += 1) {
       const current = rects[index];
       const next = rects[index + 1];

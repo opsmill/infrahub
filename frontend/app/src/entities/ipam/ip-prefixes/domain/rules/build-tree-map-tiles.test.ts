@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type {
   PrefixSize,
+  TreeMapFreeBlock,
   TreeMapTile,
 } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix-tree-map";
 import { buildTreeMapTiles } from "@/entities/ipam/ip-prefixes/domain/rules/build-tree-map-tiles";
-import { blockEnd, formatCidr } from "@/entities/ipam/ip-prefixes/domain/rules/prefix-size";
+import {
+  blockEnd,
+  formatCidr,
+  rangeToBlocks,
+} from "@/entities/ipam/ip-prefixes/domain/rules/prefix-size";
 
 import {
   generateSlash18ChildrenOfDemoSupernet,
@@ -267,26 +272,40 @@ describe("buildTreeMapTiles", () => {
   });
 
   it("handles IPv6 extremes exactly", () => {
-    // GIVEN a /32 with a /44 (at the cell depth), a /48 and a /128 child
+    // GIVEN a /32 with a /44 (at the cell depth), a /48 and a /128 child, and free blocks for the rest
     const parent = generateTreeMapParent({ cidr: "2001:db8::/32" });
     const children = [
       generateTreeMapChild({ cidr: "2001:db8::/44" }),
       generateTreeMapChild({ cidr: "2001:db8:1000::/48" }),
       generateTreeMapChild({ cidr: "2001:db8:2000::1/128" }),
     ];
-    const freeBlocks = [generateTreeMapFreeBlock({ cidr: "2001:db8:8000::/33" })];
+    const boundaries = [
+      parent.size.networkAddress,
+      ...children.flatMap((child) => [child.size.networkAddress, blockEnd(child.size)]),
+      blockEnd(parent.size),
+    ];
+    const freeBlocks: TreeMapFreeBlock[] = [];
+    for (let index = 0; index < boundaries.length; index += 2) {
+      const start = boundaries[index] ?? 0n;
+      const end = boundaries[index + 1] ?? 0n;
+      for (const size of rangeToBlocks(start, end, "ipv6")) {
+        freeBlocks.push(generateTreeMapFreeBlock({ cidr: formatCidr(size) }));
+      }
+    }
 
     // WHEN the tiles are built
     const tiles = buildTreeMapTiles({ parent, children, freeBlocks, totalChildCount: 3 });
 
     // THEN the /44 stays allocated, the smaller two land in their own /44 cells, and sums stay exact
-    expect(tiles.map((tile) => [tile.kind, formatCidr(tile.size)])).toEqual([
+    expect(
+      tiles.filter((tile) => tile.kind !== "free").map((tile) => [tile.kind, formatCidr(tile.size)])
+    ).toEqual([
       ["allocated", "2001:db8::/44"],
       ["aggregate-allocated", "2001:db8:1000::/44"],
       ["aggregate-allocated", "2001:db8:2000::/44"],
-      ["free", "2001:db8:8000::/33"],
     ]);
+    expect(tiles.at(-1)?.key).toBe("2001:db8:8000::/33");
     expectDisjoint(tiles);
-    expect(sumAddressCounts(tiles)).toBeLessThanOrEqual(2n ** 96n);
+    expect(sumAddressCounts(tiles)).toBe(parent.size.addressCount);
   });
 });
