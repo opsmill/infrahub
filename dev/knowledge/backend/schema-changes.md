@@ -4,9 +4,12 @@
 
 Every schema load and every dropdown or enum mutation that changes the schema of a branch stores a
 schema change: the list of operations it made, the time Infrahub applied it to the branch, and the
-status of each migration it ran. The `InfrahubSchemaChange` GraphQL query returns them, one branch
-at a time. The code and its Cypher are in `backend/infrahub/core/schema_change/`, and the GraphQL
-types, loaders and resolvers in the `schema_change.py` modules of `backend/infrahub/graphql/`.
+status of each migration it ran, linked to the operations that caused it. The `InfrahubSchemaChange`
+GraphQL query returns them, one branch at a time. The code and its Cypher are in
+`backend/infrahub/core/schema_change/`, and the GraphQL types, loaders and resolvers in the
+`schema_change.py` modules of `backend/infrahub/graphql/`. How the causes of a migration are
+calculated is in [Schema Change Causes](schema-change-causes.md); read it before adding or changing a
+step of schema processing.
 
 ## The records and their edges
 
@@ -20,6 +23,7 @@ change or its application.
 (SchemaChange)-[:SCHEMA_CHANGE_HAS_APPLICATION]->(SchemaChangeApplication)
 (SchemaChange)-[:SCHEMA_CHANGE_HAS_PARENT]->(SchemaChange)
 (SchemaChangeApplication)-[:SCHEMA_APPLICATION_HAS_MIGRATION]->(SchemaChangeMigration)
+(SchemaChangeOperation)-[:SCHEMA_OPERATION_CAUSED_MIGRATION {cause}]->(SchemaChangeMigration)
 ```
 
 - `SchemaChange`: the branch name as a `branch` property, the status, the source, the version, the
@@ -35,6 +39,10 @@ change or its application.
 - `SchemaChangeMigration`: one migration of the application, identified by its `position` in the
   list of migrations, because two migrations of one load can have the same name and schema path.
   The schema path is stored as its parts, without the schema ID.
+- `SCHEMA_OPERATION_CAUSED_MIGRATION`: from an operation to a migration record of the same schema
+  change, with `cause` set to `stated` or `derived`; at most one edge for each pair. A migration
+  record can have several, and one with none is a migration with no recorded cause. The edge is
+  never changed, and the migration records of a failed load keep theirs.
 
 The ID of every record is its `uuid` property, a time-ordered UUID that the repository generates,
 and the GraphQL `id` of the record. No query reads a Neo4j element ID.
@@ -50,8 +58,8 @@ Three range indexes in `core/graph/index.py` cover the property each query start
 adds every index in that file each time it starts, so an existing database gets them without a
 graph migration.
 
-- `SchemaChange(uuid)`: marking a schema change applied or failed, finding the parent, and the
-  pages of operations and applications.
+- `SchemaChange(uuid)`: marking a schema change applied or failed, finding the parent, the pages of
+  operations and applications, and the pages of the migration records that operations caused.
 - `SchemaChange(branch)`: the highest version of a branch, the list and the count of the history
   query, and the branch deletion. The records of the default branch are never deleted, so their
   number only grows.
@@ -69,11 +77,12 @@ branch select edges by their `branch` property. An edge without one is invisible
 - the rollback of a failed load deletes the schema and data it wrote at its timestamp, and leaves
   the records of that load, which then hold the error;
 - a merge and a rebase neither copy nor change the records of either branch;
-- the branch data deletion loops over `DatabaseEdgeType`, so the four edge types are kept out of it,
-  in `core/schema_change/enums.py::SchemaChangeEdgeType`.
+- the branch data deletion loops over `DatabaseEdgeType`, so the edge types of the records are kept
+  out of it, in `core/schema_change/enums.py::SchemaChangeEdgeType`.
 
 The branch of a record is the `branch` property of the `SchemaChange` vertex, and the history query
-and the branch deletion select by it.
+and the branch deletion select by it. An operation and the migration records it caused belong to one
+schema change, so the edge between them needs no branch of its own either.
 
 ## The repository and the reader
 
@@ -81,8 +90,11 @@ and the branch deletion select by it.
 records of a branch, with the `Query` classes of the same module:
 
 - `SchemaChangeCreateQuery`: a schema change, its operations and one application, in one statement.
-- `SchemaChangeMigrationCreateQuery`: the migration records of an application; it raises
-  `QueryError` when the application is not stored.
+- `SchemaChangeMigrationCreateQuery`: the migration records of an application, and in the same
+  statement one `SCHEMA_OPERATION_CAUSED_MIGRATION` edge for each cause of each record, from the
+  operation of the schema change at the position of the cause; it raises `QueryError` when the
+  application is not stored. A cause whose position is not stored creates no edge and leaves the
+  record as it is, because the edges are created inside a subquery that returns nothing.
 - `SchemaChangeMigrationStatusUpdateQuery`: the status, the result and the errors of the migration
   records at the positions given.
 - `SchemaChangeMarkAppliedQuery` and `SchemaChangeMarkFailedQuery`: the final status of a schema
@@ -97,9 +109,12 @@ error runs again, with the retry settings of the database. Inside a transaction 
 again, because a failed statement aborts the transaction and only its owner can run it again.
 
 `history_reader.py::SchemaChangeHistoryReader` holds the paged reads of the history query, with
-`SchemaChangeListQuery`, `SchemaChangeCountQuery` and the three subclasses of `RecordPageQuery`
+`SchemaChangeListQuery`, `SchemaChangeCountQuery`, the three subclasses of `RecordPageQuery`
 (`SchemaChangeOperationPageQuery`, `SchemaChangeApplicationPageQuery`,
-`SchemaChangeMigrationPageQuery`). `core/schema_change/factory.py` builds both.
+`SchemaChangeMigrationPageQuery`), and `SchemaOperationMigrationPageQuery`, which
+`list_operation_migrations` runs for the migration records that operations caused. An operation has
+no ID of its own in these reads: `SchemaOperationKey` is the ID of its schema change and its
+position. `core/schema_change/factory.py` builds both.
 
 ## How a load, a check and a mutation build their schema
 
@@ -231,13 +246,16 @@ progress and are best effort.
    the operations, at the timestamp the coordinator then uses for every write. The records take that
    timestamp as their `created_at`, so an applied schema change has `created_at` equal to `applied_at`,
    and a load takes it inside the schema lock, so `created_at` keeps the order of the versions.
-   When it fails, the load fails before it changes anything.
+   When it fails, the load fails before it changes anything. Once it returns, the runner logs a
+   warning for each migration of the candidate that has no cause.
 2. The coordinator receives the application ID and puts it in `SchemaApplyMigrationData`. The flow
    `core/migrations/schema/tasks.py::schema_apply_migrations` builds a `MigrationRecorder` with
    `build_migration_recorder`, writing through a database session of its own. The positions sort the
    migrations by phase, then by schema path, then by migration name, because the diff gives them in
    the order of a set; the positions are then the same each time a load runs, and the records list
-   in the order the phases run. It creates one `waiting` record for each migration, sets a record to
+   in the order the phases run. It creates one `waiting` record for each migration, with the edges
+   from the operations that caused it (the `causes` of each migration travel in
+   `SchemaApplyMigrationData`), sets a record to
    `running` when its migration starts, and sets it to `applied` or `failed` when that migration
    ends. A record write that fails after its retries is logged, and the migrations go on.
 3. `complete` runs as the final step of the coordinator (`SchemaUpdateFinalStep`), after the schema
@@ -405,7 +423,8 @@ code renumbers the schema changes of a branch.
 `SchemaChangeDeleteByBranchQuery` selects the schema changes by their `branch` property and deletes,
 in this order, their migration records, their operations, their applications, and the schema
 changes, each through a fixed pattern from the schema change, in
-`CALL { ... } IN TRANSACTIONS OF $batch_size ROWS`. Each batch commits on its own, so the size of a
+`CALL { ... } IN TRANSACTIONS OF $batch_size ROWS`. `DETACH DELETE` removes the edges from the
+operations to the migration records with them. Each batch commits on its own, so the size of a
 transaction does not depend on the number of operations of one schema change. A deletion that stops
 part way leaves no record that its schema change does not reach, and running it again deletes the
 rest. `IN TRANSACTIONS` needs an auto-commit transaction, which is how the deleter runs its queries.
@@ -423,15 +442,19 @@ and apply their schema change under the global schema lock, so on one branch thi
 of the versions. It pages them with `limit` (default 10, maximum 50) and `offset`. A `status` filter
 that is an empty list returns no schema change. A request that selects `edges` runs the list query and the count
 query, and a request that selects only `count` runs the count query alone.
-Three nested fields are paged the same way, with a `count` of all their records:
+Four nested fields are paged the same way, with a `count` of all their records:
 
 - `operations` of a schema change, by position: default 50, maximum 500;
 - `applications` of a schema change, by `at`, then `uuid`: default 10, maximum 50;
-- `migrations` of an application, by position: default 50, maximum 500.
+- `migrations` of an application, by position: default 50, maximum 500;
+- `migrations` of an operation, by the `at` of the application, then its `uuid`, then the position
+  of the migration: default 50, maximum 500. Each edge holds the `cause`, `STATED` or `DERIVED`. A
+  migration with no recorded cause is listed under its application only.
 
 They resolve through the loaders of `graphql/loaders/schema_change.py`: one loader for each field
 and page of a request, so the records of every parent on the page that asks for the same page come
-from one query. Each loader opens a read-only session of its own, because graphql-core resolves the
+from one query. The migrations of the operations of every schema change on the page therefore come
+from one `SchemaOperationMigrationPageQuery`, which starts from the `uuid` of each schema change. Each loader opens a read-only session of its own, because graphql-core resolves the
 nested fields concurrently. The GraphQL types do not expose `format_version` of a schema change or
 `nbr_migrations_executed` of a migration record, which the database holds.
 

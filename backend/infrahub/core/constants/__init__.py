@@ -363,6 +363,22 @@ class SchemaPathType(InfrahubStringEnum):
     RELATIONSHIP = "relationship"
 
 
+class SchemaOperationCause(InfrahubStringEnum):
+    """Whether an operation sets the value that a schema update acts on, or only a value that the schema derives it from."""
+
+    STATED = "stated"
+    DERIVED = "derived"
+
+
+# The schema updates whose name is not built from the property of their schema path.
+SCHEMA_UPDATE_NODE_REMOVE = "node.remove"
+SCHEMA_UPDATE_NODE_INHERIT_FROM_UPDATE = "node.inherit_from.update"
+SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD = "node.attribute.add"
+SCHEMA_UPDATE_NODE_RELATIONSHIP_ADD = "node.relationship.add"
+SCHEMA_UPDATE_NODE_ATTRIBUTE_REMOVE = "node.attribute.remove"
+SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE = "node.relationship.remove"
+
+
 class PathType(InfrahubStringEnum):
     NODE = "node"
     ATTRIBUTE = "attribute"
