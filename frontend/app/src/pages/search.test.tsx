@@ -539,6 +539,20 @@ describe("SearchPage", () => {
       .toHaveAttribute("href", "/objects/BuiltinTag/tag-1");
   });
 
+  test("cuts a long object name short and keeps its kind label whole", async () => {
+    // GIVEN
+    const longName = `tag-${"x".repeat(300)}`;
+    respondWith({ batches: [{ matchingObjects: [{ id: longName, kind: "BuiltinTag" }] }] });
+
+    // WHEN
+    const component = await renderAt("/search?q=tag");
+
+    // THEN
+    const kindLabel = component.getByTitle("Tag", { exact: true });
+    await expect.element(kindLabel).toBeVisible();
+    expect(kindLabel.element().scrollWidth).toBeLessThanOrEqual(kindLabel.element().clientWidth);
+  });
+
   test("lists the prefixes that contain a searched IP address", async () => {
     // GIVEN
     respondWith({

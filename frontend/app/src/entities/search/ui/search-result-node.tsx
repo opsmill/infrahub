@@ -131,9 +131,9 @@ const SearchResultNodeIcon = ({ schema }: { schema: ModelSchema }) => (
   />
 );
 
-// The kind is cut short first, because the node name identifies the row.
+// The kind keeps its width up to half of the row, so a long node name is cut short before the kind disappears.
 const SearchResultNodeKind = ({ schema }: { schema: ModelSchema }) => (
-  <Row className="min-w-0 max-w-1/2 gap-1">
+  <Row className="min-w-0 max-w-1/2 shrink-0 gap-1">
     <Badge variant="blue" className="shrink-0 py-0 text-xxs">
       {schema.namespace}
     </Badge>
