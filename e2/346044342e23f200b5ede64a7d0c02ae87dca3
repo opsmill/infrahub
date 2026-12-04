@@ -1,0 +1,24 @@
+backend/infrahub/core/schema/manager.py
+  s_c5b95dae09e0b0::t_4f4c5c0a4a26e8 35
+  s_c5b95dae09e0b0::t_5626e1909be8cd 1036-1048
+backend/tests/component/tasks/test_registry.py
+  s_c5b95dae09e0b0::t_abe3866c09784c 9,16-17,112-156
+dev/knowledge/backend/merge-failure-recovery.md
+  s_c5b95dae09e0b0::t_f62e328f7bc3f9 119-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2346044342e23f200b5ede64a7d0c02ae87dca3",
+  "prompts": {},
+  "sessions": {
+    "s_c5b95dae09e0b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77cc3c73-33b5-49dd-8f29-89d7684cba14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
