@@ -192,7 +192,7 @@ We are working on a more robust solution to handle large migrations without hitt
 
 ### A branch fails to rebase during the upgrade
 
-When a branch fails to rebase, the upgrade logs `Rebased branch '<name>' (ID: ...) FAILED` and continues with the next branch. A branch with conflicts against the default branch fails before Infrahub changes any data on it. The branch stays in the `NEED_UPGRADE_REBASE` state, and Infrahub does not allow you to merge it.
+When a branch fails validation or its migrations during the rebase, the upgrade logs `Rebased branch '<name>' (ID: ...) FAILED` and continues with the next branch. Other errors, such as reaching the Neo4j transaction memory limit, stop the upgrade with an error, and the remaining branches are not rebased. A branch with conflicts against the default branch fails before Infrahub changes any data on it. The branch stays in the `NEED_UPGRADE_REBASE` state, and Infrahub does not allow you to merge it.
 
 To retry the rebase:
 
