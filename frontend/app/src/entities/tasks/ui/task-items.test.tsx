@@ -141,6 +141,32 @@ describe("TaskItems", () => {
       .toHaveAttribute("href", "/tasks/task-1");
   });
 
+  test("says that internal flow runs are hidden while no type is set", async () => {
+    // GIVEN
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
+
+    // WHEN
+    const component = await render(<TaskItems />);
+
+    // THEN
+    await expect.element(component.getByText("Most internal runs are hidden")).toBeVisible();
+  });
+
+  test("leaves out the hidden runs note once a type is set", async () => {
+    // GIVEN
+    setUrlFilters([typeFilter]);
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
+
+    // WHEN
+    const component = await render(<TaskItems />);
+
+    // THEN
+    await expect.element(component.getByRole("link", { name: "Clean up deadlocks" })).toBeVisible();
+    await expect
+      .element(component.getByText("Most internal runs are hidden"))
+      .not.toBeInTheDocument();
+  });
+
   test("says that no task matches when the filters leave none", async () => {
     // GIVEN
     setUrlFilters([typeFilter]);

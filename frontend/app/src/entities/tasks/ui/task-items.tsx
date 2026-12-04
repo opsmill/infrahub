@@ -1,4 +1,6 @@
+import { Tooltip } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
+import { InfoIcon } from "lucide-react";
 import { useLocation } from "react-router";
 
 import { constructPath } from "@/shared/api/rest/fetch";
@@ -30,6 +32,9 @@ import {
 import { useTaskListFilters } from "@/entities/tasks/ui/use-task-list-filters";
 
 const REFRESHED_QUERY_KEYS = [tasksQueryKeys.all];
+
+const HIDDEN_INTERNAL_RUNS_DETAILS =
+  "Scheduled flow runs and most other internal flow runs are hidden. Set Type to Internal to view them.";
 
 interface TaskItemsProps {
   relatedNodeId?: string;
@@ -67,6 +72,7 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
             filterConditions={TASK_FILTER_CONDITIONS}
             filters={filters}
           />
+          {!requestFilters.workflowType && <HiddenInternalRunsNote />}
         </Row>
 
         <ActiveFilterTags
@@ -87,6 +93,18 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         hasFilters={filters.length > 0}
       />
     </>
+  );
+}
+
+// With no type selected, the task request leaves out the runs that do not carry the Infrahub tag.
+function HiddenInternalRunsNote() {
+  return (
+    <Tooltip message={HIDDEN_INTERNAL_RUNS_DETAILS} nonInteractiveTrigger>
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-foreground-muted text-sm">
+        <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
+        Most internal runs are hidden
+      </span>
+    </Tooltip>
   );
 }
 
