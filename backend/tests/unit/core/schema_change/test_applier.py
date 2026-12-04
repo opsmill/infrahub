@@ -1,7 +1,10 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
+from pydantic import JsonValue
 
+from infrahub.core.schema import AttributeSchema
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -389,6 +392,154 @@ def test_the_same_target_and_operations_give_the_same_hash(equivalence_base_sche
     assert first.get_hash() != equivalence_base_schema.get_hash()
     assert second.get_hash() == first.get_hash()
     assert second.to_dict() == first.to_dict()
+
+
+VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP = "members"
+
+
+def _device_attribute_property(element_name: str, property_name: str, value: JsonValue) -> SchemaOperation:
+    return SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+        kind=TestKind.DEVICE,
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name=element_name,
+        property_name=property_name,
+        value=value,
+        previous_value=None,
+    )
+
+
+@pytest.fixture(scope="module")
+def schema_with_clearable_values(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with a value in every field that a schema file can clear with null."""
+    return SchemaChangeApplier().apply(
+        target_schema=equivalence_base_schema,
+        operations=[
+            _device_attribute_property("manufacturer", "parameters.regex", "^[A-Z]"),
+            _device_attribute_property("manufacturer", "parameters.min_length", 2),
+            _device_attribute_property("manufacturer", "parameters.max_length", 50),
+            _device_attribute_property("part_number", "read_only", True),
+            _device_attribute_property(
+                "part_number", "computed_attribute", {"kind": "Jinja2", "jinja2_template": "{{ name__value }}"}
+            ),
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_ADD,
+                kind=TestKind.VIRTUAL_INTERFACE,
+                section=SchemaOperationSection.RELATIONSHIPS,
+                element_name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                value={
+                    "name": VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                    "peer": TestKind.PHYSICAL_INTERFACE,
+                    "kind": "Component",
+                    "cardinality": "many",
+                    "optional": True,
+                    "common_parent": "device",
+                },
+            ),
+        ],
+        default_branch_schema=equivalence_base_schema,
+    )
+
+
+@dataclass(frozen=True)
+class NullPropertyCase:
+    name: str
+    operations: list[SchemaOperation]
+    read_values: Callable[[SchemaBranch], tuple[object, ...]]
+
+
+def _device_attribute(schema: SchemaBranch, name: str) -> AttributeSchema:
+    return schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute(name=name)
+
+
+NULL_PROPERTY_CASES: list[NullPropertyCase] = [
+    NullPropertyCase(
+        name="parameters_regex_and_deprecated_regex",
+        operations=[
+            _device_attribute_property("manufacturer", "parameters.regex", None),
+            _device_attribute_property("manufacturer", "regex", None),
+        ],
+        read_values=lambda schema: (
+            _device_attribute(schema, "manufacturer").parameters.model_dump()["regex"],
+            _device_attribute(schema, "manufacturer").regex,
+        ),
+    ),
+    NullPropertyCase(
+        name="parameters_min_length_and_deprecated_min_length",
+        operations=[
+            _device_attribute_property("manufacturer", "parameters.min_length", None),
+            _device_attribute_property("manufacturer", "min_length", None),
+        ],
+        read_values=lambda schema: (
+            _device_attribute(schema, "manufacturer").parameters.model_dump()["min_length"],
+            _device_attribute(schema, "manufacturer").min_length,
+        ),
+    ),
+    NullPropertyCase(
+        name="parameters_max_length_and_deprecated_max_length",
+        operations=[
+            _device_attribute_property("manufacturer", "parameters.max_length", None),
+            _device_attribute_property("manufacturer", "max_length", None),
+        ],
+        read_values=lambda schema: (
+            _device_attribute(schema, "manufacturer").parameters.model_dump()["max_length"],
+            _device_attribute(schema, "manufacturer").max_length,
+        ),
+    ),
+    NullPropertyCase(
+        name="default_value",
+        operations=[_device_attribute_property("height", "default_value", None)],
+        read_values=lambda schema: (_device_attribute(schema, "height").default_value,),
+    ),
+    NullPropertyCase(
+        name="computed_attribute",
+        operations=[
+            _device_attribute_property("part_number", "computed_attribute", None),
+            _device_attribute_property("part_number", "read_only", False),
+        ],
+        read_values=lambda schema: (_device_attribute(schema, "part_number").computed_attribute,),
+    ),
+    NullPropertyCase(
+        name="enum",
+        operations=[_device_attribute_property("airflow", "enum", None)],
+        read_values=lambda schema: (_device_attribute(schema, "airflow").enum,),
+    ),
+    NullPropertyCase(
+        name="common_parent",
+        operations=[
+            SchemaOperation(
+                operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                kind=TestKind.VIRTUAL_INTERFACE,
+                section=SchemaOperationSection.RELATIONSHIPS,
+                element_name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP,
+                property_name="common_parent",
+                value=None,
+                previous_value="device",
+            )
+        ],
+        read_values=lambda schema: (
+            schema.get(name=TestKind.VIRTUAL_INTERFACE, duplicate=False)
+            .get_relationship(name=VIRTUAL_INTERFACE_MEMBERS_RELATIONSHIP)
+            .common_parent,
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in NULL_PROPERTY_CASES])
+def test_an_element_property_set_to_null_clears_the_field(
+    test_case: NullPropertyCase, schema_with_clearable_values: SchemaBranch
+) -> None:
+    values_before = test_case.read_values(schema_with_clearable_values)
+
+    applied = SchemaChangeApplier().apply(
+        target_schema=schema_with_clearable_values,
+        operations=test_case.operations,
+        default_branch_schema=schema_with_clearable_values,
+    )
+
+    assert all(value is not None for value in values_before)
+    assert test_case.read_values(applied) == (None,) * len(values_before)
 
 
 def test_the_shared_schema_is_unchanged_after_the_module(

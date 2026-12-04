@@ -47,7 +47,9 @@ from infrahub.core.diff.model.path import NodeDiffFieldSummary
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.integrity.object_conflict.conflict_recorder import ObjectConflictValidatorRecorder
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.constraints import build_merge_constraint_result, gather_conflicted_fields
+from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.protocols import CoreDataCheck, CoreGenericAccount, CoreValidator
 from infrahub.core.protocols import CoreProposedChange as InternalCoreProposedChange
 from infrahub.core.regeneration.definitions import GATHER_ARTIFACT_DEFINITIONS, parse_artifact_definitions
@@ -545,12 +547,25 @@ async def run_proposed_change_schema_integrity_check(model: RequestProposedChang
     await add_tags(branches=[model.source_branch], nodes=[model.proposed_change])
 
     database = await get_database()
+    component_registry = get_component_registry()
+    source_branch = registry.get_branch_from_registry(branch=model.source_branch)
+    destination_branch = registry.get_branch_from_registry(branch=model.destination_branch)
+    async with database.start_session(read_only=True) as analyzer_db:
+        schema_analyzer = MergeSchemaAnalyzer(
+            db=analyzer_db,
+            source_branch=source_branch,
+            destination_branch=destination_branch,
+            diff_repository=await component_registry.get_component(
+                DiffRepository, db=analyzer_db, branch=source_branch
+            ),
+            schema_manager=registry.schema,
+            cleared_value_resolver=ClearedValueResolver(),
+        )
 
-    source_schema = registry.schema.get_schema_branch(name=model.source_branch).duplicate()
-    dest_schema = registry.schema.get_schema_branch(name=model.destination_branch).duplicate()
-
-    candidate_schema = dest_schema.duplicate()
-    candidate_schema.update(schema=source_schema)
+        dest_schema = schema_analyzer.destination_schema
+        candidate_schema = await schema_analyzer.get_candidate_schema_for_check(
+            schemas_differ=schema_analyzer.source_schema.get_hash() != dest_schema.get_hash()
+        )
 
     try:
         candidate_schema.duplicate().process(
@@ -583,7 +598,6 @@ async def run_proposed_change_schema_integrity_check(model: RequestProposedChang
     validation_result = dest_schema.validate_update(other=candidate_schema, diff=schema_diff)
 
     diff_summary = await get_diff_summary_cache(pipeline_id=model.branch_diff.pipeline_id)
-    source_branch = registry.get_branch_from_registry(branch=model.source_branch)
     constraints_from_data_diff = await _get_proposed_change_schema_integrity_constraints(
         db=database, schema=candidate_schema, diff_summary=diff_summary, branch=source_branch
     )
@@ -606,7 +620,6 @@ async def run_proposed_change_schema_integrity_check(model: RequestProposedChang
         )
     )
 
-    component_registry = get_component_registry()
     async with database.start_session() as db:
         diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
         conflicted_fields = await gather_conflicted_fields(

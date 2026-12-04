@@ -1,12 +1,23 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 
 from infrahub.core.constants import BranchSupportType, HashableModelState, SchemaPathType, UpdateValidationErrorType
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema import AttributeSchema, DropdownChoice, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema import (
+    AttributeSchema,
+    DropdownChoice,
+    GenericSchema,
+    NodeSchema,
+    SchemaRoot,
+    SchemaWarning,
+    SchemaWarningKind,
+    SchemaWarningType,
+)
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
@@ -25,6 +36,9 @@ from infrahub.exceptions import (
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
     BASE_NAMESPACE,
+    BOUNDS_POOL_ATTRIBUTE,
+    COUNTER_KIND,
+    MANUFACTURER_PARAMETERS,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
     FixedOperationsBuilder,
@@ -35,6 +49,8 @@ from tests.unit.core.schema_change.helpers import (
     base_node_definition,
     build_base_schema_root,
     build_direct_load_result,
+    node_file_payload,
+    schema_file_with_nulls,
     summarize_load_result,
 )
 
@@ -213,7 +229,9 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 ) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
     )
 
     candidate = builder.from_schema_root(
@@ -231,7 +249,9 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
     )
 
     candidate = builder.from_schema_root(
@@ -533,7 +553,9 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
 ) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
     )
 
     with pytest.raises(SchemaNameReusedError, match=rf"^{re.escape(test_case.expected_message)}$"):
@@ -551,7 +573,9 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 ) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
     )
     tag = base_node_definition(TestKind.TAG)
     tag.id = UNKNOWN_KIND_ID
@@ -574,7 +598,9 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> None:
     applier = RecordingSchemaChangeApplier()
     builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(), applier=applier, comparer=SchemaCandidateComparer()
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
     )
 
     candidate = builder.from_operations(
@@ -722,3 +748,141 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
             value={"name": "color", "kind": "Text", "optional": True, "order_weight": 1000},
         )
     ]
+
+
+def _builder_with_recording_applier() -> tuple[SchemaCandidateBuilder, RecordingSchemaChangeApplier]:
+    applier = RecordingSchemaChangeApplier()
+    builder = SchemaCandidateBuilder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+    )
+    return builder, applier
+
+
+def _kept_value(field_path: str, kind: str, field: str) -> SchemaWarning:
+    return SchemaWarning(
+        type=SchemaWarningType.KEPT_VALUE,
+        kinds=[SchemaWarningKind(kind=kind, field=field)],
+        message=f"'{field_path}' is not in the file and keeps its stored value, set it to null to remove it",
+    )
+
+
+def test_a_null_on_a_parameter_gives_a_candidate_without_its_value(clearable_values_schema: SchemaBranch) -> None:
+    schema_root, clears = schema_file_with_nulls(
+        node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "manufacturer", "kind": "Text", "parameters": {"regex": None}}]
+        )
+    )
+    builder, applier = _builder_with_recording_applier()
+
+    candidate = builder.from_schema_root(
+        branch_schema=clearable_values_schema,
+        schema_root=schema_root,
+        default_branch_schema=clearable_values_schema,
+        clears=clears,
+    )
+
+    manufacturer = candidate.schema.get(name=TestKind.DEVICE, duplicate=False).get_attribute(name="manufacturer")
+    assert len(applier.calls) == 1
+    assert (manufacturer.parameters.model_dump(include={"regex", "min_length"}), manufacturer.regex) == (
+        {"regex": None, "min_length": MANUFACTURER_PARAMETERS["min_length"]},
+        None,
+    )
+    assert candidate.warnings == [
+        _kept_value("parameters.max_length", TestKind.DEVICE, "manufacturer"),
+        _kept_value("parameters.min_length", TestKind.DEVICE, "manufacturer"),
+    ]
+
+
+def test_a_candidate_built_from_operations_has_no_warnings(equivalence_base_schema: SchemaBranch) -> None:
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=RELABEL_ATTRIBUTE_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    assert candidate.warnings == []
+
+
+@dataclass(frozen=True)
+class UnchangedLoadCase:
+    name: str
+    payload: dict[str, Any]
+    expected_warnings: list[SchemaWarning]
+    parsed_payload: dict[str, Any] | None = None
+    """The file as the load API parses it, when its model defaults state a key that the file leaves out."""
+
+
+UNCHANGED_LOAD_CASES = [
+    UnchangedLoadCase(
+        name="ignored_null_on_a_node_field",
+        payload=node_file_payload(TestKind.DEVICE, human_friendly_id=None),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=TestKind.DEVICE, field=None)],
+                message="'human_friendly_id' cannot be cleared with null, the submitted value is ignored",
+            )
+        ],
+    ),
+    UnchangedLoadCase(
+        name="null_on_number_pool_parameters",
+        payload=node_file_payload(
+            COUNTER_KIND,
+            attributes=[{"name": BOUNDS_POOL_ATTRIBUTE, "kind": "NumberPool", "read_only": True, "parameters": None}],
+        ),
+        expected_warnings=[
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=COUNTER_KIND, field=BOUNDS_POOL_ATTRIBUTE)],
+                message=(
+                    f"The parameters of the NumberPool attribute '{BOUNDS_POOL_ATTRIBUTE}' cannot be cleared, "
+                    "the submitted value is ignored"
+                ),
+            )
+        ],
+    ),
+    UnchangedLoadCase(
+        name="null_on_a_field_that_was_never_set",
+        payload=node_file_payload(
+            TestKind.DEVICE, attributes=[{"name": "name", "kind": "Text", "default_value": None}]
+        ),
+        expected_warnings=[],
+    ),
+    UnchangedLoadCase(
+        name="attribute_without_its_optional_key",
+        payload=node_file_payload(TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text"}]),
+        parsed_payload=node_file_payload(
+            TestKind.SFP, attributes=[{"name": "part_number", "kind": "Text", "optional": False}]
+        ),
+        expected_warnings=[],
+    ),
+    UnchangedLoadCase(
+        name="stored_regex_left_out_of_the_file",
+        payload=node_file_payload(TestKind.SFP, attributes=[{"name": "serial_number", "kind": "Text"}]),
+        expected_warnings=[_kept_value("parameters.regex", TestKind.SFP, "serial_number")],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", UNCHANGED_LOAD_CASES, ids=lambda case: case.name)
+def test_a_file_whose_nulls_change_nothing_applies_no_operation_and_returns_its_warnings(
+    clearable_values_schema: SchemaBranch, test_case: UnchangedLoadCase
+) -> None:
+    schema_root, clears = schema_file_with_nulls(test_case.payload)
+    if test_case.parsed_payload is not None:
+        schema_root = SchemaRoot.model_validate(test_case.parsed_payload)
+    builder, applier = _builder_with_recording_applier()
+
+    candidate = builder.from_schema_root(
+        branch_schema=clearable_values_schema,
+        schema_root=schema_root,
+        default_branch_schema=clearable_values_schema,
+        clears=clears,
+    )
+
+    assert applier.calls == []
+    assert candidate.operations == []
+    assert candidate.validation.diff.all == []
+    assert candidate.warnings == test_case.expected_warnings

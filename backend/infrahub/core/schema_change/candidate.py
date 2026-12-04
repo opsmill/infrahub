@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.models import SchemaUpdateValidationResult
-    from infrahub.core.schema import SchemaRoot
+    from infrahub.core.schema import SchemaRoot, SchemaWarning
+    from infrahub.core.schema.cleared_fields import SchemaFieldClears
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.applier import SchemaChangeApplier
     from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
@@ -35,6 +36,9 @@ class SchemaCandidate:
 
     validation: SchemaUpdateValidationResult
     """The diff from the branch schema to `schema`, and the migrations, constraints and errors calculated from it."""
+
+    warnings: list[SchemaWarning]
+    """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
 
 
 class SchemaCandidateBuilder:
@@ -61,6 +65,7 @@ class SchemaCandidateBuilder:
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
         enforce_update_support: bool = True,
+        clears: SchemaFieldClears | None = None,
     ) -> SchemaCandidate:
         """Build the candidate of a schema file from the operations it makes; `branch_schema` is unchanged.
 
@@ -68,7 +73,7 @@ class SchemaCandidateBuilder:
         over the branch schema, kind by kind. A schema file that changes nothing gives no operation, so its candidate
         is the schema file laid over the branch schema, with nothing applied or compared. With `enforce_update_support`
         off, a change to a property that has no migration is not an error, and it gets no migration and no constraint
-        check.
+        check. `clears` holds the fields that the schema file sets to null, which the candidate holds as never set.
 
         Raises:
             ValueError: When the schema file cannot be laid over the branch schema, or when the candidate removes a
@@ -87,7 +92,10 @@ class SchemaCandidateBuilder:
         self._refuse_an_unknown_id_for_an_existing_kind(branch_schema=branch_schema, schema_root=schema_root)
         self._refuse_a_new_kind_under_a_renamed_kind(branch_schema=branch_schema, schema_root=schema_root)
         build_result = self.operation_builder.build(
-            branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=default_branch_schema
+            branch_schema=branch_schema,
+            schema_root=schema_root,
+            default_branch_schema=default_branch_schema,
+            clears=clears,
         )
         if not build_result.diff.all and not build_result.operations:
             # Applying no operation rebuilds the branch schema, which the direct load equals when the diff is empty.
@@ -96,6 +104,7 @@ class SchemaCandidateBuilder:
                 operations=[],
                 schema=build_result.direct_load_schema,
                 enforce_update_support=enforce_update_support,
+                warnings=build_result.warnings,
             )
         self._refuse_a_reused_name(branch_schema=branch_schema, operations=build_result.operations)
         try:
@@ -122,6 +131,7 @@ class SchemaCandidateBuilder:
             operations=build_result.operations,
             schema=schema,
             enforce_update_support=enforce_update_support,
+            warnings=build_result.warnings,
         )
 
     def from_operations(
@@ -145,7 +155,7 @@ class SchemaCandidateBuilder:
             target_schema=branch_schema, operations=operations, default_branch_schema=default_branch_schema
         )
         return self._validate(
-            branch_schema=branch_schema, operations=operations, schema=schema, enforce_update_support=True
+            branch_schema=branch_schema, operations=operations, schema=schema, enforce_update_support=True, warnings=[]
         )
 
     def _refuse_an_unknown_id_for_an_existing_kind(
@@ -235,10 +245,11 @@ class SchemaCandidateBuilder:
         operations: Sequence[SchemaOperation],
         schema: SchemaBranch,
         enforce_update_support: bool,
+        warnings: list[SchemaWarning],
     ) -> SchemaCandidate:
         diff = branch_schema.diff(other=schema)
         schema.validate_node_deletions(diff=diff)
         validation = branch_schema.validate_update(
             other=schema, diff=diff, enforce_update_support=enforce_update_support
         )
-        return SchemaCandidate(operations=list(operations), schema=schema, validation=validation)
+        return SchemaCandidate(operations=list(operations), schema=schema, validation=validation, warnings=warnings)

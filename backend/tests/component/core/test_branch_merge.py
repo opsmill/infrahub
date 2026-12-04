@@ -6,6 +6,7 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.node import Node
@@ -28,6 +29,7 @@ async def _get_schema_analyzer(
         destination_branch=destination_branch,
         diff_repository=diff_repository,
         schema_manager=registry.schema,
+        cleared_value_resolver=ClearedValueResolver(),
     )
 
 
@@ -324,7 +326,7 @@ async def test_source_validations_hold_the_branch_changes_with_their_migration_v
     schema_analyzer = await _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
 
     validations = await schema_analyzer.calculate_source_validations(
-        target_schema=schema_analyzer.get_candidate_schema()
+        target_schema=await schema_analyzer.get_candidate_schema(schemas_differ=True)
     )
 
     assert sorted(

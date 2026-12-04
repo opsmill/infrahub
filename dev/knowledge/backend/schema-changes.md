@@ -130,6 +130,10 @@ through `api/schema.py::build_candidate_from_schemas`:
    operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:
    a field that no file states stays unset and gives no operation.
+   After laying the file over the copy, the builder runs `SchemaFieldClearer` on it, which clears
+   each allow-listed field that the file sets to `null` and sets `optional` from the file or the
+   stored value; the builder counts each cleared path as stated, so it gives an operation (see
+   [schema-load.md](schema-load.md)).
    That processed copy is the direct-load schema. When its diff is empty, the file gives no operation,
    and `from_schema_root` returns the direct-load schema as the candidate without steps 4 to 6:
    applying no operation would rebuild the branch schema, which the direct-load schema equals. A

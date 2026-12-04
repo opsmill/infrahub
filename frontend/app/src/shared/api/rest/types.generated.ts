@@ -4297,7 +4297,7 @@ export interface components {
          * SchemaWarningType
          * @enum {string}
          */
-        SchemaWarningType: "deprecation";
+        SchemaWarningType: "deprecation" | "ignored_value" | "kept_value";
         /** SchemasLoadAPI */
         SchemasLoadAPI: {
             /** Schemas */

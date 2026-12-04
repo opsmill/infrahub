@@ -51,6 +51,7 @@ The new warnings use two new values of `type`: `ignored_value` for a submitted `
 |-------------|--------|---------|-----------|
 | FR-006, one warning per field name | `ignored_value` | every `{kind, field}` that set the field to `null`; `field` is the attribute or relationship name, or empty for a field of the node or generic | `'<field>' cannot be cleared with null, the submitted value is ignored` |
 | FR-004, NumberPool | `ignored_value` | `{kind, field: <attribute>}` | `The parameters of the NumberPool attribute '<attribute>' cannot be cleared, the submitted value is ignored` |
+| FR-001, a `null` on the node's copy of an inherited attribute or relationship | `ignored_value` | `{kind, field: <element>}` | `The attribute '<element>' is inherited from a generic and can be cleared only on the generic, the submitted value is ignored` (`relationship` for a relationship) |
 | FR-012, one warning per field path | `kept_value` | every `{kind, field}` whose attribute or relationship keeps a stored value for that path | `'<field path>' is not in the file and keeps its stored value, set it to null to remove it`, where the field path is for example `parameters.regex` or `default_value` |
 
 Example warning after loading a file that lists the attribute `name` without its `regex` key, while a regex is stored:
@@ -85,8 +86,8 @@ The schema diff in the response lists each cleared field under `changed` for its
 
 ## Git repository sync task log
 
-`InfrahubRepositoryIntegrator.import_schema_files` logs each response warning that its own validation has not already logged (the read-only field warnings) at warning level, after its own validation warnings and before the "loaded successfully" lines. Planned format:
+`InfrahubRepositoryIntegrator.import_schema_files` logs each response warning that its own validation has not already logged (the read-only field warnings) at warning level, after its own validation warnings and before the "loaded successfully" lines. The message is not quoted, because each warning message already quotes the field it names. Format:
 
 ```text
-WARNING  schema load: '<message>' (<kind>.<field>, …)
+WARNING  schema load: <message> (<kind>.<field>, …)
 ```

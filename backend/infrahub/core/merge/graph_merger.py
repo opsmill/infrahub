@@ -116,12 +116,13 @@ class GraphMerger:
             MergeConstraintsViolatedError: When the merged state would violate a constraint.
 
         """
-        candidate_schema = self.schema_analyzer.get_candidate_schema()
         # Gate on the freshly-recomputed diff (same check the migration calculation uses) rather than
         # the branch's cached schema-hash flag, so a schema change is never missed at merge time.
+        has_schema_changes = await self.schema_analyzer.has_schema_changes()
+        candidate_schema = await self.schema_analyzer.get_candidate_schema(schemas_differ=has_schema_changes)
         schema_diff_constraints: list[SchemaUpdateConstraintInfo] = []
         source_constraints: list[SchemaUpdateConstraintInfo] = []
-        if await self.schema_analyzer.has_schema_changes():
+        if has_schema_changes:
             schema_diff_constraints = await self.schema_analyzer.calculate_validations(target_schema=candidate_schema)
             source_constraints = await self.schema_analyzer.calculate_source_validations(target_schema=candidate_schema)
         result = await self.constraint_validator.validate(
