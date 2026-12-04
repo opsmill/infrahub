@@ -1,0 +1,25 @@
+backend/infrahub/api/schema.py
+  s_fb93ba73175985::t_fccdaf4d9821a0 431,449,468,483,491,497
+backend/infrahub/graphql/mutations/schema.py
+  s_fb93ba73175985::t_617e40359c2837 320,342-345,353,359
+backend/tests/component/api/test_40_schema.py
+  s_fb93ba73175985::t_a3f4666cf00247 823-837,899-924
+backend/tests/component/graphql/mutations/test_schema.py
+  s_fb93ba73175985::t_c791248a2918e2 546-552,644-675
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2b5f17d115ebda7cc791421cc3926bfef08555a",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
