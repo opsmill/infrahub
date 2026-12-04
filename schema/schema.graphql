@@ -1030,6 +1030,10 @@ type CoreArtifact implements CoreNode & CoreTaskTarget {
   content_type: TextAttribute
   definition: NestedEdgedCoreArtifactDefinition!
   display_label: String
+  """
+  Whether the stored file of the artifact is encrypted, and whether it can be read with the current key
+  """
+  encryption: TextAttribute
   """Human friendly identifier"""
   hfid: [String!]
   """Unique identifier"""
@@ -1233,7 +1237,7 @@ Defines how artifacts are generated from a transformation for a group of targets
 type CoreArtifactDefinition implements CoreNode & CoreTaskTarget {
   """Name template for generated artifacts (required)"""
   artifact_name: TextAttribute
-  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
+  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], encryption__is_protected: Boolean, encryption__owner__id: ID, encryption__source__id: ID, encryption__value: String, encryption__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
   """MIME type of the generated artifacts (required)"""
   content_type: TextAttribute
   """None"""
@@ -1358,7 +1362,7 @@ type CoreArtifactDelete {
 
 """Extend a node to be associated with artifacts"""
 interface CoreArtifactTarget {
-  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
+  artifacts(checksum__is_protected: Boolean, checksum__owner__id: ID, checksum__source__id: ID, checksum__value: String, checksum__values: [String], content_type__is_protected: Boolean, content_type__owner__id: ID, content_type__source__id: ID, content_type__value: String, content_type__values: [String], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], encryption__is_protected: Boolean, encryption__owner__id: ID, encryption__source__id: ID, encryption__value: String, encryption__values: [String], ids: [ID], isnull: Boolean, limit: Int, name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, parameters__is_protected: Boolean, parameters__owner__id: ID, parameters__source__id: ID, parameters__value: GenericScalar, parameters__values: [GenericScalar], status__is_protected: Boolean, status__owner__id: ID, status__source__id: ID, status__value: String, status__values: [String], storage_id__is_protected: Boolean, storage_id__owner__id: ID, storage_id__source__id: ID, storage_id__value: String, storage_id__values: [String]): NestedPaginatedCoreArtifact!
   display_label: String
   """Human friendly identifier"""
   hfid: [String!]
@@ -1536,7 +1540,60 @@ input CoreArtifactUpsertInput {
 
 """A validator related to the artifacts"""
 type CoreArtifactValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -2307,7 +2364,60 @@ input CoreDataCheckUpsertInput {
 
 """A check to validate the data integrity between two branches"""
 type CoreDataValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -3401,7 +3511,60 @@ input CoreGeneratorInstanceUpsertInput {
 
 """A validator related to generators"""
 type CoreGeneratorValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -6291,7 +6454,60 @@ input CoreRepositoryUpsertInput {
 
 """A Validator related to a specific repository"""
 type CoreRepositoryValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -6555,7 +6771,60 @@ input CoreSchemaCheckUpsertInput {
 
 """A validator related to the schema"""
 type CoreSchemaValidator implements CoreNode & CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -7596,7 +7865,60 @@ input CoreTriggerRuleUpdateInput {
 """A Validator related to a user defined checks in a repository"""
 type CoreUserValidator implements CoreNode & CoreValidator {
   check_definition: NestedEdgedCoreCheckDefinition!
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -7701,7 +8023,60 @@ input CoreUserValidatorUpsertInput {
 
 """A validator that runs checks against a proposed change"""
 interface CoreValidator {
-  checks(conclusion__is_protected: Boolean, conclusion__owner__id: ID, conclusion__source__id: ID, conclusion__value: String, conclusion__values: [String], created_at__is_protected: Boolean, created_at__owner__id: ID, created_at__source__id: ID, created_at__value: DateTime, created_at__values: [DateTime], display_label__isnull: Boolean, display_label__value: String, display_label__values: [String], ids: [ID], isnull: Boolean, kind__is_protected: Boolean, kind__owner__id: ID, kind__source__id: ID, kind__value: String, kind__values: [String], label__is_protected: Boolean, label__owner__id: ID, label__source__id: ID, label__value: String, label__values: [String], limit: Int, message__is_protected: Boolean, message__owner__id: ID, message__source__id: ID, message__value: String, message__values: [String], name__is_protected: Boolean, name__owner__id: ID, name__source__id: ID, name__value: String, name__values: [String], offset: Int, order: OrderInput, origin__is_protected: Boolean, origin__owner__id: ID, origin__source__id: ID, origin__value: String, origin__values: [String], severity__is_protected: Boolean, severity__owner__id: ID, severity__source__id: ID, severity__value: String, severity__values: [String]): NestedPaginatedCoreCheck!
+  checks(
+    conclusion__is_protected: Boolean
+    conclusion__owner__id: ID
+    conclusion__source__id: ID
+    conclusion__value: String
+    conclusion__values: [String]
+    created_at__is_protected: Boolean
+    created_at__owner__id: ID
+    created_at__source__id: ID
+    created_at__value: DateTime
+    created_at__values: [DateTime]
+    display_label__isnull: Boolean
+    display_label__value: String
+    display_label__values: [String]
+    """
+    Place failed checks first, preserving ID order within failed and other checks. Cannot be combined with an explicit order.
+    """
+    failed_first: Boolean = false
+    ids: [ID]
+    isnull: Boolean
+    kind__is_protected: Boolean
+    kind__owner__id: ID
+    kind__source__id: ID
+    kind__value: String
+    kind__values: [String]
+    label__is_protected: Boolean
+    label__owner__id: ID
+    label__source__id: ID
+    label__value: String
+    label__values: [String]
+    limit: Int
+    message__is_protected: Boolean
+    message__owner__id: ID
+    message__source__id: ID
+    message__value: String
+    message__values: [String]
+    name__is_protected: Boolean
+    name__owner__id: ID
+    name__source__id: ID
+    name__value: String
+    name__values: [String]
+    offset: Int
+    order: OrderInput
+    origin__is_protected: Boolean
+    origin__owner__id: ID
+    origin__source__id: ID
+    origin__value: String
+    origin__values: [String]
+    severity__is_protected: Boolean
+    severity__owner__id: ID
+    severity__source__id: ID
+    severity__value: String
+    severity__values: [String]
+  ): NestedPaginatedCoreCheck!
   """Timestamp when the validator finished"""
   completed_at: TextAttribute
   """Final outcome of the validation"""
@@ -15030,6 +15405,12 @@ type Query {
     display_label__isnull: Boolean
     display_label__value: String
     display_label__values: [String]
+    encryption__is_protected: Boolean
+    encryption__isnull: Boolean
+    encryption__owner__id: ID
+    encryption__source__id: ID
+    encryption__value: String
+    encryption__values: [String]
     ids: [ID]
     limit: Int
     member_of_groups__description__value: String
@@ -15302,6 +15683,11 @@ type Query {
     artifacts__display_label__isnull: Boolean
     artifacts__display_label__value: String
     artifacts__display_label__values: [String]
+    artifacts__encryption__is_protected: Boolean
+    artifacts__encryption__owner__id: ID
+    artifacts__encryption__source__id: ID
+    artifacts__encryption__value: String
+    artifacts__encryption__values: [String]
     artifacts__ids: [ID]
     artifacts__isnull: Boolean
     artifacts__name__is_protected: Boolean
@@ -15524,6 +15910,11 @@ type Query {
     artifacts__display_label__isnull: Boolean
     artifacts__display_label__value: String
     artifacts__display_label__values: [String]
+    artifacts__encryption__is_protected: Boolean
+    artifacts__encryption__owner__id: ID
+    artifacts__encryption__source__id: ID
+    artifacts__encryption__value: String
+    artifacts__encryption__values: [String]
     artifacts__ids: [ID]
     artifacts__isnull: Boolean
     artifacts__name__is_protected: Boolean
@@ -27073,7 +27464,14 @@ type Query {
     """
     status: [SchemaChangeStatus!]
   ): InfrahubSchemaChanges!
-  InfrahubSearchAnywhere(case_sensitive: Boolean, limit: Int, partial_match: Boolean, q: String!): NodeEdges!
+  InfrahubSearchAnywhere(
+    case_sensitive: Boolean
+    limit: Int
+    """Number of matches to skip, best match first."""
+    offset: Int
+    partial_match: Boolean
+    q: String!
+  ): NodeEdges!
   """Retrieve the status of all infrahub workers."""
   InfrahubStatus: Status!
   InfrahubTask(branch: String, ids: [String], limit: Int, log_limit: Int, log_offset: Int, offset: Int, q: String, related_node__ids: [String], state: [StateType], workflow: [String]): Tasks!

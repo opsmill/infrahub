@@ -376,6 +376,17 @@ class SchemaBranch:
             hfids=self.hfids.duplicate(),
         )
 
+    def duplicate_with_own_cache(self, name: str) -> SchemaBranch:
+        """Duplicate the current object with a cache of its own, so loading into the copy never grows this cache."""
+        return self.__class__(
+            name=name,
+            data=copy.deepcopy(self.to_dict()),
+            cache=dict(self._cache),
+            computed_attributes=self.computed_attributes.duplicate(),
+            display_labels=self.display_labels.duplicate(),
+            hfids=self.hfids.duplicate(),
+        )
+
     def set(self, name: str, schema: MainSchemaTypes) -> str:
         """Store a NodeSchema or GenericSchema associated with a specific name.
 
@@ -3059,13 +3070,16 @@ class SchemaBranch:
                 template_schema.relationships.append(pool_relationship)
 
             parent_hfid = f"{relationship.name}__template_name__value"
-            if (
-                not isinstance(template_schema, GenericSchema)
-                and relationship.kind == RelationshipKind.PARENT
-                and parent_hfid not in template_schema.human_friendly_id
-            ):
-                template_schema.human_friendly_id = [parent_hfid] + template_schema.human_friendly_id
-                template_schema.uniqueness_constraints[0].append(relationship.name)
+            if not isinstance(template_schema, GenericSchema) and relationship.kind == RelationshipKind.PARENT:
+                human_friendly_id = template_schema.human_friendly_id
+                if human_friendly_id is None:
+                    raise ValueError(f"{template_schema.kind} has no human_friendly_id")
+                if parent_hfid not in human_friendly_id:
+                    uniqueness_constraints = template_schema.uniqueness_constraints
+                    if not uniqueness_constraints:
+                        raise ValueError(f"{template_schema.kind} has no uniqueness_constraints")
+                    template_schema.human_friendly_id = [parent_hfid, *human_friendly_id]
+                    uniqueness_constraints[0].append(relationship.name)
 
         # Add resource pool relationships for eligible attributes (e.g., Number → CoreNumberPool)
         for node_attr in node.attributes:

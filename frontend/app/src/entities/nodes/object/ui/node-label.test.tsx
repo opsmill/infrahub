@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { store } from "@/shared/stores";
+
+import { branchesState } from "@/entities/branches/stores";
+import { getNodeLabelFromApi } from "@/entities/nodes/object/api/get-display-label-from-api";
+import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
+
+import { render } from "../../../../../tests/components/render";
+import { generateBranch } from "../../../../../tests/fake/branch";
+
+vi.mock("@/entities/nodes/object/api/get-display-label-from-api");
+
+type NodeLabelApiResult = Awaited<ReturnType<typeof getNodeLabelFromApi>>;
+
+const NODE_ID = "18a2e83c-0e80-fa90-3392-c51809fb54cf";
+const EXISTING_BRANCH = "feature-open";
+
+const setBranchList = (names: string[]) =>
+  store.set(
+    branchesState,
+    names.map((name) => generateBranch({ id: `branch-${name}`, name, is_default: name === "main" }))
+  );
+
+const mockEmptyLabel = () =>
+  vi.mocked(getNodeLabelFromApi).mockResolvedValue({
+    data: { CoreAccount: { edges: [] } },
+  } as unknown as NodeLabelApiResult);
+
+describe("NodeLabel", () => {
+  afterEach(() => {
+    vi.resetAllMocks();
+    store.set(branchesState, []);
+  });
+
+  test("shows the node id without querying a branch that no longer exists", async () => {
+    // GIVEN
+    setBranchList(["main"]);
+
+    // WHEN
+    const component = await render(
+      <NodeLabel id={NODE_ID} kind="CoreAccount" branch="merged-and-deleted" />
+    );
+
+    // THEN
+    await expect.element(component.getByText(NODE_ID)).toBeVisible();
+    expect(getNodeLabelFromApi).not.toHaveBeenCalled();
+  });
+
+  test("queries an existing branch as given", async () => {
+    // GIVEN
+    setBranchList(["main", EXISTING_BRANCH]);
+    mockEmptyLabel();
+
+    // WHEN
+    await render(<NodeLabel id={NODE_ID} kind="CoreAccount" branch={EXISTING_BRANCH} />);
+
+    // THEN
+    await vi.waitFor(() =>
+      expect(getNodeLabelFromApi).toHaveBeenCalledWith(
+        expect.objectContaining({ objectId: NODE_ID, branchName: EXISTING_BRANCH })
+      )
+    );
+    expect(getNodeLabelFromApi).toHaveBeenCalledTimes(1);
+  });
+
+  test("requests the label once its branch is added to the branch list", async () => {
+    // GIVEN
+    const createdElsewhere = "created-elsewhere";
+    setBranchList(["main"]);
+    mockEmptyLabel();
+    const component = await render(
+      <NodeLabel id={NODE_ID} kind="CoreAccount" branch={createdElsewhere} />
+    );
+    await expect.element(component.getByText(NODE_ID)).toBeVisible();
+    expect(getNodeLabelFromApi).not.toHaveBeenCalled();
+
+    // WHEN
+    setBranchList(["main", createdElsewhere]);
+
+    // THEN
+    await vi.waitFor(() =>
+      expect(getNodeLabelFromApi).toHaveBeenCalledWith(
+        expect.objectContaining({ objectId: NODE_ID, branchName: createdElsewhere })
+      )
+    );
+    expect(getNodeLabelFromApi).toHaveBeenCalledTimes(1);
+  });
+});

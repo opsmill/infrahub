@@ -181,7 +181,8 @@ async def test_info_endpoint(
 
     result = response.json()
 
-    assert sorted(result.keys()) == ["deployment_id", "version"]
+    assert sorted(result.keys()) == ["deployment_id", "storage_encryption_enabled", "version"]
+    assert result["storage_encryption_enabled"] is False
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
@@ -202,7 +203,7 @@ async def test_info_endpoint_anonymous_account(
 
 
 @pytest.fixture
-def override_search_index_path() -> Generator[None, None, None]:
+def override_search_index_path() -> Generator[None]:
     old_search_index_path = config.SETTINGS.main.docs_index_path
     old_search_docs_loader = internal.search_docs_loader
     config.SETTINGS.main.docs_index_path = get_fixtures_dir() / "docs" / "search-index.json"
@@ -213,7 +214,7 @@ def override_search_index_path() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def no_search_index_path() -> Generator[None, None, None]:
+def no_search_index_path() -> Generator[None]:
     old_search_index_path = config.SETTINGS.main.docs_index_path
     old_search_docs_loader = internal.search_docs_loader
     config.SETTINGS.main.docs_index_path = get_fixtures_dir() / "docs" / "no-index.json"

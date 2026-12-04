@@ -370,7 +370,7 @@ WITH %(carried)s, collect(DISTINCT candidate) AS %(matches_var)s
         self.add_to_query("\n".join(query_parts))
         self.return_labels = ["changed_uuid", "element_values", "partner_uuids"]
 
-    def get_data(self) -> Generator[TargetedUniquenessViolation, None, None]:
+    def get_data(self) -> Generator[TargetedUniquenessViolation]:
         for result in self.results:
             yield TargetedUniquenessViolation(
                 changed_uuid=result.get_as_type("changed_uuid", return_type=str),
