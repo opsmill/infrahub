@@ -297,10 +297,7 @@ class _Harness:
 
 
 @pytest.fixture
-<<<<<<< HEAD
-def full_regeneration_after_merge() -> Generator[None]:
-=======
-async def held_graph_lock() -> AsyncGenerator[asyncio.Event, None]:
+async def held_graph_lock() -> AsyncGenerator[asyncio.Event]:
     """Hold the global graph lock from another task until the test sets the yielded event, or until teardown."""
     graph_lock_held = asyncio.Event()
     release_graph_lock = asyncio.Event()
@@ -318,8 +315,7 @@ async def held_graph_lock() -> AsyncGenerator[asyncio.Event, None]:
 
 
 @pytest.fixture
-def full_regeneration_after_merge() -> Generator[None, None, None]:
->>>>>>> origin/stable
+def full_regeneration_after_merge() -> Generator[None]:
     """Skip the diff summary capture; the merge diff here carries no nodes to summarize."""
     original = config.SETTINGS.main.selective_execution_after_merge
     config.SETTINGS.main.selective_execution_after_merge = False
