@@ -12,6 +12,7 @@ from infrahub.core.constants import RESTRICTED_NAMESPACES, GlobalPermissions
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
+from infrahub.core.schema.branch_synchronizer import BranchSchemaSynchronizer
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.events import EventMeta
 from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elements_payload
@@ -104,6 +105,7 @@ class SchemaDropdownAdd(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            schema_synchronizer=BranchSchemaSynchronizer(db=graphql_context.db, schema_manager=registry.schema),
         )
 
         kind = graphql_context.db.schema.get(name=str(data.kind), branch=graphql_context.branch.name, duplicate=False)
@@ -175,6 +177,7 @@ class SchemaDropdownRemove(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            schema_synchronizer=BranchSchemaSynchronizer(db=graphql_context.db, schema_manager=registry.schema),
         )
 
         return {"ok": True}
@@ -221,6 +224,7 @@ class SchemaEnumAdd(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            schema_synchronizer=BranchSchemaSynchronizer(db=graphql_context.db, schema_manager=registry.schema),
         )
 
         return {"ok": True}
@@ -277,6 +281,7 @@ class SchemaEnumRemove(Mutation):
             account_id=graphql_context.active_account_session.account_id,
             service=graphql_context.active_service,
             context=graphql_context.get_context(),
+            schema_synchronizer=BranchSchemaSynchronizer(db=graphql_context.db, schema_manager=registry.schema),
         )
 
         return {"ok": True}
@@ -315,6 +320,7 @@ async def update_registry(
     account_id: str,
     service: InfrahubServices,
     context: InfrahubContext,
+    schema_synchronizer: BranchSchemaSynchronizer,
 ) -> None:
     async with lock.registry.global_schema_lock():
         # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
@@ -322,6 +328,8 @@ async def update_registry(
         await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
             branch=stored_branch
         )
+        # The change is evaluated and hashed against the registry, which lags a schema another process stored.
+        await schema_synchronizer.synchronize(branch=branch)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
 

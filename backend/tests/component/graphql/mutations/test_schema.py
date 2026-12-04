@@ -12,6 +12,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
+from infrahub.core.schema import SchemaRoot
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import ValidationError
 from infrahub.graphql.initialization import prepare_graphql_params
@@ -21,6 +22,7 @@ from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.graphql import graphql
+from tests.helpers.schema_load import lab_node_names, lab_node_schema, load_schema_on_branch, store_the_registry_schema
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
@@ -673,3 +675,46 @@ async def test_add_enum_option_keeps_a_branch_change_made_while_it_waits_for_the
     color_attr = registry.schema.get_schema_branch(name=feature.name).get(name="BaseChoice").get_attribute("color")
     assert color_attr.enum == ["red", "green", "blue", "yellow"]
     assert registry.branch[feature.name].active_schema_hash.main == stored_feature.active_schema_hash.main
+
+
+async def test_add_enum_option_keeps_a_schema_another_process_stored(
+    db: InfrahubDatabase,
+    default_permission_backend: Generator[None, Any, Any],
+    default_branch: Branch,
+    choices_schema: None,
+    session_admin: AccountSession,
+) -> None:
+    """A mutation handled by a process whose registry has not seen a stored schema change keeps that change."""
+    service = await _new_api_server_service(db=db)
+    main = registry.get_branch_from_registry(branch=default_branch.name)
+    await store_the_registry_schema(db=db, branch=main)
+    cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    cached_main_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+    await load_schema_on_branch(db=db, branch=main, schema=SchemaRoot(**lab_node_schema(name="Xnet")))
+    assert lab_node_names(await registry.schema.load_schema_from_db(db=db, branch=default_branch)) == {"LabXnet"}
+    # The process handling the mutation has not refreshed since the other process stored its change.
+    registry.schema.set_schema_branch(name=default_branch.name, schema=cached_main_schema)
+    registry.branch[default_branch.name] = cached_main
+    gql_params = await prepare_graphql_params(db=db, branch=cached_main, account_session=session_admin, service=service)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=_ADD_YELLOW_TO_COLOR,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={},
+    )
+
+    assert result.errors is None
+    stored_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+    assert lab_node_names(stored_schema) == {"LabXnet"}
+    assert stored_schema.get(name="BaseChoice").get_attribute("color").enum == ["red", "green", "blue", "yellow"]
+    assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+    registry_schema = registry.schema.get_schema_branch(name=default_branch.name)
+    assert lab_node_names(registry_schema) == {"LabXnet"}
+    assert registry_schema.get(name="BaseChoice").get_attribute("color").enum == ["red", "green", "blue", "yellow"]
+    assert registry_schema.get_hash() == stored_schema.get_hash()
+    assert registry.get_branch_from_registry(branch=default_branch.name).active_schema_hash.main == (
+        stored_schema.get_hash()
+    )
