@@ -31,7 +31,7 @@ from infrahub.core.graph.schema import get_attribute_value_key
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.ownership.fields import attribute_owners_change
-from infrahub.core.ownership.input import check_owner_kinds
+from infrahub.core.ownership.input import OWNER_RULE, SOURCE_RULE, check_owner_kinds
 from infrahub.core.ownership.models import HolderKey, HolderKind, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.property import FlagPropertyMixin, NodePropertyData, NodePropertyMixin
@@ -695,12 +695,14 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
         Without a node, the attribute inherits its owners.
 
         Raises:
-            ValidationError: When the owner is not found, or is not an account or an account group.
+            ValidationError: When the owner or the source is not an active node, or the owner is not an account or an
+                account group.
 
         """
         repository = OwnershipRepository(db=db, branch=self.branch, at=None)
-        if peer_id is not None and prop_name == NodeProperty.OWNER.value:
-            await check_owner_kinds(lookup=repository, owner_ids=[peer_id], path=f"{self.name}.owner")
+        if peer_id is not None:
+            rule = OWNER_RULE if prop_name == NodeProperty.OWNER.value else SOURCE_RULE
+            await check_owner_kinds(lookup=repository, owner_ids=[peer_id], path=f"{self.name}.{prop_name}", rule=rule)
         await repository.write(
             node_id=self.node.get_id(),
             holder=self._list_holder(prop_name=prop_name),

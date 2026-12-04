@@ -107,8 +107,8 @@ relationship.
   branch.
 - The query writes an edge to an owner only when the branch reads an `IS_PART_OF` edge of the owner vertex. Two
   rules then apply:
-  - A write of a list that a user gives also needs that edge to be active, so it skips a deleted owner. The check
-    of the owner kinds refuses a deleted owner before the write (see Owner Kinds).
+  - A write of a list that a user gives also needs that edge to be active, so it skips a deleted owner. The checks
+    of Owner Kinds refuse a deleted owner, and a deleted source of an attribute, before the write.
   - A copy of a list that the graph stores keeps a deleted owner (`keep_deleted_owners`), because a deleted owner
     stays in the list. The object conversion (`store_owner_states`), the copy from an object template
     (`copy_from_template`) and the owner resolution of a merge (`DiffMerger._apply_owner_diff_resolutions`) use
@@ -255,12 +255,14 @@ branches and at all times, so a closed edge also makes the query read the holder
 ## Owner Kinds
 
 - An owner is an account or an account group (`OWNER_KINDS` in `core/ownership/input.py`). A repository is refused.
-- No code checks the kind of a source.
+- A source can be a node of any kind, but it must be active (`SOURCE_RULE`).
 - The create and the update of a node check the `owner` property of each attribute before the first write
   (`check_field_owner_kinds`), so a refused owner leaves the node unchanged also outside a transaction. The update
-  checks only an owner that the database does not hold yet, so an owner that was deleted later does not stop the
-  update. An owner of another kind, or an owner that does not exist, raises `ValidationError` with the path of the
-  attribute, for example `color.owner`. The save of one attribute checks its own new owner too.
+  also checks the `source` property of each attribute before the first write. The update checks only an owner or a
+  source that the database does not hold yet, so a node that was deleted later does not stop the update. An owner of
+  another kind, or an owner or a source that is not an active node, raises `ValidationError` with the path of the
+  attribute, for example `color.owner` or `name.source`. The save of one attribute checks its own new owner or
+  source too. The create of a node does not check a source.
 - A link has no owner, so no write checks an `owner` given to a link.
 
 ## Resolution

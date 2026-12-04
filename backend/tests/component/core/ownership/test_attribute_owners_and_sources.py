@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 
 from infrahub.core.branch import Branch
@@ -11,6 +13,7 @@ from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
+from infrahub.exceptions import ValidationError
 from tests.helpers.ownership import USER_ID, add_node, create_groups, set_owners
 
 NAME_HOLDER = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
@@ -47,6 +50,12 @@ async def _single_source_id(db: InfrahubDatabase, branch: Branch, node_id: str) 
         db=db, branch=branch, id=node_id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
     )
     return person.name.source_id
+
+
+async def _deleted_node_id(db: InfrahubDatabase) -> str:
+    node = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="deleted-team")
+    await node.delete(db=db)
+    return node.id
 
 
 @pytest.fixture
@@ -257,6 +266,63 @@ async def test_write_of_the_single_source_replaces_all_sources_of_the_attribute(
     change = person.node_changelog.attributes["name"].properties["source"]
     assert (change.value, change.value_previous) == (groups[2], None)
     await verify_graph(db=db)
+
+
+@pytest.mark.parametrize(
+    "source_is_deleted", [pytest.param(True, id="deleted_node"), pytest.param(False, id="unknown_id")]
+)
+async def test_update_with_a_source_that_is_not_an_active_node_is_refused_before_any_write(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str], source_is_deleted: bool
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name={"value": "John", "source": groups[0]})
+    bad_id = await _deleted_node_id(db=db) if source_is_deleted else str(uuid4())
+    person = await NodeManager.get_one(db=db, id=person.id, raise_on_error=True)
+    person.height.value = 180
+    person.name.source = bad_id
+
+    with pytest.raises(ValidationError) as exc:
+        await person.save(db=db)
+
+    assert exc.value.message == f"Source not found: {bad_id} at name.source"
+    stored = await NodeManager.get_one(
+        db=db, branch=default_branch, id=person.id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    assert (stored.height.value, stored.name.source_id) == (None, groups[0])
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(owner_ids=(groups[0],))
+
+
+async def test_save_of_one_attribute_with_a_deleted_source_is_refused(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name={"value": "John", "source": groups[0]})
+    deleted_id = await _deleted_node_id(db=db)
+    person = await NodeManager.get_one(db=db, id=person.id, raise_on_error=True)
+    person.name.source = deleted_id
+
+    with pytest.raises(ValidationError) as exc:
+        await person.name.save(db=db)
+
+    assert exc.value.message == f"Source not found: {deleted_id} at name.source"
+    assert await _stored(db, default_branch, person.id, NAME_SOURCES_HOLDER) == StoredOwnerState(owner_ids=(groups[0],))
+
+
+async def test_update_of_a_node_whose_source_was_deleted_keeps_the_source(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str]
+) -> None:
+    source = await add_node(db=db, kind=InfrahubKind.ACCOUNTGROUP, name="deleted-team")
+    person = await add_node(db=db, kind="TestPerson", name={"value": "John", "source": source.id})
+    await source.delete(db=db)
+    person = await NodeManager.get_one(
+        db=db, branch=default_branch, id=person.id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+
+    person.height.value = 180
+    await person.save(db=db)
+
+    stored = await NodeManager.get_one(
+        db=db, branch=default_branch, id=person.id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+    )
+    assert (stored.height.value, stored.name.source_id) == (180, source.id)
 
 
 @pytest.mark.parametrize("source_count", [pytest.param(1, id="one_source"), pytest.param(2, id="two_sources")])
