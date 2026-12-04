@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Protocol
 from opentelemetry import trace
 
 from infrahub import config, lock
-from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.registry import registry
@@ -21,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
+    from infrahub.core.branch import Branch
     from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.constants import DiffAction
     from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from infrahub.core.diff.summary_serializer import DiffSummarySerializer
     from infrahub.core.ipam.model import IpamNodeDetails
     from infrahub.core.models import SchemaDiff
+    from infrahub.core.schema.branch_synchronizer import BranchSchemaSynchronizer
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
     from infrahub.database import InfrahubDatabase
@@ -88,6 +89,7 @@ class BranchMergeOrchestrator:
         graph_merger: GraphMerger,
         schema_analyzer: MergeSchemaAnalyzer,
         schema_manager: SchemaManager,
+        schema_synchronizer: BranchSchemaSynchronizer,
         schema_update_coordinator: SchemaUpdateCoordinator,
         rollback_handler: MergeRollbackHandler,
         post_merge_dispatcher: PostMergeDispatcher,
@@ -106,6 +108,7 @@ class BranchMergeOrchestrator:
         self.graph_merger = graph_merger
         self.schema_analyzer = schema_analyzer
         self.schema_manager = schema_manager
+        self.schema_synchronizer = schema_synchronizer
         self.schema_update_coordinator = schema_update_coordinator
         self.rollback_handler = rollback_handler
         self.post_merge_dispatcher = post_merge_dispatcher
@@ -271,34 +274,13 @@ class BranchMergeOrchestrator:
     async def _capture_pre_merge_state(self) -> PreMergeState:
         """Capture the state a rollback restores, with the destination as the database holds it, then the merge start.
 
-        The destination branch is read from the database. When it has no hash, or its hash equals the cached one, the
-        registry schema is captured. Otherwise the destination schema is loaded in full from the database and set in the
-        registry.
+        The destination branch and its registry schema are first brought up to date with the database.
         """
-        db_branch = await Branch.get_by_name(db=self.db, name=self.destination_branch.name)
-        db_hash = db_branch.schema_hash
-        cached_hash = self.destination_branch.schema_hash
-        if db_hash is None or (cached_hash is not None and db_hash.main == cached_hash.main):
-            destination_schema = self.schema_manager.get_schema_branch(name=self.destination_branch.name).duplicate()
-            return PreMergeState(
-                captured_at=Timestamp(),
-                destination_schema=destination_schema,
-                destination_schema_changed_at=self.destination_branch.schema_changed_at,
-                source_branched_from=self.source_branch.branched_from,
-            )
-
-        self.log.info("Destination schema changed since this worker cached it, loading it from the database")
-        db_schema = await self.schema_manager.load_schema_from_db(db=self.db, branch=db_branch)
-        async with lock.registry.local_schema_lock():
-            self.schema_manager.set_schema_branch(name=db_branch.name, schema=db_schema)
-            # The merge collaborators share this branch object.
-            self.destination_branch.schema_hash = db_hash
-            self.destination_branch.schema_changed_at = db_branch.schema_changed_at
-
+        await self.schema_synchronizer.synchronize(branch=self.destination_branch)
         return PreMergeState(
             captured_at=Timestamp(),
-            destination_schema=db_schema.duplicate(),
-            destination_schema_changed_at=db_branch.schema_changed_at,
+            destination_schema=self.schema_manager.get_schema_branch(name=self.destination_branch.name).duplicate(),
+            destination_schema_changed_at=self.destination_branch.schema_changed_at,
             source_branched_from=self.source_branch.branched_from,
         )
 
