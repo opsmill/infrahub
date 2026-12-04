@@ -438,7 +438,7 @@ async def load_schema(
         stored_branch = await Branch.get_by_name(db=db, name=branch.name)
         await _refuse_blocked_branch(branch_status_checker=branch_status_checker, branch=stored_branch)
         # The candidate is evaluated and hashed against the registry, which lags a schema another process stored.
-        await schema_synchronizer.synchronize(branch=branch)
+        await schema_synchronizer.synchronize(cached_branch=branch, stored_branch=stored_branch)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         original_hash = branch_schema.get_hash()

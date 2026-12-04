@@ -371,7 +371,7 @@ async def update_registry(
             branch=stored_branch
         )
         # The change is evaluated and hashed against the registry, which lags a schema another process stored.
-        await schema_synchronizer.synchronize(branch=branch)
+        await schema_synchronizer.synchronize(cached_branch=branch, stored_branch=stored_branch)
 
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         kind = branch_schema.get(name=kind_name, duplicate=True)

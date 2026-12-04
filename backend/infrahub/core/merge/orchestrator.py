@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Protocol
 from opentelemetry import trace
 
 from infrahub import config, lock
+from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.registry import registry
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
     from infrahub.core.changelog.models import NodeChangelog
     from infrahub.core.constants import DiffAction
     from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
@@ -276,7 +276,10 @@ class BranchMergeOrchestrator:
 
         The destination branch and its registry schema are first brought up to date with the database.
         """
-        await self.schema_synchronizer.synchronize(branch=self.destination_branch)
+        stored_destination = await Branch.get_by_name(db=self.db, name=self.destination_branch.name)
+        await self.schema_synchronizer.synchronize(
+            cached_branch=self.destination_branch, stored_branch=stored_destination
+        )
         return PreMergeState(
             captured_at=Timestamp(),
             destination_schema=self.schema_manager.get_schema_branch(name=self.destination_branch.name).duplicate(),
