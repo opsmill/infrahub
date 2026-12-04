@@ -200,8 +200,6 @@ class RelationshipCardinalityManyChangelog(BaseModel):
         properties["is_protected"] = PropertyChangelog(
             name="is_protected", value=relationship.is_protected, value_previous=None
         )
-        if owner := getattr(relationship, "owner_id", None):
-            properties["owner"] = PropertyChangelog(name="owner", value=owner, value_previous=None)
         if source := getattr(relationship, "source_id", None):
             properties["source"] = PropertyChangelog(name="source_id", value=source, value_previous=None)
 
@@ -229,11 +227,9 @@ class RelationshipCardinalityManyChangelog(BaseModel):
 
 
 def record_new_edge_metadata(changelog: RelationshipCardinalityOneChangelog, relationship: Relationship) -> None:
-    """Record a new one-cardinality edge's source, owner and is_protected metadata on its changelog."""
+    """Record a new one-cardinality edge's source and is_protected metadata on its changelog."""
     if source_id := getattr(relationship, "source_id", None):
         changelog.add_property(name="source", value_current=source_id, value_previous=None)
-    if owner_id := getattr(relationship, "owner_id", None):
-        changelog.add_property(name="owner", value_current=owner_id, value_previous=None)
     changelog.add_property(name="is_protected", value_current=relationship.is_protected, value_previous=None)
 
 

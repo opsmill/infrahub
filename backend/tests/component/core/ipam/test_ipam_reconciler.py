@@ -12,6 +12,7 @@ from infrahub.core.initialization import (
 from infrahub.core.ipam.reconciler import IpamReconciler
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
+from infrahub.core.query.node import NodeLockQuery
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import NodeNotFoundError
@@ -519,3 +520,111 @@ async def test_prefix_reconcile_finds_address_with_less_specific_mask(
     prefix_rels = await updated_address.ip_prefix.get_relationships(db=db)
     assert len(prefix_rels) == 1
     assert prefix_rels[0].peer_id == net143.id
+
+
+async def test_reconcile_saves_its_nodes_sorted_by_id(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_ipnamespace: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix_schema = registry.schema.get_node_schema(name="IpamIPPrefix", branch=default_branch)
+    for prefix in [f"10.0.{index}.0/24" for index in range(8)] + ["10.0.0.0/16"]:
+        node = await Node.init(db=db, schema=prefix_schema)
+        await node.new(db=db, prefix=prefix, ip_namespace=default_ipnamespace)
+        await node.save(db=db)
+    saved_ids: list[str] = []
+    original_save = Node.save
+
+    async def recording_save(self: Node, *args: object, **kwargs: object) -> Node:
+        saved_ids.append(self.get_id())
+        return await original_save(self, *args, **kwargs)
+
+    monkeypatch.setattr(Node, "save", recording_save)
+
+    # Two writers that lock their shared nodes in one order cannot deadlock.
+    await IpamReconciler(db=db, branch=default_branch).reconcile(
+        ip_value=ipaddress.ip_network("10.0.0.0/16"), namespace=default_ipnamespace
+    )
+
+    assert len(saved_ids) == 9
+    assert saved_ids == sorted(saved_ids)
+
+
+async def test_reconcile_locks_its_nodes_sorted_by_id_before_the_first_link_write(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_ipnamespace: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix_schema = registry.schema.get_node_schema(name="IpamIPPrefix", branch=default_branch)
+    for prefix in [f"10.0.{index}.0/24" for index in range(8)] + ["10.0.0.0/16"]:
+        node = await Node.init(db=db, schema=prefix_schema)
+        await node.new(db=db, prefix=prefix, ip_namespace=default_ipnamespace)
+        await node.save(db=db)
+    events: list[tuple[str, str]] = []
+    in_transaction: list[bool] = []
+    original_execute = NodeLockQuery.execute
+    original_update_parent = IpamReconciler._update_node_parent
+
+    async def recording_execute(self: NodeLockQuery, *args: object, **kwargs: object) -> NodeLockQuery:
+        events.append(("lock", self.node_id))
+        return await original_execute(self, *args, **kwargs)
+
+    async def recording_update_parent(self: IpamReconciler, node: Node, new_parent_uuid: str | None) -> None:
+        events.append(("write", node.get_id()))
+        in_transaction.append(self.db.is_transaction)
+        await original_update_parent(self, node=node, new_parent_uuid=new_parent_uuid)
+
+    monkeypatch.setattr(NodeLockQuery, "execute", recording_execute)
+    monkeypatch.setattr(IpamReconciler, "_update_node_parent", recording_update_parent)
+    assert not db.is_transaction
+
+    await IpamReconciler(db=db, branch=default_branch).reconcile(
+        ip_value=ipaddress.ip_network("10.0.0.0/16"), namespace=default_ipnamespace
+    )
+
+    first_write = next(index for index, (kind, _) in enumerate(events) if kind == "write")
+    locked_first = [node_id for kind, node_id in events[:first_write] if kind == "lock"]
+    assert locked_first == sorted(locked_first)
+    assert {node_id for kind, node_id in events if kind == "write"} <= set(locked_first)
+    # The locks last until the commit only in a transaction.
+    assert in_transaction
+    assert all(in_transaction)
+
+
+async def test_reconcile_writes_no_link_when_a_node_is_deleted_before_its_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    register_ipam_schema: SchemaBranch,
+    default_ipnamespace: Node,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix_schema = registry.schema.get_node_schema(name="IpamIPPrefix", branch=default_branch)
+    for prefix in ["10.0.0.0/24", "10.0.0.0/16"]:
+        node = await Node.init(db=db, schema=prefix_schema)
+        await node.new(db=db, prefix=prefix, ip_namespace=default_ipnamespace)
+        await node.save(db=db)
+    writes: list[str] = []
+
+    async def recording_update_parent(self: IpamReconciler, node: Node, new_parent_uuid: str | None) -> None:
+        writes.append(node.get_id())
+
+    # A delete that commits between the read of the nodes and their lock leaves the node not active.
+    def not_active(self: NodeLockQuery) -> bool:
+        return False
+
+    monkeypatch.setattr(NodeLockQuery, "is_active", not_active)
+    monkeypatch.setattr(IpamReconciler, "_update_node_parent", recording_update_parent)
+
+    with pytest.raises(NodeNotFoundError):
+        await IpamReconciler(db=db, branch=default_branch).reconcile(
+            ip_value=ipaddress.ip_network("10.0.0.0/16"), namespace=default_ipnamespace
+        )
+
+    assert writes == []

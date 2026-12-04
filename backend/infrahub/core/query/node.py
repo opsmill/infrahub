@@ -522,10 +522,6 @@ class NodeCreateAllQuery(NodeQuery):
                 MERGE (peer:Node { uuid: prop.peer_id })
                 CREATE (rl)-[:HAS_SOURCE %(rel_edge)s]->(peer)
             )
-            FOREACH ( prop IN rel.owner_prop |
-                MERGE (peer:Node { uuid: prop.peer_id })
-                CREATE (rl)-[:HAS_OWNER %(rel_edge)s]->(peer)
-            )
         }
         """ % {
             "rel_edge": rel_edge_prop_str,
@@ -550,10 +546,6 @@ class NodeCreateAllQuery(NodeQuery):
                 MERGE (peer:Node { uuid: prop.peer_id })
                 CREATE (rl)-[:HAS_SOURCE %(rel_edge)s]->(peer)
             )
-            FOREACH ( prop IN rel.owner_prop |
-                MERGE (peer:Node { uuid: prop.peer_id })
-                CREATE (rl)-[:HAS_OWNER %(rel_edge)s]->(peer)
-            )
         }
         """ % {
             "rel_edge": rel_edge_prop_str,
@@ -577,10 +569,6 @@ class NodeCreateAllQuery(NodeQuery):
             FOREACH ( prop IN rel.source_prop |
                 MERGE (peer:Node { uuid: prop.peer_id })
                 CREATE (rl)-[:HAS_SOURCE %(rel_edge)s]->(peer)
-            )
-            FOREACH ( prop IN rel.owner_prop |
-                MERGE (peer:Node { uuid: prop.peer_id })
-                CREATE (rl)-[:HAS_OWNER %(rel_edge)s]->(peer)
             )
         }
         """ % {
@@ -716,6 +704,55 @@ SET n.updated_at = $at, n.updated_by = $user_id
         self.add_to_query(query)
 
 
+class NodeLockQuery(NodeQuery):
+    """Take the write lock of the node vertex, which lasts until the transaction commits, and read if the node is active.
+
+    The read comes after the lock, so it sees a delete that committed while the query waited.
+    """
+
+    name = "node_lock"
+    type: QueryType = QueryType.WRITE
+    raise_error_if_empty = False
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
+        self.params.update(branch_params)
+        self.params["uuid"] = self.node_id
+        self.params["at"] = self.at.to_string()
+        # An isolated branch reads its origin branch at the branch start, so a later delete there is hidden.
+        self.params["later_branches"] = sorted(
+            {
+                name
+                for names, time in self.branch.get_branches_and_times_to_query_global(at=self.at).items()
+                if time == self.at.to_string()
+                for name in names
+            }
+        )
+        query = """
+MATCH (n:Node { uuid: $uuid })
+SET n.uuid = n.uuid
+WITH n
+MATCH (n)-[r:IS_PART_OF]->(:Root)
+WHERE %(branch_filter)s
+WITH r
+ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+LIMIT 1
+        """ % {"branch_filter": branch_filter}
+        self.add_to_query(query)
+        # A delete that commits while the query waits for the lock can have a later time than the query
+        self.return_labels = [
+            """r.status = "active" AND NOT EXISTS {
+    MATCH (:Node {uuid: $uuid})-[later:IS_PART_OF {status: "deleted"}]->(:Root)
+    WHERE later.branch IN $later_branches AND later.from > $at
+} AS is_active"""
+        ]
+
+    def is_active(self) -> bool:
+        """Tell if the node is active on the branch of the query, after the lock."""
+        result = self.get_result()
+        return bool(result and result.get("is_active"))
+
+
 class NodeCheckIDQuery(Query):
     name = "node_check_id"
 
@@ -738,6 +775,14 @@ class NodeCheckIDQuery(Query):
 
         self.add_to_query(query)
         self.return_labels = ["n"]
+
+
+def _updated_edges_filter(branch_filter: str, branch_agnostic: bool) -> str:
+    """Return the condition on the edges `r` whose times give the last update of an attribute or a relationship.
+
+    A clear on a branch gives the edge of the branch a `to` time and creates no edge, so closed edges count too.
+    """
+    return branch_filter if branch_agnostic else "r.branch IN $branch0 OR r.branch IN $branch1"
 
 
 class NodeListGetAttributeQuery(Query):
@@ -798,17 +843,19 @@ class NodeListGetAttributeQuery(Query):
         """Resolve the source a user set on the attribute; the number pool tracking it is read separately."""
         if not self._include_source:
             return
+        # An attribute with several sources, or with none, has no single source to give.
         source_query = """
 CALL (a) {
-    OPTIONAL MATCH (a)-[rel_source:HAS_SOURCE]-(source)
+    MATCH (a)-[rel_source:HAS_SOURCE]->(source)
     WHERE all(r IN [rel_source] WHERE ( %(branch_filter)s ))
-    RETURN source, rel_source
+    WITH source, rel_source
     ORDER BY rel_source.branch_level DESC, rel_source.from DESC, rel_source.status ASC
-    LIMIT 1
+    WITH source, head(collect(rel_source)) AS rel_source
+    WHERE rel_source.status = "active"
+    WITH collect([source, rel_source]) AS sources
+    RETURN CASE WHEN size(sources) = 1 THEN sources[0][0] ELSE NULL END AS source,
+        CASE WHEN size(sources) = 1 THEN sources[0][1] ELSE NULL END AS rel_source
 }
-WITH *,
-    CASE WHEN rel_source.status = "active" THEN source ELSE NULL END AS source,
-    CASE WHEN rel_source.status = "active" THEN rel_source ELSE NULL END AS rel_source
         """ % {"branch_filter": branch_filter_str}
         self.add_to_query(source_query)
         self.return_labels.extend(["source", "rel_source"])
@@ -816,17 +863,29 @@ WITH *,
     def _add_owner_to_query(self, branch_filter_str: str) -> None:
         if not self._include_owner:
             return
+        # An attribute with several own owners, or with none, has no single owner to give, and a copy from an
+        # object template is not an own owner.
         owner_query = """
 CALL (a) {
-    OPTIONAL MATCH (a)-[rel_owner:HAS_OWNER]-(owner)
+    MATCH (a)-[rel_owner:HAS_OWNER]->(owner:Node)
     WHERE all(r IN [rel_owner] WHERE ( %(branch_filter)s ))
-    RETURN owner, rel_owner
+    WITH owner, rel_owner
     ORDER BY rel_owner.branch_level DESC, rel_owner.from DESC, rel_owner.status ASC
-    LIMIT 1
+    WITH owner, head(collect(rel_owner)) AS rel_owner
+    WHERE rel_owner.status = "active"
+    WITH collect([owner, rel_owner]) AS own_owners
+    CALL (a) {
+        OPTIONAL MATCH (a)-[mark:HAS_OWNER_SOURCE]->(template)
+        WHERE all(r IN [mark] WHERE ( %(branch_filter)s ))
+        WITH template, mark
+        ORDER BY mark.branch_level DESC, mark.from DESC, mark.status ASC
+        WITH template, head(collect(mark)) AS mark
+        RETURN any(latest IN collect(mark) WHERE latest.status = "active") AS is_template_copy
+    }
+    WITH own_owners, size(own_owners) = 1 AND NOT is_template_copy AS has_single_owner
+    RETURN CASE WHEN has_single_owner THEN own_owners[0][0] ELSE NULL END AS owner,
+        CASE WHEN has_single_owner THEN own_owners[0][1] ELSE NULL END AS rel_owner
 }
-WITH *,
-    CASE WHEN rel_owner.status = "active" THEN owner ELSE NULL END AS owner,
-    CASE WHEN rel_owner.status = "active" THEN rel_owner ELSE NULL END AS rel_owner
         """ % {"branch_filter": branch_filter_str}
         self.add_to_query(owner_query)
         self.return_labels.extend(["owner", "rel_owner"])
@@ -908,10 +967,11 @@ WITH *, a.updated_at AS updated_at, a.updated_by AS updated_by
         ELSE [NULL, NULL]
     END AS to_details
                 """
+            edge_filter = _updated_edges_filter(branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic)
             last_updated_query = """
 CALL (a) {
     MATCH (a)-[r]->(property)
-    WHERE %(branch_filter)s
+    WHERE %(edge_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -923,7 +983,7 @@ CALL (a) {
     LIMIT 1
     RETURN updated_at, updated_by
 }
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+            """ % {"edge_filter": edge_filter, "time_details": time_details}
         self.add_to_query(last_updated_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -1103,7 +1163,6 @@ class GroupedPeerNodes:
         updated_at: Timestamp | None = None,
         updated_by: str | None = None,
         source_id: str | None = None,
-        owner_id: str | None = None,
         is_protected: bool | None = None,
     ) -> None:
         self._rel_names_by_node_id[node_id].add(rel_name)
@@ -1112,7 +1171,7 @@ class GroupedPeerNodes:
         self._rel_directions_map[node_id, rel_name][direction].add(peer_id)
         self._peer_kind_map[peer_id] = peer_kind
         key = (node_id, rel_name, direction, peer_id)
-        provided = (created_at, created_by, updated_at, updated_by, source_id, owner_id, is_protected)
+        provided = (created_at, created_by, updated_at, updated_by, source_id, is_protected)
         if any(v is not None for v in provided):
             self._metadata_map[key] = {}
         if created_at is not None:
@@ -1125,8 +1184,6 @@ class GroupedPeerNodes:
             self._metadata_map[key][MetadataOptions.UPDATED_BY] = updated_by
         if source_id is not None:
             self._metadata_map[key][MetadataOptions.SOURCE] = source_id
-        if owner_id is not None:
-            self._metadata_map[key][MetadataOptions.OWNER] = owner_id
         if is_protected is not None:
             self._metadata_map[key][MetadataOptions.IS_PROTECTED] = is_protected
 
@@ -1274,11 +1331,6 @@ CALL (rel) {
         self.add_to_query(query)
         self.return_labels.append(f"{node_prop}_uuid")
 
-    def _add_has_owner_query(self, branch_filter: str) -> None:
-        if not (self.include_metadata & MetadataOptions.OWNER):
-            return
-        self._add_node_property_query(node_prop="owner", branch_filter=branch_filter)
-
     def _add_has_source_query(self, branch_filter: str) -> None:
         if not (self.include_metadata & MetadataOptions.SOURCE):
             return
@@ -1376,7 +1428,6 @@ CALL (rel) {
         self._add_created_metadata_to_query()
         self._add_updated_metadata_to_query(branch_filter_str=rels_filter)
         self._add_is_protected_query(branch_filter=rels_filter)
-        self._add_has_owner_query(branch_filter=rels_filter)
         self._add_has_source_query(branch_filter=rels_filter)
         return_labels_str = ", ".join(sorted(self.return_labels))
         self.add_to_query(f"WITH DISTINCT {return_labels_str}, rel.name AS rel_name")
@@ -1417,10 +1468,6 @@ CALL (rel) {
             if self.include_metadata & MetadataOptions.SOURCE:
                 source_id = result.get_as_optional_type("source_uuid", return_type=str)
 
-            owner_id: str | None = None
-            if self.include_metadata & MetadataOptions.OWNER:
-                owner_id = result.get_as_optional_type("owner_uuid", return_type=str)
-
             direction_enum = {
                 "inbound": RelationshipDirection.INBOUND,
                 "outbound": RelationshipDirection.OUTBOUND,
@@ -1437,7 +1484,6 @@ CALL (rel) {
                 updated_at=updated_at,
                 updated_by=updated_by_str,
                 source_id=source_id,
-                owner_id=owner_id,
                 is_protected=is_protected,
             )
 
@@ -1662,7 +1708,7 @@ WHERE %(branch_filter)s
 WITH DISTINCT n, r_is_part_of, field
 CALL (field) {
     MATCH (field)-[r]-(property)
-    WHERE %(branch_filter)s
+    WHERE %(edge_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -1678,7 +1724,13 @@ WITH n, r_is_part_of, updated_at, updated_by
 // updated_by ordering preferences non "__system__" users
 ORDER BY elementId(n), updated_at DESC, updated_by DESC
 WITH n, r_is_part_of, head(collect(updated_at)) AS updated_at, head(collect(updated_by)) AS updated_by
-            """ % {"branch_filter": branch_filter_str, "time_details": time_details}
+            """ % {
+                "branch_filter": branch_filter_str,
+                "edge_filter": _updated_edges_filter(
+                    branch_filter=branch_filter_str, branch_agnostic=self.branch_agnostic
+                ),
+                "time_details": time_details,
+            }
         self.add_to_query(last_update_query)
         self.return_labels.extend(["updated_at", "updated_by"])
 
@@ -2018,7 +2070,7 @@ WHERE %(branch_filter)s
 WITH DISTINCT %(tracked_vars)s, field
 CALL (field) {
     MATCH (field)-[r]-(property)
-    WHERE %(branch_filter)s
+    WHERE %(edge_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list
@@ -2034,7 +2086,12 @@ ORDER BY elementId(n), updated_at_val DESC
 WITH %(tracked_vars)s,
      head(collect(updated_at_val)) AS updated_at,
      head(collect(updated_by_val)) AS updated_by
-            """ % {"branch_filter": branch_filter, "time_details": time_details, "tracked_vars": tracked_vars}
+            """ % {
+                "branch_filter": branch_filter,
+                "edge_filter": _updated_edges_filter(branch_filter=branch_filter, branch_agnostic=self.branch_agnostic),
+                "time_details": time_details,
+                "tracked_vars": tracked_vars,
+            }
 
         self.add_to_query(updated_query)
         self._track_variable("updated_at")

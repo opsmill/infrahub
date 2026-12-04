@@ -160,141 +160,6 @@ SET a.updated_at = $at, a.updated_by = $user_id
         self.add_to_query(query)
 
 
-class AttributeUpdateNodePropertyQuery(AttributeQuery):
-    name = "attribute_update_node_property"
-    type: QueryType = QueryType.WRITE
-    insert_return: bool = False
-    raise_error_if_empty: bool = False
-
-    def __init__(
-        self,
-        prop_name: str,
-        prop_id: str | None = None,
-        **kwargs: Any,
-    ) -> None:
-        self.prop_name = prop_name
-        self.prop_id = prop_id
-
-        super().__init__(**kwargs)
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        at = self.at or self.attr.at
-
-        branch_filter, branch_params = self.branch.get_query_filter_path(at=at)
-        self.params.update(branch_params)
-        self.params["attr_uuid"] = self.attr.id
-        self.params["user_id"] = self.user_id
-        self.params["branch"] = self.branch.name
-        self.params["branch_level"] = self.branch.hierarchy_level
-        self.params["at"] = at.to_string()
-        self.params["prop_name"] = self.prop_name
-        self.params["prop_id"] = self.prop_id
-
-        rel_label = f"HAS_{self.prop_name.upper()}"
-
-        if self.branch.is_default or self.branch.is_global:
-            node_query = """
-        MATCH (np:Node { uuid: $prop_id })-[r:IS_PART_OF]->(:Root)
-        WHERE r.branch IN $branch0
-        AND r.status = "active"
-        AND r.from <= $at AND (r.to IS NULL OR r.to > $at)
-        WITH np
-        LIMIT 1
-            """
-        else:
-            node_query = """
-        MATCH (np:Node { uuid: $prop_id })-[r:IS_PART_OF]->(:Root)
-        WHERE %(branch_filter)s
-        ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-        LIMIT 1
-        WITH np
-        WHERE r.status = "active"
-            """ % {"branch_filter": branch_filter}
-        self.add_to_query(node_query)
-
-        attr_query = """
-MATCH (a:Attribute { uuid: $attr_uuid })
-// ----------
-// find the existing property edge, if it exists, and set the to time and user_id
-// ---------
-OPTIONAL MATCH (a)-[existing_active_r:%(rel_label)s { branch: $branch, status: "active" }]->()
-WHERE existing_active_r.to IS NULL
-SET existing_active_r.to = $at, existing_active_r.to_user_id = $user_id
-// ----------
-// create the new property edge
-// ---------
-WITH a, np
-LIMIT 1
-CREATE (a)-[r:%(rel_label)s { branch: $branch, branch_level: $branch_level, status: "active", from: $at, from_user_id: $user_id }]->(np)
-// ----------
-// update the Attribute node with the new timestamp and user id if we are on the default or global branch
-// ---------
-WITH a
-WHERE $branch_level = 1
-LIMIT 1
-SET a.updated_at = $at, a.updated_by = $user_id
-        """ % {"rel_label": rel_label}
-        self.add_to_query(attr_query)
-
-
-class AttributeClearNodePropertyQuery(AttributeQuery):
-    name = "attribute_clear_node_property"
-    type: QueryType = QueryType.WRITE
-    insert_return: bool = False
-
-    def __init__(
-        self,
-        prop_name: str,
-        **kwargs: Any,
-    ) -> None:
-        self.prop_name = prop_name
-
-        super().__init__(**kwargs)
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
-        at = self.at or self.attr.at
-
-        branch_filter, branch_params = self.branch.get_query_filter_path(at=at)
-        self.params.update(branch_params)
-        self.params["attr_uuid"] = self.attr.id
-        self.params["user_id"] = self.user_id
-        self.params["branch"] = self.branch.name
-        self.params["branch_level"] = self.branch.hierarchy_level
-        self.params["at"] = at.to_string()
-
-        rel_label = f"HAS_{self.prop_name.upper()}"
-        query = """
-MATCH (a:Attribute { uuid: $attr_uuid })-[r:%(rel_label)s]->(np:Node)
-WITH DISTINCT a, np
-CALL (a, np) {
-    MATCH (a)-[r:%(rel_label)s]->(np)
-    WHERE %(branch_filter)s
-    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    LIMIT 1
-    RETURN r AS property_edge
-}
-WITH a, np, property_edge
-WHERE property_edge.status = "active"
-CALL (property_edge) {
-    WITH property_edge
-    WHERE property_edge.branch = $branch
-    SET property_edge.to = $at, property_edge.to_user_id = $user_id
-}
-CALL (a, np, property_edge) {
-    WITH property_edge
-    WHERE property_edge.branch_level < $branch_level
-    CREATE (a)-[r:%(rel_label)s { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]->(np)
-}
-CALL (a) {
-    WITH a
-    WHERE $branch_level = 1
-    LIMIT 1
-    SET a.updated_at = $at, a.updated_by = $user_id
-}
-        """ % {"branch_filter": branch_filter, "rel_label": rel_label}
-        self.add_to_query(query)
-
-
 class AttributeDeleteQuery(AttributeQuery):
     name = "attribute_delete"
     type: QueryType = QueryType.WRITE
@@ -324,8 +189,7 @@ UNWIND [
     ["HAS_ATTRIBUTE", "in"],
     ["HAS_VALUE", "out"],
     ["IS_PROTECTED", "out"],
-    ["HAS_SOURCE", "out"],
-    ["HAS_OWNER", "out"]
+    ["HAS_SOURCE", "out"]
 ] AS edge_details
 WITH a, edge_details[0] AS property_type, edge_details[1] AS direction
 CALL (a, property_type, direction) {
@@ -336,9 +200,13 @@ CALL (a, property_type, direction) {
         OR (direction = "out" AND startNode(r) = a)
     )
     AND %(branch_filter)s
-    RETURN r AS property_edge, attr_peer
+    WITH property_type, r, attr_peer
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    LIMIT 1
+    // An attribute can hold several sources, and one edge of each other type
+    WITH property_type, CASE WHEN property_type = "HAS_SOURCE" THEN attr_peer END AS source, collect([r, attr_peer]) AS edges
+    WITH property_type, edges[0][0] AS property_edge, edges[0][1] AS attr_peer
+    WHERE property_type <> "HAS_SOURCE" OR property_edge.status = "active"
+    RETURN property_edge, attr_peer
 }
 CALL (property_edge) {
     WITH property_edge
