@@ -194,8 +194,8 @@ class InfrahubDockerCompose(DockerCompose):
         license_agreement = os.environ.get(LICENSE_AGREEMENT_ENV_VARIABLE, "")
         if os.environ.get("INFRAHUB_TESTING_ENTERPRISE") and not license_agreement.strip():
             raise ValueError(
-                f"{LICENSE_AGREEMENT_ENV_VARIABLE} is not set: Infrahub Enterprise does not start without an "
-                f"accepted license agreement, so set {LICENSE_AGREEMENT_ENV_VARIABLE} before starting the stack"
+                f"{LICENSE_AGREEMENT_ENV_VARIABLE} is not set: an Infrahub Enterprise test stack requires it, because "
+                "Infrahub Enterprise needs an accepted license agreement to start; set it before creating the stack"
             )
 
         PROJECT_ENV_VARIABLES.update({"INFRAHUB_TESTING_IMAGE_VERSION": version})

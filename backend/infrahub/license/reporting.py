@@ -106,7 +106,7 @@ def _state_lines(status: LicenseStatus) -> list[str]:
             evaluation_ends_at=datetime() as ends_at,
             days_since_end=int() as days,
         ):
-            since = "today" if days == 0 else f"{_day_count(days)} ago"
+            since = "less than a day ago" if days == 0 else f"{_day_count(days)} ago"
             return [
                 _accepted_line(accepted=accepted),
                 f"  Evaluation ended on {_last_covered_day(ends_at=ends_at)}, {since}. Every user views a banner.",

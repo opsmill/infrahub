@@ -69,9 +69,9 @@ REPORT_LINES_CASES = [
         expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-06-30, 3 days left."],
     ),
     ReportLinesCase(
-        name="evaluation_ended_today",
+        name="evaluation_ended_less_than_a_day_ago",
         status=_evaluation_ended(days_since_end=0),
-        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01, today. Every user views a banner."],
+        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01, less than a day ago. Every user views a banner."],
     ),
     ReportLinesCase(
         name="evaluation_ended_one_day_ago",

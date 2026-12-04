@@ -62,7 +62,7 @@ def license_allows_start(service: LicenseService) -> bool:
         return service.may_start()
     # Top-level boundary: only an explicit refusal stops a process, never a defect in a replaceable service.
     except Exception:
-        log.exception("The license service failed to answer whether this process may start; starting it")
+        log.exception("The license service failed to answer whether this process may start; letting it start")
         return True
 
 
@@ -84,10 +84,17 @@ async def read_license_status(
 ) -> LicenseStatus:
     """Return the service's license state, reporting an error it raises as unknown, logged once per exception type."""
     try:
-        return await service.status(db=db, now=now)
+        status = await service.status(db=db, now=now)
     # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
     except Exception as exc:
         if type(exc) not in _reported_failure_types:
             _reported_failure_types.add(type(exc))
             log.exception("The license service failed; reporting the license state as unknown")
         return UNKNOWN_STATUS
+    if not isinstance(status, LicenseStatus):
+        log.error(
+            "The license service returned something other than a license status; reporting the license state as unknown",
+            returned_type=type(status).__name__,
+        )
+        return UNKNOWN_STATUS
+    return status

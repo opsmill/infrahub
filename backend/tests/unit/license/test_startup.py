@@ -25,7 +25,7 @@ NOT_ACCEPTED_MESSAGE = (
     "The Infrahub license agreement is not accepted. Set INFRAHUB_LICENSE_AGREEMENT to an accepted value "
     "on every API server and task worker; they do not start without it."
 )
-START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; starting it"
+START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; letting it start"
 STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
 UNKNOWN_EVENT = "The license state could not be determined; see the error logged before"
 ACCEPTED = LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
@@ -40,8 +40,11 @@ def test_start_is_refused_with_an_error_naming_the_agreement_setting() -> None:
         ensure_license_allows_start(service=service)
 
 
-def test_start_is_allowed_when_the_service_allows_it() -> None:
-    ensure_license_allows_start(service=LicenseServiceCommunity())
+def test_start_is_allowed_when_the_service_allows_it(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("INFO", logger="infrahub"):
+        ensure_license_allows_start(service=LicenseServiceCommunity())
+
+    assert infrahub_log_payloads(caplog) == []
 
 
 def test_start_is_allowed_and_logged_when_the_start_check_raises(caplog: pytest.LogCaptureFixture) -> None:
