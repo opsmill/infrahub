@@ -1,0 +1,21 @@
+backend/infrahub/core/schema/branch_synchronizer.py
+  s_186cd9e54ad7af::t_89e4ebddb14958 29,31-33,37,40-46,48-49
+backend/tests/component/api/test_40_schema.py
+  s_186cd9e54ad7af::t_d5012b96352ae4 973-1008
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e3b615bfa3ca2b806df0091c597c15b6a4ff4b9",
+  "prompts": {},
+  "sessions": {
+    "s_186cd9e54ad7af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e33e7db4-4d98-42d3-91f2-13d13fe6e622",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
