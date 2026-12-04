@@ -137,7 +137,6 @@ describe("LicenseBanner", () => {
           accepted: "eval",
           starts_at: "2026-12-01T09:30:00Z",
           ends_at: "2026-12-31T09:30:00Z",
-          days_remaining: 12,
         })
       )
     );

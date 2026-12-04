@@ -67,7 +67,8 @@ function LicenseStatusContent({ license, deploymentId }: LicenseStatusContentPro
       edition: capitalizeFirstLetter(config.installation_type),
       deploymentId,
     },
-    formatDay
+    formatDay,
+    new Date()
   );
 
   return (

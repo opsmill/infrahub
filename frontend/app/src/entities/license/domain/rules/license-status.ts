@@ -21,6 +21,8 @@ const STATE_TEXT = {
 
 const ENDED_BADGE = "Ended";
 
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
 type FormatDay = (date: string) => string;
 
 interface LicenseStatusBadge {
@@ -46,12 +48,12 @@ export function showsLicenseStatus(license: LicenseInfo): boolean {
 }
 
 /** Returns the badge next to the license status entry, or `null` when nothing needs attention. */
-export function licenseStatusBadge(license: LicenseInfo): LicenseStatusBadge | null {
+export function licenseStatusBadge(license: LicenseInfo, now: Date): LicenseStatusBadge | null {
   switch (license.state) {
-    case "evaluation":
-      return license.days_remaining === null
-        ? null
-        : { label: `${dayCount(license.days_remaining)} left`, tone: "neutral" };
+    case "evaluation": {
+      const daysLeft = license.ends_at === null ? null : daysUntil(license.ends_at, now);
+      return daysLeft === null ? null : { label: `${dayCount(daysLeft)} left`, tone: "neutral" };
+    }
     case "evaluation_ended":
       return { label: ENDED_BADGE, tone: "warning" };
     case "not_required":
@@ -63,10 +65,14 @@ export function licenseStatusBadge(license: LicenseInfo): LicenseStatusBadge | n
   }
 }
 
-/** Returns the rows of the license dialog, with a date row only when the API returns that date. */
+/**
+ * Returns the rows of the license dialog, with a date row only when the API returns that date.
+ * The days left or since the end are counted from `now`, the viewer's clock.
+ */
 export function licenseStatusRows(
   { license, edition, deploymentId }: LicenseStatusSource,
-  formatDay: FormatDay
+  formatDay: FormatDay,
+  now: Date
 ): LicenseStatusRow[] {
   const rows: LicenseStatusRow[] = [
     { label: LICENSE_STATUS_TEXT.edition, value: edition },
@@ -79,7 +85,7 @@ export function licenseStatusRows(
   if (license.ends_at !== null) {
     rows.push({
       label: LICENSE_STATUS_TEXT.evaluationEnd,
-      value: endValue(license, license.ends_at, formatDay),
+      value: endValue(license, license.ends_at, formatDay, now),
     });
   }
 
@@ -103,20 +109,38 @@ function stateText(state: LicenseInfo["state"]): string {
   }
 }
 
-function endValue(license: LicenseInfo, endsAt: string, formatDay: FormatDay): string {
+function endValue({ state }: LicenseInfo, endsAt: string, formatDay: FormatDay, now: Date): string {
   const day = formatDay(endsAt);
-  const timing = endTiming(license);
+  const timing = endTiming(state, endsAt, now);
   return timing === null ? day : `${day} (${timing})`;
 }
 
-function endTiming({ days_remaining, days_since_end }: LicenseInfo): string | null {
-  if (days_remaining !== null) {
-    return `${dayCount(days_remaining)} left`;
+// The state says whether the evaluation has ended, so a viewer clock that disagrees changes only the count.
+function endTiming(state: LicenseInfo["state"], endsAt: string, now: Date): string | null {
+  switch (state) {
+    case "evaluation": {
+      const daysLeft = daysUntil(endsAt, now);
+      return daysLeft === null ? null : `${dayCount(daysLeft)} left`;
+    }
+    case "evaluation_ended": {
+      const daysAgo = daysSince(endsAt, now);
+      return daysAgo === 0 ? "ended today" : `ended ${dayCount(daysAgo)} ago`;
+    }
+    default:
+      return null;
   }
-  if (days_since_end === null) {
-    return null;
-  }
-  return days_since_end === 0 ? "ended today" : `ended ${dayCount(days_since_end)} ago`;
+}
+
+/** Whole days until `endsAt`, rounded up, or `null` once `endsAt` has passed. */
+function daysUntil(endsAt: string, now: Date): number | null {
+  const remainingMs = new Date(endsAt).getTime() - now.getTime();
+  return remainingMs > 0 ? Math.ceil(remainingMs / ONE_DAY_MS) : null;
+}
+
+/** Whole days since `endsAt`, rounded down, and 0 while the viewer's clock is still before it. */
+function daysSince(endsAt: string, now: Date): number {
+  const elapsedMs = now.getTime() - new Date(endsAt).getTime();
+  return Math.max(0, Math.floor(elapsedMs / ONE_DAY_MS));
 }
 
 function dayCount(days: number): string {

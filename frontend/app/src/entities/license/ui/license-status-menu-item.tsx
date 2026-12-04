@@ -22,7 +22,7 @@ export function LicenseStatusMenuItem({ onAction }: LicenseStatusMenuItemProps) 
     return null;
   }
 
-  const badge = licenseStatusBadge(data.license);
+  const badge = licenseStatusBadge(data.license, new Date());
 
   return (
     <>

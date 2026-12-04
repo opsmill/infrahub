@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import { getAppInfo } from "@/entities/config/domain/use-cases/get-app-info";
@@ -205,6 +205,10 @@ describe("AccountMenu license status", () => {
     vi.mocked(hasGlobalPermission).mockResolvedValue(false);
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test("offers no license status when the deployment needs no license", async () => {
     // GIVEN
     const license = generateLicenseInfo({ state: "not_required" });
@@ -216,9 +220,11 @@ describe("AccountMenu license status", () => {
     expect(component.getByRole("menuitem", { name: /License status/ }).query()).toBeNull();
   });
 
-  test("shows the days left during an evaluation", async () => {
+  test("shows the days left during an evaluation, counted from the viewer's clock", async () => {
     // GIVEN
-    const license = generateEvaluation({ days_remaining: 27 });
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-04T09:30:00Z"));
+    const license = generateEvaluation();
 
     // WHEN
     const component = await openMenu(license);

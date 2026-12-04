@@ -39,7 +39,7 @@ describe("licenseNotice", () => {
 
   test("returns no notice when the API asks for no banner, whatever the state", () => {
     // GIVEN
-    const license = generateEndedEvaluation({ banner: { audience: "none", dismissible: false } });
+    const license = generateEndedEvaluation({ banner: { audience: "none" } });
 
     // WHEN
     const notice = licenseNotice(license, formatDay);
@@ -52,7 +52,7 @@ describe("licenseNotice", () => {
     // GIVEN
     const license = generateLicenseInfo({
       state: "license_missing" as LicenseInfo["state"],
-      banner: { audience: "all_users", dismissible: false },
+      banner: { audience: "all_users" },
     });
 
     // WHEN
@@ -70,14 +70,13 @@ describe("licenseNotice", () => {
       accepted: "eval",
       starts_at: "2026-12-01T09:30:00Z",
       ends_at: "2026-12-31T09:30:00Z",
-      days_remaining: 12,
     },
     { state: "unknown" },
   ])("returns no notice for the state $state, even when the API asks for a banner", (overrides) => {
     // GIVEN
     const license = generateLicenseInfo({
       ...overrides,
-      banner: { audience: "all_users", dismissible: false },
+      banner: { audience: "all_users" },
     });
 
     // WHEN

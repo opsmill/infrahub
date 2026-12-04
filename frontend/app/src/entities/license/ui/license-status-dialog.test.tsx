@@ -58,13 +58,21 @@ async function expectRow(
   await expect.element(dialog.getByText(value, { exact: true })).toBeVisible();
 }
 
+// Only Date is faked, and it keeps moving, so the queries and the dialog behave as with a real clock.
+function setViewerClock(iso: string) {
+  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(iso));
+}
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
 describe("LicenseStatusDialog", () => {
   test("shows the evaluation dates, with the days left on the end, and no notice during an evaluation", async () => {
     // GIVEN
+    setViewerClock("2026-12-04T09:30:00Z");
     const license = generateEvaluation();
 
     // WHEN
@@ -80,6 +88,7 @@ describe("LicenseStatusDialog", () => {
 
   test("shows the banner's notice and the days since the end once the evaluation has ended", async () => {
     // GIVEN
+    setViewerClock("2027-01-04T09:30:00Z");
     const license = generateEndedEvaluation();
 
     // WHEN

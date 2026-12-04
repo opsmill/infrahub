@@ -6,9 +6,7 @@ export const generateLicenseInfo = (overrides?: Partial<LicenseInfo>): LicenseIn
     accepted: null,
     starts_at: null,
     ends_at: null,
-    days_remaining: null,
-    days_since_end: null,
-    banner: { audience: "none", dismissible: false },
+    banner: { audience: "none" },
     ...overrides,
   };
 };
@@ -19,8 +17,7 @@ export const generateEndedEvaluation = (overrides?: Partial<LicenseInfo>): Licen
     accepted: "eval",
     starts_at: "2026-12-01T09:30:00Z",
     ends_at: "2026-12-31T09:30:00Z",
-    days_since_end: 4,
-    banner: { audience: "all_users", dismissible: false },
+    banner: { audience: "all_users" },
     ...overrides,
   });
 };
@@ -31,7 +28,6 @@ export const generateEvaluation = (overrides?: Partial<LicenseInfo>): LicenseInf
     accepted: "eval",
     starts_at: "2026-12-01T09:30:00Z",
     ends_at: "2026-12-31T09:30:00Z",
-    days_remaining: 27,
     ...overrides,
   });
 };
