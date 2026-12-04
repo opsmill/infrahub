@@ -3,16 +3,10 @@ import { describe, expect, test } from "vitest";
 import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import { getSummaryWindowHours } from "@/entities/tasks/domain/rules/get-summary-window-hours";
 
-const generateWorkflow = (windowStart: string, windowEnd: string): ScheduledWorkflow => ({
-  name: "clean-up-deadlocks",
-  schedules: ["* * * * *"],
-  paused: false,
-  failedCount: 0,
-  cancelledCount: 0,
-  windowStart,
-  windowEnd,
-  latestRun: null,
-});
+import { generateScheduledWorkflow } from "../../../../../tests/fake/scheduled-workflow";
+
+const generateWorkflow = (windowStart: string, windowEnd: string) =>
+  generateScheduledWorkflow({ windowStart, windowEnd });
 
 describe("getSummaryWindowHours", () => {
   test("returns the length of the window in hours", () => {

@@ -1,29 +1,13 @@
 import { describe, expect, test } from "vitest";
 
-import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import { ScheduledWorkflowsTable } from "@/entities/tasks/ui/scheduled-workflows-table";
 
 import { render } from "../../../../tests/components/render";
-
-const WINDOW_START = "2026-11-30T12:00:00+00:00";
-const WINDOW_END = "2026-12-01T12:00:00+00:00";
-
-const generateWorkflow = (overrides: Partial<ScheduledWorkflow> = {}): ScheduledWorkflow => ({
-  name: "clean-up-deadlocks",
-  schedules: ["* * * * *"],
-  paused: false,
-  failedCount: 0,
-  cancelledCount: 0,
-  windowStart: WINDOW_START,
-  windowEnd: WINDOW_END,
-  latestRun: {
-    id: "run-1",
-    state: "COMPLETED",
-    expectedStartTime: "2026-12-01T11:59:00+00:00",
-    startTime: "2026-12-01T11:59:01+00:00",
-  },
-  ...overrides,
-});
+import {
+  generateScheduledWorkflow as generateWorkflow,
+  SCHEDULED_WINDOW_END as WINDOW_END,
+  SCHEDULED_WINDOW_START as WINDOW_START,
+} from "../../../../tests/fake/scheduled-workflow";
 
 describe("ScheduledWorkflowsTable", () => {
   test("says the state of a latest run without a state is unknown", async () => {

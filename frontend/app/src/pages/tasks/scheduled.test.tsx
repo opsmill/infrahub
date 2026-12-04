@@ -5,6 +5,7 @@ import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-
 import { useGetScheduledWorkflows } from "@/entities/tasks/ui/queries/get-scheduled-workflows.query";
 
 import { render } from "../../../tests/components/render";
+import { generateScheduledWorkflow } from "../../../tests/fake/scheduled-workflow";
 import { Component as ScheduledFlowsPage } from "./scheduled";
 
 vi.mock("@/entities/tasks/ui/queries/get-scheduled-workflows.query", async (importOriginal) => ({
@@ -12,16 +13,7 @@ vi.mock("@/entities/tasks/ui/queries/get-scheduled-workflows.query", async (impo
   useGetScheduledWorkflows: vi.fn(),
 }));
 
-const workflow: ScheduledWorkflow = {
-  name: "clean-up-deadlocks",
-  schedules: ["* * * * *"],
-  paused: false,
-  failedCount: 0,
-  cancelledCount: 0,
-  windowStart: "2026-11-30T12:00:00+00:00",
-  windowEnd: "2026-12-01T12:00:00+00:00",
-  latestRun: null,
-};
+const workflow = generateScheduledWorkflow({ latestRun: null });
 
 const respondWith = ({
   data,
@@ -71,6 +63,7 @@ describe("ScheduledFlowsPage", () => {
       .element(component.getByText("The scheduled flows could not be loaded."))
       .toBeVisible();
     await expect.element(component.getByText("task manager unreachable")).toBeVisible();
+    await expect.element(component.getByRole("alert")).toBeVisible();
     await expect.element(component.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
@@ -92,7 +85,7 @@ describe("ScheduledFlowsPage", () => {
       .not.toBeInTheDocument();
   });
 
-  test("says what to check when the task manager has no scheduled flow", async () => {
+  test("says to restart the API server when the task manager has no scheduled flow", async () => {
     // GIVEN
     respondWith({ data: [] });
 
@@ -102,7 +95,7 @@ describe("ScheduledFlowsPage", () => {
     // THEN
     await expect.element(component.getByText("No scheduled flows")).toBeVisible();
     await expect
-      .element(component.getByText(/check that at least one task worker is running/))
+      .element(component.getByText(/restart the API server to create them/))
       .toBeVisible();
     await expect.element(component.getByRole("table")).not.toBeInTheDocument();
   });

@@ -1,24 +1,15 @@
-import { Button } from "@infrahub/ui";
-
 import { Col } from "@/shared/components/container";
-import ErrorScreen from "@/shared/components/errors/error-screen";
+import { LoadFailedScreen } from "@/shared/components/errors/load-failed-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { RetryNotice } from "@/shared/components/errors/retry-notice";
 import Content from "@/shared/components/layout/content";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 
 import { getSummaryWindowHours } from "@/entities/tasks/domain/rules/get-summary-window-hours";
+import { getScheduledWorkflowsDescription } from "@/entities/tasks/ui/get-scheduled-workflows-description";
 import { useGetScheduledWorkflows } from "@/entities/tasks/ui/queries/get-scheduled-workflows.query";
 import { ScheduledWorkflowsTable } from "@/entities/tasks/ui/scheduled-workflows-table";
 import { TasksTabs } from "@/entities/tasks/ui/tasks-tabs";
-
-const DESCRIPTION = "Background flows that Infrahub runs on a schedule";
-
-function getDescription(windowHours: number | undefined) {
-  if (windowHours === undefined) return DESCRIPTION;
-
-  return `${DESCRIPTION}, with their runs of the last ${windowHours} hours`;
-}
 
 export function Component() {
   const { data, error, isRefetchError, isRefetching, refetch } = useGetScheduledWorkflows();
@@ -26,7 +17,10 @@ export function Component() {
 
   return (
     <Content.Card>
-      <Content.CardTitle title="Scheduled flows" description={getDescription(windowHours)} />
+      <Content.CardTitle
+        title="Scheduled flows"
+        description={getScheduledWorkflowsDescription(windowHours)}
+      />
       <TasksTabs />
       <ScheduledWorkflowsBody
         data={data}
@@ -61,17 +55,15 @@ function ScheduledWorkflowsBody({
 
   if (!data) {
     return (
-      <ErrorScreen
+      <LoadFailedScreen
         message={
           <Col className="items-center gap-1 text-center">
             <span>The scheduled flows could not be loaded.</span>
             <span>Try again. If the error stays, check that the task manager is running.</span>
-            <span className="text-foreground-muted text-sm">{error?.message}</span>
-            <Button variant="outline" size="xs" isPending={isRefetching} onPress={onRetry}>
-              Try again
-            </Button>
+            <span className="text-foreground-muted">{error?.message}</span>
           </Col>
         }
+        action={{ label: "Try again", onPress: onRetry }}
       />
     );
   }
@@ -81,7 +73,7 @@ function ScheduledWorkflowsBody({
       {data.length === 0 ? (
         <NoDataFound
           title="No scheduled flows"
-          message="The task manager has no deployment for the scheduled flows. A task worker creates the deployments when it starts, so check that at least one task worker is running."
+          message="The task manager has no deployment for the scheduled flows. The API server creates the deployments when it starts, so restart the API server to create them."
         />
       ) : (
         <ScheduledWorkflowsTable workflows={data} windowHours={windowHours} />

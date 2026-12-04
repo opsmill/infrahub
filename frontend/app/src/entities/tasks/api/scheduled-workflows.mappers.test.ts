@@ -1,36 +1,28 @@
 import { describe, expect, test } from "vitest";
 
-import type { ResultOf } from "@/shared/api/graphql/client";
-
-import type { GET_SCHEDULED_WORKFLOWS } from "@/entities/tasks/api/get-scheduled-workflows-from-api";
 import { toScheduledWorkflows } from "@/entities/tasks/api/scheduled-workflows.mappers";
 
-type ScheduledWorkflowsResponse = ResultOf<
-  typeof GET_SCHEDULED_WORKFLOWS
->["InfrahubTaskScheduledWorkflows"];
-type ScheduledWorkflowEdge = ScheduledWorkflowsResponse["edges"][number];
+import {
+  generateScheduledWorkflowEdge as generateEdge,
+  type ScheduledWorkflowsWire as ScheduledWorkflowsResponse,
+} from "../../../../tests/fake/scheduled-workflow";
 
-const generateEdge = (overrides: Partial<ScheduledWorkflowEdge> = {}): ScheduledWorkflowEdge => ({
-  name: "clean-up-deadlocks",
-  schedules: ["* * * * *"],
-  paused: false,
-  failed_count: 2,
-  cancelled_count: 57,
-  window_start: "2026-11-30T12:00:00+00:00",
-  window_end: "2026-12-01T12:00:00+00:00",
-  latest_run: {
-    id: "run-1",
-    state: "SCHEDULED",
-    expected_start_time: "2026-12-01T11:59:00+00:00",
-    start_time: null,
-  },
-  ...overrides,
-});
+const generateFailedScheduledEdge = () =>
+  generateEdge({
+    failed_count: 2,
+    cancelled_count: 57,
+    latest_run: {
+      id: "run-1",
+      state: "SCHEDULED",
+      expected_start_time: "2026-12-01T11:59:00+00:00",
+      start_time: null,
+    },
+  });
 
 describe("toScheduledWorkflows", () => {
   test("maps each edge to a scheduled workflow with its latest run", () => {
     // GIVEN
-    const response: ScheduledWorkflowsResponse = { edges: [generateEdge()] };
+    const response: ScheduledWorkflowsResponse = { edges: [generateFailedScheduledEdge()] };
 
     // WHEN
     const workflows = toScheduledWorkflows(response);

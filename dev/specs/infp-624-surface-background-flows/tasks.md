@@ -254,7 +254,7 @@ Task: "T023 Component test for InfrahubTaskScheduledWorkflows in backend/tests/c
 - After the frontend reviews of opsmill/infrahub#11823:
   - T029: the frontend query reads only the fields that the table uses, so it leaves out `count` and `workflow_type`. `frontend/app/src/entities/tasks/api/scheduled-workflows.mappers.ts` converts the response to `ScheduledWorkflow`.
   - T030/T031: `getSummaryWindowHours` in `frontend/app/src/entities/tasks/domain/rules/get-summary-window-hours.ts` gives the window length. The page passes it to the table, which names it in the "Failed" and "Cancelled" headers.
-  - T031: the page shows the error only when no data is loaded. After a failed refresh, it keeps the rows and shows `RetryNotice`, which moved from the resource manager to `frontend/app/src/shared/components/errors/retry-notice.tsx`. The empty state says to check that a task worker is running, because a task worker creates the deployments when it starts.
+  - T031: the page shows the error only when no data is loaded. After a failed refresh, it keeps the rows and shows `RetryNotice`, which moved from the resource manager to `frontend/app/src/shared/components/errors/retry-notice.tsx`. The empty state says to restart the API server, because the API server creates the deployments when it starts. The error state uses `LoadFailedScreen` (`frontend/app/src/shared/components/errors/load-failed-screen.tsx`), shared with `PagedTableCard`, and the description comes from `frontend/app/src/entities/tasks/ui/get-scheduled-workflows-description.ts`. The tests build their data with the factories in `frontend/app/tests/fake/scheduled-workflow.ts`.
 
 - [P] tasks touch different files and do not depend on an unfinished task.
 - Commit after each task or logical group.
