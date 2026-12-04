@@ -40,8 +40,10 @@ export const WORKFLOW_TYPE_LABELS: Record<WorkflowType, string> = {
   [WORKFLOW_TYPE_INTERNAL]: "Internal",
 };
 
-export const WORKFLOW_TYPE_FILTER = "workflow_type__value";
-export const WORKFLOW_FILTER = "workflow__value";
+export const WORKFLOW_TYPE_FIELD = "workflow_type";
+export const WORKFLOW_TYPE_FILTER = `${WORKFLOW_TYPE_FIELD}__value`;
+export const WORKFLOW_FIELD = "workflow";
+export const WORKFLOW_FILTER = `${WORKFLOW_FIELD}__value`;
 export const EXPECTED_START_FIELD = "expected_start";
 export const EXPECTED_START_AFTER_FILTER = `${EXPECTED_START_FIELD}__after`;
 export const EXPECTED_START_BEFORE_FILTER = `${EXPECTED_START_FIELD}__before`;

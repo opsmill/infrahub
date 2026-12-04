@@ -9,19 +9,22 @@ import {
 } from "@/entities/tasks/domain/use-cases/get-task-list";
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 
-type GetTaskListPagesParams = Omit<GetTaskListParams, keyof PaginationParams>;
+type GetTaskListInfiniteQueryParams = Omit<GetTaskListParams, keyof PaginationParams>;
 
-export function getTaskListInfiniteQueryOptions(params: GetTaskListPagesParams = {}) {
+function getTaskListInfiniteQueryOptions(params: GetTaskListInfiniteQueryParams) {
   return infiniteQueryOptions({
     queryKey: tasksQueryKeys.list(params),
     queryFn: ({ pageParam }) =>
-      getTaskList({ ...params, offset: pageParam, limit: DEFAULT_PAGE_SIZE }),
+      getTaskList(
+        { ...params, offset: pageParam, limit: DEFAULT_PAGE_SIZE },
+        { silenceErrors: true }
+      ),
     initialPageParam: 0,
     getNextPageParam: (lastPage, _, lastPageParam) =>
       lastPage.length < DEFAULT_PAGE_SIZE ? undefined : lastPageParam + DEFAULT_PAGE_SIZE,
   });
 }
 
-export function useGetTaskList(params: GetTaskListPagesParams = {}) {
+export function useGetTaskList(params: GetTaskListInfiniteQueryParams) {
   return useInfiniteQuery(getTaskListInfiniteQueryOptions(params));
 }

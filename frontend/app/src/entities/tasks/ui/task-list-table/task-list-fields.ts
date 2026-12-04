@@ -9,11 +9,13 @@ import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 import {
   EXPECTED_START_FIELD,
   TASK_STATES,
+  WORKFLOW_FIELD,
+  WORKFLOW_TYPE_FIELD,
   WORKFLOW_TYPE_LABELS,
   WORKFLOW_TYPES,
 } from "@/entities/tasks/domain/model/task";
 
-type Choice = { name: string; label: string };
+type Choice = NonNullable<AttributeSchema["choices"]>[number];
 
 function buildFieldSchema(name: string, label: string, choices?: Choice[]): AttributeSchema {
   return {
@@ -48,9 +50,9 @@ export function getTaskFieldSchemas(branchNames: string[]) {
     ),
     related_nodes: buildFieldSchema("related_nodes", "Related nodes"),
     progress: buildFieldSchema("progress", "Progress"),
-    workflow: buildFieldSchema("workflow", "Workflow"),
+    workflow: buildFieldSchema(WORKFLOW_FIELD, "Workflow"),
     workflow_type: buildFieldSchema(
-      "workflow_type",
+      WORKFLOW_TYPE_FIELD,
       "Type",
       WORKFLOW_TYPES.map((workflowType) => ({
         name: workflowType,
@@ -63,7 +65,7 @@ export function getTaskFieldSchemas(branchNames: string[]) {
 
 export type TaskFieldSchemas = ReturnType<typeof getTaskFieldSchemas>;
 
-// Set by the object "tasks" link only, so it has a tag but no entry in the Filter picker.
+// Only a URL sets this filter, so it has a tag but no entry in the Filter picker.
 const RELATED_NODE_FILTER_DEFINITION: FilterDefinition = {
   type: "attribute",
   schema: buildFieldSchema("node", "Related node"),
@@ -93,11 +95,5 @@ export function getTaskFilterDefinitions(fields: TaskFieldSchemas): {
   };
 }
 
-// The request takes one exact value per field and no emptiness test, so the attribute fields offer
-// only the value condition; the period offers its date conditions.
-export const TASK_FILTER_CONDITIONS: readonly FilterCondition[] = [
-  FILTER_CONDITION.CONTAINS,
-  FILTER_CONDITION.AFTER,
-  FILTER_CONDITION.BEFORE,
-  FILTER_CONDITION.BETWEEN,
-];
+// The task request has no emptiness test, so the fields offer only the value condition.
+export const TASK_FILTER_CONDITIONS: readonly FilterCondition[] = [FILTER_CONDITION.CONTAINS];

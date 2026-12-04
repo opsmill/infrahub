@@ -6,7 +6,7 @@ import { getScheduledWorkflowRunsUrl } from "@/entities/tasks/ui/routing/task-ur
 import {
   getTaskFieldSchemas,
   getTaskFilterDefinitions,
-} from "@/entities/tasks/ui/task-table/task-table-fields";
+} from "@/entities/tasks/ui/task-list-table/task-list-fields";
 
 const getFieldName = (filterName: string) => filterName.split("__").slice(0, -1).join("__");
 

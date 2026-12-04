@@ -17,27 +17,27 @@ import { getStateBadge } from "@/entities/tasks/ui/task-item-details";
 import {
   TASK_FILTER_CONDITIONS,
   type TaskFieldSchemas,
-} from "@/entities/tasks/ui/task-table/task-table-fields";
+} from "@/entities/tasks/ui/task-list-table/task-list-fields";
 
-export type TaskRow = Awaited<ReturnType<typeof getTaskList>>[number];
+type TaskListRow = Awaited<ReturnType<typeof getTaskList>>[number];
 
-const columnHelper = createColumnHelper<TaskRow>();
+const columnHelper = createColumnHelper<TaskListRow>();
 
-// The title takes the width the other columns leave, so a long title does not push them off screen.
-export const taskGridTemplateColumns = (columnCount: number) =>
+// The title gets the free width because it is the column a user reads to tell tasks apart.
+export const taskListGridTemplateColumns = (columnCount: number) =>
   `minmax(16rem, 1fr) repeat(${columnCount - 1}, fit-content(${COLUMN_MAX_WIDTH}))`;
 
-interface GetTaskTableColumnsParams {
+interface GetTaskListColumnsParams {
   fields: TaskFieldSchemas;
   getTaskUrl: (taskId: string) => string;
   showRelatedNodes: boolean;
 }
 
-export function getTaskTableColumns({
+export function getTaskListColumns({
   fields,
   getTaskUrl,
   showRelatedNodes,
-}: GetTaskTableColumnsParams): Array<ColumnDef<TaskRow>> {
+}: GetTaskListColumnsParams): Array<ColumnDef<TaskListRow>> {
   return [
     columnHelper.display({
       id: "title",
@@ -129,7 +129,7 @@ function TaskColumnHeader({ columnSchema, isDisabled }: TaskColumnHeaderProps) {
   );
 }
 
-function RelatedNodesCell({ task }: { task: TaskRow }) {
+function RelatedNodesCell({ task }: { task: TaskListRow }) {
   return (
     <TableCell role="cell">
       <InlineDisplay

@@ -24,8 +24,6 @@ const respondWith = ({
 }) => {
   vi.mocked(useGetTaskCount).mockReturnValue({
     data: count,
-    error: null,
-    isPending: false,
     isPlaceholderData,
   } as unknown as ReturnType<typeof useGetTaskCount>);
 };

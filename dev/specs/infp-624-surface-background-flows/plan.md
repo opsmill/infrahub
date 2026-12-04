@@ -28,7 +28,7 @@ Research is in [research.md](research.md). The decisions that change the design 
 
 **Project Type**: Web application (backend + frontend)
 
-**Performance Goals**: The summary makes 22 small Prefect API calls, run concurrently (research R7). The list keeps its current pagination.
+**Performance Goals**: The summary makes 22 small Prefect API calls, run concurrently (research R7). The list loads more runs as the user scrolls.
 
 **Constraints**: The default task list must return exactly the same runs (FR-003). No change to schedules, concurrency or tagging (FR-010).
 
@@ -104,8 +104,8 @@ frontend/app/src/
     ├── api/get-task-count-from-api.ts               # same variables
     ├── api/get-scheduled-workflows-from-api.ts      # NEW
     ├── domain/model/task.ts                         # workflow type constants
-    ├── ui/task-table/task-table-fields.ts           # NEW: field schemas and filter definitions, "Type" dropdown
-    ├── ui/task-table/get-task-table-columns.tsx     # NEW: data table columns with filter menus
+    ├── ui/task-list-table/task-list-fields.ts       # NEW: field schemas and filter definitions, "Type" dropdown
+    ├── ui/task-list-table/get-task-list-columns.tsx # NEW: data table columns with filter menus
     ├── ui/task-items.tsx                            # data table with infinite scroll, Filter picker and filter tags
     ├── ui/queries/get-scheduled-workflows.query.ts  # NEW
     ├── ui/tasks-tabs.tsx                            # NEW: LinkTab tabs "Tasks" / "Scheduled flows"

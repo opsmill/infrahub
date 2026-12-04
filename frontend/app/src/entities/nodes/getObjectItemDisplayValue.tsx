@@ -9,9 +9,7 @@ import type {
   IpNetwork,
   JsonAttribute,
   ListAttribute,
-  Maybe,
   NumberAttribute,
-  RelationshipProperty,
   TextAttribute,
 } from "@/shared/api/graphql/generated/types";
 import { ColorDisplay } from "@/shared/components/display/color-display";
@@ -165,18 +163,6 @@ export type Node = {
   badge?: string;
   __typename: string;
 };
-
-export type RelationshipOneType = {
-  node: Node | null;
-  properties?: Maybe<RelationshipProperty> & { source?: { __typename?: string } | null };
-};
-
-export type RelationshipManyType = {
-  count?: number;
-  edges: Array<RelationshipOneType>;
-};
-
-export type RelationshipType = RelationshipManyType | RelationshipOneType;
 
 export const ObjectAttributeValue = ({
   attributeSchema,

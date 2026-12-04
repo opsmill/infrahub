@@ -111,7 +111,7 @@ Reuse `FlowRunCounter` for both counts.
 - No tests cover `pages/tasks`, `TaskItems` or `TasksFilterForm`. Vitest browser-mode tests sit next to the code.
 
 **Decision**:
-- Add a "Workflow type" multi-select to `TasksFilterForm`.
+- Add a **Type** filter to the task list. The first plan added a multi-select to `TasksFilterForm`. The task list now uses the data table instead, with the **Filter** button, the column menus and filter tags, and `TasksFilterForm` is removed.
 - Add route-based tabs to `/tasks`: "Tasks" (index, unchanged) and "Scheduled flows" (`/tasks/scheduled`). React Router ranks the static segment `scheduled` before the dynamic `:taskId`, and task IDs are UUIDs, so the two do not collide.
 - The summary rows link to `/tasks?filters=...` with the workflow name, the internal type and the 24-hour window. Logs open through the existing task details page.
 

@@ -19,14 +19,14 @@ import { useGetTaskList } from "@/entities/tasks/ui/queries/get-task-list.query"
 import { tasksQueryKeys } from "@/entities/tasks/ui/queries/tasks.query-keys";
 import { getTaskDetailsUrl } from "@/entities/tasks/ui/routing/task-urls";
 import {
-  getTaskTableColumns,
-  taskGridTemplateColumns,
-} from "@/entities/tasks/ui/task-table/get-task-table-columns";
+  getTaskListColumns,
+  taskListGridTemplateColumns,
+} from "@/entities/tasks/ui/task-list-table/get-task-list-columns";
 import {
   getTaskFieldSchemas,
   getTaskFilterDefinitions,
   TASK_FILTER_CONDITIONS,
-} from "@/entities/tasks/ui/task-table/task-table-fields";
+} from "@/entities/tasks/ui/task-list-table/task-list-fields";
 import { useTaskListFilters } from "@/entities/tasks/ui/use-task-list-filters";
 
 const REFRESHED_QUERY_KEYS = [tasksQueryKeys.all];
@@ -77,9 +77,9 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         />
       </Col>
 
-      <TaskTable
+      <TaskListTable
         requestFilters={requestFilters}
-        columns={getTaskTableColumns({
+        columns={getTaskListColumns({
           fields,
           getTaskUrl,
           showRelatedNodes: !relatedNodeId,
@@ -90,13 +90,13 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
   );
 }
 
-interface TaskTableProps {
+interface TaskListTableProps {
   requestFilters: ReturnType<typeof useTaskListFilters>["requestFilters"];
-  columns: ReturnType<typeof getTaskTableColumns>;
+  columns: ReturnType<typeof getTaskListColumns>;
   hasFilters: boolean;
 }
 
-function TaskTable({ requestFilters, columns, hasFilters }: TaskTableProps) {
+function TaskListTable({ requestFilters, columns, hasFilters }: TaskListTableProps) {
   const {
     data,
     error,
@@ -114,15 +114,19 @@ function TaskTable({ requestFilters, columns, hasFilters }: TaskTableProps) {
     return (
       <LoadFailedScreen
         message={
-          <>
+          <Col className="items-center gap-1 text-center">
             <span>The tasks could not be loaded.</span>
+            <span>Try again. If the error stays, check that the task manager is running.</span>
             <span className="text-foreground-muted">{error.message}</span>
-          </>
+          </Col>
         }
-        action={{ label: "Try again", onPress: () => refetch() }}
+        action={{ label: "Try again", onPress: () => refetch(), isPending: isRefetching }}
       />
     );
   }
+
+  // A run that starts between two page loads shifts the offsets, so a later page can repeat a task.
+  const tasks = [...new Map((data?.pages.flat() ?? []).map((task) => [task.id, task])).values()];
 
   return (
     <InfiniteScroll
@@ -133,14 +137,18 @@ function TaskTable({ requestFilters, columns, hasFilters }: TaskTableProps) {
     >
       <DataTable
         columns={columns}
-        data={data?.pages.flat() ?? []}
+        data={tasks}
         getRowId={(task) => task.id}
-        gridTemplateColumns={taskGridTemplateColumns}
+        gridTemplateColumns={taskListGridTemplateColumns}
         isLoading={isPending || isFetchingNextPage}
         renderEmpty={() => (
           <NoDataFound
             title="No tasks"
-            message={hasFilters ? "No task matches the filters." : "No task has run yet."}
+            message={
+              hasFilters
+                ? "No task matches the filters. Change or remove a filter."
+                : "No task has run yet."
+            }
           />
         )}
         semanticTable

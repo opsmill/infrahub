@@ -7,28 +7,17 @@ import { useGetTaskList } from "@/entities/tasks/ui/queries/get-task-list.query"
 import { TaskItems } from "@/entities/tasks/ui/task-items";
 
 import { render } from "../../../../tests/components/render";
+import { generateTaskListRow } from "../../../../tests/fake/task";
 
 vi.mock("@/entities/tasks/ui/queries/get-task-list.query", async (importOriginal) => ({
   ...(await importOriginal()),
   useGetTaskList: vi.fn(),
 }));
 
-const WORKFLOW_FILTER = { name: "workflow__value", value: "clean-up-deadlocks" };
-const TYPE_FILTER = { name: "workflow_type__value", value: "INTERNAL" };
-const AFTER_FILTER = { name: "expected_start__after", value: "2026-12-03T12:00:00+00:00" };
-const BEFORE_FILTER = { name: "expected_start__before", value: "2026-12-04T12:00:00+00:00" };
-
-const TASK = {
-  id: "task-1",
-  title: "Clean up deadlocks",
-  branch: "main",
-  state: "COMPLETED",
-  progress: null,
-  workflow: "clean-up-deadlocks",
-  workflow_type: "INTERNAL",
-  updated_at: "2026-12-04T11:00:00+00:00",
-  related_nodes: [],
-};
+const workflowFilter = { name: "workflow__value", value: "clean-up-deadlocks" };
+const typeFilter = { name: "workflow_type__value", value: "INTERNAL" };
+const afterFilter = { name: "expected_start__after", value: "2026-12-03T12:00:00+00:00" };
+const beforeFilter = { name: "expected_start__before", value: "2026-12-04T12:00:00+00:00" };
 
 const setUrlFilters = (filters: Array<{ name: string; value: string }>) => {
   window.history.replaceState(
@@ -66,8 +55,8 @@ describe("TaskItems", () => {
 
   test("shows every filter of a scheduled flow's runs as a tag", async () => {
     // GIVEN
-    setUrlFilters([WORKFLOW_FILTER, TYPE_FILTER, AFTER_FILTER, BEFORE_FILTER]);
-    respondWith({ data: { pages: [[TASK]] } });
+    setUrlFilters([workflowFilter, typeFilter, afterFilter, beforeFilter]);
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
 
     // WHEN
     const component = await render(<TaskItems />);
@@ -85,8 +74,8 @@ describe("TaskItems", () => {
 
   test("removes only the filter of the removed tag", async () => {
     // GIVEN
-    setUrlFilters([WORKFLOW_FILTER, TYPE_FILTER, AFTER_FILTER, BEFORE_FILTER]);
-    respondWith({ data: { pages: [[TASK]] } });
+    setUrlFilters([workflowFilter, typeFilter, afterFilter, beforeFilter]);
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
     const component = await render(<TaskItems />);
 
     // WHEN
@@ -97,32 +86,73 @@ describe("TaskItems", () => {
       .click();
 
     // THEN
-    await expect.poll(readUrlFilters).toEqual([TYPE_FILTER, AFTER_FILTER, BEFORE_FILTER]);
+    await expect.poll(readUrlFilters).toEqual([typeFilter, afterFilter, beforeFilter]);
+  });
+
+  test("keeps the type filter when the workflow tag is edited", async () => {
+    // GIVEN
+    setUrlFilters([workflowFilter, typeFilter, afterFilter, beforeFilter]);
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
+    const component = await render(<TaskItems />);
+
+    // WHEN
+    await component
+      .getByRole("grid", { name: "Active filters" })
+      .getByRole("row", { name: /^Workflow contains clean-up-deadlocks/ })
+      .click();
+    const form = component.getByTestId("attribute-filter-form");
+    await form.getByRole("textbox").fill("git-repositories-sync");
+    await form.getByRole("button", { name: "Apply" }).click();
+
+    // THEN
+    await expect
+      .poll(readUrlFilters)
+      .toEqual([
+        { name: "workflow__value", value: "git-repositories-sync" },
+        typeFilter,
+        afterFilter,
+        beforeFilter,
+      ]);
+  });
+
+  test("shows a task that two pages return once", async () => {
+    // GIVEN
+    const task = generateTaskListRow();
+    respondWith({ data: { pages: [[task], [task, generateTaskListRow({ id: "task-2" })]] } });
+
+    // WHEN
+    const component = await render(<TaskItems />);
+
+    // THEN
+    await expect.element(component.getByTestId("task-title-cell-task-2")).toBeVisible();
+    expect(component.getByTestId("task-title-cell-task-1").elements()).toHaveLength(1);
   });
 
   test("links each task title to its details", async () => {
     // GIVEN
-    respondWith({ data: { pages: [[TASK]] } });
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
 
     // WHEN
     const component = await render(<TaskItems />);
 
     // THEN
     await expect
-      .element(component.getByTestId("task-title-cell-task-1").getByRole("link"))
+      .element(component.getByRole("link", { name: "Clean up deadlocks" }))
       .toHaveAttribute("href", "/tasks/task-1");
   });
 
   test("says that no task matches when the filters leave none", async () => {
     // GIVEN
-    setUrlFilters([TYPE_FILTER]);
+    setUrlFilters([typeFilter]);
     respondWith({ data: { pages: [[]] } });
 
     // WHEN
     const component = await render(<TaskItems />);
 
     // THEN
-    await expect.element(component.getByText("No task matches the filters.")).toBeVisible();
+    await expect
+      .element(component.getByText("No task matches the filters. Change or remove a filter."))
+      .toBeVisible();
   });
 
   test("offers to try again when the first page fails", async () => {

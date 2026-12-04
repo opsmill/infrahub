@@ -32,15 +32,15 @@ Infrahub also runs internal background flows for its own operation. Some run on 
 
 ### Filter tasks by workflow type
 
-Select **Filter** above the task list, or open the menu of the **Type** column and select **Filter**, then select a type:
+Select **Filter** above the task list and select **Type**, or open the menu of the **Type** column and select **Filter**. Then select a type and select **Apply**:
 
 * **Core**: operations that are part of Infrahub, such as a branch merge.
 * **User**: operations that run your code, such as Transforms, Generators and checks.
 * **Internal**: the background flows that Infrahub runs for its own operation, including scheduled flows.
 
-The type filter combines with the other filters: **Branch**, **State**, **Workflow** and **Expected start**. For example, filter **Type** on **Internal** and **State** on **FAILED** to view the background flow runs that failed. The **Type** column shows the workflow type of each run.
+The type filter combines with the other filters: **Branch**, **State**, **Workflow**, which takes the exact flow name such as `clean-up-deadlocks`, and **Expected start**. For example, set **Type** to **Internal** and **State** to **FAILED** to view the background flow runs that failed. The **Type** column shows the workflow type of each run.
 
-Each filter appears as a tag above the list. Select a tag to change its value, or select its remove icon to remove the filter. The list loads more tasks as you scroll down.
+Each filter appears as a tag above the list. Select a tag to change its value, or select its remove icon to remove the filter. Type in **Filter tasks...** to list the tasks whose title contains the text. The search does not appear as a tag. **Clear filters** removes every filter and the search text. The list loads more tasks as you scroll down.
 
 ### View the scheduled flows
 
@@ -52,6 +52,6 @@ Open the **Scheduled flows** tab of the Tasks page. It shows one row for each sc
 
 Some scheduled flows cancel a new run while the previous run is still active. If a run hangs, every later run is cancelled, and the **Cancelled (24h)** count grows by one for each missed run. A growing cancelled count is a sign that the flow is stalled.
 
-The Git repository sync starts a separate flow to sync each repository. When the sync of a repository fails, that run appears in the default task list and under the **Internal** workflow type, like the sync that started it. It does not count in **Failed (24h)**.
+The Git repository sync starts a separate flow to sync each repository. When the sync of a repository fails, that run appears in the default task list and when **Type** is set to **Internal**, like the sync that started it. It does not count in **Failed (24h)**.
 
 Select a row to view the runs of that flow from the last 24 hours. The list ends at the start of the minute when the summary was read, so it leaves out the runs that are planned but not due yet. Filter tags above the list show these limits: **Workflow** with the flow name, **Type** with **Internal**, and two **Expected start** tags with the start and the end of the period. Select a tag to change its value, or select its remove icon to remove that limit.

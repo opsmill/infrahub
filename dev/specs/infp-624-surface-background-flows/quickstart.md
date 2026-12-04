@@ -30,11 +30,11 @@ cd frontend/app && pnpm test -- src/entities/tasks
 
 ## Scenario 2: filter by workflow type (User Story 1)
 
-1. In the Tasks filters, set "Workflow type" to "Internal".
-2. Expected: runs of `git_repositories_sync` and `clean-up-deadlocks` appear, each with its state, start time and the type "Internal".
+1. Above the task list, select **Filter**, then **Type**, select "Internal" and select **Apply**.
+2. Expected: runs of `git_repositories_sync` and `clean-up-deadlocks` appear, each with its state, update time and the type "Internal".
 3. Also set the state filter to "Completed". Expected: only completed internal runs remain.
 4. Open one run. Expected: the task details page shows its logs.
-5. Clear the workflow type. Expected: the list returns to the result of Scenario 1.
+5. Select **Clear filters**. Expected: the list returns to the result of Scenario 1.
 
 ## Scenario 3: scheduled-flow summary (User Story 2)
 
@@ -73,7 +73,7 @@ Only `git_repositories_sync`, `git-read-only-repositories-check-refs` and `merge
    ```
 
 2. Expected: in the summary, the `git_repositories_sync` row shows Failed 1 and Cancelled 3 in red badges, and its latest run stays `COMPLETED`.
-3. Select the row, then add the state filter "Cancelled". Expected: the notice about the flow and the period stays, and the list shows the 3 cancelled runs, which never started.
+3. Select the row, then add the state filter "Cancelled". Expected: the Workflow, Type and two Expected start tags stay, and the list shows the 3 cancelled runs, which never started.
 
 ## Scenario 5: GraphQL contract
 

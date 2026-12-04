@@ -4,6 +4,7 @@ import type { FormAttributeValue } from "@/shared/components/form/type";
 import { FormField } from "@/shared/components/ui/form";
 
 import type { Filter } from "@/entities/nodes/filters/domain/model/filter";
+import { isFieldFiltered } from "@/entities/nodes/filters/domain/rules/is-field-filtered";
 import { getCurrentFilterCondition } from "@/entities/nodes/filters/ui/get-current-filter-condition";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { DynamicFilterInput } from "@/entities/nodes/object/ui/filters/dynamic-filter-input";
@@ -29,7 +30,7 @@ export function AttributeFilterForm({
   onSuccess,
 }: AttributeFilterFormProps) {
   const [filters, setFilters] = useFilters();
-  const currentFilter = filters.find((filter) => filter.name.startsWith(attributeSchema.name));
+  const currentFilter = filters.find((filter) => isFieldFiltered(filter, attributeSchema.name));
   const isDatetime = attributeSchema.kind === ATTRIBUTE_KIND.DATETIME;
   const filterType = isDatetime ? "datetime" : "attribute";
   const availableConditions = getAvailableFilterConditions(filterType, filterConditions);
@@ -53,7 +54,7 @@ export function AttributeFilterForm({
         // cannot offer was never on screen to be cleared.
         if (!isCurrentFilterShown) return;
 
-        return setFilters(filters.filter((f) => !f.name.startsWith(attributeSchema.name)));
+        return setFilters(filters.filter((f) => !isFieldFiltered(f, attributeSchema.name)));
       }
 
       const isAttributeArray = Array.isArray(attribute);
@@ -64,7 +65,7 @@ export function AttributeFilterForm({
 
       if (currentFilter) {
         return setFilters(
-          filters.map((f) => (f.name.startsWith(attributeSchema.name) ? newFilter : f))
+          filters.map((f) => (isFieldFiltered(f, attributeSchema.name) ? newFilter : f))
         );
       } else {
         return setFilters([...filters, newFilter]);
