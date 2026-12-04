@@ -22,6 +22,17 @@ const setUrlFilters = (filters: Array<{ name: string; value: string }>) => {
 const getUrlFilters = () =>
   JSON.parse(new URL(window.location.href).searchParams.get(QSP.FILTER) ?? "[]");
 
+const setUrlSecondPage = () => {
+  const url = new URL(window.location.href);
+  url.searchParams.set(QSP.PAGINATION, JSON.stringify({ limit: 10, offset: 10 }));
+  window.history.replaceState(null, "", url);
+};
+
+// A missing pagination parameter means the first page.
+const getUrlOffset = () =>
+  JSON.parse(new URL(window.location.href).searchParams.get(QSP.PAGINATION) ?? '{"offset":0}')
+    .offset;
+
 describe("TaskRunScopeTags", () => {
   afterEach(() => {
     window.history.replaceState(null, "", window.location.pathname);
@@ -66,6 +77,34 @@ describe("TaskRunScopeTags", () => {
 
     // THEN
     await expect.poll(getUrlFilters).toEqual([STATE_FILTER]);
+  });
+
+  test("opens the first page when a tag is removed", async () => {
+    // GIVEN
+    setUrlFilters([STATE_FILTER, WORKFLOW_FILTER, AFTER_FILTER, BEFORE_FILTER]);
+    setUrlSecondPage();
+    const component = await render(<TaskRunScopeTags />);
+
+    // WHEN
+    await component.getByRole("row").nth(0).getByRole("button").click();
+
+    // THEN
+    await expect.poll(getUrlFilters).toEqual([STATE_FILTER, AFTER_FILTER, BEFORE_FILTER]);
+    expect(getUrlOffset()).toBe(0);
+  });
+
+  test("opens the first page with Clear filters", async () => {
+    // GIVEN
+    setUrlFilters([STATE_FILTER, WORKFLOW_FILTER, AFTER_FILTER, BEFORE_FILTER]);
+    setUrlSecondPage();
+    const component = await render(<TaskRunScopeTags />);
+
+    // WHEN
+    await component.getByRole("button", { name: "Clear filters" }).click();
+
+    // THEN
+    await expect.poll(getUrlFilters).toEqual([STATE_FILTER]);
+    expect(getUrlOffset()).toBe(0);
   });
 
   test("shows no tag when the list has no flow or period filter", async () => {
