@@ -26,7 +26,7 @@ from infrahub.core.constants.schema import NodeProperty, SchemaElementPathType
 from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.mutation_context import NodeMutationContext
-from infrahub.core.ownership.input import check_field_owner_kinds
+from infrahub.core.ownership.input import SOURCE_RULE, check_field_owner_kinds
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.node import (
@@ -1326,21 +1326,27 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             lookup=OwnershipRepository(db=db, branch=self._branch, at=None), owner_ids=owner_ids
         )
 
-    async def _check_changed_owner_kinds(self, db: InfrahubDatabase, at: Timestamp, fields: list[str] | None) -> None:
-        """Refuse the update before any write when it gives an attribute an owner of another kind.
+    async def _check_changed_owners_and_sources(
+        self, db: InfrahubDatabase, at: Timestamp, fields: list[str] | None
+    ) -> None:
+        """Refuse the update before any write when it gives an attribute a refused owner or an inactive source.
 
-        An owner that the database already holds is not checked again, so an owner that was deleted later does not
-        stop the update.
+        An owner or a source that the database already holds is not checked again, so a node that was deleted later
+        does not stop the update.
 
         Raises:
-            ValidationError: When a new owner is not found, or is not an account or an account group.
+            ValidationError: When a new owner or a new source is not found, or a new owner is not an account or an
+                account group.
 
         """
         owner_ids: dict[str, list[str]] = {}
+        source_ids: dict[str, list[str]] = {}
         attributes = [
             attr
             for name in self._attributes
-            if (not fields or name in fields) and (attr := self.get_attribute(name=name)).id and attr.owner_id
+            if (not fields or name in fields)
+            and (attr := self.get_attribute(name=name)).id
+            and (attr.owner_id or attr.source_id)
         ]
         if attributes:
             query = await NodeListGetAttributeQuery.init(
@@ -1355,11 +1361,14 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             for attr in attributes:
                 stored_attr, _ = query.get_result_by_id_and_name(self.get_id(), attr.name)
                 stored_owner = stored_attr.node_properties.get(NodeProperty.OWNER.value)
-                if stored_owner is None or stored_owner.uuid != str(attr.owner_id):
+                if attr.owner_id and (stored_owner is None or stored_owner.uuid != str(attr.owner_id)):
                     owner_ids[_owner_path(attr.name)] = [str(attr.owner_id)]
-        await check_field_owner_kinds(
-            lookup=OwnershipRepository(db=db, branch=self._branch, at=None), owner_ids=owner_ids
-        )
+                stored_source = stored_attr.node_properties.get(NodeProperty.SOURCE.value)
+                if attr.source_id and (stored_source is None or stored_source.uuid != str(attr.source_id)):
+                    source_ids[f"{attr.name}.{NodeProperty.SOURCE.value}"] = [str(attr.source_id)]
+        lookup = OwnershipRepository(db=db, branch=self._branch, at=None)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=owner_ids)
+        await check_field_owner_kinds(lookup=lookup, owner_ids=source_ids, rule=SOURCE_RULE)
 
     async def _set_changelog_labels(self, db: InfrahubDatabase, node_changelog: NodeChangelog) -> None:
         """Fill the changelog with this node's display label and the HFID it holds.
@@ -1387,7 +1396,7 @@ class Node(BaseNode, MetadataInterface, metaclass=BaseNodeMeta):
             raise NodeNotFoundError(node_type=self.get_kind(), identifier=self.get_id(), branch_name=self._branch.name)
         update_at = Timestamp(at)
         node_changelog = NodeChangelog(node_id=self.get_id(), node_kind=self.get_kind(), display_label="")
-        await self._check_changed_owner_kinds(db=db, at=update_at, fields=fields)
+        await self._check_changed_owners_and_sources(db=db, at=update_at, fields=fields)
 
         # Go over the list of Attribute and update them one by one
         for name in self._attributes:
