@@ -45,9 +45,9 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 6: User Story 5 — Compose and test containers
 
-- [ ] T024 [US5] `docker-compose.yml` via `uv run invoke release.gen-config-env --update-docker-file`; `development/docker-compose.yml` by hand
-- [ ] T025 [US5] `python_testcontainers/infrahub_testcontainers/docker-compose.test.yml` and `docker-compose-cluster.test.yml`: `INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}` on every server and task-worker service; `container.py`: stop in Enterprise mode when the value is missing or blank
-- [ ] T026 [US5] Unit test of the check under `python_testcontainers/tests/` (or the package's existing test location), no Docker needed
+- [X] T024 [US5] `docker-compose.yml` via `uv run invoke release.gen-config-env --update-docker-file`; `development/docker-compose.yml` by hand
+- [X] T025 [US5] `python_testcontainers/infrahub_testcontainers/docker-compose.test.yml` and `docker-compose-cluster.test.yml`: `INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}` on every server and task-worker service; `container.py`: stop in Enterprise mode when the value is missing or blank
+- [X] T026 [US5] Unit test of the check under `python_testcontainers/tests/` (or the package's existing test location), no Docker needed
 
 ## Phase 7: Polish
 
