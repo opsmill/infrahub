@@ -105,6 +105,132 @@ starts any container when the value is missing or empty.
 - The `all_users` banner audience includes visitors who are not signed in when anonymous access is on.
   The UI follows `banner`, not `state`.
 
+The cases below describe a deployment of an edition that replaces the license service. Each process reads
+its own settings, and the API server and the task worker stop at startup with the error that names
+`INFRAHUB_LICENSE_AGREEMENT` when their value is not accepted. `infrahub upgrade` does not stop, so a
+database can already be migrated when the processes of the new release stop.
+
+#### The setting does not reach the API server or the task worker
+
+- An operator-maintained Compose file has no `INFRAHUB_LICENSE_AGREEMENT` entry under `environment` for
+  the API server and the task worker, and the value is only in the `.env` file.
+  - Infrahub: Compose passes only the variables a service declares, so neither process receives the
+    value. Both stop at startup, before they serve requests or run flows, every time they start.
+  - The operator views: the containers stop or restart in a loop, their log shows the startup error, and the
+    UI does not answer. `infrahub upgrade` and `infrahub upgrade --check`, run without the variable, print
+    that the agreement is not accepted for the settings of the command, and exit with code zero.
+  - Recovery: add the entry to both services and recreate their containers. The database needs no change.
+  - Test: the stop is tested with a service that refuses the start (`test_license_startup.py`,
+    `test_infrahubasync.py`). The Compose behavior is not tested.
+- An upgrade changes only the image version, for example a `VERSION` value in the `.env` file, and keeps
+  the Compose file of an earlier release, which has no entry for the variable.
+  - Infrahub: the same as the case above, after `infrahub upgrade` may already have migrated the database.
+  - The operator views: the same as the case above.
+  - Recovery: add the entry, or use the Compose file of the release. Going back to the earlier release is
+    not a recovery when the upgrade applied graph migrations: its `infrahub upgrade` refuses a database
+    whose graph version is ahead of it ("This may indicate a downgrade which is not supported"), and its
+    API server only logs a warning about the graph version. The supported way back is a restore of the
+    backup taken before the upgrade.
+  - Test: none beyond the stop.
+- The variable is set on only one of the two processes.
+  - Infrahub: with the value on the API server only, the UI and the API answer, and nothing that runs as a
+    task runs, for example generators, artifacts, Git sync, proposed change checks and the branch
+    mutations that run as tasks. With the value on the task workers only, the API server stops, so the UI
+    and the API do not answer.
+  - The operator views: the startup error in the log of the process that stops; with the API server up,
+    actions that wait for a task do not finish.
+  - Recovery: set the variable on every API server and task worker.
+  - Test: each process's stop is tested on its own. The mixed deployment is not tested.
+- Kubernetes manifests maintained without the Helm chart have no entry for the variable.
+  - Infrahub: the pods of the API server and the task worker stop at startup, and Kubernetes restarts
+    them in a loop.
+  - The operator views: the pods in a crash loop, with the startup error in their log. Whether old pods keep
+    serving depends on the rollout strategy: a rolling update keeps the old pods that it has not yet
+    removed, because the new pods never become ready, and a recreate strategy leaves no pod. An upgrade job
+    may already have migrated the database, so old pods that keep serving run the earlier release on it.
+  - Recovery: add the entry to every API server and task worker container and apply the manifests again.
+  - Test: none.
+- The value is set in the settings file that `INFRAHUB_CONFIG` names, under the `license` section
+  (`agreement = "eval"`), instead of in the environment.
+  - Infrahub: accepts it; the API server and the task worker start. When the file and the variable both set
+    the value, the file wins, as for every Infrahub setting, so a different variable is ignored. Checked
+    with `config.load` on 2026-12-04.
+  - The operator views: nothing different in Infrahub. An install file that checks the variable when the
+    stack is installed still stops when the variable is missing.
+  - Recovery: set the variable as well, to the same value as the file.
+  - Test: `test_license_section_of_the_configuration_reaches_the_settings` passes the section as settings
+    data. Reading it from a file, and the file winning over the variable, are not tested.
+
+#### The value of the setting
+
+- The value has another spelling or case, such as `Eval` or `EVAL`, or spaces around it.
+  - Infrahub: the replacing service compares the value exactly, so the process stops with the startup error.
+    An empty value, or one made only of spaces, counts as unset and stops the process too.
+  - The operator views: the startup error, which names the variable and does not list the accepted values.
+  - Recovery: set the value exactly, for example `eval`.
+  - Test: `test_blank_license_agreement_counts_as_unset` covers the blank value. The exact comparison is
+    tested with the replacing service.
+- A Kubernetes manifest sets the value unquoted, and YAML reads it as a boolean. This applies to an accepted
+  value that YAML 1.1 reads as a boolean; `eval` is read as text.
+  - Infrahub: nothing runs. Kubernetes rejects the manifest when it is applied, because an environment value
+    must be text, so no pod is replaced.
+  - The operator views: the error of the apply command. How the Helm chart reports such a value is outside
+    this repository and not known here.
+  - Recovery: quote the value.
+  - Test: none; the check belongs to Kubernetes.
+- Processes have different accepted values, such as `eval` on a task worker and the value that gives the
+  state `licensed` on the API server.
+  - Infrahub: each process reports its own state. Any process that starts with `eval` records the evaluation
+    start. `GET /api/info` and the banner follow the API server that answers the request, the telemetry
+    snapshot follows the task worker that sends it, and the upgrade output follows the settings of the
+    command.
+  - The operator views: with API servers behind one address and different values, the banner can appear
+    and disappear between page loads.
+  - Recovery: set the same value on every process.
+  - Test: none.
+
+#### The evaluation clock and the UI
+
+- The clock of the first process that starts with `eval` is wrong.
+  - Infrahub: records that wrong time as the evaluation start. With the clock ahead, the start is in the
+    future, so once the clock is fixed the evaluation lasts more than 30 days. With the clock behind, the
+    evaluation ends early, or has already ended once the clock is fixed. The state at a given moment uses
+    the clock of the API server that answers, so API servers with different clocks can disagree around
+    day 30.
+  - The operator views: the start and end dates in the License dialog, and the banner on the wrong day.
+  - Recovery: Infrahub has no command that changes or clears the recorded start; a change needs a direct
+    edit of the Root node in the database, which this specification does not define.
+  - Test: none for a wrong clock. The boundary tests in `test_status.py` pass the times in.
+- The database is lost, reset, or restored from a backup taken before the first start with `eval`.
+  - Infrahub: the evaluation start lives on the Root node, so the new or restored database has none. The
+    next start with `eval` records a new start, and the 30 days count again. A process that keeps running
+    through the restore can keep reporting the start it read before, until it restarts.
+  - The operator views: an evaluation with 30 days left.
+  - Recovery: none needed. A backup taken after the first start keeps the start.
+  - Test: `test_root_stored_without_the_property_reads_none` and the record tests in
+    `test_evaluation_start.py`.
+- A downgrade to a release before 1.13, then an upgrade again.
+  - Infrahub: releases 1.10.12, 1.11.15 and 1.12.5 save the Root node with `SET n = $node_prop`, which
+    removes the evaluation start, but only in two places: when they create the Root node of a new
+    database, and in `infrahub upgrade` after each graph migration they apply. On a database that a 1.13
+    release used, they apply no migration: at the same graph version none is left, and at a newer graph
+    version their upgrade stops with the "ahead of the application version" error. Their API server reads
+    the Root node and skips the property it does not declare. So the evaluation start is kept, and after the
+    upgrade again the evaluation continues from the first start. The start is removed only when an earlier
+    release applies a migration, which needs a database restored from before the 1.13 upgrade; the case
+    above then applies anyway. Read from the code of those release tags on 2026-12-04.
+  - The operator views: no change in the evaluation dates.
+  - Recovery: none needed.
+  - Test: none; no test runs an earlier release.
+- The clock of the viewer's browser is wrong.
+  - Infrahub: the UI counts the days left from `ends_at` with the viewer's clock, so the days in the License
+    dialog are wrong. The banner is right, because it follows `banner.audience` from the API server.
+  - The operator views: a days-left count that does not match the dates.
+  - Recovery: fix the clock of the viewer's computer.
+  - Test: none in this change.
+- Several API servers or task workers start at the same moment with `eval`: one start is recorded, as
+  User Story 3, scenario 3 describes. Test: `test_concurrent_records_store_one_value`.
+
 ## Requirements
 
 ### Functional requirements
