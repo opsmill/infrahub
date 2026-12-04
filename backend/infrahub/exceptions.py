@@ -974,6 +974,34 @@ class ArtifactChecksumMissingError(Error):
         super().__init__(self.message)
 
 
+class FileObjectChecksumMismatchError(Error):
+    """The stored file of a file object does not match the checksum recorded for it, so it must not be served."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, storage_id: str) -> None:
+        self.storage_id = storage_id
+        self.message = (
+            f"The stored file of this file object ({storage_id}) does not match the checksum recorded for it, "
+            "so it was not served. Upload the file again to restore it."
+        )
+        super().__init__(self.message)
+
+
+class FileObjectChecksumMissingError(Error):
+    """A file object records no checksum for its stored file, so the file cannot be checked and must not be served."""
+
+    HTTP_CODE: int = 409
+
+    def __init__(self, storage_id: str) -> None:
+        self.storage_id = storage_id
+        self.message = (
+            f"This file object has no recorded checksum to check its stored file ({storage_id}) against, "
+            "so it was not served. Upload the file again to restore it."
+        )
+        super().__init__(self.message)
+
+
 class StorageIntegrityError(Error):
     """A stored object failed its integrity check and must not be served."""
 
