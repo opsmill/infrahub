@@ -14,6 +14,7 @@ from infrahub_sdk.topological_sort import DependencyCycleExistsError, topologica
 from infrahub_sdk.utils import compare_lists, deep_merge_dict, duplicates, intersection
 
 from infrahub.computed_attribute.constants import VALID_KINDS as VALID_COMPUTED_ATTRIBUTE_KINDS
+from infrahub.computed_attribute.constants import VALID_PYTHON_TRANSFORM_KINDS
 from infrahub.computed_attribute.jinja2 import InfrahubJinja2Template
 from infrahub.core.constants import (
     OBJECT_TEMPLATE_NAME_ATTR,
@@ -1662,9 +1663,14 @@ class SchemaBranch:
             raise ValueError(
                 f"{node.kind}: Attribute {attribute.name!r} is a computed attribute but not marked as read_only"
             )
-        if attribute.kind not in VALID_COMPUTED_ATTRIBUTE_KINDS:
+        valid_kinds = (
+            VALID_PYTHON_TRANSFORM_KINDS
+            if attribute.computed_attribute.kind == ComputedAttributeKind.TRANSFORM_PYTHON
+            else VALID_COMPUTED_ATTRIBUTE_KINDS
+        )
+        if attribute.kind not in valid_kinds:
             raise ValueError(
-                f"{node.kind}: Attribute {attribute.name!r} is a computed attribute only {VALID_COMPUTED_ATTRIBUTE_KINDS} kinds are supported."
+                f"{node.kind}: Attribute {attribute.name!r} is a computed attribute only {valid_kinds} kinds are supported."
             )
 
         if (

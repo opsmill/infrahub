@@ -110,6 +110,27 @@ def test_partition_transform_results_isolates_a_failed_node() -> None:
     assert "boom" in skipped[0][1]
 
 
+def test_partition_transform_results_persists_only_booleans_for_a_boolean_attribute() -> None:
+    """A Boolean attribute keeps a real bool; a string spelling of one is skipped, not parsed."""
+    true_value = _write("n1", True)
+    false_value = _write("n2", False)
+    string_value = _write("n3", "true")
+
+    writes, skipped = _partition_transform_results(
+        [("n1", true_value), ("n2", false_value), ("n3", string_value)], expected_type=bool
+    )
+
+    assert writes == [true_value, false_value]
+    assert skipped == [("n3", "transform returned str, expected bool")]
+
+
+def test_partition_transform_results_skips_a_boolean_for_a_text_attribute() -> None:
+    writes, skipped = _partition_transform_results([("n1", _write("n1", True))])
+
+    assert writes == []
+    assert skipped == [("n1", "transform returned bool, expected str")]
+
+
 def test_partition_transform_results_handles_empty() -> None:
     assert _partition_transform_results([]) == ([], [])
 

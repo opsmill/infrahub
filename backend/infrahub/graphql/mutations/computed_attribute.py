@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from graphene import Boolean, InputObjectType, List, Mutation, NonNull, String
 
+from infrahub.computed_attribute.constants import PYTHON_TRANSFORM_VALUE_TYPES
 from infrahub.core.account import ObjectPermission
 from infrahub.core.changelog.builder import build_relationship_changelog_getter
 from infrahub.core.constants import ComputedAttributeKind, PermissionAction, PermissionDecision
@@ -40,6 +41,21 @@ class InfrahubComputedAttributeUpdateInput(InputObjectType):
     value = String(required=True)
 
 
+def _parse_computed_value(attribute_kind: str, value: str) -> str | bool:
+    """Convert the string input to the type the attribute kind stores.
+
+    Raises:
+        ValidationError: if a boolean kind receives anything but "true" or "false".
+
+    """
+    if PYTHON_TRANSFORM_VALUE_TYPES.get(attribute_kind) is not bool:
+        return value
+    normalized = value.strip().lower()
+    if normalized not in {"true", "false"}:
+        raise ValidationError(input_value=f"{value!r} is not a valid boolean, expected 'true' or 'false'")
+    return normalized == "true"
+
+
 class UpdateComputedAttribute(Mutation):
     class Arguments:
         data = InfrahubComputedAttributeUpdateInput(required=True)
@@ -66,6 +82,7 @@ class UpdateComputedAttribute(Mutation):
             or target_attribute.computed_attribute.kind == ComputedAttributeKind.USER
         ):
             raise ValidationError(input_value=f"{node_schema.kind}.{target_attribute.name} is not a computed attribute")
+        value = _parse_computed_value(attribute_kind=target_attribute.kind, value=str(data.value))
 
         graphql_context.active_permissions.raise_for_permission(
             permission=ObjectPermission(
@@ -101,8 +118,8 @@ class UpdateComputedAttribute(Mutation):
                 identifier=str(data.id),
                 message="The indicated node does not have the specified attribute_name",
             )
-        if attribute_field.value != str(data.value):
-            attribute_field.value = str(data.value)
+        if attribute_field.value != value:
+            attribute_field.value = value
             async with graphql_context.db.start_transaction() as dbt:
                 await target_node.save(db=dbt, fields=[str(data.attribute)], user_id=graphql_context.assigned_user_id)
 
