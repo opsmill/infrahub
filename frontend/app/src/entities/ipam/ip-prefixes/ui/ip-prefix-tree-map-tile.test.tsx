@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { store } from "@/shared/stores";
 
@@ -572,7 +573,7 @@ describe("IpPrefixTreeMapTile", () => {
       .toHaveAttribute("href", "/ipam/IpamIPPrefix/parent-id/children");
   });
 
-  it("exposes an aggregate of free blocks as a non-interactive image", async () => {
+  it("exposes an aggregate of free blocks as an image that is neither a link nor a button", async () => {
     // GIVEN
     const rect = generateTreeMapRect({
       tile: generateAggregateFreeTile({
@@ -599,6 +600,38 @@ describe("IpPrefixTreeMapTile", () => {
       .toBeVisible();
     await expect.element(component.getByRole("link")).not.toBeInTheDocument();
     await expect.element(component.getByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("lists the member CIDRs when an aggregate of free blocks receives keyboard focus", async () => {
+    // GIVEN
+    const component = await render(
+      <div className="relative h-64 w-96">
+        <IpPrefixTreeMapTile
+          rect={generateTreeMapRect({
+            tile: generateAggregateFreeTile({
+              cidr: "10.0.0.0/20",
+              freeBlocks: ["10.0.1.0/24", "10.0.2.0/24"].map((cidr) =>
+                generateTreeMapFreeBlock({ cidr })
+              ),
+            }),
+          })}
+          parent={PARENT}
+          permission={PERMISSION_ALLOW_ALL}
+          onCreateFromFreeBlock={noop}
+        />
+      </div>
+    );
+
+    // WHEN
+    await userEvent.tab();
+
+    // THEN
+    await expect
+      .element(component.getByRole("img", { name: "10.0.0.0/20: 2 smaller free blocks" }))
+      .toHaveFocus();
+    await expect
+      .element(component.getByRole("tooltip"))
+      .toHaveTextContent("10.0.1.0/24, 10.0.2.0/24");
   });
 
   it.each([

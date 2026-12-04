@@ -195,14 +195,21 @@ function ParentChildrenLink({
 
 function AggregateFreeTile({ tile, members }: { tile: TreeMapTile; members: TreeMapFreeBlock[] }) {
   return (
-    <Tooltip message={formatMemberList(members.map((member) => member.cidr))} nonInteractiveTrigger>
-      <div
-        role="img"
-        aria-label={tile.label}
-        className={classNames(TILE_BASE_CLASS, AGGREGATE_TILE_CLASS, "border-dashed")}
-      >
-        <TileLabel>{tile.label}</TileLabel>
-      </div>
+    <Tooltip message={formatMemberList(members.map((member) => member.cidr))}>
+      <Focusable>
+        <div
+          role="img"
+          aria-label={tile.label}
+          className={classNames(
+            TILE_BASE_CLASS,
+            TILE_FOCUS_CLASS,
+            AGGREGATE_TILE_CLASS,
+            "border-dashed"
+          )}
+        >
+          <TileLabel>{tile.label}</TileLabel>
+        </div>
+      </Focusable>
     </Tooltip>
   );
 }
