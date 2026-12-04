@@ -1,21 +1,28 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { AuthContext } from "@/entities/authentication/ui/auth-provider";
+import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import { getAppInfo } from "@/entities/config/domain/use-cases/get-app-info";
 import { ConfigContext } from "@/entities/config/ui/config-provider";
 import { ThemeProvider } from "@/entities/config/ui/theme-provider";
+import type { LicenseInfo } from "@/entities/license/domain/model/license";
 import { MANAGE_GLOBAL_PREFERENCES } from "@/entities/permission/domain/model/permission";
 import { hasGlobalPermission } from "@/entities/permission/domain/use-cases/has-global-permission";
 import { getAccountProfile } from "@/entities/user-profile/domain/use-cases/get-account-profile";
 
 import { render } from "../../../../tests/components/render";
+import {
+  generateEndedEvaluation,
+  generateEvaluation,
+  generateLicensed,
+  generateLicenseInfo,
+} from "../../../../tests/fake/license";
 import { AccountMenu } from "./account-menu";
 
 vi.mock("@/entities/permission/domain/use-cases/has-global-permission");
 vi.mock("@/entities/user-profile/domain/use-cases/get-account-profile");
 vi.mock("@/entities/config/domain/use-cases/get-app-info");
 
-const auth = {
+const auth: AuthContextType = {
   isAuthenticated: true,
   accessToken: "t",
   setToken: () => {},
@@ -148,5 +155,126 @@ describe("AccountMenu", () => {
     // THEN
     await expect.poll(() => document.documentElement.classList.contains("dark")).toBe(false);
     expect(localStorage.getItem("infrahub.theme.choice")).toBe("system");
+  });
+});
+
+describe("AccountMenu license status", () => {
+  const anonymous: AuthContextType = {
+    isAuthenticated: false,
+    accessToken: "",
+    setToken: () => {},
+    user: null,
+  };
+
+  function appInfo(license: LicenseInfo) {
+    return {
+      version: "1.13.0",
+      deployment_id: "abc-123-def",
+      storage_encryption_enabled: false,
+      license,
+    };
+  }
+
+  async function openMenu(license: LicenseInfo, authContext: AuthContextType = auth) {
+    vi.mocked(getAppInfo).mockResolvedValue(appInfo(license));
+    const component = await render(
+      <ConfigContext value={{ installation_type: "enterprise" } as any}>
+        <ThemeProvider>
+          <AuthContext value={authContext}>
+            <AccountMenu />
+          </AuthContext>
+        </ThemeProvider>
+      </ConfigContext>
+    );
+    const trigger = authContext.isAuthenticated
+      ? component.getByTestId("authenticated-menu-trigger")
+      : component.getByTestId("unauthenticated-menu-trigger");
+    await trigger.click();
+    await expect.element(component.getByRole("menuitem", { name: "About Infrahub" })).toBeVisible();
+    return component;
+  }
+
+  async function entryText(component: Awaited<ReturnType<typeof openMenu>>) {
+    const entry = component.getByRole("menuitem", { name: /License status/ });
+    await expect.element(entry).toBeVisible();
+    return entry.element().textContent?.trim();
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(hasGlobalPermission).mockResolvedValue(false);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("offers no license status when the deployment needs no license", async () => {
+    // GIVEN
+    const license = generateLicenseInfo({ state: "not_required" });
+
+    // WHEN
+    const component = await openMenu(license);
+
+    // THEN
+    expect(component.getByRole("menuitem", { name: /License status/ }).query()).toBeNull();
+  });
+
+  test("shows the days left during an evaluation, counted from the viewer's clock", async () => {
+    // GIVEN
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-04T09:30:00Z"));
+    const license = generateEvaluation();
+
+    // WHEN
+    const component = await openMenu(license);
+
+    // THEN
+    expect(await entryText(component)).toBe("License status27 days left");
+  });
+
+  test("shows an ended badge once the evaluation has ended", async () => {
+    // GIVEN
+    const license = generateEndedEvaluation();
+
+    // WHEN
+    const component = await openMenu(license);
+
+    // THEN
+    expect(await entryText(component)).toBe("License statusEnded");
+  });
+
+  test("shows no badge for a licensed deployment", async () => {
+    // GIVEN
+    const license = generateLicensed();
+
+    // WHEN
+    const component = await openMenu(license);
+
+    // THEN
+    expect(await entryText(component)).toBe("License status");
+  });
+
+  test("opens the license dialog from the entry", async () => {
+    // GIVEN
+    const component = await openMenu(generateEndedEvaluation());
+
+    // WHEN
+    await component.getByRole("menuitem", { name: /License status/ }).click();
+
+    // THEN
+    const dialog = component.getByRole("dialog", { name: "License" });
+    await expect.element(dialog.getByText("Evaluation ended", { exact: true })).toBeVisible();
+  });
+
+  test("offers the license status to a visitor who is not signed in", async () => {
+    // GIVEN
+    const license = generateEndedEvaluation();
+
+    // WHEN
+    const component = await openMenu(license, anonymous);
+
+    // THEN
+    await expect.element(component.getByRole("menuitem", { name: /License status/ })).toBeVisible();
   });
 });

@@ -1,0 +1,1 @@
+Added a banner that tells every user who opens the web interface, including visitors who are not signed in when anonymous access is on, the date an Infrahub Enterprise evaluation ended and how to contact OpsMill for a license.
