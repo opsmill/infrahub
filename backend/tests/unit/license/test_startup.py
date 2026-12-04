@@ -28,7 +28,7 @@ NOT_ACCEPTED_MESSAGE = (
 START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; letting it start"
 STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
 UNKNOWN_EVENT = "The license state could not be determined; see the error logged before"
-ACCEPTED = LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
+ACCEPTED = LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
 EVALUATION_STARTS_AT = datetime(2026, 5, 1, tzinfo=UTC)
 EVALUATION_ENDS_AT = datetime(2026, 5, 31, tzinfo=UTC)
 
@@ -70,7 +70,7 @@ async def test_startup_runs_the_startup_step_then_logs_the_state_once(
             "event": "The license agreement is accepted",
             "level": "info",
             "logger": "infrahub",
-            "license_state": "agreement_accepted",
+            "license_state": "licensed",
             "license_accepted": "yes",
         }
     ]
@@ -107,13 +107,13 @@ STATE_LINE_CASES = [
         },
     ),
     StateLineCase(
-        name="agreement_accepted",
+        name="licensed",
         status=ACCEPTED,
         expected={
             "event": "The license agreement is accepted",
             "level": "info",
             "logger": "infrahub",
-            "license_state": "agreement_accepted",
+            "license_state": "licensed",
             "license_accepted": "yes",
         },
     ),
@@ -122,8 +122,8 @@ STATE_LINE_CASES = [
         status=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=EVALUATION_STARTS_AT,
-            evaluation_ends_at=EVALUATION_ENDS_AT,
+            starts_at=EVALUATION_STARTS_AT,
+            ends_at=EVALUATION_ENDS_AT,
             days_remaining=12,
         ),
         expected={
@@ -132,8 +132,8 @@ STATE_LINE_CASES = [
             "logger": "infrahub",
             "license_state": "evaluation",
             "license_accepted": "eval",
-            "license_evaluation_starts_at": "2026-05-01T00:00:00+00:00",
-            "license_evaluation_ends_at": "2026-05-31T00:00:00+00:00",
+            "license_starts_at": "2026-05-01T00:00:00+00:00",
+            "license_ends_at": "2026-05-31T00:00:00+00:00",
             "license_days_remaining": 12,
         },
     ),
@@ -142,8 +142,8 @@ STATE_LINE_CASES = [
         status=LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=EVALUATION_STARTS_AT,
-            evaluation_ends_at=EVALUATION_ENDS_AT,
+            starts_at=EVALUATION_STARTS_AT,
+            ends_at=EVALUATION_ENDS_AT,
             days_since_end=3,
         ),
         expected={
@@ -152,8 +152,8 @@ STATE_LINE_CASES = [
             "logger": "infrahub",
             "license_state": "evaluation_ended",
             "license_accepted": "eval",
-            "license_evaluation_starts_at": "2026-05-01T00:00:00+00:00",
-            "license_evaluation_ends_at": "2026-05-31T00:00:00+00:00",
+            "license_starts_at": "2026-05-01T00:00:00+00:00",
+            "license_ends_at": "2026-05-31T00:00:00+00:00",
             "license_days_since_end": 3,
         },
     ),

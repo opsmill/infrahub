@@ -20,8 +20,8 @@ def _evaluation(days_remaining: int, ends_at: datetime = ENDS_AT, started_at: da
     return LicenseStatus(
         state=LicenseState.EVALUATION,
         accepted=AcceptedValue.EVAL,
-        evaluation_starts_at=started_at,
-        evaluation_ends_at=ends_at,
+        starts_at=started_at,
+        ends_at=ends_at,
         days_remaining=days_remaining,
     )
 
@@ -30,8 +30,8 @@ def _evaluation_ended(days_since_end: int) -> LicenseStatus:
     return LicenseStatus(
         state=LicenseState.EVALUATION_ENDED,
         accepted=AcceptedValue.EVAL,
-        evaluation_starts_at=STARTED_AT,
-        evaluation_ends_at=ENDS_AT,
+        starts_at=STARTED_AT,
+        ends_at=ENDS_AT,
         days_since_end=days_since_end,
     )
 
@@ -49,8 +49,8 @@ class ReportLinesCase:
 REPORT_LINES_CASES = [
     ReportLinesCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=[]),
     ReportLinesCase(
-        name="agreement_accepted",
-        status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
+        name="licensed",
+        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
         expected=["License agreement: accepted (yes) in the settings of this command"],
     ),
     ReportLinesCase(
@@ -118,11 +118,9 @@ class LicenseBlockCase:
 LICENSE_BLOCK_CASES = [
     LicenseBlockCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=None),
     LicenseBlockCase(
-        name="agreement_accepted",
-        status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
-        expected=TelemetryLicenseData(
-            state="agreement_accepted", accepted="yes", evaluation_starts_at=None, evaluation_ends_at=None
-        ),
+        name="licensed",
+        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
+        expected=TelemetryLicenseData(state="licensed", accepted="yes", starts_at=None, ends_at=None),
     ),
     LicenseBlockCase(
         name="evaluation",
@@ -130,8 +128,8 @@ LICENSE_BLOCK_CASES = [
         expected=TelemetryLicenseData(
             state="evaluation",
             accepted="eval",
-            evaluation_starts_at="2026-06-01T09:30:00+00:00",
-            evaluation_ends_at="2026-07-01T09:30:00+00:00",
+            starts_at="2026-06-01T09:30:00+00:00",
+            ends_at="2026-07-01T09:30:00+00:00",
         ),
     ),
     LicenseBlockCase(
@@ -140,16 +138,14 @@ LICENSE_BLOCK_CASES = [
         expected=TelemetryLicenseData(
             state="evaluation_ended",
             accepted="eval",
-            evaluation_starts_at="2026-06-01T09:30:00+00:00",
-            evaluation_ends_at="2026-07-01T09:30:00+00:00",
+            starts_at="2026-06-01T09:30:00+00:00",
+            ends_at="2026-07-01T09:30:00+00:00",
         ),
     ),
     LicenseBlockCase(
         name="unknown",
         status=LicenseStatus(state=LicenseState.UNKNOWN),
-        expected=TelemetryLicenseData(
-            state="unknown", accepted=None, evaluation_starts_at=None, evaluation_ends_at=None
-        ),
+        expected=TelemetryLicenseData(state="unknown", accepted=None, starts_at=None, ends_at=None),
     ),
 ]
 

@@ -206,8 +206,8 @@ EVALUATION_ENDS_AT = datetime(2026, 10, 31, tzinfo=UTC)
 EVALUATION_ENDED_STATUS = LicenseStatus(
     state=LicenseState.EVALUATION_ENDED,
     accepted=AcceptedValue.EVAL,
-    evaluation_starts_at=EVALUATION_STARTS_AT,
-    evaluation_ends_at=EVALUATION_ENDS_AT,
+    starts_at=EVALUATION_STARTS_AT,
+    ends_at=EVALUATION_ENDS_AT,
     days_since_end=3,
 )
 EVALUATION_ENDED_OBJECT: dict[str, object] = {
@@ -239,10 +239,10 @@ class LicenseObjectCase:
 
 LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
     LicenseObjectCase(
-        name="agreement_accepted",
-        status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
+        name="licensed",
+        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
         expected={
-            "state": "agreement_accepted",
+            "state": "licensed",
             "accepted": "yes",
             "starts_at": None,
             "ends_at": None,
@@ -256,8 +256,8 @@ LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
         status=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=EVALUATION_STARTS_AT,
-            evaluation_ends_at=EVALUATION_ENDS_AT,
+            starts_at=EVALUATION_STARTS_AT,
+            ends_at=EVALUATION_ENDS_AT,
             days_remaining=12,
         ),
         expected={

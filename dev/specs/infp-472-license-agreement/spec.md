@@ -110,7 +110,7 @@ starts any container when the value is missing or empty.
 
 ### Functional requirements
 
-- **FR-001**: `backend/infrahub/license/` defines the states `not_required`, `agreement_accepted`,
+- **FR-001**: `backend/infrahub/license/` defines the states `not_required`, `licensed`,
   `evaluation`, `evaluation_ended`, plus `unknown` for a license service that failed.
 - **FR-002**: A license status holds the state, the accepted value (`eval` or `yes`), the start and end of
   the evaluation, and the days left (rounded up) or the days since the end (rounded down); it rejects a

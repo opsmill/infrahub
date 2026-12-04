@@ -21,15 +21,15 @@ GraphQL change, no CI change.
 
 ### `backend/infrahub/license/models.py`
 
-- `LicenseState(StrEnum)`: `NOT_REQUIRED`, `AGREEMENT_ACCEPTED`, `EVALUATION`, `EVALUATION_ENDED`, `UNKNOWN`.
+- `LicenseState(StrEnum)`: `NOT_REQUIRED`, `LICENSED`, `EVALUATION`, `EVALUATION_ENDED`, `UNKNOWN`.
 - `AcceptedValue(StrEnum)`: `EVAL = "eval"`, `YES = "yes"`.
 - `BannerAudience(StrEnum)`: `NONE`, `ALL_USERS`. `Banner` frozen dataclass: `audience`, `dismissible`.
 - `LicenseStatus` frozen dataclass: `state`, `accepted: AcceptedValue | None`,
-  `evaluation_starts_at: datetime | None`, `evaluation_ends_at: datetime | None`,
+  `starts_at: datetime | None`, `ends_at: datetime | None`,
   `days_remaining: int | None`, `days_since_end: int | None`. `__post_init__` enforces the fields each
   state carries (an exhaustive `match`) and timezone-aware UTC datetimes:
   - `not_required`, `unknown`: nothing set;
-  - `agreement_accepted`: `accepted` only;
+  - `licensed`: `accepted` only;
   - `evaluation`: `accepted`, both dates, `days_remaining`;
   - `evaluation_ended`: `accepted`, both dates, `days_since_end`.
 
@@ -94,7 +94,7 @@ run inside a database session after `validate_graph_version`.
   - may not start: `License agreement: not accepted in the settings of this command`, then
     `The API servers and task workers do not start until INFRAHUB_LICENSE_AGREEMENT is set to an accepted value.`
   - `not_required`: no lines.
-  - `agreement_accepted`: `License agreement: accepted (yes) in the settings of this command`.
+  - `licensed`: `License agreement: accepted (yes) in the settings of this command`.
   - `evaluation`: accepted line with `(eval)`, then `Evaluation ends on <last day>, N day(s) left.`
   - `evaluation_ended`: accepted line, then `Evaluation ended on <last day>, N day(s) ago. Every user views a banner.`
   - `unknown`: `License: state could not be determined. Check the server logs.`
@@ -180,7 +180,7 @@ when allowed; any exception is logged and the section skipped; output with `mark
 ### Telemetry
 
 `backend/infrahub/telemetry/models.py`: `TelemetryLicenseData(state: str, accepted: str | None,
-evaluation_starts_at: str | None, evaluation_ends_at: str | None)`; `TelemetryData.license:
+starts_at: str | None, ends_at: str | None)`; `TelemetryData.license:
 TelemetryLicenseData | None = None`. The gatherer takes the license service and reads the status with the
 database it already holds; the block is set only when `license_block` returns one. The payload serializer
 drops a `None` license so Community snapshots are unchanged (check how `model_dump` is called; use

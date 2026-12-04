@@ -17,15 +17,15 @@ def evaluation_status(started_at: datetime, now: datetime) -> LicenseStatus:
         return LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=started_at,
-            evaluation_ends_at=ends_at,
+            starts_at=started_at,
+            ends_at=ends_at,
             days_remaining=math.ceil((ends_at - now) / _ONE_DAY),
         )
     return LicenseStatus(
         state=LicenseState.EVALUATION_ENDED,
         accepted=AcceptedValue.EVAL,
-        evaluation_starts_at=started_at,
-        evaluation_ends_at=ends_at,
+        starts_at=started_at,
+        ends_at=ends_at,
         days_since_end=(now - ends_at) // _ONE_DAY,
     )
 
@@ -35,9 +35,7 @@ def banner_for(status: LicenseStatus) -> Banner:
     match status.state:
         case LicenseState.EVALUATION_ENDED:
             return Banner(audience=BannerAudience.ALL_USERS, dismissible=False)
-        case (
-            LicenseState.NOT_REQUIRED | LicenseState.AGREEMENT_ACCEPTED | LicenseState.EVALUATION | LicenseState.UNKNOWN
-        ):
+        case LicenseState.NOT_REQUIRED | LicenseState.LICENSED | LicenseState.EVALUATION | LicenseState.UNKNOWN:
             return Banner(audience=BannerAudience.NONE, dismissible=False)
         case _:
             assert_never(status.state)
