@@ -984,7 +984,7 @@ class GitSettings(BaseSettings):
         ),
     )
     global_config_file: str = Field(
-        default="/opt/infrahub/.gitconfig",
+        default="/home/infrahub/.gitconfig",
         description=(
             "The location of the git config file. "
             "This will be set as the system `GIT_CONFIG_GLOBAL` environment variable "
