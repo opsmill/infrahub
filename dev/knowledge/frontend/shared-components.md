@@ -182,7 +182,7 @@ Import another entity's `domain/` types and async functions, or its `ui/` hooks/
 | `entities/branches` | `useGetBranches`, `BranchListItem` |
 | `entities/nodes/object` | `useGetObject` from `ui/queries/get-object.query.ts` |
 | `entities/nodes/relationships` | `RelationshipComboboxList`, `AddRelationshipAction` |
-| `entities/search` | One search match as the search dialog and the search results page show it: `useGetSearchResultObject` with `SearchResultNodeSummary` and its skeleton (`ui/search-result-node.tsx`); the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`) |
+| `entities/search` | One search match as the search dialog and the search page show it: `SearchResultNodeContent` (`ui/search-result-node.tsx`; shows a skeleton while it loads the node, then its summary or an error); the end of a search list, `SearchListEnd` (`ui/search-list-end.tsx`); the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`), shown inside the search field of the dialog and of the page |
 
 ## Discovery checklist before writing new code
 

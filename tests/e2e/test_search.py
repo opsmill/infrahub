@@ -1,13 +1,13 @@
 """Port of frontend/app/tests/e2e/search.spec.ts.
 
-Search-anywhere modal: open/close (click, Esc, Ctrl/Cmd+K), the Device menu
+Search-anywhere dialog: open/close (click, Esc, Ctrl/Cmd+K), the Device menu
 link, the no-results message, node + IPAM results, lookup by UUID, loading
-more results on scroll, including after a failed request, and the search
-results page it opens, with its pages and the return to it from a result. Runs
-anonymously; the result tests rely on data_sites (the atl1 site, the 10.x
-prefix/loopback tree, and AS174 transitively via org_registry) and the menu,
-except the scroll and results page tests, which create their own tags on a
-throwaway branch.
+more results on scroll and keeping them when that load fails, Enter (a matching
+object) and Ctrl/Cmd+Enter (the search page) in the dialog, and the search page,
+with its search field, its count, its close button and the return to it from a
+result. Runs anonymously; the result tests rely on the sites data (the atl1
+site, the 10.x prefix/loopback tree and AS174) and the menu, except the tests
+that create their own tags on a throwaway branch.
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from playwright.async_api import Page, Route
 
 SEARCH_FIRST_BATCH = 20
-SEARCH_RESULTS_PAGE_SIZE = 20
 MATCHING_TAGS = SEARCH_FIRST_BATCH + 5
 # An IP address, so the dialog also lists the Parent Prefixes group for this search.
 TAG_SEARCH = "198.51.100.7"
@@ -182,7 +181,7 @@ class TestSearchAnywhere:
         await results.last.scroll_into_view_if_needed()
 
         # THEN
-        await expect(dialog).to_contain_text("Could not load more results")
+        await expect(dialog).to_contain_text("Could not load more objects.")
         await expect(results).to_have_count(SEARCH_FIRST_BATCH)
         await expect(parent_prefixes).to_be_visible()
         assert len(failed_load_more_requests) == 1
@@ -204,7 +203,7 @@ class TestSearchAnywhere:
         # THEN
         await expect(objects).to_have_count(0)
 
-    async def test_view_all_results_lists_each_match_as_a_link(
+    async def test_view_all_results_opens_the_search_page_with_the_search_text(
         self, page: Page, branch_with_matching_tags: tuple[str, str]
     ) -> None:
         branch, search = branch_with_matching_tags
@@ -219,35 +218,90 @@ class TestSearchAnywhere:
         # THEN
         await expect(page.get_by_test_id("search-anywhere")).not_to_be_visible()
         await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
-        results = page.get_by_role("region", name="Objects").get_by_role("link", name=re.compile(re.escape(search)))
-        await expect(results).to_have_count(SEARCH_RESULTS_PAGE_SIZE)
+        await expect(page.get_by_test_id("search-results-input")).to_have_value(search)
+        objects = page.get_by_role("region", name="Objects")
+        await expect(objects.get_by_text(str(MATCHING_TAGS), exact=True)).to_be_visible()
+        results = objects.get_by_role("link", name=re.compile(re.escape(search)))
+        await expect(results).to_have_count(MATCHING_TAGS)
         await expect(results.first).to_have_attribute(
             "href", re.compile(rf"^/objects/BuiltinTag/[0-9a-f-]+\?branch={re.escape(branch)}$")
         )
 
-    async def test_the_next_page_lists_the_remaining_matches(
+    async def test_ctrl_enter_in_the_dialog_opens_the_search_page(
+        self, page: Page, branch_with_matching_tags: tuple[str, str]
+    ) -> None:
+        branch, search = branch_with_matching_tags
+        # GIVEN
+        await page.goto(f"/?branch={branch}")
+        await page.get_by_test_id("search-anywhere-trigger").click()
+        await page.get_by_test_id("search-anywhere-input").fill(search)
+        objects = page.get_by_test_id("search-anywhere").get_by_role("group", name=re.compile(r"^Objects "))
+        await expect(objects.get_by_role("option", name=search).first).to_be_visible()
+
+        # WHEN
+        await page.get_by_test_id("search-anywhere-input").press("ControlOrMeta+Enter")
+
+        # THEN
+        await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
+
+    async def test_closing_the_search_page_returns_to_the_page_where_the_search_started(
+        self, page: Page, branch_with_matching_tags: tuple[str, str]
+    ) -> None:
+        branch, search = branch_with_matching_tags
+        # GIVEN
+        await page.goto(f"/objects/BuiltinTag?branch={branch}")
+        await page.get_by_test_id("search-anywhere-trigger").click()
+        await page.get_by_test_id("search-anywhere-input").fill(search)
+        objects = page.get_by_test_id("search-anywhere").get_by_role("group", name=re.compile(r"^Objects "))
+        await expect(objects.get_by_role("option", name=search).first).to_be_visible()
+        await page.get_by_test_id("search-anywhere-input").press("ControlOrMeta+Enter")
+        await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
+
+        # WHEN
+        await page.get_by_role("button", name="Close search").click()
+
+        # THEN
+        await expect(page).to_have_url(re.compile(rf"/objects/BuiltinTag\?branch={re.escape(branch)}$"))
+
+    async def test_enter_in_the_dialog_opens_a_matching_object_instead_of_the_search_page(
+        self, page: Page, branch_with_matching_tags: tuple[str, str]
+    ) -> None:
+        branch, search = branch_with_matching_tags
+        # GIVEN
+        await page.goto(f"/?branch={branch}")
+        await page.get_by_test_id("search-anywhere-trigger").click()
+
+        # WHEN
+        await page.get_by_test_id("search-anywhere-input").fill(search)
+        objects = page.get_by_test_id("search-anywhere").get_by_role("group", name=re.compile(r"^Objects "))
+        await expect(objects.get_by_role("option", name=search).first).to_be_visible()
+        await page.get_by_test_id("search-anywhere-input").press("Enter")
+
+        # THEN
+        await expect(page).to_have_url(re.compile(r"/objects/BuiltinTag/"))
+
+    async def test_the_search_field_of_the_page_searches_again(
+        self, page: Page, branch_with_matching_tags: tuple[str, str]
+    ) -> None:
+        branch, search = branch_with_matching_tags
+        # GIVEN
+        await page.goto(f"/search?q=no_results_query_for_test&branch={branch}")
+        await expect(page.get_by_text("No objects match")).to_be_visible()
+
+        # WHEN
+        await page.get_by_test_id("search-results-input").fill(search)
+
+        # THEN
+        await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
+        results = page.get_by_role("region", name="Objects").get_by_role("link", name=re.compile(re.escape(search)))
+        await expect(results).to_have_count(MATCHING_TAGS)
+
+    async def test_going_back_from_a_result_returns_to_the_results(
         self, page: Page, branch_with_matching_tags: tuple[str, str]
     ) -> None:
         branch, search = branch_with_matching_tags
         # GIVEN
         await page.goto(f"/search?q={search}&branch={branch}")
-        results = page.get_by_role("region", name="Objects").get_by_role("link", name=re.compile(re.escape(search)))
-        await expect(results).to_have_count(SEARCH_RESULTS_PAGE_SIZE)
-
-        # WHEN
-        await page.get_by_role("button", name="Next").click()
-
-        # THEN
-        await expect(results).to_have_count(MATCHING_TAGS - SEARCH_RESULTS_PAGE_SIZE)
-        await expect(page.get_by_text(f"Showing results 21 to {MATCHING_TAGS}")).to_be_visible()
-        await expect(page.get_by_role("button", name="Next")).to_be_disabled()
-
-    async def test_going_back_from_a_result_returns_to_its_page_of_results(
-        self, page: Page, branch_with_matching_tags: tuple[str, str]
-    ) -> None:
-        branch, search = branch_with_matching_tags
-        # GIVEN
-        await page.goto(f"/search?q={search}&branch={branch}&page=2")
         results = page.get_by_role("region", name="Objects").get_by_role("link", name=re.compile(re.escape(search)))
         await results.first.click()
         await expect(page).to_have_url(re.compile(r"/objects/BuiltinTag/"))
@@ -256,10 +310,8 @@ class TestSearchAnywhere:
         await page.go_back()
 
         # THEN
-        await expect(page).to_have_url(
-            re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}&page=2$")
-        )
-        await expect(results).to_have_count(MATCHING_TAGS - SEARCH_RESULTS_PAGE_SIZE)
+        await expect(page).to_have_url(re.compile(rf"/search\?q={re.escape(search)}&branch={re.escape(branch)}$"))
+        await expect(results).to_have_count(MATCHING_TAGS)
 
     async def test_a_repeated_search_starts_from_the_first_batch(
         self, page: Page, branch_with_matching_tags: tuple[str, str]
