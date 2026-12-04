@@ -14,7 +14,7 @@ Two terminal predicates are served by separate entry points:
 
   - ``render_reachable_targets``: per-depth chained ``DISTINCT`` CALLs discover
     up to ``$max_targets`` distinct terminal vertices. Inter-CALL
-    ``ORDER BY kind, uuid LIMIT $max_targets`` clauses bound intermediate
+    ``WITH DISTINCT … ORDER BY kind, uuid LIMIT $max_targets`` clauses bound intermediate
     cardinality. Returns ``collect(target.uuid) AS terminal_uuids``.
   - ``render_paths_to_targets``: per-depth fixed-length ``MATCH`` queries
     anchored on ``source`` and ``target.uuid IN $terminal_uuids`` (a bound
@@ -249,7 +249,7 @@ _REACHABLE_TARGETS_ENVELOPE = """
 CALL (source) {
 %(phase_one_inner)s
 }
-WITH source, target
+WITH DISTINCT target
 ORDER BY target.kind ASC, target.uuid ASC
 LIMIT $max_targets
 RETURN collect(target.uuid) AS terminal_uuids
