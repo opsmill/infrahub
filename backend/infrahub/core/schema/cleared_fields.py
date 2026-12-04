@@ -22,22 +22,24 @@ from infrahub_sdk.schema.generated.write import (
     TextAttributeParametersWrite,
     TextAttributeWrite,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import HashableModelState, SchemaPathType
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema import SchemaWarning, SchemaWarningKind, SchemaWarningType
+from infrahub.core.schema import AttributeSchema, SchemaWarning, SchemaWarningKind, SchemaWarningType
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters, get_attribute_parameters_class_for_kind
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from infrahub.core.schema import AttributeSchema, MainSchemaTypes, RelationshipSchema
+    from infrahub.core.schema import MainSchemaTypes, RelationshipSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 PARAMETERS_FIELD = "parameters"
 PARAMETERS_PATH_PREFIX = f"{PARAMETERS_FIELD}."
 OPTIONAL_FIELD = "optional"
+# The load converts values such as "false" or 0 to a bool, so the recorded value is converted the same way.
+_OPTIONAL_ADAPTER = TypeAdapter(bool)
 
 CLEARABLE_FIELDS: Mapping[SchemaPathType, frozenset[str]] = MappingProxyType(
     {
@@ -78,6 +80,20 @@ PARAMETERS_READ_ONLY_FIELDS = _read_only_fields(
 )
 
 
+def _is_removed(element: dict[str, Any]) -> bool:
+    # A removed element has no stored values left to keep or clear.
+    return element.get("state") == HashableModelState.ABSENT.value
+
+
+def _optional_value(value: Any) -> bool | None:
+    if value is None:
+        return None
+    try:
+        return _OPTIONAL_ADAPTER.validate_python(value)
+    except ValidationError:
+        return None
+
+
 @dataclass
 class _PayloadWalk:
     clears: list[SchemaPath] = field(default_factory=list)
@@ -102,8 +118,10 @@ class _PayloadWalk:
     def _walk_attribute(self, kind: str, attribute: Any) -> None:
         if not isinstance(attribute, dict) or not isinstance(name := attribute.get("name"), str):
             return
+        if _is_removed(attribute):
+            return
         self.listed_elements.add(SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=name))
-        self.optional_keys.append((kind, name, attribute.get(OPTIONAL_FIELD)))
+        self.optional_keys.append((kind, name, _optional_value(attribute.get(OPTIONAL_FIELD))))
 
         def path(property_name: str) -> SchemaPath:
             return SchemaPath(
@@ -127,6 +145,8 @@ class _PayloadWalk:
 
     def _walk_relationship(self, kind: str, relationship: Any) -> None:
         if not isinstance(relationship, dict) or not isinstance(name := relationship.get("name"), str):
+            return
+        if _is_removed(relationship):
             return
         self.listed_elements.add(SchemaPath(path_type=SchemaPathType.RELATIONSHIP, schema_kind=kind, field_name=name))
         for key, value in relationship.items():
@@ -266,6 +286,8 @@ class SchemaFieldClearer:
     ) -> tuple[set[SchemaPath], list[SchemaWarning]]:
         cleared: set[SchemaPath] = set()
         number_pool_attributes: list[tuple[str, str]] = []
+        # Processing copies a generic's attribute or relationship over the node's again, so only the generic can clear it.
+        inherited_elements: list[tuple[str, str, str]] = []
         for kind, kind_paths in _group_by_kind(paths).items():
             if not candidate.has(name=kind):
                 continue
@@ -275,6 +297,9 @@ class SchemaFieldClearer:
                 if path.path_type == SchemaPathType.ATTRIBUTE:
                     attribute = node.get_attribute_or_none(name=path.field_name or "")
                     if attribute is None:
+                        continue
+                    if attribute.inherited:
+                        _append_once(inherited_elements, (kind, "attribute", attribute.name))
                         continue
                     if _is_parameters_path(path) and isinstance(attribute.parameters, NumberPoolParameters):
                         if (kind, attribute.name) not in number_pool_attributes:
@@ -287,6 +312,9 @@ class SchemaFieldClearer:
                 elif path.path_type == SchemaPathType.RELATIONSHIP:
                     relationship = node.get_relationship_or_none(name=path.field_name or "")
                     if relationship is None or path.property_name not in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
+                        continue
+                    if relationship.inherited:
+                        _append_once(inherited_elements, (kind, "relationship", relationship.name))
                         continue
                     setattr(relationship, path.property_name, None)
                     cleared.add(path)
@@ -304,6 +332,17 @@ class SchemaFieldClearer:
             )
             for kind, attribute_name in number_pool_attributes
         ]
+        warnings.extend(
+            SchemaWarning(
+                type=SchemaWarningType.IGNORED_VALUE,
+                kinds=[SchemaWarningKind(kind=kind, field=name)],
+                message=(
+                    f"The {element_type} '{name}' is inherited from a generic and can be cleared only on the generic, "
+                    "the submitted value is ignored"
+                ),
+            )
+            for kind, element_type, name in inherited_elements
+        )
         return cleared, warnings
 
     def _clear_attribute_field(self, attribute: AttributeSchema, path: SchemaPath) -> list[str]:
@@ -418,7 +457,7 @@ class SchemaFieldClearer:
             for field_name in CLEARABLE_FIELDS[element.path_type]
             if field_name != PARAMETERS_FIELD
         }
-        parameters = getattr(candidate_element, PARAMETERS_FIELD, None)
+        parameters = candidate_element.parameters if isinstance(candidate_element, AttributeSchema) else None
         if isinstance(parameters, BaseModel) and not isinstance(parameters, NumberPoolParameters):
             values.update(
                 {
@@ -427,6 +466,11 @@ class SchemaFieldClearer:
                 }
             )
         return [field_path for field_path, value in values.items() if value is not None]
+
+
+def _append_once(items: list[tuple[str, str, str]], item: tuple[str, str, str]) -> None:
+    if item not in items:
+        items.append(item)
 
 
 def _group_by_kind(paths: tuple[SchemaPath, ...]) -> dict[str, list[SchemaPath]]:

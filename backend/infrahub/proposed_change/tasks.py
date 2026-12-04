@@ -550,19 +550,22 @@ async def run_proposed_change_schema_integrity_check(model: RequestProposedChang
     component_registry = get_component_registry()
     source_branch = registry.get_branch_from_registry(branch=model.source_branch)
     destination_branch = registry.get_branch_from_registry(branch=model.destination_branch)
-    schema_analyzer = MergeSchemaAnalyzer(
-        db=database,
-        source_branch=source_branch,
-        destination_branch=destination_branch,
-        diff_repository=await component_registry.get_component(DiffRepository, db=database, branch=source_branch),
-        schema_manager=registry.schema,
-        cleared_value_resolver=ClearedValueResolver(),
-    )
+    async with database.start_session(read_only=True) as analyzer_db:
+        schema_analyzer = MergeSchemaAnalyzer(
+            db=analyzer_db,
+            source_branch=source_branch,
+            destination_branch=destination_branch,
+            diff_repository=await component_registry.get_component(
+                DiffRepository, db=analyzer_db, branch=source_branch
+            ),
+            schema_manager=registry.schema,
+            cleared_value_resolver=ClearedValueResolver(),
+        )
 
-    dest_schema = schema_analyzer.destination_schema
-    candidate_schema = await schema_analyzer.get_candidate_schema_for_check(
-        schemas_differ=schema_analyzer.source_schema.get_hash() != dest_schema.get_hash()
-    )
+        dest_schema = schema_analyzer.destination_schema
+        candidate_schema = await schema_analyzer.get_candidate_schema_for_check(
+            schemas_differ=schema_analyzer.source_schema.get_hash() != dest_schema.get_hash()
+        )
 
     try:
         candidate_schema.duplicate().process(

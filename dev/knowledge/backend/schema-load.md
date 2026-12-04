@@ -49,7 +49,11 @@ their own warning. It records:
 - `values_set`: each allow-listed field set to a value; a value on a deprecated top-level field counts
   as the field of the same name inside `parameters`
 - `listed_elements`: each attribute and relationship the file lists
-- `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing
+- `optional_keys`: the `optional` value of each attribute, or `None` when the key is missing. The value
+  is converted to a bool as the load converts it, so `"false"`, `"no"` and `0` are recorded as `False`
+
+It skips an attribute or relationship with `state: absent`, because the load removes it and no stored
+value is left to keep or clear.
 
 The load and check endpoints combine the records of the files in request order with
 `SchemaFieldClears.merge`: a value in a later file drops an earlier file's `null` on the same path (a
@@ -71,6 +75,9 @@ over its copy of the branch schema and before it reads the unprocessed copy of e
   attribute, which gives an `ignored_value` warning naming the attribute: clearing them would change
   the pool, because `number_pool_id` cannot be updated and `ranges: null` means one range up to the
   largest supported number.
+- It skips a path on an attribute or relationship that the node inherits from a generic, and gives an
+  `ignored_value` warning naming the element: processing copies the generic's attribute or relationship
+  over the node's again, so the clear would have no effect.
 - It sets `optional` on each listed attribute (see the next section).
 - It returns the warnings and the set of cleared paths, which holds each parameter and deprecated field
   of a cleared `parameters`.
@@ -90,7 +97,7 @@ changes nothing and takes the early return. A Git repository sync
 read-only field warnings that its own validation already logged.
 
 A field of an inherited attribute is cleared on the generic: processing copies the generic's attribute
-over the node's again on every load. Profile and template schemas are generated from the node, so a
+over the node's again on every load, so a `null` on the node gives the warning above. Profile and template schemas are generated from the node, so a
 clear on the node reaches them.
 
 ## The `optional` rule

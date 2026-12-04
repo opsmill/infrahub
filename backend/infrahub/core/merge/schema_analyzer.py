@@ -123,7 +123,7 @@ class MergeSchemaAnalyzer:
     async def get_candidate_schema_for_check(self, *, schemas_differ: bool) -> SchemaBranch:
         """Return the candidate schema, keeping the destination's value of each cleared field when the past schema cannot be loaded.
 
-        A check reports on the branch without changing it, so it falls back to today's result instead of failing.
+        A check reports on the branch without changing it, so it continues without the cleared values instead of failing.
         """
         try:
             return await self.get_candidate_schema(schemas_differ=schemas_differ)

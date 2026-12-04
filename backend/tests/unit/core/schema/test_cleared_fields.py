@@ -299,6 +299,42 @@ def test_from_payload_records_the_optional_key_of_each_attribute() -> None:
     )
 
 
+@dataclass(frozen=True)
+class OptionalValueCase:
+    name: str
+    written: Any
+    recorded: bool
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        OptionalValueCase(name="quoted-false", written="false", recorded=False),
+        OptionalValueCase(name="no", written="no", recorded=False),
+        OptionalValueCase(name="zero", written=0, recorded=False),
+        OptionalValueCase(name="quoted-true", written="true", recorded=True),
+    ],
+    ids=lambda test_case: test_case.name,
+)
+def test_from_payload_records_the_optional_value_the_load_converts_it_to(test_case: OptionalValueCase) -> None:
+    payload = _device_file(attributes=[{"name": "name", "kind": "Text", "optional": test_case.written}])
+
+    clears = SchemaFieldClears.from_payload(payload)
+
+    assert clears.optional_keys == ((DEVICE_KIND, "name", test_case.recorded),)
+
+
+def test_from_payload_records_nothing_for_a_removed_attribute_or_relationship() -> None:
+    payload = _device_file(
+        attributes=[{"name": "serial", "kind": "Text", "state": "absent", "default_value": None}],
+        relationships=[{"name": "members", "peer": INTERFACE_KIND, "state": "absent", "common_parent": None}],
+    )
+
+    clears = SchemaFieldClears.from_payload(payload)
+
+    assert clears == SchemaFieldClears()
+
+
 def test_from_payload_builds_paths_for_kinds_that_no_schema_holds() -> None:
     payload = {
         "version": "1.0",

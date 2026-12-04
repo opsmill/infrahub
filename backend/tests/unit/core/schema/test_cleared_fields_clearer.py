@@ -343,6 +343,56 @@ def test_a_clear_of_a_missing_element_is_skipped(clears: SchemaFieldClears, befo
     assert candidate.get_hash() == before.get_hash()
 
 
+@dataclass(frozen=True)
+class InheritedClearCase:
+    name: str
+    element: dict[str, Any]
+    element_key: str
+    message: str
+
+
+INHERITED_CLEAR_CASES = [
+    InheritedClearCase(
+        name="attribute",
+        element={"name": "enabled", "kind": "Boolean", "default_value": None},
+        element_key="attributes",
+        message=(
+            "The attribute 'enabled' is inherited from a generic and can be cleared only on the generic, "
+            "the submitted value is ignored"
+        ),
+    ),
+    InheritedClearCase(
+        name="relationship",
+        element={"name": "device", "peer": TestKind.DEVICE, "common_parent": None},
+        element_key="relationships",
+        message=(
+            "The relationship 'device' is inherited from a generic and can be cleared only on the generic, "
+            "the submitted value is ignored"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", INHERITED_CLEAR_CASES, ids=lambda test_case: test_case.name)
+def test_a_clear_of_an_inherited_element_on_the_node_is_ignored_with_a_warning(
+    test_case: InheritedClearCase, before: SchemaBranch
+) -> None:
+    clears = _file([{"name": "PhysicalInterface", "namespace": "Testing", test_case.element_key: [test_case.element]}])
+    candidate = before.duplicate()
+
+    result = SchemaFieldClearer().apply(before=before, candidate=candidate, clears=clears)
+
+    assert result.cleared == frozenset()
+    assert result.warnings == [
+        SchemaWarning(
+            type=SchemaWarningType.IGNORED_VALUE,
+            kinds=[SchemaWarningKind(kind=TestKind.PHYSICAL_INTERFACE, field=test_case.element["name"])],
+            message=test_case.message,
+        )
+    ]
+    assert candidate.get_hash() == before.get_hash()
+
+
 def test_the_optional_key_of_the_file_sets_optional(before: SchemaBranch) -> None:
     candidate = before.duplicate()
     assert _attribute(before, "part_number").optional is True

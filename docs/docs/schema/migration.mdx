@@ -89,10 +89,12 @@ Some fields need more than one change, or behave differently:
 
 - `parameters: null` removes every parameter of the attribute. `parameters: {}` changes nothing.
 - A `null` on a field inside `parameters` also replaces a value stored as an empty string, such as an earlier `regex: ""`.
-- `regex`, `min_length` and `max_length` directly on the attribute are deprecated. A `null` on one of them is ignored with a warning. Set the field inside `parameters` to `null` instead, which also removes the deprecated value.
+- `regex`, `min_length` and `max_length` directly on the attribute are deprecated. A `null` on one of them is ignored with a warning.
+  - When `parameters` has a field of the same name, set that field to `null`, which also removes the deprecated value. `parameters` has `regex`, `min_length` and `max_length` on a `Text` or `TextArea` attribute, and only `regex` on a `List` attribute.
+  - Otherwise, such as `min_length` on a `List` attribute or `regex` on a `URL` attribute, the load refuses a field inside `parameters` that does not exist. Set `parameters: null` instead, which removes all three deprecated values.
 - The parameters of a `NumberPool` attribute cannot be cleared. Infrahub ignores `parameters: null` and a `null` inside `parameters` on such an attribute, keeps the number pool and its ranges, and returns a warning that names the attribute.
 - When you clear `computed_attribute`, also remove `read_only: true` from the attribute. Otherwise the attribute stays read-only with nothing that computes its value.
-- An attribute that a node inherits from a generic takes its fields from the generic. Clear the field on the generic, and the change applies to every node that inherits the attribute.
+- An attribute that a node inherits from a generic takes its fields from the generic. Clear the field on the generic, and the change applies to every node that inherits the attribute. Infrahub ignores a `null` on the node's copy of the attribute and returns a warning that names the attribute.
 - Infrahub ignores a `null` on any other field, such as `branch` on an attribute or `human_friendly_id` on a node, keeps the stored value, and returns a warning that names the field.
 
 Clearing `default_value` does not change existing objects: an object created while the default value was set keeps that value.
