@@ -86,7 +86,8 @@ The 30-day arithmetic (`evaluation_status`) and the record of the evaluation sta
 A replacing service that finds `eval` accepted and no evaluation start recorded yet, for example when
 `infrahub upgrade` runs before the first server start, reports
 `evaluation_status(started_at=now, now=now)` (an evaluation with the full 30 days left) and writes
-nothing. It records the start only in `on_startup`.
+nothing. It records the start only in `on_startup`. `/api/info` asks for the state on every call, so a
+replacing service keeps the start it read or recorded instead of reading the Root node each time.
 
 ## The license agreement setting
 

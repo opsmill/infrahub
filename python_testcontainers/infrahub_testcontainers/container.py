@@ -201,6 +201,9 @@ class InfrahubDockerCompose(DockerCompose):
         PROJECT_ENV_VARIABLES.update({"INFRAHUB_TESTING_IMAGE_VERSION": version})
         if license_agreement:
             PROJECT_ENV_VARIABLES.update({LICENSE_AGREEMENT_ENV_VARIABLE: license_agreement})
+        else:
+            # The map is shared by every stack of the process, so a value set for an earlier stack must not leak.
+            PROJECT_ENV_VARIABLES.pop(LICENSE_AGREEMENT_ENV_VARIABLE, None)
         if os.environ.get("INFRAHUB_TESTING_ENTERPRISE"):
             PROJECT_ENV_VARIABLES.update(
                 {
