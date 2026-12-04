@@ -127,6 +127,7 @@ class SchemaBranch:
         computed_attributes: ComputedAttributes | None = None,
         display_labels: DisplayLabels | None = None,
         hfids: HFIDs | None = None,
+        up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] | None = None,
     ) -> None:
         self._cache: dict[str, NodeSchema | GenericSchema] = cache
         self.name: str = name
@@ -137,6 +138,8 @@ class SchemaBranch:
         self.computed_attributes = computed_attributes or ComputedAttributes()
         self.display_labels = display_labels or DisplayLabels()
         self.hfids = hfids or HFIDs()
+        # Per node kind, the hashes of the node and of its generics for which the node holds all it inherits.
+        self._up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] = up_to_date_inheritance or {}
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -280,6 +283,8 @@ class SchemaBranch:
 
         # Process of the one that have been updated to identify the list of impacted fields
         for key in present_both:
+            if self._stores_same_hash(other=other, local_key=key, other_key=key):
+                continue
             diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=key, other_key=key)
             if diff_node.has_diff:
                 schema_diff.changed[key] = diff_node
@@ -290,13 +295,22 @@ class SchemaBranch:
         for shared_id in shared_ids:
             local_key = reversed_map_local[shared_id]
             other_key = reversed_map_other[shared_id]
-            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
             if other.get(name=other_key, duplicate=False).state == HashableModelState.ABSENT:
                 schema_diff.removed[other_key] = None
-            elif diff_node.has_diff:
+                continue
+            if self._stores_same_hash(other=other, local_key=local_key, other_key=other_key):
+                continue
+            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
+            if diff_node.has_diff:
                 schema_diff.changed[other_key] = diff_node
 
         return schema_diff
+
+    def _stores_same_hash(self, other: SchemaBranch, local_key: str, other_key: str) -> bool:
+        # The hash covers every field the diff compares, so the same stored hash means an empty diff.
+        local_hash = self.nodes.get(local_key) or self.generics.get(local_key)
+        other_hash = other.nodes.get(other_key) or other.generics.get(other_key)
+        return local_hash is not None and local_hash == other_hash
 
     def _diff_node_or_generic(
         self, other_schema_branch: SchemaBranch, local_key: str, other_key: str
@@ -374,6 +388,7 @@ class SchemaBranch:
             computed_attributes=self.computed_attributes.duplicate(),
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
+            up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
     def duplicate_with_own_cache(self, name: str) -> SchemaBranch:
@@ -385,6 +400,7 @@ class SchemaBranch:
             computed_attributes=self.computed_attributes.duplicate(),
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
+            up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
     def set(self, name: str, schema: MainSchemaTypes) -> str:
@@ -1051,11 +1067,15 @@ class SchemaBranch:
             unique_attrs_in_attrs = {
                 attr_schema.name for attr_schema in node_schema.unique_attributes if not attr_schema.inherited
             }
-            if unique_attrs_in_attrs == unique_attrs_in_constraints:
+            attrs_to_make_unique = {
+                attr_name
+                for attr_name in unique_attrs_in_constraints - unique_attrs_in_attrs
+                if not node_schema.get_attribute(name=attr_name).unique
+            }
+            attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
+            if not attrs_to_make_unique and not attrs_to_add_to_constraints:
                 continue
 
-            attrs_to_make_unique = unique_attrs_in_constraints - unique_attrs_in_attrs
-            attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
             node_schema = self.get(name=name, duplicate=True)
 
             for attr_name in attrs_to_make_unique:
@@ -1811,20 +1831,20 @@ class SchemaBranch:
 
     def process_dropdowns(self) -> None:
         for name in self.all_names:
-            node = self.get(name=name, duplicate=False)
+            stored_node = self.get(name=name, duplicate=False)
 
-            attributes = [attr for attr in node.attributes if attr.kind == "Dropdown"]
-            if not attributes:
+            if not any(attr.kind == "Dropdown" and attr.choices for attr in stored_node.attributes):
                 continue
 
-            node = node.duplicate()
+            node = stored_node.duplicate()
             changed = False
 
-            for attr in attributes:
-                if not attr.choices:
+            for attr in node.attributes:
+                if attr.kind != "Dropdown" or not attr.choices:
                     continue
 
-                sorted_choices = sorted(attr.choices or [], key=lambda x: x.name, reverse=True)
+                previous_choices = [choice.duplicate() for choice in attr.choices]
+                sorted_choices = sorted(attr.choices, key=lambda x: x.name, reverse=True)
                 defined_colors = [choice.color for choice in sorted_choices if choice.color]
                 for choice in sorted_choices:
                     if not choice.color:
@@ -1834,12 +1854,28 @@ class SchemaBranch:
                     if not choice.description:
                         choice.description = ""
 
-                if attr.choices != sorted_choices:
+                if previous_choices != sorted_choices:
                     attr.choices = sorted_choices
                     changed = True
 
             if changed:
-                self.set(name=name, schema=node)
+                schema_hash = self.set(name=name, schema=node)
+                # The hash leaves out the order of the choices, so the sorted copy replaces a cached node that differs only in that order.
+                if self._differs_only_in_choice_order(cached_node=self._cache[schema_hash], node=node):
+                    self._cache[schema_hash] = node
+
+    @staticmethod
+    def _differs_only_in_choice_order(cached_node: MainSchemaTypes, node: MainSchemaTypes) -> bool:
+        if cached_node is node:
+            return False
+        without_choices: dict[str, Any] = {"attributes": {"__all__": {"choices"}}}
+        if cached_node.model_dump(exclude=without_choices) != node.model_dump(exclude=without_choices):
+            return False
+        return all(
+            sorted(cached_attr.choices or [], key=lambda choice: choice.name)
+            == sorted(node_attr.choices or [], key=lambda choice: choice.name)
+            for cached_attr, node_attr in zip(cached_node.attributes, node.attributes, strict=True)
+        )
 
     def process_labels(self) -> None:
         def check_if_need_to_update_label(node: MainSchemaTypes) -> bool:
@@ -1971,14 +2007,12 @@ class SchemaBranch:
         if not hfid_uniqueness_constraint:
             return
 
-        node = self.get(name=name, duplicate=True)
         # Make sure there is no duplicate regarding generics values.
         hfid_fields = set(hfid_uniqueness_constraint)
-        if node.uniqueness_constraints:
-            if not any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints):
-                node.uniqueness_constraints.append(hfid_uniqueness_constraint)
-        else:
-            node.uniqueness_constraints = [hfid_uniqueness_constraint]
+        if any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints or []):
+            return
+        node = self.get(name=name, duplicate=True)
+        node.uniqueness_constraints = [*(node.uniqueness_constraints or []), hfid_uniqueness_constraint]
         self.set(name=node.kind, schema=node)
 
     def register_human_friendly_id(self) -> None:
@@ -2072,6 +2106,7 @@ class SchemaBranch:
         """
         generics_used_by = defaultdict(list)
         node_inheritance_handler = NodeInheritanceHandler()
+        inheriting_nodes: dict[str, list[str]] = {}
 
         # For all node_schema, add the attributes & relationships from the generic / interface
         for name in self.nodes:
@@ -2083,7 +2118,12 @@ class SchemaBranch:
             if not node.inherit_from:
                 continue
 
-            node = node.duplicate()
+            up_to_date = self._up_to_date_inheritance.get(name) == (
+                self.nodes[name],
+                tuple(self.generics.get(generic_kind) for generic_kind in node.inherit_from),
+            )
+            if not up_to_date:
+                node = node.duplicate()
 
             if InfrahubKind.IPPREFIX in node.inherit_from and InfrahubKind.IPADDRESS in node.inherit_from:
                 raise ValueError(
@@ -2106,12 +2146,16 @@ class SchemaBranch:
                 # Store the list of node referencing a specific generics
                 if node.namespace != "Internal":
                     generics_used_by[generic_kind].append(node.kind)
-                node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
+                if not up_to_date:
+                    node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
 
             if len(generic_with_hierarchical_support) > 1:
                 raise ValueError(
                     f"{node.kind} Only one generic with hierarchical support is allowed per node {generic_with_hierarchical_support}"
                 )
+            inheriting_nodes[name] = node.inherit_from
+            if up_to_date:
+                continue
             if len(generic_with_hierarchical_support) == 1 and node.hierarchy is None:
                 node.hierarchy = generic_with_hierarchical_support[0]
 
@@ -2119,14 +2163,19 @@ class SchemaBranch:
 
         # Update all generics with the list of nodes referrencing them.
         for generic_name in self.generics:
+            stored_generic = self.get_generic(name=generic_name, duplicate=False)
+            used_by = sorted(generics_used_by.get(stored_generic.kind, []))
+            if stored_generic.used_by == used_by:
+                continue
             generic = self.get_generic(name=generic_name)
-
-            if generic.kind in generics_used_by:
-                generic.used_by = sorted(generics_used_by[generic.kind])
-            else:
-                generic.used_by = []
-
+            generic.used_by = used_by
             self.set(name=generic_name, schema=generic)
+
+        # A node never reads the `used_by` of its generics, so the hashes stored after that update still hold.
+        self._up_to_date_inheritance = {
+            name: (self.nodes[name], tuple(self.generics[generic_kind] for generic_kind in inherit_from))
+            for name, inherit_from in inheriting_nodes.items()
+        }
 
     def process_branch_support(self) -> None:
         """Set branch support flag on all attributes and relationships if not already defined.

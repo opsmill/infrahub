@@ -174,6 +174,20 @@ through `api/schema.py::build_candidate_from_schemas`:
    without the IDs of the kinds and of their attributes and relationships: saving a schema gives a
    new kind or element a database ID whatever ID the file set, and the operations hold no ID.
 
+`SchemaBranch.diff` skips a kind that both schemas store under the same hash, so the diff of step 3
+and the diff that the validation of the candidate reads trust the hash stored for each kind. Code that changes a kind therefore
+changes a copy (`SchemaBranch.get(..., duplicate=True)`) and stores it with `SchemaBranch.set`. A node
+read with `duplicate=False` and changed in place keeps the hash it was stored under, so the diff, and
+with it the operations, the migrations and the save of a load, miss that change.
+
+`SchemaBranch.process_inheritance` also trusts the stored hashes. At the end of each run it records,
+for each node that inherits, the hash of the node and the hashes of its generics, and
+`SchemaBranch.duplicate` and `SchemaBranch.duplicate_with_own_cache` carry the record to the copy. A
+later run skips the copy, the inheritance and the store of a node while all these hashes are
+unchanged. It still validates the node against each generic and, unless the namespace of the node is
+`Internal`, lists it in the `used_by` of its generics, as it does for a node it does not skip. A
+generic changed in place keeps its hash, so the nodes that inherit from it miss that change too.
+
 When the applier refuses an operation, raises a `ValueError` (a malformed operation, or an applied
 schema that processing refuses), or a kind differs, the builder raises
 `SchemaOperationsRebuildError` (HTTP 422), whose message says that the error is in Infrahub, not in
