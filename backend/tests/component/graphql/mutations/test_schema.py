@@ -8,6 +8,8 @@ from infrahub.auth.session import AccountSession
 from infrahub.components import ComponentType
 from infrahub.core import registry
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.initialization import create_branch
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.database import InfrahubDatabase
@@ -534,6 +536,34 @@ async def _start_a_merge(service: InfrahubServices) -> None:
     await MergeWriteBlocker(cache=service.cache).set(branch="feature", state=MergeProtectionState.MERGING)
 
 
+async def _complete_the_merge_of_feature(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.status = BranchStatus.MERGED
+        await feature.save(db=db)
+
+
+async def _new_api_server_service(db: InfrahubDatabase) -> InfrahubServices:
+    cache = MemoryCache()
+    bus = BusRecorder()
+    return await InfrahubServices.new(
+        database=db,
+        message_bus=bus,
+        cache=cache,
+        component_type=ComponentType.API_SERVER,
+        component=InfrahubComponent(cache=cache, db=db, message_bus=bus, component_type=ComponentType.API_SERVER),
+    )
+
+
+_ADD_YELLOW_TO_COLOR = """
+mutation {
+    SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "color", enum: "yellow"}) {
+        ok
+    }
+}
+"""
+
+
 async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_the_schema_lock(
     db: InfrahubDatabase,
     default_permission_backend: Generator[None, Any, Any],
@@ -543,23 +573,8 @@ async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_th
     acting_on_the_schema_lock: Callable[[InfrahubServices, SchemaLockAction], None],
 ) -> None:
     """A mutation that passed the write gate before a merge started refuses to write once it holds the schema lock."""
-    cache = MemoryCache()
-    bus = BusRecorder()
-    service = await InfrahubServices.new(
-        database=db,
-        message_bus=bus,
-        cache=cache,
-        component_type=ComponentType.API_SERVER,
-        component=InfrahubComponent(cache=cache, db=db, message_bus=bus, component_type=ComponentType.API_SERVER),
-    )
+    service = await _new_api_server_service(db=db)
     acting_on_the_schema_lock(service, _start_a_merge)
-    query = """
-    mutation {
-        SchemaEnumAdd(data: {kind: "BaseChoice", attribute: "color", enum: "yellow"}) {
-            ok
-        }
-    }
-    """
     default_branch.update_schema_hash()
     stored_hash_before = (await Branch.get_by_name(db=db, name=default_branch.name)).schema_hash
     gql_params = await prepare_graphql_params(
@@ -568,7 +583,7 @@ async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_th
 
     result = await graphql(
         schema=gql_params.schema,
-        source=query,
+        source=_ADD_YELLOW_TO_COLOR,
         context_value=gql_params.context,
         root_value=None,
         variable_values={},
@@ -583,4 +598,39 @@ async def test_add_enum_option_refused_when_a_merge_starts_while_it_waits_for_th
     )
     assert color_attr.enum == ["red", "green", "blue"]
     stored_hash_after = (await Branch.get_by_name(db=db, name=default_branch.name)).schema_hash
+    assert stored_hash_after == stored_hash_before
+
+
+async def test_add_enum_option_refused_when_its_branch_is_merged_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_permission_backend: Generator[None, Any, Any],
+    default_branch: Branch,
+    choices_schema: None,
+    session_admin: AccountSession,
+    acting_on_the_schema_lock: Callable[[InfrahubServices, SchemaLockAction], None],
+) -> None:
+    """A mutation on a branch whose merge completed while it waited for the schema lock refuses to write to it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+    feature.update_schema_hash()
+    stored_hash_before = (await Branch.get_by_name(db=db, name=feature.name)).schema_hash
+    service = await _new_api_server_service(db=db)
+    acting_on_the_schema_lock(service, _complete_the_merge_of_feature)
+    gql_params = await prepare_graphql_params(db=db, branch=feature, account_session=session_admin, service=service)
+
+    result = await graphql(
+        schema=gql_params.schema,
+        source=_ADD_YELLOW_TO_COLOR,
+        context_value=gql_params.context,
+        root_value=None,
+        variable_values={},
+    )
+
+    assert result.errors is not None
+    assert [error.message for error in result.errors] == [
+        "Branch 'feature' has been merged and is read-only. No modifications are allowed."
+    ]
+    color_attr = registry.schema.get_schema_branch(name=feature.name).get(name="BaseChoice").get_attribute("color")
+    assert color_attr.enum == ["red", "green", "blue"]
+    stored_hash_after = (await Branch.get_by_name(db=db, name=feature.name)).schema_hash
     assert stored_hash_after == stored_hash_before
