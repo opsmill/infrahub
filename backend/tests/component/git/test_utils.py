@@ -90,6 +90,15 @@ async def test_get_repositories_commit_per_branch_main(
     }
 
 
+async def test_get_repositories_commit_per_branch_reads_only_the_requested_repositories(
+    db: InfrahubDatabase, register_core_models_schema: SchemaBranch, repository_01: Node, repository_02: Node
+) -> None:
+    repositories = await get_repositories_commit_per_branch(db=db, repository_ids=[repository_01.id])
+
+    assert list(repositories.keys()) == ["repo01"]
+    assert repositories["repo01"].branches == {"main": "commit01"}
+
+
 async def test_get_repositories_commit_per_branch_non_main_default_branch(
     db: InfrahubDatabase, register_core_models_schema: SchemaBranch, default_branch: Branch
 ) -> None:

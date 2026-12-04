@@ -110,6 +110,7 @@ from .models import (
     GitRepositoryImportObjects,
     GitRepositoryMerge,
     GitRepositoryPullReadOnly,
+    GitRepositorySync,
     GitRepositoryWarmUp,
     RepositoryData,
     RequestArtifactDefinitionGenerate,
@@ -937,6 +938,43 @@ async def sync_remote_repositories() -> None:
             # One repository that fails must not stop the cycle for the repositories after it.
             except Exception:
                 log.exception(f"Unable to synchronize repository {repo_name}, continuing with the other repositories")
+
+
+@flow(name="git-repository-sync", flow_run_name="Sync git repository {model.repository_name}", persist_result=False)
+async def sync_git_repository(model: GitRepositorySync) -> None:
+    """Synchronize one read-write repository with its remote, as one repository of the scheduled cycle.
+
+    A branch that fails is reported as the scheduled cycle reports it, and does not fail this run.
+
+    Raises:
+        RepositoryError: When the repository no longer exists.
+
+    """
+    await add_tags(nodes=[model.repository_id])
+
+    db = await get_database()
+    client = get_client()
+    activity = build_repository_activity(cache=await get_cache())
+
+    branches = await client.branch.all()
+    async with db.start_session() as dbs:
+        repositories = await get_repositories_commit_per_branch(
+            db=dbs, kind=InfrahubKind.REPOSITORY, repository_ids=[model.repository_id]
+        )
+        repository_data = repositories.get(model.repository_name)
+        if repository_data is None:
+            raise RepositoryError(identifier=model.repository_name, message="Repository not found")
+        state = await build_intent_store(db=dbs, lock_registry=lock.registry)
+
+        await _check_lost_delivery(db=db, repository_data=repository_data)
+        await sync_remote_repository(
+            repo_name=model.repository_name,
+            repository_data=repository_data,
+            branches=branches,
+            client=client,
+            state=state,
+            activity=activity,
+        )
 
 
 @task(

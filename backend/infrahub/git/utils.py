@@ -1,5 +1,6 @@
 import itertools
 from collections import defaultdict
+from collections.abc import Sequence
 from typing import Any
 
 from infrahub_sdk import InfrahubClient
@@ -34,6 +35,7 @@ log = get_logger("infrahub.git")
 async def get_repositories_commit_per_branch(
     db: InfrahubDatabase,
     kind: str = InfrahubKind.GENERICREPOSITORY,
+    repository_ids: Sequence[str] | None = None,
 ) -> dict[str, RepositoryData]:
     """Get a list of all repositories and their commit on each branch.
 
@@ -48,6 +50,7 @@ async def get_repositories_commit_per_branch(
     Args:
         db: Database connection instance.
         kind: Repository kind to read; the generic covers both repository kinds.
+        repository_ids: Read only these repositories; every repository of the kind when omitted.
 
     Returns:
         One entry per repository, keyed by repository name.
@@ -68,6 +71,7 @@ async def get_repositories_commit_per_branch(
             "operational_status": None,
         },
         schema=kind,
+        filters={"ids": list(repository_ids)} if repository_ids is not None else None,
         order=OrderModel(disable=True),
     )
 

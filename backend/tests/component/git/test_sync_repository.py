@@ -35,7 +35,7 @@ from infrahub.exceptions import RepositoryError
 from infrahub.git import InfrahubRepository
 from infrahub.git.divergence.recorder import HistoryRewriteRecorder
 from infrahub.git.divergence.suppression import RetargetMarkers
-from infrahub.git.models import GitRepositoryDeliveryRetry
+from infrahub.git.models import GitRepositoryDeliveryRetry, GitRepositorySync
 from infrahub.git.repository import ImportStep
 from infrahub.git.sync import (
     RepositoryBranchesFailedError,
@@ -45,7 +45,12 @@ from infrahub.git.sync import (
     SyncReport,
     raise_if_branches_failed,
 )
-from infrahub.git.tasks import report_failed_branches, sync_remote_repositories, sync_repository_from_origin
+from infrahub.git.tasks import (
+    report_failed_branches,
+    sync_git_repository,
+    sync_remote_repositories,
+    sync_repository_from_origin,
+)
 from infrahub.git.writeback.constants import STALE_AFTER_SECONDS
 from infrahub.git.writeback.models import PendingMerge, RevertedDelivery
 from infrahub.git.writeback.store import WritebackIntentStore, build_intent_store
@@ -1278,6 +1283,64 @@ class TestSynchronisationCycleIsolation(TestInfrahubApp):
             )
             for repository in stack_repositories
         )
+
+
+class TestSingleRepositorySynchronisation(TestInfrahubApp):
+    """A synchronization that a person starts for one repository, outside the scheduled cycle."""
+
+    async def test_imports_the_new_commit_of_the_requested_repository_only(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        initialize_registry: None,
+        dependency_provider: Provider,
+        tmp_path: Path,
+        git_repos_dir: Path,
+    ) -> None:
+        remotes: dict[str, LocalRemote] = {}
+        nodes: dict[str, Node] = {}
+        for name in ("requested-sync-repo", "other-sync-repo"):
+            remotes[name] = LocalRemote.create(directory=tmp_path / name, trunk="main", branches=[])
+            nodes[name] = await create_repository_node(
+                db=db,
+                name=name,
+                location=str(remotes[name].directory),
+                default_branch="main",
+                operational_status=RepositoryOperationalStatus.ONLINE.value,
+            )
+        pushed = remotes["requested-sync-repo"].commit(branch_name="main", files={"README.md": "pushed"})
+        bus = BusRecorder()
+
+        with override_dependency(build_message_bus, lambda: bus, dependency_provider=dependency_provider):
+            await sync_git_repository(
+                model=GitRepositorySync(
+                    repository_id=nodes["requested-sync-repo"].id, repository_name="requested-sync-repo"
+                )
+            )
+
+        assert [message.repository_id for message in bus.messages if isinstance(message, RefreshGitFetch)] == [
+            nodes["requested-sync-repo"].id
+        ]
+        recorded = await NodeManager.get_one(
+            db=db,
+            id=nodes["requested-sync-repo"].id,
+            kind=CoreRepositoryNode,
+            branch=registry.default_branch,
+            raise_on_error=True,
+        )
+        assert recorded.commit.value == pushed
+
+    async def test_a_repository_that_no_longer_exists_fails_the_run(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        initialize_registry: None,
+        git_repos_dir: Path,
+    ) -> None:
+        with pytest.raises(RepositoryError, match="Repository not found"):
+            await sync_git_repository(
+                model=GitRepositorySync(repository_id=str(UUIDT()), repository_name="deleted-sync-repo")
+            )
 
 
 @pytest.mark.usefixtures("no_import_sync_filter")
