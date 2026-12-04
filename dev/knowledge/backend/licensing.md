@@ -16,7 +16,7 @@ Constructing any other combination raises `ValueError`, so no surface handles an
 | State | Meaning | Details set besides `state` |
 |-------|---------|-----------------------------|
 | `not_required` | Infrahub Community: no agreement is needed | None |
-| `agreement_accepted` | The agreement is accepted without an evaluation | `accepted` |
+| `licensed` | The agreement is accepted without an evaluation | `accepted` |
 | `evaluation` | An evaluation is running | `accepted`, both evaluation dates, `days_remaining` |
 | `evaluation_ended` | The evaluation has ended; nothing is disabled | `accepted`, both evaluation dates, `days_since_end` |
 | `unknown` | The license service failed, so the state could not be determined | None |
@@ -26,7 +26,7 @@ never shows a banner.
 
 `license/status.py::evaluation_status(started_at, now)` derives the two evaluation states, with
 `accepted` set to `eval`: the evaluation ends `EVALUATION_PERIOD` (30 days) after its start, and
-`evaluation_ends_at` is the first instant after it. `days_remaining` rounds up and `days_since_end`
+`ends_at` is the first instant after it. `days_remaining` rounds up and `days_since_end`
 rounds down, so one second before the end reads 1 day left and the end itself reads
 `evaluation_ended` with 0 days since.
 
@@ -147,7 +147,7 @@ The upgrade section appears after "Upgrade complete" in a real upgrade and after
 never prompts, and any error while building the section is logged and the section skipped, because
 upgrades run unattended. It prints with Rich markup turned off. The section shows the end date as the
 last day the evaluation covers, in UTC: the day of the instant one microsecond before
-`evaluation_ends_at`.
+`ends_at`.
 
 The startup error names `INFRAHUB_LICENSE_AGREEMENT`; it does not link to the agreement text.
 

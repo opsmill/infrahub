@@ -131,10 +131,10 @@ class TelemetryLicenseData(BaseModel):
     accepted: str | None
     """The accepted value of the license agreement setting."""
 
-    evaluation_starts_at: str | None
+    starts_at: str | None
     """First instant of the evaluation, in ISO 8601."""
 
-    evaluation_ends_at: str | None
+    ends_at: str | None
     """First instant after the evaluation, in ISO 8601."""
 
 

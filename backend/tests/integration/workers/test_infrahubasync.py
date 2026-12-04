@@ -182,7 +182,7 @@ class TestWorker(TestWorkerInfrahubAsync):
         dependency_provider: Provider,
     ) -> None:
         service = RecordingLicenseService(
-            status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
+            status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
             allows_start=False,
         )
         worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)

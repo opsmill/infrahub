@@ -1985,7 +1985,7 @@ export interface components {
          * @description The license state of a deployment at a moment in time.
          * @enum {string}
          */
-        LicenseState: "not_required" | "agreement_accepted" | "evaluation" | "evaluation_ended" | "unknown";
+        LicenseState: "not_required" | "licensed" | "evaluation" | "evaluation_ended" | "unknown";
         /** ListAttributeParametersRead */
         ListAttributeParametersRead: {
             /**

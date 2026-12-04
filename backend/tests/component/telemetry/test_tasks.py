@@ -505,9 +505,7 @@ async def test_gather_failing_license_service_reports_the_unknown_state(
     gatherer = await _build_gatherer(license_service=FailingLicenseService())
     data = await gatherer.gather()
 
-    assert data.license == TelemetryLicenseData(
-        state="unknown", accepted=None, evaluation_starts_at=None, evaluation_ends_at=None
-    )
+    assert data.license == TelemetryLicenseData(state="unknown", accepted=None, starts_at=None, ends_at=None)
     assert data.accounts.active is not None
     assert data.branches.active is not None
 
@@ -516,8 +514,8 @@ TELEMETRY_ENDPOINT = "https://telemetry.example.com/snapshots"
 EVALUATION_ENDED = LicenseStatus(
     state=LicenseState.EVALUATION_ENDED,
     accepted=AcceptedValue.EVAL,
-    evaluation_starts_at=datetime(2026, 6, 1, 9, 30, tzinfo=UTC),
-    evaluation_ends_at=datetime(2026, 7, 1, 9, 30, tzinfo=UTC),
+    starts_at=datetime(2026, 6, 1, 9, 30, tzinfo=UTC),
+    ends_at=datetime(2026, 7, 1, 9, 30, tzinfo=UTC),
     days_since_end=4,
 )
 
@@ -577,8 +575,8 @@ async def test_replaced_service_snapshot_carries_the_license_block_as_text(
     expected_block = {
         "state": "evaluation_ended",
         "accepted": "eval",
-        "evaluation_starts_at": "2026-06-01T09:30:00+00:00",
-        "evaluation_ends_at": "2026-07-01T09:30:00+00:00",
+        "starts_at": "2026-06-01T09:30:00+00:00",
+        "ends_at": "2026-07-01T09:30:00+00:00",
     }
     assert stored.remote_send_status == RemoteSendStatus.SENT
     assert stored.payload_format == TELEMETRY_VERSION

@@ -60,7 +60,7 @@ def _license_section_cases() -> list[LicenseSectionCase]:
         LicenseSectionCase(
             name="start_refused",
             service=RecordingLicenseService(
-                status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
+                status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
                 allows_start=False,
             ),
             section=(
@@ -71,9 +71,9 @@ def _license_section_cases() -> list[LicenseSectionCase]:
             status_reads=[],
         ),
         LicenseSectionCase(
-            name="agreement_accepted",
+            name="licensed",
             service=RecordingLicenseService(
-                status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
+                status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
             ),
             section="License agreement: accepted (yes) in the settings of this command",
             status_reads=[None],
@@ -84,8 +84,8 @@ def _license_section_cases() -> list[LicenseSectionCase]:
                 status=LicenseStatus(
                     state=LicenseState.EVALUATION,
                     accepted=AcceptedValue.EVAL,
-                    evaluation_starts_at=STARTED_AT,
-                    evaluation_ends_at=ENDS_AT,
+                    starts_at=STARTED_AT,
+                    ends_at=ENDS_AT,
                     days_remaining=12,
                 )
             ),
@@ -101,8 +101,8 @@ def _license_section_cases() -> list[LicenseSectionCase]:
                 status=LicenseStatus(
                     state=LicenseState.EVALUATION_ENDED,
                     accepted=AcceptedValue.EVAL,
-                    evaluation_starts_at=STARTED_AT,
-                    evaluation_ends_at=ENDS_AT,
+                    starts_at=STARTED_AT,
+                    ends_at=ENDS_AT,
                     days_since_end=4,
                 )
             ),
@@ -228,7 +228,7 @@ class UnreportableStatusLicenseService(RecordingLicenseService):
     """Returns a status whose details are removed after construction, so the report cannot be built from it."""
 
     def __init__(self) -> None:
-        status = LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
+        status = LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
         # The constructor rejects a state without its details, so the defect is planted after construction.
         object.__setattr__(status, "accepted", None)
         super().__init__(status=status)

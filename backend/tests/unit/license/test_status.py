@@ -26,8 +26,8 @@ EVALUATION_BOUNDARY_CASES = [
         expected=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=STARTED_AT,
-            evaluation_ends_at=ENDS_AT,
+            starts_at=STARTED_AT,
+            ends_at=ENDS_AT,
             days_remaining=30,
         ),
     ),
@@ -37,8 +37,8 @@ EVALUATION_BOUNDARY_CASES = [
         expected=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=STARTED_AT,
-            evaluation_ends_at=ENDS_AT,
+            starts_at=STARTED_AT,
+            ends_at=ENDS_AT,
             days_remaining=11,
         ),
     ),
@@ -48,8 +48,8 @@ EVALUATION_BOUNDARY_CASES = [
         expected=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=STARTED_AT,
-            evaluation_ends_at=ENDS_AT,
+            starts_at=STARTED_AT,
+            ends_at=ENDS_AT,
             days_remaining=1,
         ),
     ),
@@ -59,8 +59,8 @@ EVALUATION_BOUNDARY_CASES = [
         expected=LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=STARTED_AT,
-            evaluation_ends_at=ENDS_AT,
+            starts_at=STARTED_AT,
+            ends_at=ENDS_AT,
             days_since_end=0,
         ),
     ),
@@ -70,8 +70,8 @@ EVALUATION_BOUNDARY_CASES = [
         expected=LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=STARTED_AT,
-            evaluation_ends_at=ENDS_AT,
+            starts_at=STARTED_AT,
+            ends_at=ENDS_AT,
             days_since_end=1,
         ),
     ),
@@ -81,8 +81,8 @@ EVALUATION_BOUNDARY_CASES = [
         expected=LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue.EVAL,
-            evaluation_starts_at=STARTED_AT,
-            evaluation_ends_at=ENDS_AT,
+            starts_at=STARTED_AT,
+            ends_at=ENDS_AT,
             days_since_end=2,
         ),
     ),
@@ -101,8 +101,8 @@ def test_evaluation_not_yet_recorded_reports_the_full_period_from_now() -> None:
     assert evaluation_status(started_at=now, now=now) == LicenseStatus(
         state=LicenseState.EVALUATION,
         accepted=AcceptedValue.EVAL,
-        evaluation_starts_at=now,
-        evaluation_ends_at=datetime(2027, 1, 2, 14, 0, tzinfo=UTC),
+        starts_at=now,
+        ends_at=datetime(2027, 1, 2, 14, 0, tzinfo=UTC),
         days_remaining=30,
     )
 
@@ -120,8 +120,8 @@ BANNER_CASES = [
     BannerCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=NO_BANNER),
     BannerCase(name="unknown", status=LicenseStatus(state=LicenseState.UNKNOWN), expected=NO_BANNER),
     BannerCase(
-        name="agreement_accepted",
-        status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES),
+        name="licensed",
+        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
         expected=NO_BANNER,
     ),
     BannerCase(

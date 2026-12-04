@@ -10,7 +10,7 @@ class LicenseState(StrEnum):
     """The license state of a deployment at a moment in time."""
 
     NOT_REQUIRED = "not_required"
-    AGREEMENT_ACCEPTED = "agreement_accepted"
+    LICENSED = "licensed"
     EVALUATION = "evaluation"
     EVALUATION_ENDED = "evaluation_ended"
     UNKNOWN = "unknown"
@@ -35,19 +35,19 @@ class Banner:
     dismissible: bool
 
 
-_DATETIME_FIELDS = ("evaluation_starts_at", "evaluation_ends_at")
+_DATETIME_FIELDS = ("starts_at", "ends_at")
 
 
 def _fields_set_in(state: LicenseState) -> list[str]:
     match state:
         case LicenseState.NOT_REQUIRED | LicenseState.UNKNOWN:
             return []
-        case LicenseState.AGREEMENT_ACCEPTED:
+        case LicenseState.LICENSED:
             return ["accepted"]
         case LicenseState.EVALUATION:
-            return ["accepted", "days_remaining", "evaluation_ends_at", "evaluation_starts_at"]
+            return ["accepted", "days_remaining", "ends_at", "starts_at"]
         case LicenseState.EVALUATION_ENDED:
-            return ["accepted", "days_since_end", "evaluation_ends_at", "evaluation_starts_at"]
+            return ["accepted", "days_since_end", "ends_at", "starts_at"]
         case _:
             assert_never(state)
 
@@ -60,17 +60,17 @@ class LicenseStatus:
     accepted: AcceptedValue | None = None
     """The accepted value of the license agreement setting; set in every state that accepts it."""
 
-    evaluation_starts_at: datetime | None = None
-    """First instant of the evaluation, in UTC."""
+    starts_at: datetime | None = None
+    """First instant of the period the state covers, such as the evaluation, in UTC."""
 
-    evaluation_ends_at: datetime | None = None
-    """First instant after the evaluation, in UTC."""
+    ends_at: datetime | None = None
+    """First instant after that period, in UTC."""
 
     days_remaining: int | None = None
-    """Whole days until the evaluation ends, rounded up; set only before it ends."""
+    """Whole days until that period ends, rounded up; set only before it ends."""
 
     days_since_end: int | None = None
-    """Whole days since the evaluation ended, rounded down; set only once it has ended."""
+    """Whole days since that period ended, rounded down; set only once it has ended."""
 
     def __post_init__(self) -> None:
         # A replacing service may pass plain text; converting it here rejects an unknown value inside the service call.

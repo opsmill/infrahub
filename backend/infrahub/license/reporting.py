@@ -15,10 +15,10 @@ def _log_fields(status: LicenseStatus) -> dict[str, str | int]:
     fields: dict[str, str | int] = {"license_state": status.state.value}
     if status.accepted is not None:
         fields["license_accepted"] = status.accepted.value
-    if status.evaluation_starts_at is not None:
-        fields["license_evaluation_starts_at"] = status.evaluation_starts_at.isoformat()
-    if status.evaluation_ends_at is not None:
-        fields["license_evaluation_ends_at"] = status.evaluation_ends_at.isoformat()
+    if status.starts_at is not None:
+        fields["license_starts_at"] = status.starts_at.isoformat()
+    if status.ends_at is not None:
+        fields["license_ends_at"] = status.ends_at.isoformat()
     if status.days_remaining is not None:
         fields["license_days_remaining"] = status.days_remaining
     if status.days_since_end is not None:
@@ -32,7 +32,7 @@ def log_license_state(status: LicenseStatus) -> None:
     match status.state:
         case LicenseState.NOT_REQUIRED:
             log.info("No license is required for this deployment", **fields)
-        case LicenseState.AGREEMENT_ACCEPTED:
+        case LicenseState.LICENSED:
             log.info("The license agreement is accepted", **fields)
         case LicenseState.EVALUATION:
             log.info("Evaluation in progress", **fields)
@@ -51,8 +51,8 @@ def license_block(status: LicenseStatus) -> TelemetryLicenseData | None:
     return TelemetryLicenseData(
         state=status.state.value,
         accepted=status.accepted.value if status.accepted is not None else None,
-        evaluation_starts_at=status.evaluation_starts_at.isoformat() if status.evaluation_starts_at else None,
-        evaluation_ends_at=status.evaluation_ends_at.isoformat() if status.evaluation_ends_at else None,
+        starts_at=status.starts_at.isoformat() if status.starts_at else None,
+        ends_at=status.ends_at.isoformat() if status.ends_at else None,
     )
 
 
@@ -88,12 +88,12 @@ def _state_lines(status: LicenseStatus) -> list[str]:
             return []
         case LicenseStatus(state=LicenseState.UNKNOWN):
             return ["License: the state could not be determined. Check the logs."]
-        case LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue() as accepted):
+        case LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue() as accepted):
             return [_accepted_line(accepted=accepted)]
         case LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue() as accepted,
-            evaluation_ends_at=datetime() as ends_at,
+            ends_at=datetime() as ends_at,
             days_remaining=int() as days,
         ):
             return [
@@ -103,7 +103,7 @@ def _state_lines(status: LicenseStatus) -> list[str]:
         case LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue() as accepted,
-            evaluation_ends_at=datetime() as ends_at,
+            ends_at=datetime() as ends_at,
             days_since_end=int() as days,
         ):
             since = "less than a day ago" if days == 0 else f"{_day_count(days)} ago"

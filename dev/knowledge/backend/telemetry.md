@@ -98,8 +98,8 @@ the license service and requires a license agreement. The daily flow runs on a t
 |-------|-------|
 | `state` | One of the license states other than `not_required` (see [Licensing](licensing.md)) |
 | `accepted` | The accepted value of `INFRAHUB_LICENSE_AGREEMENT`, or `null` |
-| `evaluation_starts_at` | First instant of the evaluation as ISO 8601 text, or `null` |
-| `evaluation_ends_at` | First instant after the evaluation as ISO 8601 text, or `null` |
+| `starts_at` | First instant of the evaluation as ISO 8601 text, or `null` |
+| `ends_at` | First instant after the evaluation as ISO 8601 text, or `null` |
 
 - Infrahub Community reports `not_required`, and the snapshot then has no `license` key at all, not
   `license: null`. The field is excluded when it is empty (`exclude_if` on `TelemetryData.license`),

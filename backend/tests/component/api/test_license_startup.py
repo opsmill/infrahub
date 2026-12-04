@@ -33,7 +33,7 @@ async def test_api_server_refuses_to_start_when_the_license_service_refuses(
     use_license_service: Callable[[LicenseService], None],
 ) -> None:
     service = RecordingLicenseService(
-        status=LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES), allows_start=False
+        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES), allows_start=False
     )
     use_license_service(service)
 

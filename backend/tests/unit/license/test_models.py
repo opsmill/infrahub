@@ -11,7 +11,7 @@ from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
 
 STARTS_AT = datetime(2026, 6, 1, tzinfo=UTC)
 ENDS_AT = datetime(2026, 7, 1, tzinfo=UTC)
-EVALUATION_DATES: dict[str, Any] = {"evaluation_starts_at": STARTS_AT, "evaluation_ends_at": ENDS_AT}
+EVALUATION_DATES: dict[str, Any] = {"starts_at": STARTS_AT, "ends_at": ENDS_AT}
 
 
 @dataclass
@@ -24,9 +24,7 @@ class ValidStatusCase:
 VALID_STATUS_CASES = [
     ValidStatusCase(name="not_required", state=LicenseState.NOT_REQUIRED, details={}),
     ValidStatusCase(name="unknown", state=LicenseState.UNKNOWN, details={}),
-    ValidStatusCase(
-        name="agreement_accepted", state=LicenseState.AGREEMENT_ACCEPTED, details={"accepted": AcceptedValue.YES}
-    ),
+    ValidStatusCase(name="licensed", state=LicenseState.LICENSED, details={"accepted": AcceptedValue.YES}),
     ValidStatusCase(
         name="evaluation",
         state=LicenseState.EVALUATION,
@@ -72,22 +70,20 @@ INVALID_STATUS_CASES = [
         name="unknown_with_evaluation_dates",
         state=LicenseState.UNKNOWN,
         details=EVALUATION_DATES,
-        expected_message=(
-            "License status 'unknown' must set exactly [], got ['evaluation_ends_at', 'evaluation_starts_at']"
-        ),
+        expected_message=("License status 'unknown' must set exactly [], got ['ends_at', 'starts_at']"),
     ),
     InvalidStatusCase(
-        name="agreement_accepted_without_the_accepted_value",
-        state=LicenseState.AGREEMENT_ACCEPTED,
+        name="licensed_without_the_accepted_value",
+        state=LicenseState.LICENSED,
         details={},
-        expected_message="License status 'agreement_accepted' must set exactly ['accepted'], got []",
+        expected_message="License status 'licensed' must set exactly ['accepted'], got []",
     ),
     InvalidStatusCase(
-        name="agreement_accepted_with_days_remaining",
-        state=LicenseState.AGREEMENT_ACCEPTED,
+        name="licensed_with_days_remaining",
+        state=LicenseState.LICENSED,
         details={"accepted": AcceptedValue.YES, "days_remaining": 3},
         expected_message=(
-            "License status 'agreement_accepted' must set exactly ['accepted'], got ['accepted', 'days_remaining']"
+            "License status 'licensed' must set exactly ['accepted'], got ['accepted', 'days_remaining']"
         ),
     ),
     InvalidStatusCase(
@@ -96,7 +92,7 @@ INVALID_STATUS_CASES = [
         details={"accepted": AcceptedValue.EVAL, "days_remaining": 12},
         expected_message=(
             "License status 'evaluation' must set exactly "
-            "['accepted', 'days_remaining', 'evaluation_ends_at', 'evaluation_starts_at'], "
+            "['accepted', 'days_remaining', 'ends_at', 'starts_at'], "
             "got ['accepted', 'days_remaining']"
         ),
     ),
@@ -106,8 +102,8 @@ INVALID_STATUS_CASES = [
         details={"accepted": AcceptedValue.EVAL, "days_since_end": 1, **EVALUATION_DATES},
         expected_message=(
             "License status 'evaluation' must set exactly "
-            "['accepted', 'days_remaining', 'evaluation_ends_at', 'evaluation_starts_at'], "
-            "got ['accepted', 'days_since_end', 'evaluation_ends_at', 'evaluation_starts_at']"
+            "['accepted', 'days_remaining', 'ends_at', 'starts_at'], "
+            "got ['accepted', 'days_since_end', 'ends_at', 'starts_at']"
         ),
     ),
     InvalidStatusCase(
@@ -116,8 +112,8 @@ INVALID_STATUS_CASES = [
         details={"accepted": AcceptedValue.EVAL, "days_remaining": 1, **EVALUATION_DATES},
         expected_message=(
             "License status 'evaluation_ended' must set exactly "
-            "['accepted', 'days_since_end', 'evaluation_ends_at', 'evaluation_starts_at'], "
-            "got ['accepted', 'days_remaining', 'evaluation_ends_at', 'evaluation_starts_at']"
+            "['accepted', 'days_since_end', 'ends_at', 'starts_at'], "
+            "got ['accepted', 'days_remaining', 'ends_at', 'starts_at']"
         ),
     ),
 ]
@@ -129,7 +125,7 @@ def test_status_rejects_a_detail_its_state_does_not_carry(case: InvalidStatusCas
         LicenseStatus(state=case.state, **case.details)
 
 
-@pytest.mark.parametrize("field_name", ["evaluation_starts_at", "evaluation_ends_at"])
+@pytest.mark.parametrize("field_name", ["starts_at", "ends_at"])
 def test_status_rejects_a_naive_evaluation_date(field_name: str) -> None:
     details: dict[str, Any] = {**EVALUATION_DATES, field_name: datetime(2026, 6, 1)}  # noqa: DTZ001
 
@@ -146,25 +142,25 @@ def test_status_normalizes_evaluation_dates_to_utc() -> None:
     status = LicenseStatus(
         state=LicenseState.EVALUATION,
         accepted=AcceptedValue.EVAL,
-        evaluation_starts_at=datetime(2026, 6, 1, 3, 0, tzinfo=athens),
-        evaluation_ends_at=datetime(2026, 7, 1, 3, 0, tzinfo=athens),
+        starts_at=datetime(2026, 6, 1, 3, 0, tzinfo=athens),
+        ends_at=datetime(2026, 7, 1, 3, 0, tzinfo=athens),
         days_remaining=30,
     )
 
-    assert status.evaluation_starts_at == STARTS_AT
-    assert status.evaluation_ends_at == ENDS_AT
-    assert status.evaluation_starts_at is not None
-    assert status.evaluation_starts_at.tzinfo is UTC
-    assert status.evaluation_ends_at is not None
-    assert status.evaluation_ends_at.tzinfo is UTC
+    assert status.starts_at == STARTS_AT
+    assert status.ends_at == ENDS_AT
+    assert status.starts_at is not None
+    assert status.starts_at.tzinfo is UTC
+    assert status.ends_at is not None
+    assert status.ends_at.tzinfo is UTC
 
 
 def test_status_converts_plain_text_from_a_replacing_service() -> None:
-    plain: dict[str, Any] = {"state": "agreement_accepted", "accepted": "yes"}
+    plain: dict[str, Any] = {"state": "licensed", "accepted": "yes"}
 
     status = LicenseStatus(**plain)
 
-    assert status == LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
+    assert status == LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
     assert isinstance(status.state, LicenseState)
     assert isinstance(status.accepted, AcceptedValue)
 
@@ -172,8 +168,8 @@ def test_status_converts_plain_text_from_a_replacing_service() -> None:
 @pytest.mark.parametrize(
     "plain",
     [
-        pytest.param({"state": "licensed"}, id="unknown_state"),
-        pytest.param({"state": "agreement_accepted", "accepted": "no"}, id="unknown_accepted_value"),
+        pytest.param({"state": "expired"}, id="unknown_state"),
+        pytest.param({"state": "licensed", "accepted": "no"}, id="unknown_accepted_value"),
     ],
 )
 def test_status_rejects_an_unknown_value(plain: dict[str, Any]) -> None:

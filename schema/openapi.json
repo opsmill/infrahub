@@ -6066,7 +6066,7 @@
                 "type": "string",
                 "enum": [
                     "not_required",
-                    "agreement_accepted",
+                    "licensed",
                     "evaluation",
                     "evaluation_ended",
                     "unknown"

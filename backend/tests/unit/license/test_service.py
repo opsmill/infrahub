@@ -25,7 +25,7 @@ START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this p
 STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
 STATUS_FAILURE_EVENT = "The license service failed; reporting the license state as unknown"
 UNKNOWN = LicenseStatus(state=LicenseState.UNKNOWN)
-ACCEPTED = LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
+ACCEPTED = LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
 
 
 async def test_community_service_allows_start_and_requires_no_license(unconnected_db: InfrahubDatabase) -> None:

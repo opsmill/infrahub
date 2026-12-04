@@ -110,8 +110,8 @@ class LicenseInfoAPI(BaseModel):
         return cls(
             state=status.state,
             accepted=status.accepted,
-            starts_at=status.evaluation_starts_at,
-            ends_at=status.evaluation_ends_at,
+            starts_at=status.starts_at,
+            ends_at=status.ends_at,
             days_remaining=status.days_remaining,
             days_since_end=status.days_since_end,
             banner=BannerAPI(audience=banner.audience, dismissible=banner.dismissible),
