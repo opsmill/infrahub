@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
 from infrahub.license.service import (
+    LicenseService,
     LicenseServiceCommunity,
     LicenseServiceUnavailable,
     license_allows_start,
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 NOW = datetime(2026, 6, 1, tzinfo=UTC)
-START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; starting it"
+START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; letting it start"
 STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
 STATUS_FAILURE_EVENT = "The license service failed; reporting the license state as unknown"
 UNKNOWN = LicenseStatus(state=LicenseState.UNKNOWN)
@@ -120,3 +121,33 @@ async def test_read_license_status_logs_each_kind_of_failure_once(
             await read_license_status(service=FailingLicenseService(error_type=error_type), db=unconnected_db)
 
     assert len(find_logged_events(caplog, event=STATUS_FAILURE_EVENT)) == 2
+
+
+class WrongAnswerLicenseService(LicenseService):
+    """Answers the state query with a value that is not a license status, as a defective service could."""
+
+    def __init__(self, answer: Any) -> None:
+        self._answer = answer
+
+    def may_start(self) -> bool:
+        return True
+
+    async def on_startup(self, db: InfrahubDatabase) -> None:
+        pass
+
+    async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:
+        return self._answer
+
+
+async def test_read_license_status_reports_an_answer_that_is_not_a_status_as_unknown(
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        status = await read_license_status(service=WrongAnswerLicenseService(answer="evaluation"), db=unconnected_db)
+
+    assert status == UNKNOWN
+    assert find_logged_events(
+        caplog,
+        event="The license service returned something other than a license status; reporting the license state as unknown",
+        returned_type="str",
+    )

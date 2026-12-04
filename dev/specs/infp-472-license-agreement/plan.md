@@ -241,7 +241,7 @@ stage 2 code is deleted rather than kept unused. No violation.
 
 ## Risks
 
-- `opsmill/infrahub-private` CI runs test-container jobs with `INFRAHUB_TESTING_ENTERPRISE` and no
+- The private repository's CI runs test-container jobs with `INFRAHUB_TESTING_ENTERPRISE` and no
   `INFRAHUB_TESTING_LICENSE_AGREEMENT`; the new stop fails them once the submodule points at this change.
   That repository's CI has to set the variable before or in the same pull request as the submodule bump
   (a CI change approved there; reported to the coordinator, not done here).

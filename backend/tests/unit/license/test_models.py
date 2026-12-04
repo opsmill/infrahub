@@ -157,3 +157,25 @@ def test_status_normalizes_evaluation_dates_to_utc() -> None:
     assert status.evaluation_starts_at.tzinfo is UTC
     assert status.evaluation_ends_at is not None
     assert status.evaluation_ends_at.tzinfo is UTC
+
+
+def test_status_converts_plain_text_from_a_replacing_service() -> None:
+    plain: dict[str, Any] = {"state": "agreement_accepted", "accepted": "yes"}
+
+    status = LicenseStatus(**plain)
+
+    assert status == LicenseStatus(state=LicenseState.AGREEMENT_ACCEPTED, accepted=AcceptedValue.YES)
+    assert isinstance(status.state, LicenseState)
+    assert isinstance(status.accepted, AcceptedValue)
+
+
+@pytest.mark.parametrize(
+    "plain",
+    [
+        pytest.param({"state": "licensed"}, id="unknown_state"),
+        pytest.param({"state": "agreement_accepted", "accepted": "no"}, id="unknown_accepted_value"),
+    ],
+)
+def test_status_rejects_an_unknown_value(plain: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="is not a valid"):
+        LicenseStatus(**plain)

@@ -66,4 +66,4 @@ Review mode: command (/code-review)
 
 ## Suggested next steps
 
-Push, update draft #10872, review it with `reviewing-pull-requests`, watch CI. The infrahub-private CI has to set `INFRAHUB_TESTING_LICENSE_AGREEMENT` before its submodule moves to this change.
+Push, update draft #10872, review it with `reviewing-pull-requests`, watch CI. The private repository's CI has to set `INFRAHUB_TESTING_LICENSE_AGREEMENT` before its submodule moves to this change.

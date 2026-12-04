@@ -12,8 +12,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 LICENSE_AGREEMENT_ERROR = (
-    "INFRAHUB_TESTING_LICENSE_AGREEMENT is not set: Infrahub Enterprise does not start without an accepted license "
-    "agreement, so set INFRAHUB_TESTING_LICENSE_AGREEMENT before starting the stack"
+    "INFRAHUB_TESTING_LICENSE_AGREEMENT is not set: an Infrahub Enterprise test stack requires it, because "
+    "Infrahub Enterprise needs an accepted license agreement to start; set it before creating the stack"
 )
 
 

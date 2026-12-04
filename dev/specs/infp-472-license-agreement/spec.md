@@ -3,7 +3,7 @@
 **Feature directory**: `dev/specs/infp-472-license-agreement`
 **Created**: 2026-12-03
 **Status**: Ready for planning
-**Source**: [Licensing in Infrahub Enterprise](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) (design doc, INFP-472), stage 1 only
+**Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) (design doc, INFP-472), stage 1 only
 **Ticket**: [INFP-472](https://opsmill.atlassian.net/browse/INFP-472)
 
 ## Summary

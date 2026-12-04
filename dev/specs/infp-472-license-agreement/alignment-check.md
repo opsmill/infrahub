@@ -1,6 +1,6 @@
 # Alignment check
 
-**Source**: [Licensing in Infrahub Enterprise](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357), stage 1 rows and decisions D1–D9, read on 2026-12-03; the coordinator's scope for this repository.
+**Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357), stage 1 rows and decisions D1–D9, read on 2026-12-03; the coordinator's scope for this repository.
 
 **Verdict**: ⚠️ MINOR DRIFT (proceeding)
 

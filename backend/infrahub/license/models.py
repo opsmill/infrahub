@@ -54,7 +54,7 @@ def _fields_set_in(state: LicenseState) -> list[str]:
 
 @dataclass(frozen=True)
 class LicenseStatus:
-    """A license state and the details that state carries; raises ValueError on a missing or an extra detail."""
+    """A license state and the details that state carries; raises ValueError on an unknown value, or a missing or extra detail."""
 
     state: LicenseState
     accepted: AcceptedValue | None = None
@@ -73,6 +73,10 @@ class LicenseStatus:
     """Whole days since the evaluation ended, rounded down; set only once it has ended."""
 
     def __post_init__(self) -> None:
+        # A replacing service may pass plain text; converting it here rejects an unknown value inside the service call.
+        object.__setattr__(self, "state", LicenseState(self.state))
+        if self.accepted is not None:
+            object.__setattr__(self, "accepted", AcceptedValue(self.accepted))
         fields_set = sorted(
             field.name for field in fields(self) if field.name != "state" and getattr(self, field.name) is not None
         )

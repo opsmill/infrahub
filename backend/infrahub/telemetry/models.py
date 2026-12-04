@@ -155,5 +155,5 @@ class TelemetryData(BaseModel):
     schema_info: TelemetrySchemaData
     database: TelemetryDatabaseData
     prefect: TelemetryPrefectData
-    # Left out when absent, so a deployment that requires no license agreement sends the payload it sent before.
+    # Left out when absent, so a deployment that requires no license agreement sends no license key at all.
     license: TelemetryLicenseData | None = Field(default=None, exclude_if=lambda value: value is None)
