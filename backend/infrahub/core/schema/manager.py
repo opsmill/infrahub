@@ -32,7 +32,7 @@ from infrahub.core.schema import (
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import parse_node_kind
-from infrahub.exceptions import SchemaNotFoundError
+from infrahub.exceptions import SchemaNotFoundError, ValidationError
 from infrahub.log import get_logger
 
 from .constants import IGNORE_FOR_NODE
@@ -1016,7 +1016,16 @@ class SchemaManager(NodeManager):
         db: InfrahubDatabase,
         branch: Branch | str | None = None,
     ) -> SchemaBranch:
-        """Load the schema either from the cache or from the database."""
+        """Load the schema either from the cache or from the database.
+
+        A schema diff that cannot be processed falls back to loading the whole schema from the database.
+
+        Raises:
+            ValueError: The schema loaded from the database cannot be processed.
+            SchemaNotFoundError: The schema loaded from the database refers to a kind it does not define.
+            ValidationError: The schema loaded from the database fails validation.
+
+        """
         branch = await registry.get_branch(branch=branch, db=db)
 
         if not branch.is_default and branch.origin_branch:
@@ -1033,9 +1042,21 @@ class SchemaManager(NodeManager):
         schema_diff = None
         if branch.active_schema_hash.is_valid and current_schema.get_hash_full().is_valid:
             schema_diff = current_schema.get_hash_full().compare(branch.active_schema_hash)
-        branch_schema = await self.load_schema_from_db(
-            db=db, branch=branch, schema=current_schema, schema_diff=schema_diff
-        )
+        try:
+            # The diff is computed from the stored hash, which can disagree with the stored schema, so it is
+            # applied to a copy that replaces the cached schema only once it is processed.
+            branch_schema = await self.load_schema_from_db(
+                db=db, branch=branch, schema=current_schema.duplicate(), schema_diff=schema_diff
+            )
+        except (ValueError, SchemaNotFoundError, ValidationError) as exc:
+            if schema_diff is None:
+                raise
+            log.warning(
+                "Unable to apply the schema diff to the cached schema, loading the whole schema from the database",
+                branch=branch.name,
+                error=str(exc),
+            )
+            branch_schema = await self.load_schema_from_db(db=db, branch=branch)
         self.set_schema_branch(name=branch.name, schema=branch_schema)
         return branch_schema
 
