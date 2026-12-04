@@ -37,11 +37,11 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 5: User Story 4 — upgrade output and telemetry
 
-- [ ] T019 [US4] `backend/infrahub/license/reporting.py`: `license_report_lines`, `license_block`; `backend/infrahub/cli/upgrade.py`: `_print_license_section(service, db)`
-- [ ] T020 [US4] Unit tests: `backend/tests/unit/license/test_reporting.py` rewritten; `backend/tests/unit/cli/test_upgrade_license.py` rewritten (each case, exit code zero, no prompt)
-- [ ] T021 [US4] `backend/infrahub/telemetry/models.py` `TelemetryLicenseData` and `TelemetryData.license`; `backend/infrahub/telemetry/tasks.py` gatherer takes the license service; Community payload keeps no `license` key; `TELEMETRY_VERSION` unchanged
-- [ ] T022 [US4] Telemetry tests in `backend/tests/component/telemetry/test_tasks.py` (Community: no key; replaced service: block with text dates, ints only)
-- [ ] T023 [US4] [P] Docs: `docs/docs/faq/faq.mdx`, `docs/docs/deploy-manage/run-observe/telemetry.mdx`, `dev/knowledge/backend/telemetry.md`
+- [X] T019 [US4] `backend/infrahub/license/reporting.py`: `license_report_lines`, `license_block`; `backend/infrahub/cli/upgrade.py`: `_print_license_section(service, db)`
+- [X] T020 [US4] Unit tests: `backend/tests/unit/license/test_reporting.py` rewritten; `backend/tests/unit/cli/test_upgrade_license.py` rewritten (each case, exit code zero, no prompt)
+- [X] T021 [US4] `backend/infrahub/telemetry/models.py` `TelemetryLicenseData` and `TelemetryData.license`; `backend/infrahub/telemetry/tasks.py` gatherer takes the license service; Community payload keeps no `license` key; `TELEMETRY_VERSION` unchanged
+- [X] T022 [US4] Telemetry tests in `backend/tests/component/telemetry/test_tasks.py` (Community: no key; replaced service: block with text dates, ints only)
+- [X] T023 [US4] [P] Docs: `docs/docs/faq/faq.mdx`, `docs/docs/deploy-manage/run-observe/telemetry.mdx`, `dev/knowledge/backend/telemetry.md`
 
 ## Phase 6: User Story 5 — Compose and test containers
 
