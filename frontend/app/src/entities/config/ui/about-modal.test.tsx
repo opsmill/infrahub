@@ -32,9 +32,7 @@ describe("AboutModal", () => {
         accepted: null,
         starts_at: null,
         ends_at: null,
-        days_remaining: null,
-        days_since_end: null,
-        banner: { audience: "none", dismissible: false },
+        banner: { audience: "none" },
       },
     });
   });

@@ -42,15 +42,15 @@ the task worker; both stop with the error. With the Community default both start
 
 ### User Story 2 - Every visitor views the end of an evaluation (P1)
 
-The info endpoint returns a license object with the state and, for an evaluation, its start, its end and
-the days left or the days since it ended, plus who views a banner. A caller who is not signed in receives
+The info endpoint returns a license object with the state and, for an evaluation, its start and its end
+in UTC, plus who views a banner; the UI counts the days from the end date. A caller who is not signed in receives
 the same object when anonymous access is on.
 
 #### Acceptance scenarios
 
 1. Given the state `evaluation_ended`, when anyone calls `GET /api/info`, then the object names the state,
-   the accepted value, the start and end of the evaluation, the days since the end, and a banner for all
-   users that cannot be dismissed.
+   the accepted value, the start and end of the evaluation, and a banner for all users that
+   cannot be dismissed.
 2. Given any other state, then the banner audience is `none`.
 3. Given anonymous access on and no sign-in, then `GET /api/info` returns the same license object.
 4. `GET /api/config` returns nothing about licensing.
@@ -83,7 +83,7 @@ replacing edition (state, accepted value, evaluation start and end as text), and
 2. Given a service that answers "no", the upgrade output says the agreement is not accepted for this
    command's settings and that the servers and task workers do not start without
    `INFRAHUB_LICENSE_AGREEMENT`; exit code zero.
-3. Given an evaluation, the upgrade output gives the end date and the days left or since the end.
+3. Given an evaluation, the upgrade output gives the last day of the evaluation.
 4. Given a state other than `not_required`, the telemetry snapshot has a `license` block with whole numbers
    and text only; `payload_format` does not change.
 
@@ -95,8 +95,7 @@ starts any container when the value is missing or empty.
 
 ### Edge cases
 
-- The evaluation state one second before day 30 is `evaluation` with 1 day left; at day 30 it is
-  `evaluation_ended` with 0 days since the end.
+- The evaluation state one second before day 30 is `evaluation`; at day 30 it is `evaluation_ended`.
 - `infrahub db reset-deployment-id` does not change the evaluation start.
 - A whole-node save of the Root node (the upgrade saves it after each migration) never writes the
   evaluation start, so a Root node loaded before the start was recorded cannot clear it.
@@ -113,7 +112,7 @@ starts any container when the value is missing or empty.
 - **FR-001**: `backend/infrahub/license/` defines the states `not_required`, `licensed`,
   `evaluation`, `evaluation_ended`, plus `unknown` for a license service that failed.
 - **FR-002**: A license status holds the state, the accepted value (`eval` or `yes`), the start and end of
-  the evaluation, and the days left (rounded up) or the days since the end (rounded down); it rejects a
+  the evaluation in UTC; it rejects a
   combination that its state does not carry.
 - **FR-003**: The banner rule: `evaluation_ended` goes to all users and cannot be dismissed; every other
   state has no banner.
@@ -130,7 +129,7 @@ starts any container when the value is missing or empty.
 - **FR-008**: The Root node declares the optional evaluation start; one query sets it only when empty; a
   helper exposes record and read to a replacing service; no whole-node save is used for it.
 - **FR-009**: `GET /api/info` returns a `license` object: `state`, `accepted`, `starts_at`, `ends_at`,
-  `days_remaining`, `days_since_end`, `banner` (`audience`, `dismissible`); also for an anonymous caller
+  `banner` (`audience`); also for an anonymous caller
   when anonymous access is on. The OpenAPI schema and frontend REST types are regenerated.
 - **FR-010**: `infrahub upgrade` and its check report the license; licensing never changes the exit code
   and never prompts.
@@ -147,8 +146,8 @@ starts any container when the value is missing or empty.
 
 ### Key entities
 
-- **License status**: state, accepted value, evaluation start and end, days left or since the end.
-- **Banner**: audience (`none`, `all_users`) and whether it can be dismissed.
+- **License status**: state, accepted value, evaluation start and end.
+- **Banner**: audience (`none`, `all_users`); the UI never lets a visitor close it.
 - **Evaluation start**: one optional time on the Root node.
 
 ## Success criteria

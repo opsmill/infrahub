@@ -17,8 +17,8 @@ Constructing any other combination raises `ValueError`, so no surface handles an
 |-------|---------|-----------------------------|
 | `not_required` | Infrahub Community: no agreement is needed | None |
 | `licensed` | The agreement is accepted without an evaluation | `accepted` |
-| `evaluation` | An evaluation is running | `accepted`, both evaluation dates, `days_remaining` |
-| `evaluation_ended` | The evaluation has ended; nothing is disabled | `accepted`, both evaluation dates, `days_since_end` |
+| `evaluation` | An evaluation is running | `accepted`, both evaluation dates |
+| `evaluation_ended` | The evaluation has ended; nothing is disabled | `accepted`, both evaluation dates |
 | `unknown` | The license service failed, so the state could not be determined | None |
 
 `unknown` reports a defect in the license service, not a licensing problem of the deployment, so it
@@ -26,12 +26,12 @@ never shows a banner.
 
 `license/status.py::evaluation_status(started_at, now)` derives the two evaluation states, with
 `accepted` set to `eval`: the evaluation ends `EVALUATION_PERIOD` (30 days) after its start, and
-`ends_at` is the first instant after it. `days_remaining` rounds up and `days_since_end`
-rounds down, so one second before the end reads 1 day left and the end itself reads
-`evaluation_ended` with 0 days since.
+`ends_at` is the first instant after it, so one second before the end reads `evaluation` and the end
+itself reads `evaluation_ended`. The status carries dates only, in UTC: the UI counts the days left or
+since the end from `ends_at` and the viewer's clock, and shows the dates in the viewer's time zone.
 
-`license/status.py::banner_for(status)` decides the banner: `evaluation_ended` goes to `all_users` and
-cannot be dismissed; every other state has audience `none`. `all_users` includes visitors who are not
+`license/status.py::banner_for(status)` decides the banner: `evaluation_ended` goes to `all_users`;
+every other state has audience `none`. The UI never lets a visitor close the banner. `all_users` includes visitors who are not
 signed in when anonymous access is on. The UI follows `banner`, not `state`, so the banner rule lives
 only in the backend.
 
@@ -134,7 +134,7 @@ such as the one `infrahub upgrade` saves after each migration, therefore cannot 
 | Surface | Code | What it shows |
 |---------|------|---------------|
 | Startup log | `license/reporting.py::log_license_state` | One line per API server and task worker: INFO, WARNING for `evaluation_ended`, ERROR for `unknown`; the state, accepted value, evaluation dates and day count as structured fields |
-| `GET /api/info` | `api/internal.py::get_info` → `LicenseInfoAPI.from_status` | `license`: `state`, `accepted`, `starts_at`, `ends_at`, `days_remaining`, `days_since_end` and `banner` (`audience`, `dismissible`) |
+| `GET /api/info` | `api/internal.py::get_info` → `LicenseInfoAPI.from_status` | `license`: `state`, `accepted`, `starts_at`, `ends_at` and `banner` (`audience`) |
 | `infrahub upgrade` | `cli/upgrade.py::_print_license_section` → `license/reporting.py::license_report_lines` | Whether the agreement is accepted in the settings of this command and the evaluation end; nothing for `not_required` |
 | Telemetry | `license/reporting.py::license_block` | The `license` block of the daily snapshot, absent for `not_required`; see [Telemetry](telemetry.md#license-block) |
 

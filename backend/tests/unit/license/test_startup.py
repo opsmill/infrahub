@@ -124,7 +124,6 @@ STATE_LINE_CASES = [
             accepted=AcceptedValue.EVAL,
             starts_at=EVALUATION_STARTS_AT,
             ends_at=EVALUATION_ENDS_AT,
-            days_remaining=12,
         ),
         expected={
             "event": "Evaluation in progress",
@@ -134,7 +133,6 @@ STATE_LINE_CASES = [
             "license_accepted": "eval",
             "license_starts_at": "2026-05-01T00:00:00+00:00",
             "license_ends_at": "2026-05-31T00:00:00+00:00",
-            "license_days_remaining": 12,
         },
     ),
     StateLineCase(
@@ -144,7 +142,6 @@ STATE_LINE_CASES = [
             accepted=AcceptedValue.EVAL,
             starts_at=EVALUATION_STARTS_AT,
             ends_at=EVALUATION_ENDS_AT,
-            days_since_end=3,
         ),
         expected={
             "event": "The evaluation has ended; every user views a banner",
@@ -154,7 +151,6 @@ STATE_LINE_CASES = [
             "license_accepted": "eval",
             "license_starts_at": "2026-05-01T00:00:00+00:00",
             "license_ends_at": "2026-05-31T00:00:00+00:00",
-            "license_days_since_end": 3,
         },
     ),
     StateLineCase(

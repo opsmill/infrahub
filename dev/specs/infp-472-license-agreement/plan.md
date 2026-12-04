@@ -23,24 +23,21 @@ GraphQL change, no CI change.
 
 - `LicenseState(StrEnum)`: `NOT_REQUIRED`, `LICENSED`, `EVALUATION`, `EVALUATION_ENDED`, `UNKNOWN`.
 - `AcceptedValue(StrEnum)`: `EVAL = "eval"`, `YES = "yes"`.
-- `BannerAudience(StrEnum)`: `NONE`, `ALL_USERS`. `Banner` frozen dataclass: `audience`, `dismissible`.
+- `BannerAudience(StrEnum)`: `NONE`, `ALL_USERS`. `Banner` frozen dataclass: `audience`.
 - `LicenseStatus` frozen dataclass: `state`, `accepted: AcceptedValue | None`,
-  `starts_at: datetime | None`, `ends_at: datetime | None`,
-  `days_remaining: int | None`, `days_since_end: int | None`. `__post_init__` enforces the fields each
+  `starts_at: datetime | None`, `ends_at: datetime | None`. `__post_init__` enforces the fields each
   state carries (an exhaustive `match`) and timezone-aware UTC datetimes:
   - `not_required`, `unknown`: nothing set;
   - `licensed`: `accepted` only;
-  - `evaluation`: `accepted`, both dates, `days_remaining`;
-  - `evaluation_ended`: `accepted`, both dates, `days_since_end`.
+  - `evaluation`, `evaluation_ended`: `accepted`, both dates.
 
 ### `backend/infrahub/license/status.py`
 
 - `EVALUATION_PERIOD = timedelta(days=30)`.
 - `evaluation_status(started_at: datetime, now: datetime) -> LicenseStatus`: ends at start + 30 days;
-  before the end `evaluation` with `ceil((end - now) / 1 day)` days left; from the end `evaluation_ended`
-  with `floor((now - end) / 1 day)` days since. Accepted value `eval`. A replacing service calls it.
-- `banner_for(status) -> Banner`: exhaustive `match`; `evaluation_ended` → `ALL_USERS`, not dismissible;
-  every other state → `NONE`, not dismissible.
+  before the end `evaluation`; from the end `evaluation_ended`. Accepted value `eval`. A replacing service calls it.
+- `banner_for(status) -> Banner`: exhaustive `match`; `evaluation_ended` → `ALL_USERS`;
+  every other state → `NONE`.
 
 Contract for a replacing service, stated in `licensing.md`: with `eval` accepted and no start recorded
 yet, report `evaluation_status(started_at=now, now=now)` and write nothing outside `on_startup`. The plan
@@ -95,8 +92,8 @@ run inside a database session after `validate_graph_version`.
     `The API servers and task workers do not start until INFRAHUB_LICENSE_AGREEMENT is set to an accepted value.`
   - `not_required`: no lines.
   - `licensed`: `License agreement: accepted (yes) in the settings of this command`.
-  - `evaluation`: accepted line with `(eval)`, then `Evaluation ends on <last day>, N day(s) left.`
-  - `evaluation_ended`: accepted line, then `Evaluation ended on <last day>, N day(s) ago. Every user views a banner.`
+  - `evaluation`: accepted line with `(eval)`, then `Evaluation ends on <last day>.`
+  - `evaluation_ended`: accepted line, then `Evaluation ended on <last day>. Every user views a banner.`
   - `unknown`: `License: state could not be determined. Check the server logs.`
   The variable name comes from `LICENSE_AGREEMENT_ENV_VAR`. "Last day" is the day of the last covered
   instant (`ends_at - 1 µs`).
@@ -164,8 +161,8 @@ regenerated (`uv run invoke docs.generate`).
 
 `backend/infrahub/api/internal.py`: `InfoAPI.license: LicenseInfoAPI` (always present). `LicenseInfoAPI`:
 `state: LicenseState`, `accepted: AcceptedValue | None`, `starts_at`, `ends_at`
-(`datetime | None`, start and end of the evaluation), `days_remaining`, `days_since_end`,
-`banner: BannerAPI(audience: BannerAudience, dismissible: bool)`. The endpoint gains `db` and the license
+(`datetime | None`, start and end of the evaluation, in UTC),
+`banner: BannerAPI(audience: BannerAudience)`. The endpoint gains `db` and the license
 service as dependencies; `get_current_user` already admits an anonymous caller when anonymous access is
 on. Regenerate `schema/openapi.json` (`uv run invoke schema.generate-jsonschema`) and
 `frontend/app/src/shared/api/rest/types.generated.ts` (`cd frontend/app && pnpm codegen`) in the same

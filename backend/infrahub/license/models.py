@@ -32,7 +32,6 @@ class BannerAudience(StrEnum):
 @dataclass(frozen=True)
 class Banner:
     audience: BannerAudience
-    dismissible: bool
 
 
 _DATETIME_FIELDS = ("starts_at", "ends_at")
@@ -44,10 +43,8 @@ def _fields_set_in(state: LicenseState) -> list[str]:
             return []
         case LicenseState.LICENSED:
             return ["accepted"]
-        case LicenseState.EVALUATION:
-            return ["accepted", "days_remaining", "ends_at", "starts_at"]
-        case LicenseState.EVALUATION_ENDED:
-            return ["accepted", "days_since_end", "ends_at", "starts_at"]
+        case LicenseState.EVALUATION | LicenseState.EVALUATION_ENDED:
+            return ["accepted", "ends_at", "starts_at"]
         case _:
             assert_never(state)
 
@@ -65,12 +62,6 @@ class LicenseStatus:
 
     ends_at: datetime | None = None
     """First instant after that period, in UTC."""
-
-    days_remaining: int | None = None
-    """Whole days until that period ends, rounded up; set only before it ends."""
-
-    days_since_end: int | None = None
-    """Whole days since that period ended, rounded down; set only once it has ended."""
 
     def __post_init__(self) -> None:
         # A replacing service may pass plain text; converting it here rejects an unknown value inside the service call.

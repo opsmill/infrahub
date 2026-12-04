@@ -21,69 +21,43 @@ class EvaluationBoundaryCase:
 
 EVALUATION_BOUNDARY_CASES = [
     EvaluationBoundaryCase(
-        name="at_the_start_has_30_days_left",
+        name="at_the_start_is_running",
         now=STARTED_AT,
         expected=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
             starts_at=STARTED_AT,
             ends_at=ENDS_AT,
-            days_remaining=30,
         ),
     ),
     EvaluationBoundaryCase(
-        name="partial_day_left_rounds_up",
-        now=datetime(2026, 6, 20, 21, 30, tzinfo=UTC),
-        expected=LicenseStatus(
-            state=LicenseState.EVALUATION,
-            accepted=AcceptedValue.EVAL,
-            starts_at=STARTED_AT,
-            ends_at=ENDS_AT,
-            days_remaining=11,
-        ),
-    ),
-    EvaluationBoundaryCase(
-        name="one_second_before_day_30_has_1_day_left",
+        name="one_second_before_day_30_is_running",
         now=datetime(2026, 7, 1, 9, 29, 59, tzinfo=UTC),
         expected=LicenseStatus(
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue.EVAL,
             starts_at=STARTED_AT,
             ends_at=ENDS_AT,
-            days_remaining=1,
         ),
     ),
     EvaluationBoundaryCase(
-        name="at_day_30_has_ended_0_days_ago",
+        name="at_day_30_has_ended",
         now=ENDS_AT,
         expected=LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue.EVAL,
             starts_at=STARTED_AT,
             ends_at=ENDS_AT,
-            days_since_end=0,
         ),
     ),
     EvaluationBoundaryCase(
-        name="at_day_31_has_ended_1_day_ago",
-        now=datetime(2026, 7, 2, 9, 30, tzinfo=UTC),
-        expected=LicenseStatus(
-            state=LicenseState.EVALUATION_ENDED,
-            accepted=AcceptedValue.EVAL,
-            starts_at=STARTED_AT,
-            ends_at=ENDS_AT,
-            days_since_end=1,
-        ),
-    ),
-    EvaluationBoundaryCase(
-        name="partial_day_since_the_end_rounds_down",
+        name="after_day_30_has_ended",
         now=datetime(2026, 7, 4, 7, 0, tzinfo=UTC),
         expected=LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue.EVAL,
             starts_at=STARTED_AT,
             ends_at=ENDS_AT,
-            days_since_end=2,
         ),
     ),
 ]
@@ -103,7 +77,6 @@ def test_evaluation_not_yet_recorded_reports_the_full_period_from_now() -> None:
         accepted=AcceptedValue.EVAL,
         starts_at=now,
         ends_at=datetime(2027, 1, 2, 14, 0, tzinfo=UTC),
-        days_remaining=30,
     )
 
 
@@ -114,7 +87,7 @@ class BannerCase:
     expected: Banner
 
 
-NO_BANNER = Banner(audience=BannerAudience.NONE, dismissible=False)
+NO_BANNER = Banner(audience=BannerAudience.NONE)
 
 BANNER_CASES = [
     BannerCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=NO_BANNER),
@@ -132,7 +105,7 @@ BANNER_CASES = [
     BannerCase(
         name="evaluation_ended",
         status=evaluation_status(started_at=STARTED_AT, now=ENDS_AT),
-        expected=Banner(audience=BannerAudience.ALL_USERS, dismissible=False),
+        expected=Banner(audience=BannerAudience.ALL_USERS),
     ),
 ]
 

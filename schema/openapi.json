@@ -3282,17 +3282,11 @@
                     "audience": {
                         "$ref": "#/components/schemas/BannerAudience",
                         "description": "Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner"
-                    },
-                    "dismissible": {
-                        "type": "boolean",
-                        "title": "Dismissible",
-                        "description": "Whether a visitor can close the banner"
                     }
                 },
                 "type": "object",
                 "required": [
-                    "audience",
-                    "dismissible"
+                    "audience"
                 ],
                 "title": "BannerAPI",
                 "description": "The license banner the UI shows, if any."
@@ -6005,7 +5999,7 @@
                             }
                         ],
                         "title": "Starts At",
-                        "description": "First instant of the evaluation; set during an evaluation and after it ended"
+                        "description": "First instant of the evaluation, in UTC; set during an evaluation and after it ended"
                     },
                     "ends_at": {
                         "anyOf": [
@@ -6018,31 +6012,7 @@
                             }
                         ],
                         "title": "Ends At",
-                        "description": "First instant after the evaluation; set during an evaluation and after it ended"
-                    },
-                    "days_remaining": {
-                        "anyOf": [
-                            {
-                                "type": "integer"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Days Remaining",
-                        "description": "Whole days until the evaluation ends, rounded up; set only during an evaluation"
-                    },
-                    "days_since_end": {
-                        "anyOf": [
-                            {
-                                "type": "integer"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Days Since End",
-                        "description": "Whole days since the evaluation ended, rounded down; set only after it ended"
+                        "description": "First instant after the evaluation, in UTC; set during an evaluation and after it ended"
                     },
                     "banner": {
                         "$ref": "#/components/schemas/BannerAPI",
@@ -6055,8 +6025,6 @@
                     "accepted",
                     "starts_at",
                     "ends_at",
-                    "days_remaining",
-                    "days_since_end",
                     "banner"
                 ],
                 "title": "LicenseInfoAPI",
