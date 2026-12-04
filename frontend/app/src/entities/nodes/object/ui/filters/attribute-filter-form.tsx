@@ -21,18 +21,20 @@ import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
 export type AttributeFilterFormProps = {
   attributeSchema: AttributeSchema;
   filterConditions?: FilterConditionSelectProps["filterConditions"];
+  isExactMatch?: boolean;
   onSuccess?: () => void;
 };
 
 export function AttributeFilterForm({
   attributeSchema,
   filterConditions,
+  isExactMatch,
   onSuccess,
 }: AttributeFilterFormProps) {
   const [filters, setFilters] = useFilters();
   const currentFilter = filters.find((filter) => isFieldFiltered(filter, attributeSchema.name));
   const isDatetime = attributeSchema.kind === ATTRIBUTE_KIND.DATETIME;
-  const filterType = isDatetime ? "datetime" : "attribute";
+  const filterType = isDatetime ? "datetime" : isExactMatch ? "exact-attribute" : "attribute";
   const availableConditions = getAvailableFilterConditions(filterType, filterConditions);
   const currentCondition = getCurrentFilterCondition(currentFilter);
   const preferredCondition =

@@ -268,7 +268,7 @@ export function getFilterTagDisplay({
 
     return {
       label: name,
-      condition: "contains",
+      condition: filterDefinition.isExactMatch ? "is" : "contains",
       value: formatAttributeFilterValue({
         schema: filterDefinition.schema,
         value: filter.value,

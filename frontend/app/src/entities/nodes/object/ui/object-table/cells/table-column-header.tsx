@@ -60,6 +60,8 @@ export interface TableColumnHeaderProps {
   className?: string;
   role?: React.AriaRole;
   filterConditions?: FilterConditionSelectProps["filterConditions"];
+  /** The request matches the whole value of an attribute, so its filter condition reads "is". */
+  isExactMatch?: boolean;
 }
 
 export function TableColumnHeader({
@@ -69,6 +71,7 @@ export function TableColumnHeader({
   className,
   role,
   filterConditions,
+  isExactMatch,
 }: TableColumnHeaderProps) {
   if (isDisabled) {
     return (
@@ -84,6 +87,7 @@ export function TableColumnHeader({
         className={className}
         role={role}
         filterConditions={filterConditions}
+        isExactMatch={isExactMatch}
       />
     );
   }
@@ -107,6 +111,7 @@ export function TableColumnHeader({
       className={className}
       role={role}
       filterConditions={filterConditions}
+      isExactMatch={isExactMatch}
     />
   );
 }
@@ -117,6 +122,7 @@ interface SortableAttributeColumnHeaderProps {
   className?: string;
   role?: React.AriaRole;
   filterConditions?: FilterConditionSelectProps["filterConditions"];
+  isExactMatch?: boolean;
 }
 
 function SortableAttributeColumnHeader({
@@ -125,6 +131,7 @@ function SortableAttributeColumnHeader({
   className,
   role,
   filterConditions,
+  isExactMatch,
 }: SortableAttributeColumnHeaderProps) {
   const { customSort, setCustomSort } = useSort(schema);
   const activeSort = findSortForField(customSort, attributeSchema);
@@ -144,6 +151,7 @@ function SortableAttributeColumnHeader({
       className={className}
       role={role}
       filterConditions={filterConditions}
+      isExactMatch={isExactMatch}
       activeSort={activeSort}
       sortItems={
         <>
@@ -262,6 +270,7 @@ interface ColumnHeaderMenuProps {
   role?: React.AriaRole;
   /** Narrows the conditions the filter entry offers, for a caller whose request cannot honour them all. */
   filterConditions?: FilterConditionSelectProps["filterConditions"];
+  isExactMatch?: boolean;
   activeSort?: Sort | null;
   sortItems?: React.ReactNode;
 }
@@ -272,6 +281,7 @@ function ColumnHeaderMenu({
   className,
   role,
   filterConditions,
+  isExactMatch,
   activeSort = null,
   sortItems,
 }: ColumnHeaderMenuProps) {
@@ -365,6 +375,7 @@ function ColumnHeaderMenu({
           <AttributeFilterForm
             attributeSchema={columnSchema}
             filterConditions={filterConditions}
+            isExactMatch={isExactMatch}
             onSuccess={closeFilterForm}
           />
         )}

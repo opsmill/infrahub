@@ -123,6 +123,7 @@ function TaskColumnHeader({ columnSchema, isDisabled }: TaskColumnHeaderProps) {
     <TableColumnHeader
       columnSchema={columnSchema}
       filterConditions={TASK_FILTER_CONDITIONS}
+      isExactMatch
       isDisabled={isDisabled}
       role="columnheader"
     />

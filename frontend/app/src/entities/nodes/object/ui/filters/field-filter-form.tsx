@@ -21,6 +21,7 @@ export function FieldFilterForm({ definition, filterConditions, onSuccess }: Fie
         <AttributeFilterForm
           attributeSchema={definition.schema}
           filterConditions={filterConditions}
+          isExactMatch={definition.isExactMatch}
           onSuccess={onSuccess}
         />
       );

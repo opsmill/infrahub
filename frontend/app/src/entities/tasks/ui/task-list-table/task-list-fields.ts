@@ -69,6 +69,7 @@ export type TaskFieldSchemas = ReturnType<typeof getTaskFieldSchemas>;
 const RELATED_NODE_FILTER_DEFINITION: FilterDefinition = {
   type: "attribute",
   schema: buildFieldSchema("node", "Related node"),
+  isExactMatch: true,
 };
 
 /** The filters the task request accepts, in the order the Filter picker lists them. */
@@ -77,10 +78,10 @@ export function getTaskFilterDefinitions(fields: TaskFieldSchemas): {
   byName: Record<string, FilterDefinition>;
 } {
   const list: FilterDefinition[] = [
-    { type: "attribute", schema: fields.branch },
-    { type: "attribute", schema: fields.state },
-    { type: "attribute", schema: fields.workflow },
-    { type: "attribute", schema: fields.workflow_type },
+    { type: "attribute", schema: fields.branch, isExactMatch: true },
+    { type: "attribute", schema: fields.state, isExactMatch: true },
+    { type: "attribute", schema: fields.workflow, isExactMatch: true },
+    { type: "attribute", schema: fields.workflow_type, isExactMatch: true },
     { type: "metadata-date", name: EXPECTED_START_FIELD, label: "Expected start" },
   ];
 

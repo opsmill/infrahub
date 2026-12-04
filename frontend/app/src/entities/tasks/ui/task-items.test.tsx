@@ -65,8 +65,8 @@ describe("TaskItems", () => {
     const tags = component.getByRole("grid", { name: "Active filters" }).getByRole("row");
     await expect.element(tags.nth(0)).toBeVisible();
     expect(tags.elements().map((tag) => tag.textContent)).toEqual([
-      "Workflowcontainsclean-up-deadlocks",
-      "TypecontainsInternal",
+      "Workflowisclean-up-deadlocks",
+      "TypeisInternal",
       expect.stringMatching(/^Expected startafterDec 3, 2026/),
       expect.stringMatching(/^Expected startbeforeDec 4, 2026/),
     ]);
@@ -81,7 +81,7 @@ describe("TaskItems", () => {
     // WHEN
     await component
       .getByRole("grid", { name: "Active filters" })
-      .getByRole("row", { name: /^Workflow contains clean-up-deadlocks/ })
+      .getByRole("row", { name: /^Workflow is clean-up-deadlocks/ })
       .getByRole("button")
       .click();
 
@@ -98,7 +98,7 @@ describe("TaskItems", () => {
     // WHEN
     await component
       .getByRole("grid", { name: "Active filters" })
-      .getByRole("row", { name: /^Workflow contains clean-up-deadlocks/ })
+      .getByRole("row", { name: /^Workflow is clean-up-deadlocks/ })
       .click();
     const form = component.getByTestId("attribute-filter-form");
     await form.getByRole("textbox").fill("git-repositories-sync");
