@@ -766,7 +766,7 @@ async def _merge_owner_deleted_after_the_branch_change(
 
 
 ATTRIBUTE_SOURCE_HOLDERS = [ATTRIBUTE_SOURCES, ATTRIBUTE_SOURCE_PROPERTY]
-"""The delete of a node closes each edge from an attribute to it as a source, so these lists lose a deleted source."""
+"""The merge copies the source edge of an attribute only when its node is active, so these lists lose a deleted source."""
 
 
 @pytest.mark.parametrize(

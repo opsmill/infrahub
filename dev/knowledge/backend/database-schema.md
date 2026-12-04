@@ -115,7 +115,7 @@ from them carry the branch and the time. See [Owners and Sources](ownership.md).
 
 | Vertex | Property | Description |
 |--------|----------|-------------|
-| `LineageSet` | `identifier`, `direction` | The relationship whose owners and sources the set holds |
+| `LineageSet` | `identifier`, `direction` | The relationship whose owners and sources the set holds, or the relationship that a profile or an object template gives owners to |
 | `LineageSet` | `attribute` | The attribute that a profile or an object template gives owners to |
 | `LineageSet` | none | The owners that a profile or an object template gives to its nodes |
 | `NoOwner` | `uuid` | Always `"no-owner"`. One vertex for the whole database |
@@ -412,9 +412,12 @@ The two are not exclusive. Which a writer does depends on the writer:
   - the attribute rename migration, except for `IS_RESERVED` edges, which stay global
   - the attribute kind update migration, for the `HAS_VALUE` edge
   - the relationship removal migration
-  - `OwnerStateWriteQuery`, which replaces the owners or the sources of a node, an attribute or a `LineageSet`
-  - `NodeOwnerEdgesCloseQuery`, which the delete of a node runs for the owner edges of the node, of its attributes
-    and of its `LineageSet` vertices (see [Owners and Sources](ownership.md))
+- **Close the edge of the write branch, and add a `deleted` edge over an inherited edge or on the global branch**:
+  `OwnerStateWriteQuery`, which replaces the owners or the sources of a node, an attribute or a `LineageSet`, and
+  `NodeOwnerEdgesCloseQuery`, which the delete of a node runs for the owner edges of the node, of its attributes and
+  of its `LineageSet` vertices. The `deleted` edge goes over an edge that the branch inherits, also when the branch
+  has its own edge to the same peer. On the global branch, the closed edge also gets a `deleted` edge. See
+  [Owners and Sources](ownership.md).
 
 Some queries read the `deleted` `IS_PART_OF` edge to skip or find a deleted node:
 
@@ -426,7 +429,7 @@ Some queries read the `deleted` `IS_PART_OF` edge to skip or find a deleted node
 
 Node removal and attribute removal only close an edge on the migrating branch that starts at the migration's timestamp, and add no `deleted` edge over it, because a `deleted` edge from the same time as the closed edge would give two paths with the same start time between the same vertices. Two writers create such an edge before these migrations run: an earlier migration of the same schema load, since all the migrations of a load run at one timestamp, and the graph merge of a branch merge, which writes the destination branch's edges at the merge timestamp and then runs the schema migrations at that same timestamp. A rebase moves the start of the branch's edges to the rebase timestamp and runs its schema migrations one microsecond later, so those edges do not match. Attribute removal, including its profile and template variants, applies this rule only to the five attribute edge types and leaves every other edge of the attribute vertex untouched. Node removal gives every other edge a `deleted` edge. The node kind update has no such exception.
 
-A `status="deleted"` edge is terminal: it always keeps `to: NULL`, never receives a `to` timestamp, and is never re-opened. `to` is only ever set to close a `status="active"` edge.
+A `status="deleted"` edge is never re-opened, and it keeps `to: NULL`, with one exception. When an owner or a source write adds back a peer that a `deleted` edge of its branch hides over an inherited edge, the write sets `to` on that `deleted` edge and creates no edge, so the branch reads the inherited edge again (see [Owners and Sources](ownership.md)). Every other writer sets `to` only to close a `status="active"` edge.
 
 ### Branch Deletion
 
