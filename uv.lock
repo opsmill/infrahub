@@ -1361,14 +1361,14 @@ wheels = [
 
 [[package]]
 name = "infrahub-git-credential-helper"
-version = "0.3.3"
+version = "0.3.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0a/c3/ffc47a009c73c9b9bf36d2696955a4d65a4824b60de00bd043e9102d660c/infrahub_git_credential_helper-0.3.3.tar.gz", hash = "sha256:fb83a825b52a902f4472dcca249bfba413e835bb1736581a3c24b1a4bb04d867", size = 112752, upload-time = "2026-12-03T15:15:38.605Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/29/979f65461a4a890cfbb27d86028498b3cc3d3a8a4e4b556da56728a0ea4d/infrahub_git_credential_helper-0.3.5.tar.gz", hash = "sha256:4a64d65e7123a39a0643f42b57b19d4bd03eac5bb557b4c422ce288f7219826a", size = 136689, upload-time = "2026-12-04T15:00:51.625Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/60/6f87798a68de1e2ba6abf1b6bdd25d4632617924ce3049c8330b6bea3737/infrahub_git_credential_helper-0.3.3-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:b541cc18dd6ec5f4a31394038839b984414711c01837ddc9aebb21c6366557df", size = 3629479, upload-time = "2026-12-03T15:15:31.908Z" },
-    { url = "https://files.pythonhosted.org/packages/ee/c3/f738ac741cfaf8a480622ab9aa31e1cd9ffe425e7155889123a4a8c3b22e/infrahub_git_credential_helper-0.3.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:1cbdab00d944fc29c4d6965387a6a3e202c27288ecfd53cb40b57869ca96caf8", size = 3400647, upload-time = "2026-12-03T15:15:34.004Z" },
-    { url = "https://files.pythonhosted.org/packages/c4/a8/77389c431d1a943e82714901e71cc4224690ad758063d74aa1957955860f/infrahub_git_credential_helper-0.3.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:9f514ee787c6842b106612f95c51fdf7a32209872379645e209b38cffc3924c4", size = 3642641, upload-time = "2026-12-03T15:15:35.727Z" },
-    { url = "https://files.pythonhosted.org/packages/b5/f7/6035cc9a3fc3a4f957ea881b22e76294e8e29a9a3b4ed6cd574f43ee629f/infrahub_git_credential_helper-0.3.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:9ccd9bf3ba4039af61cfa42db4e55465dc6e7381179b450f9b33ef6f3a841483", size = 3823596, upload-time = "2026-12-03T15:15:37.295Z" },
+    { url = "https://files.pythonhosted.org/packages/05/aa/5b8bdc89367f824327927e03ea940b9aa8bafd5225ba0b3832ac4eadb9a6/infrahub_git_credential_helper-0.3.5-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:a002d99d4c5944c0c1f0009e63f357b9bc57976e7e88914a1d7375205b8bccea", size = 3642104, upload-time = "2026-12-04T15:00:45.527Z" },
+    { url = "https://files.pythonhosted.org/packages/47/1f/82abc7c71ecb853348511761692a881b8cac6354c03e304fba93af0d250b/infrahub_git_credential_helper-0.3.5-py3-none-macosx_11_0_arm64.whl", hash = "sha256:5346852769c208048ffe2222bed4868b182f0a03a8de6cae32d7b38148391dba", size = 3415625, upload-time = "2026-12-04T15:00:47.166Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/43/799de827ed2aa2de25bd254a0a04cc4de39bb4483d5a94d63fe85764f81e/infrahub_git_credential_helper-0.3.5-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:cf3315323a6d95c16c608ede3cd39c00c84bdb7d7e9c63e13c8207ac32ccfa96", size = 3654999, upload-time = "2026-12-04T15:00:48.725Z" },
+    { url = "https://files.pythonhosted.org/packages/44/f5/7d18d73aef44d066941cd0346cf55b8d53c3cc78f8182c90995ac8371d03/infrahub_git_credential_helper-0.3.5-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5bdb31ac686ec78cce383c49b1ab87ba2c1f476ed892c9b74d4231c454131c2d", size = 3839089, upload-time = "2026-12-04T15:00:50.281Z" },
 ]
 
 [[package]]
@@ -1496,7 +1496,7 @@ requires-dist = [
     { name = "graphene", specifier = ">=3.4,<3.5" },
     { name = "gunicorn", specifier = ">=23.0.0,<24" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "infrahub-git-credential-helper", specifier = ">=0.3.2,<0.4" },
+    { name = "infrahub-git-credential-helper", specifier = ">=0.3.5,<0.4" },
     { name = "jinja2", specifier = ">=3,<4" },
     { name = "lunr", specifier = ">=0.7.0.post1,<0.8" },
     { name = "neo4j", specifier = "==6.4.1" },
