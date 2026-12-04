@@ -48,6 +48,20 @@ describe("licenseNotice", () => {
     expect(notice).toBeNull();
   });
 
+  test("returns no notice for a state this build does not know, even when the API asks for a banner", () => {
+    // GIVEN
+    const license = generateLicenseInfo({
+      state: "license_missing" as LicenseInfo["state"],
+      banner: { audience: "all_users", dismissible: false },
+    });
+
+    // WHEN
+    const notice = licenseNotice(license, formatDay);
+
+    // THEN
+    expect(notice).toBeNull();
+  });
+
   test.each<Partial<LicenseInfo>>([
     { state: "not_required" },
     { state: "agreement_accepted", accepted: "yes" },

@@ -1,6 +1,6 @@
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
-// The wording and the contact wait for a legal review, so every user-facing string of the notice lives here.
+// The wording and the contact wait for a legal review, so the sentences of the notice and the contact address live here.
 const LICENSE_NEEDED = "Continued use requires a license from OpsMill.";
 const CONTACT_PROMPT = "Contact OpsMill at";
 const LICENSE_CONTACT = {
@@ -40,6 +40,8 @@ function stateMessage({ state, ends_at }: LicenseInfo, formatDay: FormatDay): st
     case "agreement_accepted":
     case "evaluation":
     case "unknown":
+    // A tab left open across an upgrade can receive a state this build does not know.
+    default:
       return null;
   }
 }
