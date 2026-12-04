@@ -34,6 +34,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Soft size budgets: pages about 250 lines, forms 300, pickers 200, primitives 150. Split a file over budget that mixes concerns.
 - Render several states with early returns in the order `isPending`, `error`, `isSuccess`, default, not with nested ternaries. Render a query's error state only when it has no `data`: a failed refetch keeps the data and sets `error`, so keep the rows and show a notice with a retry while `isRefetchError` is true.
 - Pass the open state of a react-aria overlay to `isOpen`; do not mount it conditionally (`{open && <Modal isOpen>}`), which skips the exit animation.
+- A keydown handler that acts on Enter outside a library's own key handling returns early on `event.nativeEvent.isComposing` or `keyCode` 229, as `cmdk` does: that Enter confirms an input method composition.
 - When an action's button changes with its state (Retry on a failed item, Run again once it passed), render one button and change its props, so keyboard focus stays on it when the state changes.
 - A tab badge does not use `count ?? 0`, which hides errors, and loads like its sibling tabs.
 - Render the end of a list that loads more rows as one `aria-live="polite"` region that stays mounted, so screen readers announce the loading, the failure and the end of the list. Give a `Spinner` inside it `aria-hidden`: the `Spinner` is its own status region and would announce "Loading..." a second time.
@@ -46,6 +47,7 @@ Applies to React code in `frontend/app/src/`. Biome, betterer and knip already g
 - Use `Row` and `Col` from `@/shared/components/container`, not `<div className="flex ...">`.
 - Do not use inline `style={{}}`, CSS modules or arbitrary colours (`bg-[#1e40af]`).
 - Build conditional classes with `classNames()`, and with CVA for two or more variants, not with concatenation or template literals.
+- In a row or list item, give the fixed parts (icons, badges, labels) `shrink-0`, and cut long user text with `min-w-0 truncate` and a `title` that holds the full text.
 - Use a semantic theme token (`bg-surface`, `text-foreground-muted`) where one exists, not a raw palette class. Do not put readable text in the faintest tier, which fails WCAG AA, or theme tokens on a surface with a fixed colour scheme.
 
 ## Forms

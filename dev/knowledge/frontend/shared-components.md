@@ -165,6 +165,17 @@ build on `cmdk` 1.1.1:
   selected before asynchronous rows load, such as a fixed row, a documentation row or a row
   whose details are still loading, keeps the selection, so Enter opens it instead of the best
   match. Mount such an item after the rows load, or control the selected value.
+- With `shouldFilter={false}`, `filtered.count` counts every registered item, the disabled
+  loading rows included.
+- `cmdk` does not register a `forceMount` item. When one is selected and unmounts, `cmdk`
+  keeps its value and selects none of the rows that mount later. A row that shows only while
+  `cmdk` counts no rows cannot be a registered item either, because it would count itself and
+  hide, so render it as a plain `role="option"` element and open it on Enter from the field.
+- When several rows unmount at once, `cmdk` selects the first row again only when the last row
+  removed was the selected one, so a new set of rows that replaces the listed rows can leave no
+  row selected.
+- With a `value` prop, `cmdk` sets `aria-activedescendant` before the rows render the new
+  selection, so screen readers are told about the previous row.
 
 ### Hooks
 
