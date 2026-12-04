@@ -7,9 +7,10 @@ import { useSearchAnywhereContext } from "@/entities/search/ui/search-anywhere/s
 
 export interface SearchAnywhereItemProps extends React.ComponentProps<typeof CommandItem> {
   to: string;
+  state?: unknown;
 }
 
-export function SearchAnywhereItem({ to, ...props }: SearchAnywhereItemProps) {
+export function SearchAnywhereItem({ to, state, ...props }: SearchAnywhereItemProps) {
   const { closeDialog } = useSearchAnywhereContext();
   const navigate = useNavigate();
 
@@ -20,7 +21,7 @@ export function SearchAnywhereItem({ to, ...props }: SearchAnywhereItemProps) {
         if (to.startsWith("http")) {
           window.open(to, "_blank", "rel=noopener noreferrer, popup=false");
         } else {
-          navigate(to);
+          navigate(to, { state });
         }
 
         closeDialog();

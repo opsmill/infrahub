@@ -8,6 +8,7 @@ import { classNames } from "@/shared/utils/common";
 interface SearchAnywhereGroupProps extends React.ComponentProps<typeof Command.Group> {
   viewportRef?: React.Ref<HTMLDivElement>;
   footer?: React.ReactNode;
+  listEnd?: React.ReactNode;
 }
 
 export function SearchAnywhereGroup({
@@ -15,16 +16,17 @@ export function SearchAnywhereGroup({
   className,
   viewportRef,
   footer,
+  listEnd,
   ...props
 }: SearchAnywhereGroupProps) {
   return (
     <Col
       className={classNames(
-        "mt-2 shrink-0 gap-0 overflow-hidden rounded-xl border bg-input shadow-card",
+        "mt-2 min-h-0 shrink-0 gap-0 overflow-hidden rounded-xl border bg-input shadow-card",
         className
       )}
     >
-      <ScrollArea ref={viewportRef} className="flex flex-col">
+      <ScrollArea ref={viewportRef} className="flex min-h-0 flex-col">
         <Command.Group
           heading={
             heading && (
@@ -34,9 +36,10 @@ export function SearchAnywhereGroup({
           className="p-2"
           {...props}
         />
+        {listEnd}
       </ScrollArea>
 
-      {footer && <div className="border-t p-1">{footer}</div>}
+      {footer && <div className="shrink-0 border-t p-1">{footer}</div>}
     </Col>
   );
 }

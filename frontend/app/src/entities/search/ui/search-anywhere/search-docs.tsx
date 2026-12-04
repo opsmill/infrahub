@@ -30,19 +30,25 @@ export const SearchDocs = () => {
 
   return (
     <SearchAnywhereGroup heading="Documentation">
-      {results.map((doc) => (
-        <SearchAnywhereItem
-          key={doc.title + doc.url}
-          value={doc.url}
-          to={INFRAHUB_API_SERVER_URL + doc.url}
-          className="flex-col items-start gap-0"
-        >
-          <div className="font-medium text-sm">{doc.title}</div>
-          <div className="truncate text-foreground-muted text-xs">
-            {doc.breadcrumb.slice(1).join(" > ")}
-          </div>
-        </SearchAnywhereItem>
-      ))}
+      {results.map((doc) => {
+        const breadcrumb = doc.breadcrumb.slice(1).join(" > ");
+
+        return (
+          <SearchAnywhereItem
+            key={doc.title + doc.url}
+            value={doc.url}
+            to={INFRAHUB_API_SERVER_URL + doc.url}
+            className="flex-col items-start gap-0"
+          >
+            <div title={doc.title} className="max-w-full truncate font-medium text-sm">
+              {doc.title}
+            </div>
+            <div title={breadcrumb} className="max-w-full truncate text-foreground-muted text-xs">
+              {breadcrumb}
+            </div>
+          </SearchAnywhereItem>
+        );
+      })}
     </SearchAnywhereGroup>
   );
 };
