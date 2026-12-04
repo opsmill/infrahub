@@ -1,0 +1,1 @@
+Fixed the API server and task workers keeping an incomplete schema until a restart, with nodes missing the attributes they inherit from a generic, when the schema hash stored for a branch did not describe the schema stored for it.
