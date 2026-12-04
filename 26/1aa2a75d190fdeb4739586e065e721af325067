@@ -1,0 +1,25 @@
+dev/knowledge/backend/schema-change-causes.md
+  s_d5dba0c1546e7b::t_37e1a29746fdc6 171-173
+backend/tests/unit/core/schema_change/test_cause_linker.py
+  s_d5dba0c1546e7b::t_0a0c7b1c991653 159-161
+  s_d5dba0c1546e7b::t_74d5c226b3f1b8 149,152
+  s_d5dba0c1546e7b::t_eb742a5ec5fdaf 894,896,899-934
+backend/infrahub/core/schema_change/cause_linker.py
+  s_d5dba0c1546e7b::t_33c4578b8218a7 235,237-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "261aa2a75d190fdeb4739586e065e721af325067",
+  "prompts": {},
+  "sessions": {
+    "s_d5dba0c1546e7b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f68599d8-6379-45cd-85bc-c134b955f4b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

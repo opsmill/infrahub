@@ -1,0 +1,180 @@
+frontend/app/src/entities/nodes/convert/ui/convert-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 8,115,117
+dev/guidelines/backend/component-design.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 5,85-95
+dev/knowledge/backend/schema-definitions.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 16-17,105
+  s_63f863b0bb079b::t_ae5246e8ef3bee 106
+dev/knowledge/backend/database-schema.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 163
+frontend/app/src/entities/diff/ui/checks/validator-details.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 16-17,40-42,46-48
+frontend/app/src/entities/role-manager/ui/global-permissions-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 14,145,153
+frontend/app/src/shared/components/ui/form.test.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 1,3,5-8,39-302
+  s_63f863b0bb079b::t_f761aca601e606 303
+pyproject.toml
+  s_63f863b0bb079b::t_d2547bc1b597ee 73
+backend/infrahub/core/query/relationship.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 851-868
+frontend/app/src/entities/diff/ui/checks/validator.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 78-79
+AGENTS.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 142,144
+backend/tests/unit/core/test_order.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-20
+changelog/+artifact-failed-first.added.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 1
+tests/e2e/proposed-changes/test_artifact_check_ordering.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-176
+frontend/app/.betterer.results
+  s_63f863b0bb079b::t_d2547bc1b597ee 46,106-123,125-145,165-199,210-212
+REVIEW.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 41-46
+backend/infrahub/graphql/resolvers/many_relationship.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 9,13,20,100-115,124,159
+dev/knowledge/frontend/shared-components.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 80-81
+frontend/app/src/entities/resource-manager/ui/number-pool/form/number-pool-create-form.test.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 149-175
+flake.nix
+  s_63f863b0bb079b::t_d2547bc1b597ee 25
+frontend/app/src/app/styles/index.css
+  s_63f863b0bb079b::t_d2547bc1b597ee 45-77
+dev/guidelines/git-workflow.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 155-158
+frontend/app/src/entities/tasks/ui/tasks-filter-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 6-12,62,70
+docs/docs/tutorials/getting-started/lineage-information.mdx
+  s_63f863b0bb079b::t_d2547bc1b597ee 19-20,27
+frontend/app/AGENTS.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 59
+dev/guidelines/frontend/naming-conventions.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 95-101,111
+  s_63f863b0bb079b::t_133ba17672da92 112
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_63f863b0bb079b::t_d2547bc1b597ee 3203,4847,6953,13833,14355,16539,16767
+docs/AGENTS.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 150
+dev/knowledge/backend/query-pattern.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 171-172
+dev/guidelines/checks-pipeline.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-24
+frontend/app/src/entities/groups/ui/add-group-members-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 9,64,70
+frontend/app/src/shared/components/ui/pagination.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 12,16,18
+docs/docs/release-notes/infrahub/release-1_12_5.mdx
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-50
+backend/AGENTS.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 115
+.agents/skills/creating-changelog-entries/SKILL.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 20
+backend/infrahub/core/order.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 3,35-40,47,54-55,59-60
+frontend/app/src/entities/role-manager/ui/object-permissions-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 15,161,169
+docs/docs/objects/metadata.mdx
+  s_63f863b0bb079b::t_d2547bc1b597ee 20-21,31-33,37
+frontend/app/src/shared/hooks/usePagination.ts
+  s_63f863b0bb079b::t_d2547bc1b597ee 32,34
+schema/schema.graphql
+  s_63f863b0bb079b::t_d2547bc1b597ee 1543-1596,2367-2420,3514-3567,6457-6510,6774-6827,7868-7921,8026-8079
+frontend/app/src/entities/role-manager/ui/account-role-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 16,157,165
+.agents/rules/backend-component-design.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 9,11
+docs/docs/profiles/overview.mdx
+  s_63f863b0bb079b::t_d2547bc1b597ee 114
+frontend/app/src/entities/diff/ui/checks/validator.test.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-197
+frontend/app/src/entities/diff/api/get-validator-details-from-api.ts
+  s_63f863b0bb079b::t_d2547bc1b597ee 9
+backend/tests/unit/schema/export/test_brief_mode.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 382-410
+dev/knowledge/backend/database-indexes.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 60
+backend/infrahub/graphql/manager.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 504-512
+frontend/app/tests/fake/check.ts
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-120
+dev/knowledge/frontend/forms.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-191
+backend/tests/functional/api/test_schema_export.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 391-395,398
+frontend/app/src/entities/role-manager/ui/account-group-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 16,157,165
+frontend/app/src/entities/repository/ui/repository-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 9,52,105,113
+frontend/app/src/shared/components/form/core-file-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 17,191,198
+dev/guidelines/backend/exceptions.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 170-174
+dev/knowledge/backend/schema-export.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 164-167
+frontend/app/src/entities/resource-manager/ui/number-pool/form/number-pool-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 7-14,33-37,73,75,82,89
+frontend/app/src/entities/role-manager/ui/account-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 14,140,148
+backend/tests/component/graphql/ordering/test_validator_checks_order.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 1-365
+.agents/skills/reviewing-pull-requests/SKILL.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 29-37
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_63f863b0bb079b::t_d2547bc1b597ee 234-235
+  s_63f863b0bb079b::t_71042b8728e637 233
+frontend/app/src/shared/components/form/dynamic-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 21-27,61,69
+frontend/app/src/entities/triggers/ui/node-relationship-match-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 26,178,186
+dev/guidelines/documentation.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 52-55,122,126
+frontend/app/src/entities/triggers/ui/node-attribute-match-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 23,163,171
+backend/infrahub/schema/export/exporter.py
+  s_63f863b0bb079b::t_d2547bc1b597ee 25-30,43-44,180-199,206-207,215,218,221
+dev/guidelines/frontend/object-forms.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 3,5,274
+docker-compose.yml
+  s_63f863b0bb079b::t_d2547bc1b597ee 299,332,378
+frontend/app/src/shared/components/ui/form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 17,82-86,193-213
+  s_63f863b0bb079b::t_a2e02e20216375 214
+frontend/pnpm-workspace.yaml
+  s_63f863b0bb079b::t_d2547bc1b597ee 36
+dev/README.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 48
+docs/docs/proposed-changes/overview.mdx
+  s_63f863b0bb079b::t_d2547bc1b597ee 70-73
+CHANGELOG.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 14-43
+changelog/+sticky-form-actions.changed.md
+  s_63f863b0bb079b::t_d2547bc1b597ee 1
+frontend/app/src/entities/proposed-changes/ui/create-form.tsx
+  s_63f863b0bb079b::t_d2547bc1b597ee 22-29,215-222
+docs/package-lock.json
+  s_63f863b0bb079b::t_f45a8fb7c64079 12658-12660
+frontend/packages/plugins/template/package-lock.json
+  s_63f863b0bb079b::t_4e6347fd94d731 401-434,2688-2690
+frontend/pnpm-lock.yaml
+  s_63f863b0bb079b::t_35625c04d00d20 54,1100-1101,1104-1105,3800-3802,3853-3854,4355-4358,4608-4609,5040-5042,5120-5121,5258-5259,5276-5277,5860-5863,6073-6075,6829-6832,8007,8009,8013,8737,8889,9725,9727,9730,9915,9932,10420,10493-10494,10544,11166-11169,11387,11640,11651-11652,11659,11661,11677,11816,11821-11822,11880,11882,12060,12073,12795-12799,13073,13117-13118,13954-13955
+uv.lock
+  s_63f863b0bb079b::t_bff482b5c9678d 344,346,348-359,1471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6495019451474b27088be997b42bb34bba6254e5",
+  "prompts": {},
+  "sessions": {
+    "s_63f863b0bb079b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31827ea6-28b8-4178-b4b0-cd705b27720e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
