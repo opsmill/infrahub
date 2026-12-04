@@ -88,6 +88,7 @@ class PrefectTaskService:
                 branch=self.tag_decoder.branch_name(flow),
                 related_nodes=related_nodes.get_related_nodes(flow_id=flow.id),
                 workflow_name=workflow_names.get(flow.flow_id),
+                workflow_type=self.tag_decoder.workflow_type(flow),
                 progress=progress.data.get(flow.id),
                 logs=list(logs.logs.get(flow.id, [])),
                 http=http_captures.data.get(flow.id),

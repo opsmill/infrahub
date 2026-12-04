@@ -19,7 +19,7 @@ from infrahub.task_manager.flow_run.models import (
 )
 from infrahub.task_manager.flow_run.service import PrefectTaskService
 from infrahub.task_manager.flow_run.tags import WorkflowTagDecoder
-from infrahub.workflows.constants import WorkflowTag
+from infrahub.workflows.constants import WorkflowTag, WorkflowType
 
 
 class InMemoryFlowRunReader:
@@ -162,6 +162,19 @@ class TestPrefectTaskService:
         assert reader.read_http_calls == []
         assert reader.read_flows_calls == []
         assert enricher.enrich_calls == []
+
+    async def test_workflow_type_is_decoded_from_the_run_tags(self) -> None:
+        internal_run = FlowRun(
+            flow_id=uuid4(),
+            name="internal",
+            tags=[WorkflowTag.WORKFLOWTYPE.render(identifier=WorkflowType.INTERNAL.value)],
+        )
+        untagged_run = make_flow_run(name="untagged")
+        service = build_service(reader=InMemoryFlowRunReader(flow_runs=[internal_run, untagged_run]))
+
+        result = await service.query(criteria=FlowRunQueryCriteria(), options=FlowRunFetchOptions(include_runs=True))
+
+        assert [run.workflow_type for run in result.runs] == [WorkflowType.INTERNAL, None]
 
     async def test_logs_are_attached_when_requested(self) -> None:
         flow_run = make_flow_run()

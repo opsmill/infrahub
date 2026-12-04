@@ -82,4 +82,42 @@ describe("AttributeFilterForm", () => {
     // THEN
     expect(getAppliedFilters()).toEqual([]);
   });
+
+  it("changes only its own filter when another field's name starts with its name", async () => {
+    // GIVEN
+    seedFilters([
+      { name: "node_attribute__value", value: "number" },
+      { name: "node__value", value: "InfraVLAN" },
+    ]);
+    const component = await render(
+      <AttributeFilterForm
+        attributeSchema={generateAttributeSchema({ name: "node", label: "Node", kind: "Text" })}
+      />
+    );
+
+    // WHEN
+    await component.getByRole("textbox").fill("InfraInterface");
+    await component.getByRole("button", { name: "Apply" }).click();
+
+    // THEN
+    expect(getAppliedFilters()).toEqual([
+      { name: "node_attribute__value", value: "number" },
+      { name: "node__value", value: "InfraInterface" },
+    ]);
+  });
+
+  it("names the value condition 'is' when the request matches the whole value", async () => {
+    // WHEN
+    const component = await render(
+      <AttributeFilterForm
+        attributeSchema={NAME_SCHEMA}
+        filterConditions={[FILTER_CONDITION.CONTAINS]}
+        isExactMatch
+      />
+    );
+
+    // THEN
+    await expect.element(component.getByText("is", { exact: true }).first()).toBeVisible();
+    await expect.element(component.getByText("contains", { exact: true })).not.toBeInTheDocument();
+  });
 });

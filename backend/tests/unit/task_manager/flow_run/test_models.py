@@ -1,6 +1,10 @@
+from datetime import datetime
 from uuid import uuid4
 
-from infrahub.task_manager.flow_run.models import RelatedNodesInfo
+import pytest
+
+from infrahub.exceptions import ValidationError
+from infrahub.task_manager.flow_run.models import FlowRunQueryCriteria, RelatedNodesInfo
 
 
 class TestRelatedNodesInfo:
@@ -105,3 +109,20 @@ class TestRelatedNodesInfo:
         info.nodes["resolved"].kind = "TestThing"
 
         assert info.get_unique_related_node_ids() == ["resolved", "stale"]
+
+
+class TestFlowRunQueryCriteria:
+    def test_limit_above_the_prefect_maximum_raises_validation_error(self) -> None:
+        with pytest.raises(ValidationError, match=r"^limit cannot be greater than 200$"):
+            FlowRunQueryCriteria(limit=201)
+
+    def test_limit_at_the_prefect_maximum_is_accepted(self) -> None:
+        assert FlowRunQueryCriteria(limit=200).limit == 200
+
+    def test_expected_start_after_requires_a_timezone(self) -> None:
+        with pytest.raises(ValidationError, match=r"^expected_start_after must include a timezone$"):
+            FlowRunQueryCriteria(expected_start_after=datetime(2026, 12, 1, 10, 0))  # noqa: DTZ001
+
+    def test_expected_start_before_requires_a_timezone(self) -> None:
+        with pytest.raises(ValidationError, match=r"^expected_start_before must include a timezone$"):
+            FlowRunQueryCriteria(expected_start_before=datetime(2026, 12, 1, 10, 0))  # noqa: DTZ001

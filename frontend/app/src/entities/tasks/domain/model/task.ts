@@ -26,6 +26,28 @@ export const TASK_STATES = [
 
 export type TaskState = (typeof TASK_STATES)[number];
 
+export const WORKFLOW_TYPE_INTERNAL = "INTERNAL" as const;
+export const WORKFLOW_TYPE_CORE = "CORE" as const;
+export const WORKFLOW_TYPE_USER = "USER" as const;
+
+export const WORKFLOW_TYPES = [WORKFLOW_TYPE_CORE, WORKFLOW_TYPE_USER, WORKFLOW_TYPE_INTERNAL];
+
+export type WorkflowType = (typeof WORKFLOW_TYPES)[number];
+
+export const WORKFLOW_TYPE_LABELS: Record<WorkflowType, string> = {
+  [WORKFLOW_TYPE_CORE]: "Core",
+  [WORKFLOW_TYPE_USER]: "User",
+  [WORKFLOW_TYPE_INTERNAL]: "Internal",
+};
+
+export const WORKFLOW_TYPE_FIELD = "workflow_type";
+export const WORKFLOW_TYPE_FILTER = `${WORKFLOW_TYPE_FIELD}__value`;
+export const WORKFLOW_FIELD = "workflow";
+export const WORKFLOW_FILTER = `${WORKFLOW_FIELD}__value`;
+export const EXPECTED_START_FIELD = "expected_start";
+export const EXPECTED_START_AFTER_FILTER = `${EXPECTED_START_FIELD}__after`;
+export const EXPECTED_START_BEFORE_FILTER = `${EXPECTED_START_FIELD}__before`;
+
 export const TASK_ONGOING_STATES = [
   TASK_STATE_SCHEDULED,
   TASK_STATE_PENDING,

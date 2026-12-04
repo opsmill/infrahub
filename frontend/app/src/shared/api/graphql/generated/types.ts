@@ -2182,6 +2182,8 @@ export type CoreArtifact = CoreNode & CoreTaskTarget & {
   content_type: Maybe<TextAttribute>;
   definition: NestedEdgedCoreArtifactDefinition;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Whether the stored file of the artifact is encrypted, and whether it can be read with the current key */
+  encryption: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -2559,6 +2561,11 @@ export type CoreArtifactDefinitionArtifactsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -2813,6 +2820,11 @@ export type CoreArtifactTargetArtifactsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -26522,6 +26534,8 @@ export type Query = {
   InfrahubTask: Tasks;
   /** Return the list of all pending or running tasks that can modify the data, for a given branch */
   InfrahubTaskBranchStatus: Tasks;
+  /** Return one summary for each scheduled workflow, covering the last 24 hours. */
+  InfrahubTaskScheduledWorkflows: ScheduledWorkflows;
   InfrahubUserPreferences: RawPreferencesType;
   IpamNamespace: PaginatedIpamNamespace;
   LineageOwner: PaginatedLineageOwner;
@@ -27657,6 +27671,12 @@ export type QueryCoreArtifactArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
@@ -27913,6 +27933,11 @@ export type QueryCoreArtifactDefinitionArgs = {
   artifacts__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifacts__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifacts__encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifacts__encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__value?: InputMaybe<Scalars['String']['input']>;
+  artifacts__encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifacts__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifacts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -28127,6 +28152,11 @@ export type QueryCoreArtifactTargetArgs = {
   artifacts__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifacts__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifacts__encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifacts__encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__value?: InputMaybe<Scalars['String']['input']>;
+  artifacts__encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifacts__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifacts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -39113,6 +39143,8 @@ export type QueryInfrahubSearchAnywhereArgs = {
 
 export type QueryInfrahubTaskArgs = {
   branch?: InputMaybe<Scalars['String']['input']>;
+  expected_start_after?: InputMaybe<Scalars['DateTime']['input']>;
+  expected_start_before?: InputMaybe<Scalars['DateTime']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   log_limit?: InputMaybe<Scalars['Int']['input']>;
@@ -39122,6 +39154,7 @@ export type QueryInfrahubTaskArgs = {
   related_node__ids?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   state?: InputMaybe<Array<InputMaybe<StateType>>>;
   workflow?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  workflow_type?: InputMaybe<Array<InputMaybe<WorkflowType>>>;
 };
 
 
@@ -40289,6 +40322,39 @@ export type ResolveDiffConflictInput = {
   selected_branch?: InputMaybe<ConflictSelection>;
 };
 
+export type ScheduledWorkflow = {
+  __typename: 'ScheduledWorkflow';
+  /** Cancelled runs expected to start in the window */
+  cancelled_count: Scalars['Int']['output'];
+  /** Failed or crashed runs expected to start in the window */
+  failed_count: Scalars['Int']['output'];
+  latest_run: Maybe<ScheduledWorkflowRun>;
+  name: Scalars['String']['output'];
+  paused: Scalars['Boolean']['output'];
+  /** Cron expressions of the active schedules */
+  schedules: Array<Scalars['String']['output']>;
+  /** End of the period the counts cover */
+  window_end: Scalars['DateTime']['output'];
+  /** Start of the period the counts cover */
+  window_start: Scalars['DateTime']['output'];
+  workflow_type: WorkflowType;
+};
+
+export type ScheduledWorkflowRun = {
+  __typename: 'ScheduledWorkflowRun';
+  expected_start_time: Maybe<Scalars['DateTime']['output']>;
+  id: Scalars['String']['output'];
+  start_time: Maybe<Scalars['DateTime']['output']>;
+  /** Null when the task manager returns the run without a state */
+  state: Maybe<StateType>;
+};
+
+export type ScheduledWorkflows = {
+  __typename: 'ScheduledWorkflows';
+  count: Scalars['Int']['output'];
+  edges: Array<ScheduledWorkflow>;
+};
+
 /** Status of one application of a schema change to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
@@ -40560,6 +40626,7 @@ export type TaskNode = TaskNodeInterface & {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
 
 /** Fields shared by every task run; concrete types are discriminated by the run's workflow name. */
@@ -40585,6 +40652,7 @@ export type TaskNodeInterface = {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
 
 export type TaskNodes = {
@@ -40686,4 +40754,14 @@ export type WebhookDeliveryTask = TaskNodeInterface & {
   title: Scalars['String']['output'];
   updated_at: Scalars['String']['output'];
   workflow: Maybe<Scalars['String']['output']>;
+  workflow_type: Maybe<WorkflowType>;
 };
+
+/** An enumeration. */
+export const WorkflowType = {
+  CORE: 'CORE',
+  INTERNAL: 'INTERNAL',
+  USER: 'USER'
+} as const;
+
+export type WorkflowType = typeof WorkflowType[keyof typeof WorkflowType];
