@@ -132,6 +132,7 @@ describe("getIpPrefixTreeMap", () => {
     // THEN it is not capped
     expect(result.totalChildCount).toBe(2);
     expect(result.isCapped).toBe(false);
+    expect(result.droppedChildCount).toBe(0);
   });
 
   it("is capped when the count exceeds the children returned", async () => {
@@ -157,10 +158,11 @@ describe("getIpPrefixTreeMap", () => {
     // WHEN the map is loaded
     const result = await getIpPrefixTreeMap(PARAMS);
 
-    // THEN only the valid child remains and the map is not capped
+    // THEN only the valid child remains, the map is not capped and the dropped child is counted
     expect(result.children.map((child) => child.cidr)).toEqual(["10.1.0.0/16"]);
     expect(result.totalChildCount).toBe(1);
     expect(result.isCapped).toBe(false);
+    expect(result.droppedChildCount).toBe(1);
   });
 
   it("passes the parent id, limit, branch and date through to the api", async () => {

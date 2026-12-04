@@ -49,6 +49,8 @@ export interface TreeMapData {
   freeBlocks: TreeMapFreeBlock[];
   totalChildCount: number;
   isCapped: boolean;
+  /** Children the response returned that the map cannot place, so their space stays blank. */
+  droppedChildCount: number;
 }
 
 interface TreeMapTileBase {

@@ -147,5 +147,6 @@ export async function getIpPrefixTreeMap(
     freeBlocks,
     totalChildCount,
     isCapped: totalChildCount > children.length,
+    droppedChildCount,
   };
 }

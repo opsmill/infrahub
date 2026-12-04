@@ -23,6 +23,7 @@ tests will use, so they are part of the contract.
 |---------|---------------|-------|
 | Map | `role="group"`, `aria-label="Tree map of <parent CIDR>"` | `data-testid="ip-prefix-tree-map"`, fixed 2:1 aspect ratio, full content width |
 | Cap notice | `role="status"` | text "Showing the first 1,000 of N children; the space after the last loaded block is marked as not loaded", present only when capped |
+| Dropped-children note | `role="status"` | text "N child prefixes could not be drawn and their space is left blank. View them in the Children tab." (singular wording for 1), with "Children tab" linking to the parent's Children tab; present only when the map dropped a child it cannot place |
 | Legend | plain text | "Allocated", "Pool", "Free", "Smaller than 1/4096 of the prefix", plus "Not loaded" only when capped |
 
 ## Tiles

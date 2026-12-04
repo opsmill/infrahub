@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router";
 
 import { queryClient } from "@/shared/api/rest/client";
 import { Col, Row } from "@/shared/components/container";
@@ -10,6 +11,7 @@ import { formatNumberDisplay } from "@/shared/utils/number";
 import {
   TREE_MAP_ASPECT_RATIO,
   type TreeMapFreeBlock,
+  type TreeMapParent,
 } from "@/entities/ipam/ip-prefixes/domain/model/ip-prefix-tree-map";
 import { buildTreeMapTiles } from "@/entities/ipam/ip-prefixes/domain/rules/build-tree-map-tiles";
 import { layoutTreeMap } from "@/entities/ipam/ip-prefixes/domain/rules/layout-tree-map";
@@ -22,6 +24,7 @@ import {
 } from "@/entities/ipam/ip-prefixes/ui/ip-prefix-tree-map-tile";
 import { useGetIpPrefixTreeMap } from "@/entities/ipam/ip-prefixes/ui/queries/get-ip-prefix-tree-map.query";
 import { objectQueryKeys } from "@/entities/nodes/object/ui/queries/object.query-keys";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { Permission } from "@/entities/permission/domain/model/permission";
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 
@@ -73,6 +76,30 @@ function IpPrefixTreeMapLegend({ isCapped }: { isCapped: boolean }) {
   );
 }
 
+function IpPrefixTreeMapDroppedChildrenNote({
+  count,
+  parent,
+}: {
+  count: number;
+  parent: TreeMapParent;
+}) {
+  const isSingle = count === 1;
+
+  return (
+    <p role="status" className="text-foreground-muted text-xs">
+      {formatNumberDisplay(count)} {isSingle ? "child prefix" : "child prefixes"} could not be drawn
+      and {isSingle ? "its" : "their"} space is left blank. View {isSingle ? "it" : "them"} in the{" "}
+      <Link
+        to={getObjectDetailsUrl(parent.kind, parent.id, undefined, "children")}
+        className="underline"
+      >
+        Children tab
+      </Link>
+      .
+    </p>
+  );
+}
+
 export function IpPrefixTreeMap({ parentId, parentSchema, permission }: IpPrefixTreeMapProps) {
   const { isPending, error, data } = useGetIpPrefixTreeMap({ parentId });
   const [selectedFreeBlock, setSelectedFreeBlock] = React.useState<TreeMapFreeBlock | null>(null);
@@ -108,6 +135,10 @@ export function IpPrefixTreeMap({ parentId, parentSchema, permission }: IpPrefix
           {formatNumberDisplay(data.totalChildCount)} children; the space after the last loaded
           block is marked as not loaded
         </p>
+      )}
+
+      {data.droppedChildCount > 0 && (
+        <IpPrefixTreeMapDroppedChildrenNote count={data.droppedChildCount} parent={parent} />
       )}
 
       <div

@@ -86,6 +86,7 @@ The composed screen model, returned whole by the use-case
 | `freeBlocks` | `TreeMapFreeBlock[]` | address order as returned |
 | `totalChildCount` | `number` | the query's `count` less the children dropped as unplaceable, never below `children.length` |
 | `isCapped` | `boolean` | `totalChildCount > children.length` |
+| `droppedChildCount` | `number` | children dropped as unplaceable; the tab shows a note with this count and a link to the Children tab when it is above 0 |
 
 ### `TreeMapTile`
 

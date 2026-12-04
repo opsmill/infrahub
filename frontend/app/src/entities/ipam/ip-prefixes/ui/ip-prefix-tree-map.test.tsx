@@ -53,6 +53,7 @@ describe("IpPrefixTreeMap", () => {
       freeBlocks: [],
       totalChildCount: 1200,
       isCapped: true,
+      droppedChildCount: 0,
     });
 
     // WHEN
@@ -75,6 +76,7 @@ describe("IpPrefixTreeMap", () => {
       freeBlocks: [],
       totalChildCount: 2,
       isCapped: false,
+      droppedChildCount: 0,
     });
 
     // WHEN
@@ -85,6 +87,53 @@ describe("IpPrefixTreeMap", () => {
       .element(component.getByRole("group", { name: "Tree map of 10.0.0.0/8" }))
       .toBeVisible();
     await expect.element(component.getByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("tells the user how many children the map could not draw and links to the Children tab", async () => {
+    // GIVEN
+    vi.mocked(getIpPrefixTreeMap).mockResolvedValue({
+      parent: generateTreeMapParent({ id: "parent-id", cidr: "10.0.0.0/8" }),
+      children: generateSlash18ChildrenOfDemoSupernet(2),
+      freeBlocks: [],
+      totalChildCount: 2,
+      isCapped: false,
+      droppedChildCount: 2,
+    });
+
+    // WHEN
+    const component = await renderMap();
+
+    // THEN
+    await expect
+      .element(component.getByRole("status"))
+      .toMatchTextContent(
+        "2 child prefixes could not be drawn and their space is left blank. View them in the Children tab."
+      );
+    await expect
+      .element(component.getByRole("link", { name: "Children tab" }))
+      .toHaveAttribute("href", "/ipam/IpamIPPrefix/parent-id/children");
+  });
+
+  it("uses the singular wording when the map could not draw one child", async () => {
+    // GIVEN
+    vi.mocked(getIpPrefixTreeMap).mockResolvedValue({
+      parent: generateTreeMapParent({ cidr: "10.0.0.0/8" }),
+      children: generateSlash18ChildrenOfDemoSupernet(2),
+      freeBlocks: [],
+      totalChildCount: 2,
+      isCapped: false,
+      droppedChildCount: 1,
+    });
+
+    // WHEN
+    const component = await renderMap();
+
+    // THEN
+    await expect
+      .element(component.getByRole("status"))
+      .toMatchTextContent(
+        "1 child prefix could not be drawn and its space is left blank. View it in the Children tab."
+      );
   });
 
   it("shows the empty state for an address prefix with no child prefixes", async () => {
@@ -99,6 +148,7 @@ describe("IpPrefixTreeMap", () => {
       freeBlocks: [],
       totalChildCount: 0,
       isCapped: false,
+      droppedChildCount: 0,
     });
 
     // WHEN
@@ -117,6 +167,7 @@ describe("IpPrefixTreeMap", () => {
       freeBlocks: [],
       totalChildCount: 3,
       isCapped: false,
+      droppedChildCount: 0,
     });
 
     // WHEN

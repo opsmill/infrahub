@@ -146,5 +146,6 @@ values the sandbox returns for them.
   tab does.
 - A node whose prefix fields are null or whose address does not parse: the use-case drops it with
   a console warning, subtracts it from the child count, and the tile set is built from the rest;
+  the tab shows a note with the number of dropped children and a link to the Children tab;
   the tab shows the standard error state only when the parent itself is missing or unparsable.
 - `utilization.value` null on a real child: rendered as unknown (FR-014).
