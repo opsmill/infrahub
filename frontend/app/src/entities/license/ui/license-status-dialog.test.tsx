@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 describe("LicenseStatusDialog", () => {
-  test("shows the evaluation dates and the days left during an evaluation, with no notice", async () => {
+  test("shows the evaluation dates, with the days left on the end, and no notice during an evaluation", async () => {
     // GIVEN
     const license = generateEvaluation();
 
@@ -74,8 +74,7 @@ describe("LicenseStatusDialog", () => {
     await expectRow(dialog, "Edition", "Enterprise");
     await expectRow(dialog, "State", "Evaluation");
     await expectRow(dialog, "Evaluation start", "2026-12-01");
-    await expectRow(dialog, "Evaluation end", "2026-12-31");
-    await expectRow(dialog, "Days left", "27 days");
+    await expectRow(dialog, "Evaluation end", "2026-12-31 (27 days left)");
     expect(dialog.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
 
@@ -93,11 +92,10 @@ describe("LicenseStatusDialog", () => {
       .element(notice.getByRole("link", { name: "contact@opsmill.com" }))
       .toHaveAttribute("href", "mailto:contact@opsmill.com");
     await expectRow(dialog, "State", "Evaluation ended");
-    await expectRow(dialog, "Evaluation end", "2026-12-31");
-    await expectRow(dialog, "Days since the end", "4 days");
+    await expectRow(dialog, "Evaluation end", "2026-12-31 (ended 4 days ago)");
   });
 
-  test("shows no date or day row and no notice for a licensed deployment", async () => {
+  test("shows no date row and no notice for a licensed deployment", async () => {
     // GIVEN
     const license = generateLicensed();
 
@@ -106,7 +104,7 @@ describe("LicenseStatusDialog", () => {
 
     // THEN
     await expectRow(dialog, "State", "Licensed");
-    for (const label of ["Evaluation start", "Evaluation end", "Days left", "Days since the end"]) {
+    for (const label of ["Evaluation start", "Evaluation end"]) {
       expect(dialog.getByText(label, { exact: true }).query()).toBeNull();
     }
     expect(dialog.getByRole("region", { name: "License notice" }).query()).toBeNull();

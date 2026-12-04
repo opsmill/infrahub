@@ -8,8 +8,6 @@ export const LICENSE_STATUS_TEXT = {
   state: "State",
   evaluationStart: "Evaluation start",
   evaluationEnd: "Evaluation end",
-  daysLeft: "Days left",
-  daysSinceEnd: "Days since the end",
   deploymentId: "Deployment ID",
 } as const;
 
@@ -65,7 +63,7 @@ export function licenseStatusBadge(license: LicenseInfo): LicenseStatusBadge | n
   }
 }
 
-/** Returns the rows of the license dialog, with a date or day row only when the API returns that value. */
+/** Returns the rows of the license dialog, with a date row only when the API returns that date. */
 export function licenseStatusRows(
   { license, edition, deploymentId }: LicenseStatusSource,
   formatDay: FormatDay
@@ -79,13 +77,10 @@ export function licenseStatusRows(
     rows.push({ label: LICENSE_STATUS_TEXT.evaluationStart, value: formatDay(license.starts_at) });
   }
   if (license.ends_at !== null) {
-    rows.push({ label: LICENSE_STATUS_TEXT.evaluationEnd, value: formatDay(license.ends_at) });
-  }
-  if (license.days_remaining !== null) {
-    rows.push({ label: LICENSE_STATUS_TEXT.daysLeft, value: dayCount(license.days_remaining) });
-  }
-  if (license.days_since_end !== null) {
-    rows.push({ label: LICENSE_STATUS_TEXT.daysSinceEnd, value: dayCount(license.days_since_end) });
+    rows.push({
+      label: LICENSE_STATUS_TEXT.evaluationEnd,
+      value: endValue(license, license.ends_at, formatDay),
+    });
   }
 
   rows.push({ label: LICENSE_STATUS_TEXT.deploymentId, value: deploymentId, isCopyable: true });
@@ -106,6 +101,22 @@ function stateText(state: LicenseInfo["state"]): string {
     default:
       return STATE_TEXT.unknown;
   }
+}
+
+function endValue(license: LicenseInfo, endsAt: string, formatDay: FormatDay): string {
+  const day = formatDay(endsAt);
+  const timing = endTiming(license);
+  return timing === null ? day : `${day} (${timing})`;
+}
+
+function endTiming({ days_remaining, days_since_end }: LicenseInfo): string | null {
+  if (days_remaining !== null) {
+    return `${dayCount(days_remaining)} left`;
+  }
+  if (days_since_end === null) {
+    return null;
+  }
+  return days_since_end === 0 ? "ended today" : `ended ${dayCount(days_since_end)} ago`;
 }
 
 function dayCount(days: number): string {

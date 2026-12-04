@@ -70,29 +70,43 @@ describe("licenseStatusBadge", () => {
 });
 
 describe("licenseStatusRows", () => {
-  test("lists the evaluation dates and the days left during an evaluation", () => {
+  test("lists the evaluation dates, with the days left on the end, during an evaluation", () => {
     expect(rowsOf(generateEvaluation())).toEqual([
       { label: "Edition", value: "Enterprise" },
       { label: "State", value: "Evaluation" },
       { label: "Evaluation start", value: "2026-12-01" },
-      { label: "Evaluation end", value: "2026-12-31" },
-      { label: "Days left", value: "27 days" },
+      { label: "Evaluation end", value: "2026-12-31 (27 days left)" },
       { label: "Deployment ID", value: "deployment-1", isCopyable: true },
     ]);
   });
 
-  test("lists the evaluation dates and the days since the end once it has ended", () => {
+  test("lists the evaluation dates, with the days since the end, once it has ended", () => {
     expect(rowsOf(generateEndedEvaluation({ days_since_end: 1 }))).toEqual([
       { label: "Edition", value: "Enterprise" },
       { label: "State", value: "Evaluation ended" },
       { label: "Evaluation start", value: "2026-12-01" },
-      { label: "Evaluation end", value: "2026-12-31" },
-      { label: "Days since the end", value: "1 day" },
+      { label: "Evaluation end", value: "2026-12-31 (ended 1 day ago)" },
       { label: "Deployment ID", value: "deployment-1", isCopyable: true },
     ]);
   });
 
-  test("lists no date or day row when the API returns none", () => {
+  test("says an evaluation that ended less than a day ago ended today", () => {
+    const endRow = rowsOf(generateEndedEvaluation({ days_since_end: 0 })).find(
+      (row) => row.label === "Evaluation end"
+    );
+
+    expect(endRow?.value).toBe("2026-12-31 (ended today)");
+  });
+
+  test("shows the end date alone when the API returns no day count", () => {
+    const endRow = rowsOf(generateEvaluation({ days_remaining: null })).find(
+      (row) => row.label === "Evaluation end"
+    );
+
+    expect(endRow?.value).toBe("2026-12-31");
+  });
+
+  test("lists no date row when the API returns none", () => {
     expect(rowsOf(generateLicensed())).toEqual([
       { label: "Edition", value: "Enterprise" },
       { label: "State", value: "Licensed" },
