@@ -195,9 +195,7 @@ async def test_info_endpoint(
         "accepted": None,
         "starts_at": None,
         "ends_at": None,
-        "days_remaining": None,
-        "days_since_end": None,
-        "banner": {"audience": "none", "dismissible": False},
+        "banner": {"audience": "none"},
     }
 
 
@@ -208,25 +206,20 @@ EVALUATION_ENDED_STATUS = LicenseStatus(
     accepted=AcceptedValue.EVAL,
     starts_at=EVALUATION_STARTS_AT,
     ends_at=EVALUATION_ENDS_AT,
-    days_since_end=3,
 )
 EVALUATION_ENDED_OBJECT: dict[str, object] = {
     "state": "evaluation_ended",
     "accepted": "eval",
     "starts_at": "2026-10-01T00:00:00Z",
     "ends_at": "2026-10-31T00:00:00Z",
-    "days_remaining": None,
-    "days_since_end": 3,
-    "banner": {"audience": "all_users", "dismissible": False},
+    "banner": {"audience": "all_users"},
 }
 UNKNOWN_OBJECT: dict[str, object] = {
     "state": "unknown",
     "accepted": None,
     "starts_at": None,
     "ends_at": None,
-    "days_remaining": None,
-    "days_since_end": None,
-    "banner": {"audience": "none", "dismissible": False},
+    "banner": {"audience": "none"},
 }
 
 
@@ -246,9 +239,7 @@ LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
             "accepted": "yes",
             "starts_at": None,
             "ends_at": None,
-            "days_remaining": None,
-            "days_since_end": None,
-            "banner": {"audience": "none", "dismissible": False},
+            "banner": {"audience": "none"},
         },
     ),
     LicenseObjectCase(
@@ -258,16 +249,13 @@ LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
             accepted=AcceptedValue.EVAL,
             starts_at=EVALUATION_STARTS_AT,
             ends_at=EVALUATION_ENDS_AT,
-            days_remaining=12,
         ),
         expected={
             "state": "evaluation",
             "accepted": "eval",
             "starts_at": "2026-10-01T00:00:00Z",
             "ends_at": "2026-10-31T00:00:00Z",
-            "days_remaining": 12,
-            "days_since_end": None,
-            "banner": {"audience": "none", "dismissible": False},
+            "banner": {"audience": "none"},
         },
     ),
     LicenseObjectCase(name="evaluation_ended", status=EVALUATION_ENDED_STATUS, expected=EVALUATION_ENDED_OBJECT),

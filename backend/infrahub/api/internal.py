@@ -78,7 +78,6 @@ class BannerAPI(BaseModel):
             " `none` means no banner"
         )
     )
-    dismissible: bool = Field(description="Whether a visitor can close the banner")
 
 
 class LicenseInfoAPI(BaseModel):
@@ -91,16 +90,10 @@ class LicenseInfoAPI(BaseModel):
         description="Value of the license agreement setting that accepts the agreement, when one is set"
     )
     starts_at: datetime | None = Field(
-        description="First instant of the evaluation; set during an evaluation and after it ended"
+        description="First instant of the evaluation, in UTC; set during an evaluation and after it ended"
     )
     ends_at: datetime | None = Field(
-        description="First instant after the evaluation; set during an evaluation and after it ended"
-    )
-    days_remaining: int | None = Field(
-        description="Whole days until the evaluation ends, rounded up; set only during an evaluation"
-    )
-    days_since_end: int | None = Field(
-        description="Whole days since the evaluation ended, rounded down; set only after it ended"
+        description="First instant after the evaluation, in UTC; set during an evaluation and after it ended"
     )
     banner: BannerAPI = Field(description="Banner the UI shows for the license; the UI follows this field, not `state`")
 
@@ -112,9 +105,7 @@ class LicenseInfoAPI(BaseModel):
             accepted=status.accepted,
             starts_at=status.starts_at,
             ends_at=status.ends_at,
-            days_remaining=status.days_remaining,
-            days_since_end=status.days_since_end,
-            banner=BannerAPI(audience=banner.audience, dismissible=banner.dismissible),
+            banner=BannerAPI(audience=banner.audience),
         )
 
 

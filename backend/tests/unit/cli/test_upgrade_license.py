@@ -86,12 +86,10 @@ def _license_section_cases() -> list[LicenseSectionCase]:
                     accepted=AcceptedValue.EVAL,
                     starts_at=STARTED_AT,
                     ends_at=ENDS_AT,
-                    days_remaining=12,
                 )
             ),
             section=(
-                "License agreement: accepted (eval) in the settings of this command "
-                "Evaluation ends on 2026-07-01, 12 days left."
+                "License agreement: accepted (eval) in the settings of this command Evaluation ends on 2026-07-01."
             ),
             status_reads=[None],
         ),
@@ -103,12 +101,11 @@ def _license_section_cases() -> list[LicenseSectionCase]:
                     accepted=AcceptedValue.EVAL,
                     starts_at=STARTED_AT,
                     ends_at=ENDS_AT,
-                    days_since_end=4,
                 )
             ),
             section=(
                 "License agreement: accepted (eval) in the settings of this command "
-                "Evaluation ended on 2026-07-01, 4 days ago. Every user views a banner."
+                "Evaluation ended on 2026-07-01. Every user views a banner."
             ),
             status_reads=[None],
         ),

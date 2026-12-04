@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import math
 from datetime import datetime, timedelta
 from typing import assert_never
 
 from infrahub.license.models import AcceptedValue, Banner, BannerAudience, LicenseState, LicenseStatus
 
 EVALUATION_PERIOD = timedelta(days=30)
-_ONE_DAY = timedelta(days=1)
 
 
 def evaluation_status(started_at: datetime, now: datetime) -> LicenseStatus:
@@ -19,23 +17,21 @@ def evaluation_status(started_at: datetime, now: datetime) -> LicenseStatus:
             accepted=AcceptedValue.EVAL,
             starts_at=started_at,
             ends_at=ends_at,
-            days_remaining=math.ceil((ends_at - now) / _ONE_DAY),
         )
     return LicenseStatus(
         state=LicenseState.EVALUATION_ENDED,
         accepted=AcceptedValue.EVAL,
         starts_at=started_at,
         ends_at=ends_at,
-        days_since_end=(now - ends_at) // _ONE_DAY,
     )
 
 
 def banner_for(status: LicenseStatus) -> Banner:
-    """Decide who views a license banner and whether it can be dismissed."""
+    """Decide who views a license banner."""
     match status.state:
         case LicenseState.EVALUATION_ENDED:
-            return Banner(audience=BannerAudience.ALL_USERS, dismissible=False)
+            return Banner(audience=BannerAudience.ALL_USERS)
         case LicenseState.NOT_REQUIRED | LicenseState.LICENSED | LicenseState.EVALUATION | LicenseState.UNKNOWN:
-            return Banner(audience=BannerAudience.NONE, dismissible=False)
+            return Banner(audience=BannerAudience.NONE)
         case _:
             assert_never(status.state)

@@ -11,18 +11,14 @@ from infrahub.telemetry.models import TelemetryLicenseData
 log = get_logger()
 
 
-def _log_fields(status: LicenseStatus) -> dict[str, str | int]:
-    fields: dict[str, str | int] = {"license_state": status.state.value}
+def _log_fields(status: LicenseStatus) -> dict[str, str]:
+    fields: dict[str, str] = {"license_state": status.state.value}
     if status.accepted is not None:
         fields["license_accepted"] = status.accepted.value
     if status.starts_at is not None:
         fields["license_starts_at"] = status.starts_at.isoformat()
     if status.ends_at is not None:
         fields["license_ends_at"] = status.ends_at.isoformat()
-    if status.days_remaining is not None:
-        fields["license_days_remaining"] = status.days_remaining
-    if status.days_since_end is not None:
-        fields["license_days_since_end"] = status.days_since_end
     return fields
 
 
@@ -94,22 +90,19 @@ def _state_lines(status: LicenseStatus) -> list[str]:
             state=LicenseState.EVALUATION,
             accepted=AcceptedValue() as accepted,
             ends_at=datetime() as ends_at,
-            days_remaining=int() as days,
         ):
             return [
                 _accepted_line(accepted=accepted),
-                f"  Evaluation ends on {_last_covered_day(ends_at=ends_at)}, {_day_count(days)} left.",
+                f"  Evaluation ends on {_last_covered_day(ends_at=ends_at)}.",
             ]
         case LicenseStatus(
             state=LicenseState.EVALUATION_ENDED,
             accepted=AcceptedValue() as accepted,
             ends_at=datetime() as ends_at,
-            days_since_end=int() as days,
         ):
-            since = "less than a day ago" if days == 0 else f"{_day_count(days)} ago"
             return [
                 _accepted_line(accepted=accepted),
-                f"  Evaluation ended on {_last_covered_day(ends_at=ends_at)}, {since}. Every user views a banner.",
+                f"  Evaluation ended on {_last_covered_day(ends_at=ends_at)}. Every user views a banner.",
             ]
     # The status constructor guarantees that each state carries the details matched above.
     raise AssertionError(f"License status in state '{status.state.value}' lacks the details its state carries")
@@ -121,7 +114,3 @@ def _accepted_line(accepted: AcceptedValue) -> str:
 
 def _last_covered_day(ends_at: datetime) -> str:
     return (ends_at - _ONE_MICROSECOND).date().isoformat()
-
-
-def _day_count(days: int) -> str:
-    return f"{days} day" if days == 1 else f"{days} days"

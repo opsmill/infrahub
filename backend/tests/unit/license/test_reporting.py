@@ -16,23 +16,21 @@ ENDS_AT_MIDNIGHT = datetime(2026, 7, 1, tzinfo=UTC)
 STARTED_BEFORE_MIDNIGHT_END = datetime(2026, 6, 1, tzinfo=UTC)
 
 
-def _evaluation(days_remaining: int, ends_at: datetime = ENDS_AT, started_at: datetime = STARTED_AT) -> LicenseStatus:
+def _evaluation(ends_at: datetime = ENDS_AT, started_at: datetime = STARTED_AT) -> LicenseStatus:
     return LicenseStatus(
         state=LicenseState.EVALUATION,
         accepted=AcceptedValue.EVAL,
         starts_at=started_at,
         ends_at=ends_at,
-        days_remaining=days_remaining,
     )
 
 
-def _evaluation_ended(days_since_end: int) -> LicenseStatus:
+def _evaluation_ended() -> LicenseStatus:
     return LicenseStatus(
         state=LicenseState.EVALUATION_ENDED,
         accepted=AcceptedValue.EVAL,
         starts_at=STARTED_AT,
         ends_at=ENDS_AT,
-        days_since_end=days_since_end,
     )
 
 
@@ -54,34 +52,19 @@ REPORT_LINES_CASES = [
         expected=["License agreement: accepted (yes) in the settings of this command"],
     ),
     ReportLinesCase(
-        name="evaluation_with_several_days_left",
-        status=_evaluation(days_remaining=12),
-        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-07-01, 12 days left."],
-    ),
-    ReportLinesCase(
-        name="evaluation_with_one_day_left",
-        status=_evaluation(days_remaining=1),
-        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-07-01, 1 day left."],
+        name="evaluation",
+        status=_evaluation(),
+        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-07-01."],
     ),
     ReportLinesCase(
         name="evaluation_ending_at_midnight_names_the_day_before",
-        status=_evaluation(days_remaining=3, ends_at=ENDS_AT_MIDNIGHT, started_at=STARTED_BEFORE_MIDNIGHT_END),
-        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-06-30, 3 days left."],
+        status=_evaluation(ends_at=ENDS_AT_MIDNIGHT, started_at=STARTED_BEFORE_MIDNIGHT_END),
+        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-06-30."],
     ),
     ReportLinesCase(
-        name="evaluation_ended_less_than_a_day_ago",
-        status=_evaluation_ended(days_since_end=0),
-        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01, less than a day ago. Every user views a banner."],
-    ),
-    ReportLinesCase(
-        name="evaluation_ended_one_day_ago",
-        status=_evaluation_ended(days_since_end=1),
-        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01, 1 day ago. Every user views a banner."],
-    ),
-    ReportLinesCase(
-        name="evaluation_ended_several_days_ago",
-        status=_evaluation_ended(days_since_end=9),
-        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01, 9 days ago. Every user views a banner."],
+        name="evaluation_ended",
+        status=_evaluation_ended(),
+        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01. Every user views a banner."],
     ),
     ReportLinesCase(
         name="unknown",
@@ -124,7 +107,7 @@ LICENSE_BLOCK_CASES = [
     ),
     LicenseBlockCase(
         name="evaluation",
-        status=_evaluation(days_remaining=12),
+        status=_evaluation(),
         expected=TelemetryLicenseData(
             state="evaluation",
             accepted="eval",
@@ -134,7 +117,7 @@ LICENSE_BLOCK_CASES = [
     ),
     LicenseBlockCase(
         name="evaluation_ended",
-        status=_evaluation_ended(days_since_end=9),
+        status=_evaluation_ended(),
         expected=TelemetryLicenseData(
             state="evaluation_ended",
             accepted="eval",

@@ -825,11 +825,6 @@ export interface components {
         BannerAPI: {
             /** @description Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner */
             audience: components["schemas"]["BannerAudience"];
-            /**
-             * Dismissible
-             * @description Whether a visitor can close the banner
-             */
-            dismissible: boolean;
         };
         /**
          * BannerAudience
@@ -1959,24 +1954,14 @@ export interface components {
             accepted: components["schemas"]["AcceptedValue"] | null;
             /**
              * Starts At
-             * @description First instant of the evaluation; set during an evaluation and after it ended
+             * @description First instant of the evaluation, in UTC; set during an evaluation and after it ended
              */
             starts_at: string | null;
             /**
              * Ends At
-             * @description First instant after the evaluation; set during an evaluation and after it ended
+             * @description First instant after the evaluation, in UTC; set during an evaluation and after it ended
              */
             ends_at: string | null;
-            /**
-             * Days Remaining
-             * @description Whole days until the evaluation ends, rounded up; set only during an evaluation
-             */
-            days_remaining: number | null;
-            /**
-             * Days Since End
-             * @description Whole days since the evaluation ended, rounded down; set only after it ended
-             */
-            days_since_end: number | null;
             /** @description Banner the UI shows for the license; the UI follows this field, not `state` */
             banner: components["schemas"]["BannerAPI"];
         };

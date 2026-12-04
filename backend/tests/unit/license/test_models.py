@@ -28,12 +28,12 @@ VALID_STATUS_CASES = [
     ValidStatusCase(
         name="evaluation",
         state=LicenseState.EVALUATION,
-        details={"accepted": AcceptedValue.EVAL, "days_remaining": 12, **EVALUATION_DATES},
+        details={"accepted": AcceptedValue.EVAL, **EVALUATION_DATES},
     ),
     ValidStatusCase(
         name="evaluation_ended",
         state=LicenseState.EVALUATION_ENDED,
-        details={"accepted": AcceptedValue.EVAL, "days_since_end": 0, **EVALUATION_DATES},
+        details={"accepted": AcceptedValue.EVAL, **EVALUATION_DATES},
     ),
 ]
 
@@ -79,41 +79,28 @@ INVALID_STATUS_CASES = [
         expected_message="License status 'licensed' must set exactly ['accepted'], got []",
     ),
     InvalidStatusCase(
-        name="licensed_with_days_remaining",
+        name="licensed_with_evaluation_dates",
         state=LicenseState.LICENSED,
-        details={"accepted": AcceptedValue.YES, "days_remaining": 3},
+        details={"accepted": AcceptedValue.YES, **EVALUATION_DATES},
         expected_message=(
-            "License status 'licensed' must set exactly ['accepted'], got ['accepted', 'days_remaining']"
+            "License status 'licensed' must set exactly ['accepted'], got ['accepted', 'ends_at', 'starts_at']"
         ),
     ),
     InvalidStatusCase(
         name="evaluation_without_dates",
         state=LicenseState.EVALUATION,
-        details={"accepted": AcceptedValue.EVAL, "days_remaining": 12},
+        details={"accepted": AcceptedValue.EVAL},
         expected_message=(
-            "License status 'evaluation' must set exactly "
-            "['accepted', 'days_remaining', 'ends_at', 'starts_at'], "
-            "got ['accepted', 'days_remaining']"
+            "License status 'evaluation' must set exactly ['accepted', 'ends_at', 'starts_at'], got ['accepted']"
         ),
     ),
     InvalidStatusCase(
-        name="evaluation_with_days_since_end",
-        state=LicenseState.EVALUATION,
-        details={"accepted": AcceptedValue.EVAL, "days_since_end": 1, **EVALUATION_DATES},
-        expected_message=(
-            "License status 'evaluation' must set exactly "
-            "['accepted', 'days_remaining', 'ends_at', 'starts_at'], "
-            "got ['accepted', 'days_since_end', 'ends_at', 'starts_at']"
-        ),
-    ),
-    InvalidStatusCase(
-        name="evaluation_ended_with_days_remaining",
+        name="evaluation_ended_without_the_accepted_value",
         state=LicenseState.EVALUATION_ENDED,
-        details={"accepted": AcceptedValue.EVAL, "days_remaining": 1, **EVALUATION_DATES},
+        details=EVALUATION_DATES,
         expected_message=(
-            "License status 'evaluation_ended' must set exactly "
-            "['accepted', 'days_since_end', 'ends_at', 'starts_at'], "
-            "got ['accepted', 'days_remaining', 'ends_at', 'starts_at']"
+            "License status 'evaluation_ended' must set exactly ['accepted', 'ends_at', 'starts_at'], "
+            "got ['ends_at', 'starts_at']"
         ),
     ),
 ]
@@ -133,7 +120,7 @@ def test_status_rejects_a_naive_evaluation_date(field_name: str) -> None:
         ValueError,
         match=rf"^License status '{field_name}' must be a timezone-aware datetime, got datetime\.datetime\(2026, 6, 1, 0, 0\)$",
     ):
-        LicenseStatus(state=LicenseState.EVALUATION, accepted=AcceptedValue.EVAL, days_remaining=12, **details)
+        LicenseStatus(state=LicenseState.EVALUATION, accepted=AcceptedValue.EVAL, **details)
 
 
 def test_status_normalizes_evaluation_dates_to_utc() -> None:
@@ -144,7 +131,6 @@ def test_status_normalizes_evaluation_dates_to_utc() -> None:
         accepted=AcceptedValue.EVAL,
         starts_at=datetime(2026, 6, 1, 3, 0, tzinfo=athens),
         ends_at=datetime(2026, 7, 1, 3, 0, tzinfo=athens),
-        days_remaining=30,
     )
 
     assert status.starts_at == STARTS_AT

@@ -516,7 +516,6 @@ EVALUATION_ENDED = LicenseStatus(
     accepted=AcceptedValue.EVAL,
     starts_at=datetime(2026, 6, 1, 9, 30, tzinfo=UTC),
     ends_at=datetime(2026, 7, 1, 9, 30, tzinfo=UTC),
-    days_since_end=4,
 )
 
 
