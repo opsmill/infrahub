@@ -44,7 +44,7 @@ Generators can be executed in several ways, depending on your workflow and where
    When you open a Proposed Change that affects the Generator's targets, the Generator runs as part of Infrahub's CI checks. Review the results in the Checks and Data tabs of the Proposed Change. This behavior can also be disabled per Generator in the repository configuration file.
 4. Automatically via Events and Actions
 
-   Configure a group trigger rule on the target group, or a node trigger rule on a node kind, and tie it to a Generator action. Each rule has a `branch_scope` that decides which branches it fires on, and it defaults to the default branch. See [event rules](../events/event-rules) and [event actions](../events/event-actions).
+   Configure a group trigger rule on the target group, or a node trigger rule on a node kind, and tie it to a Generator action. The Generator runs only for objects that are already members of the target group. To run it for an object when it joins the group, chain the two rules as described in [Running a Generator from events](#running-a-generator-from-events). Each rule has a `branch_scope` that decides which branches it fires on, and it defaults to the default branch. See [event rules](../events/event-rules) and [event actions](../events/event-actions).
 
 ## Per-target execution model
 
