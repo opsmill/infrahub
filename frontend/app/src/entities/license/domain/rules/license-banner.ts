@@ -37,7 +37,7 @@ function stateMessage({ state, ends_at }: LicenseInfo, formatDay: FormatDay): st
         ? `Your Infrahub Enterprise evaluation has ended. ${LICENSE_NEEDED}`
         : `Your Infrahub Enterprise evaluation ended on ${formatDay(ends_at)}. ${LICENSE_NEEDED}`;
     case "not_required":
-    case "agreement_accepted":
+    case "licensed":
     case "evaluation":
     case "unknown":
     // A tab left open across an upgrade can receive a state this build does not know.

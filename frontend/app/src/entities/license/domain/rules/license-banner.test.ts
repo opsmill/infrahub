@@ -64,7 +64,7 @@ describe("licenseNotice", () => {
 
   test.each<Partial<LicenseInfo>>([
     { state: "not_required" },
-    { state: "agreement_accepted", accepted: "yes" },
+    { state: "licensed", accepted: "yes" },
     {
       state: "evaluation",
       accepted: "eval",
