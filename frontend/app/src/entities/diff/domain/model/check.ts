@@ -1,11 +1,8 @@
 import type { CheckType } from "@/shared/api/graphql/generated/types";
 
 export const CHECK_OBJECT = "CoreCheck";
-export const VALIDATOR_OBJECT = "CoreValidator";
 
 export const VALIDATION_STATES = {
-  QUEUED: "queued",
-  IN_PROGRESS: "in_progress",
   COMPLETED: "completed",
 };
 
@@ -15,12 +12,79 @@ export const VALIDATION_CONCLUSIONS = {
   SUCCESS: "success",
 };
 
-export const VALIDATIONS_ENUM_MAP: { [key: string]: CheckType } = {
+export type ValidatorKind =
+  | "CoreArtifactValidator"
+  | "CoreDataValidator"
+  | "CoreSchemaValidator"
+  | "CoreGeneratorValidator"
+  | "CoreRepositoryValidator"
+  | "CoreUserValidator";
+
+type AttributeValue = { value?: string | null } | null;
+
+export type ValidatorFields = {
+  __typename: ValidatorKind;
+  state: AttributeValue;
+  conclusion: AttributeValue;
+  failed_checks: { count: number };
+  unknown_checks: { count: number };
+};
+
+export type CheckFields = { conclusion: AttributeValue };
+
+export const KIND_LABELS: Record<ValidatorKind, string> = {
+  CoreArtifactValidator: "Artifact",
+  CoreDataValidator: "Data",
+  CoreSchemaValidator: "Schema",
+  CoreGeneratorValidator: "Generator",
+  CoreRepositoryValidator: "Repository",
+  CoreUserValidator: "User-defined",
+};
+
+export type Category = {
+  id: string;
+  label: string;
+  kinds: ValidatorKind[];
+  alwaysShown?: boolean;
+};
+
+/** Data, schema and repository checks are the pipeline's own checks, so only their category is always listed. */
+export const CATEGORIES: Category[] = [
+  { id: "artifacts", label: "Artifacts", kinds: ["CoreArtifactValidator"] },
+  { id: "generators", label: "Generators", kinds: ["CoreGeneratorValidator"] },
+  { id: "user", label: "User-defined checks", kinds: ["CoreUserValidator"] },
+  {
+    id: "system",
+    label: "System checks",
+    kinds: ["CoreDataValidator", "CoreSchemaValidator", "CoreRepositoryValidator"],
+    alwaysShown: true,
+  },
+];
+
+export const VALIDATOR_KINDS: ValidatorKind[] = [
+  "CoreArtifactValidator",
+  "CoreDataValidator",
+  "CoreSchemaValidator",
+  "CoreGeneratorValidator",
+  "CoreRepositoryValidator",
+  "CoreUserValidator",
+];
+
+export const CHECK_TYPES: Record<ValidatorKind, CheckType> = {
   CoreArtifactValidator: "ARTIFACT",
   CoreDataValidator: "DATA",
+  CoreSchemaValidator: "SCHEMA",
   CoreGeneratorValidator: "GENERATOR",
   CoreRepositoryValidator: "REPOSITORY",
-  CoreSchemaValidator: "SCHEMA",
   CoreUserValidator: "USER",
-  all: "ALL",
 };
+
+/**
+ * Check types that record one check per target and update it when that target finishes, so their failures stay valid
+ * during a run.
+ */
+export const KINDS_WITH_TARGETS: ValidatorKind[] = [
+  "CoreArtifactValidator",
+  "CoreGeneratorValidator",
+  "CoreUserValidator",
+];

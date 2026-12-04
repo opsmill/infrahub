@@ -1,181 +1,166 @@
-import { Popover, PopoverTrigger, Tooltip } from "@infrahub/ui";
+import { Popover, PopoverTrigger } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
+import React from "react";
 
 import { InfoButton } from "@/shared/components/buttons/info-button";
-import Accordion from "@/shared/components/display/accordion";
+import { Col, Row } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Icon } from "@/shared/components/display/icon";
 import { CodeViewer } from "@/shared/components/editor/code/code-viewer";
-import ErrorScreen from "@/shared/components/errors/error-screen";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
 import { List } from "@/shared/components/table/list";
 import { classNames } from "@/shared/utils/common";
 
+import { VALIDATION_CONCLUSIONS } from "@/entities/diff/domain/model/check";
+import { isUnresolved } from "@/entities/diff/domain/rules/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
 import { DataIntegrityConflicts } from "@/entities/diff/ui/checks/data-integrity-conflicts";
 import { SchemaIntegrityConflicts } from "@/entities/diff/ui/checks/schema-integrity-conflicts";
-import { useGetCheckDetails } from "@/entities/diff/ui/queries/get-check-details.query";
 import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
 
-type tCheckProps = {
-  id: string;
+import {
+  GuardedButton,
+  HIT_AREA,
+  HoverReveal,
+  type ScopeAction,
+  StateIcon,
+  TEXT_LINK,
+} from "./checks-actions";
+import { checkNameOf, targetOf } from "./checks-text";
+import type { RunState } from "./use-run-tracker";
+
+type CheckState = "queued" | "running" | "failed" | "passed";
+
+const BORDER_BY_STATE: Record<CheckState, string> = {
+  queued: "border-l-warning",
+  running: "border-l-warning",
+  failed: "border-l-danger",
+  passed: "border-l-success",
 };
 
-const getCheckIcon = (conclusion?: string | null) => {
-  switch (conclusion) {
-    case "success": {
-      return (
-        <Tooltip message="Success" nonInteractiveTrigger>
-          <Icon
-            icon={"mdi:check-circle-outline"}
-            className="mr-2 text-green-500 dark:text-green-400"
-          />
-        </Tooltip>
-      );
-    }
-    case "failure": {
-      return (
-        <Tooltip message="Failure" nonInteractiveTrigger>
-          <Icon icon={"mdi:warning"} className="mr-2 text-red-500 dark:text-red-400" />
-        </Tooltip>
-      );
-    }
-    default: {
-      return (
-        <Tooltip message="In progress" nonInteractiveTrigger>
-          <Icon
-            icon={"mdi:warning-circle-outline"}
-            className="mr-2 text-yellow-500 dark:text-yellow-400"
-          />
-        </Tooltip>
-      );
-    }
-  }
+const INFO_COLUMNS = [
+  { name: "type", label: "Type" },
+  { name: "kind", label: "Kind" },
+  { name: "origin", label: "Origin" },
+];
+
+const stateOf = (check: CheckItem, isRunning: boolean, runState?: RunState): CheckState => {
+  if (runState) return runState;
+  const conclusion = check.conclusion?.value;
+  if (isRunning && (!conclusion || conclusion === VALIDATION_CONCLUSIONS.UNKNOWN)) return "running";
+  return isUnresolved(check) ? "failed" : "passed";
 };
 
-const getCheckBorderColor = (severity?: string | null) => {
-  switch (severity) {
-    case "success": {
-      return "border-green-400";
-    }
-    case "info": {
-      return "border-yellow-400";
-    }
-    case "warning": {
-      return "border-orange-400";
-    }
-    case "error": {
-      return "border-red-400";
-    }
-    case "critical": {
-      return "border-red-600";
-    }
-    default: {
-      return "border-yellow-400";
-    }
-  }
-};
+const conflictsOf = (check: CheckItem) =>
+  (check.__typename === "CoreDataCheck" || check.__typename === "CoreSchemaCheck") &&
+  Array.isArray(check.conflicts?.value)
+    ? check.conflicts.value
+    : [];
 
-export const Check = ({ id }: tCheckProps) => {
+export function CheckCard({
+  check,
+  isRunning,
+  runState,
+  action,
+}: {
+  check: CheckItem;
+  isRunning: boolean;
+  /** The state of a run requested for this check, which the check's own result does not show yet. */
+  runState?: RunState;
+  action?: ScopeAction;
+}) {
+  const [showMessage, setShowMessage] = React.useState(false);
   const schemaKindLabel = useAtomValue(schemaKindLabelState);
-
-  const { isPending, error, data: check } = useGetCheckDetails({ checkId: id });
-
-  if (error) {
-    return (
-      <div className={"flex flex-col rounded-md border-l-4 bg-content p-2"}>
-        <ErrorScreen message="Something went wrong when fetching the check details" />
-      </div>
-    );
-  }
-
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
-
-  if (!check) {
-    return null;
-  }
-
-  const {
-    __typename,
-    kind,
-    origin,
-    created_at,
-    display_label,
-    name,
-    message,
-    severity,
-    conclusion,
-    conflicts,
-  } = check;
-
-  const columns = [
-    {
-      name: "type",
-      label: "Type",
-    },
-    {
-      name: "kind",
-      label: "Kind",
-    },
-    {
-      name: "origin",
-      label: "Origin",
-    },
-  ];
-
-  const row = {
-    values: {
-      type: schemaKindLabel[__typename],
-      kind: kind?.value,
-      origin: origin?.value,
-    },
-  };
+  const state = stateOf(check, isRunning, runState);
+  const name = checkNameOf(check);
+  const target = targetOf(check);
+  const message = check.message?.value;
+  const conflicts = conflictsOf(check);
+  const createdAt = check.created_at?.value;
 
   return (
-    <div
+    <Col
       className={classNames(
-        "flex min-w-0 flex-col rounded-md border border-l-4 bg-content-muted p-2",
-        getCheckBorderColor(severity?.value)
+        "group/card min-w-0 gap-1 rounded-md border border-l-4 bg-content-muted p-2",
+        BORDER_BY_STATE[state]
       )}
     >
-      <div className="mb-2 flex min-w-0">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center">
-            {getCheckIcon(conclusion?.value)}
-
-            {name?.value || display_label}
-
-            <div className="flex flex-1 items-center justify-end">
-              {created_at?.value && <DateDisplay date={created_at?.value} />}
-
-              <PopoverTrigger>
-                <InfoButton />
-
-                <Popover>
-                  <List columns={columns} row={row} />
-                </Popover>
-              </PopoverTrigger>
-            </div>
-          </div>
-
-          {message?.value && (
-            <div className="mt-2 min-w-0">
-              <Accordion title={"Message"} className="min-w-0">
-                <CodeViewer>{message?.value}</CodeViewer>
-              </Accordion>
+      <Row className="items-start">
+        <span className="mt-1.5 flex shrink-0">
+          <StateIcon tone={state === "queued" ? "running" : state} />
+        </span>
+        <span className="wrap-anywhere line-clamp-2 min-w-0 flex-1 py-1" title={name}>
+          {target}
+        </span>
+        {(state === "running" || state === "queued") && (
+          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">
+            {state === "queued" ? "Queued" : "Running…"}
+          </span>
+        )}
+        {createdAt && (
+          <span className="shrink-0 py-1.5 text-foreground-muted text-xs">
+            <DateDisplay date={createdAt} />
+          </span>
+        )}
+        <PopoverTrigger>
+          <InfoButton aria-label={`Details of ${target}`} />
+          <Popover>
+            <List
+              columns={INFO_COLUMNS}
+              row={{
+                values: {
+                  type: schemaKindLabel[check.__typename],
+                  kind: check.kind?.value,
+                  origin: check.origin?.value,
+                },
+              }}
+            />
+          </Popover>
+        </PopoverTrigger>
+        {action && (
+          // One button for both actions keeps keyboard focus on it when a retried check passes.
+          <HoverReveal group="card" showOnTouch isShown={action.key === "retry"}>
+            <GuardedButton
+              size="xs"
+              shape={action.key === "retry" ? undefined : "square"}
+              variant={action.key === "retry" ? "outline" : "ghost"}
+              className={action.key === "retry" ? undefined : HIT_AREA}
+              reason={action.reason}
+              tooltip={action.key === "retry" ? undefined : "Render again"}
+              aria-label={action.key === "retry" ? `Retry ${target}` : `Render ${target} again`}
+              onPress={action.onPress}
+            >
+              <Icon icon="mdi:reload" />
+              {action.key === "retry" && "Retry"}
+            </GuardedButton>
+          </HoverReveal>
+        )}
+      </Row>
+      {message && (
+        <div className="min-w-0 pl-6 text-xs">
+          <p className="truncate font-mono text-foreground-muted" title={message}>
+            {message.split("\n")[0]}
+          </p>
+          <button
+            type="button"
+            aria-expanded={showMessage}
+            className={TEXT_LINK}
+            onClick={() => setShowMessage(!showMessage)}
+          >
+            {showMessage ? "Hide the full message" : "Show the full message"}
+          </button>
+          {showMessage && (
+            <div className="mt-1">
+              <CodeViewer>{message}</CodeViewer>
             </div>
           )}
         </div>
-      </div>
-
-      {__typename === "CoreDataCheck" && !!conflicts?.value?.length && (
+      )}
+      {check.__typename === "CoreDataCheck" && conflicts.length > 0 && (
         <DataIntegrityConflicts conflicts={conflicts} />
       )}
-
-      {__typename === "CoreSchemaCheck" && !!conflicts?.value?.length && (
+      {check.__typename === "CoreSchemaCheck" && conflicts.length > 0 && (
         <SchemaIntegrityConflicts conflicts={conflicts} />
       )}
-    </div>
+    </Col>
   );
-};
+}

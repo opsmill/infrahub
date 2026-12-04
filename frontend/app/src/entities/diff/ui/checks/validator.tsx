@@ -1,163 +1,94 @@
-import { Popover, PopoverTrigger, Tooltip } from "@infrahub/ui";
+import { Badge } from "@/shared/components/ui/badge";
+import { classNames } from "@/shared/utils/common";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
-import { InfoButton } from "@/shared/components/buttons/info-button";
-import Accordion from "@/shared/components/display/accordion";
-import { DateDisplay } from "@/shared/components/display/date-display";
-import { DurationDisplay } from "@/shared/components/display/duration-display";
-import { Icon } from "@/shared/components/display/icon";
-import { List } from "@/shared/components/table/list";
-import { Link } from "@/shared/components/ui/link";
+import { failedCountOf, hasPassed, isValidatorRunning } from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
-import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
+import {
+  ActionsMenu,
+  FOCUS_RING,
+  HoverReveal,
+  type ScopeAction,
+  StateIcon,
+} from "./checks-actions";
+import { nameOf } from "./checks-text";
 
-import { ValidatorDetails } from "./validator-details";
+export function ValidatorStateIcon({
+  validator,
+  isStarting,
+}: {
+  validator: ValidatorItem;
+  isStarting: boolean;
+}) {
+  if (isStarting || isValidatorRunning(validator)) return <StateIcon tone="running" />;
+  return <StateIcon tone={hasPassed(validator) ? "passed" : "failed"} />;
+}
 
-const ARTIFACT_VALIDATOR_KIND = "CoreArtifactValidator";
-
-type tValidatorProps = {
-  validator: any;
-};
-
-const getValidatorState = (state?: string, conclusion?: string) => {
-  switch (state) {
-    case "queued": {
-      return (
-        <Tooltip message="Queued" nonInteractiveTrigger>
-          <Icon icon={"mdi:timer-sand-complete"} className="text-yellow-500 dark:text-yellow-400" />
-        </Tooltip>
-      );
-    }
-    case "in_progress": {
-      return (
-        <Tooltip message="In progress" nonInteractiveTrigger>
-          <Icon
-            icon={"mdi:clock-time-four-outline"}
-            className="text-yellow-500 dark:text-yellow-400"
-          />
-        </Tooltip>
-      );
-    }
-    case "completed": {
-      if (conclusion === "success") {
-        return (
-          <Tooltip message="Success" nonInteractiveTrigger>
-            <Icon
-              icon={"mdi:check-circle-outline"}
-              className="text-green-500 dark:text-green-400"
-              data-testid="validator-success"
-            />
-          </Tooltip>
-        );
-      }
-
-      if (conclusion === "failure") {
-        return (
-          <Tooltip message="Failure" nonInteractiveTrigger>
-            <Icon icon={"mdi:warning"} className="text-red-500 dark:text-red-400" />
-          </Tooltip>
-        );
-      }
-
-      return (
-        <Tooltip message="Unknown" nonInteractiveTrigger>
-          <Icon
-            icon={"mdi:warning-circle-outline"}
-            className="text-yellow-500 dark:text-yellow-400"
-          />
-        </Tooltip>
-      );
-    }
-    default: {
-      return null;
-    }
-  }
-};
-
-export const Validator = ({ validator }: tValidatorProps) => {
-  const { id, display_label, started_at, completed_at, conclusion, state } = validator;
-  const isArtifactValidator = validator.__typename === ARTIFACT_VALIDATOR_KIND;
-  const artifactDefinition = isArtifactValidator ? validator.definition?.node : null;
-
-  const columns = [
-    {
-      name: "id",
-      label: "ID",
-    },
-    {
-      name: "display_label",
-      label: "Name",
-    },
-    {
-      name: "started_at",
-      label: "Started at",
-    },
-    {
-      name: "completed_at",
-      label: "Completed at",
-    },
-    {
-      name: "conclusion",
-      label: "Conclusion",
-    },
-    {
-      name: "state",
-      label: "State",
-    },
-    ...(artifactDefinition ? [{ name: "definition", label: "Definition" }] : []),
-  ];
-
-  const row = {
-    values: {
-      id,
-      display_label,
-      started_at: <DateDisplay date={started_at.value} />,
-      completed_at: <DateDisplay date={completed_at.value} />,
-      conclusion: conclusion.value,
-      state: state.value,
-      ...(artifactDefinition
-        ? {
-            definition: (
-              <Link to={getObjectDetailsUrl("CoreArtifactDefinition", artifactDefinition.id)}>
-                {artifactDefinition.display_label}
-              </Link>
-            ),
-          }
-        : {}),
-    },
-  };
-
-  const title = (
-    <div className="flex items-center gap-2">
-      {getValidatorState(state?.value, conclusion?.value)}
-      <span>{display_label}</span>
-      <span className="font-normal">-</span>
-      <DurationDisplay date={started_at.value} endDate={completed_at.value} />
-
-      {artifactDefinition && (
-        <Tooltip message={`Open Artifact Definition: ${artifactDefinition.display_label}`}>
-          <Link
-            to={getObjectDetailsUrl("CoreArtifactDefinition", artifactDefinition.id)}
-            onClick={(e) => e.stopPropagation()}
-            className="text-subtle-muted hover:text-subtle"
-          >
-            <Icon icon="mdi:open-in-new" />
-          </Link>
-        </Tooltip>
-      )}
-
-      <PopoverTrigger>
-        <InfoButton className="ml-auto" />
-
-        <Popover>
-          <List columns={columns} row={row} />
-        </Popover>
-      </PopoverTrigger>
-    </div>
-  );
-
+function RowStatus({
+  running,
+  isStarting,
+  failed,
+}: {
+  running: boolean;
+  isStarting: boolean;
+  failed: number;
+}) {
+  if (running) return <span className="shrink-0 text-foreground-muted text-xs">Running</span>;
+  if (isStarting) return <span className="shrink-0 text-foreground-muted text-xs">Starting…</span>;
+  if (failed === 0) return null;
   return (
-    <Accordion title={title} className="rounded-md bg-content p-2" data-testid="validator">
-      <ValidatorDetails id={id} />
-    </Accordion>
+    <Badge variant="red" className="shrink-0 tabular-nums">
+      {formatNumberDisplay(failed)}
+      <span className="sr-only"> failed</span>
+    </Badge>
   );
-};
+}
+
+export function ValidatorListItem({
+  validator,
+  isStarting,
+  selected,
+  onSelect,
+  actions,
+}: {
+  validator: ValidatorItem;
+  /** A run was requested and the backend has not queued it yet. */
+  isStarting: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  actions: ScopeAction[];
+}) {
+  const failed = failedCountOf(validator);
+  const running = isValidatorRunning(validator);
+  const name = nameOf(validator);
+  return (
+    <li
+      className={classNames(
+        "group/item flex min-w-0 items-center rounded-md pr-1",
+        selected
+          ? "bg-active-surface text-active"
+          : "focus-within:bg-content-strong hover:bg-content-strong"
+      )}
+    >
+      <button
+        type="button"
+        aria-current={selected ? "true" : undefined}
+        onClick={onSelect}
+        className={classNames(
+          "flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left",
+          FOCUS_RING
+        )}
+      >
+        <ValidatorStateIcon validator={validator} isStarting={isStarting} />
+        <span className="min-w-0 flex-1 truncate font-medium" title={name}>
+          {name}
+        </span>
+        <RowStatus running={running} isStarting={isStarting} failed={failed} />
+      </button>
+      <HoverReveal group="item" showOnTouch={selected}>
+        <ActionsMenu actions={actions} label={`Actions for ${name}`} />
+      </HoverReveal>
+    </li>
+  );
+}

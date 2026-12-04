@@ -1,126 +1,185 @@
-import { Button } from "@infrahub/ui";
-import { useAtomValue } from "jotai";
-import { useParams } from "react-router";
-import { toast } from "react-toastify";
+import { Cell, Pie, PieChart, Tooltip, type TooltipContentProps } from "recharts";
+import type { NameType, ValueType } from "recharts/types/component/DefaultTooltipContent";
+import { sumBy } from "remeda";
 
-import { queryClient } from "@/shared/api/rest/client";
-import { Retry } from "@/shared/components/buttons/retry";
-import { PieChart } from "@/shared/components/display/pie-chart";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
-import { ALERT_TYPES, Alert } from "@/shared/components/ui/alert";
+import { Col, Row } from "@/shared/components/container";
+import { Icon } from "@/shared/components/display/icon";
 import { classNames } from "@/shared/utils/common";
 
-import { useAuth } from "@/entities/authentication/ui/auth-provider";
-import { VALIDATIONS_ENUM_MAP, VALIDATOR_OBJECT } from "@/entities/diff/domain/model/check";
-import { CHECKS_LABEL } from "@/entities/diff/ui/checks/checks-labels";
-import { proposedChangeValidatorsKeys } from "@/entities/diff/ui/queries/diff.query-keys";
-import { useRunCheckMutation } from "@/entities/diff/ui/queries/run-check.mutation";
-import { getValidatorsStats } from "@/entities/proposed-changes/ui/checks";
-import { genericSchemasAtom } from "@/entities/schema/stores/schema.atom";
-import { schemaKindLabelState } from "@/entities/schema/stores/schemaKindLabel.atom";
+import { CATEGORIES, KIND_LABELS, VALIDATOR_KINDS } from "@/entities/diff/domain/model/check";
+import {
+  failedCountOf,
+  hasFailedToRun,
+  hasPassed,
+  isValidatorRunning,
+} from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
-type ChecksSummaryProps = {
-  validators: any[];
-  isLoading: boolean;
+import { GuardedButton, RunningIcon, StateIcon } from "./checks-actions";
+import { bannerText, plural } from "./checks-text";
+import type { useCheckActions } from "./use-check-actions";
+
+type Slice = { name: string; value: number; word?: string; className?: string };
+
+const EMPTY = "Empty";
+
+const pieData = (validators: ValidatorItem[]): Slice[] => {
+  if (validators.length === 0) return [{ name: EMPTY, value: 1 }];
+  const count = (fn: (v: ValidatorItem) => boolean) => validators.filter(fn).length;
+  const success = count(hasPassed);
+  const running = count(isValidatorRunning);
+  const failure = validators.length - success - running;
+  return [
+    { name: "Success", word: "passed", value: success, className: "text-success-strong" },
+    { name: "In progress", word: "running", value: running, className: "text-warning-strong" },
+    { name: "Failure", word: "failed", value: failure, className: "text-danger-strong" },
+  ].filter((slice) => slice.value > 0);
 };
 
-export const ChecksSummary = (props: ChecksSummaryProps) => {
-  const { isLoading, validators } = props;
+/** Text equivalent of a chart, for screen readers: "Artifact checks: 1 passed, 2 failed". */
+const pieLabel = (type: string, data: Slice[]) => {
+  const parts = data.filter((d) => d.word).map((d) => `${d.value} ${d.word}`);
+  return `${type} checks: ${parts.length > 0 ? parts.join(", ") : "none"}`;
+};
 
-  const { proposedChangeId } = useParams();
-  const schemaKindLabel = useAtomValue(schemaKindLabelState);
-  const schemaList = useAtomValue(genericSchemasAtom);
-  const { isAuthenticated } = useAuth();
-  const { mutate, isPending } = useRunCheckMutation();
-
-  const schemaData = schemaList.find((s) => s.kind === VALIDATOR_OBJECT);
-
-  const validatorKinds = schemaData?.used_by ?? [];
-
-  const validatorsCount = validatorKinds.reduce((acc, kind) => {
-    const relatedValidators = validators.filter((validator: any) => validator.__typename === kind);
-
-    return { ...acc, [kind]: getValidatorsStats(relatedValidators) };
-  }, {});
-
-  const handleRetry = async (validator: string) => {
-    mutate(
-      {
-        proposedChangeId: proposedChangeId!,
-        checkType: VALIDATIONS_ENUM_MAP[validator]!,
-      },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({
-            queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(proposedChangeId!),
-          });
-          toast(<Alert type={ALERT_TYPES.SUCCESS} message="Checks are running" />);
-        },
-      }
-    );
-  };
-
-  const canRetry = (stats: any) => {
-    // Can't retry if there is no check
-    if (!stats.length) return false;
-
-    // Can't retry if it's empty
-    if (stats.length === 1 && stats.find((stat: any) => stat.name === CHECKS_LABEL.EMPTY)) {
-      return false;
-    }
-
-    // Can retry if there is no in progress check
-    return !stats.find((stat: any) => stat.name === CHECKS_LABEL.IN_PROGRESS && !!stat.value);
-  };
-
+const renderTooltip = ({ payload }: TooltipContentProps<ValueType, NameType>) => {
+  const data = payload?.[0];
+  if (!data || data.name === EMPTY) return null;
   return (
-    <div className="m-4 flex justify-center" data-testid="checks-summary">
-      <div className="relative flex flex-col-reverse items-center">
-        <div className="flex items-center justify-between p-2 lg:absolute lg:top-1/2 lg:-left-28 lg:-translate-y-1/2 lg:transform">
-          <Button
-            onPress={() => handleRetry("all")}
-            isDisabled={!isAuthenticated}
-            variant="ghost"
-            className="gap-1 data-hovered:bg-highlight"
-          >
-            Retry all
-            <Retry isLoading={isPending || isLoading} isDisabled={isPending || isLoading} />
-          </Button>
-        </div>
-
-        <div className="flex">
-          {!Object.entries(validatorsCount).length && <LoadingIndicator />}
-
-          {Object.entries(validatorsCount).map(([kind, data]: [string, any]) => (
-            <div key={kind} className="flex items-center justify-center gap-2 p-2">
-              <div className={"group relative flex flex-col items-center"}>
-                <PieChart data={data} />
-
-                <div className="flex h-6 items-center justify-center">
-                  <span
-                    className={classNames(
-                      "text-xs",
-                      canRetry(data) && "absolute text-xs group-hover:invisible"
-                    )}
-                  >
-                    {(schemaKindLabel[kind] ?? kind)?.replace("Validator", "").trim()}
-                  </span>
-
-                  {canRetry(data) && (
-                    <div className="invisible absolute group-hover:visible">
-                      <Retry
-                        isLoading={isPending || isLoading || !!data.inProgress}
-                        isDisabled={!canRetry(data)}
-                        onClick={() => canRetry(data) && handleRetry(kind)}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className="z-50 rounded-md bg-surface p-2 text-xs">
+      {data.name}: {data.value}
     </div>
   );
 };
+
+/** One image per check type with a text equivalent, and no keyboard stop, because the chart has no action. */
+function ChecksPie({ data, label }: { data: Slice[]; label: string }) {
+  return (
+    <div role="img" aria-label={label} className="relative">
+      <PieChart width={100} height={60} accessibilityLayer={false}>
+        <Pie
+          data={data}
+          dataKey="value"
+          outerRadius={30}
+          innerRadius={20}
+          startAngle={90}
+          endAngle={-270}
+          rootTabIndex={-1}
+        >
+          {data.map((entry) => (
+            <Cell
+              key={entry.name}
+              className={
+                entry.className
+                  ? classNames("fill-current stroke-current", entry.className)
+                  : "fill-surface stroke-none"
+              }
+            />
+          ))}
+        </Pie>
+        <Tooltip content={renderTooltip} />
+      </PieChart>
+    </div>
+  );
+}
+
+export function ChecksPies({ validators }: { validators: ValidatorItem[] }) {
+  return (
+    <Row className="m-4 flex-wrap justify-center gap-0">
+      {VALIDATOR_KINDS.map((kind) => {
+        const data = pieData(validators.filter((v) => v.__typename === kind));
+        return (
+          <Col key={kind} className="items-center gap-0 p-2">
+            <ChecksPie data={data} label={pieLabel(KIND_LABELS[kind], data)} />
+            <span aria-hidden="true" className="text-xs">
+              {KIND_LABELS[kind]}
+            </span>
+          </Col>
+        );
+      })}
+    </Row>
+  );
+}
+
+export function ChecksSummary({
+  validators,
+  actions,
+}: {
+  validators: ValidatorItem[];
+  actions: ReturnType<typeof useCheckActions>;
+}) {
+  const { summary, tracker, blocked } = actions;
+  const totalFailed = sumBy(validators, failedCountOf);
+  const retryingCount = sumBy(tracker.started, (run) => run.checkCount);
+  const failedByCategory = CATEGORIES.map((category) => ({
+    label: category.label,
+    count: sumBy(
+      validators.filter((v) => category.kinds.includes(v.__typename)),
+      failedCountOf
+    ),
+  })).filter((group) => group.count > 0);
+  const banner = bannerText({
+    hasValidators: validators.length > 0,
+    checkCount: sumBy(validators, (v) => v.checks.count),
+    failedByCategory,
+    failedToRunCount: validators.filter(hasFailedToRun).length,
+    retryingCount,
+    waitingCount: totalFailed - summary.retryableCount,
+    isStarting: tracker.hasUnstarted,
+    isRunning: validators.some(isValidatorRunning),
+    blocked,
+  });
+
+  return (
+    <Row className="mx-4 mb-3 flex-wrap gap-x-4 gap-y-2 rounded-md bg-content px-4 py-3">
+      <Row className="min-w-72 flex-1 gap-3">
+        <StateIcon tone={banner.tone} />
+        {/* Two lines tall in every state, so the list does not move while checks are retried. */}
+        <Col className="min-h-10 justify-center gap-0">
+          <p className="font-semibold tabular-nums">{banner.headline}</p>
+          {banner.details && (
+            <p className="text-foreground-muted text-xs tabular-nums">{banner.details}</p>
+          )}
+        </Col>
+      </Row>
+      {(totalFailed > 0 || retryingCount > 0) && (
+        <GuardedButton
+          variant="outline"
+          size="sm"
+          className="min-w-40"
+          reason={summary.retryReason}
+          isPending={summary.isRetryPending}
+          aria-label={
+            summary.retryableCount > 0
+              ? `Retry ${plural(summary.retryableCount, "failed check", "failed checks")}`
+              : undefined
+          }
+          onPress={summary.retry}
+        >
+          {summary.retryableCount === 0 && retryingCount > 0 ? (
+            <>
+              <RunningIcon />
+              Retrying…
+            </>
+          ) : (
+            <>
+              <Icon icon="mdi:reload" />
+              {summary.retryLabel}
+            </>
+          )}
+        </GuardedButton>
+      )}
+      <GuardedButton
+        variant="primary"
+        size="sm"
+        reason={summary.runAllReason}
+        isPending={summary.isRunAllPending}
+        aria-label="Run all checks again"
+        onPress={summary.runAll}
+      >
+        <Icon icon="mdi:play" />
+        Run all
+      </GuardedButton>
+    </Row>
+  );
+}

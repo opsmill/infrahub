@@ -1,51 +1,261 @@
+import { Popover, PopoverTrigger, Tooltip } from "@infrahub/ui";
+import React from "react";
+
+import { InfoButton } from "@/shared/components/buttons/info-button";
+import { Col, Row } from "@/shared/components/container";
+import { DateDisplay } from "@/shared/components/display/date-display";
+import { DurationDisplay } from "@/shared/components/display/duration-display";
+import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
+import { List } from "@/shared/components/table/list";
+import { Badge } from "@/shared/components/ui/badge";
+import { Link } from "@/shared/components/ui/link";
 import { Pagination } from "@/shared/components/ui/pagination";
 import usePagination from "@/shared/hooks/usePagination";
+import { formatNumberDisplay } from "@/shared/utils/number";
 
+import { KIND_LABELS } from "@/entities/diff/domain/model/check";
+import {
+  failedCountOf,
+  hasFailedToRun,
+  hasId,
+  isArtifactValidator,
+  isValidatorRunning,
+} from "@/entities/diff/domain/rules/check";
+import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-details";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 import { useGetValidatorDetails } from "@/entities/diff/ui/queries/get-validator-details.query";
+import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 
-import { Check } from "./check";
+import { CheckCard } from "./check";
+import { ActionsMenu, type ScopeAction } from "./checks-actions";
+import { nameOf, plural } from "./checks-text";
+import type { RunState } from "./use-run-tracker";
+import { ValidatorStateIcon } from "./validator";
 
-type tValidatorDetails = {
-  id: string;
-};
+const INFO_COLUMNS = [
+  { name: "id", label: "ID" },
+  { name: "display_label", label: "Name" },
+  { name: "started_at", label: "Started at" },
+  { name: "completed_at", label: "Completed at" },
+  { name: "duration", label: "Duration" },
+  { name: "conclusion", label: "Conclusion" },
+  { name: "state", label: "State" },
+];
 
-export const ValidatorDetails = ({ id }: tValidatorDetails) => {
-  const paginationKey = `validator-checks-${id}`;
+function ValidatorInfo({ validator }: { validator: ValidatorItem }) {
+  const startedAt = validator.started_at?.value;
+  const completedAt = validator.completed_at?.value;
+  return (
+    <PopoverTrigger>
+      <InfoButton aria-label={`Details of ${nameOf(validator)}`} />
+      <Popover>
+        <List
+          columns={INFO_COLUMNS}
+          row={{
+            values: {
+              id: validator.id,
+              display_label: validator.display_label,
+              started_at: startedAt ? <DateDisplay date={startedAt} /> : null,
+              completed_at: completedAt ? <DateDisplay date={completedAt} /> : null,
+              duration: startedAt ? (
+                <DurationDisplay date={startedAt} endDate={completedAt ?? undefined} />
+              ) : null,
+              conclusion: validator.conclusion?.value,
+              state: validator.state?.value,
+            },
+          }}
+        />
+      </Popover>
+    </PopoverTrigger>
+  );
+}
+
+function ValidatorHeader({
+  validator,
+  isStarting,
+  actions,
+}: {
+  validator: ValidatorItem;
+  isStarting: boolean;
+  actions: ScopeAction[];
+}) {
+  const name = nameOf(validator);
+  const failed = failedCountOf(validator);
+  const running = isValidatorRunning(validator);
+  const definition = isArtifactValidator(validator) ? validator.definition?.node : undefined;
+  const definitionLabel = `Open the artifact definition ${definition?.display_label ?? ""}`;
+  return (
+    <Row className="min-h-12 flex-wrap gap-x-2 gap-y-1 border-b p-2">
+      <h2 className="flex min-w-0 flex-1 basis-64 items-center gap-2 font-semibold">
+        <ValidatorStateIcon validator={validator} isStarting={isStarting} />
+        <span className="wrap-anywhere min-w-0">{name}</span>
+        {running && <span className="sr-only">(running)</span>}
+      </h2>
+      <Row className="ml-auto min-w-0 flex-wrap justify-end gap-x-2 gap-y-1">
+        <span className="min-w-0 truncate text-foreground-muted text-xs tabular-nums">
+          {KIND_LABELS[validator.__typename]} check
+          {running && " · Running…"}
+          {!running && isStarting && " · Starting…"}
+          {!running &&
+            !isStarting &&
+            isArtifactValidator(validator) &&
+            ` · ${plural(validator.checks.count, "artifact", "artifacts")}`}
+        </span>
+        {definition?.id && (
+          <Tooltip message={definitionLabel}>
+            <Link
+              to={getObjectDetailsUrl("CoreArtifactDefinition", definition.id)}
+              aria-label={definitionLabel}
+              className="text-subtle-muted hover:text-subtle"
+            >
+              <Icon icon="mdi:open-in-new" />
+            </Link>
+          </Tooltip>
+        )}
+        {failed > 0 && (
+          <Badge variant="red" className="shrink-0 tabular-nums">
+            {formatNumberDisplay(failed)} failed
+          </Badge>
+        )}
+        <ValidatorInfo validator={validator} />
+        <ActionsMenu actions={actions} label={`Actions for ${name}`} />
+      </Row>
+    </Row>
+  );
+}
+
+const LOADING = "Loading the latest results…";
+
+function EmptyChecks({ validator, isStarting }: { validator: ValidatorItem; isStarting: boolean }) {
+  if (isStarting || isValidatorRunning(validator)) {
+    return <NoDataFound title="No results yet" message="The results show here as the run goes." />;
+  }
+  if (hasFailedToRun(validator)) {
+    return (
+      <NoDataFound
+        title="No result recorded"
+        message="This check failed without recording a result. Run all in its menu runs it again."
+      />
+    );
+  }
+  return <NoDataFound message="No checks found." />;
+}
+
+function ValidatorChecks({
+  validator,
+  isStarting,
+  runCount,
+  checkAction,
+  runStateOf,
+}: {
+  validator: ValidatorItem;
+  isStarting: boolean;
+  runCount: number;
+  checkAction: (check: CheckItem) => ScopeAction | undefined;
+  runStateOf: (check: CheckItem) => RunState | undefined;
+}) {
+  const paginationKey = `validator-checks-${validator.id}`;
   const [pagination] = usePagination({ urlKey: paginationKey });
+  const running = isValidatorRunning(validator);
+  const pageKey = `${pagination?.offset ?? 0}:${pagination?.limit ?? ""}:${runCount}`;
+  // After a card action, the page keeps its checks, so the retried check stays where the engineer pressed Retry
+  // instead of moving to another page when it passes.
+  const [pinned, setPinned] = React.useState<{ pageKey: string; ids: string[] }>();
+  const pinnedIds = pinned?.pageKey === pageKey ? pinned.ids : undefined;
 
-  const {
-    isLoading,
-    error,
-    data: validator,
-  } = useGetValidatorDetails({
-    ids: [id],
-    checksOffset: pagination?.offset,
-    checksLimit: pagination?.limit,
-  });
+  const { isPending, isPlaceholderData, data } = useGetValidatorDetails(
+    pinnedIds
+      ? { ids: [validator.id], checkIds: pinnedIds }
+      : { ids: [validator.id], checksOffset: pagination?.offset, checksLimit: pagination?.limit },
+    { isRunning: running, revision: validator.completed_at?.value ?? "" }
+  );
 
-  if (isLoading) {
-    return <LoadingIndicator className="p-4" />;
+  if (isPending) return <LoadingIndicator className="p-4" />;
+  if (!data) {
+    return <ErrorScreen message="The checks could not be loaded. Reload the page to try again." />;
   }
 
-  if (error) {
-    return <ErrorScreen message="Something went wrong when fetching the validator details." />;
+  const checks = (data.checks.edges ?? []).map((edge) => edge?.node).filter(hasId);
+  if (checks.length === 0) {
+    return (
+      <Col className="gap-0">
+        <EmptyChecks validator={validator} isStarting={isStarting} />
+        {validator.checks.count > 0 && (
+          <Pagination count={validator.checks.count} urlKey={paginationKey} />
+        )}
+      </Col>
+    );
   }
+
+  const position = (check: CheckItem) => {
+    const index = pinnedIds?.indexOf(check.id) ?? -1;
+    return index === -1 ? checks.length : index;
+  };
+  const withPinnedPage = (action?: ScopeAction): ScopeAction | undefined =>
+    action && {
+      ...action,
+      // The cards of the previous page or run stay on screen while the next ones load, with out-of-date actions.
+      reason: action.reason ?? (isPlaceholderData ? LOADING : undefined),
+      onPress: () => {
+        if (!pinnedIds) {
+          setPinned({ pageKey, ids: checks.map((check) => check.id) });
+        }
+        action.onPress();
+      },
+    };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <div className="grid min-w-0 grid-cols-1 gap-4 p-2 2xl:grid-cols-2">
-        {validator?.checks?.edges?.map(({ node }) =>
-          node?.id ? <Check key={node.id} id={node.id} /> : null
-        )}
-
-        {!validator?.checks?.edges?.length && <NoDataFound message="No checks found." />}
+    <Col className="gap-0">
+      <div className="grid min-w-0 grid-cols-1 gap-2 p-2 2xl:grid-cols-2">
+        {[...checks]
+          .sort((a, b) => position(a) - position(b))
+          .map((check) => (
+            <CheckCard
+              key={check.id}
+              check={check}
+              isRunning={running}
+              runState={runStateOf(check)}
+              action={withPinnedPage(checkAction(check))}
+            />
+          ))}
       </div>
-      {!!validator?.checks?.edges?.length && (
-        <Pagination count={validator?.checks?.count} urlKey={paginationKey} />
-      )}
-    </div>
+      <Pagination count={validator.checks.count} urlKey={paginationKey} />
+    </Col>
   );
-};
+}
+
+/** `runCount` grows with each run started outside a card, so a page kept after a card action is released. */
+export function ValidatorDetails({
+  validator,
+  runCount,
+  isStarting,
+  actions,
+  checkAction,
+  runStateOf,
+}: {
+  validator: ValidatorItem;
+  runCount: number;
+  isStarting: boolean;
+  actions: ScopeAction[];
+  checkAction: (check: CheckItem) => ScopeAction | undefined;
+  runStateOf: (check: CheckItem) => RunState | undefined;
+}) {
+  return (
+    <section
+      className="min-w-0 flex-1 rounded-md bg-content lg:self-start"
+      aria-label={nameOf(validator)}
+    >
+      <ValidatorHeader validator={validator} isStarting={isStarting} actions={actions} />
+      <ValidatorChecks
+        validator={validator}
+        isStarting={isStarting}
+        runCount={runCount}
+        checkAction={checkAction}
+        runStateOf={runStateOf}
+      />
+    </section>
+  );
+}

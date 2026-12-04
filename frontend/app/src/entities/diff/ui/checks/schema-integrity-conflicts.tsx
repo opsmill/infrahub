@@ -1,13 +1,11 @@
-import type { CoreDataCheck } from "@/shared/api/graphql/generated/types";
+import { isSchemaConflict, SchemaConflict } from "./schema-conflict";
 
-import { SchemaConflict } from "./schema-conflict";
-
-export const SchemaIntegrityConflicts = ({ conflicts }: Pick<CoreDataCheck, "conflicts">) => {
+export const SchemaIntegrityConflicts = ({ conflicts }: { conflicts: unknown[] }) => {
   return (
     <div className="rounded-md border bg-content p-2">
-      {conflicts?.value?.map((conflict: any) => {
-        return <SchemaConflict key={conflict.id} {...conflict} />;
-      })}
+      {conflicts.filter(isSchemaConflict).map((conflict) => (
+        <SchemaConflict key={conflict.id} {...conflict} />
+      ))}
     </div>
   );
 };

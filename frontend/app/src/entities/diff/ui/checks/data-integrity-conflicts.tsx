@@ -1,12 +1,11 @@
-import type { CoreDataCheck } from "@/shared/api/graphql/generated/types";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
 import { useProposedChange } from "@/entities/proposed-changes/ui/hooks/use-proposed-change";
 
-import { DataConflict } from "./data-conflict";
+import { DataConflict, isDataConflict } from "./data-conflict";
 
-export const DataIntegrityConflicts = ({ conflicts }: Pick<CoreDataCheck, "conflicts">) => {
+export const DataIntegrityConflicts = ({ conflicts }: { conflicts: unknown[] }) => {
   const proposedChange = useProposedChange();
 
   return (
@@ -23,9 +22,9 @@ export const DataIntegrityConflicts = ({ conflicts }: Pick<CoreDataCheck, "confl
       </div>
 
       <div>
-        {conflicts?.value?.map((conflict: any) => {
-          return <DataConflict key={conflict.id} {...conflict} />;
-        })}
+        {conflicts.filter(isDataConflict).map((conflict) => (
+          <DataConflict key={conflict.id} {...conflict} />
+        ))}
       </div>
     </div>
   );
