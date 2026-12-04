@@ -100,8 +100,10 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
 ## Destination schema metadata
 
 The schema hash and `schema_changed_at` are plain properties of the destination `Branch` vertex, so
-the range rollback does not revert them. Every process reloads its schema registry when its cached
-hash differs from the stored one, so the stored hash must always describe the stored schema.
+the range rollback does not revert them. A process returns its cached branch without reading the
+stored hash; its registry refresh (`tasks/registry.py::refresh_branches`, run on a schedule and on a
+refresh message) reloads the schema when the cached hash differs from the stored one. So the stored
+hash must always describe the stored schema.
 
 - **Capture.** Once it holds the graph lock, which includes the schema lock, the merge captures the
   destination from the database (`_capture_pre_merge_state`), reloading the schema when the stored

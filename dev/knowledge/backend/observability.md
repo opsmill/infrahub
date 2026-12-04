@@ -301,7 +301,7 @@ dashboards, including how to regenerate the standalone observability Compose fil
 | How new root traces are sampled | `backend/infrahub/trace.py::RatioSampler` |
 | Tracing in the Compose file of the observability stack | `development/docker-compose-observability-tracing.yml`, then regenerate the standalone file |
 | Which span attributes are masked | `backend/infrahub/masking.py::MASKING_RULES` |
-| Which request paths of a task worker record no span | `backend/infrahub/workers/infrahub_async.py::PREFECT_WORKER_HEALTHCHECK_PATH` |
+| Which request paths of a task worker record no span | `backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync.setup`, the `excluded_server_paths` argument |
 | Log processors | `backend/infrahub/log.py::configure_logging` |
 | How API server processes share metric files | `backend/infrahub/serve/gunicorn_config.py` |
 | A new gauge | Its module, with a `multiprocess_mode`, and the module list in `backend/tests/unit/test_metrics_multiprocess.py` |
