@@ -970,3 +970,39 @@ async def test_schema_load_keeps_a_schema_another_process_stored(
     assert registry.get_branch_from_registry(branch=default_branch.name).active_schema_hash.main == (
         stored_schema.get_hash()
     )
+
+
+async def test_schema_load_keeps_a_schema_another_process_stored_once_its_cached_branch_was_replaced(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+) -> None:
+    """A load keeps a stored schema change when the process cached the stored branch but not the stored schema."""
+    with client:
+        await store_the_registry_schema(db=db, branch=registry.get_branch_from_registry(branch=default_branch.name))
+        cached_main_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+        await load_schema_on_branch(
+            db=db,
+            branch=registry.get_branch_from_registry(branch=default_branch.name),
+            schema=SchemaRoot(**lab_node_schema(name="Xnet")),
+        )
+        # The process handling the load has the previous schema, but a branch update cached the stored branch.
+        registry.schema.set_schema_branch(name=default_branch.name, schema=cached_main_schema)
+        registry.refresh_cached_branch(await Branch.get_by_name(db=db, name=default_branch.name))
+
+        response = client.post(
+            "/api/schema/load", headers=admin_headers, json={"schemas": [lab_node_schema(name="Ynet")]}
+        )
+
+    assert response.status_code == 200, response.text
+    stored_main = await Branch.get_by_name(db=db, name=default_branch.name)
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=stored_main)
+    assert lab_node_names(stored_schema) == {"LabXnet", "LabYnet"}
+    assert stored_main.active_schema_hash.main == stored_schema.get_hash()
+    registry_schema = registry.schema.get_schema_branch(name=default_branch.name)
+    assert lab_node_names(registry_schema) == {"LabXnet", "LabYnet"}
+    assert registry_schema.get_hash() == stored_schema.get_hash()
