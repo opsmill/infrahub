@@ -37,7 +37,6 @@ function buildFieldSchema(name: string, label: string, choices?: Choice[]): Attr
 /** The task fields shown as columns; the request filters on `<name>__value` for each one it accepts. */
 export function getTaskFieldSchemas(branchNames: string[]) {
   return {
-    title: buildFieldSchema("title", "Title"),
     branch: buildFieldSchema(
       "branch",
       "Branch",

@@ -1,13 +1,17 @@
+import { LinkButton, Tooltip } from "@infrahub/ui";
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 
 import { DateDisplay } from "@/shared/components/display/date-display";
+import { Icon } from "@/shared/components/display/icon";
 import { InlineDisplay } from "@/shared/components/display/inline-display";
-import { COLUMN_MAX_WIDTH } from "@/shared/components/table/style";
+import { COLUMN_MAX_WIDTH, cellHeaderStyle, cellsStyle } from "@/shared/components/table/style";
 import { TableCell } from "@/shared/components/table/table-cell";
 import { Id } from "@/shared/components/ui/id";
 import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
+import { classNames } from "@/shared/utils/common";
 
+import { StickyLeftCell } from "@/entities/nodes/object/ui/object-table/cells/style";
 import { TableColumnHeader } from "@/entities/nodes/object/ui/object-table/cells/table-column-header";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import type { AttributeSchema } from "@/entities/schema/domain/model/schema";
@@ -41,14 +45,8 @@ export function getTaskListColumns({
   return [
     columnHelper.display({
       id: "title",
-      header: () => <TaskColumnHeader columnSchema={fields.title} isDisabled />,
-      cell: ({ row }) => (
-        <TableCell role="cell" data-testid={`task-title-cell-${row.original.id}`}>
-          <Link to={getTaskUrl(row.original.id)} className="truncate" title={row.original.title}>
-            {row.original.title}
-          </Link>
-        </TableCell>
-      ),
+      header: () => <TaskIdentifierHeader role="columnheader" />,
+      cell: ({ row }) => <TaskTitleCell task={row.original} href={getTaskUrl(row.original.id)} />,
     }),
     columnHelper.display({
       id: "branch",
@@ -110,6 +108,33 @@ export function getTaskListColumns({
       ),
     }),
   ];
+}
+
+// The task list has no bulk action, so its identifier column has no selection checkbox.
+function TaskIdentifierHeader({ role }: { role: React.AriaRole }) {
+  return (
+    <div role={role} className={classNames(cellsStyle, cellHeaderStyle, "left-0 z-10")}>
+      <Icon icon="mdi:shield-check" className="text-subtle-muted" />
+      <span className="truncate">Task</span>
+    </div>
+  );
+}
+
+function TaskTitleCell({ task, href }: { task: TaskListRow; href: string }) {
+  return (
+    <StickyLeftCell role="cell" data-testid={`task-title-cell-${task.id}`}>
+      <Tooltip message={task.title}>
+        <LinkButton
+          variant="ghost"
+          size="sm"
+          href={href}
+          className="-mx-1 min-w-0 shrink rounded-xl px-2 text-accent hover:underline"
+        >
+          <span className="truncate">{task.title}</span>
+        </LinkButton>
+      </Tooltip>
+    </StickyLeftCell>
+  );
 }
 
 interface TaskColumnHeaderProps {
