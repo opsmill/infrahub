@@ -1,0 +1,21 @@
+backend/tests/component/api/test_40_schema.py
+  s_186cd9e54ad7af::t_2fdd4eef0ca24f 28-33,909,911,917,923,927
+backend/tests/helpers/schema_load.py
+  s_186cd9e54ad7af::t_2d5601223a4557 3,14,50-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2655da1497f4995e780e56c9fbb0cfdd55e4d95",
+  "prompts": {},
+  "sessions": {
+    "s_186cd9e54ad7af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e33e7db4-4d98-42d3-91f2-13d13fe6e622",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
