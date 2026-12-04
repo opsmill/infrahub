@@ -50,8 +50,10 @@ function formatUtilization(utilization: number | null): string {
 }
 
 function formatAllocatedTileName(child: TreeMapChild): string {
-  const name = `${child.cidr}, ${formatUtilization(child.utilization)}`;
-  return child.isPool ? `${name}, pool` : name;
+  const parts = [child.cidr, formatUtilization(child.utilization)];
+  if (child.isPool) parts.push("pool");
+  if (child.description) parts.push(child.description);
+  return parts.join(", ");
 }
 
 function formatMemberCount(child: TreeMapChild): string {

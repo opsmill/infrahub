@@ -267,6 +267,40 @@ describe("IpPrefixTreeMapTile", () => {
     await expect.element(component.getByText("Interconnections")).not.toBeVisible();
   });
 
+  it("includes the description in the accessible name of an allocated tile", async () => {
+    // GIVEN a pool prefix with a description
+    const rect = generateTreeMapRect({
+      tile: generateAllocatedTile({
+        child: {
+          cidr: "10.1.0.0/16",
+          utilization: 0,
+          isPool: true,
+          description: "Interconnections",
+        },
+      }),
+    });
+
+    // WHEN
+    const component = await render(
+      <IpPrefixTreeMapTile
+        rect={rect}
+        parent={PARENT}
+        permission={PERMISSION_ALLOW_ALL}
+        onCreateFromFreeBlock={noop}
+      />
+    );
+
+    // THEN screen readers hear the pool status and the description
+    await expect
+      .element(
+        component.getByRole("link", {
+          name: "10.1.0.0/16, 0% utilized, pool, Interconnections",
+          exact: true,
+        })
+      )
+      .toBeInTheDocument();
+  });
+
   it.each([0, 50, 100])("names an allocated tile at %d percent utilized", async (utilization) => {
     // GIVEN
     const rect = generateTreeMapRect({
