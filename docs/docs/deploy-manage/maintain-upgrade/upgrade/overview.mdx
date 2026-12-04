@@ -12,7 +12,7 @@ Upgrading Infrahub involves pulling the latest container images, running databas
 
 **Backup first**: Even though a smooth migration is anticipated, we strongly recommend creating a backup before upgrading. See [Backup and restore](../database-backup/backup-and-restore.mdx).
 
-**Open branches**: Run `infrahub upgrade --check` before you start. It reports the branches the upgrade will rebase, so a branch that needs attention first can be resolved or deleted instead of failing during the upgrade.
+**Open branches**: Run `infrahub upgrade --check` before you start. It lists the open branches that will need a rebase after the upgrade. Only `infrahub upgrade --rebase-branches` runs the rebase during the upgrade. The check does not predict which branches will fail to rebase. Merge or delete branches you no longer need before you upgrade. The upgrade does not rebase merged or deleted branches, so it has fewer branches to process.
 
 **Release notes**: Review the [release notes](../../../release-notes/infrahub/) for any version-specific upgrade instructions. In Infrahub 1.2 and later, the upgrade process was streamlined with a unified upgrade command. For earlier versions, refer to the release notes for specific instructions.
 
@@ -178,7 +178,7 @@ Select the guide for your edition and deployment:
 
 ### Migration failing because of transaction memory limit reached in Neo4j
 
-For large database/schema migrations, you may encounter a `Transaction memory limit reached` error in Neo4j. The branch rebase in Step 6/6 can reach the same limit, because the memory it needs grows with the number of changes on the branch being rebased.
+For large database/schema migrations, you may encounter a `Transaction memory limit reached` error in Neo4j. Rebasing a branch after an upgrade can reach the same limit, with or without `--rebase-branches`. The memory the rebase needs grows with the number of changes on the branch.
 
 :::info
 
