@@ -24,3 +24,18 @@ export const generateEndedEvaluation = (overrides?: Partial<LicenseInfo>): Licen
     ...overrides,
   });
 };
+
+export const generateEvaluation = (overrides?: Partial<LicenseInfo>): LicenseInfo => {
+  return generateLicenseInfo({
+    state: "evaluation",
+    accepted: "eval",
+    starts_at: "2026-12-01T09:30:00Z",
+    ends_at: "2026-12-31T09:30:00Z",
+    days_remaining: 27,
+    ...overrides,
+  });
+};
+
+export const generateLicensed = (overrides?: Partial<LicenseInfo>): LicenseInfo => {
+  return generateLicenseInfo({ state: "licensed", accepted: "yes", ...overrides });
+};

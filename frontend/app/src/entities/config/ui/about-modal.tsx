@@ -2,9 +2,8 @@ import { Button, Card, Modal } from "@infrahub/ui";
 import { XIcon } from "lucide-react";
 
 import { Separator } from "@/shared/components/aria/separator";
-import { CopyToClipboardButton } from "@/shared/components/buttons/copy-to-clipboard-button";
 import { Row } from "@/shared/components/container";
-import { Skeleton } from "@/shared/components/loading/skeleton";
+import { InfoRow } from "@/shared/components/display/info-row";
 import { InfrahubLogo } from "@/shared/components/ui/infrahub-logo";
 
 import { useConfig } from "@/entities/config/ui/config-provider";
@@ -38,40 +37,12 @@ export function AboutModal({ isOpen, onOpenChange }: AboutModalProps) {
       </Row>
 
       <Card variant="panel" className="gap-2 rounded-xl px-3 py-2.5">
-        <InfoRow label="Version" value={version} isLoading={isPending} />
+        <InfoRow label="Version" value={version} isLoading={isPending} isCopyable />
         <Separator />
-        <InfoRow label="Edition" value={config.installation_type} />
+        <InfoRow label="Edition" value={config.installation_type} isCopyable />
         <Separator />
-        <InfoRow label="Deployment ID" value={deploymentId} isLoading={isPending} />
+        <InfoRow label="Deployment ID" value={deploymentId} isLoading={isPending} isCopyable />
       </Card>
     </Modal>
-  );
-}
-
-function InfoRow({
-  label,
-  value,
-  isLoading,
-}: {
-  label: string;
-  value: string | null;
-  isLoading?: boolean;
-}) {
-  return (
-    <Row className="justify-between">
-      <span className="text-foreground-muted text-sm">{label}</span>
-      <Row>
-        {isLoading ? (
-          <Skeleton className="h-7 w-20" />
-        ) : (
-          <>
-            <span className="text-foreground text-sm">{value}</span>
-            {value && value !== "N/A" && (
-              <CopyToClipboardButton data={value} aria-label={`Copy ${label}`} />
-            )}
-          </>
-        )}
-      </Row>
-    </Row>
   );
 }

@@ -147,6 +147,7 @@ reveal the icon. On devices without hover, the icon stays visible.
 | Keyboard shortcut display | `Kbd` | `shared/components/ui/kbd.tsx` |
 | Card surface | `Card`, `CardHeader`, `CardContent` | `@infrahub/ui` (see `design-system.md`) |
 | Modal/dialog | `Modal`, `ModalOverlay` | `@infrahub/ui` |
+| Label and value on one line inside a dialog card, such as a version or an ID | `InfoRow` — `isLoading` shows a skeleton; `isCopyable` adds a copy button | `shared/components/display/info-row.tsx` |
 | Button | `Button`, `LinkButton` | `@infrahub/ui` |
 | Spinner | `Spinner` | `@infrahub/ui` |
 

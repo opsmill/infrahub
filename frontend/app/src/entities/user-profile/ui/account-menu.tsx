@@ -38,6 +38,8 @@ import { useLogoutMutation } from "@/entities/authentication/ui/queries/logout.m
 import { AboutModal } from "@/entities/config/ui/about-modal";
 import { AppInfo } from "@/entities/config/ui/app-info";
 import { ThemeMenuItem } from "@/entities/config/ui/theme-menu-item";
+import { LicenseStatusDialog } from "@/entities/license/ui/license-status-dialog";
+import { LicenseStatusMenuItem } from "@/entities/license/ui/license-status-menu-item";
 import { MANAGE_GLOBAL_PREFERENCES } from "@/entities/permission/domain/model/permission";
 import { useHasGlobalPermission } from "@/entities/permission/ui/queries/has-global-permission.query";
 import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-account-profile.query";
@@ -45,23 +47,36 @@ import { useGetAccountProfile } from "@/entities/user-profile/ui/queries/get-acc
 export const AccountMenu = () => {
   const { isAuthenticated } = useAuth();
   const [isAboutOpen, setIsAboutOpen] = React.useState(false);
+  const [isLicenseOpen, setIsLicenseOpen] = React.useState(false);
+  const dialogActions: DialogActions = {
+    onAboutClick: () => setIsAboutOpen(true),
+    onLicenseClick: () => setIsLicenseOpen(true),
+  };
 
   return (
     <>
       {isAuthenticated ? (
-        <AuthenticatedAccountMenu onAboutClick={() => setIsAboutOpen(true)} />
+        <AuthenticatedAccountMenu {...dialogActions} />
       ) : (
-        <UnauthenticatedAccountMenu onAboutClick={() => setIsAboutOpen(true)} />
+        <UnauthenticatedAccountMenu {...dialogActions} />
       )}
       <AboutModal isOpen={isAboutOpen} onOpenChange={setIsAboutOpen} />
+      <LicenseStatusDialog isOpen={isLicenseOpen} onOpenChange={setIsLicenseOpen} />
     </>
   );
 };
 
-const CommonMenuItems = ({ onAboutClick }: { onAboutClick: () => void }) => {
+interface DialogActions {
+  onAboutClick: () => void;
+  onLicenseClick: () => void;
+}
+
+const CommonMenuItems = ({ onAboutClick, onLicenseClick }: DialogActions) => {
   return (
     <>
       <ThemeMenuItem />
+
+      <LicenseStatusMenuItem onAction={onLicenseClick} />
 
       <MenuSeparator />
 
@@ -104,7 +119,7 @@ const AppInfoFooter = () => (
   </div>
 );
 
-const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }) => {
+const UnauthenticatedAccountMenu = (dialogActions: DialogActions) => {
   const location = useLocation();
 
   return (
@@ -140,7 +155,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
 
         <Popover placement="right bottom">
           <Menu variant="picker" aria-label="Account menu">
-            <CommonMenuItems onAboutClick={onAboutClick} />
+            <CommonMenuItems {...dialogActions} />
             <MenuSeparator />
             <MenuItem href="/login" routerOptions={{ state: { from: location } }}>
               <LogInIcon />
@@ -154,7 +169,7 @@ const UnauthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void
   );
 };
 
-const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }) => {
+const AuthenticatedAccountMenu = (dialogActions: DialogActions) => {
   const { setToken } = useAuth();
   const { data: profile, isPending } = useGetAccountProfile();
   const { data: canManageGlobalPreferences = false } =
@@ -208,7 +223,7 @@ const AuthenticatedAccountMenu = ({ onAboutClick }: { onAboutClick: () => void }
             </MenuItem>
           )}
 
-          <CommonMenuItems onAboutClick={onAboutClick} />
+          <CommonMenuItems {...dialogActions} />
 
           <MenuSeparator />
 

@@ -8,7 +8,7 @@ const LICENSE_CONTACT = {
   href: "mailto:contact@opsmill.com",
 } as const;
 
-interface LicenseNotice {
+export interface LicenseNotice {
   message: string;
   contactPrompt: string;
   contact: { label: string; href: string };
