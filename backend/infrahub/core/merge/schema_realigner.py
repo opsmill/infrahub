@@ -20,7 +20,7 @@ class RealignedDestination:
     schema: SchemaBranch
 
 
-class DestinationSchemaMetadata:
+class DestinationSchemaRealigner:
     """Realigns the schema metadata of a merge destination with its schema in the database after a merge rollback.
 
     The range rollback reverts versioned edges, but not the schema hash and ``schema_changed_at``, which are plain

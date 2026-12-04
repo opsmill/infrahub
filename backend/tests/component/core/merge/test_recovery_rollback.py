@@ -15,7 +15,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.failure_recoverer import RecoveryOutcome
-from infrahub.core.merge.schema_metadata import DestinationSchemaMetadata
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.node import Node
@@ -515,7 +515,7 @@ class TestRecoverySchemaMetadataRestore:
             cache=cache,
             component=component,
             default_branch=default_branch,
-            schema_metadata=DestinationSchemaMetadata(db=db, schema_manager=registry.schema),
+            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
         )
         report = await recovery.recover()
         assert report.outcome == RecoveryOutcome.RECOVERED

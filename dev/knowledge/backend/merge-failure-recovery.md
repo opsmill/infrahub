@@ -108,7 +108,7 @@ hash differs from the stored one, so the stored hash must always describe the st
   hash differs from the cached one, then stamps its start. A schema load that holds the schema lock
   while the merge waits for it commits before the capture, so it is part of the captured state and
   outside the rollback range. A merge that fails before the capture only lifts the write protection.
-- **Realignment.** Both recovery paths call `DestinationSchemaMetadata.realign`. It recomputes the
+- **Realignment.** Both recovery paths call `DestinationSchemaRealigner.realign`. It recomputes the
   hash from the stored schema and, when the stored hash differs, saves it with the captured
   `schema_changed_at`, since the range rollback has restored the captured schema.
 - **In-process rollback.** `MergeRollbackHandler` reverts and realigns under the global schema lock,

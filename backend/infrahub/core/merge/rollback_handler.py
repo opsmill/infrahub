@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
 
-    from .schema_metadata import DestinationSchemaMetadata
+    from .schema_realigner import DestinationSchemaRealigner
     from .write_blocker import MergeWriteBlocker
 
 
@@ -58,7 +58,7 @@ class MergeRollbackHandler:
         diff_merger: DiffMerger,
         merge_write_blocker: MergeWriteBlocker,
         schema_manager: SchemaManager,
-        schema_metadata: DestinationSchemaMetadata,
+        schema_realigner: DestinationSchemaRealigner,
         logger: InfrahubLogger | None = None,
     ) -> None:
         self.db = db
@@ -67,7 +67,7 @@ class MergeRollbackHandler:
         self.diff_merger = diff_merger
         self.merge_write_blocker = merge_write_blocker
         self.schema_manager = schema_manager
-        self.schema_metadata = schema_metadata
+        self.schema_realigner = schema_realigner
         self.log = logger or get_logger()
 
     async def rollback(
@@ -158,7 +158,7 @@ class MergeRollbackHandler:
 
     async def _realign_destination_schema(self, pre_merge_state: PreMergeState, user_id: str) -> None:
         """Realign the destination's database schema metadata, then set the registry and the shared branch from it."""
-        realigned = await self.schema_metadata.realign(
+        realigned = await self.schema_realigner.realign(
             branch_name=self.destination_branch.name,
             captured_schema_changed_at=pre_merge_state.destination_schema_changed_at,
             user_id=user_id,

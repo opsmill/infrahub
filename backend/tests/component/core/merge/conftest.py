@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer
-from infrahub.core.merge.schema_metadata import DestinationSchemaMetadata
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 GRACE_PERIOD_SECONDS = 180
 
 
-class InMemorySchemaMetadata(DestinationSchemaMetadata):
+class InMemorySchemaRealigner(DestinationSchemaRealigner):
     """Schema metadata realignment that recomputes the hash from the in-memory registry instead of the database.
 
     Loading the schema from the database is a slow round-trip; the recovery logic under test does not
@@ -84,7 +84,7 @@ def build_recovery(
     grace_period_seconds: int = GRACE_PERIOD_SECONDS,
     recoverer_class: type[MergeFailureRecoverer] = MergeFailureRecoverer,
     merge_write_blocker: MergeWriteBlocker | None = None,
-    schema_metadata: DestinationSchemaMetadata | None = None,
+    schema_realigner: DestinationSchemaRealigner | None = None,
 ) -> MergeFailureRecoverer:
     return recoverer_class(
         db=db,
@@ -99,7 +99,7 @@ def build_recovery(
         default_branch=default_branch,
         cache=cache,
         rollbacker=GraphRollbacker(db=db),
-        schema_metadata=schema_metadata or InMemorySchemaMetadata(db=db, schema_manager=registry.schema),
+        schema_realigner=schema_realigner or InMemorySchemaRealigner(db=db, schema_manager=registry.schema),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
         diff_locker=DiffLocker(),
     )

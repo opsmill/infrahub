@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from infrahub.services.adapters.cache import InfrahubCache
 
     from .failure_identifier import MergeFailureIdentifier
-    from .schema_metadata import DestinationSchemaMetadata
+    from .schema_realigner import DestinationSchemaRealigner
     from .write_blocker import MergeWriteBlocker
 
 log = get_logger()
@@ -68,7 +68,7 @@ class MergeFailureRecoverer:
         default_branch: Branch,
         cache: InfrahubCache,
         rollbacker: GraphRollbacker,
-        schema_metadata: DestinationSchemaMetadata,
+        schema_realigner: DestinationSchemaRealigner,
         lock_cleaner: StaleLockCleaner,
         diff_locker: DiffLocker,
     ) -> None:
@@ -78,7 +78,7 @@ class MergeFailureRecoverer:
         self.default_branch = default_branch
         self.cache = cache
         self.rollbacker = rollbacker
-        self.schema_metadata = schema_metadata
+        self.schema_realigner = schema_realigner
         self.lock_cleaner = lock_cleaner
         self.diff_locker = diff_locker
 
@@ -287,7 +287,7 @@ class MergeFailureRecoverer:
 
     async def _restore_destination_schema_metadata(self, branch: Branch) -> None:
         """Realign the destination's database schema metadata with the rolled-back graph, then cache the branch."""
-        realigned = await self.schema_metadata.realign(
+        realigned = await self.schema_realigner.realign(
             branch_name=self.default_branch.name,
             captured_schema_changed_at=branch.pre_merge_destination_schema_changed_at,
         )
