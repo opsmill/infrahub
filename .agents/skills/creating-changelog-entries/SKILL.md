@@ -107,6 +107,10 @@ uv run towncrier create -c "Migrated the frontend build to pnpm workspaces" +pnp
   objects" promises a speedup for every such update; if the fix engages only when the update omits the
   relationship fields, say so. The same goes for guarantees ("never serves", "also deletes"): qualify
   or drop any claim the code does not enforce.
+- **Guessing how long the old behavior existed.** Before choosing between `fixed` and `changed`, find
+  the release where the old behavior started. When an earlier release behaved correctly, the fragment
+  is `fixed` and names the release that broke it; it is `changed` only when every release behaved the
+  old way.
 - **Calling a populated instance a "node".** A fragment follows *Infrahub Terminology* in `docs/AGENTS.md`.
 - **Wrong tense or multiple sentences.** One past-tense sentence.
 - **Duplicating an existing fragment.** On a feature branch spanning multiple PRs, list the fragments directory first — numbered (`NNNN.type.md`) and `+`-prefixed fragments all render into the changelog. If a fragment already describes the same user-visible change, extend or reconcile it instead of adding an overlapping one.

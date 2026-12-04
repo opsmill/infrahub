@@ -75,7 +75,7 @@ If the logic needs only in-memory inputs (a `SchemaBranch`, a dataclass, a pure 
 
 ## Check existing coverage before adding a test
 
-Trace the code's callers to the test that asserts their output; a grep for the class or method name is not a coverage check, because the component suite drives most core classes through the resolver or manager that calls them. If that test already asserts the behavior, do not add a second test for it; if it leaves a case unasserted, add the case there. See `dev/guidelines/backend/testing.md` §"What not to test".
+Trace the code's callers to the test that asserts their output; a grep for the class or method name is not a coverage check, because the component suite drives most core classes through the resolver or manager that calls them. If that test already asserts the behavior, do not add a second test for it; if it leaves a case unasserted, add the case there. A new field gets a test of the logic that reads it, not a database test proving that a generic path (core schema update, schema store and reload, SDK upsert) carries it. See `dev/guidelines/backend/testing.md` §"Redundant coverage".
 
 ## Wiring tests parse source, never instrument it
 

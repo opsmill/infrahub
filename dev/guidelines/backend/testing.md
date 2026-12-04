@@ -82,6 +82,9 @@ it catches; if the scenario is missing, extend the existing test at the tier tha
   functional and integration tests by default. See
   [Account for setup cost](../../guides/backend/choosing-tests.md#account-for-setup-cost) for fixture
   sharing and the tradeoffs of combining checks. Equivalent cases still add no useful coverage.
+- Test a field added to a schema, model or payload through the logic that reads it, on an in-memory
+  instance. Do not add a database test proving that a generic path (the core schema update, a schema
+  store and reload, an SDK upsert) carries the new field: the tests of that path cover every field.
 - Remove a separate accessor test when a real query test already asserts that mapping. Add unit
   cases only for independently meaningful transformation logic.
 - Keep client protocol assertions separate from CLI output/exit assertions: either can fail while
@@ -243,12 +246,8 @@ def test_my_function(test_case: MyFunctionTestCase) -> None:
    (`QUERY_TEST_CASES: list[QueryTestCase] = [...]`), placed before the test function that uses them.
 
 5. **Use keyword arguments** when constructing test cases —
-   `MyTestCase(name="scenario_one", input_value="test", expected=True)`, never positionally.
-
-### Complex Test Cases
-
-Case fields can hold nested objects (a `SchemaRoot`, a list of expected error messages) — the
-structure above scales unchanged; keep constructing them with keyword arguments.
+   `MyTestCase(name="scenario_one", input_value="test", expected=True)`, never positionally. This
+   holds when a field holds a nested object such as a `SchemaRoot`.
 
 ### When to Use This Pattern
 

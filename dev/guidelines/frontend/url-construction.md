@@ -64,6 +64,20 @@ const url = constructPath(`/objects/${kind}/${id}`, [{ name: "tab", value: "memb
 
 `getObjectDetailsUrl(kind, id, overrideParams, tabSegment)` accepts an optional fourth argument that appends `/<tabSegment>` to the path.
 
+## Match a Location with `matchPath`
+
+To test whether the current location is a route or a page under it, use `matchPath` (or `useMatch`
+in a component) from React Router. Do not compare path strings by hand: a `startsWith` check also
+matches a sibling path that shares the prefix.
+
+```ts
+// ❌ "/objects/Ntp" also matches "/objects/NtpServer"
+pathname.startsWith(itemPath);
+
+// ✅ Matches "/objects/Ntp" and "/objects/Ntp/123" only
+matchPath({ path: itemPath, end: false }, pathname) !== null;
+```
+
 ## One URL helper per detail-page family
 
 Each detail-page family owns a dedicated URL helper. Inline `/feature/${id}/${tab}` templates duplicated across the tab bar, summary widgets, and deep-link callsites are an antipattern — a single rename of the route segment must not require an N-file find-and-replace.
