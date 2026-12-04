@@ -5,7 +5,7 @@ description: >-
 argument-hint: "[<PR number or URL> | <base branch>] [<area>] [report] | compare <PR number>"
 compatibility: A Claude Code or Codex session started at the repository root, with `origin` fetched. PR mode reads the pull request with the `gh` CLI.
 metadata:
-  version: 6.2.0
+  version: 6.3.0
   author: OpsMill
 ---
 
@@ -105,6 +105,10 @@ Start them together.
   `code-review` cannot take that checkout as its target, so the reviewer follows its `high`
   level on `git -C <checkout> diff origin/<base>...HEAD`. In Codex, start a subagent that
   follows `${CODEX_HOME:-$HOME/.codex}/skills/.system/review-agent/SKILL.md` on the same files.
+  A subagent cannot load `code-review` with the Skill tool, so give it the level's instructions
+  in its prompt: trace each changed path with concrete inputs, read the callers, and report only
+  bugs with a failure scenario. When the change works around a library's behaviour, the reviewer
+  reproduces that behaviour with the installed library, in a script outside the checkout.
 - **Behaviour.** When the change touches a UI flow and a backend with the change can run, walk
   the flow in a browser, keyboard included: each action, its pending state, a page change, the
   counts while a run is in progress and the state after it ends. Otherwise say in the report that
