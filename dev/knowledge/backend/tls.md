@@ -97,8 +97,10 @@ The user docs tell operators to append the public roots when one of these must r
   `git.global_config_file` is that same file. A worker that cannot write it (read-only root filesystem,
   uid without write access) logs one `Failed to set git ...` or `Failed to unset git ...` error per key and keeps the build-time
   values, so credentials still resolve; only the TLS keys and a non-default `git.user_name` /
-  `git.user_email` are missing. Any other path the worker cannot write leaves git with no credential
-  helper, and every authenticated fetch fails as `RepositoryCredentialsError`.
+  `git.user_email` are missing. Another path in an existing directory that the worker cannot write leaves git with no credential
+  helper, and every authenticated fetch fails as `RepositoryCredentialsError`. A path whose directory the
+  worker cannot create is different: the worker logs one error, exports no `GIT_CONFIG_GLOBAL` and writes
+  no setting, so git keeps reading `$HOME/.gitconfig` with the image's credential helper.
 - **`--global` can lie in an exec shell.** The worker selects the configured gitconfig by exporting
   `GIT_CONFIG_GLOBAL` in its own process; `docker compose exec task-worker git config --global ...` does
   not inherit it and reads `$HOME/.gitconfig`, which is the worker's file only when
