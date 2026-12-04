@@ -1149,18 +1149,14 @@ class SchemaBranch:
 
             for attr_name in sorted(attrs_to_make_unique):
                 attr_schema = node_schema.get_attribute(name=attr_name)
-                # An inherited attribute that a constraint names is in this set in every run, already unique or not.
-                if not attr_schema.unique:
-                    derivations.append(
-                        SchemaDerivation(
-                            derived=attribute_unique_value(kind=name, attribute_name=attr_name),
-                            sources=(
-                                uniqueness_constraint_value(
-                                    kind=name, paths=constraint_paths_by_unique_attr[attr_name]
-                                ),
-                            ),
-                        )
+                derivations.append(
+                    SchemaDerivation(
+                        derived=attribute_unique_value(kind=name, attribute_name=attr_name),
+                        sources=(
+                            uniqueness_constraint_value(kind=name, paths=constraint_paths_by_unique_attr[attr_name]),
+                        ),
                     )
+                )
                 attr_schema.unique = True
 
             if attrs_to_add_to_constraints:
