@@ -6,7 +6,7 @@ import ErrorScreen from "@/shared/components/errors/error-screen";
 
 export interface LoadFailedScreenProps {
   message: ReactNode;
-  action: { label: string; onPress: () => void };
+  action: { label: string; onPress: () => void; isPending?: boolean };
 }
 
 export function LoadFailedScreen({ message, action }: LoadFailedScreenProps) {
@@ -17,7 +17,12 @@ export function LoadFailedScreen({ message, action }: LoadFailedScreenProps) {
         message={
           <Col className="items-center">
             {message}
-            <Button variant="outline" size="xs" onPress={action.onPress}>
+            <Button
+              variant="outline"
+              size="xs"
+              isPending={action.isPending}
+              onPress={action.onPress}
+            >
               {action.label}
             </Button>
           </Col>

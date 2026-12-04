@@ -19,16 +19,18 @@ const respondWith = ({
   data,
   error = null,
   isRefetchError = false,
+  isRefetching = false,
 }: {
   data: ScheduledWorkflow[] | undefined;
   error?: Error | null;
   isRefetchError?: boolean;
+  isRefetching?: boolean;
 }) => {
   vi.mocked(useGetScheduledWorkflows).mockReturnValue({
     data,
     error,
     isRefetchError,
-    isRefetching: false,
+    isRefetching,
     refetch: vi.fn(),
   } as unknown as ReturnType<typeof useGetScheduledWorkflows>);
 };
@@ -65,6 +67,26 @@ describe("ScheduledFlowsPage", () => {
     await expect.element(component.getByText("task manager unreachable")).toBeVisible();
     await expect.element(component.getByRole("alert")).toBeVisible();
     await expect.element(component.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  test("keeps the error and marks the button pending while a retry of the first load runs", async () => {
+    // GIVEN
+    respondWith({
+      data: undefined,
+      error: new Error("task manager unreachable"),
+      isRefetching: true,
+    });
+
+    // WHEN
+    const component = await render(<ScheduledFlowsPage />);
+
+    // THEN
+    await expect
+      .element(component.getByText("The scheduled flows could not be loaded."))
+      .toBeVisible();
+    await expect
+      .element(component.getByRole("button", { name: "Try again" }))
+      .toHaveAttribute("aria-disabled", "true");
   });
 
   test("keeps the loaded rows and offers a retry when a refresh fails", async () => {

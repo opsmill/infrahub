@@ -63,7 +63,7 @@ function ScheduledWorkflowsBody({
             <span className="text-foreground-muted">{error?.message}</span>
           </Col>
         }
-        action={{ label: "Try again", onPress: onRetry }}
+        action={{ label: "Try again", onPress: onRetry, isPending: isRefetching }}
       />
     );
   }
