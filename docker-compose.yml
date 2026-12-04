@@ -274,14 +274,12 @@ services:
       retries: 3
 
   database:
-    image: ${NEO4J_DOCKER_IMAGE:-neo4j:2026.10.1-community}
+    image: ${NEO4J_DOCKER_IMAGE:-neo4j:2026.10.2-community}
     restart: unless-stopped
     environment:
       NEO4J_AUTH: ${INFRAHUB_DB_USERNAME:-neo4j}/${INFRAHUB_DB_PASSWORD:-admin}
       NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
       NEO4J_dbms_security_auth__minimum__password__length: 4
-      # Mitigates CVE-2026-114938, which affects x86-64 CPUs with AVX-512 VBMI; remove it once the default image bundles a Java build with the fix.
-      NEO4J_server_jvm_additional: "-XX:-UseBASE64Intrinsics"
     volumes:
       - "database_data:/data"
       - "database_logs:/logs"
