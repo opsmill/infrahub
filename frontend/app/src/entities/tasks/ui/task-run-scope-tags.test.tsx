@@ -56,6 +56,18 @@ describe("TaskRunScopeTags", () => {
     await expect.poll(getUrlFilters).toEqual([STATE_FILTER, AFTER_FILTER, BEFORE_FILTER]);
   });
 
+  test("clears only the flow and the period with Clear filters", async () => {
+    // GIVEN
+    setUrlFilters([STATE_FILTER, WORKFLOW_FILTER, AFTER_FILTER, BEFORE_FILTER]);
+    const component = await render(<TaskRunScopeTags />);
+
+    // WHEN
+    await component.getByRole("button", { name: "Clear filters" }).click();
+
+    // THEN
+    await expect.poll(getUrlFilters).toEqual([STATE_FILTER]);
+  });
+
   test("shows no tag when the list has no flow or period filter", async () => {
     // GIVEN
     setUrlFilters([STATE_FILTER]);

@@ -34,6 +34,7 @@ export function TaskRunScopeTags() {
       filterDefinitions={RUN_SCOPE_FILTER_DEFINITIONS}
       // Editing a period could leave the list's page past its new end, so the tags only remove.
       selectionMode="none"
+      onReset={() => setRunScopeFilters([])}
       additionalTags={
         workflow ? (
           <FilterTag id={WORKFLOW_FILTER} label="Flow" condition="is" value={String(workflow)} />
