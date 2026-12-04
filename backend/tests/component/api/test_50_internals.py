@@ -290,6 +290,8 @@ class TestInfoEndpointLicense:
         use_license_service(service)
 
         with client:
+            # The application startup may also read the state, depending on what ran before in the session.
+            service.requested_at.clear()
             response = client.get("/api/info", headers=client_headers)
 
         assert response.status_code == 200
@@ -326,6 +328,8 @@ class TestInfoEndpointLicense:
         use_license_service(service)
 
         with client:
+            # The application startup may also read the state, depending on what ran before in the session.
+            service.requested_at.clear()
             response = client.get("/api/info")
 
         assert response.status_code == 401

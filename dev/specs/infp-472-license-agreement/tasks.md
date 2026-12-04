@@ -24,36 +24,36 @@ Format: `[ID] [P?] [Story] Description`. Commit each phase by path (`/usr/bin/gi
 
 ## Phase 3: User Story 3 — evaluation start on the Root node
 
-- [ ] T012 [US3] `backend/infrahub/core/root.py`: `evaluation_started_at: str | None`, excluded from `to_db`; `StandardNode._update_query` class attribute (default `StandardNodeUpdateQuery`) used by `update()`; `RootNodeUpdateQuery` (`SET n += $node_prop`) in `backend/infrahub/core/query/standard_node.py` set on Root
-- [ ] T013 [US3] `backend/infrahub/license/evaluation.py`: query classes and `EvaluationStartRepository` (`record`, `get`), set-if-empty with the node write lock
-- [ ] T014 [US3] Component tests `backend/tests/component/license/test_evaluation_start.py`: empty → stored; second record keeps first; `NULL` text counts as empty; two concurrent records store one value; Root whole save keeps the value; a Root stored without the property reads `None`; `reset_deployment_id` keeps it
-- [ ] T015 [US3] [P] `dev/knowledge/backend/database-schema.md`: the Root value
+- [X] T012 [US3] `backend/infrahub/core/root.py`: `evaluation_started_at: str | None`, excluded from `to_db`; `StandardNode._update_query` class attribute (default `StandardNodeUpdateQuery`) used by `update()`; `RootNodeUpdateQuery` (`SET n += $node_prop`) in `backend/infrahub/core/query/standard_node.py` set on Root
+- [X] T013 [US3] `backend/infrahub/license/evaluation.py`: query classes and `EvaluationStartRepository` (`record`, `get`), set-if-empty with the node write lock
+- [X] T014 [US3] Component tests `backend/tests/component/license/test_evaluation_start.py`: empty → stored; second record keeps first; `NULL` text counts as empty; two concurrent records store one value; Root whole save keeps the value; a Root stored without the property reads `None`; `reset_deployment_id` keeps it
+- [X] T015 [US3] [P] `dev/knowledge/backend/database-schema.md`: the Root value
 
 ## Phase 4: User Story 1 — startup step
 
-- [ ] T016 [US1] `backend/infrahub/license/startup.py`: `LicenseAgreementNotAcceptedError`, `apply_license_at_startup`; `backend/infrahub/license/reporting.py`: `log_license_state(status)`
-- [ ] T017 [US1] Call it in (start check before the database connection, the rest after `validate_graph_version`) `backend/infrahub/server.py` `app_initialization` and in `backend/infrahub/workers/infrahub_async.py` `setup`, inside a database session after `validate_graph_version`
-- [ ] T018 [US1] Unit tests `backend/tests/unit/license/test_startup.py` (no → error naming the variable; raising start check → starts and logs; raising startup step → logs; one state line per state); component test `backend/tests/component/api/test_license_startup.py` replacing `test_license_startup_log.py` (API server with a "no" service refuses; Community logs `not_required`); worker tests: setup logs the license line, and setup refuses with a "no" service (`backend/tests/integration/workers/test_infrahubasync.py`, `backend/tests/helpers/test_worker.py`, or a unit test of the worker setup step)
+- [X] T016 [US1] `backend/infrahub/license/startup.py`: `LicenseAgreementNotAcceptedError`, `apply_license_at_startup`; `backend/infrahub/license/reporting.py`: `log_license_state(status)`
+- [X] T017 [US1] Call it in (start check before the database connection, the rest after `validate_graph_version`) `backend/infrahub/server.py` `app_initialization` and in `backend/infrahub/workers/infrahub_async.py` `setup`, inside a database session after `validate_graph_version`
+- [X] T018 [US1] Unit tests `backend/tests/unit/license/test_startup.py` (no → error naming the variable; raising start check → starts and logs; raising startup step → logs; one state line per state); component test `backend/tests/component/api/test_license_startup.py` replacing `test_license_startup_log.py` (API server with a "no" service refuses; Community logs `not_required`); worker tests: setup logs the license line, and setup refuses with a "no" service (`backend/tests/integration/workers/test_infrahubasync.py`, `backend/tests/helpers/test_worker.py`, or a unit test of the worker setup step)
 
 ## Phase 5: User Story 4 — upgrade output and telemetry
 
-- [ ] T019 [US4] `backend/infrahub/license/reporting.py`: `license_report_lines`, `license_block`; `backend/infrahub/cli/upgrade.py`: `_print_license_section(service, db)`
-- [ ] T020 [US4] Unit tests: `backend/tests/unit/license/test_reporting.py` rewritten; `backend/tests/unit/cli/test_upgrade_license.py` rewritten (each case, exit code zero, no prompt)
-- [ ] T021 [US4] `backend/infrahub/telemetry/models.py` `TelemetryLicenseData` and `TelemetryData.license`; `backend/infrahub/telemetry/tasks.py` gatherer takes the license service; Community payload keeps no `license` key; `TELEMETRY_VERSION` unchanged
-- [ ] T022 [US4] Telemetry tests in `backend/tests/component/telemetry/test_tasks.py` (Community: no key; replaced service: block with text dates, ints only)
-- [ ] T023 [US4] [P] Docs: `docs/docs/faq/faq.mdx`, `docs/docs/deploy-manage/run-observe/telemetry.mdx`, `dev/knowledge/backend/telemetry.md`
+- [X] T019 [US4] `backend/infrahub/license/reporting.py`: `license_report_lines`, `license_block`; `backend/infrahub/cli/upgrade.py`: `_print_license_section(service, db)`
+- [X] T020 [US4] Unit tests: `backend/tests/unit/license/test_reporting.py` rewritten; `backend/tests/unit/cli/test_upgrade_license.py` rewritten (each case, exit code zero, no prompt)
+- [X] T021 [US4] `backend/infrahub/telemetry/models.py` `TelemetryLicenseData` and `TelemetryData.license`; `backend/infrahub/telemetry/tasks.py` gatherer takes the license service; Community payload keeps no `license` key; `TELEMETRY_VERSION` unchanged
+- [X] T022 [US4] Telemetry tests in `backend/tests/component/telemetry/test_tasks.py` (Community: no key; replaced service: block with text dates, ints only)
+- [X] T023 [US4] [P] Docs: `docs/docs/faq/faq.mdx`, `docs/docs/deploy-manage/run-observe/telemetry.mdx`, `dev/knowledge/backend/telemetry.md`
 
 ## Phase 6: User Story 5 — Compose and test containers
 
-- [ ] T024 [US5] `docker-compose.yml` via `uv run invoke release.gen-config-env --update-docker-file`; `development/docker-compose.yml` by hand
-- [ ] T025 [US5] `python_testcontainers/infrahub_testcontainers/docker-compose.test.yml` and `docker-compose-cluster.test.yml`: `INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}` on every server and task-worker service; `container.py`: stop in Enterprise mode when the value is missing or blank
-- [ ] T026 [US5] Unit test of the check under `python_testcontainers/tests/` (or the package's existing test location), no Docker needed
+- [X] T024 [US5] `docker-compose.yml` via `uv run invoke release.gen-config-env --update-docker-file`; `development/docker-compose.yml` by hand
+- [X] T025 [US5] `python_testcontainers/infrahub_testcontainers/docker-compose.test.yml` and `docker-compose-cluster.test.yml`: `INFRAHUB_LICENSE_AGREEMENT: ${INFRAHUB_TESTING_LICENSE_AGREEMENT:-}` on every server and task-worker service; `container.py`: stop in Enterprise mode when the value is missing or blank
+- [X] T026 [US5] Unit test of the check under `python_testcontainers/tests/` (or the package's existing test location), no Docker needed
 
 ## Phase 7: Polish
 
-- [ ] T027 `dev/knowledge/backend/licensing.md` rewritten for stage 1; `backend/AGENTS.md` licensing line; `dev/README.md` index entry still correct
-- [ ] T028 Changelog fragment through the `creating-changelog-entries` skill; run Vale on it
-- [ ] T029 `uv run invoke docs.generate` (configuration reference), `uv run invoke format`, `uv run invoke lint`, `uv run invoke docs.validate`; grep for `INFRAHUB_LICENSE_KEY`, `LicenseFailureReason`, `NoticeMode` and remove leftovers
+- [X] T027 `dev/knowledge/backend/licensing.md` rewritten for stage 1; `backend/AGENTS.md` licensing line; `dev/README.md` index entry still correct
+- [X] T028 Changelog fragment through the `creating-changelog-entries` skill; run Vale on it
+- [X] T029 `uv run invoke docs.generate` (configuration reference), `uv run invoke format`, `uv run invoke lint`, `uv run invoke docs.validate`; grep for `INFRAHUB_LICENSE_KEY`, `LicenseFailureReason`, `NoticeMode` and remove leftovers
 
 ## Dependencies
 

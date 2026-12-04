@@ -92,11 +92,11 @@ run inside a database session after `validate_graph_version`.
 - `log_license_state(status)` (above).
 - `license_report_lines(may_start: bool, status: LicenseStatus | None) -> list[str]` for the upgrade:
   - may not start: `License agreement: not accepted in the settings of this command`, then
-    `  The API servers and task workers do not start until INFRAHUB_LICENSE_AGREEMENT is set to an accepted value.`
+    `The API servers and task workers do not start until INFRAHUB_LICENSE_AGREEMENT is set to an accepted value.`
   - `not_required`: no lines.
   - `agreement_accepted`: `License agreement: accepted (yes) in the settings of this command`.
-  - `evaluation`: accepted line with `(eval)`, then `  Evaluation ends on <last day>, N day(s) left.`
-  - `evaluation_ended`: accepted line, then `  Evaluation ended on <last day>, N day(s) ago. Every user views a banner.`
+  - `evaluation`: accepted line with `(eval)`, then `Evaluation ends on <last day>, N day(s) left.`
+  - `evaluation_ended`: accepted line, then `Evaluation ended on <last day>, N day(s) ago. Every user views a banner.`
   - `unknown`: `License: state could not be determined. Check the server logs.`
   The variable name comes from `LICENSE_AGREEMENT_ENV_VAR`. "Last day" is the day of the last covered
   instant (`ends_at - 1 µs`).
