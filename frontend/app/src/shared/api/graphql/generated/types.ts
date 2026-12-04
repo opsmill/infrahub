@@ -20582,6 +20582,8 @@ export type Mutation = {
   /** Push every pending merge of a repository to its remote, in order, in a single push. */
   InfrahubRepositoryDeliveryRetry: Maybe<RepositoryDeliveryRetry>;
   InfrahubRepositoryProcess: Maybe<ProcessRepository>;
+  /** Fetch and import the new commits of a read-write repository now, instead of at the next scheduled synchronization. */
+  InfrahubRepositorySync: Maybe<RepositorySync>;
   /**
    * Write preferences for one writable scope, USER or GLOBAL.
    *
@@ -22315,6 +22317,11 @@ export type MutationInfrahubRepositoryDeliveryRetryArgs = {
 
 
 export type MutationInfrahubRepositoryProcessArgs = {
+  data: IdentifierInput;
+};
+
+
+export type MutationInfrahubRepositorySyncArgs = {
   data: IdentifierInput;
 };
 
@@ -40398,6 +40405,12 @@ export const RepositoryGitUnavailableReason = {
 } as const;
 
 export type RepositoryGitUnavailableReason = typeof RepositoryGitUnavailableReason[keyof typeof RepositoryGitUnavailableReason];
+export type RepositorySync = {
+  __typename: 'RepositorySync';
+  ok: Maybe<Scalars['Boolean']['output']>;
+  task: Maybe<TaskInfo>;
+};
+
 export type RequiredStringValueField = {
   __typename: 'RequiredStringValueField';
   value: Scalars['String']['output'];

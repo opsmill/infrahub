@@ -23,6 +23,7 @@ import {
   repositoriesQueryKeys,
   repositoryQueryKeys,
 } from "@/entities/repository/ui/queries/repository.query-keys";
+import { useSyncRepositoryMutation } from "@/entities/repository/ui/queries/sync-repository.mutation";
 import {
   type ActionAccess,
   type CommitLogActionKind,
@@ -44,6 +45,7 @@ export interface RepositoryCommitsActions {
   importLatestCommit: () => void;
   rebaseBranch: (options: { onSettled: () => void }) => void;
   checkRemote: () => void;
+  syncRepository: () => void;
 }
 
 export interface UseRepositoryCommitsActionsParams {
@@ -104,6 +106,11 @@ export function useRepositoryCommitsActions({
   const isRebaseRunning =
     isStartedRebaseRunning || (rebaseOnly && (ongoingRebases.data?.ongoingTaskCount ?? 0) > 0);
 
+  const syncMutation = useSyncRepositoryMutation({
+    onSuccess: (result) => toastTaskStarted("Sync of the repository started.", result.taskId),
+  });
+  const isStartedSyncRunning = useIsTaskRunning(syncMutation.data?.taskId ?? null);
+
   const { mutate: checkRemoteRefs } = useCheckRemoteRefsMutation();
   const remoteCheck = useGetRemoteCheckTask({ repositoryId });
 
@@ -111,7 +118,9 @@ export function useRepositoryCommitsActions({
     ? "rebase"
     : (isReadOnly && latestImport?.status === "running") || isStartedImportRunning
       ? "import"
-      : null;
+      : isStartedSyncRunning
+        ? "sync"
+        : null;
 
   useRefreshCommitLogWhenTaskEnds({ isRunning: running !== null, repositoryId, branchName });
 
@@ -141,7 +150,9 @@ export function useRepositoryCommitsActions({
         ? "rebase"
         : remoteCheck.isSubmitting
           ? "check"
-          : null,
+          : syncMutation.isPending
+            ? "sync"
+            : null,
     isCheckRunning: remoteCheck.isOngoing,
     importLatestCommit: () =>
       importMutation.mutate(
@@ -157,6 +168,11 @@ export function useRepositoryCommitsActions({
           onError: (error) => toastIfClientShowedNone("rebasing the branch", error),
           onSettled,
         }
+      ),
+    syncRepository: () =>
+      syncMutation.mutate(
+        { repositoryId },
+        { onError: (error) => toastIfClientShowedNone("syncing the repository", error) }
       ),
     checkRemote: () =>
       checkRemoteRefs(

@@ -34,6 +34,7 @@ from infrahub.git.models import (
     GitRepositoryDeliveryRetry,
     GitRepositoryImportObjects,
     GitRepositoryPullReadOnly,
+    GitRepositorySync,
     TrackedRef,
 )
 from infrahub.git.writeback.runs import delivery_run_tags
@@ -52,6 +53,7 @@ from infrahub.workflows.catalogue import (
     GIT_REPOSITORIES_PULL_READ_ONLY,
     GIT_REPOSITORY_DELIVERY_ABANDON,
     GIT_REPOSITORY_DELIVERY_RETRY,
+    GIT_REPOSITORY_SYNC,
 )
 
 from ...core.node.create import create_node
@@ -444,6 +446,57 @@ class ReadOnlyRepositoryCheckRefs(Mutation):
         )
         workflow = await graphql_context.active_service.workflow.submit_workflow(
             workflow=GIT_READ_ONLY_REPOSITORY_CHECK_REFS,
+            context=graphql_context.get_context(),
+            parameters={"model": model},
+        )
+        task = {"id": workflow.id}
+        return cls(ok=True, task=task)
+
+
+class RepositorySync(Mutation):
+    class Arguments:
+        data = IdentifierInput(required=True)
+
+    ok = Boolean()
+    task = Field(TaskInfo, required=False)
+
+    @classmethod
+    async def mutate(
+        cls,
+        root: dict,  # noqa: ARG003
+        info: GraphQLResolveInfo,
+        data: IdentifierInput,
+    ) -> Self:
+        """Synchronize a read-write repository with its remote now, instead of at the next scheduled cycle.
+
+        Raises:
+            NodeNotFoundError: When no read-write repository has this id.
+
+        """
+        graphql_context: GraphqlContext = info.context
+        branch = graphql_context.branch
+
+        schema = registry.get_node_schema(name=InfrahubKind.REPOSITORY, branch=branch.name, duplicate=False)
+        permission = define_object_permission_from_branch(
+            schema=schema, action=PermissionAction.UPDATE, branch_name=branch.name
+        )
+        graphql_context.active_permissions.raise_for_permission(permission=permission)
+
+        repo = await NodeManager.get_one_by_id_or_default_filter(
+            db=graphql_context.db,
+            kind=InfrahubKind.REPOSITORY,
+            id=str(data.id),
+            branch=branch,
+        )
+
+        # The lookup does not enforce the kind it is given, and a mismatch answers exactly as an id
+        # that exists nowhere, so neither can be told from the other.
+        if repo.get_kind() != InfrahubKind.REPOSITORY:
+            raise NodeNotFoundError(branch_name=branch.name, node_type=InfrahubKind.REPOSITORY, identifier=str(data.id))
+
+        model = GitRepositorySync(repository_id=repo.get_id(), repository_name=str(repo.name.value))
+        workflow = await graphql_context.active_service.workflow.submit_workflow(
+            workflow=GIT_REPOSITORY_SYNC,
             context=graphql_context.get_context(),
             parameters={"model": model},
         )

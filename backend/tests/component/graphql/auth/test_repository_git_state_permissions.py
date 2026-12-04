@@ -61,6 +61,15 @@ mutation InfrahubReadOnlyRepositoryCheckRefs($id: String!) {
 }
 """
 
+SYNC_MUTATION = """
+mutation InfrahubRepositorySync($id: String!) {
+  InfrahubRepositorySync(data: {id: $id}) {
+    ok
+    task { id }
+  }
+}
+"""
+
 
 @pytest.fixture
 async def repository(db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: None) -> Node:
@@ -590,3 +599,75 @@ async def test_check_refs_mutation_accepts_update_permission(
     assert not response.errors
     assert response.data
     assert response.data["InfrahubReadOnlyRepositoryCheckRefs"]["ok"] is True
+
+
+async def test_sync_mutation_requires_update_permission(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_permission_backend: None,
+    repository: Node,
+) -> None:
+    recorder = WorkflowRecorder()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=recorder)
+    session = await _account_session(
+        db=db,
+        name="repository-viewer",
+        permissions=[
+            ObjectPermission(
+                namespace="Core",
+                name="Repository",
+                action=PermissionAction.VIEW.value,
+                decision=PermissionDecision.ALLOW_ALL.value,
+            )
+        ],
+    )
+
+    response = await graphql_mutation(
+        query=SYNC_MUTATION,
+        db=db,
+        branch=default_branch,
+        service=service,
+        variables={"id": repository.id},
+        account_session=session,
+    )
+
+    assert response.errors
+    assert (
+        response.errors[0].message
+        == "You do not have the following permission: object:Core:Repository:update:allow_default"
+    )
+    assert recorder.submit_calls == []
+
+
+async def test_sync_mutation_accepts_update_permission(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    default_permission_backend: None,
+    service: InfrahubServices,
+    repository: Node,
+) -> None:
+    session = await _account_session(
+        db=db,
+        name="repository-editor",
+        permissions=[
+            ObjectPermission(
+                namespace="Core",
+                name="Repository",
+                action=PermissionAction.ANY.value,
+                decision=PermissionDecision.ALLOW_ALL.value,
+            )
+        ],
+    )
+
+    response = await graphql_mutation(
+        query=SYNC_MUTATION,
+        db=db,
+        branch=default_branch,
+        service=service,
+        variables={"id": repository.id},
+        account_session=session,
+    )
+
+    assert not response.errors
+    assert response.data
+    assert response.data["InfrahubRepositorySync"]["ok"] is True

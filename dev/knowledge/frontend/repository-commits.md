@@ -29,8 +29,10 @@ Each layer follows [Entities Structure](entities-structure.md):
 - `ui/repository-commits.view.ts`: pure functions that turn query state into what the tab shows. Put
   new display decisions here, where they can be unit-tested without rendering.
 - `ui/repository-commits-manager.tsx` renders the tab body, and `ui/repository-commits-header.tsx`
-  renders the refresh button, the freshness line, the condition notice and, for a read-only
-  repository, the **Check remote now** button.
+  renders the refresh button, the freshness line, the condition notice and its actions: **Check
+  remote now** for a read-only repository, and **Sync now** for a read-write repository on a branch
+  that syncs with Git. `getCommitLogStatus` in `ui/repository-commits.view.ts` decides which action
+  each condition shows.
 - `ui/repository-commits-tab.tsx` renders the tab label. It uses the same query with `select` on the
   first page, so the label count and the list share one request and one retry loop.
 
