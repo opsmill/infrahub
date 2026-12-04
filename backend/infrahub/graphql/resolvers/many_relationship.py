@@ -273,6 +273,7 @@ class ManyRelationshipResolver:
                 fetch_peers=True,
                 include_metadata=include_metadata,
                 order=order,
+                group_attribute_values=True,
             )
             if not objs:
                 return None

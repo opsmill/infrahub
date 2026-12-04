@@ -71,6 +71,7 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
                 include_metadata=self.query_params.include_metadata,
                 fetch_peers=True,
                 order=self.query_params.order,
+                group_attribute_values=True,
             )
         peer_rels_by_node_id: dict[str, list[Relationship]] = {}
         for rel in peer_rels:
