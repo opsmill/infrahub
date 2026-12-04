@@ -1,0 +1,1 @@
+Fixed slow `InfrahubReachableNodes` queries on large databases. A node reached through several paths now takes one place in the `max_results` limit of each step of the search, instead of one place per path, so the search no longer reads the same node many times and can return targets it missed before.
