@@ -358,7 +358,7 @@ jobs:
         with:
           submodules: true
       - name: "Linting: markdownlint"
-        uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34 # v25.0.0
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
         with:
           globs: "docs/docs/**/*.md docs/docs/**/*.mdx"
 
@@ -511,11 +511,13 @@ jobs:
       fail-fast: false
       matrix:
         python-version:
-          - "3.12"
           - "3.13"
           - "3.14"
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Coveralls receives the unit coverage of one Python version, so the other versions do not measure it.
+      MEASURE_COVERAGE: ${{ matrix.python-version == '3.14' }}
     steps:
       - name: "Check out repository code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -533,9 +535,14 @@ jobs:
       - name: Install dependencies
         run: "uv sync --all-groups"
       - name: "Unit Tests"
-        run: "uv run invoke backend.test-unit"
+        run: |
+          if [ "$MEASURE_COVERAGE" = "true" ]; then
+            uv run invoke backend.test-unit
+          else
+            uv run invoke backend.test-unit --no-coverage
+          fi
       - name: "Coveralls : Unit Tests"
-        if: matrix.python-version == '3.14'
+        if: env.MEASURE_COVERAGE == 'true'
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         continue-on-error: true
         env:

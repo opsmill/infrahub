@@ -108,7 +108,7 @@ class DiffCalculator:
         if calculation_request.node_uuids is not None:
             node_uuids = [node_uuid for node_uuid in node_uuids if node_uuid in calculation_request.node_uuids]
         log.info(f"Diff calculation covers {len(node_uuids)} changed nodes, {node_chunk_size=}")
-        for node_uuids_chunk in batched(node_uuids, node_chunk_size):
+        for node_uuids_chunk in batched(node_uuids, node_chunk_size, strict=False):
             await self._run_diff_calculation_query(
                 diff_parser=diff_parser,
                 query_class=paths_query_class,

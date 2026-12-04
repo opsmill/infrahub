@@ -32,7 +32,7 @@ class TestCoreGroup:
         infrahub_client: InfrahubClient,
         data_profiles_groups: ProfilesGroupsHandle,
         data_org_registry: OrgRegistryHandle,
-    ) -> AsyncGenerator[str, None]:
+    ) -> AsyncGenerator[str]:
         name = generate_random_branch_name("groups-")
         await infrahub_client.branch.create(branch_name=name, sync_with_git=False)
         yield name

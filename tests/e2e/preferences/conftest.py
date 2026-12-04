@@ -31,7 +31,7 @@ UNSET_GLOBAL_PREFERENCES = {"date_format": None, "timezone": None, "instance_lab
 
 
 @pytest.fixture(autouse=True)
-async def reset_global_preferences(infrahub_client: InfrahubClient) -> AsyncGenerator[None, None]:
+async def reset_global_preferences(infrahub_client: InfrahubClient) -> AsyncGenerator[None]:
     """Clear the global preferences after each test, because every account on the session instance shares them."""
     yield
     await infrahub_client.execute_graphql(query=SET_GLOBAL_PREFERENCES, variables=UNSET_GLOBAL_PREFERENCES)

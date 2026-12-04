@@ -437,7 +437,7 @@ if any(path == excluded or path.startswith(f"{excluded}/") for excluded in exclu
 
 ## Python Version Compatibility
 
-The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.12+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
+The `python_testcontainers` package supports Python 3.10+, while the main backend requires Python 3.13+. When writing code that may be shared or used in `python_testcontainers`, be mindful of version-specific features.
 
 ### Version-specific features
 

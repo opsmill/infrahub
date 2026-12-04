@@ -81,7 +81,7 @@ class SchemaChangeListQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["schema_change_record", "parent_record"]
 
-    def get_data(self) -> Generator[SchemaChangeListQueryResult, None, None]:
+    def get_data(self) -> Generator[SchemaChangeListQueryResult]:
         for result in self.get_results():
             yield SchemaChangeListQueryResult(
                 schema_change=_properties(value=result.get(label="schema_change_record"), label="schema_change_record"),
@@ -150,7 +150,7 @@ class RecordPageQuery(Query):
         self.add_to_query(self.cypher % CYPHER_NAMES)
         self.return_labels = ["parent_id", "count", "records"]
 
-    def get_data(self) -> Generator[RecordPageQueryResult, None, None]:
+    def get_data(self) -> Generator[RecordPageQueryResult]:
         for result in self.get_results():
             yield RecordPageQueryResult(
                 parent_id=result.get_as_type(label="parent_id", return_type=str),

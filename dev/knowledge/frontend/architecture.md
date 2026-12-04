@@ -4,7 +4,7 @@ Feature-Sliced architecture using DDD/Hexagonal principles. Each **entity** keep
 domain logic, data access, and UI strictly separated, and owns everything specific to that entity.
 
 - **app/** — application core (providers, routing, styles)
-- **pages/** — route-based page components (thin route wrappers)
+- **pages/** — route-based page components that compose entity UI
 - **entities/** — business entities (features)
 - **shared/** — generic, entity-agnostic building blocks only
 
