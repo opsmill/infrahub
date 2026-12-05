@@ -5,29 +5,34 @@ interface CsvTableProps {
 }
 
 const parseCSV = (csv: string): string[][] => {
-  const lines = csv.trim().split("\n");
-  return lines.map((line) => {
-    const values: string[] = [];
-    let current = "";
-    let inQuotes = false;
+  const text = csv.trim();
+  const rows: string[][] = [];
+  let values: string[] = [];
+  let current = "";
+  let inQuotes = false;
 
-    for (let index = 0; index < line.length; index++) {
-      const char = line[index];
-      if (inQuotes && char === '"' && line[index + 1] === '"') {
-        current += char;
-        index++;
-      } else if (char === '"') {
-        inQuotes = !inQuotes;
-      } else if (char === "," && !inQuotes) {
-        values.push(current.trim());
-        current = "";
-      } else {
-        current += char;
-      }
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (inQuotes && char === '"' && text[index + 1] === '"') {
+      current += char;
+      index++;
+    } else if (char === '"') {
+      inQuotes = !inQuotes;
+    } else if (char === "," && !inQuotes) {
+      values.push(current.trim());
+      current = "";
+    } else if (char === "\n" && !inQuotes) {
+      values.push(current.trim());
+      rows.push(values);
+      values = [];
+      current = "";
+    } else {
+      current += char;
     }
-    values.push(current.trim());
-    return values;
-  });
+  }
+  values.push(current.trim());
+  rows.push(values);
+  return rows;
 };
 
 const cellStyle = "whitespace-nowrap border border-stone-600 px-4 py-3";
