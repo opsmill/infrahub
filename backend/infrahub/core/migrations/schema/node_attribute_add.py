@@ -4,6 +4,7 @@ from collections.abc import Sequence  # noqa: TC003  needed for pydantic
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core import registry
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
 from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
 from infrahub.core.query.node import NodeGetListQuery
@@ -68,7 +69,7 @@ class NodeAttributeAddMigrationQuery01(AttributeMigrationQuery, AttributeAddQuer
 
 class NodeAttributeAddMigration(AttributeSchemaMigration):
     phase: ClassVar[MigrationPhase] = MigrationPhase.ATTRIBUTE_ADD
-    name: str = "node.attribute.add"
+    name: str = SCHEMA_UPDATE_NODE_ATTRIBUTE_ADD
     queries: Sequence[type[MigrationBaseQuery]] = [NodeAttributeAddMigrationQuery01]
     force_inherited: bool = False
 

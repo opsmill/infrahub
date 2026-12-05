@@ -23,13 +23,12 @@ from .write_blocker import MalformedMergeProtectionError
 
 if TYPE_CHECKING:
     from infrahub.core.rollback import GraphRollbacker
-    from infrahub.core.schema.manager import SchemaManager
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
     from infrahub.locks.cleaner import StaleLockCleaner
     from infrahub.services.adapters.cache import InfrahubCache
 
     from .failure_identifier import MergeFailureIdentifier
+    from .schema_realigner import DestinationSchemaRealigner
     from .write_blocker import MergeWriteBlocker
 
 log = get_logger()
@@ -69,7 +68,7 @@ class MergeFailureRecoverer:
         default_branch: Branch,
         cache: InfrahubCache,
         rollbacker: GraphRollbacker,
-        schema_manager: SchemaManager,
+        schema_realigner: DestinationSchemaRealigner,
         lock_cleaner: StaleLockCleaner,
         diff_locker: DiffLocker,
     ) -> None:
@@ -79,7 +78,7 @@ class MergeFailureRecoverer:
         self.default_branch = default_branch
         self.cache = cache
         self.rollbacker = rollbacker
-        self.schema_manager = schema_manager
+        self.schema_realigner = schema_realigner
         self.lock_cleaner = lock_cleaner
         self.diff_locker = diff_locker
 
@@ -287,25 +286,13 @@ class MergeFailureRecoverer:
         registry.refresh_cached_branch(branch)
 
     async def _restore_destination_schema_metadata(self, branch: Branch) -> None:
-        """Realign the destination branch's persisted schema hash/changed-at with the rolled-back graph.
-
-        The range rollback reverts versioned edges but not the plain ``Branch`` vertex properties the
-        merge wrote in place, so a crash mid-merge leaves the persisted schema metadata at the
-        failed-merge values. The hash is recomputed from the rolled-back graph rather than restored
-        literally; the changed-at is restored from the value captured at merge start.
-        """
-        # Reload the destination branch so the metadata is written onto the current persisted record
-        # rather than a possibly-stale in-memory copy carried in from before the rollback.
-        default_branch = await Branch.get_by_name(db=self.db, name=self.default_branch.name)
-        schema_branch = await self._load_destination_schema(branch=default_branch)
-        default_branch.schema_hash = schema_branch.get_hash_full()
-        default_branch.schema_changed_at = branch.pre_merge_destination_schema_changed_at
-        await default_branch.save(db=self.db)
-        self.default_branch = default_branch
-        registry.refresh_cached_branch(default_branch)
-
-    async def _load_destination_schema(self, branch: Branch) -> SchemaBranch:
-        return await self.schema_manager.load_schema_from_db(db=self.db, branch=branch)
+        """Realign the destination's database schema metadata with the rolled-back graph, then cache the branch."""
+        realigned = await self.schema_realigner.realign(
+            branch_name=self.default_branch.name,
+            captured_schema_changed_at=branch.pre_merge_destination_schema_changed_at,
+        )
+        self.default_branch = realigned.branch
+        registry.refresh_cached_branch(realigned.branch)
 
     async def _release_merge_lock(self) -> None:
         """Release the global merge lock a dead merge worker left held by dropping its cache key.

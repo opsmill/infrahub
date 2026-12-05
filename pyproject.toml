@@ -38,7 +38,7 @@ dependencies = [
     "httpx>=0.28.1",
     "psutil==6.1.0",
     # Dependencies specific to the API Server
-    "fastapi==0.141.1",
+    "fastapi==0.150.0", # Prefect 3.8 sends JSON null for unset body parameters, which FastAPI 0.151 and later reject
     "fastapi-storages>=0.3,<0.4",
     "cryptography>=50,<51",
     "graphene>=3.4,<3.5",

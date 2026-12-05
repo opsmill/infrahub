@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -26,13 +27,18 @@ from tests.helpers.schema_change import (
     build_seeded_operations,
     count_schema_change_record_edges_to_root,
     count_schema_change_records,
+    count_schema_operation_migration_links,
+    derived_cause,
     read_applications_with_migrations,
     read_branch_schema_change_records,
     seed_schema_change_history,
+    stated_cause,
 )
 
 if TYPE_CHECKING:
+    from infrahub.core.models import SchemaItemCause
     from infrahub.database import InfrahubDatabase
+    from tests.helpers.schema_change import StoredSchemaChangeRecord
 
 BRANCH_NAME = "main"
 OTHER_BRANCH_NAME = "other-branch"
@@ -40,6 +46,9 @@ MISSING_APPLICATION_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
 FAILURE_ERROR = "The migration attribute.kind.update failed on 3 nodes"
 MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
 EDGE_PROPERTIES_OF_BRANCH_AWARE_GRAPH = frozenset({"branch", "from", "to", "status"})
+NBR_LINKED_OPERATIONS = 3
+NBR_OPERATIONS_OF_EARLIER_SCHEMA_CHANGE = 8
+"""More operations than the schema change under test, so a cause matched outside its schema change would find one."""
 
 
 async def _read_record_edges(db: InfrahubDatabase) -> list[tuple[str, str, str, list[str]]]:
@@ -171,7 +180,7 @@ async def test_edges_between_records_have_no_branch_property_and_no_record_is_li
                 branch=BRANCH_NAME,
                 changes=[SchemaChangeStatus.APPLIED, SchemaChangeStatus.APPLIED],
                 nbr_operations=2,
-                migrations=[MigrationSeed(migration=attribute_migration())],
+                migrations=[MigrationSeed(migration=attribute_migration(causes=[derived_cause(position=1)]))],
             )
         ],
     )
@@ -180,6 +189,16 @@ async def test_edges_between_records_have_no_branch_property_and_no_record_is_li
 
     assert [(edge_type, source, destination) for edge_type, source, destination, _ in edges] == sorted(
         [
+            (
+                SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value,
+                "SchemaChangeOperation",
+                "SchemaChangeMigration",
+            ),
+            (
+                SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value,
+                "SchemaChangeOperation",
+                "SchemaChangeMigration",
+            ),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChange", "SchemaChangeOperation"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChange", "SchemaChangeOperation"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChange", "SchemaChangeOperation"),
@@ -204,6 +223,10 @@ async def test_edges_between_records_have_no_branch_property_and_no_record_is_li
         for edge_type, _, _, keys in edges
         if EDGE_PROPERTIES_OF_BRANCH_AWARE_GRAPH.intersection(keys)
     ] == []
+    assert [(edge_type, keys) for edge_type, _, _, keys in edges if keys] == [
+        (SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value, ["cause"]),
+        (SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value, ["cause"]),
+    ]
     assert await count_schema_change_record_edges_to_root(db=db) == 0
 
 
@@ -427,6 +450,114 @@ async def test_create_migration_records_stores_one_waiting_record_for_each_migra
         (1, "attribute.kind.update", "TestCar", "name", SchemaChangeMigrationStatus.WAITING, None, []),
         (2, "node.attribute.add", "TestCar", "color", SchemaChangeMigrationStatus.WAITING, None, []),
     ]
+
+
+@dataclass(frozen=True)
+class MigrationLinkCase:
+    name: str
+    causes: list[list[SchemaItemCause]]
+    """The causes of each migration, in the order of the migrations."""
+
+    expected_links: dict[int, list[tuple[int, str]]]
+    """The links of each operation by its position, as the position of the migration record and the cause."""
+
+
+MIGRATION_LINK_CASES: list[MigrationLinkCase] = [
+    MigrationLinkCase(
+        name="each_cause_is_one_edge_with_its_cause",
+        causes=[[stated_cause(position=0)], [derived_cause(position=1)], [stated_cause(position=2)]],
+        expected_links={0: [(0, "stated")], 1: [(1, "derived")], 2: [(2, "stated")]},
+    ),
+    MigrationLinkCase(
+        name="a_migration_with_two_causes_gets_two_edges",
+        causes=[[stated_cause(position=0), derived_cause(position=2)]],
+        expected_links={0: [(0, "stated")], 1: [], 2: [(0, "derived")]},
+    ),
+    MigrationLinkCase(
+        name="a_cause_whose_operation_is_not_stored_leaves_the_record_without_that_link",
+        causes=[[stated_cause(position=1), derived_cause(position=3)], [derived_cause(position=7)]],
+        expected_links={0: [], 1: [(0, "stated")], 2: []},
+    ),
+    MigrationLinkCase(
+        name="a_migration_without_cause_gets_its_record_and_no_edge",
+        causes=[[], [stated_cause(position=2)], []],
+        expected_links={0: [], 1: [], 2: [(1, "stated")]},
+    ),
+]
+
+
+def _peers(record: StoredSchemaChangeRecord, edge_type: SchemaChangeEdgeType) -> list[str]:
+    return [peer_id for stored_type, peer_id in record.edges if stored_type == edge_type.value]
+
+
+def _position(record: StoredSchemaChangeRecord) -> int:
+    position = record.properties["position"]
+    if not isinstance(position, int):
+        raise TypeError(f"The position of a record is {position!r}")
+    return position
+
+
+@pytest.fixture(scope="class")
+async def earlier_schema_change(db: InfrahubDatabase, empty_database_scope_class: None) -> None:
+    """Store one schema change before the schema change of each case."""
+    await seed_schema_change_history(
+        db=db,
+        branches=[
+            BranchHistorySeed(
+                branch=BRANCH_NAME,
+                changes=[SchemaChangeStatus.APPLIED],
+                nbr_operations=NBR_OPERATIONS_OF_EARLIER_SCHEMA_CHANGE,
+            )
+        ],
+    )
+
+
+class TestCreateMigrationRecordsLinks:
+    """Each case stores a schema change of its own after the same earlier schema change."""
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MIGRATION_LINK_CASES])
+    async def test_create_migration_records_links_each_record_to_the_stored_operations_that_caused_it(
+        self, db: InfrahubDatabase, earlier_schema_change: None, test_case: MigrationLinkCase
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+        created = await repository.create_schema_change(
+            branch=BRANCH_NAME,
+            operations=build_seeded_operations(nbr_operations=NBR_LINKED_OPERATIONS),
+            at=Timestamp(),
+            user_id=SYSTEM_USER_ID,
+            source=SchemaChangeSource.USER,
+        )
+        nbr_links_before = await count_schema_operation_migration_links(db=db)
+
+        await repository.create_migration_records(
+            application_id=created.application_id,
+            migrations=[
+                attribute_migration(field_name=f"field{position}", causes=causes)
+                for position, causes in enumerate(test_case.causes)
+            ],
+        )
+
+        records = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
+        application = records[created.application_id]
+        assert sorted(
+            _position(records[migration_id])
+            for migration_id in _peers(
+                record=application, edge_type=SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION
+            )
+        ) == list(range(len(test_case.causes)))
+        operation_ids = _peers(
+            record=records[created.schema_change_id], edge_type=SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION
+        )
+        assert len(operation_ids) == NBR_LINKED_OPERATIONS
+        assert {
+            _position(records[operation_id]): sorted(
+                (_position(records[migration_id]), cause) for migration_id, cause in records[operation_id].links
+            )
+            for operation_id in operation_ids
+        } == test_case.expected_links
+        assert await count_schema_operation_migration_links(db=db) - nbr_links_before == sum(
+            len(links) for links in test_case.expected_links.values()
+        )
 
 
 async def test_set_migration_records_status_changes_only_the_records_named(

@@ -24,6 +24,21 @@ When adding a new migration:
 - Run `uv run pytest backend/tests/unit/core/graph/test_graph_version.py` to verify consistency between `GRAPH_VERSION` and the migrations
 - Batch any migration that deletes or rewrites an unbounded number of nodes, and collect failures per item instead of aborting on the first one — see [Creating Migrations, Step 3](../../guides/backend/creating-migrations.md#step-3-batching-large-datasets)
 
+### Does this feature add or change a step of schema processing?
+
+A step of `SchemaBranch.process` that writes a value it calculated from another value of the schema
+returns a derivation record for it, so that the migration or validation of that value is linked to
+the operation of the load that caused it (see
+[Schema Change Causes](../../knowledge/backend/schema-change-causes.md#a-step-of-schema-processing-returns-its-derivation-records)):
+
+- Return `list[SchemaDerivation]`, with a record for each value the step changes that has a migration
+  or a validation, or that another step reads to calculate one, and add the result to the list that
+  the phase returns
+- Add a case to `backend/tests/unit/core/schema_change/cause_matrix_cases.py` for the property the
+  step reads
+- Name a step that derives nothing in `STEPS_THAT_DERIVE_NOTHING` of
+  `backend/tests/unit/core/schema/test_schema_branch_processing_step_guard.py`
+
 ### How will this feature maintain graph integrity?
 
 Design the feature to ensure:

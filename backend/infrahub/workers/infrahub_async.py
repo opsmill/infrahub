@@ -59,6 +59,8 @@ if TYPE_CHECKING:
 WORKER_QUERY_SECONDS = "2"
 WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{TASK_RESULT_STORAGE_NAME}"
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
+# FastAPI traces the health-check server that Prefect runs in the worker process, and those spans describe no work.
+PREFECT_WORKER_HEALTHCHECK_PATH = "/health"
 
 
 def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: InfrahubServices) -> None:
@@ -160,6 +162,7 @@ class InfrahubWorkerAsync(BaseWorker):
                 insecure=config.SETTINGS.trace.insecure,
                 tls_insecure=config.SETTINGS.trace.tls_insecure,
                 tls_ca_bundle=config.SETTINGS.trace.tls_ca_bundle,
+                excluded_server_paths=frozenset({PREFECT_WORKER_HEALTHCHECK_PATH}),
             )
 
         # Start metric endpoint

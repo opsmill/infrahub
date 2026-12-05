@@ -23,8 +23,11 @@ from tests.helpers.schema_change import (
     attribute_migration,
     count_schema_change_record_edges_to_root,
     count_schema_change_records,
+    count_schema_operation_migration_links,
+    derived_cause,
     read_branch_schema_change_records,
     seed_schema_change_history,
+    stated_cause,
 )
 
 if TYPE_CHECKING:
@@ -33,6 +36,8 @@ if TYPE_CHECKING:
 MAIN = "main"
 DELETED_BRANCH = "branch-to-delete"
 OTHER_BRANCH = "branch-to-keep"
+MAIN_CHANGES = (SchemaChangeStatus.APPLIED, SchemaChangeStatus.APPLIED)
+OTHER_BRANCH_CHANGES = (SchemaChangeStatus.APPLIED, SchemaChangeStatus.FAILED)
 BATCH_SIZE = 5
 NBR_DELETED_BRANCH_CHANGES = 2 * BATCH_SIZE + 1
 """Two full batches and one more schema change, so that the deletion needs a third, partial batch."""
@@ -43,10 +48,24 @@ FAILED_POSITION = 2
 NBR_OPERATIONS = 3
 MIGRATIONS = (
     MigrationSeed(
-        migration=attribute_migration(), status=SchemaChangeMigrationStatus.APPLIED, nbr_migrations_executed=1
+        migration=attribute_migration(
+            causes=[
+                stated_cause(position=0),
+                derived_cause(position=2),
+            ]
+        ),
+        status=SchemaChangeMigrationStatus.APPLIED,
+        nbr_migrations_executed=1,
     ),
-    MigrationSeed(migration=attribute_migration(migration_name="attribute.kind.update", field_name="name")),
+    MigrationSeed(
+        migration=attribute_migration(
+            migration_name="attribute.kind.update",
+            field_name="name",
+            causes=[stated_cause(position=1)],
+        )
+    ),
 )
+NBR_LINKS_OF_A_SCHEMA_CHANGE = 3
 
 
 @dataclass(frozen=True)
@@ -88,7 +107,7 @@ class TestDeleteSchemaChangesByBranch:
             branches=[
                 BranchHistorySeed(
                     branch=MAIN,
-                    changes=[SchemaChangeStatus.APPLIED, SchemaChangeStatus.APPLIED],
+                    changes=MAIN_CHANGES,
                     nbr_operations=NBR_OPERATIONS,
                     migrations=MIGRATIONS,
                 )
@@ -110,7 +129,7 @@ class TestDeleteSchemaChangesByBranch:
                 ),
                 BranchHistorySeed(
                     branch=OTHER_BRANCH,
-                    changes=[SchemaChangeStatus.APPLIED, SchemaChangeStatus.FAILED],
+                    changes=OTHER_BRANCH_CHANGES,
                     nbr_operations=NBR_OPERATIONS,
                     migrations=MIGRATIONS,
                     first_version=3,
@@ -140,7 +159,11 @@ class TestDeleteSchemaChangesByBranch:
     async def test_records_before_the_deletion_are_the_seeded_ones(
         self, db: InfrahubDatabase, context: DeletionContext
     ) -> None:
-        for branch, nbr_schema_changes in ((MAIN, 2), (DELETED_BRANCH, NBR_DELETED_BRANCH_CHANGES), (OTHER_BRANCH, 2)):
+        for branch, nbr_schema_changes in (
+            (MAIN, len(MAIN_CHANGES)),
+            (DELETED_BRANCH, NBR_DELETED_BRANCH_CHANGES),
+            (OTHER_BRANCH, len(OTHER_BRANCH_CHANGES)),
+        ):
             records = context.records_before[branch]
             assert _labels(records) == _expected_labels(nbr_schema_changes)
             assert {
@@ -159,6 +182,9 @@ class TestDeleteSchemaChangesByBranch:
             if edge[0] == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value
         ] == [(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, context.main_parent_id)]
         assert await count_schema_change_record_edges_to_root(db=db) == 0
+        assert await count_schema_operation_migration_links(db=db) == NBR_LINKS_OF_A_SCHEMA_CHANGE * (
+            len(MAIN_CHANGES) + NBR_DELETED_BRANCH_CHANGES + len(OTHER_BRANCH_CHANGES)
+        )
 
     async def test_deletion_removes_every_record_of_the_branch(
         self, db: InfrahubDatabase, context: DeletionContext
@@ -171,6 +197,9 @@ class TestDeleteSchemaChangesByBranch:
         assert await count_schema_change_records(db=db, uuids=list(context.records_before[DELETED_BRANCH])) == 0
         assert await count_schema_change_records(db=db) == len(context.records_before[MAIN]) + len(
             context.records_before[OTHER_BRANCH]
+        )
+        assert await count_schema_operation_migration_links(db=db) == NBR_LINKS_OF_A_SCHEMA_CHANGE * (
+            len(MAIN_CHANGES) + len(OTHER_BRANCH_CHANGES)
         )
 
     async def test_records_of_main_and_of_the_other_branch_are_unchanged(
