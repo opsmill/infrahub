@@ -6,6 +6,10 @@ title: Allocate IPs and prefixes
 
 Allocate from a Resource Pool when something other than a person assigns the address — a provisioning pipeline creating devices, a Generator rendering configuration, a CI/CD job reserving space for a new service. If you are only recording and querying IP data that already exists, the IPAM nodes alone are enough.
 
+## Allocate manually from the tree map
+
+When a person picks the block, open the prefix's **Tree Map** tab and click a free tile. The Create IP Prefix form opens with that block's CIDR filled in, so the new child prefix uses the block you selected, and the map refreshes with the new prefix in place. Only a single free tile opens the form. A **smaller free blocks** tile groups free blocks that are too small to draw on their own; it has no click action and only lists its members when you hover over it or move keyboard focus to it. Child prefixes with the `is_pool` attribute set are drawn in their own color. The color comes from that attribute alone, not from whether a Resource Pool uses the prefix, so to confirm that a prefix is used for automated allocation, check the `resources` of the Resource Pool. See [Visualize prefix utilization](./visualize-prefix-utilization.mdx#allocate-from-a-free-block).
+
 ## Use a resource pool
 
 Resource Pool is the recommended way to allocate IP addresses and prefixes. A `CoreIPAddressPool` or `CoreIPPrefixPool` takes your IPAM prefixes as its `resources` and returns the next available address or subnet on request.
