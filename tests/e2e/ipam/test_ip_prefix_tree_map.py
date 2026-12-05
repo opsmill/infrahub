@@ -52,7 +52,7 @@ async def supernet_id(infrahub_client: InfrahubClient, data_ipam_pools: IpamPool
 
 
 @pytest.fixture
-async def branch(branch_api: BranchAPI, data_ipam_pools: IpamPoolsHandle) -> AsyncGenerator[str, None]:
+async def branch(branch_api: BranchAPI, data_ipam_pools: IpamPoolsHandle) -> AsyncGenerator[str]:
     name = generate_random_branch_name("ip-prefix-tree-map-")
     await branch_api.create(name)
     yield name
