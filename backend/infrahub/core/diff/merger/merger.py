@@ -21,6 +21,8 @@ from infrahub.log import get_logger
 from .exclusion_plan import MergeExclusionPlan
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.diff.repository.repository import DiffRepository
     from infrahub.core.rollback import GraphRollbacker
@@ -61,8 +63,20 @@ class DiffMerger:
         self.rollbacker = rollbacker
         self._merge_started = False
 
-    async def merge_graph(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
+    async def merge_graph(
+        self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
+    ) -> None:
+        """Write the changes of the source branch's diff on the destination branch.
+
+        Args:
+            excluded_kinds: Kinds whose diff nodes the merge leaves out: it writes no edge and no metadata for them.
+
+        """
         tracking_id = BranchTrackingId(name=self.source_branch.name)
+
+        excluded_kind_uuids = await self.diff_repository.get_node_uuids_by_kind(
+            diff_branch_name=self.source_branch.name, tracking_id=tracking_id, kinds=excluded_kinds
+        )
 
         log.info("Querying conflicted node UUIDs")
         conflict_uuids = await self.diff_repository.get_conflicted_node_uuids(
@@ -76,9 +90,11 @@ class DiffMerger:
                 tracking_id=tracking_id,
                 filters=EnrichedDiffQueryFilters(ids=list(conflict_uuids)),
             )
-            plan = self.exclusion_plan_builder.build(diff=enriched_diff)
+            plan = self.exclusion_plan_builder.build(diff=enriched_diff, excluded_kinds=excluded_kinds)
         else:
             plan = MergeExclusionPlan()
+        already_excluded = set(plan.excluded_node_uuids)
+        plan.excluded_node_uuids.extend(uuid for uuid in excluded_kind_uuids if uuid not in already_excluded)
         log.info(
             "Merge exclusion plan built",
             excluded_nodes=len(plan.excluded_node_uuids),
@@ -91,10 +107,15 @@ class DiffMerger:
         )
 
         log.info("Discovering affected node UUIDs")
-        affected_node_uuids = await self.diff_repository.get_affected_node_uuids(
-            diff_branch_name=self.source_branch.name,
-            tracking_id=tracking_id,
-        )
+        left_out_uuids = set(excluded_kind_uuids)
+        affected_node_uuids = [
+            uuid
+            for uuid in await self.diff_repository.get_affected_node_uuids(
+                diff_branch_name=self.source_branch.name,
+                tracking_id=tracking_id,
+            )
+            if uuid not in left_out_uuids
+        ]
         self._merge_started = True
 
         log.info("Running bulk node existence merge")
@@ -125,11 +146,15 @@ class DiffMerger:
                 )
                 await metadata_query.execute(db=self.db)
 
-        deleted_node_uuids = await self.diff_repository.get_affected_node_uuids(
-            diff_branch_name=self.source_branch.name,
-            tracking_id=tracking_id,
-            include_actions=[DiffAction.REMOVED],
-        )
+        deleted_node_uuids = [
+            uuid
+            for uuid in await self.diff_repository.get_affected_node_uuids(
+                diff_branch_name=self.source_branch.name,
+                tracking_id=tracking_id,
+                include_actions=[DiffAction.REMOVED],
+            )
+            if uuid not in left_out_uuids
+        ]
         log.info(
             "Re-evaluating branch-agnostic retirement for merged deletions",
             candidates=len(deleted_node_uuids),

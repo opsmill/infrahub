@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -97,9 +98,18 @@ class MergeExclusionPlanBuilder:
     def __init__(self) -> None:
         self._plan = MergeExclusionPlan()
 
-    def build(self, diff: EnrichedDiffRoot) -> MergeExclusionPlan:
+    def build(self, diff: EnrichedDiffRoot, excluded_kinds: Collection[str]) -> MergeExclusionPlan:
+        """Build the plan from the conflicts of the diff.
+
+        Args:
+            excluded_kinds: Kinds whose nodes are excluded whole, whatever the resolution of their conflicts.
+
+        """
         self._plan = MergeExclusionPlan()
         for node in diff.nodes:
+            if node.kind in excluded_kinds:
+                self._plan.excluded_node_uuids.append(node.uuid)
+                continue
             self._process_node(node=node)
         return self._plan
 
