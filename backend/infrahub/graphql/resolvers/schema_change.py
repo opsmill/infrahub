@@ -1,4 +1,4 @@
-"""Resolvers of the fields of a schema change, an operation and an application that read through the request loaders."""
+"""Resolvers of the fields of a schema change, an operation, an application and a step that read through the request loaders."""
 
 from __future__ import annotations
 
@@ -13,9 +13,12 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_STEPS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.history_reader import SchemaOperationKey
+from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
+from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import ValidationError
 
@@ -25,8 +28,13 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
     from pydantic import JsonValue
 
-    from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry, StoredSchemaOperation
-    from infrahub.core.schema_change.models import SchemaChange, SchemaChangeApplication, SchemaChangeMigration
+    from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
+    from infrahub.core.schema_change.models import (
+        SchemaChange,
+        SchemaChangeApplication,
+        SchemaChangeMigration,
+        SchemaChangeStep,
+    )
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 
 
@@ -113,7 +121,9 @@ def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaCha
 class SchemaChangeOperationNodeValue:
     """An operation as its GraphQL node reads it, with the ID of its schema change and the loaders of its request."""
 
-    schema_change_id: str
+    schema_change_id: str | None
+    """Not set for an operation that a step left out, which is read from the step and caused no migration."""
+
     position: int
     operation_type: str
     kind: str
@@ -127,7 +137,7 @@ class SchemaChangeOperationNodeValue:
 
 
 def _operation_to_graphql(
-    stored: StoredSchemaOperation, schema_change_id: str, loaders: SchemaChangeLoaders
+    stored: StoredSchemaOperation, schema_change_id: str | None, loaders: SchemaChangeLoaders
 ) -> SchemaChangeOperationNodeValue:
     operation = stored.operation
     return SchemaChangeOperationNodeValue(
@@ -172,8 +182,11 @@ class SchemaChangeApplicationNodeValue:
     """An application as its GraphQL node reads it, with the loaders of its request."""
 
     id: str
+    type: str
     status: str
     branch: str
+    source_branch: str | None
+    branched_from: datetime | None
     at: datetime | None
     error: str | None
     created_at: datetime | None
@@ -186,14 +199,60 @@ def _application_to_graphql(
 ) -> SchemaChangeApplicationNodeValue:
     return SchemaChangeApplicationNodeValue(
         id=application.uuid,
+        type=application.application_type.value,
         status=application.status.value,
         branch=application.branch,
+        source_branch=application.source_branch,
+        branched_from=_to_datetime(application.branched_from),
         at=_to_datetime(application.at),
         error=application.error,
         created_at=_to_datetime(application.created_at),
         updated_at=_to_datetime(application.updated_at),
         loaders=loaders,
     )
+
+
+@dataclass(frozen=True)
+class SchemaChangeStepNodeValue:
+    """A step as its GraphQL node reads it, with the loaders of its request."""
+
+    id: str
+    position: int
+    direction: str
+    status: str
+    at: datetime | None
+    summary: str
+    source_schema_change_id: str
+    stored_left_out_operations: str
+    """The JSON text that the step stores, which the resolver of the left-out operations reads."""
+
+    error: str | None
+    loaders: SchemaChangeLoaders
+
+
+def _step_to_graphql(step: SchemaChangeStep, loaders: SchemaChangeLoaders) -> SchemaChangeStepNodeValue:
+    return SchemaChangeStepNodeValue(
+        id=step.uuid,
+        position=step.position,
+        direction=step.direction.value,
+        status=step.status.value,
+        at=_to_datetime(step.at),
+        summary=step.summary,
+        source_schema_change_id=step.source_schema_change_id,
+        stored_left_out_operations=step.left_out_operations,
+        error=step.error,
+        loaders=loaders,
+    )
+
+
+def _step_schema_change_to_graphql(schema_change: SchemaChange) -> dict[str, Any]:
+    return {
+        "id": schema_change.uuid,
+        "name": _schema_change_name(schema_change=schema_change),
+        "version": schema_change.version,
+        "branch": schema_change.branch,
+        "status": schema_change.status.value,
+    }
 
 
 async def schema_change_operations_resolver(
@@ -252,13 +311,75 @@ async def schema_change_applications_resolver(
     }
 
 
-async def schema_change_migrations_resolver(
+async def schema_change_steps_resolver(
     parent: SchemaChangeApplicationNodeValue,
     info: GraphQLResolveInfo,  # noqa: ARG001
     limit: int | None = None,
     offset: int | None = None,
 ) -> dict[str, Any]:
-    """Resolve one page of the migration records of an application of a schema change.
+    """Resolve one page of the steps of an application.
+
+    Raises:
+        ValidationError: When the limit or the offset is out of range.
+
+    """
+    page = validate_page_arguments(
+        limit=limit,
+        offset=offset,
+        default_limit=SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
+        max_limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT,
+    )
+    step_page = await parent.loaders.steps(limit=page.limit, offset=page.offset).load(parent.id)
+    return {
+        "count": step_page.count,
+        "edges": [{"node": _step_to_graphql(step=step, loaders=parent.loaders)} for step in step_page.steps],
+    }
+
+
+async def schema_change_step_schema_change_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> dict[str, Any] | None:
+    """Resolve the schema change that a step is linked to, or nothing when it is linked to none."""
+    schema_change = await parent.loaders.step_schema_changes().load(parent.id)
+    if schema_change is None:
+        return None
+    return _step_schema_change_to_graphql(schema_change=schema_change)
+
+
+def schema_change_step_left_out_operations_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+) -> list[dict[str, Any]]:
+    """Resolve the operations that a step did not apply, each with its reason.
+
+    Raises:
+        ValueError: When the left-out operations that the step stores cannot be read.
+
+    """
+    left_out_operations = SchemaChangeRecordSerializer().left_out_operations_from_text(
+        text=parent.stored_left_out_operations
+    )
+    return [
+        {
+            "reason": left_out.reason.value,
+            "operation": _operation_to_graphql(
+                stored=StoredSchemaOperation(position=left_out.position, operation=left_out.operation),
+                schema_change_id=None,
+                loaders=parent.loaders,
+            ),
+        }
+        for left_out in left_out_operations
+    ]
+
+
+async def schema_change_migrations_resolver(
+    parent: SchemaChangeStepNodeValue,
+    info: GraphQLResolveInfo,  # noqa: ARG001
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict[str, Any]:
+    """Resolve one page of the migration records of a step.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -285,6 +406,8 @@ async def schema_change_operation_migrations_resolver(
 ) -> dict[str, Any]:
     """Resolve one page of the migration records that an operation of a schema change caused, with the cause of each.
 
+    An operation that a step left out has an empty page.
+
     Raises:
         ValidationError: When the limit or the offset is out of range.
 
@@ -295,6 +418,8 @@ async def schema_change_operation_migrations_resolver(
         default_limit=SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
         max_limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     )
+    if parent.schema_change_id is None:
+        return {"count": 0, "edges": []}
     link_page = await parent.loaders.operation_migrations(limit=page.limit, offset=page.offset).load(
         SchemaOperationKey(schema_change_id=parent.schema_change_id, position=parent.position)
     )

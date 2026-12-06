@@ -2182,6 +2182,8 @@ export type CoreArtifact = CoreNode & CoreTaskTarget & {
   content_type: Maybe<TextAttribute>;
   definition: NestedEdgedCoreArtifactDefinition;
   display_label: Maybe<Scalars['String']['output']>;
+  /** Whether the stored file of the artifact is encrypted, and whether it can be read with the current key */
+  encryption: Maybe<TextAttribute>;
   /** Human friendly identifier */
   hfid: Maybe<Array<Scalars['String']['output']>>;
   /** Unique identifier */
@@ -2559,6 +2561,11 @@ export type CoreArtifactDefinitionArtifactsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -2813,6 +2820,11 @@ export type CoreArtifactTargetArtifactsArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -18666,25 +18678,30 @@ export type InfrahubRepositoryBranchStatusType = {
   edges: Array<InfrahubRepositoryBranchStatusEdge>;
 };
 
-/** One time a schema change was applied to a branch. */
+/** One load, merge or rebase that applied one or more schema changes to a branch. */
 export type InfrahubSchemaChangeApplication = {
   __typename: 'InfrahubSchemaChangeApplication';
-  /** Timestamp of the graph writes of this application. */
+  /** For a load: the timestamp of its graph writes. For a merge: the merge timestamp. */
   at: Scalars['DateTime']['output'];
-  /** Branch the schema change was applied to. */
+  /** Branch that the schema changes were applied to. For a merge: the default branch. */
   branch: Scalars['String']['output'];
+  /** The `branched_from` of the branch before a rebase. Null for a load and a merge. */
+  branched_from: Maybe<Scalars['DateTime']['output']>;
   created_at: Scalars['DateTime']['output'];
-  /** Set when the status is FAILED. */
+  /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  migrations: InfrahubSchemaChangeMigrations;
+  /** Branch that was merged. Null for a load. */
+  source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
+  steps: InfrahubSchemaChangeSteps;
+  type: SchemaChangeApplicationType;
   updated_at: Scalars['DateTime']['output'];
 };
 
 
-/** One time a schema change was applied to a branch. */
-export type InfrahubSchemaChangeApplicationMigrationsArgs = {
+/** One load, merge or rebase that applied one or more schema changes to a branch. */
+export type InfrahubSchemaChangeApplicationStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -18694,7 +18711,7 @@ export type InfrahubSchemaChangeApplicationEdge = {
   node: InfrahubSchemaChangeApplication;
 };
 
-/** One page of the applications of a schema change, in the order of `at`. */
+/** One page of the applications that hold a step of a schema change, in the order of `at`. */
 export type InfrahubSchemaChangeApplications = {
   __typename: 'InfrahubSchemaChangeApplications';
   /** Number of applications of the schema change. */
@@ -18707,7 +18724,15 @@ export type InfrahubSchemaChangeEdge = {
   node: InfrahubSchemaChangeNode;
 };
 
-/** One migration that an application of a schema change runs on the data of its branch. */
+/** One operation of a schema change that a step did not apply. */
+export type InfrahubSchemaChangeLeftOutOperation = {
+  __typename: 'InfrahubSchemaChangeLeftOutOperation';
+  /** The operation as its schema change stores it. Its `migrations` is always empty, because the step ran nothing for it. */
+  operation: InfrahubSchemaChangeOperation;
+  reason: SchemaChangeLeftOutReason;
+};
+
+/** One migration that a step runs on the data of a branch. */
 export type InfrahubSchemaChangeMigration = {
   __typename: 'InfrahubSchemaChangeMigration';
   errors: Array<Scalars['String']['output']>;
@@ -18718,7 +18743,7 @@ export type InfrahubSchemaChangeMigration = {
   /** Text form of the schema path, for example "schema/DcimCloudDevice/serial". */
   path: Scalars['String']['output'];
   path_type: SchemaPathType;
-  /** Order in the list of migrations of the application, from 0. */
+  /** Order in the list of migrations of the step, from 0. */
   position: Scalars['Int']['output'];
   property_name: Maybe<Scalars['String']['output']>;
   schema_kind: Scalars['String']['output'];
@@ -18732,10 +18757,10 @@ export type InfrahubSchemaChangeMigrationEdge = {
   node: InfrahubSchemaChangeMigration;
 };
 
-/** One page of the migration records of an application of a schema change, in the order of `position`. */
+/** One page of the migration records of a step, in the order of `position`. */
 export type InfrahubSchemaChangeMigrations = {
   __typename: 'InfrahubSchemaChangeMigrations';
-  /** Number of migration records of the application. */
+  /** Number of migration records of the step. */
   count: Scalars['Int']['output'];
   edges: Array<InfrahubSchemaChangeMigrationEdge>;
 };
@@ -18783,7 +18808,7 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
-  /** Migrations that the operation caused, in every application of the schema change. */
+  /** Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out. */
   migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
@@ -18842,6 +18867,59 @@ export type InfrahubSchemaChangeParent = {
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   version: Scalars['Int']['output'];
+};
+
+/** One schema change inside an application or an impact. */
+export type InfrahubSchemaChangeStep = {
+  __typename: 'InfrahubSchemaChangeStep';
+  /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
+  at: Maybe<Scalars['DateTime']['output']>;
+  direction: SchemaChangeStepDirection;
+  /** The refusal reason of a CONFLICT step, or the error of a FAILED step. */
+  error: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** The operations of the schema change that the step did not apply, each with its reason. */
+  left_out_operations: Array<InfrahubSchemaChangeLeftOutOperation>;
+  migrations: InfrahubSchemaChangeMigrations;
+  /** Order inside the application or the impact, from 0. */
+  position: Scalars['Int']['output'];
+  /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted. */
+  schema_change: Maybe<InfrahubSchemaChangeStepSchemaChange>;
+  /** ID of the schema change whose operations the step read. */
+  source_schema_change_id: Scalars['ID']['output'];
+  status: SchemaChangeStepStatus;
+  /** Summary of the schema change. Kept when the schema change is deleted. */
+  summary: Scalars['String']['output'];
+};
+
+
+/** One schema change inside an application or an impact. */
+export type InfrahubSchemaChangeStepMigrationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type InfrahubSchemaChangeStepEdge = {
+  __typename: 'InfrahubSchemaChangeStepEdge';
+  node: InfrahubSchemaChangeStep;
+};
+
+/** The schema change of a step. Its version is null until the schema change is applied. */
+export type InfrahubSchemaChangeStepSchemaChange = {
+  __typename: 'InfrahubSchemaChangeStepSchemaChange';
+  branch: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  status: SchemaChangeStatus;
+  version: Maybe<Scalars['Int']['output']>;
+};
+
+/** One page of the steps of an application or of an impact, in the order of `position`. */
+export type InfrahubSchemaChangeSteps = {
+  __typename: 'InfrahubSchemaChangeSteps';
+  /** Number of steps, on all pages. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeStepEdge>;
 };
 
 /** One page of the schema changes of a branch. */
@@ -27681,6 +27759,12 @@ export type QueryCoreArtifactArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  encryption__value?: InputMaybe<Scalars['String']['input']>;
+  encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   member_of_groups__description__value?: InputMaybe<Scalars['String']['input']>;
@@ -27937,6 +28021,11 @@ export type QueryCoreArtifactDefinitionArgs = {
   artifacts__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifacts__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifacts__encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifacts__encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__value?: InputMaybe<Scalars['String']['input']>;
+  artifacts__encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifacts__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifacts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -28151,6 +28240,11 @@ export type QueryCoreArtifactTargetArgs = {
   artifacts__display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__display_label__value?: InputMaybe<Scalars['String']['input']>;
   artifacts__display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  artifacts__encryption__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  artifacts__encryption__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__source__id?: InputMaybe<Scalars['ID']['input']>;
+  artifacts__encryption__value?: InputMaybe<Scalars['String']['input']>;
+  artifacts__encryption__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   artifacts__ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   artifacts__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   artifacts__name__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -40313,16 +40407,52 @@ export type ResolveDiffConflictInput = {
   selected_branch?: InputMaybe<ConflictSelection>;
 };
 
-/** Status of one application of a schema change to a branch. */
+/** Status of one load, merge or rebase that applied schema changes to a branch. */
 export const SchemaChangeApplicationStatus = {
   APPLIED: 'APPLIED',
+  /** A load that failed, or a merge that stopped and is not rolled back yet. */
   FAILED: 'FAILED',
+  /** A merge that was refused before any write to the default branch. */
+  REFUSED: 'REFUSED',
+  /** A merge that failed and whose writes were rolled back. */
   ROLLED_BACK: 'ROLLED_BACK',
-  RUNNING: 'RUNNING',
-  SKIPPED: 'SKIPPED'
+  RUNNING: 'RUNNING'
 } as const;
 
 export type SchemaChangeApplicationStatus = typeof SchemaChangeApplicationStatus[keyof typeof SchemaChangeApplicationStatus];
+/** What produced an application. */
+export const SchemaChangeApplicationType = {
+  /** A schema load, a dropdown or enum mutation, or the core schema update. */
+  LOAD: 'LOAD',
+  MERGE: 'MERGE',
+  /** No application has this type yet. */
+  REBASE: 'REBASE'
+} as const;
+
+export type SchemaChangeApplicationType = typeof SchemaChangeApplicationType[keyof typeof SchemaChangeApplicationType];
+/** Why a step did not apply an operation of its schema change. */
+export const SchemaChangeLeftOutReason = {
+  /** The branch adds the element and removes it in a later schema change. */
+  ADDED_AND_REMOVED_ON_BRANCH: 'ADDED_AND_REMOVED_ON_BRANCH',
+  /** The default branch adds the element and removes it in a later schema change. */
+  ADDED_AND_REMOVED_ON_DEFAULT_BRANCH: 'ADDED_AND_REMOVED_ON_DEFAULT_BRANCH',
+  ALREADY_EXISTS_ON_BRANCH: 'ALREADY_EXISTS_ON_BRANCH',
+  ALREADY_EXISTS_ON_DEFAULT_BRANCH: 'ALREADY_EXISTS_ON_DEFAULT_BRANCH',
+  ALREADY_REMOVED_ON_BRANCH: 'ALREADY_REMOVED_ON_BRANCH',
+  ALREADY_REMOVED_ON_DEFAULT_BRANCH: 'ALREADY_REMOVED_ON_DEFAULT_BRANCH',
+  /** Both sides renamed the element, and gave it the same last name. */
+  ALREADY_RENAMED_ON_BRANCH: 'ALREADY_RENAMED_ON_BRANCH',
+  /** Both sides renamed the element, and gave it the same last name. */
+  ALREADY_RENAMED_ON_DEFAULT_BRANCH: 'ALREADY_RENAMED_ON_DEFAULT_BRANCH',
+  CONFLICT_RESOLVED_FOR_BRANCH: 'CONFLICT_RESOLVED_FOR_BRANCH',
+  CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH: 'CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH',
+  /** The same side added the element with a name that the other side has, then renamed it; the addition is applied with the last name. */
+  INCLUDED_IN_ADDITION: 'INCLUDED_IN_ADDITION',
+  REMOVED_ON_BRANCH: 'REMOVED_ON_BRANCH',
+  REMOVED_ON_DEFAULT_BRANCH: 'REMOVED_ON_DEFAULT_BRANCH'
+} as const;
+
+export type SchemaChangeLeftOutReason = typeof SchemaChangeLeftOutReason[keyof typeof SchemaChangeLeftOutReason];
 /** How an operation of a schema change caused a migration. */
 export const SchemaChangeMigrationCause = {
   /** Schema processing calculated the value that the migration acts on from the value that the operation changes, and the operation does not change that value itself. */
@@ -40332,20 +40462,24 @@ export const SchemaChangeMigrationCause = {
 } as const;
 
 export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
-/** Status of one migration that an application of a schema change runs on the data of its branch. */
+/** Status of one migration that a step runs on the data of a branch. */
 export const SchemaChangeMigrationStatus = {
   APPLIED: 'APPLIED',
   CANCELLED: 'CANCELLED',
   FAILED: 'FAILED',
+  /** A migration that a step of an impact would run. */
+  PLANNED: 'PLANNED',
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING',
   WAITING: 'WAITING'
 } as const;
 
 export type SchemaChangeMigrationStatus = typeof SchemaChangeMigrationStatus[keyof typeof SchemaChangeMigrationStatus];
-/** What made a schema change: a user's schema load or dropdown or enum change, or the core schema update of an upgrade. */
+/** What made a schema change: a user's schema load or dropdown or enum change, the core schema update of an upgrade, or the rebase of a branch that was open at an upgrade. */
 export const SchemaChangeSource = {
   CORE_SCHEMA_UPDATE: 'CORE_SCHEMA_UPDATE',
+  /** The schema change that the rebase after an upgrade created for a branch that was open at the upgrade. */
+  UPGRADE: 'UPGRADE',
   USER: 'USER'
 } as const;
 
@@ -40359,6 +40493,39 @@ export const SchemaChangeStatus = {
 } as const;
 
 export type SchemaChangeStatus = typeof SchemaChangeStatus[keyof typeof SchemaChangeStatus];
+/** Which schema change a step applies, and on which nodes its migrations run. */
+export const SchemaChangeStepDirection = {
+  /** A schema change of the branch, run on the default branch's nodes. */
+  BRANCH_ON_DEFAULT: 'BRANCH_ON_DEFAULT',
+  /** A schema change of the default branch, run on the nodes that came from the branch. */
+  DEFAULT_ON_BRANCH: 'DEFAULT_ON_BRANCH',
+  /** The schema change is applied to the branch it is stored on, as the one step of a load is. */
+  DIRECT: 'DIRECT'
+} as const;
+
+export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof typeof SchemaChangeStepDirection];
+/** Status of a step. A step of an application is WAITING, RUNNING, APPLIED, FAILED, ROLLED_BACK, SKIPPED or NOT_REACHED. A step of an impact is PASSES, WOULD_FAIL, CONFLICT, NOT_CHECKED or SKIPPED. */
+export const SchemaChangeStepStatus = {
+  APPLIED: 'APPLIED',
+  /** The schema change cannot be applied to the schema of its target branch. */
+  CONFLICT: 'CONFLICT',
+  FAILED: 'FAILED',
+  /** A step before this one has the status CONFLICT. */
+  NOT_CHECKED: 'NOT_CHECKED',
+  /** The merge was refused, or failed before this step started. */
+  NOT_REACHED: 'NOT_REACHED',
+  PASSES: 'PASSES',
+  /** The step was applied, and a later step of the same merge failed. */
+  ROLLED_BACK: 'ROLLED_BACK',
+  RUNNING: 'RUNNING',
+  /** Every operation of the step was left out. */
+  SKIPPED: 'SKIPPED',
+  WAITING: 'WAITING',
+  /** At least one validation failed or could not run. */
+  WOULD_FAIL: 'WOULD_FAIL'
+} as const;
+
+export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];
 export type SchemaDropdownAdd = {
   __typename: 'SchemaDropdownAdd';
   object: Maybe<DropdownFields>;

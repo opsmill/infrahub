@@ -1,4 +1,4 @@
-"""DataLoaders for the operations, the applications and the migration records of the schema changes of one request."""
+"""DataLoaders for the operations, the applications, the steps and the migration records of the schema changes of one request."""
 
 from __future__ import annotations
 
@@ -11,12 +11,14 @@ from infrahub.core.schema_change.factory import build_schema_change_history_read
 from infrahub.core.schema_change.history_reader import (
     SchemaChangeApplicationPage,
     SchemaChangeMigrationPage,
+    SchemaChangeStepPage,
     SchemaOperationKey,
     SchemaOperationMigrationPage,
     SchemaOperationPage,
 )
 
 if TYPE_CHECKING:
+    from infrahub.core.schema_change.models import SchemaChange
     from infrahub.database import InfrahubDatabase
 
 
@@ -62,8 +64,37 @@ class SchemaChangeApplicationsDataLoader(DataLoader[str, SchemaChangeApplication
         return [pages.get(key, SchemaChangeApplicationPage(count=0, applications=[])) for key in keys]
 
 
+class SchemaChangeStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
+    """Load one page of the steps of each application ID, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+        self.params = params
+
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepPage]:
+        async with self.open_session(read_only=True) as db:
+            pages = await build_schema_change_history_reader(db=db).list_steps(
+                parent_ids=keys, limit=self.params.limit, offset=self.params.offset
+            )
+        return [pages.get(key, SchemaChangeStepPage(count=0, steps=[])) for key in keys]
+
+
+class SchemaChangeStepSchemaChangesDataLoader(DataLoader[str, "SchemaChange | None"]):
+    """Load the schema change that each step ID is linked to, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChange | None]:
+        async with self.open_session(read_only=True) as db:
+            schema_changes = await build_schema_change_history_reader(db=db).list_step_schema_changes(step_ids=keys)
+        return [schema_changes.get(key) for key in keys]
+
+
 class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage]):
-    """Load one page of the migration records of each application ID, with one query for all the IDs of a batch."""
+    """Load one page of the migration records of each step ID, with one query for all the IDs of a batch."""
 
     def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -73,7 +104,7 @@ class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage
     async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeMigrationPage]:
         async with self.open_session(read_only=True) as db:
             pages = await build_schema_change_history_reader(db=db).list_migrations(
-                application_ids=keys, limit=self.params.limit, offset=self.params.offset
+                step_ids=keys, limit=self.params.limit, offset=self.params.offset
             )
         return [pages.get(key, SchemaChangeMigrationPage(count=0, migrations=[])) for key in keys]
 
@@ -106,6 +137,8 @@ class SchemaChangeLoaders:
         self.open_session = open_session
         self._operations: dict[PageParams, SchemaChangeOperationsDataLoader] = {}
         self._applications: dict[PageParams, SchemaChangeApplicationsDataLoader] = {}
+        self._steps: dict[PageParams, SchemaChangeStepsDataLoader] = {}
+        self._step_schema_changes = SchemaChangeStepSchemaChangesDataLoader(open_session=open_session)
         self._migrations: dict[PageParams, SchemaChangeMigrationsDataLoader] = {}
         self._operation_migrations: dict[PageParams, SchemaOperationMigrationsDataLoader] = {}
 
@@ -122,6 +155,15 @@ class SchemaChangeLoaders:
                 open_session=self.open_session, params=params
             )
         return self._applications[params]
+
+    def steps(self, *, limit: int, offset: int) -> SchemaChangeStepsDataLoader:
+        params = PageParams(limit=limit, offset=offset)
+        if params not in self._steps:
+            self._steps[params] = SchemaChangeStepsDataLoader(open_session=self.open_session, params=params)
+        return self._steps[params]
+
+    def step_schema_changes(self) -> SchemaChangeStepSchemaChangesDataLoader:
+        return self._step_schema_changes
 
     def migrations(self, *, limit: int, offset: int) -> SchemaChangeMigrationsDataLoader:
         params = PageParams(limit=limit, offset=offset)

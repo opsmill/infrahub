@@ -9671,25 +9671,36 @@ type InfrahubRepositoryBranchStatusType {
   edges: [InfrahubRepositoryBranchStatusEdge!]!
 }
 
-"""One time a schema change was applied to a branch."""
+"""
+One load, merge or rebase that applied one or more schema changes to a branch.
+"""
 type InfrahubSchemaChangeApplication {
-  """Timestamp of the graph writes of this application."""
+  """
+  For a load: the timestamp of its graph writes. For a merge: the merge timestamp.
+  """
   at: DateTime!
-  """Branch the schema change was applied to."""
+  """
+  Branch that the schema changes were applied to. For a merge: the default branch.
+  """
   branch: String!
+  """
+  The `branched_from` of the branch before a rebase. Null for a load and a merge.
+  """
+  branched_from: DateTime
   created_at: DateTime!
-  """Set when the status is FAILED."""
+  """Set when the status is REFUSED, FAILED or ROLLED_BACK."""
   error: String
   id: ID!
-  migrations(
-    """
-    Number of migration records to return. Default 50, maximum 500, minimum 1.
-    """
-    limit: Int
-    """Number of migration records to skip. Minimum 0."""
-    offset: Int
-  ): InfrahubSchemaChangeMigrations!
+  """Branch that was merged. Null for a load."""
+  source_branch: String
   status: SchemaChangeApplicationStatus!
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
+  type: SchemaChangeApplicationType!
   updated_at: DateTime!
 }
 
@@ -9697,7 +9708,9 @@ type InfrahubSchemaChangeApplicationEdge {
   node: InfrahubSchemaChangeApplication!
 }
 
-"""One page of the applications of a schema change, in the order of `at`."""
+"""
+One page of the applications that hold a step of a schema change, in the order of `at`.
+"""
 type InfrahubSchemaChangeApplications {
   """Number of applications of the schema change."""
   count: Int!
@@ -9708,9 +9721,16 @@ type InfrahubSchemaChangeEdge {
   node: InfrahubSchemaChangeNode!
 }
 
-"""
-One migration that an application of a schema change runs on the data of its branch.
-"""
+"""One operation of a schema change that a step did not apply."""
+type InfrahubSchemaChangeLeftOutOperation {
+  """
+  The operation as its schema change stores it. Its `migrations` is always empty, because the step ran nothing for it.
+  """
+  operation: InfrahubSchemaChangeOperation!
+  reason: SchemaChangeLeftOutReason!
+}
+
+"""One migration that a step runs on the data of a branch."""
 type InfrahubSchemaChangeMigration {
   errors: [String!]!
   field_name: String
@@ -9722,7 +9742,7 @@ type InfrahubSchemaChangeMigration {
   """
   path: String!
   path_type: SchemaPathType!
-  """Order in the list of migrations of the application, from 0."""
+  """Order in the list of migrations of the step, from 0."""
   position: Int!
   property_name: String
   schema_kind: String!
@@ -9736,10 +9756,10 @@ type InfrahubSchemaChangeMigrationEdge {
 }
 
 """
-One page of the migration records of an application of a schema change, in the order of `position`.
+One page of the migration records of a step, in the order of `position`.
 """
 type InfrahubSchemaChangeMigrations {
-  """Number of migration records of the application."""
+  """Number of migration records of the step."""
   count: Int!
   edges: [InfrahubSchemaChangeMigrationEdge!]!
 }
@@ -9792,7 +9812,7 @@ type InfrahubSchemaChangeOperation {
   element_name: String
   kind: String!
   """
-  Migrations that the operation caused, in every application of the schema change.
+  Migrations that the operation caused, in every step of an application of the schema change. Empty for an operation that a step left out.
   """
   migrations(
     """Number of migrations to return. Default 50, maximum 500, minimum 1."""
@@ -9851,6 +9871,65 @@ type InfrahubSchemaChangeParent {
   id: ID!
   name: String!
   version: Int!
+}
+
+"""One schema change inside an application or an impact."""
+type InfrahubSchemaChangeStep {
+  """
+  Timestamp of the graph writes of the step. Null until the step starts, and in an impact.
+  """
+  at: DateTime
+  direction: SchemaChangeStepDirection!
+  """The refusal reason of a CONFLICT step, or the error of a FAILED step."""
+  error: String
+  id: ID!
+  """
+  The operations of the schema change that the step did not apply, each with its reason.
+  """
+  left_out_operations: [InfrahubSchemaChangeLeftOutOperation!]!
+  migrations(
+    """
+    Number of migration records to return. Default 50, maximum 500, minimum 1.
+    """
+    limit: Int
+    """Number of migration records to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeMigrations!
+  """Order inside the application or the impact, from 0."""
+  position: Int!
+  """
+  The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted.
+  """
+  schema_change: InfrahubSchemaChangeStepSchemaChange
+  """ID of the schema change whose operations the step read."""
+  source_schema_change_id: ID!
+  status: SchemaChangeStepStatus!
+  """Summary of the schema change. Kept when the schema change is deleted."""
+  summary: String!
+}
+
+type InfrahubSchemaChangeStepEdge {
+  node: InfrahubSchemaChangeStep!
+}
+
+"""
+The schema change of a step. Its version is null until the schema change is applied.
+"""
+type InfrahubSchemaChangeStepSchemaChange {
+  branch: String!
+  id: ID!
+  name: String!
+  status: SchemaChangeStatus!
+  version: Int
+}
+
+"""
+One page of the steps of an application or of an impact, in the order of `position`.
+"""
+type InfrahubSchemaChangeSteps {
+  """Number of steps, on all pages."""
+  count: Int!
+  edges: [InfrahubSchemaChangeStepEdge!]!
 }
 
 """One page of the schema changes of a branch."""
@@ -28725,13 +28804,55 @@ input ResolveDiffConflictInput {
   selected_branch: ConflictSelection
 }
 
-"""Status of one application of a schema change to a branch."""
+"""
+Status of one load, merge or rebase that applied schema changes to a branch.
+"""
 enum SchemaChangeApplicationStatus {
   APPLIED
+  """
+  A load that failed, or a merge that stopped and is not rolled back yet.
+  """
   FAILED
+  """A merge that was refused before any write to the default branch."""
+  REFUSED
+  """A merge that failed and whose writes were rolled back."""
   ROLLED_BACK
   RUNNING
-  SKIPPED
+}
+
+"""What produced an application."""
+enum SchemaChangeApplicationType {
+  """A schema load, a dropdown or enum mutation, or the core schema update."""
+  LOAD
+  MERGE
+  """No application has this type yet."""
+  REBASE
+}
+
+"""Why a step did not apply an operation of its schema change."""
+enum SchemaChangeLeftOutReason {
+  """The branch adds the element and removes it in a later schema change."""
+  ADDED_AND_REMOVED_ON_BRANCH
+  """
+  The default branch adds the element and removes it in a later schema change.
+  """
+  ADDED_AND_REMOVED_ON_DEFAULT_BRANCH
+  ALREADY_EXISTS_ON_BRANCH
+  ALREADY_EXISTS_ON_DEFAULT_BRANCH
+  ALREADY_REMOVED_ON_BRANCH
+  ALREADY_REMOVED_ON_DEFAULT_BRANCH
+  """Both sides renamed the element, and gave it the same last name."""
+  ALREADY_RENAMED_ON_BRANCH
+  """Both sides renamed the element, and gave it the same last name."""
+  ALREADY_RENAMED_ON_DEFAULT_BRANCH
+  CONFLICT_RESOLVED_FOR_BRANCH
+  CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH
+  """
+  The same side added the element with a name that the other side has, then renamed it; the addition is applied with the last name.
+  """
+  INCLUDED_IN_ADDITION
+  REMOVED_ON_BRANCH
+  REMOVED_ON_DEFAULT_BRANCH
 }
 
 """How an operation of a schema change caused a migration."""
@@ -28746,23 +28867,27 @@ enum SchemaChangeMigrationCause {
   STATED
 }
 
-"""
-Status of one migration that an application of a schema change runs on the data of its branch.
-"""
+"""Status of one migration that a step runs on the data of a branch."""
 enum SchemaChangeMigrationStatus {
   APPLIED
   CANCELLED
   FAILED
+  """A migration that a step of an impact would run."""
+  PLANNED
   ROLLED_BACK
   RUNNING
   WAITING
 }
 
 """
-What made a schema change: a user's schema load or dropdown or enum change, or the core schema update of an upgrade.
+What made a schema change: a user's schema load or dropdown or enum change, the core schema update of an upgrade, or the rebase of a branch that was open at an upgrade.
 """
 enum SchemaChangeSource {
   CORE_SCHEMA_UPDATE
+  """
+  The schema change that the rebase after an upgrade created for a branch that was open at the upgrade.
+  """
+  UPGRADE
   USER
 }
 
@@ -28772,6 +28897,47 @@ enum SchemaChangeStatus {
   FAILED
   RUNNING
   STAGED
+}
+
+"""
+Which schema change a step applies, and on which nodes its migrations run.
+"""
+enum SchemaChangeStepDirection {
+  """A schema change of the branch, run on the default branch's nodes."""
+  BRANCH_ON_DEFAULT
+  """
+  A schema change of the default branch, run on the nodes that came from the branch.
+  """
+  DEFAULT_ON_BRANCH
+  """
+  The schema change is applied to the branch it is stored on, as the one step of a load is.
+  """
+  DIRECT
+}
+
+"""
+Status of a step. A step of an application is WAITING, RUNNING, APPLIED, FAILED, ROLLED_BACK, SKIPPED or NOT_REACHED. A step of an impact is PASSES, WOULD_FAIL, CONFLICT, NOT_CHECKED or SKIPPED.
+"""
+enum SchemaChangeStepStatus {
+  APPLIED
+  """
+  The schema change cannot be applied to the schema of its target branch.
+  """
+  CONFLICT
+  FAILED
+  """A step before this one has the status CONFLICT."""
+  NOT_CHECKED
+  """The merge was refused, or failed before this step started."""
+  NOT_REACHED
+  PASSES
+  """The step was applied, and a later step of the same merge failed."""
+  ROLLED_BACK
+  RUNNING
+  """Every operation of the step was left out."""
+  SKIPPED
+  WAITING
+  """At least one validation failed or could not run."""
+  WOULD_FAIL
 }
 
 type SchemaDropdownAdd {
