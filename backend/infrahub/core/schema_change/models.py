@@ -7,9 +7,14 @@ if TYPE_CHECKING:
     from infrahub.core.constants import SchemaOperationCause, SchemaPathType
     from infrahub.core.schema_change.enums import (
         SchemaChangeApplicationStatus,
+        SchemaChangeApplicationType,
+        SchemaChangeImpactType,
         SchemaChangeMigrationStatus,
         SchemaChangeSource,
         SchemaChangeStatus,
+        SchemaChangeStepDirection,
+        SchemaChangeStepStatus,
+        SchemaChangeValidationResult,
         SchemaOperationNodeType,
         SchemaOperationSection,
         SchemaOperationType,
@@ -60,24 +65,58 @@ class SchemaChangeOperation:
 
 @dataclass(frozen=True)
 class SchemaChangeApplication:
-    """One time a schema change was applied to a branch."""
+    """One load, merge or rebase that applied one or more schema changes to a branch."""
 
     uuid: str
     branch: str
+    """The branch that the schema changes were applied to, which is the default branch for a merge."""
+
+    application_type: SchemaChangeApplicationType
     status: SchemaChangeApplicationStatus
     at: str
-    """The timestamp of every graph write of this application."""
+    """The timestamp of the graph writes of the one step of a load, or the timestamp of a merge."""
 
     created_at: str
     created_by: str
     updated_at: str
     updated_by: str
+    source_branch: str | None = None
+    """The branch that was merged; set for a merge only."""
+
+    branched_from: str | None = None
+    """The `branched_from` that the branch had before a rebase; set for a rebase only."""
+
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class SchemaChangeStep:
+    """One schema change inside an application or an impact, identified inside its parent by `position`."""
+
+    uuid: str
+    position: int
+    direction: SchemaChangeStepDirection
+    status: SchemaChangeStepStatus
+    summary: str
+    """The summary of the schema change, kept so that a step whose schema change is deleted still has a name."""
+
+    source_schema_change_id: str
+    """The ID of the schema change whose operations the step read."""
+
+    left_out_operations: str
+    """JSON text of a list of `{position, operation, reason}`, one for each operation that the step did not apply."""
+
+    created_at: str
+    updated_at: str
+    at: str | None = None
+    """The timestamp of every graph write of the step, set when the step starts; never set in an impact."""
+
     error: str | None = None
 
 
 @dataclass(frozen=True)
 class SchemaChangeMigration:
-    """One migration that an application ran, identified inside its application by `position`."""
+    """One migration that a step ran, or would run for a planned record, identified inside its step by `position`."""
 
     uuid: str
     position: int
@@ -91,6 +130,55 @@ class SchemaChangeMigration:
     property_name: str | None = None
     nbr_migrations_executed: int | None = None
     errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SchemaChangeValidation:
+    """One constraint validated on one schema path, identified inside its step or its application by `position`."""
+
+    uuid: str
+    position: int
+    constraint_name: str
+    path_type: SchemaPathType
+    schema_kind: str
+    result: SchemaChangeValidationResult
+    failing_nodes_total: int
+    """The number of distinct failing nodes, which can be higher than the number of stored IDs."""
+
+    failing_node_ids: tuple[str, ...]
+    failing_node_details: tuple[str, ...]
+    """What the validation reported for the node at the same index of `failing_node_ids`; an empty text for none."""
+
+    created_at: str
+    field_name: str | None = None
+    property_name: str | None = None
+    error: str | None = None
+    """Set when the validation could not run."""
+
+
+@dataclass(frozen=True)
+class SchemaChangeImpact:
+    """What one or more schema changes would run on a branch, calculated without applying them."""
+
+    uuid: str
+    impact_type: SchemaChangeImpactType
+    branch: str
+    calculated_at: str
+    calculated_by: str
+    branched_from: str
+    """The `branched_from` of the branch at the calculation."""
+
+    resolutions_hash: str
+    """A hash of the resolutions of the conflicts on schema vertices at the calculation."""
+
+    refusals: tuple[str, ...]
+    """The refusals that belong to no step; the impact is refused when it holds one."""
+
+    branch_version: int | None = None
+    """The highest applied version of the branch at the calculation."""
+
+    default_branch_version: int | None = None
+    """The highest applied version of the default branch at the calculation."""
 
 
 @dataclass(frozen=True)

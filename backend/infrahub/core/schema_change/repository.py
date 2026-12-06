@@ -6,15 +6,23 @@ from typing import TYPE_CHECKING, Any
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.query import Query, QueryType
-from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
+from infrahub.core.schema_change.constants import NO_LEFT_OUT_OPERATIONS, SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
 )
-from infrahub.core.schema_change.models import SchemaChange, SchemaChangeApplication, SchemaChangeMigration
+from infrahub.core.schema_change.models import (
+    SchemaChange,
+    SchemaChangeApplication,
+    SchemaChangeMigration,
+    SchemaChangeStep,
+)
 from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
@@ -33,7 +41,7 @@ if TYPE_CHECKING:
 
 
 class SchemaChangeCreateQuery(Query):
-    """Create a schema change, its operations and one application."""
+    """Create a schema change, its operations, and one application with the one step that applies the schema change."""
 
     name = "schema-change-create"
     type = QueryType.WRITE
@@ -44,19 +52,23 @@ class SchemaChangeCreateQuery(Query):
         schema_change_properties: RecordProperties,
         operation_properties: Sequence[RecordProperties],
         application_properties: RecordProperties,
+        step_properties: RecordProperties,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.params["schema_change"] = schema_change_properties
         self.params["operations"] = list(operation_properties)
         self.params["application"] = application_properties
+        self.params["step"] = step_properties
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         query = (
             """
         CREATE (schema_change:%(schema_change_label)s $schema_change)
         CREATE (application:%(application_label)s $application)
-        CREATE (schema_change)-[:%(has_application)s]->(application)
+        CREATE (step:%(step_label)s $step)
+        CREATE (schema_change)-[:%(schema_change_has_step)s]->(step)
+        CREATE (application)-[:%(application_has_step)s]->(step)
         WITH schema_change
         CALL (schema_change) {
             UNWIND $operations AS operation
@@ -71,10 +83,10 @@ class SchemaChangeCreateQuery(Query):
 
 
 class SchemaChangeMigrationCreateQuery(Query):
-    """Create the migration records of an application, and an edge from each stored operation that caused one.
+    """Create the migration records of a step, and an edge from each stored operation that caused one.
 
-    A cause whose operation position the schema change of the application does not hold creates no edge, and the
-    record is created without it.
+    The operations are those of the schema change of the step. A cause whose operation position that schema change
+    does not hold creates no edge, and the record is created without it.
     """
 
     name = "schema-change-migration-create"
@@ -82,9 +94,9 @@ class SchemaChangeMigrationCreateQuery(Query):
     insert_return = False
     raise_error_if_empty = True
 
-    def __init__(self, application_id: str, migrations: Sequence[MigrationCreateParameter], **kwargs: Any) -> None:
+    def __init__(self, step_id: str, migrations: Sequence[MigrationCreateParameter], **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        self.params["application_id"] = application_id
+        self.params["step_id"] = step_id
         self.params["migrations"] = list(migrations)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -92,30 +104,30 @@ class SchemaChangeMigrationCreateQuery(Query):
         # collected once because `position` has no index.
         query = (
             """
-        MATCH (application:%(application_label)s {uuid: $application_id})
-        OPTIONAL MATCH (application)<-[:%(has_application)s]-(:%(schema_change_label)s)
+        MATCH (step:%(step_label)s {uuid: $step_id})
+        OPTIONAL MATCH (step)<-[:%(schema_change_has_step)s]-(:%(schema_change_label)s)
             -[:%(has_operation)s]->(stored_operation:%(operation_label)s)
-        WITH application, collect(stored_operation) AS operations
-        CALL (application, operations) {
+        WITH step, collect(stored_operation) AS operations
+        CALL (step, operations) {
             UNWIND $migrations AS migration
             CREATE (record:%(migration_label)s)
             SET record = migration.properties
-            CREATE (application)-[:%(has_migration)s]->(record)
+            CREATE (step)-[:%(step_has_migration)s]->(record)
             WITH operations, record, migration
             UNWIND migration.causes AS migration_cause
             UNWIND [operation IN operations WHERE operation.position = migration_cause.operation_position] AS operation
             CREATE (operation)-[:%(caused_migration)s {cause: migration_cause.cause}]->(record)
         }
-        RETURN application.uuid AS application_id
+        RETURN step.uuid AS step_id
         """
             % CYPHER_NAMES
         )
         self.add_to_query(query)
-        self.return_labels = ["application_id"]
+        self.return_labels = ["step_id"]
 
 
 class SchemaChangeMigrationStatusUpdateQuery(Query):
-    """Set the status, the result and the errors of the migration records of an application at the positions given."""
+    """Set the status, the result and the errors of the migration records of a step at the positions given."""
 
     name = "schema-change-migration-status-update"
     type = QueryType.WRITE
@@ -123,7 +135,7 @@ class SchemaChangeMigrationStatusUpdateQuery(Query):
 
     def __init__(
         self,
-        application_id: str,
+        step_id: str,
         positions: Sequence[int],
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
@@ -132,7 +144,7 @@ class SchemaChangeMigrationStatusUpdateQuery(Query):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        self.params["application_id"] = application_id
+        self.params["step_id"] = step_id
         self.params["positions"] = list(positions)
         self.params["status"] = status.value
         self.params["nbr_migrations_executed"] = nbr_migrations_executed
@@ -142,7 +154,7 @@ class SchemaChangeMigrationStatusUpdateQuery(Query):
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         query = (
             """
-        MATCH (:%(application_label)s {uuid: $application_id})-[:%(has_migration)s]->(record:%(migration_label)s)
+        MATCH (:%(step_label)s {uuid: $step_id})-[:%(step_has_migration)s]->(record:%(migration_label)s)
         WHERE record.position IN $positions
         SET record.status = $status,
             record.nbr_migrations_executed = $nbr_migrations_executed,
@@ -155,7 +167,7 @@ class SchemaChangeMigrationStatusUpdateQuery(Query):
 
 
 class SchemaChangeMarkAppliedQuery(Query):
-    """Set a schema change and its application to applied, with the version, the time and the parent."""
+    """Set a schema change, the step of a load and its application to applied, with the version, the time and the parent."""
 
     name = "schema-change-mark-applied"
     type = QueryType.WRITE
@@ -165,7 +177,7 @@ class SchemaChangeMarkAppliedQuery(Query):
     def __init__(
         self,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         version: int,
         parent_id: str | None,
         applied_at: str,
@@ -175,7 +187,7 @@ class SchemaChangeMarkAppliedQuery(Query):
         super().__init__(**kwargs)
         self.parent_id = parent_id
         self.params["schema_change_id"] = schema_change_id
-        self.params["application_id"] = application_id
+        self.params["step_id"] = step_id
         self.params["parent_id"] = parent_id
         self.params["version"] = version
         self.params["applied_at"] = applied_at
@@ -183,12 +195,14 @@ class SchemaChangeMarkAppliedQuery(Query):
         self.params["updated_by"] = self.user_id
         self.params["schema_change_status"] = SchemaChangeStatus.APPLIED.value
         self.params["application_status"] = SchemaChangeApplicationStatus.APPLIED.value
+        self.params["step_status"] = SchemaChangeStepStatus.APPLIED.value
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.add_to_query(
             """
             MATCH (schema_change:%(schema_change_label)s {uuid: $schema_change_id})
-                -[:%(has_application)s]->(application:%(application_label)s {uuid: $application_id})
+                -[:%(schema_change_has_step)s]->(step:%(step_label)s {uuid: $step_id})
+                <-[:%(application_has_step)s]-(application:%(application_label)s)
             """
             % CYPHER_NAMES
         )
@@ -203,7 +217,9 @@ class SchemaChangeMarkAppliedQuery(Query):
                 schema_change.updated_by = $updated_by,
                 application.status = $application_status,
                 application.updated_at = $updated_at,
-                application.updated_by = $updated_by
+                application.updated_by = $updated_by,
+                step.status = $step_status,
+                step.updated_at = $updated_at
             """
         )
         if self.parent_id is not None:
@@ -217,11 +233,12 @@ class SchemaChangeMarkAppliedQuery(Query):
 
 
 class SchemaChangeMarkFailedQuery(Query):
-    """Set a schema change and its application to failed, and with `close_migration_records` close its migration records.
+    """Set a schema change, the step of a load and its application to failed, with the error on the step and the application.
 
-    A closed applied migration record becomes rolled back, a waiting one cancelled, and a running one failed with the
-    error added to its errors; a failed one stays failed. With `only_if_running`, a schema change that is not running is
-    left as it is and the query returns no row. A schema change or an application that is not stored gives no row either.
+    With `close_migration_records`, the migration records of the step are closed: an applied one becomes rolled
+    back, a waiting one cancelled, and a running one failed with the error added to its errors; a failed one stays
+    failed. With `only_if_running`, a schema change that is not running is left as it is and the query returns no
+    row. A schema change, a step or an application that is not stored gives no row either.
     """
 
     name = "schema-change-mark-failed"
@@ -232,7 +249,7 @@ class SchemaChangeMarkFailedQuery(Query):
     def __init__(
         self,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         error: str,
         updated_at: str,
         only_if_running: bool,
@@ -244,12 +261,13 @@ class SchemaChangeMarkFailedQuery(Query):
         self.close_migration_records = close_migration_records
         self.params["running_schema_change_status"] = SchemaChangeStatus.RUNNING.value
         self.params["schema_change_id"] = schema_change_id
-        self.params["application_id"] = application_id
+        self.params["step_id"] = step_id
         self.params["error"] = error
         self.params["updated_at"] = updated_at
         self.params["updated_by"] = self.user_id
         self.params["schema_change_status"] = SchemaChangeStatus.FAILED.value
         self.params["application_status"] = SchemaChangeApplicationStatus.FAILED.value
+        self.params["step_status"] = SchemaChangeStepStatus.FAILED.value
         self.params["applied_migration_status"] = SchemaChangeMigrationStatus.APPLIED.value
         self.params["rolled_back_migration_status"] = SchemaChangeMigrationStatus.ROLLED_BACK.value
         self.params["waiting_migration_status"] = SchemaChangeMigrationStatus.WAITING.value
@@ -261,7 +279,8 @@ class SchemaChangeMarkFailedQuery(Query):
         self.add_to_query(
             """
         MATCH (schema_change:%(schema_change_label)s {uuid: $schema_change_id})
-            -[:%(has_application)s]->(application:%(application_label)s {uuid: $application_id})
+            -[:%(schema_change_has_step)s]->(step:%(step_label)s {uuid: $step_id})
+            <-[:%(application_has_step)s]-(application:%(application_label)s)
         """
             % CYPHER_NAMES
         )
@@ -275,8 +294,11 @@ class SchemaChangeMarkFailedQuery(Query):
             application.status = $application_status,
             application.error = $error,
             application.updated_at = $updated_at,
-            application.updated_by = $updated_by
-        WITH schema_change, application
+            application.updated_by = $updated_by,
+            step.status = $step_status,
+            step.error = $error,
+            step.updated_at = $updated_at
+        WITH schema_change, step
         """
         )
         if self.close_migration_records:
@@ -287,8 +309,8 @@ class SchemaChangeMarkFailedQuery(Query):
     def _close_migration_records_query(self) -> str:
         return (
             """
-        CALL (application) {
-            MATCH (application)-[:%(has_migration)s]->(record:%(migration_label)s)
+        CALL (step) {
+            MATCH (step)-[:%(step_has_migration)s]->(record:%(migration_label)s)
             WHERE record.status IN [$applied_migration_status, $waiting_migration_status, $running_migration_status]
             WITH record, record.status = $running_migration_status AS was_running
             SET record.status = CASE record.status
@@ -388,10 +410,19 @@ class SchemaChangeHighestVersionAtQuery(Query):
 
 
 class SchemaChangeDeleteByBranchQuery(Query):
-    """Delete the schema changes of a branch with their operations, applications and migration records.
+    """Delete the schema change records of a branch: what it loaded, its merges that were not applied, and its impacts.
 
-    The records are deleted in batches that each commit on their own, from the migration records up
-    to the schema changes, so a deletion that stops part way leaves no record that its schema change
+    In this order, each in batches that commit on their own:
+
+    1. the applications of the schema changes of the branch whose `branch` is the branch, which are its loads: the
+       migration and validation records of their steps, then each application with its steps;
+    2. the applications whose `source_branch` is the branch and whose status is not applied: the records of their
+       steps, the validation records that hang from them, their steps, then the applications;
+    3. the impacts of the branch: the records of their steps, their steps, then the impacts;
+    4. the operations of the schema changes of the branch, then the schema changes.
+
+    An applied application whose `source_branch` is the branch is kept with its steps; a step of it that is linked to
+    a schema change of the branch loses that edge. A deletion that stops part way leaves no record that the next run
     does not reach, and running it again deletes the rest. It needs an auto-commit transaction.
     """
 
@@ -404,26 +435,81 @@ class SchemaChangeDeleteByBranchQuery(Query):
         super().__init__(**kwargs)
         self.params["branch_name"] = branch_name
         self.params["batch_size"] = batch_size
+        self.params["applied_application_status"] = SchemaChangeApplicationStatus.APPLIED.value
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        # A load is deleted in the batch that deletes its steps, because no other record of the branch reaches it.
         query = (
             """
-        MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(has_application)s]->(:%(application_label)s)
-            -[:%(has_migration)s]->(migration:%(migration_label)s)
-        CALL (migration) {
-            DETACH DELETE migration
+        MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(schema_change_has_step)s]->(:%(step_label)s)
+            <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
+        WITH DISTINCT load
+        MATCH (load)-[:%(application_has_step)s]->(:%(step_label)s)
+            -[:%(step_has_migration)s|%(step_has_validation)s]->(load_record)
+        CALL (load_record) {
+            DETACH DELETE load_record
         } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_migrations
+        WITH count(*) AS nbr_load_records
+        MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(schema_change_has_step)s]->(:%(step_label)s)
+            <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
+        WITH DISTINCT load
+        CALL (load) {
+            FOREACH (
+                step IN [(load)-[:%(application_has_step)s]->(load_step:%(step_label)s) | load_step] |
+                DETACH DELETE step
+            )
+            DETACH DELETE load
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_loads
+        MATCH (merge:%(application_label)s {source_branch: $branch_name})
+        WHERE merge.status <> $applied_application_status
+        MATCH (merge)-[:%(application_has_step)s]->(:%(step_label)s)
+            -[:%(step_has_migration)s|%(step_has_validation)s]->(merge_record)
+        CALL (merge_record) {
+            DETACH DELETE merge_record
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_merge_records
+        MATCH (merge:%(application_label)s {source_branch: $branch_name})
+        WHERE merge.status <> $applied_application_status
+        MATCH (merge)-[:%(application_has_validation)s]->(merge_validation:%(validation_label)s)
+        CALL (merge_validation) {
+            DETACH DELETE merge_validation
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_merge_validations
+        MATCH (merge:%(application_label)s {source_branch: $branch_name})
+        WHERE merge.status <> $applied_application_status
+        MATCH (merge)-[:%(application_has_step)s]->(merge_step:%(step_label)s)
+        CALL (merge_step) {
+            DETACH DELETE merge_step
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_merge_steps
+        MATCH (merge:%(application_label)s {source_branch: $branch_name})
+        WHERE merge.status <> $applied_application_status
+        CALL (merge) {
+            DETACH DELETE merge
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_merges
+        MATCH (:%(impact_label)s {branch: $branch_name})-[:%(impact_has_step)s]->(:%(step_label)s)
+            -[:%(step_has_migration)s|%(step_has_validation)s]->(impact_record)
+        CALL (impact_record) {
+            DETACH DELETE impact_record
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_impact_records
+        MATCH (:%(impact_label)s {branch: $branch_name})-[:%(impact_has_step)s]->(impact_step:%(step_label)s)
+        CALL (impact_step) {
+            DETACH DELETE impact_step
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_impact_steps
+        MATCH (impact:%(impact_label)s {branch: $branch_name})
+        CALL (impact) {
+            DETACH DELETE impact
+        } IN TRANSACTIONS OF $batch_size ROWS
+        WITH count(*) AS nbr_impacts
         MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(has_operation)s]->(operation:%(operation_label)s)
         CALL (operation) {
             DETACH DELETE operation
         } IN TRANSACTIONS OF $batch_size ROWS
         WITH count(*) AS nbr_operations
-        MATCH (:%(schema_change_label)s {branch: $branch_name})-[:%(has_application)s]->(application:%(application_label)s)
-        CALL (application) {
-            DETACH DELETE application
-        } IN TRANSACTIONS OF $batch_size ROWS
-        WITH count(*) AS nbr_applications
         MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})
         CALL (schema_change) {
             DETACH DELETE schema_change
@@ -447,6 +533,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
 class CreatedSchemaChange:
     schema_change_id: str
     application_id: str
+    step_id: str
 
 
 @dataclass(frozen=True)
@@ -456,7 +543,7 @@ class AppliedSchemaChangeVersion:
 
 
 class SchemaChangeRepository:
-    """The writes of the schema change records, the reads of the versions of a branch, and the deletion of a branch's records.
+    """The writes of the records of a load, the reads of the versions of a branch, and the deletion of a branch's records.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -486,7 +573,7 @@ class SchemaChangeRepository:
         user_id: str,
         source: SchemaChangeSource,
     ) -> CreatedSchemaChange:
-        """Create a running schema change with its operations, and its running application at `at`.
+        """Create a running schema change with its operations, and its running application of a load with one running step, at `at`.
 
         Every record is created at `at`, so a schema change is never applied before it was created.
 
@@ -516,12 +603,25 @@ class SchemaChangeRepository:
         application = SchemaChangeApplication(
             uuid=str(UUIDT()),
             branch=branch,
+            application_type=SchemaChangeApplicationType.LOAD,
             status=SchemaChangeApplicationStatus.RUNNING,
-            at=at.to_string(),
+            at=created_at,
             created_at=created_at,
             created_by=user_id,
             updated_at=created_at,
             updated_by=user_id,
+        )
+        step = SchemaChangeStep(
+            uuid=str(UUIDT()),
+            position=0,
+            direction=SchemaChangeStepDirection.DIRECT,
+            status=SchemaChangeStepStatus.RUNNING,
+            at=created_at,
+            summary=schema_change.summary,
+            source_schema_change_id=schema_change.uuid,
+            left_out_operations=NO_LEFT_OUT_OPERATIONS,
+            created_at=created_at,
+            updated_at=created_at,
         )
 
         query = await SchemaChangeCreateQuery.init(
@@ -531,31 +631,34 @@ class SchemaChangeRepository:
                 self.serializer.operation_to_properties(record=operation) for operation in stored_operations
             ],
             application_properties=self.serializer.application_to_properties(record=application),
+            step_properties=self.serializer.step_to_properties(record=step),
         )
         await self._write(query=query)
-        return CreatedSchemaChange(schema_change_id=schema_change.uuid, application_id=application.uuid)
+        return CreatedSchemaChange(
+            schema_change_id=schema_change.uuid, application_id=application.uuid, step_id=step.uuid
+        )
 
     async def mark_applied(
         self,
         *,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         version: int,
         parent_id: str | None,
         applied_at: Timestamp,
         user_id: str,
     ) -> bool:
-        """Set a schema change and its application to applied, and link the schema change to its parent.
+        """Set a schema change, the step of its load and its application to applied, and link the schema change to its parent.
 
         Returns:
-            Whether the schema change was set to applied; False when it, its application or the parent is not stored,
-            for example because its branch was deleted during the load.
+            Whether the schema change was set to applied; False when it, the step, its application or the parent is
+            not stored, for example because its branch was deleted during the load.
 
         """
         query = await SchemaChangeMarkAppliedQuery.init(
             db=self.db,
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             version=version,
             parent_id=parent_id,
             applied_at=applied_at.to_string(),
@@ -565,21 +668,21 @@ class SchemaChangeRepository:
         await self._write(query=query)
         return query.get_data()
 
-    async def mark_failed(self, *, schema_change_id: str, application_id: str, error: str, user_id: str) -> bool:
-        """Set a schema change and its application to failed, and close its migration records.
+    async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
+        """Set a schema change, the step of its load and its application to failed, and close the migration records of the step.
 
-        An applied migration record becomes rolled back, a waiting one cancelled, and a running one failed with the
-        error added to its errors; a failed one stays failed.
+        The step and the application both store the error. An applied migration record becomes rolled back, a waiting
+        one cancelled, and a running one failed with the error added to its errors; a failed one stays failed.
 
         Returns:
-            Whether the schema change was set to failed; False when it or its application is not stored, for example
-            because its branch was deleted during the load.
+            Whether the schema change was set to failed; False when it, the step or its application is not stored, for
+            example because its branch was deleted during the load.
 
         """
         query = await SchemaChangeMarkFailedQuery.init(
             db=self.db,
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             error=error,
             updated_at=Timestamp().to_string(),
             only_if_running=False,
@@ -589,10 +692,8 @@ class SchemaChangeRepository:
         await self._write(query=query)
         return query.get_data()
 
-    async def mark_failed_if_running(
-        self, *, schema_change_id: str, application_id: str, error: str, user_id: str
-    ) -> bool:
-        """Set a schema change and its application to failed, only while the schema change is running, for a cancelled load.
+    async def mark_failed_if_running(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
+        """Set a schema change, the step of its load and its application to failed, only while the schema change is running, for a cancelled load.
 
         The migration records are left as they are, because the migrations of a cancelled load keep running and write
         their own statuses.
@@ -604,7 +705,7 @@ class SchemaChangeRepository:
         query = await SchemaChangeMarkFailedQuery.init(
             db=self.db,
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             error=error,
             updated_at=Timestamp().to_string(),
             only_if_running=True,
@@ -614,16 +715,15 @@ class SchemaChangeRepository:
         await self._write(query=query)
         return query.get_data()
 
-    async def create_migration_records(
-        self, *, application_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]
-    ) -> None:
-        """Create one waiting record for each migration, with the index of the migration as its position.
+    async def create_migration_records(self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
+        """Create one waiting record under a step for each migration, with the index of the migration as its position.
 
-        The same statement links each record to the stored operation of each of its causes; a cause whose operation
-        position is not stored leaves the record without that link.
+        The same statement links each record to the stored operation of each of its causes, among the operations of
+        the schema change of the step; a cause whose operation position is not stored leaves the record without that
+        link.
 
         Raises:
-            QueryError: When the application is not stored.
+            QueryError: When the step is not stored.
 
         """
         if not migrations:
@@ -647,7 +747,7 @@ class SchemaChangeRepository:
         ]
         query = await SchemaChangeMigrationCreateQuery.init(
             db=self.db,
-            application_id=application_id,
+            step_id=step_id,
             migrations=[
                 self.serializer.migration_to_create_parameter(record=record, causes=migration.causes)
                 for record, migration in zip(records, migrations, strict=True)
@@ -658,7 +758,7 @@ class SchemaChangeRepository:
     async def set_migration_records_status(
         self,
         *,
-        application_id: str,
+        step_id: str,
         positions: Sequence[int],
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
@@ -669,7 +769,7 @@ class SchemaChangeRepository:
 
         query = await SchemaChangeMigrationStatusUpdateQuery.init(
             db=self.db,
-            application_id=application_id,
+            step_id=step_id,
             positions=positions,
             status=status,
             nbr_migrations_executed=nbr_migrations_executed,
@@ -698,9 +798,10 @@ class SchemaChangeRepository:
         return AppliedSchemaChangeVersion(schema_change_id=highest.schema_change_id, version=highest.version)
 
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int:
-        """Delete the schema changes of a branch with all their records, and return the number of schema changes deleted.
+        """Delete what a branch loaded, its merges that were not applied and its impacts, and return the number of schema changes deleted.
 
-        The deletion must run outside a transaction, because it commits each batch of `batch_size` records on its own.
+        An applied merge of the branch is kept with its steps. The deletion must run outside a transaction, because it
+        commits each batch of `batch_size` records on its own.
         """
         query = await SchemaChangeDeleteByBranchQuery.init(db=self.db, branch_name=branch, batch_size=batch_size)
         await query.execute(db=self.db)
