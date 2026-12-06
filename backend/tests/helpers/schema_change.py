@@ -3,17 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from infrahub_sdk.uuidt import UUIDT
-
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, SchemaPathType
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_STEPS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.enums import (
-    SchemaChangeApplicationStatus,
     SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
     SchemaChangeRecordLabel,
@@ -23,9 +21,7 @@ from infrahub.core.schema_change.enums import (
     SchemaOperationType,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
-from infrahub.core.schema_change.models import SchemaChangeApplication
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
@@ -33,7 +29,12 @@ if TYPE_CHECKING:
 
     from infrahub_sdk import InfrahubClient
 
-    from infrahub.core.schema_change.models import SchemaChange, SchemaChangeMigration
+    from infrahub.core.schema_change.models import (
+        SchemaChange,
+        SchemaChangeApplication,
+        SchemaChangeMigration,
+        SchemaChangeStep,
+    )
     from infrahub.core.schema_change.repository import SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
 
@@ -91,7 +92,7 @@ def attribute_migration(
 
 @dataclass(frozen=True)
 class MigrationSeed:
-    """One migration of an application, and the status its record ends with."""
+    """One migration of the step of a load, and the status its record ends with."""
 
     migration: SchemaUpdateMigrationInfo
     status: SchemaChangeMigrationStatus = SchemaChangeMigrationStatus.WAITING
@@ -109,7 +110,7 @@ class BranchHistorySeed:
 
     nbr_operations: int = 1
     migrations: Sequence[MigrationSeed] = ()
-    """The migrations of the application of each schema change of the branch."""
+    """The migrations of the step of the load of each schema change of the branch."""
 
     first_version: int = 1
     """The version of the first applied schema change; the next applied ones follow it."""
@@ -147,7 +148,7 @@ class SeededSchemaChangeHistory:
 async def seed_schema_change_history(
     *, db: InfrahubDatabase, branches: Sequence[BranchHistorySeed], user_id: str = SYSTEM_USER_ID
 ) -> SeededSchemaChangeHistory:
-    """Create schema changes, their applications and their migration records through the repository.
+    """Create schema changes, their applications, each with one step, and their migration records through the repository.
 
     The branches are seeded in the order given. An applied schema change gets the next version of
     its branch and the applied schema change before it as its parent. A failed schema change gets
@@ -170,9 +171,7 @@ async def seed_schema_change_history(
             created = await repository.create_schema_change(
                 branch=branch_seed.branch, operations=operations, at=at, user_id=user_id, source=SchemaChangeSource.USER
             )
-            await _seed_migrations(
-                repository=repository, application_id=created.application_id, migrations=branch_seed.migrations
-            )
+            await _seed_migrations(repository=repository, step_id=created.step_id, migrations=branch_seed.migrations)
 
             version: int | None = None
             change_parent_id: str | None = None
@@ -182,7 +181,7 @@ async def seed_schema_change_history(
                     change_parent_id = parent_id
                     await repository.mark_applied(
                         schema_change_id=created.schema_change_id,
-                        application_id=created.application_id,
+                        step_id=created.step_id,
                         version=version,
                         parent_id=change_parent_id,
                         applied_at=at,
@@ -193,7 +192,7 @@ async def seed_schema_change_history(
                 case SchemaChangeStatus.FAILED:
                     await repository.mark_failed(
                         schema_change_id=created.schema_change_id,
-                        application_id=created.application_id,
+                        step_id=created.step_id,
                         error=SEEDED_FAILURE_ERROR,
                         user_id=user_id,
                     )
@@ -219,19 +218,17 @@ async def seed_schema_change_history(
 
 
 async def _seed_migrations(
-    *, repository: SchemaChangeRepository, application_id: str, migrations: Sequence[MigrationSeed]
+    *, repository: SchemaChangeRepository, step_id: str, migrations: Sequence[MigrationSeed]
 ) -> None:
     if not migrations:
         return
 
-    await repository.create_migration_records(
-        application_id=application_id, migrations=[seed.migration for seed in migrations]
-    )
+    await repository.create_migration_records(step_id=step_id, migrations=[seed.migration for seed in migrations])
     for position, seed in enumerate(migrations):
         if seed.status == SchemaChangeMigrationStatus.WAITING:
             continue
         await repository.set_migration_records_status(
-            application_id=application_id,
+            step_id=step_id,
             positions=[position],
             status=seed.status,
             nbr_migrations_executed=seed.nbr_migrations_executed,
@@ -239,69 +236,43 @@ async def _seed_migrations(
         )
 
 
-async def seed_application(
-    *,
-    db: InfrahubDatabase,
-    schema_change_id: str,
-    branch: str,
-    status: SchemaChangeApplicationStatus,
-    at: Timestamp,
-    user_id: str = SYSTEM_USER_ID,
-    uuid: str | None = None,
-) -> str:
-    """Add an application to a stored schema change, as applying it to one more branch would, and return its ID.
-
-    Args:
-        uuid: The ID of the application; a new one when not given.
-
-    """
-    created_at = Timestamp().to_string()
-    application = SchemaChangeApplication(
-        uuid=uuid if uuid is not None else str(UUIDT()),
-        branch=branch,
-        status=status,
-        at=at.to_string(),
-        created_at=created_at,
-        created_by=user_id,
-        updated_at=created_at,
-        updated_by=user_id,
-    )
-    await db.execute_query(
-        query=f"""
-        MATCH (schema_change:{SchemaChangeRecordLabel.SCHEMA_CHANGE.value} {{uuid: $schema_change_id}})
-        CREATE (application:{SchemaChangeRecordLabel.APPLICATION.value} $application)
-        CREATE (schema_change)-[:{SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value}]->(application)
-        """,
-        params={
-            "schema_change_id": schema_change_id,
-            "application": SchemaChangeRecordSerializer().application_to_properties(record=application),
-        },
-        name="test_seed_schema_change_application",
-    )
-    return application.uuid
-
-
 @dataclass(frozen=True)
 class ApplicationWithMigrations:
     application: SchemaChangeApplication
+    steps: list[SchemaChangeStep]
+    """In the order of their position."""
+
     migrations: list[SchemaChangeMigration]
+    """The migration records of every step of the application, in the order of the steps."""
 
 
 async def read_applications_with_migrations(
     *, db: InfrahubDatabase, schema_change_ids: Sequence[str]
 ) -> dict[str, list[ApplicationWithMigrations]]:
-    """Return every application of each schema change with all its migration records, read in the largest pages."""
+    """Return every application of each schema change with its steps and their migration records, read in the largest pages."""
     reader = build_schema_change_history_reader(db=db)
     application_pages = await reader.list_applications(
         schema_change_ids=schema_change_ids, limit=SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT, offset=0
     )
-    application_ids = [application.uuid for page in application_pages.values() for application in page.applications]
+    application_ids = sorted(
+        {application.uuid for page in application_pages.values() for application in page.applications}
+    )
+    step_pages = await reader.list_steps(parent_ids=application_ids, limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT, offset=0)
+    step_ids = [step.uuid for page in step_pages.values() for step in page.steps]
     migration_pages = await reader.list_migrations(
-        application_ids=application_ids, limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
+        step_ids=step_ids, limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
     )
     return {
         schema_change_id: [
-            ApplicationWithMigrations(application=application, migrations=migration_pages[application.uuid].migrations)
+            ApplicationWithMigrations(
+                application=application,
+                steps=step_pages[application.uuid].steps,
+                migrations=[
+                    migration
+                    for step in step_pages[application.uuid].steps
+                    for migration in migration_pages[step.uuid].migrations
+                ],
+            )
             for application in page.applications
         ]
         for schema_change_id, page in application_pages.items()
@@ -349,14 +320,18 @@ class StoredSchemaChangeRecord:
 async def read_branch_schema_change_records(
     *, db: InfrahubDatabase, branch: str
 ) -> dict[str, StoredSchemaChangeRecord]:
-    """Return the schema changes of a branch and every operation, application and migration record under them, by UUID."""
+    """Return the schema changes of a branch and every operation, step, application and migration record under them, by UUID.
+
+    An application is under a schema change when it holds a step of it.
+    """
     results = await db.execute_query(
         query=f"""
         MATCH (schema_change:{SchemaChangeRecordLabel.SCHEMA_CHANGE.value} {{branch: $branch}})
         OPTIONAL MATCH (schema_change)-[:{SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value}]->(operation)
-        OPTIONAL MATCH (schema_change)-[:{SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value}]->(application)
-        OPTIONAL MATCH (application)-[:{SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value}]->(migration)
-        UNWIND [schema_change, operation, application, migration] AS record
+        OPTIONAL MATCH (schema_change)-[:{SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value}]->(step)
+        OPTIONAL MATCH (application)-[:{SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_STEP.value}]->(step)
+        OPTIONAL MATCH (step)-[:{SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value}]->(migration)
+        UNWIND [schema_change, operation, step, application, migration] AS record
         WITH DISTINCT record
         WHERE record IS NOT NULL
         RETURN record.uuid AS uuid, labels(record) AS labels, properties(record) AS properties,

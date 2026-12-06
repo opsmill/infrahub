@@ -103,6 +103,7 @@ def _expected_labels(nbr_schema_changes: int) -> Counter[tuple[str, ...]]:
             (SchemaChangeRecordLabel.SCHEMA_CHANGE.value,): nbr_schema_changes,
             (SchemaChangeRecordLabel.OPERATION.value,): nbr_schema_changes * NBR_OPERATIONS,
             (SchemaChangeRecordLabel.APPLICATION.value,): nbr_schema_changes,
+            (SchemaChangeRecordLabel.STEP.value,): nbr_schema_changes,
             (SchemaChangeRecordLabel.MIGRATION.value,): nbr_schema_changes * len(MIGRATIONS),
         }
     )

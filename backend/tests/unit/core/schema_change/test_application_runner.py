@@ -20,7 +20,7 @@ from infrahub.core.models import (
 )
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema.update_coordinator import DirectMigrations, MigrationExecutor, WorkflowMigrations
+from infrahub.core.schema.update_coordinator import DirectMigrations, WorkflowMigrations
 from infrahub.core.schema_change.application_runner import LOAD_CANCELLED_ERROR, SchemaChangeApplicationRunner
 from infrahub.core.schema_change.candidate import SchemaCandidate
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
@@ -33,8 +33,8 @@ from tests.unit.core.schema_change.helpers import (
     EXECUTOR_EXECUTE,
     EXECUTOR_ROLLBACK,
     FAILING_STORE_ERROR,
-    RECORDED_APPLICATION_ID,
     RECORDED_SCHEMA_CHANGE_ID,
+    RECORDED_STEP_ID,
     RECORDER_COMPLETE,
     RECORDER_FAIL,
     RECORDER_FAIL_IF_RUNNING,
@@ -127,7 +127,7 @@ def _start_call(run_input: RunInput) -> SchemaApplicationCall:
     )
 
 
-def _execute_call(run_input: RunInput, application_id: str | None = RECORDED_APPLICATION_ID) -> SchemaApplicationCall:
+def _execute_call(run_input: RunInput, step_id: str | None = RECORDED_STEP_ID) -> SchemaApplicationCall:
     validation = run_input.candidate.validation
     return SchemaApplicationCall(
         method=EXECUTOR_EXECUTE,
@@ -138,23 +138,20 @@ def _execute_call(run_input: RunInput, application_id: str | None = RECORDED_APP
             "candidate_schema": run_input.candidate.schema,
             "at": run_input.at,
             "context": run_input.context,
-            "migration_executor": MigrationExecutor.WORKFLOW,
             "diff": validation.diff,
             "migrations": validation.migrations,
             "limit": [CHANGED_KIND],
             "user_id": USER_ID,
-            "application_id": application_id,
+            "step_id": step_id,
         },
     )
 
 
 def _recording(run_input: RunInput) -> SchemaChangeRecording:
-    return SchemaChangeRecording(
-        schema_change_id=RECORDED_SCHEMA_CHANGE_ID, application_id=RECORDED_APPLICATION_ID, at=run_input.at
-    )
+    return SchemaChangeRecording(schema_change_id=RECORDED_SCHEMA_CHANGE_ID, step_id=RECORDED_STEP_ID, at=run_input.at)
 
 
-async def test_run_starts_then_executes_with_the_application_id_then_completes_and_returns_the_hash() -> None:
+async def test_run_starts_then_executes_with_the_step_id_then_completes_and_returns_the_hash() -> None:
     calls: list[SchemaApplicationCall] = []
     runner = SchemaChangeApplicationRunner(
         recorder=RecordingApplicationRecorder(calls=calls),
@@ -175,7 +172,7 @@ async def test_run_starts_then_executes_with_the_application_id_then_completes_a
     ]
 
 
-async def test_run_with_direct_migrations_executes_them_directly_without_a_context() -> None:
+async def test_run_with_direct_migrations_executes_without_a_context() -> None:
     calls: list[SchemaApplicationCall] = []
     runner = SchemaChangeApplicationRunner(
         recorder=RecordingApplicationRecorder(calls=calls),
@@ -194,10 +191,7 @@ async def test_run_with_direct_migrations_executes_them_directly_without_a_conte
     )
 
     [execute_call] = [call for call in calls if call.method == EXECUTOR_EXECUTE]
-    assert (execute_call.arguments["context"], execute_call.arguments["migration_executor"]) == (
-        None,
-        MigrationExecutor.DIRECT,
-    )
+    assert execute_call.arguments["context"] is None
 
 
 @dataclass(frozen=True)
@@ -270,7 +264,7 @@ async def test_run_raises_the_error_of_the_executor_and_logs_when_recording_the_
         caplog,
         event=RECORD_FAILURE_EVENT,
         schema_change_id=RECORDED_SCHEMA_CHANGE_ID,
-        application_id=RECORDED_APPLICATION_ID,
+        step_id=RECORDED_STEP_ID,
     )
     assert len(failures) == 1
     assert failures[0]["exc_info"]
@@ -297,7 +291,7 @@ async def test_run_raises_the_error_of_the_executor_and_warns_without_a_tracebac
         caplog,
         event=RECORDS_DELETED_EVENT,
         schema_change_id=RECORDED_SCHEMA_CHANGE_ID,
-        application_id=RECORDED_APPLICATION_ID,
+        step_id=RECORDED_STEP_ID,
     )
     assert len(warnings) == 1
     assert "exc_info" not in warnings[0]
@@ -394,7 +388,7 @@ async def test_run_keeps_the_status_of_a_schema_change_that_stopped_running_when
         caplog,
         event=CANCELLED_AFTER_RUNNING_EVENT,
         schema_change_id=RECORDED_SCHEMA_CHANGE_ID,
-        application_id=RECORDED_APPLICATION_ID,
+        step_id=RECORDED_STEP_ID,
     )
     assert len(warnings) == 1
 
@@ -414,7 +408,7 @@ async def test_run_applies_a_candidate_without_operations_without_recording_it_a
         updated_hash = await _run(runner=runner, run_input=run_input)
 
     assert updated_hash == UPDATED_HASH
-    assert calls == [_execute_call(run_input, application_id=None)]
+    assert calls == [_execute_call(run_input, step_id=None)]
     warnings = find_logged_events(caplog, event=NO_OPERATION_EVENT, branch=run_input.branch.name)
     assert len(warnings) == 1
     assert find_logged_events(caplog, event=NO_CAUSE_EVENT) == []

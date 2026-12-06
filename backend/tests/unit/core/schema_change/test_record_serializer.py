@@ -10,6 +10,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
     SchemaChangeImpactType,
+    SchemaChangeLeftOutReason,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
@@ -30,7 +31,7 @@ from infrahub.core.schema_change.models import (
     SchemaChangeValidation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
+from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer, StoredLeftOutOperation
 
 if TYPE_CHECKING:
     from infrahub.core.query import CypherValue
@@ -485,6 +486,130 @@ INVALID_STEP_CASES = [
 def test_step_from_invalid_properties_raises(test_case: InvalidPropertiesCase) -> None:
     with pytest.raises(ValueError, match=test_case.error):
         SchemaChangeRecordSerializer().step_from_properties(properties=test_case.properties)
+
+
+@dataclass(frozen=True)
+class LeftOutOperationsCase:
+    name: str
+    text: str
+    expected: tuple[StoredLeftOutOperation, ...]
+
+
+LEFT_OUT_OPERATIONS_CASES = [
+    LeftOutOperationsCase(name="step_that_applies_every_operation", text="[]", expected=()),
+    LeftOutOperationsCase(
+        name="operation_without_value",
+        text=LEFT_OUT_OPERATIONS,
+        expected=(
+            StoredLeftOutOperation(
+                position=1,
+                operation=SchemaOperation(
+                    operation_type=SchemaOperationType.ELEMENT_REMOVE,
+                    kind="TestCar",
+                    section=SchemaOperationSection.ATTRIBUTES,
+                    element_name="color",
+                ),
+                reason=SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH,
+            ),
+        ),
+    ),
+    LeftOutOperationsCase(
+        name="operations_whose_values_are_json_text_in_the_stored_order",
+        text=(
+            '[{"position": 3, "operation": {"operation_type": "element_property", "kind": "TestCar", '
+            '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"NULL\\"", '
+            '"previous_value": "null"}, "reason": "conflict_resolved_for_branch"}, '
+            '{"position": 0, "operation": {"operation_type": "node_add", "kind": "TestBoat", "node_type": "node", '
+            '"value": "{\\"name\\": \\"Boat\\", \\"namespace\\": \\"Test\\"}"}, '
+            '"reason": "already_exists_on_branch"}]'
+        ),
+        expected=(
+            StoredLeftOutOperation(
+                position=3,
+                operation=SchemaOperation(
+                    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+                    kind="TestCar",
+                    section=SchemaOperationSection.ATTRIBUTES,
+                    element_name="color",
+                    property_name="label",
+                    value="NULL",
+                    previous_value=None,
+                ),
+                reason=SchemaChangeLeftOutReason.CONFLICT_RESOLVED_FOR_BRANCH,
+            ),
+            StoredLeftOutOperation(
+                position=0,
+                operation=SchemaOperation(
+                    operation_type=SchemaOperationType.NODE_ADD,
+                    kind="TestBoat",
+                    node_type=SchemaOperationNodeType.NODE,
+                    value={"name": "Boat", "namespace": "Test"},
+                ),
+                reason=SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH,
+            ),
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LEFT_OUT_OPERATIONS_CASES])
+def test_left_out_operations_are_read_from_the_json_text_of_a_step(test_case: LeftOutOperationsCase) -> None:
+    assert SchemaChangeRecordSerializer().left_out_operations_from_text(text=test_case.text) == test_case.expected
+
+
+@dataclass(frozen=True)
+class InvalidLeftOutOperationsCase:
+    name: str
+    text: str
+    error: str
+
+
+INVALID_LEFT_OUT_OPERATIONS_CASES = [
+    InvalidLeftOutOperationsCase(
+        name="text_that_is_not_a_list",
+        text='{"position": 0}',
+        error=r"^The left-out operations of a SchemaChangeStep are not a list$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_that_is_not_a_mapping",
+        text='["already_exists_on_branch"]',
+        error=r"^A left-out operation of a SchemaChangeStep is not a mapping$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_without_position",
+        text='[{"operation": {"operation_type": "node_remove", "kind": "TestCar"}, "reason": "removed_on_branch"}]',
+        error=r"^The position of a left-out operation of a SchemaChangeStep is not an integer$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_without_operation",
+        text='[{"position": 0, "reason": "removed_on_branch"}]',
+        error=r"^The operation of a left-out operation of a SchemaChangeStep is not a mapping$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="entry_without_reason",
+        text='[{"position": 0, "operation": {"operation_type": "node_remove", "kind": "TestCar"}}]',
+        error=r"^The reason of a left-out operation of a SchemaChangeStep is not a text$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="operation_whose_value_is_not_json_text",
+        text=(
+            '[{"position": 0, "operation": {"operation_type": "node_property", "kind": "TestCar", '
+            '"property_name": "label", "value": true}, "reason": "removed_on_branch"}]'
+        ),
+        error=r"^The value of a left-out operation of a SchemaChangeStep is not a JSON text$",
+    ),
+    InvalidLeftOutOperationsCase(
+        name="reason_that_is_not_a_left_out_reason",
+        text='[{"position": 0, "operation": {"operation_type": "node_remove", "kind": "TestCar"}, "reason": "lost"}]',
+        error=r"^'lost' is not a valid SchemaChangeLeftOutReason$",
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INVALID_LEFT_OUT_OPERATIONS_CASES])
+def test_left_out_operations_from_invalid_text_raise(test_case: InvalidLeftOutOperationsCase) -> None:
+    with pytest.raises(ValueError, match=test_case.error):
+        SchemaChangeRecordSerializer().left_out_operations_from_text(text=test_case.text)
 
 
 @dataclass(frozen=True)

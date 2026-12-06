@@ -32,13 +32,14 @@ if TYPE_CHECKING:
 MAIN = "main"
 SCHEMA_CHANGE_ID = "3a7c1e94-2b6d-4f08-9e15-c4d8a2f6b031"
 APPLICATION_ID = "9d2f6b18-4e3a-4c71-8b05-e7a1c3d5f924"
+STEP_ID = "c81f4a26-7e59-4d03-b6a2-5f9e1d3c8b47"
 PARENT_ID = "51e8c3a7-6d2f-4b94-a0c1-8f3e7b2d9a56"
 FAILURE_ERROR = "The migration attribute.kind.update failed on 3 nodes"
 EMPTY_OPERATIONS_ERROR = r"^A schema change needs at least one operation$"
 AT = Timestamp("2026-03-02T10:15:00Z")
 
-CREATED = CreatedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, application_id=APPLICATION_ID)
-RECORDING = SchemaChangeRecording(schema_change_id=SCHEMA_CHANGE_ID, application_id=APPLICATION_ID, at=AT)
+CREATED = CreatedSchemaChange(schema_change_id=SCHEMA_CHANGE_ID, application_id=APPLICATION_ID, step_id=STEP_ID)
+RECORDING = SchemaChangeRecording(schema_change_id=SCHEMA_CHANGE_ID, step_id=STEP_ID, at=AT)
 
 
 def _build_recorder(repository: RecordingSchemaChangeRepository) -> SchemaChangeRecorder:
@@ -53,7 +54,7 @@ def _mark_applied_call(version: int, parent_id: str | None) -> SchemaChangeRepos
         method=MARK_APPLIED,
         arguments={
             "schema_change_id": SCHEMA_CHANGE_ID,
-            "application_id": APPLICATION_ID,
+            "step_id": STEP_ID,
             "version": version,
             "parent_id": parent_id,
             "applied_at": AT,
@@ -181,7 +182,7 @@ async def test_fail_marks_the_schema_change_failed_with_the_error_and_returns_wh
             method=MARK_FAILED,
             arguments={
                 "schema_change_id": SCHEMA_CHANGE_ID,
-                "application_id": APPLICATION_ID,
+                "step_id": STEP_ID,
                 "error": FAILURE_ERROR,
                 "user_id": SYSTEM_USER_ID,
             },
@@ -203,7 +204,7 @@ async def test_fail_if_running_returns_whether_the_repository_marked_the_schema_
             method=MARK_FAILED_IF_RUNNING,
             arguments={
                 "schema_change_id": SCHEMA_CHANGE_ID,
-                "application_id": APPLICATION_ID,
+                "step_id": STEP_ID,
                 "error": FAILURE_ERROR,
                 "user_id": SYSTEM_USER_ID,
             },

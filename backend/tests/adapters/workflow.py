@@ -152,3 +152,37 @@ class ContextRecordingWorkflow(WorkflowRecorder):
         return await super().submit_workflow(
             workflow=workflow, context=context, parameters=parameters, tags=tags, priority=priority
         )
+
+
+class ExecutionRecordingWorkflow(WorkflowRecorder):
+    """Records each execution as its parent does, and the context of each execution in `contexts`, in order.
+
+    An error that a test appends to `failures` is raised by the next execution, after it is recorded.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.contexts: list[InfrahubContext | EventContext | None] = []
+        self.failures: list[Exception] = []
+
+    async def execute_workflow(
+        self,
+        workflow: WorkflowDefinition,
+        expected_return: type | None = None,
+        context: InfrahubContext | EventContext | None = None,
+        parameters: dict[str, Any] | None = None,
+        tags: list[str] | None = None,
+        priority: WorkflowPriority | None = None,
+    ) -> Any:
+        self.contexts.append(context)
+        result = await super().execute_workflow(
+            workflow=workflow,
+            expected_return=expected_return,
+            context=context,
+            parameters=parameters,
+            tags=tags,
+            priority=priority,
+        )
+        if self.failures:
+            raise self.failures.pop(0)
+        return result

@@ -119,22 +119,33 @@ query {
           count
           edges {
             node {
+              type
               status
               branch
               error
-              migrations {
+              steps {
                 count
                 edges {
                   node {
                     position
-                    migration_name
-                    path
-                    path_type
-                    schema_kind
-                    field_name
-                    property_name
+                    direction
                     status
-                    errors
+                    migrations {
+                      count
+                      edges {
+                        node {
+                          position
+                          migration_name
+                          path
+                          path_type
+                          schema_kind
+                          field_name
+                          property_name
+                          status
+                          errors
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -180,9 +191,16 @@ query {
           edges {
             node {
               status
-              migrations {
+              steps {
                 count
-                edges { node { migration_name path status } }
+                edges {
+                  node {
+                    migrations {
+                      count
+                      edges { node { migration_name path status } }
+                    }
+                  }
+                }
               }
             }
           }
@@ -229,7 +247,11 @@ def _count_history_records(history: SchemaChangeHistorySnapshot) -> int:
     return (
         len(history.schema_change_ids)
         + sum(page.count for page in history.operations.values())
-        + sum(1 + len(record.migrations) for records in history.applications.values() for record in records)
+        + sum(
+            1 + len(record.steps) + len(record.migrations)
+            for records in history.applications.values()
+            for record in records
+        )
     )
 
 
@@ -549,9 +571,10 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
 
         edges = result["InfrahubSchemaChange"]["edges"]
         migration_pages = [
-            application["node"].pop("migrations")
+            step["node"].pop("migrations")
             for edge in edges
             for application in edge["node"]["applications"]["edges"]
+            for step in application["node"]["steps"]["edges"]
         ]
         assert [page["count"] for page in migration_pages] == [2]
         records = [migration["node"] for page in migration_pages for migration in page["edges"]]
@@ -583,9 +606,16 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                         "edges": [
                             {
                                 "node": {
+                                    "type": "LOAD",
                                     "status": "APPLIED",
                                     "branch": schema_change_dataset.branch_name,
                                     "error": None,
+                                    "steps": {
+                                        "count": 1,
+                                        "edges": [
+                                            {"node": {"position": 0, "direction": "DIRECT", "status": "APPLIED"}}
+                                        ],
+                                    },
                                 }
                             }
                         ],
@@ -872,9 +902,21 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                             {
                                 "node": {
                                     "status": "APPLIED",
-                                    "migrations": {
-                                        "count": 2,
-                                        "edges": [{"node": unique_update}, {"node": uniqueness_constraints_update}],
+                                    "steps": {
+                                        "count": 1,
+                                        "edges": [
+                                            {
+                                                "node": {
+                                                    "migrations": {
+                                                        "count": 2,
+                                                        "edges": [
+                                                            {"node": unique_update},
+                                                            {"node": uniqueness_constraints_update},
+                                                        ],
+                                                    }
+                                                }
+                                            }
+                                        ],
                                     },
                                 }
                             }

@@ -28,6 +28,7 @@ from infrahub.core.merge.start_gate import MergeStartGate
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.timestamp import Timestamp
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
@@ -237,7 +238,9 @@ class _Harness:
                 db=db,
                 schema_manager=registry.schema,
                 rollbacker=GraphRollbacker(db=db),
-                workflow=WorkflowLocalExecution(),
+                migration_runner=SchemaUpdateMigrationRunner(
+                    executor=MigrationExecutor.WORKFLOW, workflow=WorkflowLocalExecution()
+                ),
             ),
             rollback_handler=self.rollback_handler,
             post_merge_dispatcher=self.post_merge_dispatcher,

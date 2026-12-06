@@ -50,6 +50,7 @@ OPERATIONS_PAGE_SIZE = 3
 OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
 UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
+UNKNOWN_STEP_ID = "7a1d4c9e-2b6f-4e83-a5c0-9d3f1b8e6a24"
 LEFT_OUT_OPERATIONS = (
     '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
     '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\""}, '
@@ -835,6 +836,58 @@ class TestSchemaChangeHistoryReader:
             key: (1, [("merged", "node.attribute.add", 0, "failed", "stated")])
         }
         assert [link.migration.uuid for link in pages[key].links] == merge_steps[1].migration_ids
+
+    async def test_schema_change_of_each_step_comes_from_one_call_and_a_step_linked_to_none_has_no_key(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        branch_merge_and_impact: BranchMergeAndImpact,
+    ) -> None:
+        """Add an application to the seeded data, so this test comes after the tests that read the applications."""
+        main_change = seeded_history.applied_on_branch(MAIN)[1]
+        _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
+        merge_step_ids = {step.position: step.id for step in branch_merge_and_impact.merge.steps}
+        first_impact_step, second_impact_step = branch_merge_and_impact.impact.steps
+        application_of_deleted_branch = await seed_application_with_steps(
+            db=db,
+            branch=MAIN,
+            application_type="merge",
+            status="applied",
+            at=applied_5.at.add(minutes=30),
+            source_branch="deleted-branch",
+            steps=[
+                StepSeed(
+                    direction="branch_on_default",
+                    status="skipped",
+                    schema_change_id=None,
+                    source_schema_change_id=UNKNOWN_SCHEMA_CHANGE_ID,
+                )
+            ],
+        )
+        [step_without_schema_change] = application_of_deleted_branch.steps
+
+        schema_changes = await build_schema_change_history_reader(db=db).list_step_schema_changes(
+            step_ids=[
+                merge_step_ids[0],
+                merge_step_ids[1],
+                merge_step_ids[2],
+                first_impact_step.id,
+                second_impact_step.id,
+                step_without_schema_change.id,
+                UNKNOWN_STEP_ID,
+            ]
+        )
+
+        assert {
+            step_id: (schema_change.uuid, schema_change.branch, schema_change.version, schema_change.status.value)
+            for step_id, schema_change in schema_changes.items()
+        } == {
+            merge_step_ids[0]: (main_change.id, MAIN, 2, "applied"),
+            merge_step_ids[1]: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
+            merge_step_ids[2]: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
+            first_impact_step.id: (applied_4.id, BRANCH_WITH_CHANGES, 4, "applied"),
+            second_impact_step.id: (applied_5.id, BRANCH_WITH_CHANGES, 5, "applied"),
+        }
 
     async def test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory

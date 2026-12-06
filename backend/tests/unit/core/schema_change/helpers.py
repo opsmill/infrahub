@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.query import QueryType
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateFinalStep
+    from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -561,13 +561,11 @@ class FailingMigrationRecordStore:
         self.error = error or DatabaseError(message=FAILING_STORE_ERROR)
         self.calls: list[MigrationRecordStoreCall] = []
 
-    async def create_migration_records(
-        self, *, application_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]
-    ) -> None:
+    async def create_migration_records(self, *, step_id: str, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:
         self.calls.append(
             MigrationRecordStoreCall(
                 method=CREATE_MIGRATION_RECORDS,
-                arguments={"application_id": application_id, "migrations": list(migrations)},
+                arguments={"step_id": step_id, "migrations": list(migrations)},
             )
         )
         self._raise_if_failing(CREATE_MIGRATION_RECORDS)
@@ -575,7 +573,7 @@ class FailingMigrationRecordStore:
     async def set_migration_records_status(
         self,
         *,
-        application_id: str,
+        step_id: str,
         positions: Sequence[int],
         status: SchemaChangeMigrationStatus,
         nbr_migrations_executed: int | None,
@@ -585,7 +583,7 @@ class FailingMigrationRecordStore:
             MigrationRecordStoreCall(
                 method=SET_MIGRATION_RECORDS_STATUS,
                 arguments={
-                    "application_id": application_id,
+                    "step_id": step_id,
                     "positions": list(positions),
                     "status": status,
                     "nbr_migrations_executed": nbr_migrations_executed,
@@ -657,7 +655,7 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         self,
         *,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         version: int,
         parent_id: str | None,
         applied_at: Timestamp,
@@ -666,7 +664,7 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         self._record(
             MARK_APPLIED,
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             version=version,
             parent_id=parent_id,
             applied_at=applied_at,
@@ -675,20 +673,16 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         return self.stored
 
     @override
-    async def mark_failed(self, *, schema_change_id: str, application_id: str, error: str, user_id: str) -> bool:
-        self._record(
-            MARK_FAILED, schema_change_id=schema_change_id, application_id=application_id, error=error, user_id=user_id
-        )
+    async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
+        self._record(MARK_FAILED, schema_change_id=schema_change_id, step_id=step_id, error=error, user_id=user_id)
         return self.stored
 
     @override
-    async def mark_failed_if_running(
-        self, *, schema_change_id: str, application_id: str, error: str, user_id: str
-    ) -> bool:
+    async def mark_failed_if_running(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
         self._record(
             MARK_FAILED_IF_RUNNING,
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             error=error,
             user_id=user_id,
         )
@@ -716,7 +710,7 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
         self,
         *,
         schema_change_id: str,
-        application_id: str,
+        step_id: str,
         version: int,
         parent_id: str | None,
         applied_at: Timestamp,
@@ -724,7 +718,7 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
     ) -> bool:
         await super().mark_applied(
             schema_change_id=schema_change_id,
-            application_id=application_id,
+            step_id=step_id,
             version=version,
             parent_id=parent_id,
             applied_at=applied_at,
@@ -733,10 +727,8 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
     @override
-    async def mark_failed(self, *, schema_change_id: str, application_id: str, error: str, user_id: str) -> bool:
-        await super().mark_failed(
-            schema_change_id=schema_change_id, application_id=application_id, error=error, user_id=user_id
-        )
+    async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
+        await super().mark_failed(schema_change_id=schema_change_id, step_id=step_id, error=error, user_id=user_id)
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
 
@@ -897,7 +889,7 @@ RECORDER_FAIL_IF_RUNNING = "fail_if_running"
 EXECUTOR_EXECUTE = "execute"
 EXECUTOR_ROLLBACK = "rollback"
 RECORDED_SCHEMA_CHANGE_ID = "2f1c9a64-8d3e-4b7a-9c51-0e6d4f3a8b21"
-RECORDED_APPLICATION_ID = "7b4e2d19-5a6c-4f08-b3d7-91c2e8a05f63"
+RECORDED_STEP_ID = "7b4e2d19-5a6c-4f08-b3d7-91c2e8a05f63"
 
 
 @dataclass(frozen=True)
@@ -909,7 +901,7 @@ class SchemaApplicationCall:
 class RecordingApplicationRecorder(ApplicationRecorder):
     """An application recorder that appends each call to `calls`, which it can share with an executor.
 
-    `start` returns a recording with `RECORDED_SCHEMA_CHANGE_ID` and `RECORDED_APPLICATION_ID`, `fail` returns
+    `start` returns a recording with `RECORDED_SCHEMA_CHANGE_ID` and `RECORDED_STEP_ID`, `fail` returns
     `stored`, and `fail_if_running` returns `running`.
     """
 
@@ -940,9 +932,7 @@ class RecordingApplicationRecorder(ApplicationRecorder):
                 },
             )
         )
-        return SchemaChangeRecording(
-            schema_change_id=RECORDED_SCHEMA_CHANGE_ID, application_id=RECORDED_APPLICATION_ID, at=at
-        )
+        return SchemaChangeRecording(schema_change_id=RECORDED_SCHEMA_CHANGE_ID, step_id=RECORDED_STEP_ID, at=at)
 
     @override
     async def complete(self, *, recording: SchemaChangeRecording, branch: Branch, user_id: str) -> None:
@@ -1051,12 +1041,11 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         self.calls.append(
@@ -1069,12 +1058,11 @@ class RecordingSchemaUpdateExecutor(SchemaUpdateExecutor):
                     "candidate_schema": candidate_schema,
                     "at": at,
                     "context": context,
-                    "migration_executor": migration_executor,
                     "diff": diff,
                     "migrations": list(migrations),
                     "limit": list(limit),
                     "user_id": user_id,
-                    "application_id": application_id,
+                    "step_id": step_id,
                 },
             )
         )
@@ -1108,12 +1096,11 @@ class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         await super().execute(
@@ -1123,12 +1110,11 @@ class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
             candidate_schema=candidate_schema,
             at=at,
             context=context,
-            migration_executor=migration_executor,
             diff=diff,
             migrations=migrations,
             limit=limit,
             user_id=user_id,
-            application_id=application_id,
+            step_id=step_id,
             final_step=None,
         )
         raise self.error
@@ -1151,12 +1137,11 @@ class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         await super().execute(
@@ -1166,12 +1151,11 @@ class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
             candidate_schema=candidate_schema,
             at=at,
             context=context,
-            migration_executor=migration_executor,
             diff=diff,
             migrations=migrations,
             limit=limit,
             user_id=user_id,
-            application_id=application_id,
+            step_id=step_id,
             final_step=None,
         )
         self.started.set()

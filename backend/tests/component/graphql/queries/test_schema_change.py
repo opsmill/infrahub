@@ -42,6 +42,14 @@ NBR_OPERATIONS = 3
 MAIN_SUMMARY = "testcar_color_update_and_2_more"
 BRANCH_SUMMARY = "testcar_color_update"
 DELETED_SCHEMA_CHANGE_ID = "18a2cd5b-9c1e-4f7a-8b2d-5e6f7a8b9c0d"
+LEFT_OUT_OPERATIONS = (
+    '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
+    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\"", '
+    '"previous_value": "null"}, "reason": "already_exists_on_default_branch"}, '
+    '{"position": 2, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
+    '"section": "attributes", "element_name": "color"}, "reason": "already_removed_on_default_branch"}]'
+)
+"""What the skipped step of the seeded merge stores: one operation with a value and one without."""
 NBR_BRANCH_MIGRATIONS = SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT + 1
 """The migration records of each schema change of the branch, all caused by its only operation."""
 
@@ -151,6 +159,48 @@ query(
                           errors
                           updated_at
                         }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+STEP_DETAILS_QUERY = """
+query {
+  InfrahubSchemaChange {
+    edges {
+      node {
+        applications {
+          edges {
+            node {
+              id
+              steps {
+                edges {
+                  node {
+                    position
+                    source_schema_change_id
+                    error
+                    left_out_operations {
+                      reason
+                      operation {
+                        position
+                        operation_type
+                        kind
+                        node_type
+                        section
+                        element_name
+                        property_name
+                        value
+                        previous_value
+                        migrations { count edges { cause node { id } } }
                       }
                     }
                   }
@@ -562,6 +612,7 @@ async def seeded_query_history(
                 schema_change_id=None,
                 source_schema_change_id=DELETED_SCHEMA_CHANGE_ID,
                 summary=BRANCH_SUMMARY,
+                left_out_operations=LEFT_OUT_OPERATIONS,
             ),
         ],
     )
@@ -1112,6 +1163,75 @@ class TestSchemaChangeHistoryQuery:
             applied_1.application_id: (1, []),
             merge.id: (2, [(merge.step_ids[1], 1)]),
             rebase.id: (1, []),
+        }
+
+    async def test_steps_return_the_schema_change_they_read_their_error_and_their_left_out_operations(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        session_admin_scope_class: AccountSession,
+        seeded_query_history: SeededQueryHistory,
+    ) -> None:
+        applied_1, failed, applied_2 = seeded_query_history.history.on_branch(default_branch_scope_class.name)
+        merge, rebase = seeded_query_history.later_applications
+
+        data = await self._query_data(
+            db=db,
+            branch=default_branch_scope_class,
+            account_session=session_admin_scope_class,
+            query=STEP_DETAILS_QUERY,
+        )
+
+        def left_out_operation(position: int, operation_type: str, property_name: str | None, value: str | None) -> Any:
+            return {
+                "position": position,
+                "operation_type": operation_type,
+                "kind": "TestCar",
+                "node_type": None,
+                "section": "ATTRIBUTES",
+                "element_name": "color",
+                "property_name": property_name,
+                "value": value,
+                "previous_value": None,
+                "migrations": {"count": 0, "edges": []},
+            }
+
+        assert {
+            (application["node"]["id"], step["node"]["position"]): (
+                step["node"]["source_schema_change_id"],
+                step["node"]["error"],
+                step["node"]["left_out_operations"],
+            )
+            for edge in data["edges"]
+            for application in edge["node"]["applications"]["edges"]
+            for step in application["node"]["steps"]["edges"]
+        } == {
+            (applied_1.application_id, 0): (applied_1.id, None, []),
+            (merge.id, 0): (applied_1.id, None, []),
+            (
+                merge.id,
+                1,
+            ): (
+                DELETED_SCHEMA_CHANGE_ID,
+                None,
+                [
+                    {
+                        "reason": "ALREADY_EXISTS_ON_DEFAULT_BRANCH",
+                        "operation": left_out_operation(
+                            position=0, operation_type="ELEMENT_PROPERTY", property_name="label", value="Color 0"
+                        ),
+                    },
+                    {
+                        "reason": "ALREADY_REMOVED_ON_DEFAULT_BRANCH",
+                        "operation": left_out_operation(
+                            position=2, operation_type="ELEMENT_REMOVE", property_name=None, value=None
+                        ),
+                    },
+                ],
+            ),
+            (rebase.id, 0): (applied_1.id, None, []),
+            (failed.application_id, 0): (failed.id, SEEDED_FAILURE_ERROR, []),
+            (applied_2.application_id, 0): (applied_2.id, None, []),
         }
 
     async def test_migrations_are_not_a_field_of_an_application(
