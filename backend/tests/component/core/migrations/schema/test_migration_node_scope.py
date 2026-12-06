@@ -158,7 +158,7 @@ def _node_remove(db: InfrahubDatabase, branch: Branch) -> PreparedMigration:
 
 
 def _relationship_remove(db: InfrahubDatabase, branch: Branch) -> PreparedMigration:
-    migration, query_params = build_relationship_remove_params(db, branch, WIDGET_KIND, "gadget")
+    migration, query_params = build_relationship_remove_params(branch, WIDGET_KIND, "gadget")
     return PreparedMigration(
         migration=migration,
         queries=[NodeRelationshipRemoveMigrationQuery],
@@ -381,7 +381,13 @@ async def _run_on_nodes(
     )
     counted = await count_query.count_changes(db=db)
     result = await prepared.migration.execute(
-        migration_input=MigrationInput(db=db, at=at, node_ids=frozenset(node_ids)), branch=branch
+        migration_input=MigrationInput(
+            db=db,
+            at=at,
+            node_ids=frozenset(node_ids),
+            new_schema_branch=registry.schema.get_schema_branch(name=branch.name),
+        ),
+        branch=branch,
     )
     assert result.errors == []
     assert counted == expected_counts
@@ -591,7 +597,11 @@ async def test_attribute_remove_on_a_generic_skips_the_kind_that_redefines_it(
     await assert_count_matches_write(
         db=db,
         queries=[NodeAttributeRemoveMigrationQuery01],
-        init_kwargs={"migration": migration, "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"}))},
+        init_kwargs={
+            "migration": migration,
+            "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"})),
+            "new_schema_branch": car_data.schema,
+        },
         branch=default_branch,
         expected={"TestGazCar": 1},
         population=CAR_KINDS,
@@ -610,7 +620,11 @@ async def test_attribute_remove_on_a_generic_changes_the_nodes_in_the_set_of_eac
     await assert_count_matches_write(
         db=db,
         queries=[NodeAttributeRemoveMigrationQuery01],
-        init_kwargs={"migration": migration, "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"}))},
+        init_kwargs={
+            "migration": migration,
+            "node_ids": sorted(_ids(nodes, {"e1", "gz1", "owner"})),
+            "new_schema_branch": car_data.schema,
+        },
         branch=default_branch,
         expected={"TestElectricCar": 1, "TestGazCar": 1},
         population=CAR_KINDS,
@@ -753,7 +767,13 @@ async def test_number_pool_attribute_add_allocates_numbers_to_the_nodes_in_the_s
     at = Timestamp()
     scope_ids = _ids(servers, {"server-0", "server-2"}) | {UNKNOWN_NODE_ID}
     result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=at, node_ids=frozenset(scope_ids)), branch=default_branch
+        migration_input=MigrationInput(
+            db=db,
+            at=at,
+            node_ids=frozenset(scope_ids),
+            new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name),
+        ),
+        branch=default_branch,
     )
     assert result.errors == []
 
@@ -778,7 +798,13 @@ async def test_number_pool_attribute_add_on_an_empty_set_allocates_no_number(
 
     at = Timestamp()
     result = await migration.execute(
-        migration_input=MigrationInput(db=db, at=at, node_ids=frozenset()), branch=default_branch
+        migration_input=MigrationInput(
+            db=db,
+            at=at,
+            node_ids=frozenset(),
+            new_schema_branch=registry.schema.get_schema_branch(name=default_branch.name),
+        ),
+        branch=default_branch,
     )
     assert result.errors == []
     assert result.nbr_migrations_executed == 0

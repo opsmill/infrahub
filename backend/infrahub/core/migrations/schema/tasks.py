@@ -17,6 +17,7 @@ from infrahub.core.migrations.schema.runner import SchemaMigrationRunner
 from infrahub.core.migrations.schema.scheduler import MigrationScheduler
 from infrahub.core.migrations.shared import DerivedSchemaPair, MigrationInput, SchemaMigration
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.factory import build_migration_recorder
 from infrahub.workers.dependencies import get_database
 from infrahub.workflows.utils import add_branch_tag
@@ -28,7 +29,6 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema import MainSchemaTypes
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
@@ -114,6 +114,7 @@ class TaskSchemaPathMigrator:
             at=data.at,
             node_ids=quote(scoped_node_ids) if scoped_node_ids is not None else None,
             operation_ats=data.operation_ats,
+            new_schema_branch=quote(data.new_schema),
         )
 
 
@@ -173,14 +174,17 @@ async def schema_path_migrate(
     user_id: str = SYSTEM_USER_ID,
     node_ids: list[str] | quote | None = None,
     operation_ats: list[Timestamp] | None = None,
+    new_schema_branch: SchemaBranch | quote | None = None,
 ) -> SchemaMigrationPathResponseData:
     """Run one schema migration on the nodes in `node_ids`, or on every node when it is `None`.
 
-    A caller passes `node_ids` wrapped in `quote()`, because the list grows with the data.
+    A caller passes `node_ids` and `new_schema_branch` wrapped in `quote()`, so that Prefect does not walk them.
 
     Args:
         operation_ats: The timestamps of the earlier writes of the same operation, whose vertices keep their previous
             metadata.
+        new_schema_branch: The schema of the branch after the change, which the migration reads for the kinds other
+            than its own.
 
     Raises:
         ValueError: If no migration class is registered under `migration_name`.
@@ -188,6 +192,7 @@ async def schema_path_migrate(
     """
     log = get_run_logger()
     scoped_node_ids = _unquote(value=node_ids, expected_type=list)
+    given_schema_branch = _unquote(value=new_schema_branch, expected_type=SchemaBranch)
 
     async with database.start_session() as db:
         node_kind = None
@@ -217,6 +222,7 @@ async def schema_path_migrate(
                 user_id=user_id,
                 operation_ats=list(operation_ats or []),
                 node_ids=frozenset(scoped_node_ids) if scoped_node_ids is not None else None,
+                new_schema_branch=given_schema_branch,
             ),
             branch=branch,
         )
