@@ -107,12 +107,13 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    `Query` argument that schema migrations fill from `MigrationInput.operation_ats`), and the stamp
    helper always adds the write's own `at`. A vertex changed by several steps keeps the value from
    before the operation when each step's `MigrationInput.operation_ats` holds the earlier steps'
-   timestamps. The schema migration flow (`core/migrations/schema/tasks.py`) does not pass them, so
-   each schema load's migrations know only their own timestamp, which covers an operation stamped at
-   one timestamp. This is what lets the metadata restore cover both merge-diff and migration
-   collateral without enumerating which step touched which node. The number pool writers that a
-   NumberPool attribute-add migration runs after its queries (`core/query/resource_manager.py`)
-   stamp with only their own `at`, not `MigrationInput.operation_ats`.
+   timestamps. The schema migration flow (`core/migrations/schema/tasks.py`) fills them from
+   `SchemaApplyMigrationData.operation_ats`. A schema load leaves that list empty, so its migrations
+   know only their own timestamp, which covers an operation stamped at one timestamp. This is what
+   lets the metadata restore cover both merge-diff and migration collateral without enumerating
+   which step touched which node. The number pool writers that a NumberPool attribute-add migration
+   runs after its queries (`core/query/resource_manager.py`) stamp with only their own `at`, not
+   `MigrationInput.operation_ats`.
 
 6. **Repository (git) merges are out of scope.** They are not graph edges on the target branch, so the
    range rollback does not reverse them. Recovery restores the graph and node metadata only.
@@ -135,8 +136,9 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
   another edge of the same vertex, in the same batch or a later one, or from the other pass. The
   metadata ends up unset when more than one edge reversal reaches the vertex, and with the earlier
   step's stamp when only one does. Neither is the value from before the operation.
-  `core/migrations/schema/tasks.py` builds `MigrationInput` without `operation_ats`, so its
-  migrations see only their own `at`.
+  `core/migrations/schema/tasks.py` fills `MigrationInput.operation_ats` from
+  `SchemaApplyMigrationData.operation_ats`, so a caller that leaves the list empty gives its
+  migrations only their own `at`.
 - A merge-window writer bumps vertex `updated_at`/`updated_by` to the merge `$at` without
   co-writing `previous_*` — the restore still fires on those vertices and writes whatever
   `previous_*` holds (unset, or a leftover snapshot from an older operation), silently corrupting
