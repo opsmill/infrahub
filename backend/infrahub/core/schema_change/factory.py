@@ -55,7 +55,7 @@ def build_schema_change_application_runner(
     )
 
 
-def build_migration_recorder(db: InfrahubDatabase, application_id: str | None) -> MigrationRecorder:
-    if application_id is None:
+def build_migration_recorder(db: InfrahubDatabase, step_id: str | None) -> MigrationRecorder:
+    if step_id is None:
         return NoRecordMigrationRecorder()
-    return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), application_id=application_id)
+    return ApplicationMigrationRecorder(store=build_schema_change_repository(db=db), step_id=step_id)

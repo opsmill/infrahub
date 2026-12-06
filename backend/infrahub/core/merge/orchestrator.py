@@ -8,7 +8,6 @@ from infrahub import config, lock
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.registry import registry
-from infrahub.core.schema.update_coordinator import MigrationExecutor
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import MergeRecoveryRequiredError, MergeRefusedError
 from infrahub.log import get_logger
@@ -179,12 +178,11 @@ class BranchMergeOrchestrator:
                     candidate_schema=candidate_schema,
                     at=merge_at,
                     context=context,
-                    migration_executor=MigrationExecutor.WORKFLOW,
                     migrations=migrations,
                     update_db=False,
                     user_id=user_id,
                     manage_rollback=False,
-                    application_id=None,
+                    step_id=None,
                 )
 
             # Compute the IPAM reconciliation details while the diff is still live. Submission is

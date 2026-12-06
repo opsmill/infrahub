@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 class MigrationRecorder(ABC):
-    """Receive the progress of the migrations of one schema application.
+    """Receive the progress of the migrations of one step of a schema application.
 
     `position` is the index of a migration in the list given to `register`, because two migrations
     can have the same name and the same schema path. No method raises when a record cannot be written.
@@ -28,7 +28,7 @@ class MigrationRecorder(ABC):
 
 
 class NoRecordMigrationRecorder(MigrationRecorder):
-    """Record nothing, for migrations that run without a schema application."""
+    """Record nothing, for migrations that run without a step of a schema application."""
 
     @override
     async def register(self, *, migrations: Sequence[SchemaUpdateMigrationInfo]) -> None:

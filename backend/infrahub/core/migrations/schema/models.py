@@ -19,7 +19,7 @@ class SchemaApplyMigrationData(BaseModel):
     migrations: list[SchemaUpdateMigrationInfo]
     at: Timestamp
     user_id: str = SYSTEM_USER_ID
-    application_id: str | None = None
+    step_id: str | None = None
 
     @field_serializer("branch")
     def serialize_branch(self, branch: Branch) -> dict[str, Any]:

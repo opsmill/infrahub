@@ -51,6 +51,7 @@ from infrahub.core.schema import (
     TemplateSchema,
 )
 from infrahub.core.schema.constants import SchemaNamespace  # noqa: TC001
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
@@ -490,7 +491,7 @@ async def load_schema(
         db=db,
         schema_manager=registry.schema,
         rollbacker=GraphRollbacker(db=db),
-        workflow=service.workflow,
+        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=service.workflow),
     )
     runner = build_schema_change_application_runner(
         db=db, executor=coordinator, default_branch_name=registry.default_branch

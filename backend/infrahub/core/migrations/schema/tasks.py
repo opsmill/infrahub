@@ -114,7 +114,7 @@ async def schema_apply_migrations(message: SchemaApplyMigrationData) -> list[str
         runner = SchemaMigrationRunner(
             scheduler=MigrationScheduler(migration_classes=MIGRATION_MAP),
             migrator=TaskSchemaPathMigrator(database=database),
-            recorder=build_migration_recorder(db=db, application_id=message.application_id),
+            recorder=build_migration_recorder(db=db, step_id=message.step_id),
             max_concurrent_groups=MAX_CONCURRENT_MIGRATION_GROUPS,
             log=log,
         )

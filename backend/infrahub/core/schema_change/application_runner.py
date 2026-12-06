@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema.update_coordinator import MigrationExecutor, MigrationsRun, SchemaUpdateFinalStep
+    from infrahub.core.schema.update_coordinator import MigrationsRun, SchemaUpdateFinalStep
     from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.core.schema_change.enums import SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -54,12 +54,11 @@ class SchemaUpdateExecutor(Protocol):
         candidate_schema: SchemaBranch,
         at: Timestamp,
         context: InfrahubContext | None,
-        migration_executor: MigrationExecutor,
         diff: SchemaDiff,
         migrations: list[SchemaUpdateMigrationInfo],
         limit: list[str],
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str: ...
 
@@ -122,7 +121,7 @@ class SchemaChangeApplicationRunner:
                 at=at,
                 migrations_run=migrations_run,
                 user_id=user_id,
-                application_id=None,
+                step_id=None,
                 final_step=None,
             )
 
@@ -144,7 +143,7 @@ class SchemaChangeApplicationRunner:
                 at=at,
                 migrations_run=migrations_run,
                 user_id=user_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
                 final_step=record_completion,
             )
         except asyncio.CancelledError:
@@ -176,7 +175,7 @@ class SchemaChangeApplicationRunner:
         at: Timestamp,
         migrations_run: MigrationsRun,
         user_id: str,
-        application_id: str | None,
+        step_id: str | None,
         final_step: SchemaUpdateFinalStep | None,
     ) -> str:
         return await self.executor.execute(
@@ -186,12 +185,11 @@ class SchemaChangeApplicationRunner:
             candidate_schema=candidate.schema,
             at=at,
             context=migrations_run.context,
-            migration_executor=migrations_run.migration_executor,
             diff=candidate.validation.diff,
             migrations=candidate.validation.migrations,
             limit=candidate.validation.diff.all,
             user_id=user_id,
-            application_id=application_id,
+            step_id=step_id,
             final_step=final_step,
         )
 
@@ -206,14 +204,14 @@ class SchemaChangeApplicationRunner:
             log.exception(
                 "Could not record the failure of a schema change",
                 schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
             )
             return
         if not recorded:
             log.warning(
                 "The schema load was cancelled after its schema change stopped running, so its status is kept",
                 schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
             )
 
     async def _record_failure(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> None:
@@ -223,12 +221,12 @@ class SchemaChangeApplicationRunner:
             log.exception(
                 "Could not record the failure of a schema change",
                 schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
             )
             return
         if not recorded:
             log.warning(
                 "The records of the schema change were deleted before its failure could be recorded",
                 schema_change_id=recording.schema_change_id,
-                application_id=recording.application_id,
+                step_id=recording.step_id,
             )

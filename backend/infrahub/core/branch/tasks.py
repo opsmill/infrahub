@@ -61,7 +61,8 @@ from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.migrations.runner import MigrationRunner
 from infrahub.core.query.node_agnostic_retirement import NodesToCheckForGlobalEdgesQuery, RetireNodeAgnosticFieldsQuery
 from infrahub.core.rollback import GraphRollbacker
-from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
@@ -290,7 +291,9 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             db=db,
             schema_manager=registry.schema,
             rollbacker=GraphRollbacker(db=db),
-            workflow=workflow,
+            migration_runner=SchemaUpdateMigrationRunner(
+                executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT, workflow=workflow
+            ),
             logger=log,
         )
 
@@ -407,12 +410,11 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
                         candidate_schema=rebased_schema,
                         at=migration_at,
                         context=context,
-                        migration_executor=MigrationExecutor.WORKFLOW if send_events else MigrationExecutor.DIRECT,
                         migrations=migrations,
                         update_db=False,
                         user_id=user_id,
                         manage_rollback=True,
-                        application_id=None,
+                        step_id=None,
                     )
                     log.info("Migrations completed")
 
