@@ -1,0 +1,48 @@
+backend/infrahub/core/migrations/schema/tasks.py
+  s_e4be6c60570a18::t_7290b470df70cd 117
+backend/infrahub/core/merge/builder.py
+  s_e4be6c60570a18::t_7290b470df70cd 20,133
+backend/infrahub/core/schema_change/recorder.py
+  s_e4be6c60570a18::t_7290b470df70cd 36,43,46,53-55,57,61,79,91,94,97-98,104,114,125,131,142,156
+backend/infrahub/api/schema.py
+  s_e4be6c60570a18::t_41911d3fc99016 54
+  s_e4be6c60570a18::t_7290b470df70cd 494
+backend/infrahub/core/schema_change/migration_recorder.py
+  s_e4be6c60570a18::t_7290b470df70cd 14,31
+backend/infrahub/core/migrations/schema/models.py
+  s_e4be6c60570a18::t_7290b470df70cd 22
+backend/infrahub/core/schema_change/application_migration_recorder.py
+  s_e4be6c60570a18::t_7290b470df70cd 22,28,37,42,44,52,55-56,68,77,89,98
+backend/infrahub/cli/db.py
+  s_e4be6c60570a18::t_7290b470df70cd 64,1141
+backend/infrahub/core/merge/orchestrator.py
+  s_e4be6c60570a18::t_7290b470df70cd 185
+backend/infrahub/core/schema/migration_runner.py
+  s_e4be6c60570a18::t_7290b470df70cd 117
+  s_e4be6c60570a18::t_287d54ba704416 1-116,118-127
+backend/infrahub/core/schema_change/factory.py
+  s_e4be6c60570a18::t_7290b470df70cd 58-59,61
+backend/infrahub/core/schema_change/application_runner.py
+  s_e4be6c60570a18::t_7290b470df70cd 17,61,124,146,178,192,207,214,224,231
+backend/infrahub/core/branch/tasks.py
+  s_e4be6c60570a18::t_7290b470df70cd 64-65,294-296,417
+backend/infrahub/core/schema/update_coordinator.py
+  s_e4be6c60570a18::t_7290b470df70cd 19,56,66,75,82,100,114,123,131,136,171,179
+  s_e4be6c60570a18::t_f729983c9423a9 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e798b60c620e4e05c3f1dd40765ec7e6fdf4948",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
