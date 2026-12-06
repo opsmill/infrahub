@@ -20,6 +20,7 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
+from tests.component.core.schema_change.helpers import read_load_step_id, read_schema_change_records
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     MigrationSeed,
@@ -38,11 +39,11 @@ from tests.helpers.schema_change import (
 if TYPE_CHECKING:
     from infrahub.core.models import SchemaItemCause
     from infrahub.database import InfrahubDatabase
-    from tests.helpers.schema_change import StoredSchemaChangeRecord
+    from tests.component.core.schema_change.helpers import StoredRecord
 
 BRANCH_NAME = "main"
 OTHER_BRANCH_NAME = "other-branch"
-MISSING_APPLICATION_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
+MISSING_STEP_ID = "5c8e1f2d-7a3b-4e96-8d10-b2f4a6c9e357"
 FAILURE_ERROR = "The migration attribute.kind.update failed on 3 nodes"
 MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
 EDGE_PROPERTIES_OF_BRANCH_AWARE_GRAPH = frozenset({"branch", "from", "to", "status"})
@@ -129,10 +130,10 @@ async def test_create_schema_change_stores_operations_in_order_and_links_the_rec
     created = await repository.create_schema_change(
         branch=BRANCH_NAME, operations=operations, at=at, user_id=SYSTEM_USER_ID, source=SchemaChangeSource.USER
     )
-    await repository.create_migration_records(application_id=created.application_id, migrations=[attribute_migration()])
+    await repository.create_migration_records(step_id=created.step_id, migrations=[attribute_migration()])
     applied = await repository.mark_applied(
         schema_change_id=created.schema_change_id,
-        application_id=created.application_id,
+        step_id=created.step_id,
         version=2,
         parent_id=parent_id,
         applied_at=at,
@@ -155,14 +156,20 @@ async def test_create_schema_change_stores_operations_in_order_and_links_the_rec
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChangeOperation", "0"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChangeOperation", "1"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChangeOperation", "2"),
-            (
-                SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value,
-                "SchemaChangeApplication",
-                created.application_id,
-            ),
+            ("SCHEMA_CHANGE_HAS_STEP", "SchemaChangeStep", "0"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, "SchemaChange", parent_id),
         ]
     )
+    records = await read_schema_change_records(db=db)
+    assert records[created.schema_change_id].peers("SCHEMA_CHANGE_HAS_STEP") == [created.step_id]
+    assert records[created.application_id].peers("SCHEMA_APPLICATION_HAS_STEP") == [created.step_id]
+    assert [
+        _position(records[migration_id]) for migration_id in records[created.step_id].peers("SCHEMA_STEP_HAS_MIGRATION")
+    ] == [0]
+    assert {
+        record_id: records[record_id].properties["status"]
+        for record_id in (created.schema_change_id, created.application_id, created.step_id)
+    } == {created.schema_change_id: "applied", created.application_id: "applied", created.step_id: "applied"}
     applications = await read_applications_with_migrations(db=db, schema_change_ids=[created.schema_change_id])
     assert [str(record.application.uuid) for record in applications[created.schema_change_id]] == [
         created.application_id
@@ -203,19 +210,13 @@ async def test_edges_between_records_have_no_branch_property_and_no_record_is_li
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChange", "SchemaChangeOperation"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChange", "SchemaChangeOperation"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value, "SchemaChange", "SchemaChangeOperation"),
-            (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value, "SchemaChange", "SchemaChangeApplication"),
-            (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_APPLICATION.value, "SchemaChange", "SchemaChangeApplication"),
+            ("SCHEMA_CHANGE_HAS_STEP", "SchemaChange", "SchemaChangeStep"),
+            ("SCHEMA_CHANGE_HAS_STEP", "SchemaChange", "SchemaChangeStep"),
+            ("SCHEMA_APPLICATION_HAS_STEP", "SchemaChangeApplication", "SchemaChangeStep"),
+            ("SCHEMA_APPLICATION_HAS_STEP", "SchemaChangeApplication", "SchemaChangeStep"),
             (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, "SchemaChange", "SchemaChange"),
-            (
-                SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value,
-                "SchemaChangeApplication",
-                "SchemaChangeMigration",
-            ),
-            (
-                SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value,
-                "SchemaChangeApplication",
-                "SchemaChangeMigration",
-            ),
+            ("SCHEMA_STEP_HAS_MIGRATION", "SchemaChangeStep", "SchemaChangeMigration"),
+            ("SCHEMA_STEP_HAS_MIGRATION", "SchemaChangeStep", "SchemaChangeMigration"),
         ]
     )
     assert [
@@ -236,10 +237,11 @@ async def _read_stored_properties(db: InfrahubDatabase, schema_change_id: str) -
         query="""
         MATCH (schema_change:SchemaChange {uuid: $schema_change_id})
         MATCH (schema_change)-[:SCHEMA_CHANGE_HAS_OPERATION]->(operation:SchemaChangeOperation)
-        MATCH (schema_change)-[:SCHEMA_CHANGE_HAS_APPLICATION]->(application:SchemaChangeApplication)
-        MATCH (application)-[:SCHEMA_APPLICATION_HAS_MIGRATION]->(migration:SchemaChangeMigration)
+        MATCH (schema_change)-[:SCHEMA_CHANGE_HAS_STEP]->(step:SchemaChangeStep)
+        MATCH (application:SchemaChangeApplication)-[:SCHEMA_APPLICATION_HAS_STEP]->(step)
+        MATCH (step)-[:SCHEMA_STEP_HAS_MIGRATION]->(migration:SchemaChangeMigration)
         RETURN properties(schema_change) AS schema_change, properties(operation) AS operation,
-            properties(application) AS application, properties(migration) AS migration
+            properties(application) AS application, properties(step) AS step, properties(migration) AS migration
         """,
         params={"schema_change_id": schema_change_id},
         name="test_schema_change_stored_properties",
@@ -248,7 +250,7 @@ async def _read_stored_properties(db: InfrahubDatabase, schema_change_id: str) -
     ignored = {"uuid", "created_at", "updated_at", "at"}
     return {
         record: {key: value for key, value in dict(result.get(record)).items() if key not in ignored}
-        for record in ("schema_change", "operation", "application", "migration")
+        for record in ("schema_change", "operation", "application", "step", "migration")
     }
 
 
@@ -272,7 +274,7 @@ async def test_fields_that_are_not_set_are_missing_properties_and_the_text_null_
         source=SchemaChangeSource.USER,
     )
     await repository.create_migration_records(
-        application_id=created.application_id,
+        step_id=created.step_id,
         migrations=[attribute_migration(migration_name="node.attribute.add", field_name="color")],
     )
 
@@ -298,9 +300,18 @@ async def test_fields_that_are_not_set_are_missing_properties_and_the_text_null_
         },
         "application": {
             "branch": BRANCH_NAME,
+            "application_type": "load",
             "status": "running",
             "created_by": SYSTEM_USER_ID,
             "updated_by": SYSTEM_USER_ID,
+        },
+        "step": {
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+            "summary": "testcar_NULL_update",
+            "source_schema_change_id": created.schema_change_id,
+            "left_out_operations": "[]",
         },
         "migration": {
             "position": 0,
@@ -349,8 +360,8 @@ async def test_records_of_a_new_schema_change_are_created_at_the_timestamp_of_it
         source=SchemaChangeSource.USER,
     )
 
-    records = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
-    assert len(records) == 4
+    records = await read_schema_change_records(db=db)
+    assert len(records) == 5
     assert {
         (uuid, key): record.properties[key]
         for uuid, record in records.items()
@@ -360,6 +371,13 @@ async def test_records_of_a_new_schema_change_are_created_at_the_timestamp_of_it
         **{(uuid, "created_at"): "2026-03-01T09:30:00.000000Z" for uuid in records},
         (created.schema_change_id, "updated_at"): "2026-03-01T09:30:00.000000Z",
         (created.application_id, "updated_at"): "2026-03-01T09:30:00.000000Z",
+        (created.step_id, "updated_at"): "2026-03-01T09:30:00.000000Z",
+    }
+    assert {
+        record_id: records[record_id].properties["at"] for record_id in (created.application_id, created.step_id)
+    } == {
+        created.application_id: "2026-03-01T09:30:00.000000Z",
+        created.step_id: "2026-03-01T09:30:00.000000Z",
     }
 
 
@@ -430,8 +448,9 @@ async def test_create_migration_records_stores_one_waiting_record_for_each_migra
         attribute_migration(migration_name="node.attribute.add", field_name="color"),
     ]
     repository = build_schema_change_repository(db=db)
+    step_id = await read_load_step_id(db=db, application_id=schema_change.application_id)
 
-    await repository.create_migration_records(application_id=schema_change.application_id, migrations=migrations)
+    await repository.create_migration_records(step_id=step_id, migrations=migrations)
 
     applications = await read_applications_with_migrations(db=db, schema_change_ids=[schema_change.id])
     assert [
@@ -486,11 +505,7 @@ MIGRATION_LINK_CASES: list[MigrationLinkCase] = [
 ]
 
 
-def _peers(record: StoredSchemaChangeRecord, edge_type: SchemaChangeEdgeType) -> list[str]:
-    return [peer_id for stored_type, peer_id in record.edges if stored_type == edge_type.value]
-
-
-def _position(record: StoredSchemaChangeRecord) -> int:
+def _position(record: StoredRecord) -> int:
     position = record.properties["position"]
     if not isinstance(position, int):
         raise TypeError(f"The position of a record is {position!r}")
@@ -530,28 +545,26 @@ class TestCreateMigrationRecordsLinks:
         nbr_links_before = await count_schema_operation_migration_links(db=db)
 
         await repository.create_migration_records(
-            application_id=created.application_id,
+            step_id=created.step_id,
             migrations=[
                 attribute_migration(field_name=f"field{position}", causes=causes)
                 for position, causes in enumerate(test_case.causes)
             ],
         )
 
-        records = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
-        application = records[created.application_id]
+        records = await read_schema_change_records(db=db)
         assert sorted(
             _position(records[migration_id])
-            for migration_id in _peers(
-                record=application, edge_type=SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION
-            )
+            for migration_id in records[created.step_id].peers("SCHEMA_STEP_HAS_MIGRATION")
         ) == list(range(len(test_case.causes)))
-        operation_ids = _peers(
-            record=records[created.schema_change_id], edge_type=SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION
-        )
+        operation_ids = records[created.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value)
         assert len(operation_ids) == NBR_LINKED_OPERATIONS
         assert {
             _position(records[operation_id]): sorted(
-                (_position(records[migration_id]), cause) for migration_id, cause in records[operation_id].links
+                (_position(records[migration_id]), cause)
+                for migration_id, cause in records[operation_id].causes(
+                    SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value
+                )
             )
             for operation_id in operation_ids
         } == test_case.expected_links
@@ -579,9 +592,10 @@ async def test_set_migration_records_status_changes_only_the_records_named(
     )
     schema_change = history.schema_changes[0]
     repository = build_schema_change_repository(db=db)
+    step_id = await read_load_step_id(db=db, application_id=schema_change.application_id)
 
     await repository.set_migration_records_status(
-        application_id=schema_change.application_id,
+        step_id=step_id,
         positions=[0, 2],
         status=SchemaChangeMigrationStatus.FAILED,
         nbr_migrations_executed=3,
@@ -599,20 +613,18 @@ async def test_set_migration_records_status_changes_only_the_records_named(
     ]
 
 
-async def test_create_migration_records_of_a_missing_application_raises_and_creates_nothing(
+async def test_create_migration_records_of_a_missing_step_raises_and_creates_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     repository = build_schema_change_repository(db=db)
 
     with pytest.raises(QueryError, match=r"Unable to execute the CYPHER query\."):
-        await repository.create_migration_records(
-            application_id=MISSING_APPLICATION_ID, migrations=[attribute_migration()]
-        )
+        await repository.create_migration_records(step_id=MISSING_STEP_ID, migrations=[attribute_migration()])
 
     assert await count_schema_change_records(db=db) == 0
 
 
-async def test_mark_failed_closes_each_migration_record_by_its_status(
+async def test_mark_failed_sets_the_step_and_closes_each_migration_record_by_its_status(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     statuses_before = [
@@ -639,15 +651,21 @@ async def test_mark_failed_closes_each_migration_record_by_its_status(
         ],
     )
     schema_change = history.schema_changes[0]
+    step_id = await read_load_step_id(db=db, application_id=schema_change.application_id)
 
     marked = await build_schema_change_repository(db=db).mark_failed(
         schema_change_id=schema_change.id,
-        application_id=schema_change.application_id,
+        step_id=step_id,
         error=FAILURE_ERROR,
         user_id=SYSTEM_USER_ID,
     )
 
     assert marked is True
+    records = await read_schema_change_records(db=db)
+    assert {record_id: records[record_id].properties["status"] for record_id in (schema_change.id, step_id)} == {
+        schema_change.id: "failed",
+        step_id: "failed",
+    }
 
     applications = await read_applications_with_migrations(db=db, schema_change_ids=[schema_change.id])
     [application] = applications[schema_change.id]
@@ -677,7 +695,7 @@ async def test_mark_applied_of_a_schema_change_deleted_with_its_branch_returns_f
 
     applied = await repository.mark_applied(
         schema_change_id=created.schema_change_id,
-        application_id=created.application_id,
+        step_id=created.step_id,
         version=1,
         parent_id=None,
         applied_at=at,
@@ -703,7 +721,7 @@ async def test_mark_failed_of_a_schema_change_deleted_with_its_branch_returns_fa
 
     marked = await repository.mark_failed(
         schema_change_id=created.schema_change_id,
-        application_id=created.application_id,
+        step_id=created.step_id,
         error=FAILURE_ERROR,
         user_id=SYSTEM_USER_ID,
     )
@@ -712,7 +730,7 @@ async def test_mark_failed_of_a_schema_change_deleted_with_its_branch_returns_fa
     assert await count_schema_change_records(db=db) == 0
 
 
-async def test_mark_failed_if_running_changes_only_a_running_schema_change_and_leaves_its_migration_records(
+async def test_mark_failed_if_running_sets_the_step_of_a_running_schema_change_only_and_leaves_its_migration_records(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     statuses_before = [
@@ -741,21 +759,27 @@ async def test_mark_failed_if_running_changes_only_a_running_schema_change_and_l
     applied_change, running_change = history.schema_changes
     records_before = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
     repository = build_schema_change_repository(db=db)
+    applied_step_id = await read_load_step_id(db=db, application_id=applied_change.application_id)
+    running_step_id = await read_load_step_id(db=db, application_id=running_change.application_id)
 
     applied_result = await repository.mark_failed_if_running(
         schema_change_id=applied_change.id,
-        application_id=applied_change.application_id,
+        step_id=applied_step_id,
         error=FAILURE_ERROR,
         user_id=SYSTEM_USER_ID,
     )
     running_result = await repository.mark_failed_if_running(
         schema_change_id=running_change.id,
-        application_id=running_change.application_id,
+        step_id=running_step_id,
         error=FAILURE_ERROR,
         user_id=SYSTEM_USER_ID,
     )
 
     assert (applied_result, running_result) == (False, True)
+    stored_records = await read_schema_change_records(db=db)
+    assert {
+        step_id: stored_records[step_id].properties["status"] for step_id in (applied_step_id, running_step_id)
+    } == {applied_step_id: "applied", running_step_id: "failed"}
     records_after = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
     assert records_after[applied_change.id] == records_before[applied_change.id]
     assert records_after[applied_change.application_id] == records_before[applied_change.application_id]

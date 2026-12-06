@@ -7,23 +7,24 @@ import pytest
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT
-from infrahub.core.schema_change.enums import (
-    SchemaChangeApplicationStatus,
-    SchemaChangeEdgeType,
-    SchemaChangeMigrationStatus,
-    SchemaChangeRecordLabel,
-    SchemaChangeStatus,
-)
-from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
+from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeStatus
+from infrahub.core.schema_change.factory import build_schema_change_history_reader
 from infrahub.core.schema_change.history_reader import SchemaOperationKey
+from tests.component.core.schema_change.helpers import (
+    MigrationRecordSeed,
+    StepSeed,
+    read_load_step_id,
+    seed_application_with_steps,
+    seed_impact_with_steps,
+)
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
+    SEEDED_SUMMARY,
     BranchHistorySeed,
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
     derived_cause,
-    seed_application,
     seed_schema_change_history,
     seeded_operation_value,
     stated_cause,
@@ -34,10 +35,12 @@ if TYPE_CHECKING:
         SchemaChangeApplicationPage,
         SchemaChangeHistoryPage,
         SchemaChangeMigrationPage,
+        SchemaChangeStepPage,
         SchemaOperationMigrationPage,
     )
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
+    from tests.component.core.schema_change.helpers import SeededStepParent
 
 MAIN = "main"
 BRANCH_WITH_CHANGES = "branch-with-changes"
@@ -47,6 +50,11 @@ OPERATIONS_PAGE_SIZE = 3
 OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
 UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
+LEFT_OUT_OPERATIONS = (
+    '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
+    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\""}, '
+    '"reason": "already_exists_on_default_branch"}]'
+)
 
 
 def _ids(page: SchemaChangeHistoryPage) -> list[str]:
@@ -127,6 +135,9 @@ class LaterApplications:
 
     first_id: str
     first_at: Timestamp
+    first_step_ids: list[str]
+    """The first application has two steps for the schema change, and no migration record."""
+
     second_id: str
     second_at: Timestamp
 
@@ -136,21 +147,32 @@ async def later_applications(db: InfrahubDatabase, seeded_history: SeededSchemaC
     applied_1 = seeded_history.on_branch(MAIN)[0]
     first_at = applied_1.at.add(minutes=1)
     second_at = applied_1.at.add(minutes=2)
-    second_id = await seed_application(
+    second = await seed_application_with_steps(
         db=db,
-        schema_change_id=applied_1.id,
         branch=BRANCH_WITH_RUNNING_CHANGE,
-        status=SchemaChangeApplicationStatus.RUNNING,
+        application_type="rebase",
+        status="running",
         at=second_at,
+        steps=[StepSeed(direction="default_on_branch", status="running", schema_change_id=applied_1.id, at=second_at)],
     )
-    first_id = await seed_application(
+    first = await seed_application_with_steps(
         db=db,
-        schema_change_id=applied_1.id,
         branch=BRANCH_WITH_CHANGES,
-        status=SchemaChangeApplicationStatus.APPLIED,
+        application_type="rebase",
+        status="applied",
         at=first_at,
+        steps=[
+            StepSeed(direction="default_on_branch", status="applied", schema_change_id=applied_1.id, at=first_at),
+            StepSeed(direction="default_on_branch", status="applied", schema_change_id=applied_1.id, at=first_at),
+        ],
     )
-    return LaterApplications(first_id=first_id, first_at=first_at, second_id=second_id, second_at=second_at)
+    return LaterApplications(
+        first_id=first.id,
+        first_at=first_at,
+        first_step_ids=[step.id for step in first.steps],
+        second_id=second.id,
+        second_at=second_at,
+    )
 
 
 @pytest.fixture(scope="class")
@@ -160,40 +182,146 @@ async def applications_linked_to_the_first_operation(
     """Add three applications to the last schema change of main, each with migration records that its first operation caused.
 
     Two of them share their `at`. Their IDs sort in neither the order of their `at` nor the order they are created in.
+    One of them has two steps, created in the reverse order of their position.
     """
     last_main_change = seeded_history.on_branch(MAIN)[-1]
     lowest_id, middle_id, highest_id = sorted(str(UUIDT()) for _ in range(3))
-    repository = build_schema_change_repository(db=db)
+
+    def step(at: Timestamp, migrations: list[MigrationRecordSeed], position: int | None = None) -> StepSeed:
+        return StepSeed(
+            direction="default_on_branch",
+            status="applied",
+            schema_change_id=last_main_change.id,
+            position=position,
+            at=at,
+            migrations=migrations,
+        )
+
+    last_at = last_main_change.at.add(minutes=2)
+    tied_at = last_main_change.at.add(minutes=1)
     applications = [
         (
             lowest_id,
-            last_main_change.at.add(minutes=2),
-            [attribute_migration(field_name="last", causes=[stated_cause(position=0)])],
+            last_at,
+            [step(at=last_at, migrations=[MigrationRecordSeed(field_name="last", causes=((0, "stated"),))])],
         ),
         (
             highest_id,
-            last_main_change.at.add(minutes=1),
-            [attribute_migration(field_name="tied_highest_id", causes=[derived_cause(position=0)])],
+            tied_at,
+            [
+                step(
+                    at=tied_at, migrations=[MigrationRecordSeed(field_name="tied_highest_id", causes=((0, "derived"),))]
+                )
+            ],
         ),
         (
             middle_id,
-            last_main_change.at.add(minutes=1),
+            tied_at,
             [
-                attribute_migration(field_name="tied_middle_id_first", causes=[stated_cause(position=0)]),
-                attribute_migration(field_name="tied_middle_id_second", causes=[derived_cause(position=0)]),
+                step(
+                    at=tied_at,
+                    position=1,
+                    migrations=[MigrationRecordSeed(field_name="tied_middle_id_later_step", causes=((0, "stated"),))],
+                ),
+                step(
+                    at=tied_at,
+                    position=0,
+                    migrations=[
+                        MigrationRecordSeed(field_name="tied_middle_id_first", causes=((0, "stated"),)),
+                        MigrationRecordSeed(field_name="tied_middle_id_second", causes=((0, "derived"),)),
+                    ],
+                ),
             ],
         ),
     ]
-    for application_id, at, migrations in applications:
-        await seed_application(
+    for application_id, at, steps in applications:
+        await seed_application_with_steps(
             db=db,
-            schema_change_id=last_main_change.id,
             branch=BRANCH_WITH_CHANGES,
-            status=SchemaChangeApplicationStatus.APPLIED,
+            application_type="rebase",
+            status="applied",
             at=at,
+            steps=steps,
             uuid=application_id,
         )
-        await repository.create_migration_records(application_id=application_id, migrations=migrations)
+
+
+@dataclass(frozen=True)
+class BranchMergeAndImpact:
+    merge: SeededStepParent
+    """Its steps are created out of the order of their position."""
+
+    merge_at: Timestamp
+    impact: SeededStepParent
+
+
+@pytest.fixture(scope="class")
+async def branch_merge_and_impact(
+    db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+) -> BranchMergeAndImpact:
+    """Add a merge of the branch with changes that was rolled back, and an impact of that branch."""
+    main_change = seeded_history.applied_on_branch(MAIN)[1]
+    _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
+    merge_at = applied_5.at.add(minutes=5)
+    merge = await seed_application_with_steps(
+        db=db,
+        branch=MAIN,
+        application_type="merge",
+        status="rolled_back",
+        at=merge_at,
+        source_branch=BRANCH_WITH_CHANGES,
+        error=SEEDED_FAILURE_ERROR,
+        steps=[
+            StepSeed(
+                direction="branch_on_default",
+                status="skipped",
+                schema_change_id=applied_5.id,
+                position=2,
+                left_out_operations=LEFT_OUT_OPERATIONS,
+            ),
+            StepSeed(
+                direction="default_on_branch",
+                status="rolled_back",
+                schema_change_id=main_change.id,
+                position=0,
+                at=merge_at.add(minutes=1),
+            ),
+            StepSeed(
+                direction="branch_on_default",
+                status="failed",
+                schema_change_id=applied_4.id,
+                position=1,
+                at=merge_at.add(minutes=2),
+                error=SEEDED_FAILURE_ERROR,
+                migrations=[
+                    MigrationRecordSeed(
+                        field_name="merged", status="failed", errors=(MIGRATION_ERROR,), causes=((0, "stated"),)
+                    )
+                ],
+            ),
+        ],
+    )
+    impact = await seed_impact_with_steps(
+        db=db,
+        branch=BRANCH_WITH_CHANGES,
+        calculated_at=merge_at.add(minutes=10),
+        branched_from=main_change.at,
+        steps=[
+            StepSeed(
+                direction="branch_on_default",
+                status="passes",
+                schema_change_id=applied_4.id,
+                migrations=[MigrationRecordSeed(field_name="planned", status="planned", causes=((0, "stated"),))],
+            ),
+            StepSeed(
+                direction="branch_on_default",
+                status="skipped",
+                schema_change_id=applied_5.id,
+                left_out_operations=LEFT_OUT_OPERATIONS,
+            ),
+        ],
+    )
+    return BranchMergeAndImpact(merge=merge, merge_at=merge_at, impact=impact)
 
 
 @dataclass(frozen=True)
@@ -221,6 +349,7 @@ OPERATION_MIGRATION_PAGE_CASES: list[OperationMigrationPageCase] = [
         offset=OPERATION_MIGRATIONS_PAGE_SIZE,
         expected_links=[
             ("tied_middle_id_second", "node.attribute.add", 1, "waiting", "derived"),
+            ("tied_middle_id_later_step", "node.attribute.add", 0, "waiting", "stated"),
             ("tied_highest_id", "node.attribute.add", 0, "waiting", "derived"),
             ("last", "node.attribute.add", 0, "waiting", "stated"),
         ],
@@ -393,19 +522,197 @@ class TestSchemaChangeHistoryReader:
             failed.id: (1, []),
         }
 
-    async def test_migration_records_come_in_pages_in_the_order_of_position_with_the_count_of_each_application(
+    async def test_applications_are_read_through_their_steps_and_an_impact_is_not_an_application(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        branch_merge_and_impact: BranchMergeAndImpact,
+    ) -> None:
+        _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
+        merge = (
+            branch_merge_and_impact.merge.id,
+            "merge",
+            "rolled_back",
+            MAIN,
+            BRANCH_WITH_CHANGES,
+            branch_merge_and_impact.merge_at.to_string(),
+        )
+
+        pages = await build_schema_change_history_reader(db=db).list_applications(
+            schema_change_ids=[applied_4.id, applied_5.id], limit=10, offset=0
+        )
+
+        assert {
+            key: (
+                page.count,
+                [
+                    (
+                        application.uuid,
+                        application.application_type.value,
+                        application.status.value,
+                        application.branch,
+                        application.source_branch,
+                        application.at,
+                    )
+                    for application in page.applications
+                ],
+            )
+            for key, page in pages.items()
+        } == {
+            applied_4.id: (
+                2,
+                [
+                    (
+                        applied_4.application_id,
+                        "load",
+                        "applied",
+                        BRANCH_WITH_CHANGES,
+                        None,
+                        applied_4.at.to_string(),
+                    ),
+                    merge,
+                ],
+            ),
+            applied_5.id: (
+                2,
+                [
+                    (
+                        applied_5.application_id,
+                        "load",
+                        "applied",
+                        BRANCH_WITH_CHANGES,
+                        None,
+                        applied_5.at.to_string(),
+                    ),
+                    merge,
+                ],
+            ),
+        }
+
+    async def test_steps_come_in_pages_in_the_order_of_position_with_the_count_of_each_application(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        branch_merge_and_impact: BranchMergeAndImpact,
+    ) -> None:
+        main_change = seeded_history.applied_on_branch(MAIN)[1]
+        _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
+        merge = branch_merge_and_impact.merge
+        merge_at = branch_merge_and_impact.merge_at
+        merge_step_ids = {step.position: step.id for step in merge.steps}
+        parent_ids = [merge.id, applied_4.application_id]
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_steps(parent_ids=parent_ids, limit=2, offset=0)
+        second_pages = await reader.list_steps(parent_ids=parent_ids, limit=2, offset=2)
+        pages_past_the_end = await reader.list_steps(parent_ids=parent_ids, limit=2, offset=3)
+
+        def describe(
+            page: SchemaChangeStepPage,
+        ) -> tuple[int, list[tuple[str, int, str, str, str | None, str, str, str, str | None]]]:
+            return page.count, [
+                (
+                    step.uuid,
+                    step.position,
+                    step.direction.value,
+                    step.status.value,
+                    step.at,
+                    step.summary,
+                    step.source_schema_change_id,
+                    step.left_out_operations,
+                    step.error,
+                )
+                for step in page.steps
+            ]
+
+        load_step_id = await read_load_step_id(db=db, application_id=applied_4.application_id)
+        assert {key: describe(page) for key, page in first_pages.items()} == {
+            merge.id: (
+                3,
+                [
+                    (
+                        merge_step_ids[0],
+                        0,
+                        "default_on_branch",
+                        "rolled_back",
+                        merge_at.add(minutes=1).to_string(),
+                        SEEDED_SUMMARY,
+                        main_change.id,
+                        "[]",
+                        None,
+                    ),
+                    (
+                        merge_step_ids[1],
+                        1,
+                        "branch_on_default",
+                        "failed",
+                        merge_at.add(minutes=2).to_string(),
+                        SEEDED_SUMMARY,
+                        applied_4.id,
+                        "[]",
+                        SEEDED_FAILURE_ERROR,
+                    ),
+                ],
+            ),
+            applied_4.application_id: (
+                1,
+                [
+                    (
+                        load_step_id,
+                        0,
+                        "direct",
+                        "applied",
+                        applied_4.at.to_string(),
+                        SEEDED_SUMMARY,
+                        applied_4.id,
+                        "[]",
+                        None,
+                    )
+                ],
+            ),
+        }
+        assert {key: describe(page) for key, page in second_pages.items()} == {
+            merge.id: (
+                3,
+                [
+                    (
+                        merge_step_ids[2],
+                        2,
+                        "branch_on_default",
+                        "skipped",
+                        None,
+                        SEEDED_SUMMARY,
+                        applied_5.id,
+                        LEFT_OUT_OPERATIONS,
+                        None,
+                    )
+                ],
+            ),
+            applied_4.application_id: (1, []),
+        }
+        assert {key: describe(page) for key, page in pages_past_the_end.items()} == {
+            merge.id: (3, []),
+            applied_4.application_id: (1, []),
+        }
+
+    async def test_migration_records_come_in_pages_in_the_order_of_position_with_the_count_of_each_step(
         self,
         db: InfrahubDatabase,
         seeded_history: SeededSchemaChangeHistory,
         later_applications: LaterApplications,
     ) -> None:
         applied_1, failed, *_ = seeded_history.on_branch(MAIN)
-        application_ids = [applied_1.application_id, failed.application_id, later_applications.first_id]
+        applied_step_id = await read_load_step_id(db=db, application_id=applied_1.application_id)
+        failed_step_id = await read_load_step_id(db=db, application_id=failed.application_id)
+        step_ids = [applied_step_id, failed_step_id, *later_applications.first_step_ids]
+        steps_without_migration: dict[str, tuple[int, list[object]]] = {
+            step_id: (0, []) for step_id in later_applications.first_step_ids
+        }
         reader = build_schema_change_history_reader(db=db)
 
-        first_pages = await reader.list_migrations(application_ids=application_ids, limit=2, offset=0)
-        second_pages = await reader.list_migrations(application_ids=application_ids, limit=2, offset=2)
-        pages_past_the_end = await reader.list_migrations(application_ids=application_ids, limit=2, offset=3)
+        first_pages = await reader.list_migrations(step_ids=step_ids, limit=2, offset=0)
+        second_pages = await reader.list_migrations(step_ids=step_ids, limit=2, offset=2)
+        pages_past_the_end = await reader.list_migrations(step_ids=step_ids, limit=2, offset=3)
 
         def describe(
             page: SchemaChangeMigrationPage,
@@ -422,36 +729,37 @@ class TestSchemaChangeHistoryReader:
                 for migration in page.migrations
             ]
 
+        assert len(steps_without_migration) == 2
         assert {key: describe(page) for key, page in first_pages.items()} == {
-            applied_1.application_id: (
+            applied_step_id: (
                 3,
                 [
                     (0, "node.attribute.add", "color", "applied", 0, []),
                     (1, "attribute.kind.update", "name", "failed", None, [MIGRATION_ERROR]),
                 ],
             ),
-            failed.application_id: (
+            failed_step_id: (
                 3,
                 [
                     (0, "node.attribute.add", "color", "rolled_back", 0, []),
                     (1, "attribute.kind.update", "name", "failed", None, [MIGRATION_ERROR]),
                 ],
             ),
-            later_applications.first_id: (0, []),
+            **steps_without_migration,
         }
         assert {key: describe(page) for key, page in second_pages.items()} == {
-            applied_1.application_id: (3, [(2, "node.attribute.add", "description", "waiting", None, [])]),
-            failed.application_id: (3, [(2, "node.attribute.add", "description", "cancelled", None, [])]),
-            later_applications.first_id: (0, []),
+            applied_step_id: (3, [(2, "node.attribute.add", "description", "waiting", None, [])]),
+            failed_step_id: (3, [(2, "node.attribute.add", "description", "cancelled", None, [])]),
+            **steps_without_migration,
         }
         assert {key: describe(page) for key, page in pages_past_the_end.items()} == {
-            applied_1.application_id: (3, []),
-            failed.application_id: (3, []),
-            later_applications.first_id: (0, []),
+            applied_step_id: (3, []),
+            failed_step_id: (3, []),
+            **steps_without_migration,
         }
 
     @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in OPERATION_MIGRATION_PAGE_CASES])
-    async def test_migration_records_of_an_operation_come_in_pages_in_the_order_of_their_application_with_the_count(
+    async def test_migration_records_of_an_operation_come_in_pages_by_application_then_step_then_position_with_the_count(
         self,
         db: InfrahubDatabase,
         seeded_history: SeededSchemaChangeHistory,
@@ -465,7 +773,7 @@ class TestSchemaChangeHistoryReader:
         )
 
         assert {page_key: _describe_links(page) for page_key, page in pages.items()} == {
-            key: (7, test_case.expected_links)
+            key: (8, test_case.expected_links)
         }
 
     async def test_migration_records_of_the_operations_of_several_schema_changes_come_from_one_call(
@@ -509,6 +817,25 @@ class TestSchemaChangeHistoryReader:
         }
         assert pages[first_operation].links[1].migration.uuid == pages[third_operation].links[0].migration.uuid
 
+    async def test_migration_records_of_an_operation_leave_out_the_planned_records_of_an_impact(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        branch_merge_and_impact: BranchMergeAndImpact,
+    ) -> None:
+        applied_4 = seeded_history.on_branch(BRANCH_WITH_CHANGES)[1]
+        key = SchemaOperationKey(schema_change_id=applied_4.id, position=0)
+        merge_steps = {step.position: step for step in branch_merge_and_impact.merge.steps}
+
+        pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
+            operations=[key], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
+        )
+
+        assert {page_key: _describe_links(page) for page_key, page in pages.items()} == {
+            key: (1, [("merged", "node.attribute.add", 0, "failed", "stated")])
+        }
+        assert [link.migration.uuid for link in pages[key].links] == merge_steps[1].migration_ids
+
     async def test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted(
         self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
     ) -> None:
@@ -516,10 +843,9 @@ class TestSchemaChangeHistoryReader:
         failed = seeded_history.on_branch(MAIN)[1]
         key = SchemaOperationKey(schema_change_id=failed.id, position=0)
         await db.execute_query(
-            query=f"""
-            MATCH (:{SchemaChangeRecordLabel.APPLICATION.value} {{uuid: $application_id}})
-                -[edge:{SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value}]->
-                (:{SchemaChangeRecordLabel.MIGRATION.value} {{position: 0}})
+            query="""
+            MATCH (:SchemaChangeApplication {uuid: $application_id})-[:SCHEMA_APPLICATION_HAS_STEP]->(:SchemaChangeStep)
+                -[edge:SCHEMA_STEP_HAS_MIGRATION]->(:SchemaChangeMigration {position: 0})
             DELETE edge
             """,
             params={"application_id": failed.application_id},
