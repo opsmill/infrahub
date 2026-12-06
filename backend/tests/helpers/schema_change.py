@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
@@ -31,7 +31,9 @@ from infrahub.core.timestamp import Timestamp
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from infrahub.core.schema_change.models import SchemaChangeMigration
+    from infrahub_sdk import InfrahubClient
+
+    from infrahub.core.schema_change.models import SchemaChange, SchemaChangeMigration
     from infrahub.core.schema_change.repository import SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
 
@@ -304,6 +306,31 @@ async def read_applications_with_migrations(
         ]
         for schema_change_id, page in application_pages.items()
     }
+
+
+async def load_schema_and_read_schema_change(
+    *, client: InfrahubClient, db: InfrahubDatabase, schemas: list[dict[str, Any]], branch: str
+) -> SchemaChange:
+    """Load schema files on a branch through the API client and return the schema change that the load stored.
+
+    A load whose migration fails stores a schema change with the status `failed`, which is returned like any other.
+
+    Raises:
+        AssertionError: When the load did not store exactly one schema change, as when it changes nothing in the schema.
+
+    """
+    reader = build_schema_change_history_reader(db=db)
+    nbr_before = await reader.count_schema_changes(branch=branch)
+
+    response = await client.schema.load(schemas=schemas, branch=branch)
+
+    newest = await reader.list_schema_changes(branch=branch, limit=1, offset=0)
+    nbr_stored = newest.count - nbr_before
+    assert nbr_stored == 1, (
+        f"The load stored {nbr_stored} schema changes on the branch {branch}; the server returned {response.errors}"
+    )
+    [entry] = newest.entries
+    return entry.schema_change
 
 
 @dataclass(frozen=True)
