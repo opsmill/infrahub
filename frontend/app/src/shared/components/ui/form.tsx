@@ -14,6 +14,7 @@ import {
   useFormState,
 } from "react-hook-form";
 
+import { Row } from "@/shared/components/container";
 import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
 import Label, { type LabelProps } from "@/shared/components/ui/label";
 import { inputErrorStyle } from "@/shared/components/ui/style";
@@ -78,7 +79,11 @@ export const Form = <TValues extends FieldValues = FieldValues>({
               .catch((error: unknown) => console.error(error));
           }
         }}
-        className={classNames("space-y-6", className)}
+        className={classNames(
+          // A control scrolled into view at the bottom edge must land above the pinned buttons and the padding beneath them; the buttons themselves are always in view, and list options keep their own scrolling.
+          "timeline-scope-form-end space-y-6 has-[>[data-form-actions]]:[&_:is(input,textarea,select,button,[contenteditable]):not([data-form-actions]_*)]:scroll-mb-24",
+          className
+        )}
         {...props}
       >
         {children}
@@ -184,6 +189,28 @@ export const FormMessage = ({
     </p>
   );
 };
+
+interface FormActionsProps extends React.ComponentProps<"div"> {}
+
+/**
+ * Keeps the form's buttons in view at the bottom of the area that scrolls the form, and draws a
+ * separator while the end of the form is out of view; render it as the form's last child.
+ */
+export const FormActions = ({ className, ...props }: FormActionsProps) => (
+  <>
+    {/* The negative top margin offsets the bar's border and padding against the form's space-y-6 gap, and mb-0 and border-b-0 undo the form's spacing and dividers, which reach the bar because the marker is the last child. */}
+    <Row
+      data-form-actions
+      className={classNames(
+        "pinned-until-form-end sticky bottom-0 -mt-3.25 mb-0 justify-end border-t border-b-0 py-3",
+        className
+      )}
+      {...props}
+    />
+    {/* One pixel tall so sub-pixel layout at the end of the form never reads as pinned, and pulled into the bar so it adds no space. */}
+    <div className="view-timeline-form-end -mt-px h-px" aria-hidden />
+  </>
+);
 
 interface FormSubmitProps extends Omit<ButtonProps, "type" | "slot"> {}
 

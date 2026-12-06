@@ -3200,6 +3200,7 @@ export type CoreArtifactValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -4843,6 +4844,7 @@ export type CoreDataValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -6948,6 +6950,7 @@ export type CoreGeneratorValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -13827,6 +13830,7 @@ export type CoreRepositoryValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -14348,6 +14352,7 @@ export type CoreSchemaValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -16531,6 +16536,7 @@ export type CoreUserValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -16758,6 +16764,7 @@ export type CoreValidatorChecksArgs = {
   display_label__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   display_label__value?: InputMaybe<Scalars['String']['input']>;
   display_label__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  failed_first?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<InputMaybe<Scalars['ID']['input']>>>;
   isnull?: InputMaybe<Scalars['Boolean']['input']>;
   kind__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
@@ -18776,6 +18783,8 @@ export type InfrahubSchemaChangeOperation = {
   /** Name of the attribute or relationship. Set for the three ELEMENT types; for a rename, the name before the operation. */
   element_name: Maybe<Scalars['String']['output']>;
   kind: Scalars['String']['output'];
+  /** Migrations that the operation caused, in every application of the schema change. */
+  migrations: InfrahubSchemaChangeOperationMigrations;
   /** Set for NODE_ADD. */
   node_type: Maybe<SchemaOperationNodeType>;
   operation_type: SchemaOperationType;
@@ -18791,9 +18800,31 @@ export type InfrahubSchemaChangeOperation = {
   value: Maybe<Scalars['GenericScalar']['output']>;
 };
 
+
+/** One operation of a schema change; the operations apply in the order of `position`. */
+export type InfrahubSchemaChangeOperationMigrationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type InfrahubSchemaChangeOperationEdge = {
   __typename: 'InfrahubSchemaChangeOperationEdge';
   node: InfrahubSchemaChangeOperation;
+};
+
+export type InfrahubSchemaChangeOperationMigrationEdge = {
+  __typename: 'InfrahubSchemaChangeOperationMigrationEdge';
+  /** How the operation caused the migration. */
+  cause: SchemaChangeMigrationCause;
+  node: InfrahubSchemaChangeMigration;
+};
+
+/** One page of the migrations that an operation of a schema change caused. */
+export type InfrahubSchemaChangeOperationMigrations = {
+  __typename: 'InfrahubSchemaChangeOperationMigrations';
+  /** Number of migrations that the operation caused. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeOperationMigrationEdge>;
 };
 
 /** One page of the operations of a schema change. */
@@ -40292,6 +40323,15 @@ export const SchemaChangeApplicationStatus = {
 } as const;
 
 export type SchemaChangeApplicationStatus = typeof SchemaChangeApplicationStatus[keyof typeof SchemaChangeApplicationStatus];
+/** How an operation of a schema change caused a migration. */
+export const SchemaChangeMigrationCause = {
+  /** Schema processing calculated the value that the migration acts on from the value that the operation changes, and the operation does not change that value itself. */
+  DERIVED: 'DERIVED',
+  /** The operation changes the value that the migration acts on, including when schema processing also calculated that value from a value that the operation changes. */
+  STATED: 'STATED'
+} as const;
+
+export type SchemaChangeMigrationCause = typeof SchemaChangeMigrationCause[keyof typeof SchemaChangeMigrationCause];
 /** Status of one migration that an application of a schema change runs on the data of its branch. */
 export const SchemaChangeMigrationStatus = {
   APPLIED: 'APPLIED',

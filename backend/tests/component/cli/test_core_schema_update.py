@@ -18,9 +18,11 @@ from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaChangeEdgeType, SchemaChangeRecordLabel, SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_recorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import UninitializedLockRegistry
 from tests.helpers.schema_change import (
@@ -185,7 +187,10 @@ class TestCoreSchemaUpdate:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
-            operation_builder=SchemaOperationBuilder(), applier=SchemaChangeApplier(), comparer=DifferingKindComparer()
+            operation_builder=SchemaOperationBuilder(),
+            applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
+            comparer=DifferingKindComparer(),
+            linker=SchemaCauseLinker(),
         )
 
         status = await check_core_schema_diff(db=db, candidate_builder=candidate_builder)
@@ -210,8 +215,9 @@ class TestCoreSchemaUpdate:
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
             operation_builder=OperationBuilderThatFailsUnexpectedly(),
-            applier=SchemaChangeApplier(),
+            applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=SchemaCandidateComparer(),
+            linker=SchemaCauseLinker(),
         )
 
         with pytest.raises(typer.Exit) as exit_info:
@@ -337,6 +343,11 @@ class TestCoreSchemaUpdate:
         ] == [("node.attribute.add", TAG_KIND, ADDED_ATTRIBUTE, "applied")], (
             "the branch support of a kind has no migration, so only the added attribute gets one"
         )
+        [attribute_add_migration] = applied_migrations
+        assert [record.links for record in applied_operations] == [
+            (),
+            ((attribute_add_migration.properties["uuid"], "stated"),),
+        ]
         tag = await _stored_tag(db=db, branch=default_branch_scope_class)
         assert (ADDED_ATTRIBUTE in tag.attribute_names, tag.branch) == (True, BranchSupportType.AWARE)
 

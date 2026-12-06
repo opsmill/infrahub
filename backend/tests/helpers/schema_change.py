@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING
 
 from infrahub_sdk.uuidt import UUIDT
 
-from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
-from infrahub.core.models import SchemaUpdateMigrationInfo
+from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, SchemaPathType
+from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
@@ -65,12 +65,25 @@ def build_seeded_operations(nbr_operations: int) -> list[SchemaOperation]:
     ]
 
 
+def stated_cause(*, position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
+
+
+def derived_cause(*, position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
+
+
 def attribute_migration(
-    *, migration_name: str = "node.attribute.add", kind: str = "TestCar", field_name: str = "color"
+    *,
+    migration_name: str = "node.attribute.add",
+    kind: str = "TestCar",
+    field_name: str = "color",
+    causes: Sequence[SchemaItemCause] = (),
 ) -> SchemaUpdateMigrationInfo:
     return SchemaUpdateMigrationInfo(
         migration_name=migration_name,
         path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=kind, field_name=field_name),
+        causes=list(causes),
     )
 
 
@@ -232,11 +245,17 @@ async def seed_application(
     status: SchemaChangeApplicationStatus,
     at: Timestamp,
     user_id: str = SYSTEM_USER_ID,
+    uuid: str | None = None,
 ) -> str:
-    """Add an application to a stored schema change, as applying it to one more branch would, and return its ID."""
+    """Add an application to a stored schema change, as applying it to one more branch would, and return its ID.
+
+    Args:
+        uuid: The ID of the application; a new one when not given.
+
+    """
     created_at = Timestamp().to_string()
     application = SchemaChangeApplication(
-        uuid=str(UUIDT()),
+        uuid=uuid if uuid is not None else str(UUIDT()),
         branch=branch,
         status=status,
         at=at.to_string(),
@@ -296,6 +315,9 @@ class StoredSchemaChangeRecord:
     edges: tuple[tuple[str, str], ...]
     """Each edge that leaves the record, as its type and the `uuid` of its end, sorted."""
 
+    links: tuple[tuple[str, str], ...]
+    """Each migration record that an operation caused, as its `uuid` and the cause, sorted; empty for other records."""
+
 
 async def read_branch_schema_change_records(
     *, db: InfrahubDatabase, branch: str
@@ -311,7 +333,9 @@ async def read_branch_schema_change_records(
         WITH DISTINCT record
         WHERE record IS NOT NULL
         RETURN record.uuid AS uuid, labels(record) AS labels, properties(record) AS properties,
-            [(record)-[edge]->(peer) | [type(edge), peer.uuid]] AS edges
+            [(record)-[edge]->(peer) | [type(edge), peer.uuid]] AS edges,
+            [(record)-[link:{SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value}]->(caused)
+                | [caused.uuid, link.cause]] AS links
         """,
         params={"branch": branch},
         name="test_schema_change_records_of_branch",
@@ -321,9 +345,22 @@ async def read_branch_schema_change_records(
             labels=tuple(sorted(str(label) for label in result.get("labels"))),
             properties=dict(result.get("properties")),
             edges=tuple(sorted((str(edge_type), str(peer_id)) for edge_type, peer_id in result.get("edges"))),
+            links=tuple(sorted((str(migration_id), str(cause)) for migration_id, cause in result.get("links"))),
         )
         for result in results
     }
+
+
+async def count_schema_operation_migration_links(*, db: InfrahubDatabase) -> int:
+    """Count the edges from an operation to a migration record that it caused, on every branch."""
+    results = await db.execute_query(
+        query=f"""
+        MATCH ()-[link:{SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value}]->()
+        RETURN count(link) AS nbr_links
+        """,
+        name="test_count_schema_operation_migration_links",
+    )
+    return int(results[0].get("nbr_links"))
 
 
 async def count_schema_change_records(*, db: InfrahubDatabase, uuids: Sequence[str] | None = None) -> int:
@@ -350,3 +387,18 @@ async def count_schema_change_record_edges_to_root(*, db: InfrahubDatabase) -> i
         name="test_count_schema_change_record_edges_to_root",
     )
     return int(results[0].get("nbr_edges"))
+
+
+def refusal_blocks_with_sorted_messages(refusal: str) -> list[tuple[str, list[str]]]:
+    """Return the line and the sorted messages of each block of a schema refusal.
+
+    The messages are sorted because the nodes that share a refused value come back from the database in no order.
+    """
+    blocks: list[tuple[str, list[str]]] = []
+    for line in refusal.split("\n"):
+        if " failed. " in line:
+            blocks.append((line, []))
+        else:
+            assert blocks, f"The refusal does not start with the line of a failed validation:\n{refusal}"
+            blocks[-1][1].append(line)
+    return [(line, sorted("\n".join(message_lines).split(",\n"))) for line, message_lines in blocks]

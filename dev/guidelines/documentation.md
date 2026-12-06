@@ -49,9 +49,10 @@ agents with a job to finish.
 - **Plain words**: say what happens — "the transaction commits", not "the exit hook takes the success
   path". Name a symbol only when the reader has to go find it
 - **Show instead of qualifying**: a ✅/❌ pair replaces a paragraph of caveats
-- **No provenance**: where a rule came from — a review thread, a ticket, a PR, a spec, a line number —
-  belongs in the commit message, not the doc. See the last two entries under
-  [Don't](#dont) for what that rules out
+- **No provenance or tracking links**: cite no review thread, ticket, issue, PR, spec or line number,
+  whether as the source of a rule or as where an open question is tracked ("whether this should change
+  is discussed in #N"). State the current behavior; the reference goes in the commit message. See
+  [Don't](#dont) for why these rot
 - **No padding**: cut "note that", "it's important to", "keep in mind", bolded whole sentences, and any
   sentence that restates the one before it
 - **Say it once**: if the rule is already written elsewhere, link to it instead of restating it
@@ -118,11 +119,11 @@ agents with a job to finish.
 - Use marketing language or hype (in topics)
 - Skip definitions of technical terms
 - Focus on "how to" instead of "how it works" (in topics)
-- Reference Jira tickets, GitHub issues, PR numbers, or spec files as the reason for a rule — describe the underlying behavior or constraint instead. These rot once the item closes and the spec is forgotten, and a reader can't verify a closed reference the way a reviewer could at review time. Work-item IDs belong in commit messages, PR descriptions, and changelog fragments; track a significant architectural decision in `dev/adr/` (see `dev/adr/README.md`) instead, written as a self-contained Context/Decision/Consequences record independent of the spec that prompted it
+- Reference a Jira ticket, GitHub issue, PR number or spec file, whether as the reason for a rule, as where an open question is discussed, or beside a known limitation — describe the current behavior or constraint instead. The reference rots once the item closes, and a reader can't verify a closed reference the way a reviewer could at review time. Work-item IDs belong in commit messages, PR descriptions, changelog fragments and the release notes built from them; record a significant architectural decision in `dev/adr/` (see `dev/adr/README.md`) as a self-contained Context/Decision/Consequences record
 - Cite a `file.py:123` or `file.py:100-140` line location — reference the module path and symbol only (`some/module.py::SomeClass`). A symbol reference survives the code moving within a file or being renamed at the call site; a line number does not, and a spec's own line-numbered citations routinely rot before the feature it describes even merges
 - Reference another step by its number ("see step 4") — numbering shifts when a step is added or removed; name the action instead ("after restarting the workers")
 - Enumerate the events that cause a behavior when you can state its condition ("the window moves when new commits reach the worker's copy", not a list of the operations that fetch) — a trigger list is wrong the moment a caller is added or removed
-- State a conditional behavior as an absolute — keep prerequisites and fallbacks consistent in recommendations, examples, and summaries. List conditions in the order the code checks them, and state the scope of each fallback
+- State a conditional behavior as an absolute — keep prerequisites and fallbacks consistent in recommendations, examples, and summaries. List conditions in the order the code checks them, and state the scope of each fallback. Repeat in a summary bullet the exception that its detail paragraph states. When a precondition holds at one entry point but not at another entry point that runs the same code, state it at the other entry point as a requirement ("stop the servers and task workers before you run this command"), not as a fact about the code
 - Explain where code lives by a defect that exists today (an import cycle, an unfixed bug) — state the location and what depends on it; the sentence turns false when the defect is fixed
 - Bake a temporary feature switch's per-state semantics into durable docs — instead state what it gates and how to run each leg; per-state semantics leave the docs when the switch does
 - Write a shipped counterexample into a rule as a carve-out — the rule states the target; existing code that violates it is debt the rule deliberately flags, and it gets fixed in its own change rather than excused in the guideline
