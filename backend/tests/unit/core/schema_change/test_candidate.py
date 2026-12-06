@@ -5,7 +5,15 @@ from typing import Any
 
 import pytest
 
-from infrahub.core.constants import BranchSupportType, HashableModelState, SchemaPathType, UpdateValidationErrorType
+from infrahub.api.schema import build_candidate_from_schemas
+from infrahub.core.constants import (
+    BranchSupportType,
+    HashableModelState,
+    SchemaOperationCause,
+    SchemaPathType,
+    UpdateValidationErrorType,
+)
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import (
     AttributeSchema,
@@ -18,15 +26,19 @@ from infrahub.core.schema import (
     SchemaWarningType,
 )
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.operations import SchemaOperation
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.exceptions import (
+    SchemaDerivationError,
     SchemaNameReusedError,
     SchemaNotFoundError,
     SchemaOperationsRebuildError,
@@ -41,6 +53,9 @@ from tests.unit.core.schema_change.helpers import (
     MANUFACTURER_PARAMETERS,
     TAG_STATUS_ATTRIBUTE,
     ApplierCall,
+    BrokenRecordOperationBuilder,
+    BrokenRecordProcessor,
+    FixedDerivationsProcessor,
     FixedOperationsBuilder,
     RecordingSchemaChangeApplier,
     SchemaLoadResult,
@@ -74,6 +89,17 @@ DEVICE_AIRFLOW_ENUM_BEFORE = [
     "Passive",
     "Mixed",
 ]
+
+
+def _candidate_builder(
+    *, operation_builder: SchemaOperationBuilder, applier: SchemaChangeApplier
+) -> SchemaCandidateBuilder:
+    return SchemaCandidateBuilder(
+        operation_builder=operation_builder,
+        applier=applier,
+        comparer=SchemaCandidateComparer(),
+        linker=SchemaCauseLinker(),
+    )
 
 
 @dataclass(frozen=True)
@@ -227,11 +253,9 @@ def test_a_schema_file_and_its_operations_give_the_same_candidate(
 def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operation(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
-        applier=applier,
-        comparer=SchemaCandidateComparer(),
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     candidate = builder.from_schema_root(
@@ -247,11 +271,9 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
 
 
 def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_base_schema: SchemaBranch) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
-        applier=applier,
-        comparer=SchemaCandidateComparer(),
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     candidate = builder.from_schema_root(
@@ -351,10 +373,9 @@ REBUILD_FAILURE_CASES = [
 def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
     equivalence_base_schema: SchemaBranch, test_case: RebuildFailureCase
 ) -> None:
-    builder = SchemaCandidateBuilder(
+    builder = _candidate_builder(
         operation_builder=FixedOperationsBuilder(operations=test_case.operations),
-        applier=SchemaChangeApplier(),
-        comparer=SchemaCandidateComparer(),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
     )
 
     with pytest.raises(
@@ -373,6 +394,49 @@ def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
 
     cause = exc_info.value.__cause__
     assert (None if cause is None else type(cause)) is test_case.expected_cause
+
+
+@dataclass(frozen=True)
+class BrokenRecordCase:
+    name: str
+    operation_builder: SchemaOperationBuilder
+    applier: SchemaChangeApplier
+
+
+BROKEN_RECORD_CASES: list[BrokenRecordCase] = [
+    BrokenRecordCase(
+        name="record_broken_while_the_schema_file_is_processed",
+        operation_builder=BrokenRecordOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
+    ),
+    BrokenRecordCase(
+        name="record_broken_while_the_operations_are_applied",
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
+        applier=SchemaChangeApplier(processor=BrokenRecordProcessor()),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BROKEN_RECORD_CASES])
+def test_a_record_that_breaks_its_rules_is_raised_as_itself_and_not_as_a_fault_of_the_schema_file(
+    equivalence_base_schema: SchemaBranch, test_case: BrokenRecordCase
+) -> None:
+    builder = _candidate_builder(operation_builder=test_case.operation_builder, applier=test_case.applier)
+
+    with pytest.raises(
+        SchemaDerivationError,
+        match=(
+            r"^A derivation names at least one source\. This is an error in Infrahub, not in the schema\. "
+            r"Report it together with the schema that was being processed\.$"
+        ),
+    ):
+        build_candidate_from_schemas(
+            candidate_builder=builder,
+            branch_schema=equivalence_base_schema,
+            default_branch_schema=equivalence_base_schema,
+            schemas=[_relabel_attribute()],
+            clears=[],
+        )
 
 
 def _stated_node(schema: SchemaBranch, kind: str) -> NodeSchema:
@@ -551,11 +615,9 @@ REUSED_NAME_CASES = [
 def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operation_is_applied(
     equivalence_base_schema: SchemaBranch, test_case: ReusedNameCase
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
-        applier=applier,
-        comparer=SchemaCandidateComparer(),
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     with pytest.raises(SchemaNameReusedError, match=rf"^{re.escape(test_case.expected_message)}$"):
@@ -571,11 +633,9 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
 def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_before_any_operation_is_applied(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
-        applier=applier,
-        comparer=SchemaCandidateComparer(),
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
     tag = base_node_definition(TestKind.TAG)
     tag.id = UNKNOWN_KIND_ID
@@ -596,11 +656,9 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
 
 
 def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> None:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
-        applier=applier,
-        comparer=SchemaCandidateComparer(),
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
 
     candidate = builder.from_operations(
@@ -617,6 +675,69 @@ def test_operations_are_applied_once(equivalence_base_schema: SchemaBranch) -> N
         )
     ]
     assert sorted(candidate.validation.diff.changed) == [TestKind.DEVICE]
+
+
+def _remove_weight_and_relabel_manufacturer() -> SchemaRoot:
+    device = base_node_definition(TestKind.DEVICE)
+    device.get_attribute(name="weight").state = HashableModelState.ABSENT
+    device.get_attribute(name="manufacturer").label = "Maker"
+    return SchemaRoot(nodes=[device])
+
+
+REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS = [
+    SchemaOperation(
+        operation_type=SchemaOperationType.ELEMENT_REMOVE,
+        kind=TestKind.DEVICE,
+        section=SchemaOperationSection.ATTRIBUTES,
+        element_name="weight",
+    ),
+    *RELABEL_ATTRIBUTE_OPERATIONS,
+]
+WEIGHT_FROM_MANUFACTURER_LABEL = SchemaDerivation(
+    derived=SchemaValueRef(kind=TestKind.DEVICE, path_type=SchemaPathType.ATTRIBUTE, element_name="weight"),
+    sources=(
+        SchemaValueRef(
+            kind=TestKind.DEVICE,
+            path_type=SchemaPathType.ATTRIBUTE,
+            element_name="manufacturer",
+            property_name="label",
+        ),
+    ),
+)
+
+
+def test_each_item_of_a_candidate_holds_its_causes_from_the_operations_and_the_records_of_the_applied_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    builder = _candidate_builder(
+        operation_builder=FixedOperationsBuilder(operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS),
+        applier=SchemaChangeApplier(processor=FixedDerivationsProcessor(derivations=[WEIGHT_FROM_MANUFACTURER_LABEL])),
+    )
+
+    from_file = builder.from_schema_root(
+        branch_schema=equivalence_base_schema,
+        schema_root=_remove_weight_and_relabel_manufacturer(),
+        default_branch_schema=equivalence_base_schema,
+    )
+    from_operations = builder.from_operations(
+        branch_schema=equivalence_base_schema,
+        operations=REMOVE_WEIGHT_AND_RELABEL_MANUFACTURER_OPERATIONS,
+        default_branch_schema=equivalence_base_schema,
+    )
+
+    expected_causes = [
+        SchemaItemCause(operation_position=0, cause=SchemaOperationCause.STATED),
+        SchemaItemCause(operation_position=1, cause=SchemaOperationCause.DERIVED),
+    ]
+    for candidate in (from_file, from_operations):
+        assert [
+            (migration.migration_name, migration.path.get_path(), migration.causes)
+            for migration in candidate.validation.migrations
+        ] == [("node.attribute.remove", "schema/TestingDevice/weight", expected_causes)]
+        assert [
+            (constraint.constraint_name, constraint.path.get_path(), constraint.causes)
+            for constraint in candidate.validation.constraints
+        ] == [("node.attribute.remove", "schema/TestingDevice/weight", expected_causes)]
 
 
 USER_GIVEN_ID = "3f8d2b61-0c4e-4a97-9b15-7e2a6c0d8f43"
@@ -751,11 +872,9 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
 
 
 def _builder_with_recording_applier() -> tuple[SchemaCandidateBuilder, RecordingSchemaChangeApplier]:
-    applier = RecordingSchemaChangeApplier()
-    builder = SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
-        applier=applier,
-        comparer=SchemaCandidateComparer(),
+    applier = RecordingSchemaChangeApplier(processor=SchemaBranchProcessor())
+    builder = _candidate_builder(
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()), applier=applier
     )
     return builder, applier
 

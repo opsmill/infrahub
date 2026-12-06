@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import read_kind_name
 from infrahub.exceptions import (
@@ -21,9 +21,11 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateValidationResult
     from infrahub.core.schema import SchemaRoot, SchemaWarning
     from infrahub.core.schema.cleared_fields import SchemaFieldClears
+    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.applier import SchemaChangeApplier
     from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
+    from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
     from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
     from infrahub.core.schema_change.operations import SchemaOperation
 
@@ -35,7 +37,10 @@ class SchemaCandidate:
     """The processed candidate schema: the operations applied to the branch schema."""
 
     validation: SchemaUpdateValidationResult
-    """The diff from the branch schema to `schema`, and the migrations, constraints and errors calculated from it."""
+    """The diff from the branch schema to `schema`, and the migrations, constraints and errors calculated from it.
+
+    Each migration and each constraint holds the operations that caused it.
+    """
 
     warnings: list[SchemaWarning]
     """The warnings about the nulls that the load does not apply in full, and about the values kept for left-out keys."""
@@ -53,10 +58,12 @@ class SchemaCandidateBuilder:
         operation_builder: SchemaOperationBuilder,
         applier: SchemaChangeApplier,
         comparer: SchemaCandidateComparer,
+        linker: SchemaCauseLinker,
     ) -> None:
         self.operation_builder = operation_builder
         self.applier = applier
         self.comparer = comparer
+        self.linker = linker
 
     def from_schema_root(
         self,
@@ -103,12 +110,13 @@ class SchemaCandidateBuilder:
                 branch_schema=branch_schema,
                 operations=[],
                 schema=build_result.direct_load_schema,
+                derivations=[],
                 enforce_update_support=enforce_update_support,
                 warnings=build_result.warnings,
             )
         self._refuse_a_reused_name(branch_schema=branch_schema, operations=build_result.operations)
         try:
-            schema = self.applier.apply(
+            applied = self.applier.apply(
                 target_schema=branch_schema,
                 operations=build_result.operations,
                 default_branch_schema=default_branch_schema,
@@ -122,14 +130,15 @@ class SchemaCandidateBuilder:
             ) from exc
 
         differing_kinds = self.comparer.differing_kinds(
-            direct_load_schema=build_result.direct_load_schema, applied_schema=schema
+            direct_load_schema=build_result.direct_load_schema, applied_schema=applied.schema
         )
         if differing_kinds:
             raise SchemaOperationsRebuildError(kinds=differing_kinds)
         return self._validate(
             branch_schema=branch_schema,
             operations=build_result.operations,
-            schema=schema,
+            schema=applied.schema,
+            derivations=applied.derivations,
             enforce_update_support=enforce_update_support,
             warnings=build_result.warnings,
         )
@@ -151,11 +160,16 @@ class SchemaCandidateBuilder:
                 branch schema already has.
 
         """
-        schema = self.applier.apply(
+        applied = self.applier.apply(
             target_schema=branch_schema, operations=operations, default_branch_schema=default_branch_schema
         )
         return self._validate(
-            branch_schema=branch_schema, operations=operations, schema=schema, enforce_update_support=True, warnings=[]
+            branch_schema=branch_schema,
+            operations=operations,
+            schema=applied.schema,
+            derivations=applied.derivations,
+            enforce_update_support=True,
+            warnings=[],
         )
 
     def _refuse_an_unknown_id_for_an_existing_kind(
@@ -244,6 +258,7 @@ class SchemaCandidateBuilder:
         branch_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
         schema: SchemaBranch,
+        derivations: Sequence[SchemaDerivation],
         enforce_update_support: bool,
         warnings: list[SchemaWarning],
     ) -> SchemaCandidate:
@@ -252,4 +267,7 @@ class SchemaCandidateBuilder:
         validation = branch_schema.validate_update(
             other=schema, diff=diff, enforce_update_support=enforce_update_support
         )
-        return SchemaCandidate(operations=list(operations), schema=schema, validation=validation, warnings=warnings)
+        linked_validation = self.linker.link(operations=operations, validation=validation, derivations=derivations)
+        return SchemaCandidate(
+            operations=list(operations), schema=schema, validation=linked_validation, warnings=warnings
+        )

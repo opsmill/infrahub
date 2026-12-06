@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
     SchemaChangeSource,
     SchemaChangeStatus,
@@ -18,18 +19,32 @@ from infrahub.core.schema_change.models import (
     SchemaChangeApplication,
     SchemaChangeMigration,
     SchemaChangeOperation,
+    SchemaOperationMigrationLink,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from pydantic import JsonValue
 
+    from infrahub.core.models import SchemaItemCause
     from infrahub.core.query import CypherValue
 
 type RecordProperty = str | int | list[str]
 type RecordProperties = dict[str, RecordProperty]
+
+
+class MigrationCauseProperties(TypedDict):
+    operation_position: int
+    cause: str
+
+
+class MigrationCreateParameter(TypedDict):
+    """One migration record to create: its properties, and its causes, which a vertex property cannot hold."""
+
+    properties: RecordProperties
+    causes: list[MigrationCauseProperties]
 
 
 class SchemaChangeRecordSerializer:
@@ -233,6 +248,34 @@ class SchemaChangeRecordSerializer:
             errors=reader.texts("errors"),
             created_at=reader.text("created_at"),
             updated_at=reader.text("updated_at"),
+        )
+
+    def migration_to_create_parameter(
+        self, record: SchemaChangeMigration, causes: Sequence[SchemaItemCause]
+    ) -> MigrationCreateParameter:
+        return MigrationCreateParameter(
+            properties=self.migration_to_properties(record=record),
+            causes=[
+                MigrationCauseProperties(operation_position=cause.operation_position, cause=cause.cause.value)
+                for cause in causes
+            ],
+        )
+
+    def migration_link_from_properties(
+        self, link_properties: Mapping[str, CypherValue], migration_properties: Mapping[str, CypherValue]
+    ) -> SchemaOperationMigrationLink:
+        """Build a link from the properties of its edge and those of the migration record at its end.
+
+        Raises:
+            ValueError: When a property is missing or holds a value of another type.
+
+        """
+        reader = _PropertyReader(
+            record=SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value, properties=link_properties
+        )
+        return SchemaOperationMigrationLink(
+            cause=SchemaOperationCause(reader.text("cause")),
+            migration=self.migration_from_properties(properties=migration_properties),
         )
 
 

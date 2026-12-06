@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { useId, useMemo } from "react";
 
 import { constructPath } from "@/shared/api/rest/fetch";
+import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { Badge } from "@/shared/components/ui/badge";
 
@@ -95,28 +96,33 @@ const ActionOnMenu = ({ menuItem }: ActionOnMenuProps) => {
 
   return (
     <SearchAnywhereItem to={url} value={uniqueId}>
-      <span className="font-medium">Menu</span>
-      <Icon icon="mdi:chevron-right" />
-      <span className="font-semibold">{menuItem.label}</span>
+      <span className="shrink-0 font-medium">Menu</span>
+      <Icon icon="mdi:chevron-right" className="shrink-0" />
+      <span title={menuItem.label} className="min-w-0 truncate font-semibold">
+        {menuItem.label}
+      </span>
     </SearchAnywhereItem>
   );
 };
 
 const ActionOnSchema = ({ model }: { model: ModelSchema }) => {
   const { kind, label, name } = model;
+  const modelName = label || name || kind;
   const url = constructPath("/schema", [{ name: "kind", value: kind }]);
   const uniqueId = useId();
 
   return (
     <SearchAnywhereItem to={url} value={uniqueId}>
-      <span className="font-medium">Schema</span>
-      <Icon icon="mdi:chevron-right" />
-      <span className="font-semibold">
-        <Badge variant="blue" className="mr-1 py-0 text-xxs">
+      <span className="shrink-0 font-medium">Schema</span>
+      <Icon icon="mdi:chevron-right" className="shrink-0" />
+      <Row className="min-w-0 gap-1">
+        <Badge variant="blue" className="shrink-0 py-0 text-xxs">
           {model.namespace}
         </Badge>
-        {label || name || kind}
-      </span>
+        <span title={modelName} className="truncate font-semibold">
+          {modelName}
+        </span>
+      </Row>
     </SearchAnywhereItem>
   );
 };

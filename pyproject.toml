@@ -38,7 +38,7 @@ dependencies = [
     "httpx>=0.28.1",
     "psutil==6.1.0",
     # Dependencies specific to the API Server
-    "fastapi==0.141.1",
+    "fastapi==0.150.0", # Prefect 3.8 sends JSON null for unset body parameters, which FastAPI 0.151 and later reject
     "fastapi-storages>=0.3,<0.4",
     "cryptography>=50,<51",
     "graphene>=3.4,<3.5",
@@ -70,7 +70,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-enterprise = ["bonsai>=1.5.5"]
+enterprise = ["bonsai>=1.6.0"]
 # pyarrow is only used by the SDK's line-delimited JSON importer (`infrahubctl object load`),
 # which is not exercised by the server or worker runtime. Keep it out of the default image and
 # install it explicitly (or via `infrahub-sdk[ctl]`) when the object-transfer tooling is needed.
@@ -1233,13 +1233,6 @@ include = [
 
 [tool.ty.overrides.rules]
 not-iterable = "ignore"
-
-[[tool.ty.overrides]]
-include = ["backend/infrahub/core/schema/schema_branch.py"]
-
-[tool.ty.overrides.rules]
-not-subscriptable = "ignore"
-unsupported-operator = "ignore"
 
 ##################################################################################################
 # backend/infrahub/graphql/** type-check debt, scoped per file/module instead of graphql-wide.   #

@@ -2,12 +2,20 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, override
 
 from neo4j import Record
 from neo4j.exceptions import TransientError
 
-from infrahub.core.constants import DEFAULT_NAME_MAX_LENGTH, RelationshipCardinality, RelationshipKind
+from infrahub.core.constants import (
+    DEFAULT_NAME_MAX_LENGTH,
+    RelationshipCardinality,
+    RelationshipKind,
+    SchemaOperationCause,
+    SchemaPathType,
+)
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.schema import (
     AttributeSchema,
     DropdownChoice,
@@ -20,11 +28,13 @@ from infrahub.core.schema import (
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters, TextAttributeParameters
 from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.computed_attribute import ComputedAttribute
+from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
 from infrahub.exceptions import DatabaseError
@@ -42,6 +52,7 @@ if TYPE_CHECKING:
     from infrahub.core.query import QueryType
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateFinalStep
+    from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion, CreatedSchemaChange
@@ -268,6 +279,58 @@ def schema_element_id(schema: SchemaBranch, kind: str, element_name: str | None 
     if element.id is None:
         raise ValueError(f"{kind} {element_name or ''} has no ID in the schema")
     return element.id
+
+
+def stated(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.STATED)
+
+
+def derived(position: int) -> SchemaItemCause:
+    return SchemaItemCause(operation_position=position, cause=SchemaOperationCause.DERIVED)
+
+
+class ItemType(StrEnum):
+    MIGRATION = "migration"
+    VALIDATION = "validation"
+
+
+@dataclass(frozen=True)
+class ItemCauses:
+    """A migration or a validation of a candidate, by name and schema path, with its causes."""
+
+    item_type: ItemType
+    name: str
+    schema_path: str
+    causes: list[SchemaItemCause]
+
+
+def item_causes(validation: SchemaUpdateValidationResult) -> list[ItemCauses]:
+    """Return the migrations, then the validations, of a validation result with their causes."""
+    return [
+        *(
+            ItemCauses(
+                item_type=ItemType.MIGRATION,
+                name=migration.migration_name,
+                schema_path=migration.path.get_path(),
+                causes=migration.causes,
+            )
+            for migration in validation.migrations
+        ),
+        *(
+            ItemCauses(
+                item_type=ItemType.VALIDATION,
+                name=constraint.constraint_name,
+                schema_path=constraint.path.get_path(),
+                causes=constraint.causes,
+            )
+            for constraint in validation.constraints
+        ),
+    ]
+
+
+def causes_by_item(items: Iterable[ItemCauses]) -> dict[tuple[ItemType, str, str], list[SchemaItemCause]]:
+    """Return the causes of each item by its type, name and schema path."""
+    return {(item.item_type, item.name, item.schema_path): item.causes for item in items}
 
 
 @dataclass(frozen=True)
@@ -794,7 +857,8 @@ class ApplierCall:
 class RecordingSchemaChangeApplier(SchemaChangeApplier):
     """An applier that records each call, then applies the operations."""
 
-    def __init__(self) -> None:
+    def __init__(self, processor: SchemaProcessor) -> None:
+        super().__init__(processor=processor)
         self.calls: list[ApplierCall] = []
 
     @override
@@ -804,7 +868,7 @@ class RecordingSchemaChangeApplier(SchemaChangeApplier):
         target_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
         default_branch_schema: SchemaBranch,
-    ) -> SchemaBranch:
+    ) -> AppliedSchema:
         self.calls.append(
             ApplierCall(
                 target_schema=target_schema, operations=list(operations), default_branch_schema=default_branch_schema
@@ -813,6 +877,58 @@ class RecordingSchemaChangeApplier(SchemaChangeApplier):
         return super().apply(
             target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
         )
+
+
+class FixedDerivationsProcessor(SchemaBranchProcessor):
+    """A schema processor that processes the schema, then returns the given records in place of those of the run."""
+
+    def __init__(self, derivations: Sequence[SchemaDerivation]) -> None:
+        self.derivations = list(derivations)
+
+    @override
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]:
+        super().process(schema=schema, default_branch_schema=default_branch_schema)
+        return list(self.derivations)
+
+
+def build_record_without_source() -> SchemaDerivation:
+    """Build a derivation record without a source, which the record refuses."""
+    derived = SchemaValueRef(kind=TestKind.DEVICE, path_type=SchemaPathType.NODE, property_name="label")
+    return SchemaDerivation(derived=derived, sources=())
+
+
+class BrokenRecordProcessor(SchemaBranchProcessor):
+    """A schema processor whose run builds a derivation record without a source."""
+
+    @override
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]:
+        return [build_record_without_source()]
+
+
+@dataclass(frozen=True)
+class ProcessingRun:
+    unprocessed_schema: SchemaBranch
+    """A copy of the schema that the processor received, before processing."""
+
+    processed_schema: SchemaBranch
+    derivations: list[SchemaDerivation]
+    """The records that the processing run returned."""
+
+
+class RecordingSchemaProcessor(SchemaBranchProcessor):
+    """A schema processor that keeps, for each call, the schema before and after processing and the records."""
+
+    def __init__(self) -> None:
+        self.processing_runs: list[ProcessingRun] = []
+
+    @override
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]:
+        unprocessed_schema = schema.duplicate()
+        derivations = super().process(schema=schema, default_branch_schema=default_branch_schema)
+        self.processing_runs.append(
+            ProcessingRun(unprocessed_schema=unprocessed_schema, processed_schema=schema, derivations=list(derivations))
+        )
+        return derivations
 
 
 class FixedOperationsBuilder(SchemaOperationBuilder):
@@ -843,6 +959,28 @@ class FixedOperationsBuilder(SchemaOperationBuilder):
             diff=result.diff,
             warnings=result.warnings,
         )
+
+
+class BrokenRecordOperationBuilder(SchemaOperationBuilder):
+    """An operation builder whose processing of the schema file builds a derivation record without a source."""
+
+    @override
+    def build(
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        schema_root: SchemaRoot,
+        default_branch_schema: SchemaBranch,
+        clears: SchemaFieldClears | None = None,
+    ) -> SchemaOperationBuildResult:
+        result = super().build(
+            branch_schema=branch_schema,
+            schema_root=schema_root,
+            default_branch_schema=default_branch_schema,
+            clears=clears,
+        )
+        build_record_without_source()
+        return result
 
 
 RECORDER_START = "start"
@@ -925,6 +1063,23 @@ class RecordingApplicationRecorder(ApplicationRecorder):
             )
         )
         return self.running
+
+
+class FailingStartApplicationRecorder(RecordingApplicationRecorder):
+    """An application recorder that records each call, and raises a database error from `start`."""
+
+    @override
+    async def start(
+        self,
+        *,
+        branch: Branch,
+        operations: Sequence[SchemaOperation],
+        at: Timestamp,
+        user_id: str,
+        source: SchemaChangeSource,
+    ) -> SchemaChangeRecording:
+        await super().start(branch=branch, operations=operations, at=at, user_id=user_id, source=source)
+        raise DatabaseError(message=FAILING_STORE_ERROR)
 
 
 class FailingApplicationRecorder(RecordingApplicationRecorder):

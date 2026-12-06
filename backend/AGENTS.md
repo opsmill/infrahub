@@ -112,7 +112,7 @@ already exists.
 - `dev/guidelines/backend/testing.md` - Testing standards — load before adding, moving, or deleting a test (tier choice, what not to test, finding the coverage that already exists)
 - `dev/guidelines/backend/asgi-middleware.md` - ASGI middleware — load when adding, changing or reviewing middleware in `server.py`
 - `dev/guidelines/backend/prefect-payloads.md` - Prefect payloads — load when adding, changing or reviewing a `@flow` or `@task`, or passing data across one (return values, task arguments, subflow parameters)
-- `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
+- `dev/guidelines/backend/component-design.md` - Component design and dependency injection — load before adding a backend class, adding a loop or a filter over data to a `@flow` or endpoint, reshaping responsibilities, or reviewing a change that does; construct collaborators at the entry point and inject them, including the node manager and the repository
 - `dev/guidelines/backend/checklist.md` - feature checklist — walk when planning, implementing or reviewing a backend feature (migrations, query efficiency, permissions)
 - Use the `creating-changelog-entries` skill - Changelog fragment creation
 
@@ -128,6 +128,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/schema-definitions.md` - Defining nodes/relationships (cardinality, `on_delete`, constraints); read before changing the core schema
 - `dev/knowledge/backend/schema-export.md` - How `GET /api/schema/export` builds a schema file (field visibility, the `BRIEF` reduction loop, `keep_in_export` marks, properties kept from generics); read before changing the exporter, schema processing, or a write-visible field definition
 - `dev/knowledge/backend/schema-changes.md` - Stored schema changes: the records, their edges and indexes, the repository and reader queries, how a load, a check and a dropdown/enum mutation build their schema, how a load records its schema change, the statuses and what leaves them `running`; read before changing the schema load, the migration flow, the branch deletion or the `InfrahubSchemaChange` query
+- `dev/knowledge/backend/schema-change-causes.md` - How a schema load links each migration and validation to the operations that caused it: the derivation records that steps of schema processing return, how the linker finds stated and derived causes, the tests that catch a missing record, the refusal text, and where the causes travel; read before adding or changing a step of schema processing, the path rewrite of the applier, the linker or the refusal text of a schema load or check
 - `dev/knowledge/backend/schema-load.md` - How a schema load treats a `null`, a missing key and a missing `optional`: the payload walk, the clearer and its warnings, and how merge, rebase and proposed-change checks keep a value the branch cleared; read before changing what a schema file means or how a merge candidate schema is built
 - `dev/knowledge/backend/graphql-execution.md` - How graphql-core resolves fields and why each query resolver opens its own database session; read before adding a GraphQL query resolver or middleware
 - `dev/knowledge/backend/mutations.md` - GraphQL mutation flow, upsert and HFID derivation; read before adding or overriding a mutation
@@ -144,7 +145,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/async-tasks.md` - Prefect workflows, priority lanes, failure/best-effort handling; read before creating or changing a workflow
 - `dev/knowledge/backend/task-workers.md` - How task workers poll, reserve, claim and start flow runs; read before changing the worker or diagnosing a run that waits before it starts
 - `dev/knowledge/backend/message-bus.md` - Message bus system; read when adding or changing a message
-- `dev/knowledge/backend/observability.md` - Traces, logs and Prometheus metrics (trace propagation, sampling and the temporary ratio, span masking, multiprocess gauge modes); read before adding a span, a log field or a metric, or changing how processes start
+- `dev/knowledge/backend/observability.md` - Traces, logs and Prometheus metrics (trace propagation, sampling and the temporary ratio, span masking, multiprocess gauge modes); read before adding a span, a log field or a metric, changing how processes start, or upgrading FastAPI, Prefect or an OpenTelemetry package
 - `dev/knowledge/backend/telemetry.md` - Anonymous usage telemetry (categories, windowing, retention, degradation); read when adding or changing telemetry metrics or the collection window
 - `dev/knowledge/backend/webhooks.md` - Webhook delivery and failure classification; read when touching webhook delivery
 - `dev/knowledge/backend/computed-attributes.md` - Jinja2 and Python-transform computed attributes, their automations and recompute paths; read when touching either

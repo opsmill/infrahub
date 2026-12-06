@@ -391,6 +391,27 @@ def test_migration_whose_errors_hold_an_item_that_is_not_a_text_raises() -> None
         SchemaChangeRecordSerializer().migration_from_properties(properties=properties)
 
 
+WAITING_MIGRATION_PROPERTIES: dict[str, CypherValue] = {
+    "uuid": UUID,
+    "position": 3,
+    "migration_name": "node.uniqueness_constraints.update",
+    "path_type": "node",
+    "schema_kind": "TestCar",
+    "property_name": "uniqueness_constraints",
+    "status": "waiting",
+    "errors": [],
+    "created_at": CREATED_AT,
+    "updated_at": CREATED_AT,
+}
+
+
+def test_link_without_cause_raises() -> None:
+    with pytest.raises(ValueError, match=r"^The property cause of a SCHEMA_OPERATION_CAUSED_MIGRATION is not set$"):
+        SchemaChangeRecordSerializer().migration_link_from_properties(
+            link_properties={}, migration_properties=WAITING_MIGRATION_PROPERTIES
+        )
+
+
 def test_operation_record_of_a_stored_operation_keeps_the_record_fields() -> None:
     record = SchemaChangeOperation(
         uuid=UUID,

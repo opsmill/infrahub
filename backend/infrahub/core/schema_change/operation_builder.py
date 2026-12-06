@@ -6,15 +6,12 @@ from typing import TYPE_CHECKING
 from pydantic_core import to_jsonable_python
 
 from infrahub.core.constants import HashableModelState, SchemaPathType
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY, SCHEMA_KIND_NAME_PROPERTIES
 from infrahub.core.models import HashableModel, HashableModelDiff, SchemaDiff
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
-from infrahub.core.schema_change.constants import (
-    SCHEMA_ELEMENT_NAME_PROPERTY,
-    SCHEMA_KIND_NAME_PROPERTIES,
-    SCHEMA_PROPERTY_PATH_SEPARATOR,
-)
+from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import (
     INSTANCE_ID_KEY,

@@ -10,8 +10,14 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
-from infrahub.core.constants import SchemaPathType
-from infrahub.core.models import HashableModelDiff, SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
+from infrahub.core.models import (
+    HashableModelDiff,
+    SchemaDiff,
+    SchemaItemCause,
+    SchemaUpdateMigrationInfo,
+    SchemaUpdateValidationResult,
+)
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.update_coordinator import DirectMigrations, MigrationExecutor, WorkflowMigrations
@@ -38,6 +44,7 @@ from tests.unit.core.schema_change.helpers import (
     FailingApplicationRecorder,
     FailingCompleteApplicationRecorder,
     FailingSchemaUpdateExecutor,
+    FailingStartApplicationRecorder,
     GatedFailApplicationRecorder,
     RecordingApplicationRecorder,
     RecordingSchemaUpdateExecutor,
@@ -49,6 +56,7 @@ UPDATED_HASH = "f3a1c92e7b4d5068"
 RECORD_FAILURE_EVENT = "Could not record the failure of a schema change"
 RECORDS_DELETED_EVENT = "The records of the schema change were deleted before its failure could be recorded"
 NO_OPERATION_EVENT = "Applying a schema change that has no operation, without recording it"
+NO_CAUSE_EVENT = "A migration of the schema change has no recorded cause"
 CANCELLED_AFTER_RUNNING_EVENT = (
     "The schema load was cancelled after its schema change stopped running, so its status is kept"
 )
@@ -410,3 +418,82 @@ async def test_run_applies_a_candidate_without_operations_without_recording_it_a
     assert calls == [_execute_call(run_input, application_id=None)]
     warnings = find_logged_events(caplog, event=NO_OPERATION_EVENT, branch=run_input.branch.name)
     assert len(warnings) == 1
+    assert find_logged_events(caplog, event=NO_CAUSE_EVENT) == []
+
+
+def _with_migrations(run_input: RunInput, migrations: list[SchemaUpdateMigrationInfo]) -> RunInput:
+    validation = SchemaUpdateValidationResult(diff=run_input.candidate.validation.diff, migrations=migrations)
+    return replace(run_input, candidate=replace(run_input.candidate, validation=validation))
+
+
+def _no_cause_warnings(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str, str, str]]:
+    return [
+        (event["branch"], event["schema_change_id"], event["migration_name"], event["schema_path"])
+        for event in find_logged_events(caplog, event=NO_CAUSE_EVENT)
+    ]
+
+
+MIGRATIONS_WITH_AND_WITHOUT_CAUSE = [
+    SchemaUpdateMigrationInfo(
+        migration_name="node.attribute.add",
+        path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind=CHANGED_KIND, field_name="color"),
+        causes=[SchemaItemCause(operation_position=0, cause=SchemaOperationCause.STATED)],
+    ),
+    SchemaUpdateMigrationInfo(
+        migration_name="attribute.unique.update",
+        path=SchemaPath(
+            path_type=SchemaPathType.ATTRIBUTE, schema_kind=CHANGED_KIND, field_name="name", property_name="unique"
+        ),
+    ),
+    SchemaUpdateMigrationInfo(
+        migration_name="node.uniqueness_constraints.update",
+        path=SchemaPath(
+            path_type=SchemaPathType.NODE, schema_kind=CHANGED_KIND, property_name="uniqueness_constraints"
+        ),
+        causes=[SchemaItemCause(operation_position=0, cause=SchemaOperationCause.DERIVED)],
+    ),
+    SchemaUpdateMigrationInfo(
+        migration_name="node.generate_profile.update",
+        path=SchemaPath(path_type=SchemaPathType.NODE, schema_kind=CHANGED_KIND, property_name="generate_profile"),
+    ),
+]
+
+
+async def test_run_warns_for_each_migration_without_a_cause_with_the_branch_the_schema_change_and_the_schema_path(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    calls: list[SchemaApplicationCall] = []
+    runner = SchemaChangeApplicationRunner(
+        recorder=RecordingApplicationRecorder(calls=calls),
+        executor=RecordingSchemaUpdateExecutor(calls=calls, updated_hash=UPDATED_HASH),
+    )
+    run_input = _with_migrations(run_input=_build_run_input(), migrations=MIGRATIONS_WITH_AND_WITHOUT_CAUSE)
+
+    with caplog.at_level(logging.WARNING, logger="infrahub"):
+        await _run(runner=runner, run_input=run_input)
+
+    assert [call.method for call in calls] == [RECORDER_START, EXECUTOR_EXECUTE, RECORDER_COMPLETE]
+    assert _no_cause_warnings(caplog) == [
+        ("runner-branch", RECORDED_SCHEMA_CHANGE_ID, "attribute.unique.update", "schema/TestCar/name/unique"),
+        ("runner-branch", RECORDED_SCHEMA_CHANGE_ID, "node.generate_profile.update", "schema/TestCar"),
+    ]
+
+
+async def test_run_logs_no_warning_for_a_migration_without_a_cause_when_the_schema_change_cannot_be_recorded(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    calls: list[SchemaApplicationCall] = []
+    runner = SchemaChangeApplicationRunner(
+        recorder=FailingStartApplicationRecorder(calls=calls),
+        executor=RecordingSchemaUpdateExecutor(calls=calls, updated_hash=UPDATED_HASH),
+    )
+    run_input = _with_migrations(run_input=_build_run_input(), migrations=MIGRATIONS_WITH_AND_WITHOUT_CAUSE)
+
+    with (
+        caplog.at_level(logging.WARNING, logger="infrahub"),
+        pytest.raises(DatabaseError, match=rf"^{FAILING_STORE_ERROR}$"),
+    ):
+        await _run(runner=runner, run_input=run_input)
+
+    assert [call.method for call in calls] == [RECORDER_START]
+    assert _no_cause_warnings(caplog) == []
