@@ -16,6 +16,7 @@ from infrahub.core.constants import (
     GlobalPermissions,
     InfrahubKind,
     PermissionAction,
+    PermissionAppliesTo,
     PermissionDecision,
 )
 from infrahub.core.graph import GRAPH_VERSION
@@ -518,7 +519,13 @@ async def create_anonymous_role(db: InfrahubDatabase) -> CoreAccountRole:
     view_permission = await NodeManager.get_one_by_hfid(
         db=db,
         kind=InfrahubKind.OBJECTPERMISSION,
-        hfid=["*", "*", PermissionAction.VIEW.value, str(PermissionDecision.ALLOW_ALL.value)],
+        hfid=[
+            "*",
+            "*",
+            PermissionAction.VIEW.value,
+            str(PermissionDecision.ALLOW_ALL.value),
+            PermissionAppliesTo.ALL_OBJECTS.value,
+        ],
     )
 
     role = await Node.init(db=db, schema=CoreAccountRole)
