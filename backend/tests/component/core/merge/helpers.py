@@ -32,6 +32,7 @@ from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunne
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
+from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
@@ -112,6 +113,17 @@ def gate_result_without_a_step(
         application_id=application_id,
         step_ids=(),
     )
+
+
+class NoRepositoryStatusReader(RepositoryBranchSyncStatusReader):
+    """Reads no repository, so no import refuses a merge."""
+
+    def __init__(self) -> None:
+        pass
+
+    @override
+    async def list_statuses_on_branch(self, branch: Branch) -> list[RepositoryBranchSyncStatus]:
+        return []
 
 
 @dataclass(frozen=True)

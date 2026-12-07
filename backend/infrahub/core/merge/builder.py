@@ -177,6 +177,7 @@ async def build_branch_merge_orchestrator(
     diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=source_branch)
     ipam_diff_parser = await component_registry.get_component(IpamDiffParser, db=db, branch=source_branch)
 
+    schema_plan_builder = build_merge_schema_plan_builder(db=db, diff_repository=diff_repository)
     constraint_validator = MergeConstraintValidator(
         branch=source_branch,
         diff_repository=diff_repository,
@@ -192,7 +193,7 @@ async def build_branch_merge_orchestrator(
         diff_locker=DiffLocker(),
         schema_gate=build_merge_schema_gate(
             db=db,
-            plan_builder=build_merge_schema_plan_builder(db=db, diff_repository=diff_repository),
+            plan_builder=schema_plan_builder,
             renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
             conflict_gate=conflict_gate,
             before_merge_check=build_unstored_before_merge_check(),
@@ -271,7 +272,11 @@ async def build_branch_merge_orchestrator(
         post_merge_dispatcher=post_merge_dispatcher,
         merge_write_blocker=merge_write_blocker,
         merge_start_gate=MergeStartGate(
-            merge_write_blocker=merge_write_blocker, repository_import_guard=build_repository_import_guard(db=db)
+            merge_write_blocker=merge_write_blocker,
+            repository_import_guard=build_repository_import_guard(db=db),
+            schema_changes=schema_plan_builder,
+            lock_registry=lock.registry,
+            destination_branch=destination_branch,
         ),
         ipam_diff_parser=ipam_diff_parser,
         diff_repository=diff_repository,

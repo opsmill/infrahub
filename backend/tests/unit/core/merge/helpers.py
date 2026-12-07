@@ -22,6 +22,7 @@ from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConfli
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
+from tests.adapters.cache import MemoryCache
 from tests.unit.core.schema_change.replay.helpers import (
     RecordingMigrationValidator,
     RecordingStepSchemaUpdateExecutor,
@@ -576,3 +577,32 @@ class RecordingDiffMerger(DiffMerger):
         self.graph_merges.append(GraphMergeCall(at=at, user_id=user_id, excluded_kinds=tuple(excluded_kinds)))
         if self.error is not None:
             raise self.error
+
+
+class FixedMergeSchemaChangeReader:
+    """Says that every merge applies schema changes, or that none does, and keeps the branches of each read."""
+
+    def __init__(self, applies_schema_changes: bool) -> None:
+        self._applies_schema_changes = applies_schema_changes
+        self.reads: list[tuple[str, str]] = []
+        """The source branch and the destination branch of each read."""
+
+    async def applies_schema_changes(self, *, source_branch: Branch, destination_branch: Branch) -> bool:
+        self.reads.append((source_branch.name, destination_branch.name))
+        return self._applies_schema_changes
+
+
+class LockObservingCache(MemoryCache):
+    """Keeps the locks that were held at each write of one key."""
+
+    def __init__(self, timeline: LockTimeline, observed_key: str) -> None:
+        super().__init__()
+        self.timeline = timeline
+        self.observed_key = observed_key
+        self.locks_held_at_each_write: list[set[str]] = []
+
+    @override
+    async def set(self, key: str, value: str, expires: int | None = None, not_exists: bool = False) -> bool | None:
+        if key == self.observed_key:
+            self.locks_held_at_each_write.append(self.timeline.currently_held())
+        return await super().set(key=key, value=value, expires=expires, not_exists=not_exists)

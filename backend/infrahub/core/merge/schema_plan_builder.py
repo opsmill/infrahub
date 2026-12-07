@@ -73,6 +73,27 @@ class MergeSchemaPlanBuilder:
         self.resolution_reader = resolution_reader
         self.planner = planner
 
+    async def applies_schema_changes(self, *, source_branch: Branch, destination_branch: Branch) -> bool:
+        """Return whether the plan of the merge of `source_branch` into `destination_branch` has at least one step."""
+        branch_changes, default_branch_changes = await self._read_applied_schema_changes(
+            source_branch=source_branch, destination_branch=destination_branch
+        )
+        return bool(branch_changes.schema_changes or default_branch_changes.schema_changes)
+
+    async def _read_applied_schema_changes(
+        self, *, source_branch: Branch, destination_branch: Branch
+    ) -> tuple[AppliedSchemaChanges, AppliedSchemaChanges]:
+        """Return the applied schema changes of the branch, then those that the default branch applied after the branch was created."""
+        applied = await self.records.list_applied_schema_changes(
+            ranges=[
+                AppliedSchemaChangeRange(branch=source_branch.name),
+                AppliedSchemaChangeRange(
+                    branch=destination_branch.name, applied_after=Timestamp(source_branch.get_branched_from())
+                ),
+            ]
+        )
+        return applied[source_branch.name], applied[destination_branch.name]
+
     async def build(self, *, source_branch: Branch, destination_branch: Branch) -> MergeSchemaPlan:
         """Plan the merge of `source_branch` into `destination_branch`, the default branch; nothing is written.
 
@@ -81,14 +102,9 @@ class MergeSchemaPlanBuilder:
         """
         branched_from = source_branch.get_branched_from()
         branched_at = Timestamp(branched_from)
-        applied = await self.records.list_applied_schema_changes(
-            ranges=[
-                AppliedSchemaChangeRange(branch=source_branch.name),
-                AppliedSchemaChangeRange(branch=destination_branch.name, applied_after=branched_at),
-            ]
+        branch_changes, default_branch_changes = await self._read_applied_schema_changes(
+            source_branch=source_branch, destination_branch=destination_branch
         )
-        branch_changes = applied[source_branch.name]
-        default_branch_changes = applied[destination_branch.name]
         default_branch_schema = self.schema_source.get_schema_branch(name=destination_branch.name)
 
         if not branch_changes.schema_changes and not default_branch_changes.schema_changes:

@@ -105,6 +105,11 @@ class BranchCreate(Mutation):
         except BranchNotFoundError:
             pass
 
+        # The workflow checks again under a lock; this check gives the error before a workflow is submitted.
+        await BranchStatusChecker(
+            db=graphql_context.db, merge_write_blocker=MergeWriteBlocker(cache=graphql_context.active_service.cache)
+        ).check_branch_creation(branch_name=model.name)
+
         if background_execution or not wait_until_completion:
             workflow = await graphql_context.active_service.workflow.submit_workflow(
                 workflow=BRANCH_CREATE,

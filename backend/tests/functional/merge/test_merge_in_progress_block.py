@@ -93,11 +93,13 @@ class TestMergeInProgressBlock(TestInfrahubApp):
         backend_branch.status = BranchStatus.MERGING
         await backend_branch.save(db=db)
         merge_write_blocker = MergeWriteBlocker(cache=service.cache)
-        await merge_write_blocker.set(branch=merging_name, state=MergeProtectionState.MERGING)
+        await merge_write_blocker.set(
+            branch=merging_name, state=MergeProtectionState.MERGING, applies_schema_changes=False
+        )
 
         try:
             # Branch-management mutations are not blocked by the merge target gate: a new branch can be
-            # created and an unrelated branch can be deleted while a merge is in progress.
+            # created during a merge that applies no schema change, and an unrelated branch can be deleted.
             await client.branch.create(branch_name="branch_mgmt_created_during_merge")
             assert await client.branch.delete(branch_name=unrelated_name)
 
@@ -125,7 +127,9 @@ class TestMergeInProgressBlock(TestInfrahubApp):
         backend_branch.status = BranchStatus.MERGING
         await backend_branch.save(db=db)
         merge_write_blocker = MergeWriteBlocker(cache=service.cache)
-        await merge_write_blocker.set(branch=merging_name, state=MergeProtectionState.MERGING)
+        await merge_write_blocker.set(
+            branch=merging_name, state=MergeProtectionState.MERGING, applies_schema_changes=False
+        )
 
         mutation = """
         mutation {

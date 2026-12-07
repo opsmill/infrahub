@@ -15,7 +15,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.merge.write_blocker import MergeWriteBlocker
+from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -24,9 +24,11 @@ from infrahub.exceptions import BranchNotFoundError, MergeRefusedError
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_database, build_message_bus
+from infrahub.workers.dependencies import build_component, build_database, build_message_bus
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
+from tests.adapters.workflow import WorkflowRecorder
+from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.graphql import graphql, graphql_mutation
 from tests.helpers.test_app import TestInfrahubApp
@@ -445,13 +447,16 @@ class TestBranchCreate(TestInfrahubApp):
 async def local_services(db: InfrahubDatabase, dependency_provider: Provider) -> InfrahubServices:
     message_bus = BusRecorder()
     workflow = WorkflowLocalExecution()
+    cache = MemoryCache()
+    component = await build_worker_component(db=db, cache=cache)
 
     with (
         override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
         override_dependency(build_message_bus, lambda: message_bus, dependency_provider=dependency_provider),
+        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
         override_workflow(workflow, dependency_provider=dependency_provider),
     ):
-        yield await InfrahubServices.new(message_bus=message_bus, database=db, workflow=workflow, cache=MemoryCache())
+        yield await InfrahubServices.new(message_bus=message_bus, database=db, workflow=workflow, cache=cache)
 
 
 async def test_branch_delete(
@@ -514,6 +519,45 @@ async def test_branch_delete_merge_failed_rejected(
     # The guard raises before the delete workflow runs, so the branch is left intact for recovery.
     reloaded = await Branch.get_by_name(db=db, name=failed_branch.name)
     assert reloaded.status == BranchStatus.MERGE_FAILED
+
+
+@pytest.mark.parametrize("wait_until_completion", [True, False])
+async def test_branch_create_is_refused_during_a_merge_that_applies_schema_changes_before_any_workflow(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    session_admin: AccountSession,
+    wait_until_completion: bool,
+) -> None:
+    workflow = WorkflowRecorder()
+    cache = MemoryCache()
+    service = await InfrahubServices.new(database=db, message_bus=BusRecorder(), workflow=workflow, cache=cache)
+    await MergeWriteBlocker(cache=cache).set(
+        branch="branch-being-merged", state=MergeProtectionState.MERGING, applies_schema_changes=True
+    )
+
+    result = await graphql_mutation(
+        query="""
+        mutation($wait_until_completion: Boolean) {
+            BranchCreate(
+                data: { name: "created-during-a-merge", sync_with_git: false }
+                wait_until_completion: $wait_until_completion
+            ) { ok }
+        }
+        """,
+        db=db,
+        branch=default_branch,
+        account_session=session_admin,
+        service=service,
+        variables={"wait_until_completion": wait_until_completion},
+    )
+
+    assert [error.message for error in result.errors or []] == [
+        "A merge is currently in progress; writes are temporarily blocked. Please retry shortly."
+    ]
+    assert workflow.calls == []
+    with pytest.raises(BranchNotFoundError, match=r"^Branch: created-during-a-merge not found\.$"):
+        await Branch.get_by_name(db=db, name="created-during-a-merge")
 
 
 async def test_branch_rebase_wrong_branch(

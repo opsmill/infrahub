@@ -11,9 +11,12 @@ from infrahub.core.merge.write_blocker import MERGE_PROTECTED_CACHE_KEY, MergeWr
 from infrahub.exceptions import MergeRepositoryImportError
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
 from tests.adapters.cache import MemoryCache
+from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.unit.core.merge.helpers import FixedMergeSchemaChangeReader, LockObservingCache
 
 BRANCH_NAME = "feature"
-MERGING = f"{BRANCH_NAME}::MERGING"
+MERGING = f"{BRANCH_NAME}::MERGING::no_schema_change"
+MERGE_LOCK = "global.merge_branch_create"
 
 
 class SequencedStatusReader(RepositoryBranchSyncStatusReader):
@@ -36,12 +39,18 @@ class SequencedStatusReader(RepositoryBranchSyncStatusReader):
 
 
 def _build_gate(
-    cache: MemoryCache, statuses: list[RepositorySyncStatus]
+    cache: MemoryCache,
+    statuses: list[RepositorySyncStatus],
+    schema_changes: FixedMergeSchemaChangeReader | None = None,
+    lock_registry: RecordingLockRegistry | None = None,
 ) -> tuple[MergeStartGate, SequencedStatusReader]:
     reader = SequencedStatusReader(cache=cache, statuses=statuses)
     gate = MergeStartGate(
         merge_write_blocker=MergeWriteBlocker(cache=cache),
         repository_import_guard=RepositoryImportGuard(status_reader=reader),
+        schema_changes=schema_changes or FixedMergeSchemaChangeReader(applies_schema_changes=False),
+        lock_registry=lock_registry or RecordingLockRegistry(timeline=LockTimeline()),
+        destination_branch=Branch(name="main", uuid=uuid4()),
     )
     return gate, reader
 
@@ -93,3 +102,28 @@ async def test_usable_imports_leave_the_write_block_set() -> None:
 
     assert reader.blocks_seen == [None, MERGING]
     assert cache.storage == {MERGE_PROTECTED_CACHE_KEY: MERGING}
+
+
+@pytest.mark.parametrize(
+    ("applies_schema_changes", "expected"),
+    [(True, f"{BRANCH_NAME}::MERGING::schema_changes"), (False, f"{BRANCH_NAME}::MERGING::no_schema_change")],
+)
+async def test_write_block_says_whether_the_merge_applies_schema_changes_and_is_set_under_the_branch_creation_lock(
+    applies_schema_changes: bool, expected: str
+) -> None:
+    timeline = LockTimeline()
+    cache = LockObservingCache(timeline=timeline, observed_key=MERGE_PROTECTED_CACHE_KEY)
+    schema_changes = FixedMergeSchemaChangeReader(applies_schema_changes=applies_schema_changes)
+    gate, _ = _build_gate(
+        cache=cache,
+        statuses=[RepositorySyncStatus.IN_SYNC, RepositorySyncStatus.IN_SYNC],
+        schema_changes=schema_changes,
+        lock_registry=RecordingLockRegistry(timeline=timeline),
+    )
+
+    await gate.block_writes(branch=Branch(name=BRANCH_NAME, uuid=uuid4()))
+
+    assert cache.storage == {MERGE_PROTECTED_CACHE_KEY: expected}
+    assert schema_changes.reads == [(BRANCH_NAME, "main")]
+    assert cache.locks_held_at_each_write == [{MERGE_LOCK}]
+    assert timeline.currently_held() == set()

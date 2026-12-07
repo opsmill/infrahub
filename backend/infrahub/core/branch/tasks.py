@@ -9,6 +9,7 @@ from prefect.client.schemas.objects import State  # noqa: TC002
 from prefect.states import Completed, Failed
 
 from infrahub import config, lock
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.context import InfrahubContext  # noqa: TC001  needed for prefect flow
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -733,6 +734,7 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
     component = await get_component()
     event_service = await get_event_service()
     workflow = get_workflow()
+    cache = await get_cache()
 
     async with database.start_session() as db:
         creator = BranchCreator(
@@ -741,6 +743,7 @@ async def create_branch(model: BranchCreateModel, context: InfrahubContext) -> N
             component=component,
             event_service=event_service,
             workflow=workflow,
+            branch_status_checker=BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=cache)),
         )
         await creator.create(model=model, context=context)
 

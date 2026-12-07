@@ -62,7 +62,6 @@ from infrahub.exceptions import (
     MergeRefusedError,
     MergeSchemaStepFailedError,
 )
-from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
@@ -78,11 +77,17 @@ from tests.unit.core.merge.helpers import (
     CLOSE_MERGE_APPLICATION,
     GET_MERGE_APPLICATION,
     UNDO_MERGE_COMPLETION,
+    FixedMergeSchemaChangeReader,
     MergeStoreCall,
     RecordingMergeApplicationStore,
 )
 
-from .helpers import FixedMergeSchemaStepApplier, SchemaStepApplication, gate_result_without_a_step
+from .helpers import (
+    FixedMergeSchemaStepApplier,
+    NoRepositoryStatusReader,
+    SchemaStepApplication,
+    gate_result_without_a_step,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Sequence
@@ -152,14 +157,6 @@ class _SignallingCache(MemoryCache):
         result = await super().set(key=key, value=value, expires=expires, not_exists=not_exists)
         self.written.set()
         return result
-
-
-class _NoRepositoryStatusReader(RepositoryBranchSyncStatusReader):
-    def __init__(self) -> None:
-        pass
-
-    async def list_statuses_on_branch(self, branch: Branch) -> list[RepositoryBranchSyncStatus]:
-        return []
 
 
 class _StaticDiffRepository(DiffRepository):
@@ -368,7 +365,10 @@ class _Harness:
             merge_write_blocker=merge_write_blocker,
             merge_start_gate=MergeStartGate(
                 merge_write_blocker=merge_write_blocker,
-                repository_import_guard=RepositoryImportGuard(status_reader=_NoRepositoryStatusReader()),
+                repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
+                schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=False),
+                lock_registry=lock.registry,
+                destination_branch=destination_branch,
             ),
             ipam_diff_parser=ipam_diff_parser or _EmptyIpamDiffParser(),
             diff_repository=_StaticDiffRepository(diff=self.diff),
@@ -434,7 +434,7 @@ class TestMergeChangelogCollection:
 
         # The graph merge ran under protection, and the collection ran after it was lifted.
         assert harness.graph_merger.protection_during_merge == MergeProtection(
-            branch=source_branch.name, state=MergeProtectionState.MERGING
+            branch=source_branch.name, state=MergeProtectionState.MERGING, applies_schema_changes=False
         )
         assert collector.protection_during_collect is None
         assert harness.steps == ["collect_changelogs", "follow_ups", "dispatch_events"]
@@ -1090,7 +1090,7 @@ class TestRecordsOfAFailedMerge:
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
         assert source_branch.status == BranchStatus.MERGING
         assert await harness.merge_write_blocker.get() == MergeProtection(
-            branch=source_branch.name, state=MergeProtectionState.MERGING
+            branch=source_branch.name, state=MergeProtectionState.MERGING, applies_schema_changes=False
         )
 
     async def test_failure_to_close_the_application_keeps_the_error_of_the_merge(
