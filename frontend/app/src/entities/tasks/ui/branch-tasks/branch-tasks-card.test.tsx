@@ -311,7 +311,7 @@ describe("BranchTasksCard", () => {
 
     // THEN
     await expect.element(component.getByText("Task 11", { exact: true })).toBeVisible();
-    expect(new URL(window.location.href).searchParams.get("tasks_page")).toBe("2");
+    await expect.poll(() => new URL(window.location.href).searchParams.get("tasks_page")).toBe("2");
     expect(getBranchTasks).toHaveBeenLastCalledWith(
       { branchName: "feature", offset: 10, limit: 10 },
       { silenceErrors: true }
@@ -339,7 +339,7 @@ describe("BranchTasksCard", () => {
     await expect
       .element(component.getByRole("button", { name: "Page 2" }))
       .toHaveAttribute("aria-current", "page");
-    expect(new URL(window.location.href).searchParams.get("tasks_page")).toBe("2");
+    await expect.poll(() => new URL(window.location.href).searchParams.get("tasks_page")).toBe("2");
   });
 
   test("shows page 1 for a page below 1", async () => {
