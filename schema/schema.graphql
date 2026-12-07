@@ -5651,6 +5651,10 @@ type CoreObjectPermission implements CoreBasePermission & CoreNode {
   """The action this permission grants or denies"""
   action: TextAttribute
   """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttribute
+  """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
   decision: NumberAttribute
@@ -5681,6 +5685,10 @@ input CoreObjectPermissionCreateInput {
   """The action this permission grants or denies"""
   action: TextAttributeCreate
   """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttributeCreate
+  """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
   decision: NumberAttributeCreate
@@ -5710,6 +5718,10 @@ input CoreObjectPermissionUpdateInput {
   """The action this permission grants or denies"""
   action: TextAttributeUpdate
   """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttributeUpdate
+  """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
   decision: NumberAttributeUpdate
@@ -5734,6 +5746,10 @@ type CoreObjectPermissionUpsert {
 input CoreObjectPermissionUpsertInput {
   """The action this permission grants or denies"""
   action: TextAttributeUpdate
+  """
+  The objects of the kind that this permission applies to, by their owners
+  """
+  applies_to: TextAttributeUpdate
   """
   Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches
   """
@@ -24417,6 +24433,12 @@ type Query {
     any__source__id: ID
     any__value: String
     any__values: [String]
+    applies_to__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `ownership` to read the owners of the attribute.")
+    applies_to__isnull: Boolean
+    applies_to__owner__id: ID
+    applies_to__source__id: ID
+    applies_to__value: String
+    applies_to__values: [String]
     decision__is_protected: Boolean @deprecated(reason: "Owners replace `is_protected`. Use `ownership` to read the owners of the attribute.")
     decision__isnull: Boolean
     decision__owner__id: ID
