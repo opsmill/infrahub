@@ -1,0 +1,26 @@
+backend/infrahub/core/migrations/graph/m085_rebase_open_branches_for_schema_changes.py
+  s_e4be6c60570a18::t_e86922152c5c97 1-27
+backend/tests/component/core/migrations/graph/test_085_rebase_open_branches_for_schema_changes.py
+  s_e4be6c60570a18::t_56c414872e9ad4 1-31,33-69
+  s_e4be6c60570a18::t_e86922152c5c97 32
+backend/tests/unit/core/graph/test_graph_version.py
+  s_e4be6c60570a18::t_56c414872e9ad4 3-4,28-32
+backend/infrahub/core/graph/__init__.py
+  s_e4be6c60570a18::t_e86922152c5c97 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9eae41cb7f9c842345a733cbcbfe9449578fbe6",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
