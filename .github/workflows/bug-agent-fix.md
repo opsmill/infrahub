@@ -128,7 +128,7 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-fix.md@main
-source-sha: "c7b1e8378027520f9dd2fb65c42cc9c2546131bb"
+source-sha: "5fe55366bf62e786caf3435b4e34a3816f117892"
 ---
 
 # Bug fixer agent
@@ -220,7 +220,12 @@ comment in that issue's saved bot comments for the root cause + fix strategy.
    Run the profile's `format`/`lint` commands and fix any issues before pushing.
    Stage by name (`git add <path>`), never `git add -A`. Commit with a clear
    message.
-6. **Scope guard**: if the fix would touch a very large number of files or alter a
+6. **Record the change** when the profile's `changelog` is a non-empty command:
+   run it with `<issue_number>` replaced by the bug issue number and
+   `<description>` by one sentence, from the user's point of view, saying what
+   now works (no file names, no jargon). Commit the file it creates, staged by
+   name. When `changelog` is empty or absent, write no fragment.
+7. **Scope guard**: if the fix would touch a very large number of files or alter a
    public API/contract, post a comment explaining the scope, add
    `state/needs-human-fix`, and **STOP** — do not push.
 

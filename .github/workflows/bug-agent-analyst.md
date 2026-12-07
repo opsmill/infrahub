@@ -59,7 +59,7 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-analyst.md@main
-source-sha: "c7b1e8378027520f9dd2fb65c42cc9c2546131bb"
+source-sha: "5fe55366bf62e786caf3435b4e34a3816f117892"
 ---
 
 # Bug analyst agent

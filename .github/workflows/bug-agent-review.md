@@ -115,7 +115,7 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-review.md@main
-source-sha: "c7b1e8378027520f9dd2fb65c42cc9c2546131bb"
+source-sha: "5fe55366bf62e786caf3435b4e34a3816f117892"
 ---
 
 # Bug reviewer agent
@@ -168,9 +168,11 @@ comment saying the markers could not be read and STOP (no verdict).
 - **Fix review**: PR body has `AGENT_FIX_COMPLETE`.
 - If neither marker is present, do nothing and STOP.
 
-**Skip if already approved**: if the current mode already has its approval verdict
-(`TEST_APPROVED` for test mode, `FIX_APPROVED` for fix mode) in a bot comment,
-STOP without posting again.
+**Skip if already approved for this head**: if a bot comment carries the current
+mode's approval verdict (`TEST_APPROVED` for test mode, `FIX_APPROVED` for fix
+mode) **and** its `AGENT_REVIEW_HEAD: <sha>` marker equals the `head_sha` of the
+PR file, STOP without posting again. An approval whose marker names another
+commit, or has no marker, was given for an older head: review the current head.
 
 **Iteration cap**: count `AGENT_REVIEW_ITERATION: <mode>-N` markers for the
 current mode. If **3 or more already exist**, add `state/needs-human-fix` and post
@@ -244,9 +246,11 @@ review). It MUST contain, in order:
    `AGENT_REVIEW_VERDICT: TEST_APPROVED` | `TEST_CHANGES_REQUESTED` |
    `FIX_APPROVED` | `FIX_CHANGES_REQUESTED`. (APPROVED WITH SUGGESTIONS → use the
    APPROVED marker.)
-2. A verdict heading and one section per review dimension (below).
-3. For CHANGES REQUESTED: specific, file+line-referenced, blocking-only requests.
-4. A final `AGENT_REVIEW_ITERATION: <mode>-N` marker, in inline code (N = this mode's iteration:
+2. **Second line** — `AGENT_REVIEW_HEAD: <head_sha>`, in inline code, with the
+   `head_sha` of the PR file: the commit this verdict applies to.
+3. A verdict heading and one section per review dimension (below).
+4. For CHANGES REQUESTED: specific, file+line-referenced, blocking-only requests.
+5. A final `AGENT_REVIEW_ITERATION: <mode>-N` marker, in inline code (N = this mode's iteration:
    1 for the first review, 2 for the second, …).
 
 ### Test-review dimensions
