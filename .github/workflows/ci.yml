@@ -1524,8 +1524,8 @@ jobs:
         uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: instrumentation
-          run: "uv run pytest -vvv backend/tests/benchmark/ --benchmark-verbose --codspeed"
+          mode: simulation
+          run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed"
 
       - name: Run non-intensive benchmarks
         if: |
@@ -1533,5 +1533,5 @@ jobs:
         uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: instrumentation
-          run: "uv run pytest -vvv backend/tests/benchmark/ --benchmark-verbose --codspeed --ignore=backend/tests/benchmark/intensive"
+          mode: simulation
+          run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"

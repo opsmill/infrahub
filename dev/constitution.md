@@ -211,7 +211,7 @@ cost and onboarding time.
   operations over iteration. Use indexes for frequent lookups.
 - **Memory management:** Stream or paginate large result sets. Avoid
   loading entire datasets into memory.
-- **Benchmark tracking:** `pytest-benchmark` with CodSpeed CI for
+- **Benchmark tracking:** `pytest-codspeed` with CodSpeed CI for
   performance regression detection. Query benchmarks in
   `tests/query_benchmark/`.
 - **Frontend performance:** Code splitting, lazy loading, and
