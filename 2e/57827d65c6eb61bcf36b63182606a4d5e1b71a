@@ -1,0 +1,19 @@
+backend/infrahub/branch/tasks.py
+  s_e2203cc1c94e18::t_91fe4b852de6cb 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e57827d65c6eb61bcf36b63182606a4d5e1b71a",
+  "prompts": {},
+  "sessions": {
+    "s_e2203cc1c94e18": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a251de-a10c-7041-9638-c49fa504fbca",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "opsmill-bot <github-bot@opsmill.com>"
+    }
+  }
+}
