@@ -14,6 +14,7 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.protocols import BranchDiffReader
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+from infrahub.core.schema_change.replay.validation_runner import MigrationValidator
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 
 if TYPE_CHECKING:
@@ -26,6 +27,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage
     from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.validators.models.validate_migration import (
+        SchemaValidateMigrationData,
+        SchemaValidatorPathResponseData,
+    )
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
@@ -205,3 +210,20 @@ class FakeBranchDiffReader(BranchDiffReader):
     ) -> list[NodeDiffFieldSummary]:
         self.field_summary_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
         return list(self.field_summaries)
+
+
+class RecordingMigrationValidator(MigrationValidator):
+    """Returns the responses it was built with for the constraints it is asked to validate, and keeps each message."""
+
+    def __init__(self, *, responses: Sequence[SchemaValidatorPathResponseData] = ()) -> None:
+        self.responses = list(responses)
+        self.messages: list[SchemaValidateMigrationData] = []
+
+    async def validate(self, *, message: SchemaValidateMigrationData) -> list[SchemaValidatorPathResponseData]:
+        self.messages.append(message)
+        requested = {(constraint.constraint_name, constraint.path.get_path()) for constraint in message.constraints}
+        return [
+            response
+            for response in self.responses
+            if (response.constraint_name, response.schema_path.get_path()) in requested
+        ]
