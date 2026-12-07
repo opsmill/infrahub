@@ -458,7 +458,7 @@ Default instance label and color, used when no value is saved in the global pref
 
 | Name | Description | Type | Default |
 |------|-------------|------|---------|
-| `INFRAHUB_LICENSE_AGREEMENT` | Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. Infrahub Community ignores it. | string | None |
+| `INFRAHUB_LICENSE_AGREEMENT` | Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. Set it on every API server and task worker, which do not start without it in such an edition, and where `infrahub upgrade` runs. Infrahub Community ignores it. | string | None |
 
 ## Logging
 
