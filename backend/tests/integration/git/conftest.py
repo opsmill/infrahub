@@ -428,16 +428,3 @@ def fast_forward_merges() -> Generator[None]:
     config.SETTINGS.git.use_explicit_merge_commit = False
     yield
     config.SETTINGS.git.use_explicit_merge_commit = original
-
-
-@pytest.fixture
-def import_every_remote_branch() -> Generator[None]:
-    """Import every remote branch, whatever INFRAHUB_GIT_IMPORT_SYNC_BRANCH_NAMES holds in the ambient environment.
-
-    An empty list disables branch-name filtering. Without this, a value exported in the developer's
-    shell leaks into the test process and silently drops the branches the test relies on.
-    """
-    original = config.SETTINGS.git.import_sync_branch_names
-    config.SETTINGS.git.import_sync_branch_names = []
-    yield
-    config.SETTINGS.git.import_sync_branch_names = original
