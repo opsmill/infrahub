@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -9,8 +10,13 @@ from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.exceptions import InitializationError
 from infrahub.execution_priority import bind_execution_priority
-from infrahub.workers.dependencies import build_client
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
+from infrahub.workers.dependencies import build_change_check, build_client, get_change_check
 from infrahub.workflows.constants import WorkflowPriority
+from tests.helpers.dependency_override import override_dependency
+
+if TYPE_CHECKING:
+    from fast_depends import Provider
 
 
 @dataclass
@@ -69,3 +75,25 @@ def test_client_requires_the_internal_address(internal_address: str | None, monk
 
     with pytest.raises(InitializationError):
         build_client()
+
+
+def test_process_has_one_community_change_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
+
+    change_check = get_change_check()
+
+    assert type(change_check) is ChangeCheckCommunity
+    assert get_change_check() is change_check
+
+
+def test_change_check_comes_from_the_override_of_its_builder(
+    monkeypatch: pytest.MonkeyPatch, dependency_provider: Provider
+) -> None:
+    monkeypatch.setattr("infrahub.workers.dependencies._singletons", {})
+    replacement = ChangeCheckCommunity()
+
+    with override_dependency(build_change_check, lambda: replacement, dependency_provider=dependency_provider):
+        overridden = get_change_check()
+
+    assert overridden is replacement
+    assert get_change_check() is not replacement
