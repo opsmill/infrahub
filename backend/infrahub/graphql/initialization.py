@@ -22,6 +22,7 @@ from infrahub.graphql.resolvers.ownership import OwnershipGraphqlResolver
 from infrahub.graphql.resolvers.prefix_utilization import PrefixUtilizationResolver
 from infrahub.graphql.resolvers.single_relationship import SingleRelationshipResolver
 from infrahub.permissions import PermissionManager
+from infrahub.workers.dependencies import get_change_check
 
 if TYPE_CHECKING:
     from graphql import GraphQLSchema
@@ -139,7 +140,11 @@ async def prepare_graphql_params(
     if account_session:
         async with db.start_session(read_only=True) as database:
             permissions = await PermissionManager.load_for_account(
-                db=database, branch=branch, default_branch_name=registry.default_branch, account_session=account_session
+                db=database,
+                branch=branch,
+                default_branch_name=registry.default_branch,
+                account_session=account_session,
+                change_check=get_change_check(),
             )
 
     grouped_attribute_read_policy = GroupedAttributeReadPolicy(database_type=db.db_type)

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Self
 
 from infrahub.core.account import GlobalPermission
 from infrahub.exceptions import PermissionDeniedError
+from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE, PermissionDecisionFlag
 from infrahub.permissions.loader import PermissionLoader
 from infrahub.permissions.resolver import PermissionResolver
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from infrahub.core.account import ObjectPermission
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
+    from infrahub.permissions.change_check.interface import ChangeCheck
 
 __all__ = ["PermissionManager"]
 
@@ -26,10 +28,21 @@ class PermissionManager:
 
     @classmethod
     async def load_for_account(
-        cls, db: InfrahubDatabase, branch: Branch, default_branch_name: str, account_session: AccountSession
+        cls,
+        db: InfrahubDatabase,
+        branch: Branch,
+        default_branch_name: str,
+        account_session: AccountSession,
+        change_check: ChangeCheck | None = None,
     ) -> Self:
+        """Load the permissions of the account that count in this edition.
+
+        Without `change_check`, the rules of Infrahub Community apply.
+        """
         loader = PermissionLoader(account_session=account_session)
-        permissions = await loader.load(db=db, branch=branch)
+        permissions = (change_check or ChangeCheckCommunity()).counted_permissions(
+            permissions=await loader.load(db=db, branch=branch)
+        )
         resolver = PermissionResolver(permissions=permissions, default_branch_name=default_branch_name)
         return cls(account_session=account_session, resolver=resolver)
 
