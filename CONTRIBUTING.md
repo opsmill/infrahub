@@ -24,9 +24,9 @@ CI concludes        ──► reviewer runs → FIX_APPROVED | FIX_CHANGES_REQUE
 
 The pipeline uses a single PR throughout: `/bug-tdd` opens it, `/bug-fix` adds the fix to the same branch. To revise a rejected step, re-run the same command on that PR — `/bug-tdd` after `TEST_CHANGES_REQUESTED`, `/bug-fix` after `FIX_CHANGES_REQUESTED`.
 
-### Running the pipeline on community-reported issues
+### The approval label
 
-Issues from outside contributors must be approved by an OpsMill maintainer before the pipeline can run on them. A maintainer applies the `state/ai-pipeline-ready` label after reviewing the report; once labeled, a maintainer can post `/bug-analyze`. The label must stay on for the duration of the pipeline; the pipeline PR is created with it, which `/bug-fix` requires. The relay accepts commands from owners, members and collaborators only.
+Every bug issue and pipeline PR must carry the `state/ai-pipeline-ready` label before the relay dispatches a command. For issues from outside contributors, an OpsMill maintainer applies it after reviewing the report; once labeled, a maintainer can post `/bug-analyze`. The label must stay on for the duration of the pipeline; the pipeline PR is created with it, which `/bug-fix` requires. The relay accepts commands from owners, members and collaborators only.
 
 ### `/bug-analyze`
 
