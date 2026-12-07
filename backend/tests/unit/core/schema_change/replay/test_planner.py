@@ -5,7 +5,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.schema.attribute_parameters import NumberPoolParameters
+from infrahub.core.schema.attribute_parameters import (
+    NumberAttributeParameters,
+    NumberPoolParameters,
+    TextAttributeParameters,
+)
 from infrahub.core.schema_change.enums import (
     SchemaChangeLeftOutReason,
     SchemaChangeSource,
@@ -1352,6 +1356,56 @@ def test_attribute_added_on_both_sides_that_differs_only_by_a_value_of_its_side_
     assert summarize_steps(plan.default_on_branch) == [left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)]
     assert summarize_steps(plan.branch_on_default) == [
         left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)
+    ]
+
+
+def test_attribute_added_with_another_kind_then_changed_to_the_kind_of_the_other_side_is_compared_with_the_parameters_of_its_last_kind(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    default_branch_changes = side_schema_changes([[ASSET_TAG_TEXT]], first_version=DEFAULT_BRANCH_FIRST_VERSION)
+    branch_changes = side_schema_changes(
+        [[ASSET_TAG_NUMBER], [ASSET_TAG_KIND_TEXT]], first_version=BRANCH_FIRST_VERSION
+    )
+    # Each side gets a cache of its own, and its attribute an ID before any later change, as a stored schema holds it.
+    default_branch_schema = _with_attribute_values(
+        schema=schema_after(
+            schema=equivalence_base_schema.duplicate_with_own_cache(name="main"), schema_changes=default_branch_changes
+        ),
+        kind=DEVICE,
+        attribute_name="asset_tag",
+        values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d31"},
+    )
+    branch_schema_after_the_addition = _with_attribute_values(
+        schema=schema_after(
+            schema=equivalence_base_schema.duplicate_with_own_cache(name="branch"), schema_changes=branch_changes[:1]
+        ),
+        kind=DEVICE,
+        attribute_name="asset_tag",
+        values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d32"},
+    )
+    branch_schema = schema_after(schema=branch_schema_after_the_addition, schema_changes=branch_changes[1:])
+    default_branch_attribute = default_branch_schema.get(name=DEVICE, duplicate=False).get_attribute(name="asset_tag")
+    branch_attribute = branch_schema.get(name=DEVICE, duplicate=False).get_attribute(name="asset_tag")
+    assert (default_branch_attribute.kind, type(default_branch_attribute.parameters)) == (
+        "Text",
+        TextAttributeParameters,
+    )
+    assert (branch_attribute.kind, type(branch_attribute.parameters)) == ("Text", NumberAttributeParameters)
+
+    plan = build_schema_replay_planner().plan(
+        ancestor_schema=equivalence_base_schema,
+        default_branch_schema=default_branch_schema,
+        branch_schema=branch_schema,
+        default_branch_changes=default_branch_changes,
+        branch_changes=branch_changes,
+        resolutions=NO_CONFLICT,
+    )
+
+    assert plan.refusals == []
+    assert summarize_steps(plan.default_on_branch) == [left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)]
+    assert summarize_steps(plan.branch_on_default) == [
+        left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+        left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
     ]
 
 

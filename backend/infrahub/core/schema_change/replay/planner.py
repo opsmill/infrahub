@@ -9,6 +9,7 @@ from infrahub.core.constants.schema import (
     SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS,
     USED_BY_PROPERTY,
 )
+from infrahub.core.schema.attribute_schema import AttributeSchema, get_attribute_schema_class_for_kind
 from infrahub.core.schema_change.applier import ATTRIBUTE_KIND_KEY
 from infrahub.core.schema_change.constants import SCHEMA_PROPERTY_PATH_SEPARATOR
 from infrahub.core.schema_change.enums import (
@@ -785,14 +786,30 @@ class SchemaReplayPlanner:
         return f"Both branches add {target.description} with different values of: {', '.join(differing_properties)}."
 
     def _definition(self, *, schema: SchemaBranch, key: SchemaElementKey) -> dict[str, JsonValue]:
-        """Return the processed definition of a kind or an element, empty when the schema does not hold it."""
+        """Return the processed definition of a kind or an element, empty when the schema does not hold it.
+
+        Each attribute has the parameters of its kind, as a schema read from the database holds them: a schema in
+        memory keeps the parameters of the first kind of an attribute whose kind was changed.
+        """
         if not self._holds_kind(schema=schema, kind=key.kind):
             return {}
         node = schema.get(name=key.kind, duplicate=False)
         if key.section is None or key.name is None:
-            return node.model_dump(mode="json")
+            definition: dict[str, JsonValue] = node.model_dump(mode="json")
+            definition[SchemaOperationSection.ATTRIBUTES.value] = [
+                self._attribute_definition(attribute=attribute) for attribute in node.attributes
+            ]
+            return definition
         element = find_element(node=node, section=key.section, name=key.name)
-        return {} if element is None else element.model_dump(mode="json")
+        if element is None:
+            return {}
+        if isinstance(element, AttributeSchema):
+            return self._attribute_definition(attribute=element)
+        return element.model_dump(mode="json")
+
+    def _attribute_definition(self, *, attribute: AttributeSchema) -> dict[str, JsonValue]:
+        attribute_class = get_attribute_schema_class_for_kind(kind=attribute.kind)
+        return attribute_class.model_validate(attribute.model_dump()).model_dump(mode="json")
 
     def _differing_properties(self, *, definition: dict[str, JsonValue], other: dict[str, JsonValue]) -> list[str]:
         """Return the properties whose values differ between two definitions, without the values that only one side sets."""
