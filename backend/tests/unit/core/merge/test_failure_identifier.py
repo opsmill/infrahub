@@ -16,6 +16,7 @@ from infrahub.services.component import InfrahubComponent
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
+from tests.unit.core.merge.helpers import RecordingMergeApplicationStore
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -111,6 +112,7 @@ async def test_should_mark_as_failed_merge(case: IsFailedMergeCase) -> None:
         merge_write_blocker=MergeWriteBlocker(cache=cache),
         default_branch=Branch(name="main", status=BranchStatus.OPEN, branched_from=Timestamp().to_string()),
         grace_period_seconds=GRACE_PERIOD_SECONDS,
+        merge_applications=RecordingMergeApplicationStore(order=[]),
     )
 
     merge_started_at = (

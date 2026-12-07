@@ -74,6 +74,7 @@ def build_identifier(
         merge_write_blocker=MergeWriteBlocker(cache=cache),
         default_branch=default_branch,
         grace_period_seconds=grace_period_seconds,
+        merge_applications=build_merge_application_repository(db=db),
     )
 
 

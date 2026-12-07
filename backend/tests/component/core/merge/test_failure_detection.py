@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.components import ComponentType
 from infrahub.core.branch import Branch
@@ -10,11 +12,19 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.services.component import InfrahubComponent
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
+from tests.component.core.schema_change.helpers import (
+    MigrationRecordSeed,
+    SeededStepParent,
+    StepSeed,
+    read_schema_change_records,
+    seed_application_with_steps,
+)
 from tests.helpers.log import find_logged_event
 
 if TYPE_CHECKING:
@@ -24,6 +34,7 @@ DEAD_WORKER = "dead-worker"
 # Shorter than the 600s head start given to merging_branch_for_10m, longer than the zero-age branch in the
 # within-grace test.
 GRACE_PERIOD_SECONDS = 180
+WORKER_STOPPED_TEXT = "The worker that ran the merge stopped before the merge ended."
 
 
 def _lock_token(worker_id: str) -> str:
@@ -56,6 +67,7 @@ class TestFailureDetection:
             merge_write_blocker=MergeWriteBlocker(cache=cache),
             default_branch=default_branch,
             grace_period_seconds=GRACE_PERIOD_SECONDS,
+            merge_applications=build_merge_application_repository(db=db),
         )
 
     @pytest.fixture
@@ -144,3 +156,153 @@ class TestFailureDetection:
         assert await recovery.scan() is None
         reloaded = await Branch.get_by_name(db=db, name=merging_branch_for_10m.name)
         assert reloaded.status == BranchStatus.MERGE_FAILED
+
+
+@dataclass(frozen=True)
+class DeadMergeApplicationCase:
+    name: str
+    status: str
+    step_statuses: list[str]
+    """The status of each step of the application when the worker stopped; each step has one migration record."""
+
+    migration_statuses: list[str]
+    expected_status: str
+    expected_error: str | None
+    expected_step_statuses: list[str]
+    expected_migration_statuses: list[str]
+
+
+DEAD_MERGE_APPLICATION_CASES: list[DeadMergeApplicationCase] = [
+    DeadMergeApplicationCase(
+        name="worker_stopped_during_a_step",
+        status="running",
+        step_statuses=["applied", "running", "waiting"],
+        migration_statuses=["applied", "running", "waiting"],
+        expected_status="failed",
+        expected_error=WORKER_STOPPED_TEXT,
+        expected_step_statuses=["applied", "failed", "not_reached"],
+        expected_migration_statuses=["applied", "failed", "cancelled"],
+    ),
+    DeadMergeApplicationCase(
+        name="worker_stopped_after_the_schema_changes_were_written_on_the_default_branch",
+        status="applied",
+        step_statuses=["applied", "applied", "applied"],
+        migration_statuses=["applied", "applied", "applied"],
+        expected_status="failed",
+        expected_error=WORKER_STOPPED_TEXT,
+        expected_step_statuses=["applied", "applied", "applied"],
+        expected_migration_statuses=["applied", "applied", "applied"],
+    ),
+    DeadMergeApplicationCase(
+        name="application_that_the_checks_before_the_merge_refused_is_left_as_it_is",
+        status="refused",
+        step_statuses=["not_reached", "not_reached", "not_reached"],
+        migration_statuses=["waiting", "waiting", "waiting"],
+        expected_status="refused",
+        expected_error=None,
+        expected_step_statuses=["not_reached", "not_reached", "not_reached"],
+        expected_migration_statuses=["waiting", "waiting", "waiting"],
+    ),
+]
+
+
+class TestApplicationOfADeadMerge:
+    """Detection sets the application of the merge that it flags to failed, and no other application."""
+
+    @pytest.fixture
+    async def cache(self) -> MemoryCache:
+        return MemoryCache()
+
+    @pytest.fixture
+    async def component(self, db: InfrahubDatabase, cache: MemoryCache, default_branch: Branch) -> InfrahubComponent:
+        component = InfrahubComponent(
+            cache=cache, db=db, message_bus=BusRecorder(), component_type=ComponentType.API_SERVER
+        )
+        await component.refresh_heartbeat()
+        return component
+
+    async def _seed_merge(
+        self, db: InfrahubDatabase, default_branch: Branch, source_branch: str, case: DeadMergeApplicationCase, at: str
+    ) -> SeededStepParent:
+        return await seed_application_with_steps(
+            db=db,
+            branch=default_branch.name,
+            application_type="merge",
+            status=case.status,
+            at=Timestamp(at),
+            source_branch=source_branch,
+            steps=[
+                StepSeed(
+                    direction="branch_on_default",
+                    status=step_status,
+                    schema_change_id=None,
+                    source_schema_change_id=str(UUIDT()),
+                    migrations=[MigrationRecordSeed(field_name="color", status=migration_status)],
+                )
+                for step_status, migration_status in zip(case.step_statuses, case.migration_statuses, strict=True)
+            ],
+        )
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in DEAD_MERGE_APPLICATION_CASES])
+    async def test_application_of_the_flagged_merge_is_failed_and_an_earlier_one_of_the_same_branch_name_is_unchanged(
+        self,
+        db: InfrahubDatabase,
+        cache: MemoryCache,
+        component: InfrahubComponent,
+        default_branch: Branch,
+        case: DeadMergeApplicationCase,
+    ) -> None:
+        branch = Branch(
+            name="dead-merge",
+            status=BranchStatus.MERGING,
+            branched_from=Timestamp().to_string(),
+            merge_started_at=Timestamp().add(seconds=-600).to_string(),
+        )
+        await branch.save(db=db)
+        assert branch.merge_started_at is not None
+        earlier_merge = await seed_application_with_steps(
+            db=db,
+            branch=default_branch.name,
+            application_type="merge",
+            status="applied",
+            at=Timestamp(branch.merge_started_at).add(seconds=-3600),
+            source_branch=branch.name,
+            steps=[
+                StepSeed(
+                    direction="branch_on_default",
+                    status="applied",
+                    schema_change_id=None,
+                    source_schema_change_id=str(UUIDT()),
+                    migrations=[MigrationRecordSeed(field_name="color", status="applied")],
+                )
+            ],
+        )
+        dead_merge = await self._seed_merge(
+            db=db, default_branch=default_branch, source_branch=branch.name, case=case, at=branch.merge_started_at
+        )
+        records_before = await read_schema_change_records(db=db)
+        await cache.set(MERGE_LOCK_KEY, _lock_token(DEAD_WORKER))
+        identifier = MergeFailureIdentifier(
+            db=db,
+            cache=cache,
+            component=component,
+            merge_write_blocker=MergeWriteBlocker(cache=cache),
+            default_branch=default_branch,
+            grace_period_seconds=GRACE_PERIOD_SECONDS,
+            merge_applications=build_merge_application_repository(db=db),
+        )
+
+        assert await identifier.scan() == branch.name
+
+        records = await read_schema_change_records(db=db)
+        application = records[dead_merge.id].properties
+        assert application["status"] == case.expected_status
+        assert application.get("error") == case.expected_error
+        assert [records[step.id].properties["status"] for step in dead_merge.steps] == case.expected_step_statuses
+        assert [
+            records[step.migration_ids[0]].properties["status"] for step in dead_merge.steps
+        ] == case.expected_migration_statuses
+        assert {uuid: records[uuid] for uuid in earlier_merge.record_ids} == {
+            uuid: records_before[uuid] for uuid in earlier_merge.record_ids
+        }
+        assert (await Branch.get_by_name(db=db, name=branch.name)).status == BranchStatus.MERGE_FAILED

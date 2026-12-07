@@ -102,6 +102,7 @@ async def recover_cmd(
 
         cache = await get_cache()
         component = await get_component()
+        merge_applications = build_merge_application_repository(db=db)
         merge_write_blocker = MergeWriteBlocker(cache=cache)
         default_branch = await Branch.get_by_name(db=db, name=registry.default_branch)
 
@@ -122,6 +123,7 @@ async def recover_cmd(
             merge_write_blocker=merge_write_blocker,
             default_branch=default_branch,
             grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
+            merge_applications=merge_applications,
         )
         recoverer = MergeFailureRecoverer(
             db=db,
@@ -133,7 +135,7 @@ async def recover_cmd(
             schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=schema_manager),
             lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
             diff_locker=DiffLocker(),
-            merge_applications=build_merge_application_repository(db=db),
+            merge_applications=merge_applications,
         )
 
         preview = await recoverer.preview(force=force, branch_name=branch)

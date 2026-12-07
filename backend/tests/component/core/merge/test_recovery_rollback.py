@@ -18,6 +18,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.failure_recoverer import RecoveryOutcome
+from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.models import SchemaBranchHash
@@ -46,7 +47,7 @@ from tests.component.core.schema_change.helpers import (
 )
 from tests.helpers.db_validation import count_branch_edges_at, get_node_metadata
 
-from .conftest import FailAtBranchResetRecoverer, build_recovery
+from .conftest import FailAtBranchResetRecoverer, build_identifier, build_recovery
 from .helpers import (
     SCHEMA_VERTEX_KINDS,
     WIDGET_KIND,
@@ -70,7 +71,10 @@ if TYPE_CHECKING:
 USER_ID = "7c1f0e9b-52a4-4d6e-b0c8-3f9a1d2e4b75"
 BRANCH_WITH_TWO_SCHEMA_CHANGES = "widget-finish"
 SCHEMA_CHANGE_HAS_STEP = "SCHEMA_CHANGE_HAS_STEP"
+DEAD_WORKER = "dead-worker"
 GLOBAL_EDGES_OF_THE_SECOND_STEP = 3
+ROLLED_BACK_BY_THE_RECOVERY_TEXT = "The merge did not end, and the merge recovery rolled it back."
+WORKER_STOPPED_TEXT = "The worker that ran the merge stopped before the merge ended."
 
 
 class _MidMergeFailingDiffMerger(DiffMerger):
@@ -539,6 +543,9 @@ class StoppedMergeCase:
     step_statuses_when_stopped: list[SchemaChangeStepStatus]
     schema_changes_written_on_the_default_branch: int
     step_statuses_after_the_recovery: list[SchemaChangeStepStatus]
+    error_after_the_recovery: str
+    detected: bool = False
+    """Whether the detection of a dead merge flags the branch before the recovery; the recovery is forced otherwise."""
 
 
 STOPPED_MERGE_CASES: list[StoppedMergeCase] = [
@@ -549,6 +556,7 @@ STOPPED_MERGE_CASES: list[StoppedMergeCase] = [
         step_statuses_when_stopped=[SchemaChangeStepStatus.APPLIED, SchemaChangeStepStatus.RUNNING],
         schema_changes_written_on_the_default_branch=0,
         step_statuses_after_the_recovery=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.FAILED],
+        error_after_the_recovery=ROLLED_BACK_BY_THE_RECOVERY_TEXT,
     ),
     StoppedMergeCase(
         name="worker_stops_after_the_schema_changes_are_written_on_the_default_branch",
@@ -557,6 +565,17 @@ STOPPED_MERGE_CASES: list[StoppedMergeCase] = [
         step_statuses_when_stopped=[SchemaChangeStepStatus.APPLIED, SchemaChangeStepStatus.APPLIED],
         schema_changes_written_on_the_default_branch=2,
         step_statuses_after_the_recovery=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.ROLLED_BACK],
+        error_after_the_recovery=ROLLED_BACK_BY_THE_RECOVERY_TEXT,
+    ),
+    StoppedMergeCase(
+        name="dead_merge_is_detected_after_the_schema_changes_are_written_on_the_default_branch",
+        stop_at=stop_the_worker_at(fail_after_the_write_of_the_copies),
+        application_status_when_stopped=SchemaChangeApplicationStatus.APPLIED,
+        step_statuses_when_stopped=[SchemaChangeStepStatus.APPLIED, SchemaChangeStepStatus.APPLIED],
+        schema_changes_written_on_the_default_branch=2,
+        step_statuses_after_the_recovery=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.ROLLED_BACK],
+        error_after_the_recovery=WORKER_STOPPED_TEXT,
+        detected=True,
     ),
 ]
 
@@ -668,6 +687,22 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
             == case.schema_changes_written_on_the_default_branch
         )
 
+        if case.detected:
+            await stopped.cache.set(MERGE_LOCK_KEY, f"{Timestamp().to_string()}::{DEAD_WORKER}")
+            detection = build_identifier(
+                db=db,
+                cache=stopped.cache,
+                component=stopped.component,
+                default_branch=default_branch,
+                grace_period_seconds=0,
+            )
+            assert await detection.scan() == BRANCH_WITH_TWO_SCHEMA_CHANGES
+            detected_application = await merge_applications.get_merge_application(
+                source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
+            )
+            assert detected_application is not None
+            assert detected_application.application.status is SchemaChangeApplicationStatus.FAILED
+
         recovery = build_recovery(
             db=db,
             cache=stopped.cache,
@@ -675,7 +710,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
             default_branch=default_branch,
             schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
         )
-        report = await recovery.recover(force=True)
+        report = await recovery.recover(force=not case.detected)
 
         assert report.outcome is RecoveryOutcome.RECOVERED
         assert report.branch == BRANCH_WITH_TWO_SCHEMA_CHANGES
@@ -686,6 +721,7 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
         )
         assert recovered_application is not None
         assert recovered_application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK
+        assert recovered_application.application.error == case.error_after_the_recovery
         assert [step.status for step in recovered_application.steps] == case.step_statuses_after_the_recovery
         records_after = await read_schema_change_records(db=db)
         schema_changes_after = {uuid for uuid, record in records_after.items() if record.label == "SchemaChange"}
