@@ -65,6 +65,7 @@ from infrahub.core.regeneration.predicates import (
     transform_changed,
 )
 from infrahub.core.regeneration.profiles import SchemaProfileExpander
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.checks_runner import run_checks_and_update_validator
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
@@ -632,6 +633,9 @@ async def _get_proposed_change_schema_integrity_constraints(
 
     for node_diff in diff_summary:
         node_kind = node_diff["kind"]
+        if node_kind in INTERNAL_SCHEMA_NODE_KINDS:
+            # A merge applies the schema changes of the branch in place of the schema vertices of its diff.
+            continue
         if node_kind not in node_diff_field_summary_map:
             node_diff_field_summary_map[node_kind] = NodeDiffFieldSummary(kind=node_kind)
         field_summary = node_diff_field_summary_map[node_kind]
