@@ -27,23 +27,31 @@ function MenuItemIcon({ item }: { item: MenuItem }) {
   return <SidebarMenuItemAvatar name={item.label} />;
 }
 
-// A path of "/" would match every page, so it never opens a group.
-const isCurrentPage = (itemPath: string, pathname: string) => {
-  const itemPathname = (itemPath.split(/[?#]/)[0] ?? "").replace(/\/+$/, "");
-  return itemPathname !== "" && matchPath({ path: itemPathname, end: false }, pathname) !== null;
-};
+function isPageUnderPath(path: string, pathname: string) {
+  const [pathWithoutQuery = ""] = path.split(/[?#]/);
+  const itemPathname = pathWithoutQuery.replace(/\/+$/, "");
+  // A path of "/" would match every page, so it never opens a group.
+  if (itemPathname === "") return false;
 
-const holdsCurrentPage = (item: MenuItem, pathname: string): boolean =>
-  isCurrentPage(item.path, pathname) ||
-  (item.children ?? []).some((child) => holdsCurrentPage(child, pathname));
+  return matchPath({ path: itemPathname, end: false }, pathname) !== null;
+}
 
-const getDefaultExpandedKeys = (items: MenuItem[], pathname: string): string[] =>
-  items.flatMap((item) => {
+function holdsCurrentPage(item: MenuItem, pathname: string): boolean {
+  return (
+    isPageUnderPath(item.path, pathname) ||
+    (item.children ?? []).some((child) => holdsCurrentPage(child, pathname))
+  );
+}
+
+function getDefaultExpandedKeys(items: MenuItem[], pathname: string): string[] {
+  return items.flatMap((item) => {
     if (!item.children?.length) return [];
+
     const nestedKeys = getDefaultExpandedKeys(item.children, pathname);
-    const isExpanded = item.collapsed !== true || holdsCurrentPage(item, pathname);
-    return isExpanded ? [item.identifier, ...nestedKeys] : nestedKeys;
+    const startsExpanded = !item.collapsed || holdsCurrentPage(item, pathname);
+    return startsExpanded ? [item.identifier, ...nestedKeys] : nestedKeys;
   });
+}
 
 // Each level is pushed (level + 1) * 18px past its parent, plus the 1px guide line of every level above.
 const nestedIndentPx = (depth: number) => (18 * depth * (depth + 1)) / 2 + depth;
