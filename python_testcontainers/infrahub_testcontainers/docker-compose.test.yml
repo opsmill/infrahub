@@ -11,6 +11,7 @@ x-ci-labels: &ci-labels
 
 services:
   message-queue:
+    profiles: ["rabbitmq"]
     image: ${MESSAGE_QUEUE_DOCKER_IMAGE:-rabbitmq:4.2.1-management}
     restart: unless-stopped
     environment:
@@ -240,6 +241,8 @@ services:
         condition: service_healthy
       message-queue:
         condition: service_healthy
+        # Compose rejects a dependency on a service whose profile is not enabled unless it is optional.
+        required: false
       cache:
         condition: service_healthy
       task-manager:
