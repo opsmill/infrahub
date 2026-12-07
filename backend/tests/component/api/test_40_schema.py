@@ -918,7 +918,7 @@ async def test_schema_check_reserved_suffix_relationship(
 @pytest.fixture
 def client_acting_on_the_schema_lock(
     client: TestClient,
-) -> Generator[Callable[[SchemaLockAction], TestClient], None, None]:
+) -> Generator[Callable[[SchemaLockAction], TestClient]]:
     """Start the client, and return a function that makes its requests run an action when they wait for the schema lock.
 
     The application replaces the lock registry when it starts, so the acting registry is installed afterwards.
