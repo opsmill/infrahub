@@ -1,1 +1,1 @@
-The login page shows the edition of the instance, "Community Edition" or "Enterprise Edition", under the Infrahub logo, so users can tell which edition they are signing in to.
+Added the edition of the instance, "Community Edition" or "Enterprise Edition", under the Infrahub logo on the login page, so that users can tell which edition an instance runs before they sign in.

@@ -55,6 +55,7 @@ describe("LoginPage", () => {
     const component = await render(<LoginPage />);
 
     // THEN
+    await expect.element(component.getByText(label)).toBeVisible();
     const edition = component.getByText(label).element();
     expect(edition.previousElementSibling?.tagName.toLowerCase()).toBe("svg");
   });
