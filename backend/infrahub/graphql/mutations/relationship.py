@@ -45,6 +45,7 @@ from infrahub.profiles.submission import submit_profile_refresh
 from infrahub.utils import log_exception_guard
 
 from ..types import RelatedNodeInput
+from .main import run_change_check
 from .profile import PROFILE_PEER_RELATIONSHIP_NAMES
 
 if TYPE_CHECKING:
@@ -225,6 +226,32 @@ async def _enrich_source_changelog(
         node_changelog.hfid = source.get_materialized_hfid()
 
 
+async def _check_relationship_change(
+    db: InfrahubDatabase,
+    graphql_context: GraphqlContext,
+    node_changelog: NodeChangelog,
+    relationship_name: str,
+    peers: dict[str, Node],
+) -> None:
+    """Refuse the links that the mutation added or removed when the change check refuses one of them.
+
+    Raises:
+        ChangeRefusedError: When the change check refuses one item or more.
+
+    """
+    await run_change_check(
+        db=db,
+        branch=graphql_context.branch,
+        permissions=graphql_context.permissions,
+        collect=lambda collector: collector.node_change(
+            changelog=node_changelog,
+            fields=[relationship_name],
+            action=PermissionAction.UPDATE,
+            peer_kinds={peer_id: peer.get_kind() for peer_id, peer in peers.items()},
+        ),
+    )
+
+
 class RelationshipAdd(Mutation):
     class Arguments:
         data = RelationshipNodesInput(required=True)
@@ -295,6 +322,13 @@ class RelationshipAdd(Mutation):
                         )
                     added_peer_ids.add(rel.get_peer_id())
                     relationship_modified = True
+            await _check_relationship_change(
+                db=db,
+                graphql_context=graphql_context,
+                node_changelog=node_changelog,
+                relationship_name=relationship_name,
+                peers=nodes,
+            )
 
             # peers that need to have their profile source cleared
             profile_sourced_peers = [peer for peer in existing_peers.values() if peer.is_from_profile]
@@ -402,6 +436,13 @@ class RelationshipRemove(Mutation):
                     node_changelog.delete_relationship(relationship=rel)
                     await rel.delete(db=db, user_id=graphql_context.assigned_user_id)
                     relationship_modified = True
+            await _check_relationship_change(
+                db=db,
+                graphql_context=graphql_context,
+                node_changelog=node_changelog,
+                relationship_name=relationship_name,
+                peers=nodes,
+            )
 
             # remaining peers that need to have their profile source cleared
             profile_sourced_peers = [

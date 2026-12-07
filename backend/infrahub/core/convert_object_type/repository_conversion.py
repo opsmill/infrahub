@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from infrahub_sdk.convert_object_type import ConversionFieldInput
 
     from infrahub.core.branch import Branch
+    from infrahub.core.manager import BeforeDelete
+    from infrahub.core.node.create import AfterSave
     from infrahub.core.schema import NodeSchema
     from infrahub.database import InfrahubDatabase
     from infrahub.git.writeback.ports import DeliveryStatePort
@@ -36,11 +38,15 @@ async def convert_repository_type(
     repository_post_creator: RepositoryFinalizer,
     delivery_state: DeliveryStatePort,
     user_id: str = SYSTEM_USER_ID,
+    before_delete: BeforeDelete | None = None,
+    change_check: AfterSave | None = None,
 ) -> Node:
     """Delete the node and return the new created one. If creation fails, the node is not deleted, and raise an error.
 
     An extra check is performed on input node peers relationships to make sure they are still valid.
-    `user_id` is the user of the write of the owner states that the new repository takes.
+    `user_id` is the user of the write of the owner states that the new repository takes. `before_delete` runs with
+    the repository before it is deleted, and `change_check` runs after the new repository and its owner states are
+    saved, both in the transaction of the conversion.
 
     Raises:
         ValidationError: The mapping sets a read-only attribute of the target kind.
@@ -99,6 +105,8 @@ async def convert_repository_type(
                     branch=branch,
                     db=dbt,
                     user_id=user_id,
+                    before_delete=before_delete,
+                    change_check=change_check,
                 )
 
                 for user_validator in user_validators:

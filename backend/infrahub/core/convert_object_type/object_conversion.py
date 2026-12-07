@@ -23,7 +23,9 @@ from infrahub.workers.dependencies import get_message_bus
 if TYPE_CHECKING:
     from infrahub_sdk.convert_object_type import ConversionFieldInput, ConversionFieldValue
 
+    from infrahub.core.manager import BeforeDelete
     from infrahub.core.node import Node
+    from infrahub.core.node.create import AfterSave
     from infrahub.database import InfrahubDatabase
 
 
@@ -129,8 +131,14 @@ async def convert_and_validate_object_type(
     branch: Branch,
     db: InfrahubDatabase,
     user_id: str = SYSTEM_USER_ID,
+    before_delete: BeforeDelete | None = None,
+    change_check: AfterSave | None = None,
 ) -> Node:
-    """Convert the node in one transaction, and check the relationships of its peers."""
+    """Convert the node in one transaction, and check the relationships of its peers.
+
+    `before_delete` runs with the node before it is deleted, and `change_check` runs after the new node and its owner
+    states are saved, both in that transaction.
+    """
     async with db.start_transaction() as dbt:
         timestamp_before_conversion = Timestamp()
         new_node = await convert_object_type(
@@ -140,6 +148,8 @@ async def convert_and_validate_object_type(
             branch=branch,
             db=dbt,
             user_id=user_id,
+            before_delete=before_delete,
+            change_check=change_check,
         )
         await validate_conversion(
             deleted_node=node, branch=branch, db=dbt, timestamp_before_conversion=timestamp_before_conversion
@@ -197,11 +207,15 @@ async def convert_object_type(
     branch: Branch,
     db: InfrahubDatabase,
     user_id: str = SYSTEM_USER_ID,
+    before_delete: BeforeDelete | None = None,
+    change_check: AfterSave | None = None,
 ) -> Node:
     """Delete the node and return the new created one. If creation fails, the node is not deleted, and raise an error.
 
     An extra check is performed on input node peers relationships to make sure they are still valid.
     The new node takes the owner states of the node. `user_id` is the user of the write of these states.
+    `before_delete` runs with the node before it is deleted, and `change_check` runs after the new node and its owner
+    states are saved.
 
     Raises:
         ValueError: When the node schema is not a `NodeSchema`, when deletion does not return exactly one node,
@@ -220,7 +234,9 @@ async def convert_object_type(
 
     # Delete the node, so we delete relationships with peers as well, which might temporarily break cardinality constraints
     # but they should be restored when creating the new node.
-    deleted_nodes = await NodeManager.delete(db=db, branch=branch, nodes=[node], cascade_delete=False)
+    deleted_nodes = await NodeManager.delete(
+        db=db, branch=branch, nodes=[node], cascade_delete=False, before_delete=before_delete
+    )
     if len(deleted_nodes) != 1:
         raise ValueError(f"Deleted {len(deleted_nodes)} nodes instead of 1")
 
@@ -251,6 +267,7 @@ async def convert_object_type(
         branch=branch,
         schema=target_schema,
         owner_write=OwnerStatesWrite(owner_states=owner_states, user_id=user_id),
+        change_check=change_check,
     )
 
     # The converted node gets a new id, so its pool reservations must move to that id.
