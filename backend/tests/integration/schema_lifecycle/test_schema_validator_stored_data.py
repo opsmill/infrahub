@@ -357,8 +357,8 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch.name})
 
         assert [error["message"] for error in exc.value.errors] == [
-            f"Attribute-level 'number' constraint violation on schema '{GADGET_KIND}'."
-            f" Node ({GADGET_KIND}: {gadget.id}) is not compliant. The error relates to field count=8."
+            "Schema change 'testinggadget_count_update' (version 1): attribute.parameters.max_value.update on "
+            f"schema/{GADGET_KIND}/count/parameters.max_value failed for 1 node"
         ]
 
         assert _number_parameters(_registry_attribute(GADGET_KIND, "count", default_branch.name)).max_value == 10
@@ -389,10 +389,10 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
             await _create(db=db, kind=BADGE_KIND, branch=default_branch, name=f"badge-{index}", code="B-1")
             for index in (1, 2)
         ]
-        label = await _create(db=db, kind=LABEL_KIND, branch=default_branch, name="label-1")
-        plug = await _create(db=db, kind=PLUG_KIND, branch=default_branch, name="plug-1")
-        chip = await _create(db=db, kind=CHIP_KIND, branch=default_branch, name="chip-1", code="abc")
-        switch = await _create(db=db, kind=SWITCH_KIND, branch=default_branch, name="switch-1", level="high")
+        await _create(db=db, kind=LABEL_KIND, branch=default_branch, name="label-1")
+        await _create(db=db, kind=PLUG_KIND, branch=default_branch, name="plug-1")
+        await _create(db=db, kind=CHIP_KIND, branch=default_branch, name="chip-1", code="abc")
+        await _create(db=db, kind=SWITCH_KIND, branch=default_branch, name="switch-1", level="high")
         pool = await client.create(
             kind=InfrahubKind.NUMBERPOOL,
             name=PORT_POOL_NAME,
@@ -407,28 +407,19 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
         with pytest.raises(GraphQLError) as exc:
             await client.execute_graphql(query=BRANCH_MERGE_MUTATION, variables={"branch": branch.name})
 
+        schema_change = "Schema change 'testingbadge_code_update_and_6_more' (version 1)"
         assert len(exc.value.errors) == 1
-        assert sorted(exc.value.errors[0]["message"].split(",\n")) == sorted(
+        assert sorted(exc.value.errors[0]["message"].split("\n")) == sorted(
             [
-                *(
-                    f"Attribute-level 'unique' constraint violation on schema '{BADGE_KIND}'."
-                    f" Node ({BADGE_KIND}: {badge.id}) is not compliant. The error relates to field code='B-1'."
-                    for badge in badges
-                ),
-                *(
-                    f"Node-level 'uniqueness_constraints' constraint violation on schema '{BADGE_KIND}'."
-                    f" Node ({BADGE_KIND}: {badge.id}) is not compliant. The error relates to field code.value='B-1'."
-                    for badge in badges
-                ),
-                f"Attribute-level 'optional' constraint violation on schema '{LABEL_KIND}'."
-                f" Node ({LABEL_KIND}: {label.id}) is not compliant.",
-                f"Node-level 'attribute' constraint violation on schema '{PLUG_KIND}'."
-                f" Node ({PLUG_KIND}: {plug.id}) is not compliant.",
-                f"'number_pool.scope' constraint violation on schema '{InfrahubKind.NUMBERPOOL}'."
-                f" Node ({PORT_POOL_NAME}) is not compliant. The error relates to field role='pool {PORT_POOL_NAME}"
-                f" divides its numbers by {PORT_KIND}.role; a scope element must stay required'.",
-                REGEX_REFUSAL.format(node_id=chip.id),
-                ENUM_REFUSAL.format(kind=SWITCH_KIND, node_id=switch.id),
+                f"{schema_change}: attribute.unique.update on schema/{BADGE_KIND}/code/unique failed for 2 nodes",
+                f"{schema_change}: node.uniqueness_constraints.update on schema/{BADGE_KIND}/uniqueness_constraints"
+                " failed for 2 nodes",
+                f"{schema_change}: attribute.optional.update on schema/{LABEL_KIND}/text/optional failed for 1 node",
+                f"{schema_change}: node.attribute.add on schema/{PLUG_KIND}/voltage failed for 1 node",
+                f"{schema_change}: attribute.optional.update on schema/{PORT_KIND}/role/optional failed for 1 node",
+                f"{schema_change}: attribute.parameters.regex.update on schema/{CHIP_KIND}/code/parameters.regex"
+                " failed for 1 node",
+                f"{schema_change}: attribute.enum.update on schema/{SWITCH_KIND}/level/enum failed for 1 node",
             ]
         )
         await _assert_branch_open(db=db, branch=branch)
