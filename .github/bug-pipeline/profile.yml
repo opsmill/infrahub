@@ -25,7 +25,7 @@ profile:
   runners:
     - suite: backend-unit
       framework: pytest
-      command_hint: uv run pytest <path>::<TestClass>::<test_name> -x -v
+      command_hint: uv run pytest <path>::<test_name> -x -v (prefix ::<TestClass> for a method)
     - suite: frontend-unit
       framework: vitest
       command_hint: cd frontend/app && pnpm run test <path>
