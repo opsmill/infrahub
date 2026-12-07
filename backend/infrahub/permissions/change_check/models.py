@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from infrahub.core.constants import PermissionAction
+    from infrahub.permissions.constants import BranchRelativePermissionDecision
+
+type LinkSide = Literal["source", "peer"]
+
+
+@dataclass(frozen=True)
+class ItemChange:
+    """One node, or one attribute or relationship of a node, that the user creates, updates or deletes."""
+
+    node_id: str
+    kind: str
+    action: PermissionAction
+    field: str | None = None
+    """None for the whole node."""
+
+
+@dataclass(frozen=True)
+class LinkEnd:
+    node_id: str
+    kind: str
+    field: str | None = None
+    """None when the kind of the node declares no relationship for the link."""
+
+
+@dataclass(frozen=True)
+class LinkChange:
+    """One link that the user adds or removes."""
+
+    identifier: str
+    source: LinkEnd
+    """The end that the mutation names."""
+
+    peer: LinkEnd
+
+
+@dataclass(frozen=True)
+class OwnerChange:
+    """The user changes the owners of a node, or of the attribute or relationship that `field` names."""
+
+    node_id: str
+    kind: str
+    field: str | None = None
+
+
+@dataclass(frozen=True)
+class MoveChange:
+    """The node gets another parent to inherit owners from."""
+
+    node_id: str
+    kind: str
+    old_parent_id: str | None
+    new_parent_id: str | None
+
+
+@dataclass(frozen=True)
+class ChangeSet:
+    """What one mutation changes: only what the user sent, and only what the write changed."""
+
+    items: tuple[ItemChange, ...] = ()
+    links: tuple[LinkChange, ...] = ()
+    owner_changes: tuple[OwnerChange, ...] = ()
+    moves: tuple[MoveChange, ...] = ()
+    created_node_ids: tuple[str, ...] = ()
+    cascade_node_ids: tuple[str, ...] = ()
+    """The nodes that a delete removes besides the nodes that the user named."""
+
+    @property
+    def is_empty(self) -> bool:
+        return self == ChangeSet()
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """One item of a change set that the change check refuses, with the reason."""
+
+    node_id: str
+    kind: str
+    action: PermissionAction
+    message: str
+    node_label: str | None = None
+    field: str | None = None
+    """None when the whole node is refused."""
+
+    side: LinkSide | None = None
+    """The end of a link that is refused, when the item is one end of a link."""
+
+    data: Mapping[str, Any] | None = None
+    """Details that the response gives next to the reason."""
+
+
+@dataclass(frozen=True)
+class ItemPermissions:
+    """What an account can do to one node and to its attributes and relationships."""
+
+    node_id: str
+    update: BranchRelativePermissionDecision
+    delete: BranchRelativePermissionDecision
+    hand_over: BranchRelativePermissionDecision
+    """The decision for a change of the owners of the node."""
+
+    fields: Mapping[str, BranchRelativePermissionDecision]
+    """The decision for an update of each attribute and relationship, by name."""
