@@ -24,9 +24,9 @@ In an edition of Infrahub that requires accepting the license agreement, Infrahu
 | Field | Description |
 |-------|-------------|
 | `status` | The license status when the snapshot was taken: `valid`, `invalid`, or `unknown` when the status could not be determined |
-| `kind` | The kind of license situation, such as `evaluation`; `null` when the edition sets none |
+| `kind` | A name for the license situation, such as an evaluation; `null` when the edition sets none |
 | `starts_at` | The first instant of the current evaluation or license, as ISO 8601 text in UTC; `null` when there is none |
-| `ends_at` | The first instant after it, as ISO 8601 text in UTC; `null` when there is none |
+| `ends_at` | The instant the current evaluation or license ends, as ISO 8601 text in UTC; `null` when there is none |
 
 ## Viewing stored snapshots
 

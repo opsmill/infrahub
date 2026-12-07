@@ -2274,7 +2274,8 @@ class LicenseSettings(BaseSettings):
         default=None,
         description=(
             "Accepted value of the Infrahub license agreement, for an edition of Infrahub that requires one. "
-            "Infrahub Community ignores it."
+            "Set it on every API server and task worker, which do not start without it in such an edition, and "
+            "where `infrahub upgrade` runs. Infrahub Community ignores it."
         ),
     )
 

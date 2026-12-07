@@ -7,6 +7,11 @@ from enum import StrEnum
 ENDS_AT_PLACEHOLDER = "{ends_at}"
 
 
+def _require_optional_text(owner: str, field_name: str, value: object) -> None:
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{owner} '{field_name}' must be text or None, got {value!r}")
+
+
 class LicenseValidity(StrEnum):
     """Whether the license of a deployment is valid; only a replacing license service reports `valid` or `invalid`."""
 
@@ -28,6 +33,8 @@ class BannerLink:
     href: str
 
     def __post_init__(self) -> None:
+        if not isinstance(self.label, str) or not isinstance(self.href, str):
+            raise ValueError(f"License banner link must have a text label and address, got {self!r}")
         if not self.label.strip() or not self.href.strip():
             raise ValueError(f"License banner link must have a label and an address, got {self!r}")
 
@@ -44,6 +51,9 @@ class Banner:
     def __post_init__(self) -> None:
         # The dataclass is frozen, so normalizing a field has to bypass its own __setattr__.
         object.__setattr__(self, "audience", BannerAudience(self.audience))
+        _require_optional_text(owner="License banner", field_name="message", value=self.message)
+        if self.link is not None and not isinstance(self.link, BannerLink):
+            raise ValueError(f"License banner 'link' must be a BannerLink or None, got {self.link!r}")
         if self.audience is not BannerAudience.NONE and not (self.message and self.message.strip()):
             raise ValueError(f"License banner for audience '{self.audience}' must have a message")
 
@@ -78,6 +88,10 @@ class LicenseStatus:
     def __post_init__(self) -> None:
         # A replacing service may pass plain text; converting it here rejects an unknown value inside the service call.
         object.__setattr__(self, "status", LicenseValidity(self.status))
+        _require_optional_text(owner="License status", field_name="kind", value=self.kind)
+        _require_optional_text(owner="License status", field_name="label", value=self.label)
+        if not isinstance(self.banner, Banner):
+            raise ValueError(f"License status 'banner' must be a Banner, got {self.banner!r}")
         for field_name in _DATETIME_FIELDS:
             value = getattr(self, field_name)
             if value is None:

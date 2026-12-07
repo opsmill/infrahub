@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -103,3 +104,63 @@ def test_banner_message_with_the_end_placeholder_requires_an_end() -> None:
         LicenseStatus(status=LicenseValidity.INVALID, banner=banner)
 
     assert LicenseStatus(status=LicenseValidity.INVALID, ends_at=ENDS_AT, banner=banner).banner == banner
+
+
+@dataclass
+class WrongTypeCase:
+    name: str
+    model: type[LicenseStatus | Banner | BannerLink]
+    plain: dict[str, Any]
+    expected_message: str
+
+
+WRONG_TYPE_CASES = [
+    WrongTypeCase(
+        name="kind_not_text",
+        model=LicenseStatus,
+        plain={"status": "valid", "kind": 5},
+        expected_message="License status 'kind' must be text or None, got 5",
+    ),
+    WrongTypeCase(
+        name="label_not_text",
+        model=LicenseStatus,
+        plain={"status": "valid", "label": ["Evaluation"]},
+        expected_message="License status 'label' must be text or None, got ['Evaluation']",
+    ),
+    WrongTypeCase(
+        name="banner_not_a_banner",
+        model=LicenseStatus,
+        plain={"status": "valid", "banner": {"audience": "none"}},
+        expected_message="License status 'banner' must be a Banner, got {'audience': 'none'}",
+    ),
+    WrongTypeCase(
+        name="message_not_text",
+        model=Banner,
+        plain={"audience": "all_users", "message": 1},
+        expected_message="License banner 'message' must be text or None, got 1",
+    ),
+    WrongTypeCase(
+        name="link_not_a_link",
+        model=Banner,
+        plain={
+            "audience": "all_users",
+            "message": "Ended",
+            "link": {"label": "Contact", "href": "https://example.com"},
+        },
+        expected_message=(
+            "License banner 'link' must be a BannerLink or None, got {'label': 'Contact', 'href': 'https://example.com'}"
+        ),
+    ),
+    WrongTypeCase(
+        name="link_address_not_text",
+        model=BannerLink,
+        plain={"label": "Contact", "href": None},
+        expected_message="License banner link must have a text label and address, got BannerLink(label='Contact', href=None)",
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in WRONG_TYPE_CASES])
+def test_a_field_of_the_wrong_type_is_rejected(case: WrongTypeCase) -> None:
+    with pytest.raises(ValueError, match=rf"^{re.escape(case.expected_message)}$"):
+        case.model(**case.plain)
