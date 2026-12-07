@@ -33,14 +33,8 @@ def markdownlint(context: Context) -> None:
 
 @task
 def vale(context: Context) -> None:
-    """Run vale to validate the release notes."""
-    has_vale = check_if_command_available(context=context, command_name="vale")
-
-    if not has_vale:
-        print("Warning, Vale is not installed")
-        return
-
-    exec_cmd = "vale $(find ./changelog ./docs/docs/release-notes/infrahub -type f \\( -name '*.mdx' -o -name '*.md' \\)) CHANGELOG.md"
+    """Run Vale on tracked changelog fragments and release notes."""
+    exec_cmd = "prek run vale --directory changelog --directory docs/docs/release-notes/infrahub"
     print(" - [release] Lint release files with vale")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)

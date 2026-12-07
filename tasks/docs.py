@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from invoke import Context, task
 from pydantic_settings import EnvSettingsSource
 
-from .utils import ESCAPED_REPO_PATH, check_if_command_available
+from .utils import ESCAPED_REPO_PATH
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -123,14 +123,8 @@ def serve(context: Context) -> None:
 
 @task
 def vale(context: Context) -> None:
-    """Run vale to validate the documentation."""
-    has_vale = check_if_command_available(context=context, command_name="vale")
-
-    if not has_vale:
-        print("Warning, Vale is not installed")
-        return
-
-    exec_cmd = "vale $(find ./docs -type f \\( -name '*.mdx' -o -name '*.md' \\) -not -path './docs/node_modules/*')"
+    """Run Vale on tracked documentation files."""
+    exec_cmd = "prek run vale --directory docs"
     print(" - [docs] Lint docs with vale")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
@@ -162,7 +156,7 @@ def format(context: Context) -> None:
 
 @task
 def lint(context: Context) -> None:
-    """Run all documentation linters (markdownlint, vale)."""
+    """Run rumdl and Vale on the documentation."""
     markdownlint(context)
     vale(context)
 

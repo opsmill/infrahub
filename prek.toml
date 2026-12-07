@@ -118,3 +118,13 @@ types = ["file"]
 files = { glob = ["changelog/*.md"] }
 args = ["--no-cache"]
 stages = ["manual"]
+
+[[repos]]
+repo = "https://github.com/vale-cli/vale"
+rev = "v3.12.0"
+
+[[repos.hooks]]
+id = "vale"
+files = { glob = ["docs/**/*.md", "docs/**/*.mdx", "changelog/**/*.md", "changelog/**/*.mdx"] }
+exclude = { glob = ["docs/node_modules/**"] }
+args = ["--config=.vale.ini"]

@@ -330,9 +330,9 @@ Everything else (~XX% of the lines changed) is verbatim from the source legacy f
 uv run invoke docs.lint
 ```
 
-This runs both markdownlint and Vale. **Both must pass** — Vale (documentation style) failures block CI in the `validate-documentation-style` check. Fix every error reported before committing. Warnings are not blocking but should be triaged: if a warning is in NEW content, fix it; if it's in pre-existing content unrelated to this PR, leave it.
+This runs rumdl and Vale through prek. Both checks run in the CI `lint` job. Fix errors before committing. Fix warnings in new content and leave unrelated pre-existing warnings alone.
 
-> **Verify each lint tool actually ran** — don't infer from a clean wrapper exit. Some tools silently skip if not installed — `uv run invoke docs.lint` exits 0 even when Vale didn't run because the binary is missing. Run `which vale` first, or look for Vale's per-file output. Markdownlint passing ≠ Vale ran.
+> Check the hook output for both rumdl and Vale. Prek reports when no tracked files match a hook.
 
 If Vale isn't installed locally, install it first — `brew install vale` on macOS, or download from https://github.com/errata-ai/vale/releases. Don't skip Vale checks; CI will catch what you missed and you'll have to push fix-up commits.
 
