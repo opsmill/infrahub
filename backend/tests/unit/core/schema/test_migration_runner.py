@@ -10,6 +10,7 @@ from infrahub.context import BranchContext, InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.migrations.schema.models import SchemaApplyMigrationData
+from infrahub.core.migrations.schema.node_scope import BranchDiffNodesScope, MigrationNodeScope
 from infrahub.core.models import SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
@@ -24,6 +25,7 @@ USER_ID = "4d0c7e2a-6b19-4f3e-8a52-c1d9e7f30b64"
 STEP_ID = "c81f4a26-7e59-4d03-b6a2-5f9e1d3c8b47"
 MIGRATION_ERROR = "The migration node.attribute.add failed on 2 nodes"
 MIGRATION_AT = "2026-03-04T05:06:07.123456Z"
+EARLIER_STEP_AT = "2026-03-04T05:06:01.000000Z"
 
 
 @dataclass(frozen=True)
@@ -34,9 +36,13 @@ class RunInput:
     at: Timestamp
     migrations: list[SchemaUpdateMigrationInfo]
     context: InfrahubContext
+    node_scope: MigrationNodeScope | None
+    operation_ats: list[Timestamp]
 
 
-def _build_run_input() -> RunInput:
+def _build_run_input(
+    node_scope: MigrationNodeScope | None = None, operation_ats: list[Timestamp] | None = None
+) -> RunInput:
     return RunInput(
         branch=Branch(name=BRANCH_NAME),
         origin_schema=SchemaBranch(cache={}, name=BRANCH_NAME),
@@ -52,6 +58,8 @@ def _build_run_input() -> RunInput:
             branch=BranchContext(name=BRANCH_NAME),
             account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID),
         ),
+        node_scope=node_scope,
+        operation_ats=operation_ats or [],
     )
 
 
@@ -67,6 +75,8 @@ async def _run(
         context=context,
         user_id=USER_ID,
         step_id=step_id,
+        node_scope=run_input.node_scope,
+        operation_ats=run_input.operation_ats,
     )
 
 
@@ -74,11 +84,23 @@ async def _run(
 class StepCase:
     name: str
     step_id: str | None
+    node_scope: MigrationNodeScope | None
+    operation_ats: list[Timestamp]
 
 
 STEP_CASES = [
-    StepCase(name="migrations_that_report_to_a_step", step_id=STEP_ID),
-    StepCase(name="migrations_that_report_to_no_step", step_id=None),
+    StepCase(
+        name="migrations_that_report_to_a_step_with_a_node_scope_and_an_earlier_timestamp",
+        step_id=STEP_ID,
+        node_scope=BranchDiffNodesScope(diff_branch=BRANCH_NAME),
+        operation_ats=[Timestamp(EARLIER_STEP_AT)],
+    ),
+    StepCase(
+        name="migrations_that_report_to_no_step_and_run_on_every_node",
+        step_id=None,
+        node_scope=None,
+        operation_ats=[],
+    ),
 ]
 
 
@@ -87,7 +109,7 @@ async def test_workflow_run_executes_the_migration_workflow_once_and_returns_its
     workflow = ExecutionRecordingWorkflow()
     workflow.execute_results[SCHEMA_APPLY_MIGRATION.name] = [MIGRATION_ERROR]
     runner = SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow)
-    run_input = _build_run_input()
+    run_input = _build_run_input(node_scope=test_case.node_scope, operation_ats=test_case.operation_ats)
 
     result = await _run(runner=runner, run_input=run_input, context=run_input.context, step_id=test_case.step_id)
 
@@ -105,6 +127,8 @@ async def test_workflow_run_executes_the_migration_workflow_once_and_returns_its
         message.at.to_string(),
         message.user_id,
         message.step_id,
+        message.node_scope,
+        message.operation_ats,
     ) == (
         run_input.branch,
         run_input.origin_schema,
@@ -113,6 +137,8 @@ async def test_workflow_run_executes_the_migration_workflow_once_and_returns_its
         MIGRATION_AT,
         USER_ID,
         test_case.step_id,
+        test_case.node_scope,
+        test_case.operation_ats,
     )
 
 

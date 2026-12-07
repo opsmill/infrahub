@@ -8,8 +8,11 @@ from infrahub.core.migrations.schema.tasks import schema_apply_migrations
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
@@ -60,6 +63,8 @@ class SchemaUpdateMigrationRunner:
         context: InfrahubContext | None,
         user_id: str,
         step_id: str | None,
+        node_scope: MigrationNodeScope | None,
+        operation_ats: Sequence[Timestamp],
     ) -> tuple[list[str], Exception | None]:
         """Run the migrations and return their error messages and the exception that they raised, if any.
 
@@ -72,6 +77,9 @@ class SchemaUpdateMigrationRunner:
             context: Context of the request, which the `WORKFLOW` executor needs
             user_id: User ID for every write of the migrations
             step_id: The step that the migrations report to, or None when they report to none
+            node_scope: The nodes that the migrations run on, or None to run them on every node
+            operation_ats: Timestamps of the earlier writes of the same operation, whose vertices keep their
+                previous metadata
 
         Raises:
             RuntimeError: When the executor is `WORKFLOW` and the context is missing.
@@ -85,6 +93,8 @@ class SchemaUpdateMigrationRunner:
             at=at,
             user_id=user_id,
             step_id=step_id,
+            node_scope=node_scope,
+            operation_ats=list(operation_ats),
         )
         if self.executor is MigrationExecutor.WORKFLOW:
             return await self._run_via_workflow(apply_migration_data=apply_migration_data, context=context)

@@ -10,9 +10,11 @@ from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     import logging
+    from collections.abc import Sequence
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaBranchHash, SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.rollback import GraphRollbacker
     from infrahub.core.schema.manager import SchemaManager
@@ -99,6 +101,8 @@ class SchemaUpdateCoordinator:
         manage_rollback: bool = True,
         step_id: str | None,
         final_step: SchemaUpdateFinalStep | None = None,
+        node_scope: MigrationNodeScope | None = None,
+        operation_ats: Sequence[Timestamp] = (),
     ) -> str:
         """Execute the schema update with migrations and rollback on failure.
 
@@ -123,6 +127,10 @@ class SchemaUpdateCoordinator:
             step_id: The step of a schema application that the migrations report to, or None when they report to none
             final_step: Runs after the schema is saved and the migrations succeed; when it raises, the update
                 is rolled back like a failed migration
+            node_scope: The nodes that the migrations run on, or None to run them on every node; the schema
+                is saved whatever the scope
+            operation_ats: Timestamps of the earlier writes of the same operation, whose vertices keep their
+                previous metadata when the migrations change them; the schema save does not read them
 
         Returns:
             The updated schema hash
@@ -177,6 +185,8 @@ class SchemaUpdateCoordinator:
                 context=context,
                 user_id=user_id,
                 step_id=step_id,
+                node_scope=node_scope,
+                operation_ats=operation_ats,
             )
 
             if error_msgs or exception is not None:
