@@ -1,5 +1,8 @@
 import asyncio
+import logging
+import os
 import re
+from collections.abc import Generator
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,13 +15,16 @@ from prefect.deployments import arun_deployment
 from pydantic import ValidationError
 
 from infrahub import __version__ as infrahub_version
+from infrahub import config
 from infrahub.core.branch import Branch
 from infrahub.database import InfrahubDatabase
 from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.startup import LicenseAgreementNotAcceptedError
 from infrahub.tasks.dummy import DUMMY_FLOW, DUMMY_FLOW_BROKEN, DummyInput, DummyOutput
+from infrahub.workers import dependencies
 from infrahub.workers.dependencies import build_license_service
 from infrahub.workers.infrahub_async import (
+    DEFAULT_TASK_LOGGERS,
     WORKER_DEFAULT_RESULT_STORAGE_BLOCK,
     WORKER_QUERY_SECONDS,
     InfrahubWorkerAsync,
@@ -34,6 +40,31 @@ NOT_ACCEPTED_MESSAGE = (
     "The Infrahub license agreement is not accepted. Set INFRAHUB_LICENSE_AGREEMENT to an accepted value "
     "on every API server and task worker; they do not start without it."
 )
+
+
+# Loggers whose level the worker setup sets for the whole process.
+WORKER_SETUP_LOGGERS = ("websockets", "httpx", "httpcore", "neo4j", "aio_pika", "aiormq", "git")
+GIT_TERMINAL_PROMPT = "GIT_TERMINAL_PROMPT"
+
+
+@pytest.fixture
+def restore_worker_process_state() -> Generator[None]:
+    """Restore the logger levels and handlers, the environment and the singletons that a worker setup changes."""
+    names = [*WORKER_SETUP_LOGGERS, *config.SETTINGS.workflow.extra_loggers, *DEFAULT_TASK_LOGGERS]
+    saved_loggers = {name: (logging.getLogger(name).level, list(logging.getLogger(name).handlers)) for name in names}
+    saved_prompt = os.environ.get(GIT_TERMINAL_PROMPT)
+    saved_singletons = dict(dependencies._singletons)
+    yield
+    for name, (level, handlers) in saved_loggers.items():
+        logger = logging.getLogger(name)
+        logger.setLevel(level)
+        logger.handlers[:] = handlers
+    if saved_prompt is None:
+        os.environ.pop(GIT_TERMINAL_PROMPT, None)
+    else:
+        os.environ[GIT_TERMINAL_PROMPT] = saved_prompt
+    dependencies._singletons.clear()
+    dependencies._singletons.update(saved_singletons)
 
 
 class TestWorker(TestWorkerInfrahubAsync):
@@ -156,6 +187,7 @@ class TestWorker(TestWorkerInfrahubAsync):
         work_pool: WorkPool,
         git_global_config_env_setting: None,
         dependency_provider: Provider,
+        restore_worker_process_state: None,
     ) -> None:
         service = RecordingLicenseService(status=LicenseStatus(status=LicenseValidity.VALID))
         worker = InfrahubWorkerAsync(work_pool_name=work_pool.name)
@@ -175,6 +207,7 @@ class TestWorker(TestWorkerInfrahubAsync):
         client: InfrahubClient,
         work_pool: WorkPool,
         dependency_provider: Provider,
+        restore_worker_process_state: None,
     ) -> None:
         service = RecordingLicenseService(
             status=LicenseStatus(status=LicenseValidity.VALID),

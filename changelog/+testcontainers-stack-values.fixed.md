@@ -1,0 +1,1 @@
+Fixed `infrahub-testcontainers` reusing the settings of an earlier test stack in the same process: a Community stack created after an Infrahub Enterprise stack started the Enterprise image and its worker type.

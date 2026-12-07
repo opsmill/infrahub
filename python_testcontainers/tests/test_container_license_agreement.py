@@ -19,8 +19,6 @@ LICENSE_AGREEMENT_ERROR = (
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The env file is built from a module-level map that each call updates in place.
-    monkeypatch.setattr(container, "PROJECT_ENV_VARIABLES", dict(container.PROJECT_ENV_VARIABLES))
     for name in (
         "INFRAHUB_TESTING_ENTERPRISE",
         "INFRAHUB_TESTING_LICENSE_AGREEMENT",
@@ -97,3 +95,31 @@ def test_later_stack_without_license_agreement_does_not_reuse_an_earlier_value(
 
     assert read_env_file(first)["INFRAHUB_TESTING_LICENSE_AGREEMENT"] == "accepted-value"
     assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in read_env_file(second)
+
+
+def test_later_community_stack_does_not_reuse_the_enterprise_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    defaults = dict(container.PROJECT_ENV_VARIABLES)
+    enterprise, community = tmp_path / "enterprise", tmp_path / "community"
+    enterprise.mkdir()
+    community.mkdir()
+    monkeypatch.setenv("INFRAHUB_TESTING_ENTERPRISE", "1")
+    monkeypatch.setenv("INFRAHUB_TESTING_LICENSE_AGREEMENT", "accepted-value")
+    InfrahubDockerCompose.init(directory=enterprise, version="1.0.0")
+    monkeypatch.delenv("INFRAHUB_TESTING_ENTERPRISE")
+    monkeypatch.delenv("INFRAHUB_TESTING_LICENSE_AGREEMENT")
+
+    InfrahubDockerCompose.init(directory=community, version="2.0.0")
+
+    community_env = read_env_file(community)
+    shared_names = (
+        "INFRAHUB_TESTING_DOCKER_IMAGE",
+        "INFRAHUB_TESTING_DOCKER_ENTRYPOINT",
+        "INFRAHUB_TESTING_WORKFLOW_DEFAULT_WORKER_TYPE",
+        "NEO4J_DOCKER_IMAGE",
+    )
+    assert {name: community_env[name] for name in shared_names} == {name: defaults[name] for name in shared_names}
+    assert community_env["INFRAHUB_TESTING_IMAGE_VERSION"] == "2.0.0"
+    assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in community_env
+    assert defaults == container.PROJECT_ENV_VARIABLES

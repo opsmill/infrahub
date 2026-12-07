@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 from testcontainers.core.config import testcontainers_config
 
-from infrahub_testcontainers import container
 from infrahub_testcontainers.container import InfrahubDockerCompose
 from infrahub_testcontainers.reaper import ComposeProjectReaper
 
@@ -111,8 +110,6 @@ class BrokerCase:
     ids=lambda case: case.name,
 )
 def test_env_file_selects_the_broker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: BrokerCase) -> None:
-    # Creating the env file records the image version in the module-level variables, so each case gets its own copy.
-    monkeypatch.setattr(container, "PROJECT_ENV_VARIABLES", dict(container.PROJECT_ENV_VARIABLES))
     for name in ("INFRAHUB_TESTING_BROKER_DRIVER", "INFRAHUB_TESTING_BROKER_ADDRESS"):
         monkeypatch.delenv(name, raising=False)
     for name, value in case.environment.items():
@@ -160,7 +157,6 @@ CLUSTER_DATABASE_LIMITS = {"INFRAHUB_TESTING_DB_CPU_LIMIT": "0.0", "INFRAHUB_TES
 def test_stack_starts_rabbitmq_only_for_the_rabbitmq_driver(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: BrokerServicesCase
 ) -> None:
-    monkeypatch.setattr(container, "PROJECT_ENV_VARIABLES", dict(container.PROJECT_ENV_VARIABLES))
     for name in ("INFRAHUB_TESTING_BROKER_DRIVER", "INFRAHUB_TESTING_BROKER_ADDRESS", "COMPOSE_PROFILES"):
         monkeypatch.delenv(name, raising=False)
     for name, value in case.environment.items():
