@@ -13,7 +13,7 @@ from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
 from infrahub.core.schema.definitions.internal import generic_schema, node_schema, relationship_schema
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
+from infrahub.core.schema_change.replay.name_mover import OwnSideNames, SchemaOperationNameMover
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     RELATIONSHIPS,
@@ -636,3 +636,149 @@ def test_a_moved_operation_without_a_value_still_has_no_value(equivalence_base_s
     assert moved.element_name == "vendor"
     assert moved.has_value is False
     assert moved.has_previous_value is False
+
+
+OPTIC = "TestingOptic"
+
+
+@dataclass
+class BothSidesRenamedCase:
+    name: str
+    own_schema_changes: list[list[SchemaOperation]]
+    schema_change_version: int
+    """The version of the schema change of the own side that holds the operation."""
+
+    other_schema_changes: list[list[SchemaOperation]]
+    operation: SchemaOperation
+    expected: SchemaOperation
+
+
+BOTH_SIDES_RENAMED_CASES: list[BothSidesRenamedCase] = [
+    BothSidesRenamedCase(
+        name="own_side_renamed_the_kind_and_the_other_side_renamed_its_attribute",
+        own_schema_changes=[
+            [rename_kind(kind=SFP, namespace="Testing", name="Optic")],
+            [
+                set_element_property(
+                    kind=OPTIC, section=ATTRIBUTES, name="serial_number", property_name="label", value="Serial"
+                )
+            ],
+        ],
+        schema_change_version=2,
+        other_schema_changes=[[rename_element(kind=SFP, section=ATTRIBUTES, name="serial_number", new_name="serial")]],
+        operation=set_element_property(
+            kind=OPTIC, section=ATTRIBUTES, name="serial_number", property_name="label", value="Serial"
+        ),
+        expected=set_element_property(
+            kind=OPTIC, section=ATTRIBUTES, name="serial", property_name="label", value="Serial"
+        ),
+    ),
+    BothSidesRenamedCase(
+        name="own_side_renamed_the_attribute_and_the_other_side_renamed_its_kind",
+        own_schema_changes=[
+            [rename_element(kind=SFP, section=ATTRIBUTES, name="serial_number", new_name="serial")],
+            [set_element_property(kind=SFP, section=ATTRIBUTES, name="serial", property_name="label", value="Serial")],
+        ],
+        schema_change_version=2,
+        other_schema_changes=[[rename_kind(kind=SFP, namespace="Testing", name="Transceiver")]],
+        operation=set_element_property(
+            kind=SFP, section=ATTRIBUTES, name="serial", property_name="label", value="Serial"
+        ),
+        expected=set_element_property(
+            kind=TRANSCEIVER, section=ATTRIBUTES, name="serial", property_name="label", value="Serial"
+        ),
+    ),
+    BothSidesRenamedCase(
+        name="removal_of_an_attribute_that_the_other_side_renamed_on_a_kind_that_the_own_side_renamed",
+        own_schema_changes=[
+            [rename_kind(kind=SFP, namespace="Testing", name="Optic")],
+            [remove_element(kind=OPTIC, section=ATTRIBUTES, name="serial_number")],
+        ],
+        schema_change_version=2,
+        other_schema_changes=[[rename_element(kind=SFP, section=ATTRIBUTES, name="serial_number", new_name="serial")]],
+        operation=remove_element(kind=OPTIC, section=ATTRIBUTES, name="serial_number"),
+        expected=remove_element(kind=OPTIC, section=ATTRIBUTES, name="serial"),
+    ),
+    BothSidesRenamedCase(
+        name="value_that_names_a_kind_by_the_name_that_its_own_schema_change_gave_it",
+        own_schema_changes=[
+            [
+                rename_kind(kind=SFP, namespace="Testing", name="Optic"),
+                set_element_property(
+                    kind=PHYSICAL_INTERFACE, section=RELATIONSHIPS, name="sfp", property_name="peer", value=OPTIC
+                ),
+            ],
+        ],
+        schema_change_version=1,
+        other_schema_changes=[[rename_kind(kind=SFP, namespace="Testing", name="Transceiver")]],
+        operation=set_element_property(
+            kind=PHYSICAL_INTERFACE, section=RELATIONSHIPS, name="sfp", property_name="peer", value=OPTIC
+        ),
+        expected=set_element_property(
+            kind=PHYSICAL_INTERFACE, section=RELATIONSHIPS, name="sfp", property_name="peer", value=TRANSCEIVER
+        ),
+    ),
+    BothSidesRenamedCase(
+        name="path_that_names_an_attribute_by_the_name_that_its_own_schema_change_gave_it",
+        own_schema_changes=[
+            [
+                rename_element(kind=SFP, section=ATTRIBUTES, name="serial_number", new_name="serial"),
+                set_kind_property(
+                    kind=SFP, property_name="human_friendly_id", value=["phys_type__value", "serial__value"]
+                ),
+            ],
+        ],
+        schema_change_version=1,
+        other_schema_changes=[[rename_element(kind=SFP, section=ATTRIBUTES, name="serial_number", new_name="sn")]],
+        operation=set_kind_property(
+            kind=SFP, property_name="human_friendly_id", value=["phys_type__value", "serial__value"]
+        ),
+        expected=set_kind_property(
+            kind=SFP, property_name="human_friendly_id", value=["phys_type__value", "sn__value"]
+        ),
+    ),
+    BothSidesRenamedCase(
+        name="element_that_the_own_side_added_under_a_name_that_the_other_side_renamed",
+        own_schema_changes=[
+            [remove_element(kind=SFP, section=ATTRIBUTES, name="serial_number")],
+            [add_element(kind=SFP, section=ATTRIBUTES, definition={"name": "serial_number", "kind": "Number"})],
+            [
+                set_element_property(
+                    kind=SFP, section=ATTRIBUTES, name="serial_number", property_name="label", value="Serial"
+                )
+            ],
+        ],
+        schema_change_version=3,
+        other_schema_changes=[[rename_element(kind=SFP, section=ATTRIBUTES, name="serial_number", new_name="serial")]],
+        operation=set_element_property(
+            kind=SFP, section=ATTRIBUTES, name="serial_number", property_name="label", value="Serial"
+        ),
+        expected=set_element_property(
+            kind=SFP, section=ATTRIBUTES, name="serial_number", property_name="label", value="Serial"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BOTH_SIDES_RENAMED_CASES])
+def test_an_operation_named_by_its_own_side_takes_the_other_side_name_of_each_part_that_the_other_side_renamed(
+    test_case: BothSidesRenamedCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    own_lineage = build_lineage(*test_case.own_schema_changes)
+    schema_change_id = f"schema-change-{test_case.schema_change_version}"
+    is_last = test_case.schema_change_version == len(test_case.own_schema_changes)
+    own_names = OwnSideNames(
+        before=own_lineage.before(schema_change_id=schema_change_id),
+        after=own_lineage
+        if is_last
+        else own_lineage.before(schema_change_id=f"schema-change-{test_case.schema_change_version + 1}"),
+    )
+
+    moved = SchemaOperationNameMover().move(
+        operations=[test_case.operation],
+        lineage=build_lineage(*test_case.other_schema_changes),
+        ancestor_schema=equivalence_base_schema,
+        own_names=own_names,
+    )
+
+    assert moved == [test_case.expected]
