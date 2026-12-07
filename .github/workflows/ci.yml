@@ -25,7 +25,6 @@ env:
   VMAGENT_PORT: 0
   PYTEST_XDIST_WORKER_COUNT: 4
   INFRAHUB_USE_TEST_CONTAINERS: 1
-  # Only the testcontainers stacks read this variable, so the backend test suites keep running the adapter tests of both drivers.
   INFRAHUB_TESTING_BROKER_DRIVER: "redis"
   VALE_VERSION: "3.12.0"
   GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
