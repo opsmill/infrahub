@@ -554,6 +554,22 @@ REFUSAL_BLOCKS_TEST_CASES: list[RefusalBlocksTestCase] = [
         ),
     ),
     RefusalBlocksTestCase(
+        name="a_response_with_an_error_and_no_violation_gives_its_line_and_the_error",
+        responses=[
+            SchemaValidatorPathResponseData(
+                constraint_name=UNIQUE_ATTRIBUTE,
+                schema_path=SERIAL_UNIQUE_PATH,
+                error="The checker could not read the nodes",
+            ),
+            response(name=UNIQUENESS_CONSTRAINTS, path=DEVICE_CONSTRAINTS_PATH, messages=[]),
+        ],
+        expected_refusal=(
+            "attribute.unique.update on InfraDevice.serial failed. "
+            "Cause: the change of 'unique' on the attribute 'serial' of InfraDevice.\n"
+            "The checker could not read the nodes"
+        ),
+    ),
+    RefusalBlocksTestCase(
         name="no_refusal_when_no_response_holds_a_violation",
         responses=[
             response(name=UNIQUE_ATTRIBUTE, path=SERIAL_UNIQUE_PATH, messages=[]),

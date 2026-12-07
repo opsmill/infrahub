@@ -67,7 +67,7 @@ from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
+from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_NODE_ID, SchemaValidateMigrationData
 from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.branch_action import (
@@ -232,7 +232,7 @@ async def _validate_rebase_constraints(
     """Check the constraints, reading the default branch's current data for ``current_data_constraints``.
 
     Raises:
-        ValidationError: When a node violates one of the constraints.
+        ValidationError: When a node violates one of the constraints, or when the validation of one of them raised.
 
     """
     responses: list[SchemaValidatorPathResponseData] = []
@@ -245,11 +245,18 @@ async def _validate_rebase_constraints(
                     )
                 )
             )
-    error_messages = [
-        f"{violation.message} for constraint {response.constraint_name} {response.schema_path.field_name} {response.schema_path.property_name} and node {violation.node_id} {violation.node_kind}"  # noqa: E501
-        for response in responses
-        for violation in response.violations
-    ]
+    error_messages: list[str] = []
+    for response in responses:
+        path = response.schema_path
+        constraint = f"constraint {response.constraint_name} {path.field_name} {path.property_name}"
+        if response.error is not None:
+            error_messages.append(
+                f"{response.error} for {constraint} and node {VALIDATION_ERROR_NODE_ID} {path.schema_kind}"
+            )
+        error_messages.extend(
+            f"{violation.message} for {constraint} and node {violation.node_id} {violation.node_kind}"
+            for violation in response.violations
+        )
     if error_messages:
         raise ValidationError(",\n".join(error_messages))
 

@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.diff.model.diff import SchemaConflict
 from infrahub.core.diff.model.path import BranchTrackingId
-from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
+from infrahub.core.validators.model import SchemaViolation
+from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_NODE_ID, SchemaValidateMigrationData
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -16,7 +17,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.validators.constraint_merge import ConstraintInfoMerger
     from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
-    from infrahub.core.validators.model import SchemaViolation
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 
     MigrationValidator = Callable[[SchemaValidateMigrationData], Awaitable[list[SchemaValidatorPathResponseData]]]
@@ -64,11 +64,25 @@ def build_merge_constraint_result(
     A violation on a field that has a diff conflict reflects the pre-resolution cross-branch state; the
     conflict resolution applied during the merge reconciles that field, so flagging it here would be a
     spurious (and non-resolvable) violation and it is skipped.
+
+    A validation that raised gives one violation, on the kind of its schema path and with its error as the message.
     """
     result = MergeConstraintValidationResult()
     for response in responses:
         field_name = response.schema_path.field_name
-        for violation in response.violations:
+        violations = response.violations
+        if response.error is not None:
+            error_label = f"Error validating {response.constraint_name} on {response.schema_path.schema_kind}"
+            violations = [
+                SchemaViolation(
+                    node_id=VALIDATION_ERROR_NODE_ID,
+                    node_kind=response.schema_path.schema_kind,
+                    display_label=error_label,
+                    full_display_label=error_label,
+                    message=response.error,
+                )
+            ]
+        for violation in violations:
             if (
                 field_name is not None
                 and ConflictedField(node_id=violation.node_id, field_name=field_name) in conflicted_fields

@@ -1117,7 +1117,7 @@ async def update_core_schema(
         is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
-    error_messages = [violation.message for response in responses for violation in response.violations]
+    error_messages = [message for response in responses for message in response.get_messages()]
     if error_messages:
         get_migration_console().log(f"{ERROR_BADGE} | Unable to update the schema, due to failed validations")
         for message in error_messages:

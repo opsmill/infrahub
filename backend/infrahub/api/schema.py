@@ -432,7 +432,7 @@ class SchemaMigrationValidator:
         """Run the validations of the candidate on the data of the branch.
 
         Raises:
-            SchemaNotValidError: When a validation finds a violation; the message names the causes of each one.
+            SchemaNotValidError: When a validation fails; the message names the causes of each one.
 
         """
         constraints = candidate.validation.constraints

@@ -43,7 +43,7 @@ class ValidationRefusalRenderer:
         constraints: Sequence[SchemaUpdateConstraintInfo],
         operations: Sequence[SchemaOperation],
     ) -> str | None:
-        """Return the refusal text, or `None` when no response holds a violation.
+        """Return the refusal text, or `None` when no response holds a violation or an error.
 
         Args:
             constraints: The validations of the candidate, each with its causes, which a line names in their order.
@@ -54,7 +54,7 @@ class ValidationRefusalRenderer:
             self._key(name=constraint.constraint_name, path=constraint.path): constraint.causes
             for constraint in constraints
         }
-        failed = sorted((response for response in responses if response.violations), key=self._order)
+        failed = sorted((response for response in responses if response.has_failed), key=self._order)
         if not failed:
             return None
         named_operations = operation_names_after_load(operations=operations)

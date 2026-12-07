@@ -225,18 +225,19 @@ of a step, and only the calls that the phases make themselves.
 `api/schema.py::SchemaMigrationValidator.validate` passes the responses of the validation workflow,
 the validations of the candidate and its operations to `ValidationRefusalRenderer.render`, and raises
 `SchemaNotValidError` with the text it returns. The load and check endpoints build the validator
-with the workflow adapter and the renderer. `render` returns `None` when no response holds a
-violation. No other refusal uses it, so the refusal of a merge, a rebase, a proposed change and the
-core schema update has no such line.
+with the workflow adapter and the renderer. `render` returns `None` when no response has failed: a
+response fails when it holds a violation, or an error because a checker raised. No other refusal
+uses it, so the refusal of a merge, a rebase, a proposed change and the core schema update has no
+such line.
 
 - A response matches the validation with the same name, path type, kind, field name and property
   name; the schema ID of the path is not compared. A failed response that matches no validation gets
   `No cause is recorded for this validation.`, as a validation without a cause does, and the renderer
   logs the warning `A failed validation matches no validation of the schema candidate` with the
   validation name and the schema path.
-- Each response with a violation gives one block: a line, then its messages joined by a comma and a
-  line break. The blocks are ordered by the kind, the field name, the property name and the
-  validation name of the path.
+- Each failed response gives one block: a line, then its messages joined by a comma and a line
+  break. A response with an error has one message, the error text. The blocks are ordered by the
+  kind, the field name, the property name and the validation name of the path.
 - The line is `<validation> on <target> failed. <causes>`. The target is the kind for a path of the
   kind, and `<kind>.<field>` otherwise, with the names after the load. The causes are
   `No cause is recorded for this validation.`, `Cause: <phrase>.` or `Causes: <phrase>; <phrase>.`,
