@@ -16,6 +16,7 @@ profile:
     frontend: vitest unit/component tests colocated with source as *.test.ts under frontend/app;
       BDD GIVEN/WHEN/THEN structure, factories in frontend/app/tests/fake/
   setup:
+    - git submodule update --init --recursive
     - uv sync --all-groups
     - cd frontend/app && pnpm install --frozen-lockfile
   runners:
