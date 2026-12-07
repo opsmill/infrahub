@@ -2262,7 +2262,9 @@ async def prepare_permissions(client: InfrahubClient, log: logging.Logger, branc
     for name, p in OBJECT_PERMISSIONS.items():
         try:
             obj = await client.get(
-                branch=branch, kind="CoreObjectPermission", hfid=[p.namespace, p.name, p.action, str(p.decision)]
+                branch=branch,
+                kind="CoreObjectPermission",
+                hfid=[p.namespace, p.name, p.action, str(p.decision), "all_objects"],
             )
         except NodeNotFoundError:
             obj = await client.create(branch=branch, kind="CoreObjectPermission", data=p.model_dump())
