@@ -604,6 +604,7 @@ jobs:
       - validate-dev-guideline-links
       - validate-documentation-style
       - validate-release-notes-style
+      - bug-pipeline-review
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

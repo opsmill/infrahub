@@ -28,6 +28,7 @@
 #     added to the CI workflow that runs the authoritative checks (without it the
 #     reviewer never runs).
 ---
+# yamllint disable rule:truthy
 name: Bug-pipeline relay
 
 on:
