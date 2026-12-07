@@ -23,14 +23,23 @@ if TYPE_CHECKING:
 SCHEMA_FILE_VERSION = "1.0"
 TAG_KIND = "TestingTag"
 BRANCH_NAME = "tag-asset-tag"
+BRANCH_WITH_TAGS = "tags-created"
 SCHEMA_INTEGRITY_LABEL = "Schema Integrity"
 
 
 @dataclass(frozen=True)
-class SchemaCheckResult:
+class SchemaCheck:
+    label: str | None
     conclusion: str
-    checks: list[tuple[str, dict[str, Any] | list[Any]]]
-    """The conclusion and the conflicts of each check of the validator."""
+    message: str | None
+    conflicts: dict[str, Any] | list[Any]
+
+
+@dataclass(frozen=True)
+class SchemaCheckResult:
+    state: str
+    conclusion: str
+    checks: list[SchemaCheck]
 
 
 def _tag_file_with_an_asset_tag(branch_name: str) -> dict[str, Any]:
@@ -61,8 +70,17 @@ async def _wait_for_the_schema_check(db: InfrahubDatabase, proposed_change_id: s
             if validator.label.value == SCHEMA_INTEGRITY_LABEL and validator.state.value.value == "completed":
                 checks = await validator.checks.get_peers(db=db, peer_type=CoreSchemaCheck)
                 return SchemaCheckResult(
+                    state=validator.state.value.value,
                     conclusion=validator.conclusion.value.value,
-                    checks=[(check.conclusion.value.value, check.conflicts.value) for check in checks.values()],
+                    checks=[
+                        SchemaCheck(
+                            label=check.label.value,
+                            conclusion=check.conclusion.value.value,
+                            message=check.message.value,
+                            conflicts=check.conflicts.value,
+                        )
+                        for check in checks.values()
+                    ],
                 )
         await asyncio.sleep(1)
     raise AssertionError(f"The Schema Integrity validator of the proposed change {proposed_change_id} did not complete")
@@ -110,4 +128,60 @@ class TestSchemaIntegrityWithTheSameAttributeAddedOnBothBranches(TestInfrahubApp
 
         result = await _wait_for_the_schema_check(db=db, proposed_change_id=proposed_change.id)
 
-        assert result == SchemaCheckResult(conclusion="success", checks=[("success", [])])
+        assert result == SchemaCheckResult(
+            state="completed",
+            conclusion="success",
+            checks=[SchemaCheck(label="Data Conflict", conclusion="success", message=None, conflicts=[])],
+        )
+
+
+class TestSchemaIntegrityWithAnAttributeThatTheDefaultBranchAddsWithADefaultValue(TestInfrahubApp):
+    """A branch creates two tags, then the default branch adds an attribute with a default value to the tag."""
+
+    @pytest.fixture(scope="class")
+    async def branch_with_tags_that_lack_the_attribute_of_the_default_branch(
+        self, initialize_registry: None, client: InfrahubClient
+    ) -> str:
+        response = await client.schema.load(schemas=[_schema_file(schema_root=SchemaRoot(nodes=[TAG.duplicate()]))])
+        assert response.errors == {}
+        tag = await client.create(kind=TAG_KIND, name="tag-of-the-default-branch")
+        await tag.save()
+        branch = await client.branch.create(branch_name=BRANCH_WITH_TAGS)
+        for name in ("first-tag-of-the-branch", "second-tag-of-the-branch"):
+            tag = await client.create(kind=TAG_KIND, name=name, branch=branch.name)
+            await tag.save()
+
+        tag_schema = TAG.duplicate()
+        tag_schema.id = registry.schema.get_node_schema(
+            name=TAG_KIND, branch=registry.default_branch, duplicate=False
+        ).id
+        tag_schema.attributes.append(
+            AttributeSchema(name="asset_tag", kind="Text", optional=True, default_value="unassigned")
+        )
+        response = await client.schema.load(schemas=[_schema_file(schema_root=SchemaRoot(nodes=[tag_schema]))])
+        assert response.errors == {}
+        return branch.name
+
+    async def test_schema_check_passes_for_a_branch_whose_nodes_lack_the_attribute_that_the_default_branch_added(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        branch_with_tags_that_lack_the_attribute_of_the_default_branch: str,
+    ) -> None:
+        proposed_change = await client.create(
+            kind=SdkCoreProposedChange,
+            data={
+                "source_branch": branch_with_tags_that_lack_the_attribute_of_the_default_branch,
+                "destination_branch": registry.default_branch,
+                "name": "create-two-tags",
+            },
+        )
+        await proposed_change.save()
+
+        result = await _wait_for_the_schema_check(db=db, proposed_change_id=proposed_change.id)
+
+        assert result == SchemaCheckResult(
+            state="completed",
+            conclusion="success",
+            checks=[SchemaCheck(label="Data Conflict", conclusion="success", message=None, conflicts=[])],
+        )
