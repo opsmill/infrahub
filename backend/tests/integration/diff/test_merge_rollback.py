@@ -22,7 +22,7 @@ from tests.helpers.schema import CAR_SCHEMA, load_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Sequence
 
     from infrahub_sdk import InfrahubClient
 
@@ -97,6 +97,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         self,
         *,
         merge_started_at: Timestamp,
+        step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
@@ -105,6 +106,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         )
         return await super().rollback(
             merge_started_at=merge_started_at,
+            step_timestamps=step_timestamps,
             pre_merge_state=pre_merge_state,
             user_id=user_id,
         )

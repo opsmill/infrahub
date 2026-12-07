@@ -9,6 +9,8 @@ from infrahub.core.registry import registry
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.diff.merger.merger import DiffMerger
     from infrahub.core.models import SchemaBranchHash
@@ -65,11 +67,18 @@ class MergeRollbackHandler:
         self,
         *,
         merge_started_at: Timestamp,
+        step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
+        """Roll the merge back and return whether every part of the rollback succeeded.
+
+        Args:
+            step_timestamps: The timestamp of each step of the merge that started.
+
+        """
         try:
-            await self.diff_merger.rollback(merge_started_at=merge_started_at)
+            await self.diff_merger.rollback(merge_started_at=merge_started_at, step_timestamps=step_timestamps)
         except Exception:
             self.log.exception("Graph rollback failed during merge rollback")
             return False

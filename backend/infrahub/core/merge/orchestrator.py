@@ -281,6 +281,7 @@ class BranchMergeOrchestrator:
             self.log.error("Merge failed after the graph merge, beginning rollback", exc_info=failure_after_graph_merge)
         await self.rollback_handler.rollback(
             merge_started_at=merge_at,
+            step_timestamps=(),
             pre_merge_state=pre_merge_state,
             user_id=user_id,
         )

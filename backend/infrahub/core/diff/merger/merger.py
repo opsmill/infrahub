@@ -257,7 +257,7 @@ class DiffMerger:
         )
         await query.execute(db=self.db)
 
-    async def rollback(self, merge_started_at: Timestamp) -> None:
+    async def rollback(self, merge_started_at: Timestamp, step_timestamps: Sequence[Timestamp] = ()) -> None:
         """Reverse every destination-branch write stamped at or after the merge start.
 
         Safe because of the merge write-block: while the merge window is open the merge flow is the
@@ -265,11 +265,16 @@ class DiffMerger:
         own work (graph merge and schema migrations alike). Also restores the updated_at/updated_by
         snapshots taken when the merge bumped them. Idempotent, and a no-op when this instance
         never began writing the merge.
+
+        Args:
+            step_timestamps: The timestamp of each step of the merge that started; the writes on the global branch
+                and the vertex metadata are reversed only at the merge start and at these timestamps.
+
         """
         if not self._merge_started:
             return
         await self.rollbacker.rollback(
             target_branch=self.destination_branch,
-            ats=[merge_started_at],
+            ats=[merge_started_at, *step_timestamps],
             scope=RollbackScope.SINCE_TIMESTAMP,
         )

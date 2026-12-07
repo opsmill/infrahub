@@ -145,7 +145,14 @@ class _RecordingRollbackHandler(MergeRollbackHandler):
     def __init__(self) -> None:
         self.calls = 0
 
-    async def rollback(self, *, merge_started_at: Timestamp, pre_merge_state: PreMergeState, user_id: str) -> bool:
+    async def rollback(
+        self,
+        *,
+        merge_started_at: Timestamp,
+        step_timestamps: Sequence[Timestamp],
+        pre_merge_state: PreMergeState,
+        user_id: str,
+    ) -> bool:
         self.calls += 1
         return True
 
