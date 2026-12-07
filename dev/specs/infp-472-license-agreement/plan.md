@@ -1,15 +1,22 @@
-# Implementation Plan: License agreement and evaluation, Community side
+# Implementation Plan: License agreement hook, Community side
 
 **Spec**: [spec.md](spec.md) · **Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) · **Branch**: `ds-licensing-8-polish` (draft #10872, base `develop`)
 
 ## Summary
 
-Reduce the license-key draft on this branch to stage 1: four states plus `unknown`, a replaceable license
-service with a side-effect-free start check, a startup step, and a state query, the
-`INFRAHUB_LICENSE_AGREEMENT` setting, an optional evaluation start on the Root node with a set-if-empty
-query, the license object on `/api/info`, the upgrade lines, the telemetry block, Compose entries and the
-test-container mapping. The stage 2 code (license content, failure reasons, notice modes, response header,
-`INFRAHUB_LICENSE_KEY`) is deleted; it stays in the branch history at `63ba372f2f`.
+Reduce the license-key draft on this branch to the stage 1 hook: four states plus `unknown`, a
+replaceable license service with a side-effect-free start check, a startup step, and a status query, the
+`INFRAHUB_LICENSE_AGREEMENT` setting as text Community never reads, the license object on `/api/info`, the
+upgrade lines, the telemetry block, a Root save that keeps properties the model does not declare, Compose
+entries and the test-container mapping. The stage 2 code (license content, failure reasons, notice modes,
+response header, `INFRAHUB_LICENSE_KEY`) is deleted; it stays in the branch history at `63ba372f2f`.
+
+**Design change of 2026-12-07**: the accepted values (`AcceptedValue` and every `accepted` field), the
+30-day arithmetic (`status.py`), the record of the evaluation start (`evaluation.py`,
+`Root.evaluation_started_at`), the banner rule (`banner_for`) and the per-state startup log line moved to
+the replacing edition. The same day the license object became generic (`status`, `kind`, `label`, dates,
+banner with its text), so that the replacing edition supplies all wording. The sections below describe the
+design after both changes.
 
 ## Technical context
 
@@ -21,29 +28,16 @@ GraphQL change, no CI change.
 
 ### `backend/infrahub/license/models.py`
 
-- `LicenseState(StrEnum)`: `NOT_REQUIRED`, `LICENSED`, `EVALUATION`, `EVALUATION_ENDED`, `UNKNOWN`.
-- `AcceptedValue(StrEnum)`: `EVAL = "eval"`, `YES = "yes"`.
-- `BannerAudience(StrEnum)`: `NONE`, `ALL_USERS`. `Banner` frozen dataclass: `audience`.
-- `LicenseStatus` frozen dataclass: `state`, `accepted: AcceptedValue | None`,
-  `starts_at: datetime | None`, `ends_at: datetime | None`. `__post_init__` enforces the fields each
-  state carries (an exhaustive `match`) and timezone-aware UTC datetimes:
-  - `not_required`, `unknown`: nothing set;
-  - `licensed`: `accepted` only;
-  - `evaluation`, `evaluation_ended`: `accepted`, both dates.
-
-### `backend/infrahub/license/status.py`
-
-- `EVALUATION_PERIOD = timedelta(days=30)`.
-- `evaluation_status(started_at: datetime, now: datetime) -> LicenseStatus`: ends at start + 30 days;
-  before the end `evaluation`; from the end `evaluation_ended`. Accepted value `eval`. A replacing service calls it.
-- `banner_for(status) -> Banner`: exhaustive `match`; `evaluation_ended` → `ALL_USERS`;
-  every other state → `NONE`.
-
-Contract for a replacing service, stated in `licensing.md`: with `eval` accepted and no start recorded
-yet, report `evaluation_status(started_at=now, now=now)` and write nothing outside `on_startup`. The plan
-puts the 30-day arithmetic and the Root record in Community as helpers that a replacing service calls; the
-rules that decide when to call them stay in the replacing edition (the design doc places both there; this
-only moves shared, edition-neutral code).
+- `LicenseValidity(StrEnum)`: `NOT_REQUIRED`, `VALID`, `INVALID`, `UNKNOWN`.
+- `BannerAudience(StrEnum)`: `NONE`, `ALL_USERS`.
+- `BannerLink` frozen dataclass: `label`, `href`, both non-blank.
+- `Banner` frozen dataclass: `audience = NONE`, `message: str | None`, `link: BannerLink | None`; a message is
+  required when the audience is not `NONE`.
+- `LicenseStatus` frozen dataclass: `status`, `kind: str | None`, `label: str | None`,
+  `starts_at: datetime | None`, `ends_at: datetime | None`, `banner: Banner`, all set by the service.
+  `__post_init__` converts plain text to the enum, requires timezone-aware dates and stores them in UTC,
+  rejects an end that is not after the start, and rejects a message with `{ends_at}` when there is no end.
+  Community never reads `kind` or `label`.
 
 ### `backend/infrahub/license/service.py`
 
@@ -60,10 +54,10 @@ class LicenseService(ABC):
 `LicenseServiceCommunity`: `True`, no-op, `not_required`. Containment helpers, each the only caller-facing
 entry point:
 
-- `license_allows_start(service) -> bool`: an exception counts as allowed, logged with `log.exception`.
+- `license_allows_start(service) -> bool`: an exception, or an answer that is not a boolean, counts as allowed and is logged.
 - `async run_license_startup(service, db) -> None`: an exception is logged, never raised.
 - `async read_license_status(service, db, now=None) -> LicenseStatus`: an exception gives
-  `LicenseStatus(state=UNKNOWN)`, logged once per exception type (the existing `_reported_failure_types`).
+  `LicenseStatus(status=UNKNOWN)`, logged once per exception type (the existing `_reported_failure_types`).
 
 Why three methods: the upgrade output has to know whether the agreement is accepted without writing to the
 database, while the first API server or task worker started with `eval` records the evaluation start. A
@@ -71,34 +65,25 @@ pure `may_start` serves both; the write sits in `on_startup`.
 
 ### `backend/infrahub/license/startup.py` (new)
 
-`async apply_license_at_startup(service, db) -> None`, called by both processes:
-
-The start check runs before the process connects to the database (it reads only settings), and steps 2–3
-run inside a database session after `validate_graph_version`.
-
-1. `if not license_allows_start(service)`: raise `LicenseAgreementNotAcceptedError` (subclass of
-   `infrahub.exceptions.Error`) whose message names `LICENSE_AGREEMENT_ENV_VAR` and says the API servers and
-   task workers do not start without an accepted value.
-2. `await run_license_startup(service, db)`.
-3. `log_license_state(status=await read_license_status(service, db))`: one line, INFO, WARNING for
-   `evaluation_ended`, ERROR for `unknown`, fields `license_state`, `license_accepted`, and the evaluation
-   dates and day counts when set.
+`ensure_license_allows_start(service)`: `if not license_allows_start(service)`, raise
+`LicenseAgreementNotAcceptedError` (subclass of `infrahub.exceptions.Error`) whose message names
+`LICENSE_AGREEMENT_ENV_VAR` and says the API servers and task workers do not start without an accepted
+value. Both processes call it before they connect to the database (it reads only settings), and call
+`run_license_startup(service, db)` inside a database session after `validate_graph_version`. Community
+logs only a failing service; a replacing service logs its own status in `on_startup`.
 
 ### `backend/infrahub/license/reporting.py`
 
-- `log_license_state(status)` (above).
 - `license_report_lines(may_start: bool, status: LicenseStatus | None) -> list[str]` for the upgrade:
   - may not start: `License agreement: not accepted in the settings of this command`, then
     `The API servers and task workers do not start until INFRAHUB_LICENSE_AGREEMENT is set to an accepted value.`
   - `not_required`: no lines.
-  - `licensed`: `License agreement: accepted (yes) in the settings of this command`.
-  - `evaluation`: accepted line with `(eval)`, then `Evaluation ends on <last day>.`
-  - `evaluation_ended`: accepted line, then `Evaluation ended on <last day>. Every user views a banner.`
-  - `unknown`: `License: state could not be determined. Check the server logs.`
-  The variable name comes from `LICENSE_AGREEMENT_ENV_VAR`. "Last day" is the day of the last covered
-  instant (`ends_at - 1 µs`).
-- `license_block(status) -> TelemetryLicenseData | None`: `None` for `not_required`; otherwise state,
-  accepted value, evaluation start and end as ISO 8601 text (or `None`).
+  - `unknown`: `License: the status could not be determined. Check the logs.`
+  - any other status: `License: <label, or the status when there is no label>`, then `Starts at <starts_at>` and `Ends at <ends_at>` when set, in
+    ISO 8601.
+  The variable name comes from `LICENSE_AGREEMENT_ENV_VAR`.
+- `license_block(status) -> TelemetryLicenseData | None`: `None` for `not_required`; otherwise the status, the kind
+  and the start and end as ISO 8601 text (or `None`).
 
 ### `backend/infrahub/config.py`
 
@@ -118,51 +103,33 @@ whole `license` section from the environment (the section still reads its own pr
 Community ignores the value. The generated reference `docs/docs/reference/configuration.mdx` is
 regenerated (`uv run invoke docs.generate`).
 
-### Evaluation start on the Root node
+### Root save
 
-- `backend/infrahub/core/root.py`: `evaluation_started_at: str | None = Field(None, description=...)`.
-  `StandardNode.to_db` writes `None` as `NULL`, and `from_db` reads `NULL` and a missing property as `None`,
-  so no migration (a stored Root without the property reads as `None`; existing component test proves it).
-- `backend/infrahub/license/evaluation.py`: query classes (Query pattern, text built in `__init__`) and
-  `EvaluationStartRepository(db)` with `async record(at: datetime) -> datetime` and
-  `async get() -> datetime | None`. The record query:
-
-  ```cypher
-  MATCH (root:Root)
-  SET root._license_lock = true
-  REMOVE root._license_lock
-  WITH root
-  SET root.evaluation_started_at = CASE
-      WHEN root.evaluation_started_at IS NULL OR root.evaluation_started_at = $null_value THEN $started_at
-      ELSE root.evaluation_started_at END
-  RETURN root.evaluation_started_at AS started_at
-  ```
-
-  The dummy write takes the node's write lock before the read, so two concurrent transactions store one
-  value. Times are stored with `Timestamp(...).to_string()` and parsed back to UTC datetimes.
-- Whole-node saves never write the value: `Root._exclude_attrs` adds `evaluation_started_at` (so `to_db`
-  leaves it out) and Root updates use a new `RootNodeUpdateQuery` with `SET n += $node_prop`, chosen through
-  a `_update_query` class attribute on `StandardNode` (default `StandardNodeUpdateQuery`). A Root node loaded
-  before the start was recorded therefore cannot clear it when the upgrade saves it after a migration.
-- No migration and no `GRAPH_VERSION` change.
+- Root updates use a new `RootNodeUpdateQuery` with `SET n += $node_prop`, chosen through a `_update_query`
+  class attribute on `StandardNode` (default `StandardNodeUpdateQuery`). A save of the Root node, such as
+  the one the upgrade runs after each migration, therefore keeps a property the Root model does not
+  declare, and `StandardNode.from_db` skips such a property on load. A replacing edition stores its own
+  properties on the Root node, such as the evaluation start, with its own queries.
+- The Root model declares no license property. No migration and no `GRAPH_VERSION` change.
 
 ### Dependencies and startup
 
 - `backend/infrahub/workers/dependencies.py`: keep `build_license_service` (singleton, Community default)
   and `get_license_service()` (falls back to a stand-in whose `status` is `unknown` and whose start check
   allows when the service cannot be built).
-- `backend/infrahub/server.py` `app_initialization`: replace the startup log with
-  `await apply_license_at_startup(service=get_license_service(), db=dbs)` right after
+- `backend/infrahub/server.py` `app_initialization`: `ensure_license_allows_start` before the database
+  connection, then `await run_license_startup(service=license_service, db=dbs)` right after
   `validate_graph_version`, inside a database session. Remove `LicenseStatusHeaderMiddleware`.
-- `backend/infrahub/workers/infrahub_async.py` `setup`: the same call after `validate_graph_version`.
+- `backend/infrahub/workers/infrahub_async.py` `setup`: the same calls.
 - An `infrahub` command never calls it.
 
 ### `GET /api/info`
 
 `backend/infrahub/api/internal.py`: `InfoAPI.license: LicenseInfoAPI` (always present). `LicenseInfoAPI`:
-`state: LicenseState`, `accepted: AcceptedValue | None`, `starts_at`, `ends_at`
-(`datetime | None`, start and end of the evaluation, in UTC),
-`banner: BannerAPI(audience: BannerAudience)`. The endpoint gains `db` and the license
+`status: LicenseValidity`, `kind`, `label` (`str | None`), `starts_at`, `ends_at`
+(`datetime | None`, start and end of the current evaluation or license, in UTC),
+`banner: BannerAPI(audience: BannerAudience, message: str | None, link: BannerLinkAPI(label, href) | None)`
+from the status the service gives. The endpoint gains `db` and the license
 service as dependencies; `get_current_user` already admits an anonymous caller when anonymous access is
 on. Regenerate `schema/openapi.json` (`uv run invoke schema.generate-jsonschema`) and
 `frontend/app/src/shared/api/rest/types.generated.ts` (`cd frontend/app && pnpm codegen`) in the same
@@ -176,8 +143,8 @@ when allowed; any exception is logged and the section skipped; output with `mark
 
 ### Telemetry
 
-`backend/infrahub/telemetry/models.py`: `TelemetryLicenseData(state: str, accepted: str | None,
-starts_at: str | None, ends_at: str | None)`; `TelemetryData.license:
+`backend/infrahub/telemetry/models.py`: `TelemetryLicenseData(status: str, kind: str | None, starts_at: str | None,
+ends_at: str | None)`; `TelemetryData.license:
 TelemetryLicenseData | None = None`. The gatherer takes the license service and reads the status with the
 database it already holds; the block is set only when `license_block` returns one. The payload serializer
 drops a `None` license so Community snapshots are unchanged (check how `model_dump` is called; use
@@ -207,23 +174,23 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
 
 ### Documentation
 
-`dev/knowledge/backend/licensing.md` (rewrite for stage 1), Root value in
+`dev/knowledge/backend/licensing.md` (rewrite for stage 1), the Root save in
 `dev/knowledge/backend/database-schema.md`, the `backend/AGENTS.md` line about licensing (no
 `INFRAHUB_LICENSE_KEY`), a towncrier fragment (`added`) through the `creating-changelog-entries` skill.
 
 ## Tests
 
-- Unit: models invariants, `evaluation_status` (start, 1 s before day 30, day 30, day 31), `banner_for`
-  each state, containment helpers, startup step (no → error naming the variable; raising start check →
-  starts; raising status → `unknown`), settings (prefix, blank → None, `LICENSE=MIT`), reporting lines and
-  telemetry block per state, upgrade output per case with exit code zero, test-container check.
-- Component (real database): repository record/get, concurrent record (`asyncio.gather` of two records in
-  separate sessions), `NULL` text counts as empty, a Root save keeps the value, a Root stored without the
-  property reads `None`; `/api/info` per state with a replaced service, anonymous access on and off;
-  `/api/config` has no `license`; API server startup refuses with a "no" service; the task worker setup
-  refuses with a "no" service; telemetry gatherer with a replaced service; worker setup logs the license line
-  (existing helper test class). The concurrency test runs several records at once in separate sessions and
-  repeats, asserting one stored value each time.
+- Unit: models invariants (enums from text, timezone-aware dates in UTC, end after start), containment
+  helpers (an error or a non-boolean start answer counts as allowed; raising status → `unknown`), start
+  check (no → error naming the variable), settings (prefix, blank → None, `LICENSE=MIT`), reporting lines
+  and telemetry block per case, upgrade output per case with exit code zero, test-container check.
+- Component (real database): a Root save keeps a property the model does not declare, also from a Root
+  loaded before the property was written, and loading skips it; `/api/info` per status with a replaced
+  service, anonymous access on and off; `/api/config` has no `license`; the API server refuses to start
+  with a "no" service and otherwise runs the startup step once without reading the status; the task worker
+  does the same; telemetry gatherer with a replaced service.
+- The evaluation arithmetic, the record of the evaluation start and its concurrency are tested in the
+  replacing edition.
 - Telemetry: the payload is dumped with `model_dump(mode="json", exclude_none=...)` only for the `license`
   key (`exclude={"license"}` when it is `None`), because the checksum covers the dumped dictionary.
 
@@ -232,8 +199,8 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
 `dev/constitution.md` (linked from `.specify/memory/constitution.md`): III — the REST contract
 (`LicenseInfoAPI`) is defined in this plan before code and regenerated into the OpenAPI schema and frontend
 types; query results go through a repository and query classes. IV — unit tests for pure logic, component
-tests with a real database for the Root value and the endpoint. V — one single-node query, no N+1. VI —
-`/api/config` stays free of licensing; `/api/info` exposes only the state and evaluation dates. VII — the
+tests with a real database for the Root save and the endpoint. V — no new query. VI —
+`/api/config` stays free of licensing; `/api/info` exposes only the status, the kind, the label, the dates and the banner. VII — the
 stage 2 code is deleted rather than kept unused. No violation.
 
 ## Risks

@@ -146,7 +146,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/message-bus.md` - Message bus system; read when adding or changing a message
 - `dev/knowledge/backend/observability.md` - Traces, logs and Prometheus metrics (trace propagation, sampling and the temporary ratio, span masking, multiprocess gauge modes); read before adding a span, a log field or a metric, changing how processes start, or upgrading FastAPI, Prefect or an OpenTelemetry package
 - `dev/knowledge/backend/telemetry.md` - Anonymous usage telemetry (categories, windowing, retention, degradation); read when adding or changing telemetry metrics or the collection window
-- `dev/knowledge/backend/licensing.md` - License service contract, license states and banner, the evaluation start on the Root node, and the surfaces that show the state; read when touching the license service, a license surface, `INFRAHUB_LICENSE_AGREEMENT`, or the evaluation start
+- `dev/knowledge/backend/licensing.md` - The license service an edition replaces, the license status it reports, and the surfaces that show it; read when touching the license service, a license surface, or `INFRAHUB_LICENSE_AGREEMENT`
 - `dev/knowledge/backend/webhooks.md` - Webhook delivery and failure classification; read when touching webhook delivery
 - `dev/knowledge/backend/computed-attributes.md` - Jinja2 and Python-transform computed attributes, their automations and recompute paths; read when touching either
 - `dev/knowledge/backend/display-labels-and-hfid.md` - Display-label and human-friendly-id derivation; read when touching either

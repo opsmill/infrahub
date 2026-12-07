@@ -1,115 +1,33 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
 
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import Banner, BannerAudience, BannerLink, LicenseStatus, LicenseValidity
 
 STARTS_AT = datetime(2026, 6, 1, tzinfo=UTC)
 ENDS_AT = datetime(2026, 7, 1, tzinfo=UTC)
-EVALUATION_DATES: dict[str, Any] = {"starts_at": STARTS_AT, "ends_at": ENDS_AT}
 
 
-@dataclass
-class ValidStatusCase:
-    name: str
-    state: LicenseState
-    details: dict[str, Any]
+def test_status_defaults_to_no_details_and_no_banner() -> None:
+    status = LicenseStatus(status=LicenseValidity.NOT_REQUIRED)
+
+    assert (status.kind, status.label, status.starts_at, status.ends_at) == (None, None, None, None)
+    assert status.banner == Banner(audience=BannerAudience.NONE, message=None, link=None)
 
 
-VALID_STATUS_CASES = [
-    ValidStatusCase(name="not_required", state=LicenseState.NOT_REQUIRED, details={}),
-    ValidStatusCase(name="unknown", state=LicenseState.UNKNOWN, details={}),
-    ValidStatusCase(name="licensed", state=LicenseState.LICENSED, details={"accepted": AcceptedValue.YES}),
-    ValidStatusCase(
-        name="evaluation",
-        state=LicenseState.EVALUATION,
-        details={"accepted": AcceptedValue.EVAL, **EVALUATION_DATES},
-    ),
-    ValidStatusCase(
-        name="evaluation_ended",
-        state=LicenseState.EVALUATION_ENDED,
-        details={"accepted": AcceptedValue.EVAL, **EVALUATION_DATES},
-    ),
-]
+@pytest.mark.parametrize("field_name", ["starts_at", "ends_at"])
+def test_status_rejects_a_naive_date(field_name: str) -> None:
+    details: dict[str, Any] = {"starts_at": STARTS_AT, "ends_at": ENDS_AT, field_name: datetime(2026, 6, 1)}  # noqa: DTZ001
 
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in VALID_STATUS_CASES])
-def test_status_keeps_the_details_its_state_carries(case: ValidStatusCase) -> None:
-    status = LicenseStatus(state=case.state, **case.details)
-
-    assert status.state is case.state
-    for name, value in case.details.items():
-        assert getattr(status, name) == value
-
-
-def test_every_state_has_a_valid_status_case() -> None:
-    assert {case.state for case in VALID_STATUS_CASES} == set(LicenseState)
-
-
-@dataclass
-class InvalidStatusCase:
-    name: str
-    state: LicenseState
-    details: dict[str, Any]
-    expected_message: str
-
-
-INVALID_STATUS_CASES = [
-    InvalidStatusCase(
-        name="not_required_with_an_accepted_value",
-        state=LicenseState.NOT_REQUIRED,
-        details={"accepted": AcceptedValue.YES},
-        expected_message="License status 'not_required' must set exactly [], got ['accepted']",
-    ),
-    InvalidStatusCase(
-        name="unknown_with_evaluation_dates",
-        state=LicenseState.UNKNOWN,
-        details=EVALUATION_DATES,
-        expected_message=("License status 'unknown' must set exactly [], got ['ends_at', 'starts_at']"),
-    ),
-    InvalidStatusCase(
-        name="licensed_without_the_accepted_value",
-        state=LicenseState.LICENSED,
-        details={},
-        expected_message="License status 'licensed' must set exactly ['accepted'], got []",
-    ),
-    InvalidStatusCase(
-        name="licensed_with_evaluation_dates",
-        state=LicenseState.LICENSED,
-        details={"accepted": AcceptedValue.YES, **EVALUATION_DATES},
-        expected_message=(
-            "License status 'licensed' must set exactly ['accepted'], got ['accepted', 'ends_at', 'starts_at']"
-        ),
-    ),
-    InvalidStatusCase(
-        name="evaluation_without_dates",
-        state=LicenseState.EVALUATION,
-        details={"accepted": AcceptedValue.EVAL},
-        expected_message=(
-            "License status 'evaluation' must set exactly ['accepted', 'ends_at', 'starts_at'], got ['accepted']"
-        ),
-    ),
-    InvalidStatusCase(
-        name="evaluation_ended_without_the_accepted_value",
-        state=LicenseState.EVALUATION_ENDED,
-        details=EVALUATION_DATES,
-        expected_message=(
-            "License status 'evaluation_ended' must set exactly ['accepted', 'ends_at', 'starts_at'], "
-            "got ['ends_at', 'starts_at']"
-        ),
-    ),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in INVALID_STATUS_CASES])
-def test_status_rejects_a_detail_its_state_does_not_carry(case: InvalidStatusCase) -> None:
-    with pytest.raises(ValueError, match=rf"^{re.escape(case.expected_message)}$"):
-        LicenseStatus(state=case.state, **case.details)
+    with pytest.raises(
+        ValueError,
+        match=rf"^License status '{field_name}' must be a timezone-aware datetime, got datetime\.datetime\(2026, 6, 1, 0, 0\)$",
+    ):
+        LicenseStatus(status=LicenseValidity.VALID, **details)
 
 
 @pytest.mark.parametrize(
@@ -122,31 +40,14 @@ def test_status_rejects_an_end_that_is_not_after_the_start(ends_at: datetime) ->
         ValueError,
         match=rf"^License status 'ends_at' must be after 'starts_at', got 2026-06-01T00:00:00\+00:00 and {re.escape(ends_at.isoformat())}$",
     ):
-        LicenseStatus(
-            state=LicenseState.EVALUATION,
-            accepted=AcceptedValue.EVAL,
-            starts_at=datetime(2026, 6, 1, tzinfo=UTC),
-            ends_at=ends_at,
-        )
+        LicenseStatus(status=LicenseValidity.VALID, starts_at=STARTS_AT, ends_at=ends_at)
 
 
-@pytest.mark.parametrize("field_name", ["starts_at", "ends_at"])
-def test_status_rejects_a_naive_evaluation_date(field_name: str) -> None:
-    details: dict[str, Any] = {**EVALUATION_DATES, field_name: datetime(2026, 6, 1)}  # noqa: DTZ001
-
-    with pytest.raises(
-        ValueError,
-        match=rf"^License status '{field_name}' must be a timezone-aware datetime, got datetime\.datetime\(2026, 6, 1, 0, 0\)$",
-    ):
-        LicenseStatus(state=LicenseState.EVALUATION, accepted=AcceptedValue.EVAL, **details)
-
-
-def test_status_normalizes_evaluation_dates_to_utc() -> None:
+def test_status_normalizes_dates_to_utc() -> None:
     athens = timezone(timedelta(hours=3))
 
     status = LicenseStatus(
-        state=LicenseState.EVALUATION,
-        accepted=AcceptedValue.EVAL,
+        status=LicenseValidity.VALID,
         starts_at=datetime(2026, 6, 1, 3, 0, tzinfo=athens),
         ends_at=datetime(2026, 7, 1, 3, 0, tzinfo=athens),
     )
@@ -160,22 +61,45 @@ def test_status_normalizes_evaluation_dates_to_utc() -> None:
 
 
 def test_status_converts_plain_text_from_a_replacing_service() -> None:
-    plain: dict[str, Any] = {"state": "licensed", "accepted": "yes"}
+    banner_text: dict[str, Any] = {"audience": "all_users", "message": "Ended"}
+    status_text: dict[str, Any] = {"status": "invalid"}
 
-    status = LicenseStatus(**plain)
+    status = LicenseStatus(**status_text, banner=Banner(**banner_text))
 
-    assert status == LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
-    assert isinstance(status.state, LicenseState)
-    assert isinstance(status.accepted, AcceptedValue)
+    assert status.status is LicenseValidity.INVALID
+    assert status.banner.audience is BannerAudience.ALL_USERS
 
 
 @pytest.mark.parametrize(
-    "plain",
+    ("model", "plain"),
     [
-        pytest.param({"state": "expired"}, id="unknown_state"),
-        pytest.param({"state": "licensed", "accepted": "no"}, id="unknown_accepted_value"),
+        pytest.param(LicenseStatus, {"status": "expired"}, id="unknown_status"),
+        pytest.param(Banner, {"audience": "admins", "message": "Ended"}, id="unknown_banner_audience"),
     ],
 )
-def test_status_rejects_an_unknown_value(plain: dict[str, Any]) -> None:
+def test_status_rejects_an_unknown_value(model: type[LicenseStatus | Banner], plain: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="is not a valid"):
-        LicenseStatus(**plain)
+        model(**plain)
+
+
+@pytest.mark.parametrize("message", [None, "", "  "], ids=["none", "empty", "blank"])
+def test_banner_shown_to_an_audience_requires_a_message(message: str | None) -> None:
+    with pytest.raises(ValueError, match=r"^License banner for audience 'all_users' must have a message$"):
+        Banner(audience=BannerAudience.ALL_USERS, message=message)
+
+
+@pytest.mark.parametrize(
+    ("label", "href"), [("", "https://example.com"), ("Contact", " ")], ids=["no_label", "blank_address"]
+)
+def test_banner_link_requires_a_label_and_an_address(label: str, href: str) -> None:
+    with pytest.raises(ValueError, match=r"^License banner link must have a label and an address, got BannerLink\("):
+        BannerLink(label=label, href=href)
+
+
+def test_banner_message_with_the_end_placeholder_requires_an_end() -> None:
+    banner = Banner(audience=BannerAudience.ALL_USERS, message="The evaluation ended on {ends_at}.")
+
+    with pytest.raises(ValueError, match=r"^License banner message uses \{ends_at\} but the status has no 'ends_at'$"):
+        LicenseStatus(status=LicenseValidity.INVALID, banner=banner)
+
+    assert LicenseStatus(status=LicenseValidity.INVALID, ends_at=ENDS_AT, banner=banner).banner == banner

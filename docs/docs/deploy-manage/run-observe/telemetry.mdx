@@ -23,10 +23,10 @@ In an edition of Infrahub that requires accepting the license agreement, Infrahu
 
 | Field | Description |
 |-------|-------------|
-| `state` | The license state when the snapshot was taken: `licensed`, `evaluation`, `evaluation_ended`, or `unknown` when the state could not be determined |
-| `accepted` | The value of the license agreement setting that accepted the agreement; `null` when the state is `unknown` |
-| `starts_at` | The first instant of the evaluation, as ISO 8601 text in UTC; `null` unless the state is `evaluation` or `evaluation_ended` |
-| `ends_at` | The first instant after the evaluation, as ISO 8601 text in UTC; `null` unless the state is `evaluation` or `evaluation_ended` |
+| `status` | The license status when the snapshot was taken: `valid`, `invalid`, or `unknown` when the status could not be determined |
+| `kind` | The kind of license situation, such as `evaluation`; `null` when the edition sets none |
+| `starts_at` | The first instant of the current evaluation or license, as ISO 8601 text in UTC; `null` when there is none |
+| `ends_at` | The first instant after it, as ISO 8601 text in UTC; `null` when there is none |
 
 ## Viewing stored snapshots
 

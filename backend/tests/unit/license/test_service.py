@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import (
     LicenseService,
     LicenseServiceCommunity,
@@ -24,8 +24,8 @@ NOW = datetime(2026, 6, 1, tzinfo=UTC)
 START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; letting it start"
 STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
 STATUS_FAILURE_EVENT = "The license service failed; reporting the license state as unknown"
-UNKNOWN = LicenseStatus(state=LicenseState.UNKNOWN)
-ACCEPTED = LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
+UNKNOWN = LicenseStatus(status=LicenseValidity.UNKNOWN)
+ACCEPTED = LicenseStatus(status=LicenseValidity.VALID)
 
 
 async def test_community_service_allows_start_and_requires_no_license(unconnected_db: InfrahubDatabase) -> None:
@@ -34,7 +34,7 @@ async def test_community_service_allows_start_and_requires_no_license(unconnecte
     assert license_allows_start(service=service) is True
     await run_license_startup(service=service, db=unconnected_db)
     assert await read_license_status(service=service, db=unconnected_db, now=NOW) == LicenseStatus(
-        state=LicenseState.NOT_REQUIRED
+        status=LicenseValidity.NOT_REQUIRED
     )
 
 

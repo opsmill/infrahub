@@ -14,7 +14,7 @@ from infrahub.core.preferences.models import Preference
 from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.database import InfrahubDatabase
 from infrahub.instance_identity import InstanceColor
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import Banner, BannerAudience, BannerLink, LicenseStatus, LicenseValidity
 from infrahub.license.service import LicenseService
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.message_bus.operations.refresh import settings as refresh_settings
@@ -52,7 +52,7 @@ async def test_config_endpoint(
         "policy",
         "sso",
     ]
-    assert "evaluation_ended" not in response.text
+    assert "license" not in result
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
@@ -191,35 +191,49 @@ async def test_info_endpoint(
     assert sorted(result.keys()) == ["deployment_id", "license", "storage_encryption_enabled", "version"]
     assert result["storage_encryption_enabled"] is False
     assert result["license"] == {
-        "state": "not_required",
-        "accepted": None,
+        "status": "not_required",
+        "kind": None,
+        "label": None,
         "starts_at": None,
         "ends_at": None,
-        "banner": {"audience": "none"},
+        "banner": {"audience": "none", "message": None, "link": None},
     }
 
 
 EVALUATION_STARTS_AT = datetime(2026, 10, 1, tzinfo=UTC)
 EVALUATION_ENDS_AT = datetime(2026, 10, 31, tzinfo=UTC)
+NO_BANNER: dict[str, object] = {"audience": "none", "message": None, "link": None}
 EVALUATION_ENDED_STATUS = LicenseStatus(
-    state=LicenseState.EVALUATION_ENDED,
-    accepted=AcceptedValue.EVAL,
+    status=LicenseValidity.INVALID,
+    kind="evaluation",
+    label="Evaluation ended",
     starts_at=EVALUATION_STARTS_AT,
     ends_at=EVALUATION_ENDS_AT,
+    banner=Banner(
+        audience=BannerAudience.ALL_USERS,
+        message="The evaluation ended on {ends_at}.",
+        link=BannerLink(label="Contact sales", href="https://example.com/contact"),
+    ),
 )
 EVALUATION_ENDED_OBJECT: dict[str, object] = {
-    "state": "evaluation_ended",
-    "accepted": "eval",
+    "status": "invalid",
+    "kind": "evaluation",
+    "label": "Evaluation ended",
     "starts_at": "2026-10-01T00:00:00Z",
     "ends_at": "2026-10-31T00:00:00Z",
-    "banner": {"audience": "all_users"},
+    "banner": {
+        "audience": "all_users",
+        "message": "The evaluation ended on {ends_at}.",
+        "link": {"label": "Contact sales", "href": "https://example.com/contact"},
+    },
 }
 UNKNOWN_OBJECT: dict[str, object] = {
-    "state": "unknown",
-    "accepted": None,
+    "status": "unknown",
+    "kind": None,
+    "label": None,
     "starts_at": None,
     "ends_at": None,
-    "banner": {"audience": "none"},
+    "banner": NO_BANNER,
 }
 
 
@@ -232,34 +246,37 @@ class LicenseObjectCase:
 
 LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
     LicenseObjectCase(
-        name="licensed",
-        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
+        name="valid_without_details",
+        status=LicenseStatus(status=LicenseValidity.VALID),
         expected={
-            "state": "licensed",
-            "accepted": "yes",
+            "status": "valid",
+            "kind": None,
+            "label": None,
             "starts_at": None,
             "ends_at": None,
-            "banner": {"audience": "none"},
+            "banner": NO_BANNER,
         },
     ),
     LicenseObjectCase(
-        name="evaluation",
+        name="valid_with_a_period",
         status=LicenseStatus(
-            state=LicenseState.EVALUATION,
-            accepted=AcceptedValue.EVAL,
+            status=LicenseValidity.VALID,
+            kind="evaluation",
+            label="Evaluation",
             starts_at=EVALUATION_STARTS_AT,
             ends_at=EVALUATION_ENDS_AT,
         ),
         expected={
-            "state": "evaluation",
-            "accepted": "eval",
+            "status": "valid",
+            "kind": "evaluation",
+            "label": "Evaluation",
             "starts_at": "2026-10-01T00:00:00Z",
             "ends_at": "2026-10-31T00:00:00Z",
-            "banner": {"audience": "none"},
+            "banner": NO_BANNER,
         },
     ),
-    LicenseObjectCase(name="evaluation_ended", status=EVALUATION_ENDED_STATUS, expected=EVALUATION_ENDED_OBJECT),
-    LicenseObjectCase(name="unknown", status=LicenseStatus(state=LicenseState.UNKNOWN), expected=UNKNOWN_OBJECT),
+    LicenseObjectCase(name="invalid_with_a_banner", status=EVALUATION_ENDED_STATUS, expected=EVALUATION_ENDED_OBJECT),
+    LicenseObjectCase(name="unknown", status=LicenseStatus(status=LicenseValidity.UNKNOWN), expected=UNKNOWN_OBJECT),
 ]
 
 

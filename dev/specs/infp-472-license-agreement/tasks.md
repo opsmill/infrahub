@@ -1,5 +1,10 @@
 # Tasks: License agreement and evaluation, Community side
 
+> **Design change of 2026-12-07**: the accepted values, the evaluation arithmetic, the record of the evaluation
+> start, the banner rule and the per-state startup log line moved to the replacing edition, and the license
+> object became generic (`status`, `kind`, `label`, dates, banner text). This record is
+> kept as written; where it describes them in Community, [plan.md](plan.md) and [spec.md](spec.md) state the current design.
+
 **Input**: [spec.md](spec.md), [plan.md](plan.md)
 **Tests**: required by the spec (SC-001). Every new test must be run and seen to pass.
 

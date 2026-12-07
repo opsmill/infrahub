@@ -27,9 +27,9 @@ def test_blank_license_agreement_counts_as_unset(monkeypatch: pytest.MonkeyPatch
 
 
 def test_license_section_of_the_configuration_reaches_the_settings() -> None:
-    configured = ConfiguredSettings(settings=load(config_data={"license": {"agreement": "yes"}}))
+    configured = ConfiguredSettings(settings=load(config_data={"license": {"agreement": "license-value"}}))
 
-    assert configured.license.agreement == "yes"
+    assert configured.license.agreement == "license-value"
 
 
 @pytest.mark.parametrize("name", ["LICENSE", "license"])
@@ -37,8 +37,8 @@ def test_a_variable_named_after_the_license_section_does_not_stop_the_settings_f
     monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     monkeypatch.setenv(name, "MIT")
-    monkeypatch.setenv("INFRAHUB_LICENSE_AGREEMENT", "yes")
+    monkeypatch.setenv("INFRAHUB_LICENSE_AGREEMENT", "license-value")
 
     settings = load(config_data={"main": {}})
 
-    assert settings.license.agreement == "yes"
+    assert settings.license.agreement == "license-value"

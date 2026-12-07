@@ -34,9 +34,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-STANDARD_NODE_EXCLUDED_ATTRS = ("id", "uuid", "_query")
-
-
 @dataclass
 class StandardNodeOrdering:
     order_by: OrderByField = field(default=OrderByField.ID)
@@ -59,7 +56,7 @@ class StandardNode(BaseModel):
 
     _query: type[StandardNodeQuery] = StandardNodeCreateQuery
     _update_query: type[StandardNodeQuery] = StandardNodeUpdateQuery
-    _exclude_attrs: list[str] = list(STANDARD_NODE_EXCLUDED_ATTRS)
+    _exclude_attrs: list[str] = ["id", "uuid", "_query"]
 
     @classmethod
     def get_type(cls) -> str:

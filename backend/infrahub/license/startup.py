@@ -4,11 +4,9 @@ from typing import TYPE_CHECKING
 
 from infrahub.config import LICENSE_AGREEMENT_ENV_VAR
 from infrahub.exceptions import Error
-from infrahub.license.reporting import log_license_state
-from infrahub.license.service import license_allows_start, read_license_status, run_license_startup
+from infrahub.license.service import license_allows_start
 
 if TYPE_CHECKING:
-    from infrahub.database import InfrahubDatabase
     from infrahub.license.service import LicenseService
 
 
@@ -32,9 +30,3 @@ def ensure_license_allows_start(service: LicenseService) -> None:
     """
     if not license_allows_start(service=service):
         raise LicenseAgreementNotAcceptedError
-
-
-async def apply_license_at_startup(service: LicenseService, db: InfrahubDatabase) -> None:
-    """Run the license service's startup step, then log the license state; raises nothing the service raises."""
-    await run_license_startup(service=service, db=db)
-    log_license_state(status=await read_license_status(service=service, db=db))

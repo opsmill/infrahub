@@ -71,7 +71,7 @@ Backend architecture documentation in [knowledge/backend/](knowledge/backend/):
 - [api-backpressure.md](knowledge/backend/api-backpressure.md) - Priority-aware load shedding and the database-stress signal
 - [observability.md](knowledge/backend/observability.md) - Traces, logs and metrics: trace propagation, sampling, span masking and the multiprocess metric rules
 - [telemetry.md](knowledge/backend/telemetry.md) - Anonymous usage telemetry (categories, windowing, retention, degradation)
-- [licensing.md](knowledge/backend/licensing.md) - License service contract, license states and banner, the license agreement setting, the evaluation start on the Root node, and the surfaces that show the state
+- [licensing.md](knowledge/backend/licensing.md) - The license service an edition replaces, the license status it reports, the license agreement setting, and the surfaces that show the status
 - [graphql-execution.md](knowledge/backend/graphql-execution.md) - Sync vs async field completion and why middleware must stay synchronous
 - [tls.md](knowledge/backend/tls.md) - How the CA bundle of every outbound TLS connection is resolved and where each component applies it
 - [repository-git-state.md](knowledge/backend/repository-git-state.md) - How the API server reads a repository's commit log from a worker's clone

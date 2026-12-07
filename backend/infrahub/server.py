@@ -38,7 +38,8 @@ from infrahub.database.graph import validate_graph_version
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import Error, ForwardableError, ValidationError
 from infrahub.graphql.api.endpoints import router as graphql_router
-from infrahub.license.startup import apply_license_at_startup, ensure_license_allows_start
+from infrahub.license.service import run_license_startup
+from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.log import clear_log_context, get_logger, set_log_data
 from infrahub.middleware import ConditionalGZipMiddleware, InfrahubCORSMiddleware
@@ -138,7 +139,7 @@ async def app_initialization(application: FastAPI, enable_scheduler: bool = True
 
     async with database.start_session() as dbs:
         await validate_graph_version(db=dbs)
-        await apply_license_at_startup(service=license_service, db=dbs)
+        await run_license_startup(service=license_service, db=dbs)
 
     # Initialize the workflow after the registry has been setup
     await service.initialize_workflow(is_initial_setup=is_initial_setup)

@@ -752,12 +752,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * AcceptedValue
-         * @description A value of the license agreement setting that accepts the agreement.
-         * @enum {string}
-         */
-        AcceptedValue: "eval" | "yes";
         /** AccessTokenResponse */
         AccessTokenResponse: {
             /**
@@ -825,12 +819,32 @@ export interface components {
         BannerAPI: {
             /** @description Who views the banner: `all_users` includes visitors who are not signed in when anonymous access is on; `none` means no banner */
             audience: components["schemas"]["BannerAudience"];
+            /**
+             * Message
+             * @description Text of the banner, set whenever the audience is not `none`; it may contain `{ends_at}`, which the UI shows as a date in the viewer's time zone
+             */
+            message: string | null;
+            /** @description Link the banner shows, if any */
+            link: components["schemas"]["BannerLinkAPI"] | null;
         };
         /**
          * BannerAudience
          * @enum {string}
          */
         BannerAudience: "none" | "all_users";
+        /** BannerLinkAPI */
+        BannerLinkAPI: {
+            /**
+             * Label
+             * @description Text of the link
+             */
+            label: string;
+            /**
+             * Href
+             * @description Address the link opens
+             */
+            href: string;
+        };
         /** Body_upload_file_api_storage_upload_file_post */
         Body_upload_file_api_storage_upload_file_post: {
             /** File */
@@ -1945,32 +1959,40 @@ export interface components {
         };
         /**
          * LicenseInfoAPI
-         * @description The license state of this deployment and the banner the UI shows for it.
+         * @description The license of this deployment, as the license service reports it, and the banner the UI shows for it.
          */
         LicenseInfoAPI: {
-            /** @description License state of this deployment; `unknown` when the state could not be determined */
-            state: components["schemas"]["LicenseState"];
-            /** @description Value of the license agreement setting that accepts the agreement, when one is set */
-            accepted: components["schemas"]["AcceptedValue"] | null;
+            /** @description `not_required` when no license is required, `valid` or `invalid` as an edition that requires a license reports it, `unknown` when the status could not be determined */
+            status: components["schemas"]["LicenseValidity"];
+            /**
+             * Kind
+             * @description Machine-readable name of the situation, such as an evaluation, set by the edition; null when none
+             */
+            kind: string | null;
+            /**
+             * Label
+             * @description Name of the situation to show, set by the edition; null when none
+             */
+            label: string | null;
             /**
              * Starts At
-             * @description First instant of the evaluation, in UTC; set during an evaluation and after it ended
+             * @description First instant of the current evaluation or license, in UTC; null when none
              */
             starts_at: string | null;
             /**
              * Ends At
-             * @description First instant after the evaluation, in UTC; set during an evaluation and after it ended
+             * @description First instant after it, in UTC; null when none
              */
             ends_at: string | null;
-            /** @description Banner the UI shows for the license; the UI follows this field, not `state` */
+            /** @description Banner the UI shows for the license; the UI follows this field, not `status` */
             banner: components["schemas"]["BannerAPI"];
         };
         /**
-         * LicenseState
-         * @description The license state of a deployment at a moment in time.
+         * LicenseValidity
+         * @description Whether the license of a deployment is valid; only a replacing license service reports `valid` or `invalid`.
          * @enum {string}
          */
-        LicenseState: "not_required" | "licensed" | "evaluation" | "evaluation_ended" | "unknown";
+        LicenseValidity: "not_required" | "valid" | "invalid" | "unknown";
         /** ListAttributeParametersRead */
         ListAttributeParametersRead: {
             /**

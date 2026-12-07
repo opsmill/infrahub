@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from infrahub.license.models import LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
-UNKNOWN_STATUS = LicenseStatus(state=LicenseState.UNKNOWN)
+UNKNOWN_STATUS = LicenseStatus(status=LicenseValidity.UNKNOWN)
 
 
 class LicenseService(ABC):
@@ -40,7 +40,7 @@ class LicenseServiceCommunity(LicenseService):
         pass
 
     async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:  # noqa: ARG002
-        return LicenseStatus(state=LicenseState.NOT_REQUIRED)
+        return LicenseStatus(status=LicenseValidity.NOT_REQUIRED)
 
 
 class LicenseServiceUnavailable(LicenseService):
