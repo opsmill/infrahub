@@ -19,6 +19,7 @@ profile:
     - git submodule update --init --recursive
     - uv sync --all-groups
     - cd frontend/app && pnpm install --frozen-lockfile
+    - cd frontend/app && pnpm exec playwright install chromium
   runners:
     - suite: backend-unit
       framework: pytest
