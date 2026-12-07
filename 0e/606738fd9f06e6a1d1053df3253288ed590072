@@ -1,0 +1,41 @@
+backend/tests/unit/core/schema_change/replay/helpers.py
+  s_e4be6c60570a18::t_c59b7e4eb8201a 222,229,233,236,251-253
+  s_e4be6c60570a18::t_836ea1d311bc00 254
+backend/infrahub/core/schema_change/protocols.py
+  s_e4be6c60570a18::t_83d5bf130aca65 32-35
+backend/tests/component/core/diff/merge/test_merge_without_schema_vertices.py
+  s_e4be6c60570a18::t_d775baee2301f8 263-265
+  s_e4be6c60570a18::t_0193ba3fd6b789 10,215,262,325,369-395
+  s_e4be6c60570a18::t_8c07022745bae8 396
+backend/infrahub/core/diff/repository/repository.py
+  s_e4be6c60570a18::t_e5448e1ac59190 40,680,685
+  s_e4be6c60570a18::t_3294919900d725 681-684
+  s_e4be6c60570a18::t_424acf0fcfe3d1 686-688
+backend/infrahub/core/schema_change/replay/renamed_field_detector.py
+  s_e4be6c60570a18::t_80b19ff55ec0b1 90-91,99-103,106
+  s_e4be6c60570a18::t_dc39b843a3bbf5 75-76,96-98,104-105,107-108
+backend/infrahub/core/diff/query/created_node_uuids.py
+  s_e4be6c60570a18::t_e5448e1ac59190 1-18,25-39,41,45-52
+  s_e4be6c60570a18::t_3294919900d725 19-24,40,42-44
+backend/tests/component/core/diff/repository/test_diff_created_node_uuids.py
+  s_e4be6c60570a18::t_e4cfbe86f4a066 1-195
+backend/tests/unit/core/schema_change/replay/test_renamed_field_detector.py
+  s_e4be6c60570a18::t_c59b7e4eb8201a 123,127-173
+  s_e4be6c60570a18::t_d021e8a1fd9ed3 174-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e606738fd9f06e6a1d1053df3253288ed590072",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
