@@ -115,13 +115,10 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-review.md@main
-source-sha: "9bfd5985045cc36035abb90e22e36b70d1b3183f"
+source-sha: "c7b1e8378027520f9dd2fb65c42cc9c2546131bb"
 ---
 
 # Bug reviewer agent
-
-> **Method lineage:** this method mirrors OpsMill's canonical bug-review practice
-> — keep it in sync with the shared skills.
 
 ## Your role
 

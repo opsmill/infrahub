@@ -145,13 +145,10 @@ safe-outputs:
     max: 2
   report-missing-tool:
 source: opsmill/opsmill-cicd-workflows/workflows/bug-agent-test.md@main
-source-sha: "639bab9f4b92a92f2ad40111dbacd7f422257a02"
+source-sha: "c7b1e8378027520f9dd2fb65c42cc9c2546131bb"
 ---
 
 # Bug test-writer agent
-
-> **Method lineage:** this method mirrors the canonical
-> `opsmill-dev/skills/test-driving-bugs` skill — keep the two in sync.
 
 ## Your role
 
