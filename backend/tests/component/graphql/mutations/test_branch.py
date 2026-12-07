@@ -24,7 +24,7 @@ from infrahub.exceptions import BranchNotFoundError, MergeRefusedError
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
-from infrahub.workers.dependencies import build_component, build_database, build_message_bus
+from infrahub.workers.dependencies import build_cache, build_component, build_database, build_message_bus
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import WorkflowRecorder
@@ -454,6 +454,7 @@ async def local_services(db: InfrahubDatabase, dependency_provider: Provider) ->
         override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
         override_dependency(build_message_bus, lambda: message_bus, dependency_provider=dependency_provider),
         override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
+        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
         override_workflow(workflow, dependency_provider=dependency_provider),
     ):
         yield await InfrahubServices.new(message_bus=message_bus, database=db, workflow=workflow, cache=cache)
