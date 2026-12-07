@@ -50,7 +50,7 @@ Every bug issue and pipeline PR must carry the `state/ai-pipeline-ready` label b
 ### `/bug-fix`
 
 - **Where to invoke:** comment on the pipeline **PR** opened by `/bug-tdd`.
-- **What it does:** implements the fix on the PR branch, verifies the replication test now passes, runs format/lint/codegen/unit tests, updates the PR title/body from the project template, and stamps `AGENT_FIX_COMPLETE`. In revision mode it applies the reviewer's requested changes.
+- **What it does:** implements the fix on the PR branch, verifies the replication test now passes, runs format/lint/codegen/unit tests, adds the towncrier fragment `changelog/<issue_number>.fixed.md`, updates the PR title/body from the project template, and stamps `AGENT_FIX_COMPLETE`. In revision mode it applies the reviewer's requested changes.
 - **Preconditions:**
   - Initial mode: PR body contains `AGENT_TEST_COMPLETE` **and** a prior reviewer comment with `AGENT_REVIEW_VERDICT: TEST_APPROVED`. Must not already contain `AGENT_FIX_COMPLETE`.
   - Revision mode: PR body contains `AGENT_FIX_COMPLETE` **and** a prior reviewer comment with `AGENT_REVIEW_VERDICT: FIX_CHANGES_REQUESTED`.
