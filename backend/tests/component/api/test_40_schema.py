@@ -25,11 +25,8 @@ from infrahub.database import InfrahubDatabase
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.conftest import BusRPCMock, TestHelper
-<<<<<<< HEAD
 from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
-=======
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
->>>>>>> origin/stable
 
 
 async def test_schema_read_endpoint_default_branch(
