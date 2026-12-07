@@ -36,11 +36,7 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.context import InfrahubContext
-<<<<<<< HEAD
-    from infrahub.core.branch import Branch
     from infrahub.core.schema import AttributeSchema
-=======
->>>>>>> origin/stable
     from infrahub.services import InfrahubServices
 
     from ..initialization import GraphqlContext
@@ -469,7 +465,11 @@ async def apply_attribute_property_change(
                 # The registry is replaced before the commit, so a failed record write must happen before it.
                 recorder = build_schema_change_recorder(db=dbt, default_branch_name=registry.default_branch)
                 await recorder.record_applied(
-                    branch=branch, operations=[operation], at=at, user_id=account_id, source=SchemaChangeSource.USER
+                    branch=stored_branch,
+                    operations=[operation],
+                    at=at,
+                    user_id=account_id,
+                    source=SchemaChangeSource.USER,
                 )
                 await registry.schema.update_schema_branch(
                     schema=candidate.schema,
