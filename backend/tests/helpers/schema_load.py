@@ -4,12 +4,14 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.api.schema import evaluate_candidate_schemas
 from infrahub.core import registry
+from infrahub.core.branch import Branch
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.update_coordinator import MigrationExecutor, SchemaUpdateCoordinator
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
+    from collections.abc import Iterable
+
     from infrahub.core.schema import SchemaRoot
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
@@ -48,6 +50,14 @@ async def store_the_registry_schema(db: InfrahubDatabase, branch: Branch) -> Non
     )
     branch.update_schema_hash()
     await branch.save(db=db)
+
+
+async def store_the_registry_schema_hash(db: InfrahubDatabase, branch_names: Iterable[str]) -> None:
+    """Store the registry schema hash of each branch, as a workflow that changes the schema outside a schema load does."""
+    for branch_name in branch_names:
+        branch = await Branch.get_by_name(db=db, name=branch_name)
+        branch.update_schema_hash()
+        await branch.save(db=db)
 
 
 LAB_NAMESPACE = "Lab"
