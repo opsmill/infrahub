@@ -10,6 +10,33 @@ SCHEMA_RELATIONSHIP_PATH_MAX_SEGMENTS = SCHEMA_ATTRIBUTE_PATH_MAX_SEGMENTS + 1
 HFID_ATTRIBUTE_NAME = "human_friendly_id"
 DISPLAY_LABEL_ATTRIBUTE_NAME = "display_label"
 
+SCHEMA_KIND_NAMESPACE_PROPERTY = "namespace"
+SCHEMA_KIND_NAME_PROPERTIES = ("name", SCHEMA_KIND_NAMESPACE_PROPERTY)
+"""The properties of a kind that form its kind name, in the order their operations come."""
+
+SCHEMA_ELEMENT_NAME_PROPERTY = "name"
+
+INHERIT_FROM_PROPERTY = "inherit_from"
+UNIQUENESS_CONSTRAINTS_PROPERTY = "uniqueness_constraints"
+HUMAN_FRIENDLY_ID_PROPERTY = "human_friendly_id"
+DISPLAY_LABELS_PROPERTY = "display_labels"
+ORDER_BY_PROPERTY = "order_by"
+DEFAULT_FILTER_PROPERTY = "default_filter"
+HIERARCHY_PROPERTY = "hierarchy"
+HIERARCHICAL_PROPERTY = "hierarchical"
+PARENT_PROPERTY = "parent"
+CHILDREN_PROPERTY = "children"
+GENERATE_TEMPLATE_PROPERTY = "generate_template"
+UNIQUE_PROPERTY = "unique"
+OPTIONAL_PROPERTY = "optional"
+DEFAULT_VALUE_PROPERTY = "default_value"
+DEPRECATION_PROPERTY = "deprecation"
+CARDINALITY_PROPERTY = "cardinality"
+MIN_COUNT_PROPERTY = "min_count"
+MAX_COUNT_PROPERTY = "max_count"
+PEER_PROPERTY = "peer"
+CHOICES_PROPERTY = "choices"
+
 
 class HierarchySide(InfrahubStringEnum):
     PARENT = "parent"

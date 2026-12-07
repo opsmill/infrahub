@@ -37,10 +37,41 @@ the development stack always loads that file and names its API service `server`:
 `infrahub-server` there creates a service with no image, and Compose rejects the project. The
 development stack therefore does not turn tracing on; set the `INFRAHUB_TRACE_*` variables to trace it.
 
-The API server instruments FastAPI, except `/metrics`, so every request gets a server span. Code adds
-its own spans with `trace.get_tracer(__name__).start_as_current_span(...)`: each database query gets
-an `execute_db_query_with_metadata` span with the query name and the row count, and GraphQL execution,
+The API server instruments FastAPI, except `/metrics`, so every request gets a server span. The span
+is named after the HTTP method and the route template, such as `POST /graphql/{branch_name:path}`, and
+carries the template in `http.route`. Code adds its own spans with
+`trace.get_tracer(__name__).start_as_current_span(...)`: each database query gets an
+`execute_db_query_with_metadata` span with the query name and the row count, and GraphQL execution,
 resolvers, diff computation and some mutations have named spans.
+
+### FastAPI's own telemetry stays off
+
+Since 0.142.0, FastAPI traces the requests of a FastAPI app in a process that has a tracer provider,
+unless the app turns its telemetry off or FastAPI finds the middleware of the OpenTelemetry
+instrumentation in it. It records one span for the request and one for each step inside it
+(`fastapi.dependencies`, `fastapi.endpoint` and, when the endpoint returns data to serialize,
+`fastapi.serialization`). The OpenTelemetry instrumentation already records the request span of the
+API server, so these spans would repeat each request.
+
+- The API server turns it off with `FastAPI(telemetry={"tracing": False, "metrics": False, "logs": False})`
+  in `backend/infrahub/server.py`. FastAPI also skips its tracing when it finds the middleware of the
+  instrumentation in the app, but the explicit setting does not depend on that detection.
+  `backend/tests/unit/test_server.py` fails when FastAPI records a span for an API request, also with
+  the middleware removed.
+- The task worker cannot turn it off for the health-check server of Prefect. `prefect worker start
+  --with-healthcheck` runs a FastAPI app that Prefect creates. The app answers `GET /health` in the
+  worker process and uses the global tracer provider of the worker. The worker therefore passes
+  `/health` to `configure_trace` as `excluded_server_paths`, and
+  `backend/infrahub/trace.py::ExcludeServerPathsSampler` drops the server span of that path. The spans
+  inside the request follow their parent, so they are dropped too. The sampler matches the exact
+  path that Prefect uses and reads it from the `url.path` attribute of the span: a request to another
+  path of the health-check server still records a span, and if Prefect renames the route, health
+  checks record spans again. `backend/tests/unit/test_trace.py` fails when a request to an excluded
+  path records a span, and `backend/tests/unit/workers/test_infrahub_async.py` fails when Prefect no
+  longer answers on that path or the worker no longer passes it.
+
+Run the three test modules after an upgrade of FastAPI, Prefect or an OpenTelemetry package: each can
+add or remove spans with no change in Infrahub code.
 
 ### How a trace crosses processes
 
@@ -66,7 +97,8 @@ task worker ◄── reads the label when it starts the flow run span
 
 ### Sampling
 
-The tracer provider uses `ParentBased(root=RatioSampler)`:
+The tracer provider uses `ParentBased(root=RatioSampler)`. In a task worker,
+`ExcludeServerPathsSampler` wraps it and decides first for the server spans of the excluded paths:
 
 - A span with a parent follows the decision of the parent. A request that arrives with a sampled
   `traceparent` is recorded, one that arrives with a not-sampled `traceparent` is not, whatever the
@@ -269,6 +301,7 @@ dashboards, including how to regenerate the standalone observability Compose fil
 | How new root traces are sampled | `backend/infrahub/trace.py::RatioSampler` |
 | Tracing in the Compose file of the observability stack | `development/docker-compose-observability-tracing.yml`, then regenerate the standalone file |
 | Which span attributes are masked | `backend/infrahub/masking.py::MASKING_RULES` |
+| Which request paths of a task worker record no span | `backend/infrahub/workers/infrahub_async.py::InfrahubWorkerAsync.setup`, the `excluded_server_paths` argument |
 | Log processors | `backend/infrahub/log.py::configure_logging` |
 | How API server processes share metric files | `backend/infrahub/serve/gunicorn_config.py` |
 | A new gauge | Its module, with a `multiprocess_mode`, and the module list in `backend/tests/unit/test_metrics_multiprocess.py` |

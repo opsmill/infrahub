@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, assert_never
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol, assert_never
 
 from pydantic import BaseModel, TypeAdapter
 
 from infrahub.core.constants import HashableModelState
+from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import GenericSchema, NodeSchema, RelationshipSchema
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
-from infrahub.core.schema_change.constants import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.field_name_changes import FieldNameChanges
 from infrahub.core.schema_change.operations import read_kind_name
@@ -20,14 +21,40 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
+    from infrahub.core.schema.derivation import SchemaDerivation
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
 
 ATTRIBUTE_KIND_KEY = "kind"
 
 
+class SchemaProcessor(Protocol):
+    """Processes a schema in place and returns the derivation records of the run."""
+
+    def process(self, *, schema: SchemaBranch, default_branch_schema: SchemaBranch) -> list[SchemaDerivation]: ...
+
+
+@dataclass(frozen=True)
+class AppliedSchema:
+    """A processed copy of a schema with schema operations applied, and the values derived while building it."""
+
+    schema: SchemaBranch
+    rewrite_derivations: list[SchemaDerivation]
+    """The records of the rewrite of path properties to the names after the operations, made before processing."""
+
+    processing_derivations: list[SchemaDerivation]
+
+    @property
+    def derivations(self) -> list[SchemaDerivation]:
+        """The records of the rewrite of path properties, then those of processing."""
+        return [*self.rewrite_derivations, *self.processing_derivations]
+
+
 class SchemaChangeApplier:
     """Applies schema operations to a copy of a schema and processes the result."""
+
+    def __init__(self, processor: SchemaProcessor) -> None:
+        self.processor = processor
 
     def apply(
         self,
@@ -35,7 +62,7 @@ class SchemaChangeApplier:
         target_schema: SchemaBranch,
         operations: Sequence[SchemaOperation],
         default_branch_schema: SchemaBranch,
-    ) -> SchemaBranch:
+    ) -> AppliedSchema:
         """Return a processed copy of `target_schema` with the operations applied in order; `target_schema` is unchanged.
 
         Raises:
@@ -47,22 +74,35 @@ class SchemaChangeApplier:
 
         """
         schema = target_schema.duplicate()
+        field_name_changes = self._apply_operations(schema=schema, operations=operations)
+        rewrite_derivations = self._rewrite_path_properties(schema=schema, field_name_changes=field_name_changes)
+        processing_derivations = self.processor.process(schema=schema, default_branch_schema=default_branch_schema)
+        return AppliedSchema(
+            schema=schema, rewrite_derivations=rewrite_derivations, processing_derivations=processing_derivations
+        )
+
+    def _apply_operations(
+        self, schema: SchemaBranch, operations: Sequence[SchemaOperation]
+    ) -> dict[str, FieldNameChanges]:
         field_name_changes: dict[str, FieldNameChanges] = {}
         for position, operation in enumerate(operations):
             self._apply_operation(
                 schema=schema, position=position, operation=operation, field_name_changes=field_name_changes
             )
+        return field_name_changes
 
+    def _rewrite_path_properties(
+        self, schema: SchemaBranch, field_name_changes: dict[str, FieldNameChanges]
+    ) -> list[SchemaDerivation]:
+        derivations: list[SchemaDerivation] = []
         for kind, changes in field_name_changes.items():
             if not schema.has(name=kind):
                 continue
             node = schema.get(name=kind)
             self._refuse_a_rename_onto_a_kept_name(node=node, changes=changes)
-            changes.rewrite_paths(node=node)
+            derivations.extend(changes.rewrite_paths(node=node))
             schema.set(name=kind, schema=node)
-
-        schema.process(default_branch_schema=default_branch_schema)
-        return schema
+        return derivations
 
     def _apply_operation(
         self,
@@ -107,7 +147,9 @@ class SchemaChangeApplier:
                     node.attributes = [item for item in node.attributes if item is not element]
                 else:
                     node.relationships = [item for item in node.relationships if item is not element]
-                field_name_changes.setdefault(operation.kind, FieldNameChanges()).remove(name=element.name)
+                field_name_changes.setdefault(operation.kind, FieldNameChanges()).remove(
+                    element=element, section=section
+                )
                 schema.set(name=operation.kind, schema=node)
             case SchemaOperationType.ELEMENT_PROPERTY:
                 node = self._get_kind(schema=schema, position=position, operation=operation)
@@ -119,7 +161,10 @@ class SchemaChangeApplier:
                 self._set_property(holder=element, property_name=property_name, value=operation.value)
                 if property_name == SCHEMA_ELEMENT_NAME_PROPERTY and element.name != name_before:
                     field_name_changes.setdefault(operation.kind, FieldNameChanges()).rename(
-                        element=element, old_name=name_before, position=position
+                        element=element,
+                        section=self._section(operation=operation),
+                        old_name=name_before,
+                        position=position,
                     )
                 schema.set(name=operation.kind, schema=node)
             case _ as unreachable:

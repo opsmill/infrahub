@@ -9791,6 +9791,15 @@ type InfrahubSchemaChangeOperation {
   """
   element_name: String
   kind: String!
+  """
+  Migrations that the operation caused, in every application of the schema change.
+  """
+  migrations(
+    """Number of migrations to return. Default 50, maximum 500, minimum 1."""
+    limit: Int
+    """Number of migrations to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeOperationMigrations!
   """Set for NODE_ADD."""
   node_type: SchemaOperationNodeType
   operation_type: SchemaOperationType!
@@ -9812,6 +9821,21 @@ type InfrahubSchemaChangeOperation {
 
 type InfrahubSchemaChangeOperationEdge {
   node: InfrahubSchemaChangeOperation!
+}
+
+type InfrahubSchemaChangeOperationMigrationEdge {
+  """How the operation caused the migration."""
+  cause: SchemaChangeMigrationCause!
+  node: InfrahubSchemaChangeMigration!
+}
+
+"""
+One page of the migrations that an operation of a schema change caused.
+"""
+type InfrahubSchemaChangeOperationMigrations {
+  """Number of migrations that the operation caused."""
+  count: Int!
+  edges: [InfrahubSchemaChangeOperationMigrationEdge!]!
 }
 
 """One page of the operations of a schema change."""
@@ -28762,6 +28786,18 @@ enum SchemaChangeApplicationStatus {
   ROLLED_BACK
   RUNNING
   SKIPPED
+}
+
+"""How an operation of a schema change caused a migration."""
+enum SchemaChangeMigrationCause {
+  """
+  Schema processing calculated the value that the migration acts on from the value that the operation changes, and the operation does not change that value itself.
+  """
+  DERIVED
+  """
+  The operation changes the value that the migration acts on, including when schema processing also calculated that value from a value that the operation changes.
+  """
+  STATED
 }
 
 """
