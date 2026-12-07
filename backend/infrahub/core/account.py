@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self
 
-from infrahub.core.constants import NULL_VALUE, InfrahubKind, PermissionDecision
+from infrahub.core.constants import NULL_VALUE, InfrahubKind, PermissionAppliesTo, PermissionDecision
 from infrahub.core.query import Query, QueryType
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
@@ -42,6 +42,7 @@ class ObjectPermission:
     decision: int
     description: str = ""
     id: str = ""
+    applies_to: str = PermissionAppliesTo.ALL_OBJECTS.value
 
     def __str__(self) -> str:
         decision = PermissionDecision(self.decision)
