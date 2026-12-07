@@ -88,12 +88,12 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
 
 function CronScheduleDisplay({ cron }: { cron: string }) {
   const description = describeCronSchedule(cron);
-  if (!description) return <code>{cron}</code>;
 
   return (
-    <span className="flex items-baseline gap-2 whitespace-nowrap">
-      <span>{description}</span>
-      <code className="text-foreground-muted text-xs">{cron}</code>
+    <span className="flex items-center gap-2 whitespace-nowrap">
+      {/* A shared minimum width lines up the descriptions of the common schedules from row to row. */}
+      <Badge className="min-w-20 font-normal">{cron}</Badge>
+      {description && <span>{description}</span>}
     </span>
   );
 }
