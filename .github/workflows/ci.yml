@@ -1535,3 +1535,32 @@ jobs:
           token: ${{ secrets.CODSPEED_TOKEN }}
           mode: simulation
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"
+
+  # --- Bug pipeline: dispatch the reviewer once the authoritative checks conclude.
+  # Copied from opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
+  # `needs:` lists the checks named in .github/bug-pipeline/profile.yml.
+  bug-pipeline-review:
+    # `!cancelled()`: run after the needed jobs whatever their result (a red check
+    # on a test-only PR is the expected signal, and a suite skipped because its
+    # files did not change still concludes), but not when a newer push cancels
+    # the run.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'ai-bug-pipeline-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: [backend-tests-unit, frontend-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write      # `gh workflow run` on the installed reviewer
+    steps:
+      - name: Dispatch the bug-pipeline reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh workflow run bug-agent-review.lock.yml -f pr_number="$PR_NUMBER"
+          echo "::notice::Dispatched the bug-pipeline reviewer for PR #$PR_NUMBER."
