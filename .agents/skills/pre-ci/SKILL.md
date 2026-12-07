@@ -213,7 +213,7 @@ pnpm --dir frontend/app run check:error-bindings
 
 **4C. Docs** — *if docs changed; step 2 also if any Python changed*
 
-1. `uv run invoke docs.lint` — markdownlint + vale, mirroring `markdown-lint` and
+1. `uv run invoke docs.lint` — rumdl + vale, mirroring `lint` and
    `validate-documentation-style`. Pre-existing errors in `docs/docs/` may exist; only flag those
    in changed files. Does **not** cover the `documentation` job, which runs
    `uv run invoke docs.build` — run that manually if you touched the Docusaurus config.
@@ -278,13 +278,13 @@ Summarize in a table. Include **every** row; mark rows as `skipped (no <area> ch
 | Main Python lint | python-lint | ... |
 | Ruff (CI parity) | python-lint | ... |
 | Lockfiles (root + testcontainers) | infrahub-uv-check, infrahub-testcontainers-uv-check | ... |
-| YAML lint (`yamllint -s .`) | yaml-lint | ... |
+| YAML lint (`yamllint -s .`) | lint | ... |
 | Type check (`ty check .`) | python-lint | ... |
 | Backend lint (mypy) | backend-tests-integration, backend-tests-functional | ... |
 | Generated files | backend-validate-generated | ... |
 | GraphQL schema validation | graphql-schema | ... |
 | JSON schema validation | json-schema | ... |
-| Docs lint (markdownlint + vale) | markdown-lint, validate-documentation-style | ... |
+| Docs lint (rumdl + vale) | lint, validate-documentation-style | ... |
 | Generated docs validation | validate-generated-documentation | ... |
 | Release notes style (vale) | validate-release-notes-style | ... |
 | Backend unit tests | backend-tests-unit | ... |

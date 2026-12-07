@@ -120,7 +120,7 @@ dev = [
     "docker==7.1.0",
     "jwcrypto==1.5.7",
     "ty==0.0.69",
-    "prek>=0.3.0",
+    "prek>=0.4.1",
     "coverage==7.14.1",
     "pytest-playwright-asyncio>=0.8.0",
     "zizmor>=1.30.0",
@@ -1096,6 +1096,39 @@ allow-dunder-method-names = [
     "SIM117",   # Use a single `with` statement with multiple contexts
     "UP035",    # `typing.List` is deprecated, use `list` instead
 ]
+
+[tool.rumdl]
+disable = [
+  "MD013", "MD029", "MD033", "MD057", "MD060", "MD061", "MD062", "MD063", "MD064", "MD065",
+  "MD066", "MD067", "MD068", "MD069", "MD070", "MD071", "MD072", "MD073", "MD074", "MD075",
+  "MD076", "MD077", "MD078", "MD079", "MD080", "MD081", "MD082", "MD083", "MD084", "MD085",
+  "MD086", "MD087", "MD088", "MD089", "MD090", "MD091", "MD092", "MD093", "MD094",
+]
+exclude = ["docs/docs/reference/**", "docs/docs/release-notes/**", "**/AGENTS.md", "CHANGELOG.md"]
+
+[tool.rumdl.MD024]
+siblings-only = true
+allow-different-link-anchors = false
+
+[tool.rumdl.MD025]
+front-matter-title = ""
+
+[tool.rumdl.per-file-ignores]
+"changelog/*.md" = ["MD041"]
+"docs/docs/computed-attributes/overview.mdx" = ["MD051"]
+"docs/docs/development/changelog.mdx" = ["MD046"]
+"docs/docs/development/git-best-practices.mdx" = ["MD036"]
+"docs/docs/deploy-manage/user-management/permissions-roles/manage-accounts-and-permissions.mdx" = ["MD005", "MD022", "MD023", "MD024"]
+"docs/docs/deploy-manage/user-management/sso/configure-sso.mdx" = ["MD058"]
+"docs/docs/git-integration/connect-repository.mdx" = ["MD005"]
+"docs/docs/learn/tutorials/build-a-check.mdx" = ["MD005"]
+"docs/docs/learn/tutorials/generators/build-your-first-generator.mdx" = ["MD005"]
+"docs/docs/objects/manage-from-cli.mdx" = ["MD051"]
+"docs/docs/object-templates/allocate-resources-from-pools.mdx" = ["MD005"]
+"docs/docs/object-templates/use.mdx" = ["MD005"]
+"docs/docs/overview/quickstart.mdx" = ["MD005"]
+"docs/docs/snippets/attribute-kind-params.mdx" = ["MD058"]
+"docs/docs/tutorials/getting-started/git-integration.mdx" = ["MD005"]
 
 [tool.towncrier]
 

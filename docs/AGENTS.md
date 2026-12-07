@@ -44,7 +44,7 @@ Keep implementation rationale in internal knowledge when no user-facing guidance
 
 ```bash
 # Linting & Validation
-uv run invoke docs.lint          # Run all linters (Vale + markdownlint)
+uv run invoke docs.lint          # Run all linters (Vale + rumdl)
 
 # Development
 uv run invoke docs.build         # Build documentation site

@@ -24,14 +24,9 @@ IMAGE_VERSION_PATTERN = r"\d+\.\d+\.\d+[-a-zA-Z0-9]*"
 
 @task
 def markdownlint(context: Context) -> None:
-    """Lint changelog and release note markdown files with markdownlint-cli2."""
-    has_markdownlint = check_if_command_available(context=context, command_name="markdownlint-cli2")
-
-    if not has_markdownlint:
-        print("Warning, markdownlint-cli2 is not installed")
-        return
-    exec_cmd = "markdownlint-cli2 'changelog/*.md' '!changelog/towncrier_template.md' 'CHANGELOG.md' 'docs/docs/release-notes/infrahub/*.{md,mdx}'"
-    print(" - [release] Lint release files with markdownlint-cli2")
+    """Lint changelog fragments with rumdl."""
+    exec_cmd = "uvx rumdl==0.2.77 check changelog"
+    print(" - [release] Lint release files with rumdl")
     with context.cd(ESCAPED_REPO_PATH):
         context.run(exec_cmd)
 

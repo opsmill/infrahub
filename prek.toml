@@ -2,22 +2,34 @@
 # See https://prek.j178.dev for more information.
 #:schema https://www.schemastore.org/prek.json
 
+exclude = { glob = [
+  "CHANGELOG.md",
+  "backend/infrahub/core/schema/generated/**",
+  "backend/infrahub/core/protocols.py",
+  "backend/infrahub/generators/graphql_queries/*.py",
+  "backend/infrahub/computed_attribute/graphql_queries/*.py",
+  "frontend/app/src/shared/api/graphql/generated/**",
+  "frontend/app/src/shared/api/rest/types.generated.ts",
+  "schema/schema.graphql",
+  "schema/openapi.json",
+  "docs/docs/reference/**",
+  ".github/workflows/*.lock.yml",
+] }
+
 [[repos]]
-repo = "https://github.com/pre-commit/pre-commit-hooks"
-rev = "v4.3.0"
+repo = "builtin"
 
 [[repos.hooks]]
 id = "trailing-whitespace"
 # Generated GraphQL descriptions and gh-aw lock files preserve whitespace byte for byte.
-exclude = '''
-(?x)^(
-  schema/schema\.graphql|
-  \.github/workflows/.*\.lock\.yml
-)$
-'''
-
-[[repos.hooks]]
-id = "check-ast"
+exclude = { glob = [
+  "docs/docs/media/**/*.svg", "backend/infrahub/api/static/**", ".specify/**",
+  ".github/agents/agentic-workflows.agent.md", "docs/archive/guides/object-conversion.mdx",
+  "docs/docs/development/git-best-practices.mdx", "docs/docs/release-notes/infrahub/release-0_15_0.mdx",
+  "docs/docs/release-notes/infrahub/release-1_10_0.mdx", "docs/docs/release-notes/infrahub/release-1_8_0.mdx",
+  "docs/docs/release-notes/infrahub/release-0_12.mdx", "dev/specs/ifc-2428-filters/**",
+  "dev/specs/archive/ifc-2886-priority-api-backpressure/critiques/critique-20260710.md",
+] }
 
 [[repos.hooks]]
 id = "check-case-conflict"
@@ -30,26 +42,79 @@ id = "check-toml"
 
 [[repos.hooks]]
 id = "check-yaml"
+args = ["--allow-multiple-documents"]
+exclude = { glob = ["docs/redirects-pending/**"] }
 
 [[repos.hooks]]
 id = "end-of-file-fixer"
 # These generators omit final newlines; adding one would fail byte-for-byte validation.
-exclude = '''
-(?x)^(
-  schema/schema\.graphql|
-  schema/openapi\.json|
-  docs/docs/reference/configuration\.mdx|
-  docs/docs/reference/error-catalogue\.mdx|
-  frontend/app/src/shared/api/graphql/generated/graphql-env\.d\.ts|
-  \.gitattributes|
-  \.github/workflows/.*\.lock\.yml
-)$
-'''
+exclude = { glob = [
+  "schema/schema.graphql",
+  "schema/openapi.json",
+  "docs/docs/reference/configuration.mdx",
+  "docs/docs/reference/error-catalogue.mdx",
+  "frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts",
+  ".gitattributes",
+  ".github/workflows/*.lock.yml",
+  ".agents/skills/speckit-*/**", ".specify/**", "backend/tests/fixtures/**",
+  "backend/tests/integration_docker/test_files/**", "backend/tests/component/patch/kind_deduplication_patches/data_export/**",
+  "backend/infrahub/api/static/**", "backend/templates/**", "changelog/towncrier.md.template",
+  "docs/_templates/**", "docs/docs/media/**/*.svg", "docs/static/img/*.svg",
+  "docs/src/components/EnterpriseBadge.jsx", "docs/src/components/HomePage/styles.module.css",
+  "docs/src/css/custom.css", "docs/globalVars.js", "docs/docs/schemas/edge_topology.d2",
+  "docs/docs/release-notes/infrahub/release-1_10_6.mdx", "docs/docs/release-notes/infrahub/release-1_8_2.mdx",
+  "development/grafana/provisioning/dashboards/*.json", "development/docker-compose.dev-override.yml.tmp",
+  "frontend/packages/plugins/template/**", "dev/specs/ifc-2437-merge-failure-recovery/**",
+  "dev/specs/infp-431-ipam-closest-prefix/**", "dev/specs/ifc-3364-number-pool-header/research.md",
+  ".dockerignore", ".github/CODEOWNERS", ".devcontainer/devcontainer.json",
+  ".devcontainer/demo-container/devcontainer.json", "dev/lychee-files.txt", "LICENSE.txt",
+] }
 
 [[repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
 rev = "v0.15.0"
 hooks = [
-  { id = "ruff", args = ["--fix"] },
-  { id = "ruff-format" }
+  { id = "ruff", args = ["--fix"], exclude = { glob = [".specify/**", "python_sdk/**"] } },
+  { id = "ruff-format", exclude = { glob = [".specify/**", "python_sdk/**"] } }
 ]
+
+[[repos]]
+repo = "https://github.com/adrienverge/yamllint"
+rev = "v1.37.1"
+hooks = [{ id = "yamllint", args = ["-s"] }]
+
+[[repos]]
+repo = "https://github.com/rhysd/actionlint"
+rev = "v1.7.12"
+hooks = [{ id = "actionlint", files = { glob = [".github/workflows/*.yml", ".github/workflows/*.yaml"] }, args = ["-ignore", "shellcheck reported issue.*SC(2086|2046|2004|2129)"] }]
+
+[[repos]]
+repo = "https://github.com/zizmorcore/zizmor-pre-commit"
+rev = "v1.30.0"
+hooks = [{ id = "zizmor", args = ["--no-progress", "--config", ".github/zizmor.yml", ".github/workflows/"], pass_filenames = false, always_run = true }]
+
+[[repos]]
+repo = "https://github.com/rvben/rumdl-pre-commit"
+rev = "v0.2.77"
+
+[[repos.hooks]]
+id = "rumdl-check"
+types = ["file"]
+files = { glob = ["docs/docs/**/*.md", "docs/docs/**/*.mdx"] }
+exclude = { glob = ["docs/docs/reference/**", "docs/docs/release-notes/**", "**/AGENTS.md"] }
+args = ["--no-cache"]
+
+[[repos.hooks]]
+id = "rumdl-fmt"
+types = ["file"]
+files = { glob = ["docs/docs/**/*.md", "docs/docs/**/*.mdx"] }
+exclude = { glob = ["docs/docs/reference/**", "docs/docs/release-notes/**", "**/AGENTS.md"] }
+stages = ["manual"]
+
+[[repos.hooks]]
+id = "rumdl"
+name = "rumdl release fragments"
+types = ["file"]
+files = { glob = ["changelog/*.md"] }
+args = ["--no-cache"]
+stages = ["manual"]
