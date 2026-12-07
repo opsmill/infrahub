@@ -36,7 +36,6 @@ from graphql.language.ast import (
     ValueNode,
     VariableNode,
 )
-from infrahub_sdk.analyzer import GraphQLOperation as SdkGraphQLOperation
 from infrahub_sdk.analyzer import GraphQLQueryAnalyzer
 from infrahub_sdk.utils import extract_fields
 
@@ -796,6 +795,7 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
         return [operation.name for operation in self.operations if operation.name is not None]
 
     @cached_property
+<<<<<<< HEAD
     def operations(self) -> list[SdkGraphQLOperation]:
         """Every top-level operation field, resolved through inline fragments and fragment spreads.
 
@@ -834,6 +834,8 @@ class InfrahubGraphQLQueryAnalyzer(GraphQLQueryAnalyzer):
                     )
 
     @cached_property
+=======
+>>>>>>> origin/stable
     def _fragment_definitions(self) -> list[FragmentDefinitionNode]:
         return [
             definition for definition in self.document.definitions if isinstance(definition, FragmentDefinitionNode)
