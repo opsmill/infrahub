@@ -89,7 +89,7 @@ default branch's schema at the creation of the branch for this only when the sch
   branch after the merge. Rebase checks these changes.
 - A value cleared on the branch keeps the default branch's value in the candidate when the default branch changed
   the same field since the branch was created; for `parameters`, a change to any parameter counts. The diff reports
-  the conflict. The deprecated top-level `regex`, `min_length` and `max_length` are not resolved this way.
+  the conflict.
 - When the schema at the creation of the branch cannot be loaded, the candidate of the Schema Integrity check keeps
   the default branch's value of each field the branch cleared, and a warning names the branch.
 - The Schema Integrity check of a proposed change reads the branch view, so it can pass while the merge of the

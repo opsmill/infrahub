@@ -17,6 +17,7 @@ TEMPLATE_KIND = f"Template{TestKind.DEVICE}"
 NAME_REGEX = "^[a-z]+$"
 MANUFACTURER_PARAMETERS = {"regex": "^[A-Z]", "min_length": 2, "max_length": 50}
 COUNTER_PARAMETERS = {"start_range": 1, "end_range": 10}
+WEBSITE_REGEX = "^https://"
 
 DeviceChange = Callable[[NodeSchema], None]
 
@@ -38,6 +39,7 @@ def _device(base: NodeSchema) -> NodeSchema:
             computed_attribute={"kind": "Jinja2", "jinja2_template": "{{ name__value }}"},
         ),
         AttributeSchema(name="counter", kind="NumberPool", read_only=True, parameters=COUNTER_PARAMETERS),
+        AttributeSchema(name="website", kind="URL", optional=True, regex=WEBSITE_REGEX),
     ]
     return device
 
@@ -120,6 +122,79 @@ def test_parameters_changed_on_the_destination_after_branching_are_kept(
     candidate = _resolve(source=source_without_name_regex, destination=destination, common_ancestor=ancestor)
 
     assert _text_parameters(candidate, "name").regex == "^[a-z0-9]+$"
+
+
+def test_a_deprecated_top_level_regex_cleared_on_the_source_is_taken(ancestor: SchemaBranch) -> None:
+    assert _attribute(ancestor, "website").get_regex() == WEBSITE_REGEX
+    source = _change_attribute(ancestor, "website", lambda attribute: setattr(attribute, "regex", None))
+
+    candidate = _resolve(source=source, destination=ancestor, common_ancestor=ancestor)
+
+    assert _attribute(candidate, "website").get_regex() is None
+
+
+def _set_text_regex(attribute: AttributeSchema, regex: str | None) -> None:
+    """Set the regex of a Text attribute and its deprecated top-level twin, as a load and processing both do."""
+    attribute.parameters = TextAttributeParameters(regex=regex)
+    attribute.regex = regex
+
+
+def _text_regexes(attribute: AttributeSchema) -> tuple[str | None, str | None]:
+    parameters = attribute.parameters
+    assert isinstance(parameters, TextAttributeParameters)
+    return parameters.regex, attribute.regex
+
+
+@dataclass(frozen=True)
+class DestinationChangeCase:
+    name: str
+    attribute: str
+    change: Callable[[AttributeSchema], None]
+    read_value: Callable[[AttributeSchema], object]
+    expected: object
+
+
+DESTINATION_CHANGE_CASES = [
+    DestinationChangeCase(
+        name="regex_cleared",
+        attribute="name",
+        change=lambda attribute: _set_text_regex(attribute, None),
+        read_value=_text_regexes,
+        expected=(None, None),
+    ),
+    DestinationChangeCase(
+        name="regex_changed",
+        attribute="name",
+        change=lambda attribute: _set_text_regex(attribute, "^[a-z0-9]+$"),
+        read_value=_text_regexes,
+        expected=("^[a-z0-9]+$", "^[a-z0-9]+$"),
+    ),
+    DestinationChangeCase(
+        name="default_value_cleared",
+        attribute="height",
+        change=lambda attribute: setattr(attribute, "default_value", None),
+        read_value=lambda attribute: attribute.default_value,
+        expected=None,
+    ),
+    DestinationChangeCase(
+        name="deprecated_regex_cleared",
+        attribute="website",
+        change=lambda attribute: setattr(attribute, "regex", None),
+        read_value=lambda attribute: attribute.get_regex(),
+        expected=None,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", DESTINATION_CHANGE_CASES, ids=lambda case: case.name)
+def test_a_field_changed_only_on_the_destination_keeps_the_destination_value(
+    ancestor: SchemaBranch, case: DestinationChangeCase
+) -> None:
+    destination = _change_attribute(ancestor, case.attribute, case.change)
+
+    candidate = _resolve(source=ancestor.duplicate(), destination=destination, common_ancestor=ancestor)
+
+    assert case.read_value(_attribute(candidate, case.attribute)) == case.expected
 
 
 def _clear_attribute_field(field_name: str) -> DeviceChange:

@@ -129,12 +129,17 @@ built from it loses a value cleared on the source branch.
 destination's schema at the source branch's `branched_from`) and passes it to
 `core/merge/cleared_value_resolver.py::ClearedValueResolver`.
 
-The resolver sets an allow-listed field of the candidate to the source's value when the destination's
-value equals the common ancestor's, for each attribute and relationship present in all three
-schemas. It compares and copies `parameters` as one value, so a parameter changed on the destination
-keeps the destination's whole `parameters`, and the data diff reports the conflict. It leaves out
-`parameters` on a `NumberPool` attribute and does not resolve the deprecated top-level `regex`,
-`min_length` and `max_length`.
+The resolver gives each allow-listed field of the candidate the value of the only branch that
+changed it since the source branch was created, for each attribute and relationship present in all
+three schemas: the source's value when the destination's value equals the common ancestor's, and the
+destination's value when the source's value does. `SchemaBranch.update` alone loses both: it keeps
+the destination's value where the source cleared one, and puts back the source's old value where
+the destination cleared or changed one. A field that both branches changed keeps the value of
+`SchemaBranch.update`, and the data diff reports the conflict. The resolver compares and copies
+`parameters` as one value, and resolves the deprecated top-level `regex`, `min_length` and
+`max_length` as separate fields, because a `URL` attribute and the other kinds without these fields
+in `parameters` still read them, and processing copies a top-level value back into `parameters`.
+It leaves out `parameters` on a `NumberPool` attribute.
 
 The analyzer runs the resolver when the hashes of the source and destination schemas differ and
 `MergeSchemaAnalyzer.has_schema_changes()` finds a schema change on the source branch, for the merge

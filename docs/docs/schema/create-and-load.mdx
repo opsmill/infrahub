@@ -58,7 +58,7 @@ infrahubctl schema format schemas/ --check  # exit non-zero if any file would ch
 
 Three opt-in flags apply further changes and can be combined:
 
-- `--strip-defaults` removes keys whose value matches the schema default.
+- `--strip-defaults` removes keys whose value matches the schema default, except `optional` on an attribute, which it keeps because a schema load keeps the stored `optional` value when the key is missing.
 - `--sort-by-order-weight` orders attributes and relationships by their [`order_weight`](./order-weight).
 - `--backfill-order-weight` sets `order_weight` on entries that do not define one.
 
