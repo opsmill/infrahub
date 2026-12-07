@@ -67,7 +67,7 @@ class ValidatorResult:
     state: str
     conclusion: str
     completed_at: str | None
-    checks: dict[str, tuple[str, list[dict[str, Any]]]]
+    checks: dict[str, tuple[str, dict[str, Any] | list[Any]]]
     """The conclusion and the conflicts of each check, by the ID of the check."""
 
 
