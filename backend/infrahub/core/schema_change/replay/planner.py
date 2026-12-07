@@ -591,15 +591,6 @@ class SchemaReplayPlanner:
         node = schema.get(name=key.kind, duplicate=False)
         return find_element(node=node, section=key.section, name=key.name) is not None
 
-    def _describe(self, *, key: SchemaElementKey) -> str:
-        match key.section:
-            case None:
-                return f"the kind {key.kind}"
-            case SchemaOperationSection.ATTRIBUTES:
-                return f"the attribute '{key.name}' of {key.kind}"
-            case SchemaOperationSection.RELATIONSHIPS:
-                return f"the relationship '{key.name}' of {key.kind}"
-
     def _undecided(self, *, replay: _Replay, decided: _Decisions) -> list[_SideOperation]:
         return [operation for operation in replay.operations if operation.place not in decided.left_out]
 
@@ -768,10 +759,7 @@ class SchemaReplayPlanner:
         )
         if not differing_properties:
             return None
-        return (
-            f"Both branches add {self._describe(key=target)} with different values of: "
-            f"{', '.join(differing_properties)}."
-        )
+        return f"Both branches add {target.description} with different values of: {', '.join(differing_properties)}."
 
     def _definition(self, *, schema: SchemaBranch, key: SchemaElementKey) -> dict[str, JsonValue]:
         """Return the processed definition of a kind or an element, empty when the schema does not hold it."""
@@ -836,7 +824,7 @@ class SchemaReplayPlanner:
         return _Decisions(left_out=left_out, refusals=refusals)
 
     def _removal_refusal(self, *, replay: _Replay, removed: SchemaElementKey) -> str:
-        description = self._describe(key=removed)
+        description = removed.description
         match replay.target_side:
             case ConflictSide.DEFAULT_BRANCH:
                 return (
@@ -878,7 +866,7 @@ class SchemaReplayPlanner:
                 continue
             refusals.setdefault(
                 operations[0].change_index,
-                f"Both branches renamed {self._describe(key=subject)}: the branch to "
+                f"Both branches renamed {subject.description}: the branch to "
                 f"'{names[ConflictSide.BRANCH]}', the default branch to '{names[ConflictSide.DEFAULT_BRANCH]}'.",
             )
         return _Decisions(left_out=left_out, refusals=refusals)
@@ -898,7 +886,7 @@ class SchemaReplayPlanner:
                 refusals.setdefault(
                     operation.change_index,
                     f"The conflict on the property '{resolution.property_name}' of "
-                    f"{self._describe(key=resolution.element)} is not resolved.",
+                    f"{resolution.element.description} is not resolved.",
                 )
             elif resolution.selected == replay.target_side:
                 left_out[operation.place] = CONFLICT_RESOLVED_REASONS[replay.target_side]
