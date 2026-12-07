@@ -14,6 +14,20 @@ from tests.helpers.log import find_logged_events
 from tests.helpers.paused_branch_list import PausedBranchList
 
 
+async def test_refresh_branches_keeps_branches_past_the_default_page_size(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+) -> None:
+    branch_names = {f"paged-branch-{index}" for index in range(1001)}
+    for branch_name in branch_names:
+        await create_branch(db=db, branch_name=branch_name)
+
+    await refresh_branches(db=db)
+
+    assert branch_names <= set(registry.branch)
+    assert await registry.purge_inactive_branches(db=db) == set()
+
+
 async def test_refresh_branches_continues_past_a_branch_it_cannot_refresh(
     db: InfrahubDatabase,
     default_branch: Branch,
