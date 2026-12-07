@@ -24,7 +24,7 @@ class BeforeMergeCheck(Protocol):
 
 
 class UnstoredBeforeMergeCheck(BeforeMergeCheck):
-    """Validates each planned step of a branch on the default branch, and stores nothing."""
+    """Validates each step that applies a schema change of a branch to the default branch, and stores nothing."""
 
     def __init__(self, validation_runner: StepValidationRunner) -> None:
         self.validation_runner = validation_runner
