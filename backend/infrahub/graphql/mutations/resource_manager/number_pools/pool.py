@@ -35,7 +35,7 @@ from infrahub.pools.scope import (
 )
 from infrahub.tasks.registry import update_branch_registry
 
-from ...main import DeleteResult, InfrahubMutation, build_graphql_response
+from ...main import DeleteResult, InfrahubMutation, build_graphql_response, check_delete
 from .common import (
     SCHEMA_POOL_RANGES_REFUSED,
     SCHEMA_POOL_SHORTHAND_REFUSED,
@@ -581,7 +581,9 @@ class InfrahubNumberPoolMutation(InfrahubMutation):
         return replace(result, node=deleted_pool)
 
     @classmethod
-    async def _delete_obj(cls, graphql_context: GraphqlContext, branch: Branch, obj: Node) -> list[Node]:  # noqa: ARG003
+    async def _delete_obj(cls, graphql_context: GraphqlContext, branch: Branch, obj: Node) -> list[Node]:
         return await NumberPoolRepository(db=graphql_context.db).delete_pool(
-            pool_id=obj.get_id(), user_id=graphql_context.assigned_user_id
+            pool_id=obj.get_id(),
+            user_id=graphql_context.assigned_user_id,
+            before_delete=check_delete(branch=branch, permissions=graphql_context.permissions, requested=obj),
         )

@@ -48,12 +48,14 @@ from infrahub.exceptions import NodeNotFoundError, ProcessingError, SchemaNotFou
 from infrahub.utilities.chunks import chunked
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Awaitable, Callable, Iterable
 
     from infrahub.core.branch import Branch
     from infrahub.core.constants import RelationshipHierarchyDirection
     from infrahub.core.grouped_attribute_read import GroupedAttributeReadPolicy
     from infrahub.database import InfrahubDatabase
+
+    type BeforeDelete = Callable[[InfrahubDatabase, list[Node]], Awaitable[None]]
 
 SchemaProtocol = TypeVar("SchemaProtocol")
 
@@ -1518,8 +1520,13 @@ class NodeManager:
         at: Timestamp | None = None,
         cascade_delete: bool = True,
         user_id: str = SYSTEM_USER_ID,
+        before_delete: BeforeDelete | None = None,
     ) -> list[Node]:
-        """Returns list of deleted nodes because of cascading deletes."""
+        """Returns list of deleted nodes because of cascading deletes.
+
+        `before_delete` gets the database handle and every node that the delete removes, before the first node is
+        deleted.
+        """
         branch = await registry.get_branch(branch=branch, db=db)
         nodes_to_delete = copy(nodes)
         if cascade_delete:
@@ -1531,6 +1538,8 @@ class NodeManager:
                 node_map = await cls.get_many(db=db, ids=list(missing_ids_to_delete), branch=branch, at=at)
                 nodes_to_delete += list(node_map.values())
 
+        if before_delete:
+            await before_delete(db, nodes_to_delete)
         for node in nodes_to_delete:
             await node.delete(db=db, at=at, user_id=user_id)
 
