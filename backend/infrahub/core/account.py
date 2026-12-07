@@ -258,6 +258,15 @@ class AccountObjectPermissionQuery(Query):
         }
         WITH object_permission, object_permission_namespace, object_permission_name, object_permission_action, object_permission_decision, is_active AS opd_is_active
         WHERE opd_is_active = TRUE
+        CALL (object_permission) {
+            OPTIONAL MATCH (object_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "applies_to"})-[r2:HAS_VALUE]->(applies_to_value:AttributeValue)
+            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
+            RETURN applies_to_value, (r1.status = "active" AND r2.status = "active") AS is_active
+            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
+            LIMIT 1
+        }
+        WITH object_permission, object_permission_namespace, object_permission_name, object_permission_action, object_permission_decision,
+            CASE WHEN is_active = TRUE THEN applies_to_value.value ELSE NULL END AS object_permission_applies_to
         """ % {
             "branch_filter": branch_filter,
             "account_group_node": InfrahubKind.ACCOUNTGROUP,
@@ -274,6 +283,7 @@ class AccountObjectPermissionQuery(Query):
             "object_permission_name",
             "object_permission_action",
             "object_permission_decision",
+            "object_permission_applies_to",
         ]
 
     def get_permissions(self) -> list[ObjectPermission]:
@@ -284,6 +294,7 @@ class AccountObjectPermissionQuery(Query):
                 name=result.get_node("object_permission_name").get("value"),
                 action=result.get_node("object_permission_action").get("value"),
                 decision=result.get_node("object_permission_decision").get("value"),
+                applies_to=result.get_as_str("object_permission_applies_to") or PermissionAppliesTo.ALL_OBJECTS.value,
             )
             for result in self.get_results()
         ]
@@ -465,6 +476,15 @@ class AccountRoleObjectPermissionQuery(Query):
         }
         WITH object_permission, object_permission_namespace, object_permission_name, object_permission_action, object_permission_decision, is_active AS opd_is_active
         WHERE opd_is_active = TRUE
+        CALL (object_permission) {
+            OPTIONAL MATCH (object_permission)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "applies_to"})-[r2:HAS_VALUE]->(applies_to_value:AttributeValue)
+            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
+            RETURN applies_to_value, (r1.status = "active" AND r2.status = "active") AS is_active
+            ORDER BY r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
+            LIMIT 1
+        }
+        WITH object_permission, object_permission_namespace, object_permission_name, object_permission_action, object_permission_decision,
+            CASE WHEN is_active = TRUE THEN applies_to_value.value ELSE NULL END AS object_permission_applies_to
         """ % {
             "branch_filter": branch_filter,
             "account_role_node": InfrahubKind.ACCOUNTROLE,
@@ -479,6 +499,7 @@ class AccountRoleObjectPermissionQuery(Query):
             "object_permission_name",
             "object_permission_action",
             "object_permission_decision",
+            "object_permission_applies_to",
         ]
 
     def get_permissions(self) -> list[ObjectPermission]:
@@ -489,6 +510,7 @@ class AccountRoleObjectPermissionQuery(Query):
                 name=result.get_node("object_permission_name").get("value"),
                 action=result.get_node("object_permission_action").get("value"),
                 decision=result.get_node("object_permission_decision").get("value"),
+                applies_to=result.get_as_str("object_permission_applies_to") or PermissionAppliesTo.ALL_OBJECTS.value,
             )
             for result in self.get_results()
         ]

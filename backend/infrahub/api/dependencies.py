@@ -18,6 +18,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase  # noqa: TC001
 from infrahub.exceptions import AuthorizationError
 from infrahub.permissions import PermissionManager
+from infrahub.workers.dependencies import get_change_check
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -143,7 +144,11 @@ async def get_permission_manager(
 ) -> PermissionManager:
     """Return a `PermissionManager` for an account session based on a branch."""
     return await PermissionManager.load_for_account(
-        db=db, branch=branch_params.branch, default_branch_name=registry.default_branch, account_session=account_session
+        db=db,
+        branch=branch_params.branch,
+        default_branch_name=registry.default_branch,
+        account_session=account_session,
+        change_check=get_change_check(),
     )
 
 
