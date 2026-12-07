@@ -108,7 +108,25 @@
         "useUniqueElementIds": "off"
       },
       "nursery": {
-        "useExhaustiveSwitchCases": "off"
+        "useExhaustiveSwitchCases": "off",
+        "useSortedClasses": {
+          "fix": "safe",
+          "level": "error",
+          "options": {
+            // ultracite's list, plus classNames: the app's own Tailwind helper
+            // (twMerge(clsx(...)) in app/src/shared/utils/common.ts).
+            "functions": [
+              "classNames",
+              "clsx",
+              "cva",
+              "tw",
+              "twMerge",
+              "cn",
+              "twJoin",
+              "tv"
+            ]
+          }
+        }
       },
       "performance": {
         "noAccumulatingSpread": "off",
