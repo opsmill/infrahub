@@ -239,6 +239,43 @@ These mutations change one relationship of an existing node, so they refuse a ch
 
 A peer that must keep its relationship, such as a component under a mandatory parent or a number pool range under its pool, therefore changes through a mutation on the peer itself: update its relationship to another node, or delete it.
 
+## Change Check Call Sites
+
+Call the change check in the transaction of every mutation that writes a node: after the write for a create, an
+update or a relationship change, and before the write for a delete. The check can then read the owners that apply
+after a create or an update, and the owners of the nodes that a delete removes. See
+[Permissions](permissions.md#change-check).
+
+The helpers are in `graphql/mutations/main.py`:
+
+- `run_change_check()` builds the `ChangeSet` with `ChangeSetCollector` and gives it to `get_change_check().check()`.
+  A refusal raises `ChangeRefusedError`, and the transaction rolls back. A request without permissions
+  (`graphql_context.permissions` is `None`) gets no check. An empty change set gets no check, for example an update
+  that sends the stored values again.
+- `check_create()` returns the hook that `create_node()` runs as `change_check`, last in the transaction of the
+  create, after the components of the object template.
+- `check_delete()` returns the hook that `NodeManager.delete()` runs as `before_delete`, with every node of the
+  cascade, before the first node is deleted.
+
+| Mutation | Call site | What the change set holds |
+|---|---|---|
+| Create, and the create of an upsert | `create_node_with_owners()` passes `check_create()` to `create_node()` | The new node, the attributes and relationships that the user sent, its links and its owner changes |
+| Update, and the update of an upsert | `mutate_update_object()`, after `Node.save()` and `store_owner_states()` | The attributes and relationships that the user sent and the write changed, the links, the moves to another parent, the owner changes |
+| Delete | `_delete_obj()` passes `check_delete()` to `NodeManager.delete()` | One delete item for each node, with the cascade nodes in `cascade_node_ids` |
+| IP prefix delete | `InfrahubIPPrefixMutation.mutate_delete()` (`ipam.py`) calls `check_delete()` before the reconciliation | The delete of the prefix |
+| `RelationshipAdd`, `RelationshipRemove` | `_check_relationship_change()` (`relationship.py`), after the links are saved | An update of the relationship, with both ends of each link that changed |
+| `ConvertObjectType` | `ConvertObjectType.mutate()` (`convert_object_type.py`) passes `check_delete()` and `check_create()` to the conversion | First call, before the delete of the old node: that delete. Second call, after the save of the new node: its create, with the attributes and relationships of `fields_mapping` |
+
+- The creates of repositories, IP addresses and IP prefixes call `create_node_with_owners()`. Their updates go
+  through `mutate_update_object()`. For IP addresses and IP prefixes, the call comes before the reconciliation, so
+  the parent that the reconciliation sets is not in the set.
+- The deletes of number pools and of number pool ranges pass `check_delete()` to `NodeManager.delete()`.
+- A new mutation that writes a node must call the check in the same way, through `run_change_check()`,
+  `check_create()` or `check_delete()`.
+- `create_node()` without `change_check` runs no check, so a create outside a GraphQL mutation is not checked.
+- These mutations call no check: the updates of a computed attribute, of a display label and of a human-friendly
+  ID, the allocation from a resource pool, and the mutations of an account on its own profile and tokens.
+
 ## Locking Strategy
 
 1. A preview node is created with `process_pools=False` (no side effects); a create gives it the id of
@@ -385,3 +422,4 @@ nested component, a payload that sets the `id`, and a division that holds the ob
 | `core/relationship/model.py` | `RelationshipManager.update()`, `resolve()`, `save()` |
 | `core/constraint/node/runner.py` | `NodeConstraintRunner` for uniqueness/constraint checks |
 | `core/query/node.py` | `NodeCreateAllQuery` and other DB queries |
+| `permissions/change_check/collector.py` | `ChangeSetCollector`, which builds the change set of a mutation |
