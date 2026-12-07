@@ -7,9 +7,12 @@ from graphene import Boolean, Field, InputObjectType, Mutation, String
 from pydantic_core import to_jsonable_python
 
 from infrahub import lock
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
+from infrahub.core.branch import Branch
 from infrahub.core.constants import RESTRICTED_NAMESPACES, GlobalPermissions
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_recorder
@@ -33,8 +36,11 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.context import InfrahubContext
+<<<<<<< HEAD
     from infrahub.core.branch import Branch
     from infrahub.core.schema import AttributeSchema
+=======
+>>>>>>> origin/stable
     from infrahub.services import InfrahubServices
 
     from ..initialization import GraphqlContext
@@ -424,6 +430,12 @@ async def apply_attribute_property_change(
     """
     candidate_builder = build_schema_candidate_builder()
     async with lock.registry.global_schema_lock():
+        # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
+        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
+            branch=stored_branch
+        )
+
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
         attribute_schema = branch_schema.get(name=kind, duplicate=False).get_attribute_or_none(name=attribute)
         if attribute_schema is None:
@@ -468,9 +480,10 @@ async def apply_attribute_property_change(
                     at=at,
                     user_id=account_id,
                 )
-                branch.update_schema_hash()
-                log.info("Schema has been updated", branch=branch.name, hash=branch.active_schema_hash.main)
-                await branch.save(db=dbt, user_id=account_id)
+                stored_branch.update_schema_hash()
+                log.info("Schema has been updated", branch=branch.name, hash=stored_branch.active_schema_hash.main)
+                await stored_branch.save(db=dbt, user_id=account_id)
+            registry.refresh_cached_branch(stored_branch)
 
             await service.component.refresh_schema_hash(branches=[branch.name])
 
@@ -478,13 +491,13 @@ async def apply_attribute_property_change(
             request_id = log_data.get("request_id", "")
             event = SchemaUpdatedEvent(
                 branch_name=branch.name,
-                schema_hash=branch.active_schema_hash.main,
+                schema_hash=stored_branch.active_schema_hash.main,
                 changed_elements=build_changed_elements_payload(diff),
                 meta=EventMeta(
                     initiator_id=WORKER_IDENTITY,
                     request_id=request_id,
                     account_id=account_id,
-                    branch=branch,
+                    branch=stored_branch,
                     context=context.to_event_context(),
                 ),
             )
