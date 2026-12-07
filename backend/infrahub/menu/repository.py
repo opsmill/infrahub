@@ -99,11 +99,10 @@ class MenuRepository:
         parent: CoreMenuItem | None,
     ) -> None:
         attrs_to_update = existing_menu_item.diff_attributes(new_menu_item)
-        # A branch keeps its old schema until it is rebased, so its menu items can lack newer attributes.
-        node_attribute_names = node.get_schema().attribute_names
+        # A node whose schema predates the collapsed attribute cannot store it.
+        if "collapsed" not in node.get_schema().attribute_names:
+            attrs_to_update.pop("collapsed", None)
         for attr_name, value in attrs_to_update.items():
-            if attr_name not in node_attribute_names:
-                continue
             attr = getattr(node, attr_name)
             attr.value = value
         await node.parent.update(data=parent, db=self.db)  # type: ignore[arg-type]

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core import registry
+from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreMenuItem
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
@@ -55,4 +56,5 @@ async def test_update_menu_item_without_collapsed_attribute_skips_collapsed(
         node=node, existing_menu_item=existing_item, new_menu_item=new_item, parent=None
     )
 
-    assert node.label.value == "Renamed"
+    stored = await NodeManager.get_one(db=db, id=node.id, kind=CoreMenuItem, branch=default_branch, raise_on_error=True)
+    assert stored.label.value == "Renamed"
