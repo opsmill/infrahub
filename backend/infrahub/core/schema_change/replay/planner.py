@@ -23,7 +23,6 @@ from infrahub.core.schema_change.operations import (
     ADD_OPERATION_TYPES,
     INSTANCE_ID_KEY,
     NUMBER_POOL_ID_KEY,
-    PARAMETERS_KEY,
     PROPERTY_OPERATION_TYPES,
     REMOVE_OPERATION_TYPES,
     SchemaOperation,
@@ -631,7 +630,11 @@ class SchemaReplayPlanner:
         )
 
     def _addition_decisions(self, *, replay: _Replay, decided: _Decisions) -> _Decisions:
-        """Decide each addition of a kind or an element that the target side added too, with the later operations on it."""
+        """Decide each addition of a kind or an element that the target side added too, with the later operations on it.
+
+        An attribute or a relationship that both sides then hold under one name is refused whatever its two
+        definitions, and a kind is compared with the kind of the target side.
+        """
         left_out: dict[tuple[int, int], SchemaChangeLeftOutReason] = {}
         refusals: dict[int, str] = {}
         last_kind_names: dict[_AddedKey, KindName] = {}
@@ -674,12 +677,14 @@ class SchemaReplayPlanner:
                 elif last_name.name is not None:
                     last_element_names[added] = last_name.name
                 continue
-            refusal = self._addition_refusal(
+            if last_name.section is not None:
+                refusals.setdefault(addition.change_index, self._element_on_both_sides_refusal(element=last_name))
+                continue
+            refusal = self._kind_addition_refusal(
                 replay=replay,
                 compared=[operation for operation in group if operation not in renames],
                 target=last_name,
                 last_kind_names={} if last_kind_name is None else {added: last_kind_name},
-                last_element_names={} if last_name.name is None else {added: last_name.name},
             )
             last_change_index = max(operation.change_index for operation in group)
             for operation in group:
@@ -729,48 +734,44 @@ class SchemaReplayPlanner:
         """Return whether the target side holds this kind or element and added it after the schema that both sides started from."""
         return replay.target_lineage.origin(current=key) is None and self._holds(schema=replay.target_schema, key=key)
 
-    def _addition_refusal(
+    def _element_on_both_sides_refusal(self, *, element: SchemaElementKey) -> str:
+        """Return the refusal of an attribute or a relationship that each side added under this name.
+
+        Each side wrote its own attribute on every node of the kind, and a merge would leave such a node with both;
+        a relationship follows the same rule.
+        """
+        ways_out = "Remove it on the branch, or rename it on the branch."
+        if element.section == SchemaOperationSection.RELATIONSHIPS:
+            # A renamed relationship keeps its identifier, which a kind cannot hold twice for one direction.
+            ways_out = "Remove it on the branch."
+        return f"Both branches add {element.description}. {ways_out}"
+
+    def _kind_addition_refusal(
         self,
         *,
         replay: _Replay,
         compared: Sequence[_SideOperation],
         target: SchemaElementKey,
         last_kind_names: Mapping[_AddedKey, KindName],
-        last_element_names: Mapping[_AddedKey, str],
     ) -> str | None:
-        """Return why an addition cannot stand for the kind or the element that the target side added, if it cannot.
+        """Return why an addition cannot stand for the kind that the target side added, if it cannot.
 
-        The addition and the later operations on it are applied in place of the kind or the element of the target
-        side, so both definitions are processed alike before they are compared.
+        The addition and the later operations on it are applied in place of the kind of the target side, so both
+        definitions are processed alike before they are compared.
 
         Args:
             compared: The addition, then the later operations of the same side on what it adds, without its renames.
-            target: The kind or the element of the target side, in the names of the target side.
+            target: The kind of the target side, in the names of the target side.
 
         """
         operations = [
             self._on_target_names(
-                replay=replay,
-                operation=operation,
-                last_kind_names=last_kind_names,
-                last_element_names=last_element_names,
+                replay=replay, operation=operation, last_kind_names=last_kind_names, last_element_names={}
             )
             for operation in compared
         ]
-        schema = replay.target_schema
-        if target.section is None or target.name is None:
-            schema = replay.target_schema.duplicate()
-            schema.delete(name=target.kind)
-        else:
-            operations.insert(
-                0,
-                SchemaOperation(
-                    operation_type=SchemaOperationType.ELEMENT_REMOVE,
-                    kind=target.kind,
-                    section=target.section,
-                    element_name=target.name,
-                ),
-            )
+        schema = replay.target_schema.duplicate()
+        schema.delete(name=target.kind)
         try:
             candidate = self.candidate_builder.from_operations(
                 branch_schema=schema, operations=operations, default_branch_schema=schema
@@ -788,8 +789,9 @@ class SchemaReplayPlanner:
     def _definition(self, *, schema: SchemaBranch, key: SchemaElementKey) -> dict[str, JsonValue]:
         """Return the processed definition of a kind or an element, empty when the schema does not hold it.
 
-        Each attribute has the parameters of its kind, as a schema read from the database holds them: a schema in
-        memory keeps the parameters of the first kind of an attribute whose kind was changed.
+        Each attribute in the definition of a kind has the parameters of its own kind, as a schema read from the
+        database holds them: a schema in memory keeps the parameters of the first kind of an attribute whose kind was
+        changed.
         """
         if not self._holds_kind(schema=schema, kind=key.kind):
             return {}
@@ -803,8 +805,6 @@ class SchemaReplayPlanner:
         element = find_element(node=node, section=key.section, name=key.name)
         if element is None:
             return {}
-        if isinstance(element, AttributeSchema):
-            return self._attribute_definition(attribute=element)
         return element.model_dump(mode="json")
 
     def _attribute_definition(self, *, attribute: AttributeSchema) -> dict[str, JsonValue]:
@@ -817,13 +817,9 @@ class SchemaReplayPlanner:
         other_comparable = self._without_values_of_one_side(value=other)
         if not isinstance(comparable, dict) or not isinstance(other_comparable, dict):
             return []
-        differing = sorted(
+        return sorted(
             name for name in {*comparable, *other_comparable} if comparable.get(name) != other_comparable.get(name)
         )
-        if ATTRIBUTE_KIND_KEY in differing:
-            # The parameters of an attribute belong to its kind, so they differ whenever the kind does.
-            differing = [name for name in differing if name != PARAMETERS_KEY]
-        return differing
 
     def _without_values_of_one_side(self, *, value: JsonValue) -> JsonValue:
         if isinstance(value, dict):
@@ -900,15 +896,22 @@ class SchemaReplayPlanner:
                 replay.source_side: self._own_name(key=source_now),
                 replay.target_side: self._own_name(key=renamed_on_target[subject]),
             }
-            if names[replay.source_side] == names[replay.target_side]:
+            if names[replay.source_side] != names[replay.target_side]:
+                refusals.setdefault(
+                    operations[0].change_index,
+                    f"Both branches renamed {subject.description}: the branch to "
+                    f"'{names[ConflictSide.BRANCH]}', the default branch to '{names[ConflictSide.DEFAULT_BRANCH]}'.",
+                )
+            elif subject.section == SchemaOperationSection.ATTRIBUTES:
+                # The rename of each side wrote the attribute on every node of the kind, so a merge would leave two.
+                refusals.setdefault(
+                    operations[0].change_index,
+                    f"Both branches renamed {subject.description} to '{names[replay.source_side]}'. "
+                    "Make the branch's changes again on a new branch without the rename.",
+                )
+            else:
                 for operation in operations:
                     left_out[operation.place] = ALREADY_RENAMED_REASONS[replay.target_side]
-                continue
-            refusals.setdefault(
-                operations[0].change_index,
-                f"Both branches renamed {subject.description}: the branch to "
-                f"'{names[ConflictSide.BRANCH]}', the default branch to '{names[ConflictSide.DEFAULT_BRANCH]}'.",
-            )
         return _Decisions(left_out=left_out, refusals=refusals)
 
     def _own_name(self, *, key: SchemaElementKey) -> str:

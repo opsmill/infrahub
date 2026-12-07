@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -272,6 +272,8 @@ REMOVE_ASSET_TAG = remove_device_attribute("asset_tag")
 RENAME_ASSET_TAG_TO_TAG = rename_device_attribute("asset_tag", "tag")
 DESCRIBE_TAG = set_device_attribute("tag", "description", "The tag of the device")
 WEIGHT_TEXT = device_attribute("weight", "Text")
+VENDOR_TEXT = device_attribute("vendor", "Text")
+RENAME_MANUFACTURER_TO_VENDOR = rename_device_attribute("manufacturer", "vendor")
 RENAME_WEIGHT_TO_MASS = rename_device_attribute("weight", "mass")
 ADD_RACK = add_kind(
     kind=RACK, definition={"name": "Rack", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]}
@@ -292,17 +294,130 @@ TAG_REMOVED_ON_BRANCH_REFUSAL = (
     "well, or make the branch's changes again on a new branch without the removal."
 )
 
-ASSET_TAG_DIFFERENT_KIND_AND_LABEL_REFUSAL = (
-    "Both branches add the attribute 'asset_tag' of TestingDevice with different values of: kind, label."
+ADD_LABELLED_RACK = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "label": "Cabinet",
+        "attributes": [{"name": "name", "kind": "Text"}],
+    },
 )
+ADD_RACK_WITH_A_TEXT_SERIAL = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}, {"name": "serial", "kind": "Text", "optional": True}],
+    },
+)
+ADD_RACK_WITH_A_NUMBER_SERIAL = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}, {"name": "serial", "kind": "Number", "optional": True}],
+    },
+)
+RACK_SERIAL_KIND_TEXT = set_element_property(
+    kind=RACK, section=ATTRIBUTES, name="serial", property_name="kind", value="Text"
+)
+ADD_RACK_WITH_A_COUNTER = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "attributes": [
+            {"name": "name", "kind": "Text"},
+            {
+                "name": "counter",
+                "kind": "NumberPool",
+                "read_only": True,
+                "parameters": {"start_range": 1, "end_range": 100},
+            },
+        ],
+    },
+)
+RACK_HEIGHT = add_element(kind=RACK, section=ATTRIBUTES, definition={"name": "height", "kind": "Number"})
+DEVICE_LABELS = add_element(
+    kind=DEVICE,
+    section=RELATIONSHIPS,
+    definition={"name": "labels", "peer": TAG, "kind": "Generic", "optional": True, "cardinality": "many"},
+)
+REMOVE_DEVICE_LABELS = remove_element(kind=DEVICE, section=RELATIONSHIPS, name="labels")
+
+ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL = (
+    "Both branches add the attribute 'asset_tag' of TestingDevice. Remove it on the branch, or rename it on the branch."
+)
+TAG_ADDED_ON_BOTH_SIDES_REFUSAL = (
+    "Both branches add the attribute 'tag' of TestingDevice. Remove it on the branch, or rename it on the branch."
+)
+WEIGHT_ADDED_ON_BOTH_SIDES_REFUSAL = (
+    "Both branches add the attribute 'weight' of TestingDevice. Remove it on the branch, or rename it on the branch."
+)
+LABELS_ADDED_ON_BOTH_SIDES_REFUSAL = (
+    "Both branches add the relationship 'labels' of TestingDevice. Remove it on the branch."
+)
+RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_REFUSAL = (
+    "Both branches add the kind TestingRack with different values of: attributes, label."
+)
+VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS = {
+    "addition": (
+        "Schema operation 0 (element_add) adds 'vendor' to the attributes of the kind TestingDevice, which the "
+        "schema already has."
+    ),
+    "rename": (
+        "Schema operation 0 (element_property) adds 'vendor' to the attributes of the kind TestingDevice, which the "
+        "schema already has."
+    ),
+}
 
 ADDITION_CASES: list[PlanCase] = [
     PlanCase(
-        name="attribute_added_on_both_sides_with_an_equal_definition",
+        name="attribute_added_on_both_sides_with_an_equal_definition_is_refused",
         default_branch_changes=[[ASSET_TAG_TEXT]],
         branch_changes=[[ASSET_TAG_TEXT]],
-        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
-        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
+        default_on_branch=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT], operation_positions=[0], refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT], operation_positions=[0], refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+            )
+        ],
+    ),
+    PlanCase(
+        name="relationship_added_on_both_sides_with_an_equal_definition_is_refused",
+        default_branch_changes=[[DEVICE_LABELS]],
+        branch_changes=[[DEVICE_LABELS]],
+        default_on_branch=[
+            StepSummary(operations=[DEVICE_LABELS], operation_positions=[0], refusal=LABELS_ADDED_ON_BOTH_SIDES_REFUSAL)
+        ],
+        branch_on_default=[
+            StepSummary(operations=[DEVICE_LABELS], operation_positions=[0], refusal=LABELS_ADDED_ON_BOTH_SIDES_REFUSAL)
+        ],
+    ),
+    PlanCase(
+        name="relationship_that_the_default_branch_also_added_is_added_and_removed_on_the_branch",
+        default_branch_changes=[[DEVICE_LABELS]],
+        branch_changes=[[DEVICE_LABELS], [REMOVE_DEVICE_LABELS]],
+        default_on_branch=[applied(DEVICE_LABELS)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="relationship_that_the_branch_also_added_is_added_and_removed_on_the_default_branch",
+        default_branch_changes=[[DEVICE_LABELS], [REMOVE_DEVICE_LABELS]],
+        branch_changes=[[DEVICE_LABELS]],
+        default_on_branch=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH),
+        ],
+        branch_on_default=[applied(DEVICE_LABELS)],
     ),
     PlanCase(
         name="kind_added_on_both_sides_with_an_equal_definition",
@@ -312,14 +427,14 @@ ADDITION_CASES: list[PlanCase] = [
         branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
     ),
     PlanCase(
-        name="attribute_added_on_both_sides_with_a_different_definition_is_refused_on_its_last_schema_change",
-        default_branch_changes=[[ASSET_TAG_TEXT]],
-        branch_changes=[[ASSET_TAG_NUMBER, LABEL_HEIGHT], [LABEL_ASSET_TAG], [LABEL_WEIGHT]],
+        name="kind_added_on_both_sides_with_a_different_definition_is_refused_on_its_last_schema_change",
+        default_branch_changes=[[ADD_RACK]],
+        branch_changes=[[ADD_LABELLED_RACK, LABEL_HEIGHT], [RACK_HEIGHT], [LABEL_WEIGHT]],
         default_on_branch=[
             StepSummary(
-                operations=[ASSET_TAG_TEXT],
+                operations=[ADD_RACK],
                 operation_positions=[0],
-                refusal=ASSET_TAG_DIFFERENT_KIND_AND_LABEL_REFUSAL,
+                refusal=RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_REFUSAL,
             )
         ],
         branch_on_default=[
@@ -329,21 +444,46 @@ ADDITION_CASES: list[PlanCase] = [
                 left_out=[(0, SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
             ),
             StepSummary(
-                operations=[LABEL_ASSET_TAG],
+                operations=[RACK_HEIGHT],
                 operation_positions=[0],
-                refusal=ASSET_TAG_DIFFERENT_KIND_AND_LABEL_REFUSAL,
+                refusal=RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_REFUSAL,
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
         ],
     ),
     PlanCase(
-        name="attribute_added_with_a_different_definition_then_changed_to_the_definition_of_the_other_side",
+        name="attribute_added_on_both_sides_with_a_different_definition_is_refused_on_the_schema_change_that_adds_it",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER, LABEL_HEIGHT], [LABEL_ASSET_TAG], [LABEL_WEIGHT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT], operation_positions=[0], refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[ASSET_TAG_NUMBER, LABEL_HEIGHT],
+                operation_positions=[0, 1],
+                refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_ASSET_TAG], operation_positions=[0], checked=False),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_with_a_different_definition_then_changed_to_the_definition_of_the_other_side_is_refused",
         default_branch_changes=[[ASSET_TAG_TEXT]],
         branch_changes=[[ASSET_TAG_NUMBER], [ASSET_TAG_KIND_TEXT]],
-        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+        default_on_branch=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT], operation_positions=[0], refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+            )
+        ],
         branch_on_default=[
-            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
-            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+            StepSummary(
+                operations=[ASSET_TAG_NUMBER], operation_positions=[0], refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+            ),
+            StepSummary(operations=[ASSET_TAG_KIND_TEXT], operation_positions=[0], checked=False),
         ],
     ),
     PlanCase(
@@ -412,25 +552,68 @@ ADDITION_CASES: list[PlanCase] = [
         branch_changes=[[ASSET_TAG_NUMBER_LABELLED_TAG], [RENAME_ASSET_TAG_TO_TAG]],
         default_on_branch=[
             StepSummary(
-                operations=[ASSET_TAG_TEXT],
-                operation_positions=[0],
-                left_out=[(1, SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+                operations=[ASSET_TAG_TEXT, TAG_NUMBER_LABELLED_TAG],
+                operation_positions=[0, 1],
+                refusal=TAG_ADDED_ON_BOTH_SIDES_REFUSAL,
             )
         ],
         branch_on_default=[
-            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
-            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+            StepSummary(
+                operations=[ASSET_TAG_NUMBER_LABELLED_TAG],
+                operation_positions=[0],
+                refusal=TAG_ADDED_ON_BOTH_SIDES_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_ASSET_TAG_TO_TAG], operation_positions=[0], checked=False),
         ],
     ),
     PlanCase(
-        name="attribute_added_with_a_different_definition_and_changed_to_the_other_definition_in_one_schema_change",
-        default_branch_changes=[[ASSET_TAG_TEXT]],
-        branch_changes=[[ASSET_TAG_NUMBER, ASSET_TAG_KIND_TEXT]],
-        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+        name="attribute_that_both_sides_removed_then_added_again_is_refused",
+        default_branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
+        branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
+        default_on_branch=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH),
+            StepSummary(operations=[WEIGHT_TEXT], operation_positions=[0], refusal=WEIGHT_ADDED_ON_BOTH_SIDES_REFUSAL),
+        ],
         branch_on_default=[
-            left_out(
-                SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH,
-                SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH,
+            left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH),
+            StepSummary(operations=[WEIGHT_TEXT], operation_positions=[0], refusal=WEIGHT_ADDED_ON_BOTH_SIDES_REFUSAL),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_attribute_is_refused",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[VENDOR_TEXT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_MANUFACTURER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["rename"],
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[VENDOR_TEXT],
+                operation_positions=[0],
+                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["addition"],
+            )
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_on_the_default_branch_under_the_name_that_the_branch_gave_another_attribute_is_refused",
+        default_branch_changes=[[VENDOR_TEXT]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        default_on_branch=[
+            StepSummary(
+                operations=[VENDOR_TEXT],
+                operation_positions=[0],
+                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["addition"],
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_MANUFACTURER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["rename"],
             )
         ],
     ),
@@ -480,7 +663,6 @@ ADDITION_CASES: list[PlanCase] = [
     ),
 ]
 
-RENAME_MANUFACTURER_TO_VENDOR = rename_device_attribute("manufacturer", "vendor")
 RENAME_MANUFACTURER_TO_MAKER = rename_device_attribute("manufacturer", "maker")
 RENAME_MAKER_TO_VENDOR = rename_device_attribute("maker", "vendor")
 RENAME_TAG_TO_MARKER = rename_kind(kind=TAG, namespace="Testing", name="Marker")
@@ -494,6 +676,12 @@ MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL = (
 TAG_RENAMED_ON_BOTH_SIDES_REFUSAL = (
     "Both branches renamed the kind TestingTag: the branch to 'TestingLabel', the default branch to 'TestingMarker'."
 )
+MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "Both branches renamed the attribute 'manufacturer' of TestingDevice to 'vendor'. Make the branch's changes "
+    "again on a new branch without the rename."
+)
+RENAME_VENDOR_TO_VENDOR = rename_device_attribute("vendor", "vendor")
+RENAME_SPARE_SFPS_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="spares")
 
 RENAME_CASES: list[PlanCase] = [
     PlanCase(
@@ -539,23 +727,50 @@ RENAME_CASES: list[PlanCase] = [
         ],
     ),
     PlanCase(
-        name="attribute_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch",
+        name="attribute_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch_is_refused",
         default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
         branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
-        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH)],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_VENDOR_TO_VENDOR],
+                operation_positions=[0],
+                refusal=MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
         branch_on_default=[
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
+            StepSummary(
+                operations=[rename_device_attribute("vendor", "maker")],
+                operation_positions=[0],
+                refusal=MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_VENDOR_TO_VENDOR], operation_positions=[0], checked=False),
         ],
     ),
     PlanCase(
-        name="attribute_renamed_on_the_default_branch_then_renamed_to_the_name_of_the_branch",
+        name="attribute_renamed_on_the_default_branch_then_renamed_to_the_name_of_the_branch_is_refused",
         default_branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
         branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
         default_on_branch=[
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
+            StepSummary(
+                operations=[rename_device_attribute("vendor", "maker")],
+                operation_positions=[0],
+                refusal=MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_VENDOR_TO_VENDOR], operation_positions=[0], checked=False),
         ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_VENDOR_TO_VENDOR],
+                operation_positions=[0],
+                refusal=MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="relationship_renamed_on_both_sides_to_one_name",
+        default_branch_changes=[[RENAME_SPARE_SFPS_TO_SPARES]],
+        branch_changes=[[RENAME_SPARE_SFPS_TO_SPARES]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH)],
         branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH)],
     ),
     PlanCase(
@@ -1165,8 +1380,6 @@ class FinalSchemaCase:
     device_attribute_kinds: dict[str, str]
     """The kind of each of these attributes of the device in the schema after the last step on the default branch."""
 
-    absent_device_attributes: list[str] = field(default_factory=list)
-
 
 FINAL_SCHEMA_CASES: list[FinalSchemaCase] = [
     FinalSchemaCase(
@@ -1193,13 +1406,6 @@ FINAL_SCHEMA_CASES: list[FinalSchemaCase] = [
         branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
         device_attribute_kinds={"asset_tag": "Text", "tag": "Number"},
     ),
-    FinalSchemaCase(
-        name="attribute_changed_on_the_branch_to_the_definition_of_the_default_branch_stays_as_it_is",
-        default_branch_changes=[[ASSET_TAG_TEXT]],
-        branch_changes=[[ASSET_TAG_NUMBER], [ASSET_TAG_KIND_TEXT]],
-        device_attribute_kinds={"asset_tag": "Text"},
-        absent_device_attributes=["tag"],
-    ),
 ]
 
 
@@ -1220,7 +1426,6 @@ def test_final_schema_is_the_schema_after_the_last_step_on_the_default_branch(
     device = plan.final_schema.get(name=DEVICE, duplicate=False)
     kinds = {attribute.name: attribute.kind for attribute in device.attributes}
     assert {name: kinds.get(name) for name in test_case.device_attribute_kinds} == test_case.device_attribute_kinds
-    assert [name for name in test_case.absent_device_attributes if name in kinds] == []
 
 
 def test_attribute_added_under_its_last_name_takes_the_later_changes_and_the_other_attribute_keeps_its_definition(
@@ -1276,8 +1481,6 @@ def test_refused_plan_lists_its_refused_steps_and_holds_no_final_schema(
 @dataclass(frozen=True)
 class InstanceValueCase:
     name: str
-    addition: SchemaOperation
-    attribute_name: str
     default_branch_values: dict[str, str | int]
     branch_values: dict[str, str | int]
     """The values that each side holds on the attribute it added, set after its schema change was applied."""
@@ -1285,16 +1488,10 @@ class InstanceValueCase:
 
 INSTANCE_VALUE_CASES: list[InstanceValueCase] = [
     InstanceValueCase(
-        name="order_weight",
-        addition=ASSET_TAG_TEXT,
-        attribute_name="asset_tag",
-        default_branch_values={"order_weight": 7000},
-        branch_values={"order_weight": 9000},
+        name="order_weight", default_branch_values={"order_weight": 7000}, branch_values={"order_weight": 9000}
     ),
     InstanceValueCase(
         name="id",
-        addition=ASSET_TAG_TEXT,
-        attribute_name="asset_tag",
         default_branch_values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d31"},
         branch_values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d32"},
     ),
@@ -1314,37 +1511,26 @@ def _with_attribute_values(
     return copy
 
 
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INSTANCE_VALUE_CASES])
-def test_attribute_added_on_both_sides_that_differs_only_by_a_value_of_its_side_is_left_out(
-    test_case: InstanceValueCase, equivalence_base_schema: SchemaBranch
-) -> None:
-    sides = build_sides(
-        base_schema=equivalence_base_schema,
-        default_branch_changes=[[test_case.addition]],
-        branch_changes=[[test_case.addition]],
-    )
+def _plan_with_values_of_each_side(
+    *, sides: Sides, kind: str, attribute_name: str, test_case: InstanceValueCase
+) -> SchemaReplayPlan:
+    """Plan the merge of two sides after each one set its own values on an attribute that both hold."""
     default_branch_schema = _with_attribute_values(
         schema=sides.default_branch_schema,
-        kind=DEVICE,
-        attribute_name=test_case.attribute_name,
+        kind=kind,
+        attribute_name=attribute_name,
         values=test_case.default_branch_values,
     )
     branch_schema = _with_attribute_values(
-        schema=sides.branch_schema,
-        kind=DEVICE,
-        attribute_name=test_case.attribute_name,
-        values=test_case.branch_values,
+        schema=sides.branch_schema, kind=kind, attribute_name=attribute_name, values=test_case.branch_values
     )
-    default_branch_attribute = default_branch_schema.get(name=DEVICE, duplicate=False).get_attribute(
-        name=test_case.attribute_name
-    )
-    branch_attribute = branch_schema.get(name=DEVICE, duplicate=False).get_attribute(name=test_case.attribute_name)
+    default_branch_attribute = default_branch_schema.get(name=kind, duplicate=False).get_attribute(name=attribute_name)
+    branch_attribute = branch_schema.get(name=kind, duplicate=False).get_attribute(name=attribute_name)
     assert {name: getattr(default_branch_attribute, name) for name in test_case.default_branch_values} == (
         test_case.default_branch_values
     )
     assert {name: getattr(branch_attribute, name) for name in test_case.branch_values} == test_case.branch_values
-
-    plan = build_schema_replay_planner().plan(
+    return build_schema_replay_planner().plan(
         ancestor_schema=sides.base_schema,
         default_branch_schema=default_branch_schema,
         branch_schema=branch_schema,
@@ -1353,39 +1539,71 @@ def test_attribute_added_on_both_sides_that_differs_only_by_a_value_of_its_side_
         resolutions=NO_CONFLICT,
     )
 
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INSTANCE_VALUE_CASES])
+def test_attribute_added_on_both_sides_that_differs_only_by_a_value_of_its_side_is_refused(
+    test_case: InstanceValueCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_TEXT]],
+    )
+
+    plan = _plan_with_values_of_each_side(sides=sides, kind=DEVICE, attribute_name="asset_tag", test_case=test_case)
+
+    refused = StepSummary(
+        operations=[ASSET_TAG_TEXT], operation_positions=[0], refusal=ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+    )
+    assert summarize_steps(plan.default_on_branch) == [refused]
+    assert summarize_steps(plan.branch_on_default) == [refused]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INSTANCE_VALUE_CASES])
+def test_kind_added_on_both_sides_whose_attribute_differs_only_by_a_value_of_its_side_is_left_out(
+    test_case: InstanceValueCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema, default_branch_changes=[[ADD_RACK]], branch_changes=[[ADD_RACK]]
+    )
+
+    plan = _plan_with_values_of_each_side(sides=sides, kind=RACK, attribute_name="name", test_case=test_case)
+
     assert summarize_steps(plan.default_on_branch) == [left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)]
     assert summarize_steps(plan.branch_on_default) == [
         left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)
     ]
 
 
-def test_attribute_added_with_another_kind_then_changed_to_the_kind_of_the_other_side_is_compared_with_the_parameters_of_its_last_kind(
+def test_kind_added_on_both_sides_is_compared_with_the_parameters_of_the_last_kind_of_each_attribute(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    default_branch_changes = side_schema_changes([[ASSET_TAG_TEXT]], first_version=DEFAULT_BRANCH_FIRST_VERSION)
+    default_branch_changes = side_schema_changes(
+        [[ADD_RACK_WITH_A_TEXT_SERIAL]], first_version=DEFAULT_BRANCH_FIRST_VERSION
+    )
     branch_changes = side_schema_changes(
-        [[ASSET_TAG_NUMBER], [ASSET_TAG_KIND_TEXT]], first_version=BRANCH_FIRST_VERSION
+        [[ADD_RACK_WITH_A_NUMBER_SERIAL], [RACK_SERIAL_KIND_TEXT]], first_version=BRANCH_FIRST_VERSION
     )
     # Each side gets a cache of its own, and its attribute an ID before any later change, as a stored schema holds it.
     default_branch_schema = _with_attribute_values(
         schema=schema_after(
             schema=equivalence_base_schema.duplicate_with_own_cache(name="main"), schema_changes=default_branch_changes
         ),
-        kind=DEVICE,
-        attribute_name="asset_tag",
+        kind=RACK,
+        attribute_name="serial",
         values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d31"},
     )
     branch_schema_after_the_addition = _with_attribute_values(
         schema=schema_after(
             schema=equivalence_base_schema.duplicate_with_own_cache(name="branch"), schema_changes=branch_changes[:1]
         ),
-        kind=DEVICE,
-        attribute_name="asset_tag",
+        kind=RACK,
+        attribute_name="serial",
         values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d32"},
     )
     branch_schema = schema_after(schema=branch_schema_after_the_addition, schema_changes=branch_changes[1:])
-    default_branch_attribute = default_branch_schema.get(name=DEVICE, duplicate=False).get_attribute(name="asset_tag")
-    branch_attribute = branch_schema.get(name=DEVICE, duplicate=False).get_attribute(name="asset_tag")
+    default_branch_attribute = default_branch_schema.get(name=RACK, duplicate=False).get_attribute(name="serial")
+    branch_attribute = branch_schema.get(name=RACK, duplicate=False).get_attribute(name="serial")
     assert (default_branch_attribute.kind, type(default_branch_attribute.parameters)) == (
         "Text",
         TextAttributeParameters,
@@ -1409,38 +1627,33 @@ def test_attribute_added_with_another_kind_then_changed_to_the_kind_of_the_other
     ]
 
 
-def _with_number_pool_id(*, schema: SchemaBranch, number_pool_id: str) -> SchemaBranch:
+def _with_number_pool_id(*, schema: SchemaBranch, kind: str, number_pool_id: str) -> SchemaBranch:
     copy = schema.duplicate_with_own_cache(name=schema.name)
-    node = copy.get(name=TAG, duplicate=True)
+    node = copy.get(name=kind, duplicate=True)
     parameters = node.get_attribute(name="counter").parameters
     assert isinstance(parameters, NumberPoolParameters)
     parameters.number_pool_id = number_pool_id
-    copy.set(name=TAG, schema=node)
+    copy.set(name=kind, schema=node)
     return copy
 
 
-def _number_pool_id(schema: SchemaBranch) -> str | None:
-    parameters = schema.get(name=TAG, duplicate=False).get_attribute(name="counter").parameters
+def _number_pool_id(schema: SchemaBranch, kind: str) -> str | None:
+    parameters = schema.get(name=kind, duplicate=False).get_attribute(name="counter").parameters
     assert isinstance(parameters, NumberPoolParameters)
     return parameters.number_pool_id
 
 
-def test_number_pool_attribute_added_on_both_sides_that_differs_only_by_its_number_pool_is_left_out(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    sides = build_sides(
-        base_schema=equivalence_base_schema, default_branch_changes=[[COUNTER]], branch_changes=[[COUNTER]]
-    )
+def _plan_with_a_number_pool_of_each_side(*, sides: Sides, kind: str) -> SchemaReplayPlan:
+    """Plan the merge of two sides after each one created its own number pool for the attribute `counter` that both hold."""
     default_branch_schema = _with_number_pool_id(
-        schema=sides.default_branch_schema, number_pool_id="5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
+        schema=sides.default_branch_schema, kind=kind, number_pool_id="5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
     )
     branch_schema = _with_number_pool_id(
-        schema=sides.branch_schema, number_pool_id="5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
+        schema=sides.branch_schema, kind=kind, number_pool_id="5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
     )
-    assert _number_pool_id(default_branch_schema) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
-    assert _number_pool_id(branch_schema) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
-
-    plan = build_schema_replay_planner().plan(
+    assert _number_pool_id(default_branch_schema, kind) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
+    assert _number_pool_id(branch_schema, kind) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
+    return build_schema_replay_planner().plan(
         ancestor_schema=sides.base_schema,
         default_branch_schema=default_branch_schema,
         branch_schema=branch_schema,
@@ -1448,6 +1661,39 @@ def test_number_pool_attribute_added_on_both_sides_that_differs_only_by_its_numb
         branch_changes=sides.branch_changes,
         resolutions=NO_CONFLICT,
     )
+
+
+def test_number_pool_attribute_added_on_both_sides_that_differs_only_by_its_number_pool_is_refused(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema, default_branch_changes=[[COUNTER]], branch_changes=[[COUNTER]]
+    )
+
+    plan = _plan_with_a_number_pool_of_each_side(sides=sides, kind=TAG)
+
+    refused = StepSummary(
+        operations=[COUNTER],
+        operation_positions=[0],
+        refusal=(
+            "Both branches add the attribute 'counter' of TestingTag. Remove it on the branch, or rename it on the "
+            "branch."
+        ),
+    )
+    assert summarize_steps(plan.default_on_branch) == [refused]
+    assert summarize_steps(plan.branch_on_default) == [refused]
+
+
+def test_kind_added_on_both_sides_whose_number_pool_attribute_differs_only_by_its_number_pool_is_left_out(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[ADD_RACK_WITH_A_COUNTER]],
+        branch_changes=[[ADD_RACK_WITH_A_COUNTER]],
+    )
+
+    plan = _plan_with_a_number_pool_of_each_side(sides=sides, kind=RACK)
 
     assert summarize_steps(plan.default_on_branch) == [left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)]
     assert summarize_steps(plan.branch_on_default) == [
@@ -1766,8 +2012,8 @@ def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
 ) -> None:
     sides = build_sides(
         base_schema=equivalence_base_schema,
-        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ASSET_TAG_TEXT]],
-        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ASSET_TAG_TEXT, LABEL_HEIGHT]],
+        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ADD_RACK]],
+        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ADD_RACK, LABEL_HEIGHT]],
     )
     plan = plan_sides(sides)
     is_default_on_branch = direction == DEFAULT_ON_BRANCH
@@ -1796,8 +2042,8 @@ def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
 def test_only_the_steps_on_the_default_branch_save_the_schema(equivalence_base_schema: SchemaBranch) -> None:
     sides = build_sides(
         base_schema=equivalence_base_schema,
-        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ASSET_TAG_TEXT]],
-        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ASSET_TAG_TEXT, LABEL_HEIGHT]],
+        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ADD_RACK]],
+        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ADD_RACK, LABEL_HEIGHT]],
     )
 
     plan = plan_sides(sides)

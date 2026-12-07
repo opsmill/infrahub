@@ -274,7 +274,10 @@ def test_a_refusal_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_w
                 schema_change_id="schema-change-2",
                 version=5,
                 summary="infradevice_asset_tag_add",
-                refusal="Both branches add the attribute 'asset_tag' of InfraDevice with different values of: kind.",
+                refusal=(
+                    "Both branches add the attribute 'asset_tag' of InfraDevice. Remove it on the branch, or rename "
+                    "it on the branch."
+                ),
             ),
             planned_step(
                 schema_change_id="schema-change-3",
@@ -292,7 +295,7 @@ def test_a_refusal_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_w
 
     assert error.message == (
         "Schema change 'infradevice_asset_tag_add' (version 5): Both branches add the attribute 'asset_tag' of "
-        "InfraDevice with different values of: kind.\n"
+        "InfraDevice. Remove it on the branch, or rename it on the branch.\n"
         "Schema change 'infradevice_rack_remove' (version 6): The default branch removed the attribute 'rack' of "
         "InfraDevice, which the branch changes. Remove it on the branch as well.\n"
         "The default branch renamed the attribute 'model' of InfraDevice, whose value the branch changed."
