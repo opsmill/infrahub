@@ -19,7 +19,11 @@ from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
-from infrahub.core.schema_change.factory import build_schema_change_repository, build_schema_replay_planner
+from infrahub.core.schema_change.factory import (
+    build_merge_application_repository,
+    build_schema_change_repository,
+    build_schema_replay_planner,
+)
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
@@ -46,6 +50,7 @@ from .repository_import_guard import RepositoryImportGuard
 from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
 from .schema_analyzer import MergeSchemaAnalyzer
+from .schema_gate import MergeSchemaGate
 from .schema_plan_builder import MergeSchemaPlanBuilder
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
 from .selective_regen.definition_selector.generator_selector import GeneratorSelector
@@ -60,9 +65,13 @@ if TYPE_CHECKING:
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
     from infrahub.database import InfrahubDatabase
     from infrahub.git.writeback.ports import DeliveryStatePort
     from infrahub.services.adapters.workflow import InfrahubWorkflow
+
+    from .before_merge_check import BeforeMergeCheck
+    from .conflict_gate import DataConflictGate
 
 
 def build_repository_import_guard(*, db: InfrahubDatabase) -> RepositoryImportGuard:
@@ -82,6 +91,27 @@ def build_merge_schema_plan_builder(*, db: InfrahubDatabase, diff_repository: Di
 def build_unstored_before_merge_check() -> UnstoredBeforeMergeCheck:
     return UnstoredBeforeMergeCheck(
         validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator())
+    )
+
+
+def build_merge_schema_gate(
+    *,
+    db: InfrahubDatabase,
+    plan_builder: MergeSchemaPlanBuilder,
+    renamed_field_detector: RenamedFieldChangeDetector,
+    conflict_gate: DataConflictGate,
+    before_merge_check: BeforeMergeCheck,
+    source_branch: Branch,
+    destination_branch: Branch,
+) -> MergeSchemaGate:
+    return MergeSchemaGate(
+        plan_builder=plan_builder,
+        renamed_field_detector=renamed_field_detector,
+        conflict_gate=conflict_gate,
+        before_merge_check=before_merge_check,
+        records=build_merge_application_repository(db=db),
+        source_branch=source_branch,
+        destination_branch=destination_branch,
     )
 
 

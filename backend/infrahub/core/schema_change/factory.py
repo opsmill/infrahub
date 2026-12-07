@@ -21,6 +21,7 @@ from infrahub.core.schema_change.recorder import SchemaChangeRecorder
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
+from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
+    from infrahub.core.schema_change.protocols import BranchDiffReader
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.database import InfrahubDatabase
 
@@ -49,6 +51,10 @@ def build_schema_replay_planner() -> SchemaReplayPlanner:
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
     )
+
+
+def build_renamed_field_change_detector(diff_reader: BranchDiffReader) -> RenamedFieldChangeDetector:
+    return RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
 
 
 def build_schema_replay_step_runner(

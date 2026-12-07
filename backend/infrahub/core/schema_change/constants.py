@@ -27,6 +27,9 @@ SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES = 1000
 SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES = 10
 """How many nodes the refusal of a merge over a renamed field lists before it gives their total."""
 
+SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE = 500
+"""How many records one transaction deletes when a merge deletes the application of the previous merge of its branch."""
+
 SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY = 2
 """How many steps have their validations running at the same time in the check before a merge."""
 
