@@ -11,6 +11,7 @@ from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.locks.cleaner import StaleLockCleaner
 
 if TYPE_CHECKING:
@@ -102,4 +103,5 @@ def build_recovery(
         schema_realigner=schema_realigner or InMemorySchemaRealigner(db=db, schema_manager=registry.schema),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
         diff_locker=DiffLocker(),
+        merge_applications=build_merge_application_repository(db=db),
     )

@@ -20,6 +20,7 @@ from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.manager import SchemaManager
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.locks.cleaner import StaleLockCleaner
 from infrahub.workers.dependencies import get_cache, get_component, set_component_type
@@ -132,6 +133,7 @@ async def recover_cmd(
             schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=schema_manager),
             lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
             diff_locker=DiffLocker(),
+            merge_applications=build_merge_application_repository(db=db),
         )
 
         preview = await recoverer.preview(force=force, branch_name=branch)

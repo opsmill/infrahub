@@ -4,10 +4,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from fast_depends import dependency_provider as provider
+from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.components import ComponentType
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlan, MergeExclusionPlanBuilder
 from infrahub.core.diff.merger.merger import DiffMerger
@@ -21,20 +24,53 @@ from infrahub.core.models import SchemaBranchHash
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
+    SchemaChangeApplicationType,
+    SchemaChangeStepDirection,
+    SchemaChangeStepStatus,
+)
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
-from tests.component.core.migrations.schema.metadata_helpers import branch_edge_fingerprint
+from tests.component.core.migrations.schema.metadata_helpers import branch_edge_fingerprint, get_node_vertex_metadata
+from tests.component.core.schema_change.helpers import (
+    SeededStepParent,
+    StepSeed,
+    read_schema_change_records,
+    seed_application_with_steps,
+)
 from tests.helpers.db_validation import count_branch_edges_at, get_node_metadata
 
 from .conftest import FailAtBranchResetRecoverer, build_recovery
+from .helpers import (
+    SCHEMA_VERTEX_KINDS,
+    WIDGET_KIND,
+    BranchWithTwoSchemaChanges,
+    MergeFailure,
+    WorkerStoppedError,
+    build_branch_with_two_schema_changes,
+    fail_after_the_save_of_a_step,
+    fail_after_the_write_of_the_copies,
+    fail_merge_with_the_components_of_a_merge,
+    read_default_branch_state,
+    stop_the_worker_at,
+)
 
 if TYPE_CHECKING:
+    from fast_depends import Provider
+
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+
+USER_ID = "7c1f0e9b-52a4-4d6e-b0c8-3f9a1d2e4b75"
+BRANCH_WITH_TWO_SCHEMA_CHANGES = "widget-finish"
+SCHEMA_CHANGE_HAS_STEP = "SCHEMA_CHANGE_HAS_STEP"
+GLOBAL_EDGES_OF_THE_SECOND_STEP = 3
 
 
 class _MidMergeFailingDiffMerger(DiffMerger):
@@ -493,3 +529,176 @@ class TestRecoverySchemaMetadataRestore:
         assert reloaded_default.schema_hash.main == expected_hash.main
         assert reloaded_default.schema_changed_at == pre_merge_changed_at
         assert await blocker.get() is None
+
+
+@dataclass(frozen=True)
+class StoppedMergeCase:
+    name: str
+    stop_at: MergeFailure
+    application_status_when_stopped: SchemaChangeApplicationStatus
+    step_statuses_when_stopped: list[SchemaChangeStepStatus]
+    schema_changes_written_on_the_default_branch: int
+    step_statuses_after_the_recovery: list[SchemaChangeStepStatus]
+
+
+STOPPED_MERGE_CASES: list[StoppedMergeCase] = [
+    StoppedMergeCase(
+        name="worker_stops_during_the_second_step",
+        stop_at=stop_the_worker_at(fail_after_the_save_of_a_step(failing_step=2)),
+        application_status_when_stopped=SchemaChangeApplicationStatus.RUNNING,
+        step_statuses_when_stopped=[SchemaChangeStepStatus.APPLIED, SchemaChangeStepStatus.RUNNING],
+        schema_changes_written_on_the_default_branch=0,
+        step_statuses_after_the_recovery=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.FAILED],
+    ),
+    StoppedMergeCase(
+        name="worker_stops_after_the_schema_changes_are_written_on_the_default_branch",
+        stop_at=stop_the_worker_at(fail_after_the_write_of_the_copies),
+        application_status_when_stopped=SchemaChangeApplicationStatus.APPLIED,
+        step_statuses_when_stopped=[SchemaChangeStepStatus.APPLIED, SchemaChangeStepStatus.APPLIED],
+        schema_changes_written_on_the_default_branch=2,
+        step_statuses_after_the_recovery=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.ROLLED_BACK],
+    ),
+]
+
+
+@dataclass(frozen=True)
+class StoppedMergeDataset:
+    branch: BranchWithTwoSchemaChanges
+    earlier_merge: SeededStepParent
+    """The applied application of the merge of an earlier branch that had the same name."""
+
+
+class TestRecoveryOfAMergeWithTwoSchemaChanges:
+    """The recovery of a merge whose worker stopped reverses every step and closes the records of the merge.
+
+    The cases run on the same branch, one after the other: each one merges, stops and recovers, and the recovery
+    leaves the branch open for the next one.
+    """
+
+    @pytest.fixture(scope="class")
+    def dependency_provider(self) -> Provider:
+        return provider
+
+    @pytest.fixture(scope="class")
+    async def dataset(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> StoppedMergeDataset:
+        earlier_merge_at = Timestamp()
+        earlier_merge = await seed_application_with_steps(
+            db=db,
+            branch=default_branch_scope_class.name,
+            application_type=SchemaChangeApplicationType.MERGE.value,
+            status=SchemaChangeApplicationStatus.APPLIED.value,
+            at=earlier_merge_at,
+            source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES,
+            steps=[
+                StepSeed(
+                    direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT.value,
+                    status=SchemaChangeStepStatus.APPLIED.value,
+                    schema_change_id=None,
+                    source_schema_change_id=str(UUIDT()),
+                    at=earlier_merge_at,
+                )
+            ],
+        )
+        return StoppedMergeDataset(
+            branch=await build_branch_with_two_schema_changes(
+                db=db, default_branch=default_branch_scope_class, branch_name=BRANCH_WITH_TWO_SCHEMA_CHANGES
+            ),
+            earlier_merge=earlier_merge,
+        )
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in STOPPED_MERGE_CASES])
+    async def test_recovery_restores_the_default_branch_and_rolls_the_application_back(
+        self,
+        db: InfrahubDatabase,
+        dataset: StoppedMergeDataset,
+        dependency_provider: Provider,
+        case: StoppedMergeCase,
+    ) -> None:
+        default_branch = dataset.branch.default_branch
+        widget_id = dataset.branch.widget_created_after_the_branch
+        widget_schema_id = registry.schema.get_schema_branch(name=default_branch.name).get(name=WIDGET_KIND).id
+        assert widget_schema_id is not None
+        state_before = await read_default_branch_state(db=db, default_branch=default_branch)
+        records_before = await read_schema_change_records(db=db)
+        schema_changes_before = {uuid for uuid, record in records_before.items() if record.label == "SchemaChange"}
+
+        stopped = await fail_merge_with_the_components_of_a_merge(
+            db=db,
+            branch_name=BRANCH_WITH_TWO_SCHEMA_CHANGES,
+            default_branch=default_branch,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+            fail_at=case.stop_at,
+        )
+
+        assert isinstance(stopped.error, WorkerStoppedError)
+        merging_branch = await Branch.get_by_name(db=db, name=BRANCH_WITH_TWO_SCHEMA_CHANGES)
+        assert merging_branch.status is BranchStatus.MERGING
+        assert merging_branch.merge_started_at is not None
+        merge_at = Timestamp(merging_branch.merge_started_at)
+        merge_applications = build_merge_application_repository(db=db)
+        stopped_application = await merge_applications.get_merge_application(
+            source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
+        )
+        assert stopped_application is not None
+        assert stopped_application.application.status is case.application_status_when_stopped
+        assert [step.status for step in stopped_application.steps] == case.step_statuses_when_stopped
+        first_step_at, second_step_at = stopped_application.step_timestamps
+        assert merge_at < first_step_at < second_step_at
+        # Both steps wrote the same vertices, and the second one wrote on the global branch too.
+        assert (await get_node_vertex_metadata(db=db, node_uuid=widget_id)).updated_at == second_step_at.to_string()
+        assert (
+            await get_node_vertex_metadata(db=db, node_uuid=widget_schema_id)
+        ).updated_at == second_step_at.to_string()
+        assert (
+            await count_branch_edges_at(db=db, branch_name=GLOBAL_BRANCH_NAME, at=second_step_at.to_string())
+            == GLOBAL_EDGES_OF_THE_SECOND_STEP
+        )
+        records_when_stopped = await read_schema_change_records(db=db)
+        assert (
+            len(
+                {uuid for uuid, record in records_when_stopped.items() if record.label == "SchemaChange"}
+                - schema_changes_before
+            )
+            == case.schema_changes_written_on_the_default_branch
+        )
+
+        recovery = build_recovery(
+            db=db,
+            cache=stopped.cache,
+            component=stopped.component,
+            default_branch=default_branch,
+            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
+        )
+        report = await recovery.recover(force=True)
+
+        assert report.outcome is RecoveryOutcome.RECOVERED
+        assert report.branch == BRANCH_WITH_TWO_SCHEMA_CHANGES
+        assert await read_default_branch_state(db=db, default_branch=default_branch) == state_before
+
+        recovered_application = await merge_applications.get_merge_application(
+            source_branch=BRANCH_WITH_TWO_SCHEMA_CHANGES, merge_at=merge_at
+        )
+        assert recovered_application is not None
+        assert recovered_application.application.status is SchemaChangeApplicationStatus.ROLLED_BACK
+        assert [step.status for step in recovered_application.steps] == case.step_statuses_after_the_recovery
+        records_after = await read_schema_change_records(db=db)
+        schema_changes_after = {uuid for uuid, record in records_after.items() if record.label == "SchemaChange"}
+        assert schema_changes_after == schema_changes_before
+        for step in recovered_application.steps:
+            assert [
+                uuid for uuid in schema_changes_after if step.uuid in records_after[uuid].peers(SCHEMA_CHANGE_HAS_STEP)
+            ] == [step.source_schema_change_id]
+        assert {uuid: records_after[uuid] for uuid in dataset.earlier_merge.record_ids} == {
+            uuid: records_before[uuid] for uuid in dataset.earlier_merge.record_ids
+        }
+
+        reopened_branch = await Branch.get_by_name(db=db, name=BRANCH_WITH_TWO_SCHEMA_CHANGES)
+        assert reopened_branch.status is BranchStatus.OPEN
+        assert await MergeWriteBlocker(cache=stopped.cache).get() is None
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
