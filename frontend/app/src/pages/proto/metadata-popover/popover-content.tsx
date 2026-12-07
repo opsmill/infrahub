@@ -69,7 +69,7 @@ function TableRow({ row, isFirst }: { row: Row; isFirst: boolean }) {
 
 function Table({ rows }: { rows: Row[] }) {
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] text-sm">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] text-xs">
       {rows.map((row, index) => (
         <TableRow key={row.name} row={row} isFirst={index === 0} />
       ))}

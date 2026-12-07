@@ -102,7 +102,7 @@ export function MetadataPopover({
         />
       </Button>
 
-      <Popover className="max-w-[min(26rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain text-sm">
+      <Popover className="max-w-[min(26rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain text-xs">
         {children}
       </Popover>
     </PopoverTrigger>
@@ -112,7 +112,7 @@ export function MetadataPopover({
 export function PopoverHeader({ title, onEdit }: { title: string; onEdit?: () => void }) {
   return (
     <div className="flex items-center justify-between gap-4 border-border-strong border-b p-1 pl-2">
-      <div className="truncate font-semibold text-sm">{title}</div>
+      <div className="truncate font-semibold text-xs">{title}</div>
       {onEdit && (
         <Button
           variant="ghost"
