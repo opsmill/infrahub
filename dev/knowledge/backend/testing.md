@@ -90,30 +90,16 @@ class TestComputedAttributes(TestInfrahubDockerClient):
 
 ### Benchmark Tests (`backend/tests/benchmark/`)
 
-Performance testing using `pytest-benchmark`. CI integration with CodSpeed tracks performance over time.
+Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks performance over time.
 
 **Characteristics:**
 
-- Uses `pytest-benchmark` fixtures
+- Uses CodSpeed benchmark fixtures
 - Special `aio_benchmark` fixture for async functions
-- Results tracked in CodeSpeed CI
+- Results tracked in CodSpeed CI
 
-```python
-@pytest.fixture
-async def aio_benchmark(benchmark: BenchmarkFixture, event_loop) -> Callable:
-    def _wrapper(func, *args, **kwargs):
-        if asyncio.iscoroutinefunction(func):
-            @benchmark
-            def _():
-                return event_loop.run_until_complete(func(*args, **kwargs))
-        else:
-            return benchmark(func, *args, **kwargs)
-    return _wrapper
-
-# Usage
-async def test_query_performance(aio_benchmark, db):
-    await aio_benchmark(expensive_query, db=db)
-```
+See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
+`aio_benchmark` fixture to run asynchronous functions on the event loop.
 
 **The benchmark's input must actually exercise what it claims to measure.** When a performance
 change is conditional on a specific input shape (a particular field selection, a branch of an
