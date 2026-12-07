@@ -12,13 +12,12 @@ import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 import { render } from "../../../../tests/components/render";
-import { generateEndedEvaluation, generateLicenseInfo } from "../../../../tests/fake/license";
+import { generateEndedEvaluation, generateEvaluation } from "../../../../tests/fake/license";
 import { LicenseBanner } from "./license-banner";
 
 vi.mock("@/entities/config/domain/use-cases/get-app-info");
 
-const ENDED_TEXT =
-  "Your Infrahub Enterprise evaluation ended on 2026-12-31. Continued use requires a license from OpsMill. Contact OpsMill at contact@opsmill.com.";
+const ENDED_TEXT = "The evaluation ended on 2026-12-31. A license is required. Contact sales";
 
 const SIGNED_IN: AuthContextType = {
   accessToken: "token",
@@ -70,7 +69,7 @@ afterEach(() => {
 });
 
 describe("LicenseBanner", () => {
-  test("tells a signed-in user that the evaluation ended and how to contact OpsMill", async () => {
+  test("shows a signed-in user the message of the API, with the end date and the link", async () => {
     // GIVEN
     vi.mocked(getAppInfo).mockResolvedValue(appInfo(generateEndedEvaluation()));
 
@@ -80,9 +79,28 @@ describe("LicenseBanner", () => {
     // THEN
     const banner = component.getByRole("region", { name: "License notice" });
     await expect.element(banner).toHaveTextContent(ENDED_TEXT);
-    await expect
-      .element(banner.getByRole("link", { name: "contact@opsmill.com" }))
-      .toHaveAttribute("href", "mailto:contact@opsmill.com");
+    const link = banner.getByRole("link", { name: "Contact sales" });
+    await expect.element(link).toHaveAttribute("href", "https://example.com/contact");
+    await expect.element(link).toHaveAttribute("target", "_blank");
+  });
+
+  test("shows the message alone when the API returns no link", async () => {
+    // GIVEN
+    vi.mocked(getAppInfo).mockResolvedValue(
+      appInfo(
+        generateEndedEvaluation({
+          banner: { audience: "all_users", message: "A license is required.", link: null },
+        })
+      )
+    );
+
+    // WHEN
+    const component = await renderBanner();
+
+    // THEN
+    const banner = component.getByRole("region", { name: "License notice" });
+    await expect.element(banner).toHaveTextContent("A license is required.");
+    expect(banner.getByRole("link").query()).toBeNull();
   });
 
   test("shows the banner to a visitor who is not signed in", async () => {
@@ -128,18 +146,25 @@ describe("LicenseBanner", () => {
       .toHaveTextContent(ENDED_TEXT.replace("2026-12-31", "2027-01-01"));
   });
 
-  test("shows nothing while the evaluation runs", async () => {
+  test("shows nothing when the API asks for no banner", async () => {
     // GIVEN
-    vi.mocked(getAppInfo).mockResolvedValue(
-      appInfo(
-        generateLicenseInfo({
-          state: "evaluation",
-          accepted: "eval",
-          starts_at: "2026-12-01T09:30:00Z",
-          ends_at: "2026-12-31T09:30:00Z",
-        })
-      )
-    );
+    vi.mocked(getAppInfo).mockResolvedValue(appInfo(generateEvaluation()));
+
+    // WHEN
+    const component = await renderBanner();
+
+    // THEN
+    await expect.element(component.getByText("app info loaded")).toBeVisible();
+    expect(component.getByRole("region", { name: "License notice" }).query()).toBeNull();
+  });
+
+  test.each([
+    { case: "a missing license", license: undefined },
+    { case: "a license without a status", license: { banner: { audience: "all_users" } } },
+  ])("shows nothing, and keeps the page, for $case", async ({ license }) => {
+    // GIVEN
+    // The API contract does not allow these shapes, so they are cast to reach the component.
+    vi.mocked(getAppInfo).mockResolvedValue(appInfo(license as unknown as LicenseInfo));
 
     // WHEN
     const component = await renderBanner();
@@ -152,7 +177,7 @@ describe("LicenseBanner", () => {
   test("shows the banner after a refresh, without a reload, once the evaluation has ended", async () => {
     // GIVEN
     vi.mocked(getAppInfo)
-      .mockResolvedValueOnce(appInfo(generateLicenseInfo({ state: "evaluation" })))
+      .mockResolvedValueOnce(appInfo(generateEvaluation()))
       .mockResolvedValue(appInfo(generateEndedEvaluation()));
     const component = await renderBanner();
     await vi.waitFor(() => expect(getAppInfo).toHaveBeenCalledTimes(1));

@@ -11,6 +11,8 @@ interface LicenseNoticeProps {
 }
 
 export function LicenseNotice({ notice, className }: LicenseNoticeProps) {
+  const { message, link } = notice;
+
   return (
     <section
       aria-label="License notice"
@@ -22,9 +24,21 @@ export function LicenseNotice({ notice, className }: LicenseNoticeProps) {
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
 
       <p>
-        {notice.message} {notice.contactPrompt}{" "}
-        <Link to={notice.contact.href}>{notice.contact.label}</Link>.
+        {message}
+        {link && (
+          <>
+            {" "}
+            <Link to={link.href} {...newTabProps(link.href)}>
+              {link.label}
+            </Link>
+          </>
+        )}
       </p>
     </section>
   );
+}
+
+// A web page opens in a new tab, so the viewer keeps their place in Infrahub; a mail link opens the mail client.
+function newTabProps(href: string) {
+  return href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noreferrer" };
 }

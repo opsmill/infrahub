@@ -11,7 +11,6 @@ import {
 import { licenseStatusBadge, licenseStatusRows, showsLicenseStatus } from "./license-status";
 
 const formatDay = (date: string) => date.slice(0, 10);
-const UNKNOWN_TO_THIS_BUILD = "license_missing" as LicenseInfo["state"];
 
 // The fakes end the evaluation at this instant.
 const ENDS_AT = Date.parse("2026-12-31T09:30:00Z");
@@ -29,28 +28,25 @@ function rowsOf(license: LicenseInfo, now = at(-27 * ONE_DAY_MS)) {
   );
 }
 
-function endRowOf(license: LicenseInfo, now: Date) {
-  return rowsOf(license, now).find((row) => row.label === "Evaluation end")?.value;
+function rowOf(license: LicenseInfo, label: string, now?: Date) {
+  return rowsOf(license, now).find((row) => row.label === label)?.value;
 }
 
 describe("showsLicenseStatus", () => {
   test("hides the license status when the deployment needs no license", () => {
-    expect(showsLicenseStatus(generateLicenseInfo({ state: "not_required" }))).toBe(false);
+    expect(showsLicenseStatus(generateLicenseInfo({ status: "not_required" }))).toBe(false);
   });
 
-  test.each([
-    { state: "evaluation" },
-    { state: "evaluation_ended" },
-    { state: "licensed" },
-    { state: "unknown" },
-    { state: UNKNOWN_TO_THIS_BUILD },
-  ] as const)("shows the license status for the state $state", ({ state }) => {
-    expect(showsLicenseStatus(generateLicenseInfo({ state }))).toBe(true);
-  });
+  test.each(["valid", "invalid", "unknown"] as const)(
+    "shows the license status for the status %s",
+    (status) => {
+      expect(showsLicenseStatus(generateLicenseInfo({ status }))).toBe(true);
+    }
+  );
 });
 
 describe("licenseStatusBadge", () => {
-  test("gives the days left during an evaluation, counted from the viewer's clock", () => {
+  test("gives the days left while the license is valid, counted from the viewer's clock", () => {
     expect(licenseStatusBadge(generateEvaluation(), at(-27 * ONE_DAY_MS))).toEqual({
       label: "27 days left",
       tone: "neutral",
@@ -65,48 +61,51 @@ describe("licenseStatusBadge", () => {
     expect(licenseStatusBadge(generateEvaluation(), at(offsetMs))?.label).toBe(label);
   });
 
-  test("gives no day count once the viewer's clock passes the end of a running evaluation", () => {
+  test("gives no badge once the viewer's clock passes the end of a valid license", () => {
     expect(licenseStatusBadge(generateEvaluation(), at(0))).toBeNull();
   });
 
-  test("gives no badge during an evaluation without an end date", () => {
-    expect(licenseStatusBadge(generateEvaluation({ ends_at: null }), at(0))).toBeNull();
+  test("gives no badge for a valid license without an end date", () => {
+    expect(licenseStatusBadge(generateLicensed(), at(0))).toBeNull();
   });
 
-  test("gives a warning badge once the evaluation has ended", () => {
+  test("gives a warning badge with the label of the situation when the license is not valid", () => {
     expect(licenseStatusBadge(generateEndedEvaluation(), at(4 * ONE_DAY_MS))).toEqual({
-      label: "Ended",
+      label: "Evaluation ended",
       tone: "warning",
     });
   });
 
-  test.each([
-    { state: "not_required" },
-    { state: "licensed" },
-    { state: "unknown" },
-    { state: UNKNOWN_TO_THIS_BUILD },
-  ] as const)("gives no badge for the state $state", ({ state }) => {
-    expect(licenseStatusBadge(generateLicenseInfo({ state }), at(0))).toBeNull();
+  test("gives a warning badge with a generic text when the API returns no label", () => {
+    expect(licenseStatusBadge(generateEndedEvaluation({ label: null }), at(0))?.label).toBe(
+      "Not valid"
+    );
+  });
+
+  test.each(["not_required", "unknown"] as const)("gives no badge for the status %s", (status) => {
+    const license = generateLicenseInfo({ status, ends_at: "2026-12-31T09:30:00Z" });
+
+    expect(licenseStatusBadge(license, at(-ONE_DAY_MS))).toBeNull();
   });
 });
 
 describe("licenseStatusRows", () => {
-  test("lists the evaluation dates, with the days left on the end, during an evaluation", () => {
+  test("lists the dates, with the days left on the end date, while the end is ahead", () => {
     expect(rowsOf(generateEvaluation(), at(-27 * ONE_DAY_MS))).toEqual([
       { label: "Edition", value: "Enterprise" },
-      { label: "State", value: "Evaluation" },
-      { label: "Evaluation start", value: "2026-12-01" },
-      { label: "Evaluation end", value: "2026-12-31 (27 days left)" },
+      { label: "Status", value: "Evaluation" },
+      { label: "Start date", value: "2026-12-01" },
+      { label: "End date", value: "2026-12-31 (27 days left)" },
       { label: "Deployment ID", value: "deployment-1", isCopyable: true },
     ]);
   });
 
-  test("lists the evaluation dates, with the days since the end, once it has ended", () => {
+  test("lists the dates, with the days since the end, once the end has passed", () => {
     expect(rowsOf(generateEndedEvaluation(), at(ONE_DAY_MS))).toEqual([
       { label: "Edition", value: "Enterprise" },
-      { label: "State", value: "Evaluation ended" },
-      { label: "Evaluation start", value: "2026-12-01" },
-      { label: "Evaluation end", value: "2026-12-31 (ended 1 day ago)" },
+      { label: "Status", value: "Evaluation ended" },
+      { label: "Start date", value: "2026-12-01" },
+      { label: "End date", value: "2026-12-31 (ended 1 day ago)" },
       { label: "Deployment ID", value: "deployment-1", isCopyable: true },
     ]);
   });
@@ -120,31 +119,27 @@ describe("licenseStatusRows", () => {
       timing: "ended 2 days ago",
     },
   ])("rounds the days since the end down $after", ({ offsetMs, timing }) => {
-    expect(endRowOf(generateEndedEvaluation(), at(offsetMs))).toBe(`2026-12-31 (${timing})`);
-  });
-
-  test("says ended today when the viewer's clock is still before the end of an ended evaluation", () => {
-    expect(endRowOf(generateEndedEvaluation(), at(-ONE_DAY_MS))).toBe("2026-12-31 (ended today)");
-  });
-
-  test("shows the end date alone once the viewer's clock passes the end of a running evaluation", () => {
-    expect(endRowOf(generateEvaluation(), at(ONE_DAY_MS))).toBe("2026-12-31");
+    expect(rowOf(generateEndedEvaluation(), "End date", at(offsetMs))).toBe(
+      `2026-12-31 (${timing})`
+    );
   });
 
   test("lists no date row when the API returns none", () => {
     expect(rowsOf(generateLicensed())).toEqual([
       { label: "Edition", value: "Enterprise" },
-      { label: "State", value: "Licensed" },
+      { label: "Status", value: "Licensed" },
       { label: "Deployment ID", value: "deployment-1", isCopyable: true },
     ]);
   });
 
-  test.each([{ state: "unknown" }, { state: UNKNOWN_TO_THIS_BUILD }] as const)(
-    "says the state could not be determined for the state $state",
-    ({ state }) => {
-      const stateRow = rowsOf(generateLicenseInfo({ state })).find((row) => row.label === "State");
-
-      expect(stateRow?.value).toBe("Could not be determined");
+  test.each([
+    { status: "valid", text: "Valid" },
+    { status: "invalid", text: "Not valid" },
+    { status: "unknown", text: "Could not be determined" },
+  ] as const)(
+    "shows $text for the status $status when the API returns no label",
+    ({ status, text }) => {
+      expect(rowOf(generateLicenseInfo({ status, label: null }), "Status")).toBe(text);
     }
   );
 });

@@ -17,6 +17,7 @@ import {
   LICENSE_STATUS_TEXT,
   licenseStatusRows,
 } from "@/entities/license/domain/rules/license-status";
+import { readLicense } from "@/entities/license/domain/rules/read-license";
 import { LicenseNotice } from "@/entities/license/ui/license-notice";
 
 interface LicenseStatusDialogProps {
@@ -26,6 +27,7 @@ interface LicenseStatusDialogProps {
 
 export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialogProps) {
   const { data } = useGetAppInfo();
+  const license = data ? readLicense(data.license) : null;
 
   return (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange} className="w-120">
@@ -45,7 +47,9 @@ export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialo
         </Button>
       </Row>
 
-      {data && <LicenseStatusContent license={data.license} deploymentId={data.deployment_id} />}
+      {data && license && (
+        <LicenseStatusContent license={license} deploymentId={data.deployment_id} />
+      )}
     </Modal>
   );
 }

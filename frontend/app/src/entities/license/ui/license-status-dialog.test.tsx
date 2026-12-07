@@ -21,8 +21,7 @@ import { LicenseStatusDialog } from "./license-status-dialog";
 vi.mock("@/entities/config/domain/use-cases/get-app-info");
 
 const DEPLOYMENT_ID = "1f0a6c3e-2b4d-4e8f-9a1b-7c5d3e2f1a0b";
-const ENDED_TEXT =
-  "Your Infrahub Enterprise evaluation ended on 2026-12-31. Continued use requires a license from OpsMill. Contact OpsMill at contact@opsmill.com.";
+const ENDED_TEXT = "The evaluation ended on 2026-12-31. A license is required. Contact sales";
 const UTC_PREFS: ResolvedDatePreferences = { pattern: "yyyy-MM-dd HH:mm", timezone: "UTC" };
 const config = { installation_type: "enterprise" } as any;
 
@@ -70,7 +69,7 @@ afterEach(() => {
 });
 
 describe("LicenseStatusDialog", () => {
-  test("shows the evaluation dates, with the days left on the end, and no notice during an evaluation", async () => {
+  test("shows the dates, with the days left on the end date, and no notice during an evaluation", async () => {
     // GIVEN
     setViewerClock("2026-12-04T09:30:00Z");
     const license = generateEvaluation();
@@ -80,9 +79,9 @@ describe("LicenseStatusDialog", () => {
 
     // THEN
     await expectRow(dialog, "Edition", "Enterprise");
-    await expectRow(dialog, "State", "Evaluation");
-    await expectRow(dialog, "Evaluation start", "2026-12-01");
-    await expectRow(dialog, "Evaluation end", "2026-12-31 (27 days left)");
+    await expectRow(dialog, "Status", "Evaluation");
+    await expectRow(dialog, "Start date", "2026-12-01");
+    await expectRow(dialog, "End date", "2026-12-31 (27 days left)");
     expect(dialog.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
 
@@ -98,13 +97,13 @@ describe("LicenseStatusDialog", () => {
     const notice = dialog.getByRole("region", { name: "License notice" });
     await expect.element(notice).toHaveTextContent(ENDED_TEXT);
     await expect
-      .element(notice.getByRole("link", { name: "contact@opsmill.com" }))
-      .toHaveAttribute("href", "mailto:contact@opsmill.com");
-    await expectRow(dialog, "State", "Evaluation ended");
-    await expectRow(dialog, "Evaluation end", "2026-12-31 (ended 4 days ago)");
+      .element(notice.getByRole("link", { name: "Contact sales" }))
+      .toHaveAttribute("href", "https://example.com/contact");
+    await expectRow(dialog, "Status", "Evaluation ended");
+    await expectRow(dialog, "End date", "2026-12-31 (ended 4 days ago)");
   });
 
-  test("shows no date row and no notice for a licensed deployment", async () => {
+  test("shows no date row and no notice for a license without dates", async () => {
     // GIVEN
     const license = generateLicensed();
 
@@ -112,27 +111,28 @@ describe("LicenseStatusDialog", () => {
     const dialog = await renderDialog(license);
 
     // THEN
-    await expectRow(dialog, "State", "Licensed");
-    for (const label of ["Evaluation start", "Evaluation end"]) {
+    await expectRow(dialog, "Status", "Licensed");
+    for (const label of ["Start date", "End date"]) {
       expect(dialog.getByText(label, { exact: true }).query()).toBeNull();
     }
     expect(dialog.getByRole("region", { name: "License notice" }).query()).toBeNull();
   });
 
-  test.each([{ state: "unknown" }, { state: "license_missing" }])(
-    "says the state could not be determined for the state $state",
-    async ({ state }) => {
-      // GIVEN
-      const license = generateLicenseInfo({ state: state as LicenseInfo["state"] });
+  test.each([
+    { status: "unknown", text: "Could not be determined" },
+    { status: "suspended", text: "Could not be determined" },
+    { status: "invalid", text: "Not valid" },
+  ])("shows $text for the status $status without a label", async ({ status, text }) => {
+    // GIVEN
+    const license = generateLicenseInfo({ status: status as LicenseInfo["status"], label: null });
 
-      // WHEN
-      const dialog = await renderDialog(license);
+    // WHEN
+    const dialog = await renderDialog(license);
 
-      // THEN
-      await expectRow(dialog, "State", "Could not be determined");
-      await expectRow(dialog, "Deployment ID", DEPLOYMENT_ID);
-    }
-  );
+    // THEN
+    await expectRow(dialog, "Status", text);
+    await expectRow(dialog, "Deployment ID", DEPLOYMENT_ID);
+  });
 
   test("offers to copy the deployment ID only", async () => {
     // GIVEN

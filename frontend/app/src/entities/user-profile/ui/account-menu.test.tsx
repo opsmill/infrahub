@@ -212,7 +212,7 @@ describe("AccountMenu license status", () => {
 
   test("offers no license status when the deployment needs no license", async () => {
     // GIVEN
-    const license = generateLicenseInfo({ state: "not_required" });
+    const license = generateLicenseInfo({ status: "not_required" });
 
     // WHEN
     const component = await openMenu(license);
@@ -221,7 +221,7 @@ describe("AccountMenu license status", () => {
     expect(component.getByRole("menuitem", { name: /License status/ }).query()).toBeNull();
   });
 
-  test("shows the days left during an evaluation, counted from the viewer's clock", async () => {
+  test("shows the days left while the license is valid, counted from the viewer's clock", async () => {
     // GIVEN
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-12-04T09:30:00Z"));
@@ -234,7 +234,7 @@ describe("AccountMenu license status", () => {
     expect(await entryText(component)).toBe("License status27 days left");
   });
 
-  test("shows an ended badge once the evaluation has ended", async () => {
+  test("shows the label of the situation in a badge when the license is not valid", async () => {
     // GIVEN
     const license = generateEndedEvaluation();
 
@@ -242,13 +242,13 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(await entryText(component)).toBe("License statusEnded");
+    expect(await entryText(component)).toBe("License statusEvaluation ended");
   });
 
-  test("shows no badge for a licensed deployment", async () => {
-    // GIVEN
-    const license = generateLicensed();
-
+  test.each([
+    { case: "a valid license without an end date", license: generateLicensed() },
+    { case: "an unknown status", license: generateLicenseInfo({ status: "unknown" }) },
+  ])("shows no badge for $case", async ({ license }) => {
     // WHEN
     const component = await openMenu(license);
 
@@ -265,7 +265,7 @@ describe("AccountMenu license status", () => {
 
     // THEN
     const dialog = component.getByRole("dialog", { name: "License" });
-    await expect.element(dialog.getByText("Evaluation ended", { exact: true })).toBeVisible();
+    await expect.element(dialog.getByText("Deployment ID", { exact: true })).toBeVisible();
   });
 
   test("offers the license status to a visitor who is not signed in", async () => {

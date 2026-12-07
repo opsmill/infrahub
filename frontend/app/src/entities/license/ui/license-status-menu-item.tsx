@@ -9,6 +9,7 @@ import {
   licenseStatusBadge,
   showsLicenseStatus,
 } from "@/entities/license/domain/rules/license-status";
+import { readLicense } from "@/entities/license/domain/rules/read-license";
 
 interface LicenseStatusMenuItemProps {
   onAction: () => void;
@@ -18,11 +19,12 @@ interface LicenseStatusMenuItemProps {
 export function LicenseStatusMenuItem({ onAction }: LicenseStatusMenuItemProps) {
   const { data } = useGetAppInfo();
 
-  if (!data || !showsLicenseStatus(data.license)) {
+  const license = data ? readLicense(data.license) : null;
+  if (license === null || !showsLicenseStatus(license)) {
     return null;
   }
 
-  const badge = licenseStatusBadge(data.license, new Date());
+  const badge = licenseStatusBadge(license, new Date());
 
   return (
     <>

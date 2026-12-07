@@ -1,14 +1,16 @@
 import { describe, expect, test } from "vitest";
 
-import type { LicenseInfo } from "@/entities/license/domain/model/license";
-
-import { generateEndedEvaluation, generateLicenseInfo } from "../../../../../tests/fake/license";
+import {
+  CONTACT_LINK,
+  generateEndedEvaluation,
+  generateLicenseInfo,
+} from "../../../../../tests/fake/license";
 import { licenseNotice } from "./license-banner";
 
 const formatDay = (date: string) => date.slice(0, 10);
 
 describe("licenseNotice", () => {
-  test("says when the evaluation ended, that a license is needed and how to contact OpsMill", () => {
+  test("puts the end date in place of the placeholder and keeps the link", () => {
     // GIVEN
     const license = generateEndedEvaluation({ ends_at: "2026-12-31T09:30:00Z" });
 
@@ -17,14 +19,39 @@ describe("licenseNotice", () => {
 
     // THEN
     expect(notice).toEqual({
-      message:
-        "Your Infrahub Enterprise evaluation ended on 2026-12-31. Continued use requires a license from OpsMill.",
-      contactPrompt: "Contact OpsMill at",
-      contact: { label: "contact@opsmill.com", href: "mailto:contact@opsmill.com" },
+      message: "The evaluation ended on 2026-12-31. A license is required.",
+      link: CONTACT_LINK,
     });
   });
 
-  test("leaves the date out when the API returns no end of the evaluation", () => {
+  test("puts the end date in place of every placeholder", () => {
+    // GIVEN
+    const license = generateEndedEvaluation({
+      banner: { audience: "all_users", message: "{ends_at} and {ends_at}", link: null },
+    });
+
+    // WHEN
+    const notice = licenseNotice(license, formatDay);
+
+    // THEN
+    expect(notice?.message).toBe("2026-12-31 and 2026-12-31");
+  });
+
+  test("shows a message without a placeholder as written, even without an end date", () => {
+    // GIVEN
+    const license = generateLicenseInfo({
+      status: "unknown",
+      banner: { audience: "all_users", message: "The license could not be read.", link: null },
+    });
+
+    // WHEN
+    const notice = licenseNotice(license, formatDay);
+
+    // THEN
+    expect(notice).toEqual({ message: "The license could not be read.", link: null });
+  });
+
+  test("returns no notice when the message names an end date the API does not return", () => {
     // GIVEN
     const license = generateEndedEvaluation({ ends_at: null });
 
@@ -32,14 +59,13 @@ describe("licenseNotice", () => {
     const notice = licenseNotice(license, formatDay);
 
     // THEN
-    expect(notice?.message).toBe(
-      "Your Infrahub Enterprise evaluation has ended. Continued use requires a license from OpsMill."
-    );
+    expect(notice).toBeNull();
   });
 
-  test("returns no notice when the API asks for no banner, whatever the state", () => {
+  test("returns no notice when the API asks for no banner, whatever the message", () => {
     // GIVEN
-    const license = generateEndedEvaluation({ banner: { audience: "none" } });
+    const ended = generateEndedEvaluation();
+    const license = { ...ended, banner: { ...ended.banner, audience: "none" as const } };
 
     // WHEN
     const notice = licenseNotice(license, formatDay);
@@ -48,35 +74,10 @@ describe("licenseNotice", () => {
     expect(notice).toBeNull();
   });
 
-  test("returns no notice for a state this build does not know, even when the API asks for a banner", () => {
+  test("returns no notice when the API returns no message", () => {
     // GIVEN
-    const license = generateLicenseInfo({
-      state: "license_missing" as LicenseInfo["state"],
-      banner: { audience: "all_users" },
-    });
-
-    // WHEN
-    const notice = licenseNotice(license, formatDay);
-
-    // THEN
-    expect(notice).toBeNull();
-  });
-
-  test.each<Partial<LicenseInfo>>([
-    { state: "not_required" },
-    { state: "licensed", accepted: "yes" },
-    {
-      state: "evaluation",
-      accepted: "eval",
-      starts_at: "2026-12-01T09:30:00Z",
-      ends_at: "2026-12-31T09:30:00Z",
-    },
-    { state: "unknown" },
-  ])("returns no notice for the state $state, even when the API asks for a banner", (overrides) => {
-    // GIVEN
-    const license = generateLicenseInfo({
-      ...overrides,
-      banner: { audience: "all_users" },
+    const license = generateEndedEvaluation({
+      banner: { audience: "all_users", message: null, link: CONTACT_LINK },
     });
 
     // WHEN
