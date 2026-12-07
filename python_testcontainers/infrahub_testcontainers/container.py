@@ -201,14 +201,13 @@ class InfrahubDockerCompose(DockerCompose):
                 "Infrahub Enterprise needs an accepted license agreement to start; set it before creating the stack"
             )
 
-        PROJECT_ENV_VARIABLES.update({"INFRAHUB_TESTING_IMAGE_VERSION": version})
+        # A copy, so the values of one stack never reach a later stack of the same process.
+        variables = dict(PROJECT_ENV_VARIABLES)
+        variables["INFRAHUB_TESTING_IMAGE_VERSION"] = version
         if license_agreement:
-            PROJECT_ENV_VARIABLES.update({LICENSE_AGREEMENT_ENV_VARIABLE: license_agreement})
-        else:
-            # The map is shared by every stack of the process, so a value set for an earlier stack must not leak.
-            PROJECT_ENV_VARIABLES.pop(LICENSE_AGREEMENT_ENV_VARIABLE, None)
+            variables[LICENSE_AGREEMENT_ENV_VARIABLE] = license_agreement
         if os.environ.get("INFRAHUB_TESTING_ENTERPRISE"):
-            PROJECT_ENV_VARIABLES.update(
+            variables.update(
                 {
                     "INFRAHUB_TESTING_DOCKER_IMAGE": "registry.opsmill.io/opsmill/infrahub-enterprise",
                     "INFRAHUB_TESTING_DOCKER_ENTRYPOINT": f"gunicorn --config community/backend/infrahub/serve/gunicorn_config.py -w {os.environ.get('INFRAHUB_TESTING_WEB_CONCURRENCY', '4')} --logger-class infrahub.serve.log.GunicornLogger infrahub_enterprise.server:app",
@@ -218,7 +217,7 @@ class InfrahubDockerCompose(DockerCompose):
                 }
             )
         if os.environ.get("INFRAHUB_TESTING_TASKMGR_SCALEOUT"):
-            PROJECT_ENV_VARIABLES.update(
+            variables.update(
                 {
                     "INFRAHUB_TESTING_TASKMGR_BACKGROUND_SVC_REPLICAS": "1",
                     "PREFECT_MESSAGING_BROKER": "prefect_redis.messaging",
@@ -232,7 +231,6 @@ class InfrahubDockerCompose(DockerCompose):
                 }
             )
 
-        variables = dict(PROJECT_ENV_VARIABLES)
         if os.environ.get("INFRAHUB_TESTING_BROKER_DRIVER") == REDIS_BROKER_DRIVER:
             # The stack has a single Redis service, the cache, so the Redis driver uses it as the broker.
             variables["INFRAHUB_TESTING_BROKER_ADDRESS"] = variables["INFRAHUB_TESTING_CACHE_ADDRESS"]
