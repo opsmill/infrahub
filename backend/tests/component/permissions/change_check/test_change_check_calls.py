@@ -123,6 +123,18 @@ mutation($id: String!, $group: String!) {
 }
 """
 
+ADD_CHILD = """
+mutation($id: String!, $name: String!, $child: String!) {
+    RelationshipAdd(data: {id: $id, name: $name, nodes: [{id: $child}]}) { ok }
+}
+"""
+
+UPDATE_CHILDREN = """
+mutation($id: String!, $child: String!) {
+    %(kind)sUpdate(data: {id: $id, %(field)s: [{id: $child}]}) { ok }
+}
+"""
+
 RENAME_CASCADE_NODE = """
 mutation($id: String!, $name: String!) {
     TestingCascadeNodeUpdate(data: {id: $id, name: {value: $name}}) { ok }
@@ -136,6 +148,64 @@ mutation($id: String!, $value: String!) {
     }
 }
 """
+
+
+@dataclass
+class ParentSideAddCase:
+    name: str
+    parent_kind: str
+    """A device holds its interfaces through a Parent relationship, and a group holds its children through a hierarchy."""
+
+    children_field: str
+    relationship_add: bool
+    """True for `RelationshipAdd` on the parent, False for the update of the parent."""
+
+    message: str
+    """The error, with `{child_id}` for the ID of the child."""
+
+    marks: tuple[pytest.MarkDecorator, ...] = ()
+
+
+PARENT_SIDE_ADD_CASES = [
+    ParentSideAddCase(
+        name="relationship_add_to_the_interfaces_of_a_device",
+        parent_kind=DEVICE,
+        children_field="interfaces",
+        relationship_add=True,
+        message=f"'{{child_id}}' '{INTERFACE}' is already related to another peer on 'device'",
+    ),
+    ParentSideAddCase(
+        name="update_of_the_interfaces_of_a_device",
+        parent_kind=DEVICE,
+        children_field="interfaces",
+        relationship_add=False,
+        message="Node {child_id} has 2 peers for interfaceholder__interfaces, maximum of 1 allowed",
+    ),
+    ParentSideAddCase(
+        name="update_of_the_children_of_a_group",
+        parent_kind=GROUP,
+        children_field="children",
+        relationship_add=False,
+        message="Node {child_id} has 2 peers for parent__child, maximum of 1 allowed",
+    ),
+    ParentSideAddCase(
+        name="relationship_add_to_the_children_of_a_group",
+        parent_kind=GROUP,
+        children_field="children",
+        relationship_add=True,
+        message=f"'{{child_id}}' '{GROUP}' is already related to another peer on 'parent'",
+        marks=(
+            pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "RelationshipAdd checks the other side of a link only when the peer kind has one relationship"
+                    " with the identifier, and a hierarchy has two (parent and children), so the child gets a"
+                    " second parent"
+                ),
+            ),
+        ),
+    ),
+]
 
 
 @dataclass
@@ -221,6 +291,22 @@ def _refused_field(device: Node, field: str) -> dict[str, Any]:
 async def _group_ids(db: InfrahubDatabase, branch: Branch, device: Node) -> set[str]:
     stored = await NodeManager.get_one(db=db, branch=branch, id=device.id, raise_on_error=True)
     return set(await stored.get_relationship("member_of_groups").get_peers(db=db))
+
+
+async def _peer_ids(db: InfrahubDatabase, branch: Branch, node: Node, name: str) -> set[str]:
+    stored = await NodeManager.get_one(db=db, branch=branch, id=node.id, raise_on_error=True)
+    return set(await stored.get_relationship(name).get_peers(db=db))
+
+
+async def _parents_and_child(db: InfrahubDatabase, kind: str, name: str) -> tuple[Node, Node, Node]:
+    """Create two parents of a kind, and a child under the first one."""
+    if kind == DEVICE:
+        old_parent, interfaces = await _device(db=db, name=f"{name}-old", nb_interfaces=1)
+        new_parent, _ = await _device(db=db, name=f"{name}-new")
+        return old_parent, new_parent, interfaces[0]
+    old_parent = await add_node(db=db, kind=kind, name=f"{name}-old")
+    new_parent = await add_node(db=db, kind=kind, name=f"{name}-new")
+    return old_parent, new_parent, await add_node(db=db, kind=kind, name=f"{name}-child", parent=old_parent)
 
 
 async def _active_ids(db: InfrahubDatabase, branch: Branch, *nodes: Node) -> set[str]:
@@ -400,6 +486,32 @@ class TestChangeCheckCalls:
         assert [error["message"] for error in _formatted_errors(added)] == [message]
         assert [error["message"] for error in _formatted_errors(removed)] == [message]
         assert await _group_ids(db=db, branch=dataset.branch, device=device) == {groups[0].id}
+
+    @pytest.mark.parametrize(
+        "case", [pytest.param(case, id=case.name, marks=case.marks) for case in PARENT_SIDE_ADD_CASES]
+    )
+    async def test_node_that_has_a_parent_gets_no_second_parent_from_the_parent_side(
+        self,
+        db: InfrahubDatabase,
+        dataset: ChangeCheckDataset,
+        recording_change_check: RecordingChangeCheck,
+        case: ParentSideAddCase,
+    ) -> None:
+        """A move from the parent side carries no old parent, so the write must refuse a child that already has one."""
+        old_parent, new_parent, child = await _parents_and_child(db=db, kind=case.parent_kind, name=case.name)
+
+        if case.relationship_add:
+            result = await _run(
+                db, dataset, ADD_CHILD, {"id": new_parent.id, "name": case.children_field, "child": child.id}
+            )
+        else:
+            source = UPDATE_CHILDREN % {"kind": case.parent_kind, "field": case.children_field}
+            result = await _run(db, dataset, source, {"id": new_parent.id, "child": child.id})
+
+        assert [error["message"] for error in _formatted_errors(result)] == [case.message.format(child_id=child.id)]
+        assert await _peer_ids(db, dataset.branch, old_parent, case.children_field) == {child.id}
+        assert await _peer_ids(db, dataset.branch, new_parent, case.children_field) == set()
+        assert recording_change_check.calls == []
 
     async def test_delete_gives_every_node_of_the_cascade_before_the_delete(
         self, db: InfrahubDatabase, dataset: ChangeCheckDataset, recording_change_check: RecordingChangeCheck
