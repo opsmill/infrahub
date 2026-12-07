@@ -58,7 +58,7 @@ export interface PopoverParts {
 }
 
 const DEFAULT_KIND = "InfraDevice";
-const DEFAULT_ID = "18ebf860-688c-9044-3306-c518cf963b2b";
+const DEFAULT_ID = "18eef3ff-7e7c-3e4d-394f-c519cc26db2d";
 
 const PartsContext = React.createContext<{ parts: PopoverParts; scenario: Scenario } | null>(null);
 
