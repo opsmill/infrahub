@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from neo4j.exceptions import ClientError
+from neo4j.exceptions import ClientError, DatabaseError
 
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
 
@@ -53,6 +53,49 @@ class FailingQueryInfrahubDatabase(InfrahubDatabase):
             raise InjectedQueryError(f"Query '{name}' failed on purpose")
         return await super().execute_query_with_metadata(
             query=query, params=params, name=name, context=context, type=type, timeout_seconds=timeout_seconds
+        )
+
+
+class DatabaseErrorQueryInfrahubDatabase(FailingQueryInfrahubDatabase):
+    """Database that raises an error of the Neo4j driver, with the given message, instead of running the queries with the given names."""
+
+    def __init__(self, error_message: str = "", **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.error_message = error_message
+
+    @classmethod
+    def with_message(
+        cls, db: InfrahubDatabase, failing_query_names: set[str], error_message: str
+    ) -> DatabaseErrorQueryInfrahubDatabase:
+        """Build a failing database on the driver of an existing one."""
+        return cls(
+            mode=InfrahubDatabaseMode.DRIVER,
+            driver=db._driver,
+            db_type=db.db_type,
+            default_neo4j_runtime=db.default_neo4j_runtime,
+            queries_names_to_config=db.queries_names_to_config,
+            failing_query_names=frozenset(failing_query_names),
+            error_message=error_message,
+        )
+
+    def get_context(self) -> dict[str, Any]:
+        ctx = super().get_context()
+        ctx["error_message"] = self.error_message
+        return ctx
+
+    async def execute_query_with_metadata(
+        self,
+        query: str,
+        params: dict[str, Any] | None = None,
+        name: str = "undefined",
+        context: dict[str, str] | None = None,
+        type: QueryType | None = None,
+        timeout_seconds: float | None = None,
+    ) -> tuple[list[Record], dict[str, Any]]:
+        if name in self.failing_query_names:
+            raise DatabaseError(self.error_message)
+        return await InfrahubDatabase.execute_query_with_metadata(
+            self, query=query, params=params, name=name, context=context, type=type, timeout_seconds=timeout_seconds
         )
 
 
