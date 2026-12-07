@@ -18904,6 +18904,12 @@ export type InfrahubFieldOwnership = {
   ownership: InfrahubOwnership;
 };
 
+export type InfrahubFieldPermission = {
+  __typename: 'InfrahubFieldPermission';
+  field: Scalars['String']['output'];
+  update: BranchRelativePermissionDecision;
+};
+
 export type InfrahubHfidUpdateInput = {
   id: Scalars['String']['input'];
   kind: Scalars['String']['input'];
@@ -18943,6 +18949,8 @@ export type InfrahubNodeMetadata = {
   created_by: Maybe<CoreGenericAccount>;
   /** Owners of the node, own or inherited */
   ownership: Maybe<InfrahubOwnership>;
+  /** What the user of the request can do to the node and to its attributes and relationships */
+  permissions: Maybe<InfrahubNodePermissions>;
   /** Sources of the node. A deleted source has is_deleted: true */
   sources: Array<InfrahubMetadataNode>;
   /** Profiles and object templates only: the owners given to fields of their nodes. Without `fields`, all attributes and relationships of the nodes. A name in `fields` that is not an attribute or a relationship of the nodes is refused */
@@ -18964,6 +18972,23 @@ export type InfrahubNodeMetadataOrder = {
   created_at?: InputMaybe<OrderDirection>;
   /** Order by updated timestamp */
   updated_at?: InputMaybe<OrderDirection>;
+};
+
+/** What the user of the request can do to a node and to its attributes and relationships. */
+export type InfrahubNodePermissions = {
+  __typename: 'InfrahubNodePermissions';
+  delete: BranchRelativePermissionDecision;
+  /** Without `fields`, all attributes and relationships of the node. A name in `fields` that the node does not have gives no entry */
+  fields: Array<InfrahubFieldPermission>;
+  /** The action for changing owners */
+  hand_over: BranchRelativePermissionDecision;
+  update: BranchRelativePermissionDecision;
+};
+
+
+/** What the user of the request can do to a node and to its attributes and relationships. */
+export type InfrahubNodePermissionsFieldsArgs = {
+  fields?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 /** Owner state of a node or a field, and the owners that apply to it. */
