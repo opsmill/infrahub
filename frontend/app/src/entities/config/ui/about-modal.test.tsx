@@ -28,11 +28,12 @@ describe("AboutModal", () => {
       deployment_id: "abc-123-def",
       storage_encryption_enabled: false,
       license: {
-        state: "not_required",
-        accepted: null,
+        status: "not_required",
+        kind: null,
+        label: null,
         starts_at: null,
         ends_at: null,
-        banner: { audience: "none" },
+        banner: { audience: "none", message: null, link: null },
       },
     });
   });

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import (
     LicenseService,
     LicenseServiceCommunity,
@@ -24,8 +24,8 @@ NOW = datetime(2026, 6, 1, tzinfo=UTC)
 START_CHECK_FAILURE_EVENT = "The license service failed to answer whether this process may start; letting it start"
 STARTUP_FAILURE_EVENT = "The license service failed its startup step; continuing the startup"
 STATUS_FAILURE_EVENT = "The license service failed; reporting the license state as unknown"
-UNKNOWN = LicenseStatus(state=LicenseState.UNKNOWN)
-ACCEPTED = LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
+UNKNOWN = LicenseStatus(status=LicenseValidity.UNKNOWN)
+ACCEPTED = LicenseStatus(status=LicenseValidity.VALID)
 
 
 async def test_community_service_allows_start_and_requires_no_license(unconnected_db: InfrahubDatabase) -> None:
@@ -34,7 +34,7 @@ async def test_community_service_allows_start_and_requires_no_license(unconnecte
     assert license_allows_start(service=service) is True
     await run_license_startup(service=service, db=unconnected_db)
     assert await read_license_status(service=service, db=unconnected_db, now=NOW) == LicenseStatus(
-        state=LicenseState.NOT_REQUIRED
+        status=LicenseValidity.NOT_REQUIRED
     )
 
 
@@ -124,13 +124,14 @@ async def test_read_license_status_logs_each_kind_of_failure_once(
 
 
 class WrongAnswerLicenseService(LicenseService):
-    """Answers the state query with a value that is not a license status, as a defective service could."""
+    """Answers with values of the wrong type, as a defective service could."""
 
-    def __init__(self, answer: Any) -> None:
+    def __init__(self, answer: Any = None, start_answer: Any = True) -> None:
         self._answer = answer
+        self._start_answer = start_answer
 
     def may_start(self) -> bool:
-        return True
+        return self._start_answer
 
     async def on_startup(self, db: InfrahubDatabase) -> None:
         pass
@@ -150,4 +151,22 @@ async def test_read_license_status_reports_an_answer_that_is_not_a_status_as_unk
         caplog,
         event="The license service returned something other than a license status; reporting the license state as unknown",
         returned_type="str",
+    )
+
+
+@pytest.mark.parametrize("start_answer", [None, 0, ""], ids=["none", "zero", "empty_text"])
+def test_license_allows_start_counts_an_answer_that_is_not_a_boolean_as_allowed(
+    start_answer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        allowed = license_allows_start(service=WrongAnswerLicenseService(start_answer=start_answer))
+
+    assert allowed is True
+    assert find_logged_events(
+        caplog,
+        event=(
+            "The license service answered whether this process may start with something other than a boolean; "
+            "letting it start"
+        ),
+        returned_type=type(start_answer).__name__,
     )

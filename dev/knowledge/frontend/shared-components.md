@@ -135,6 +135,7 @@ reveal the icon. On devices without hover, the icon stays visible.
 | Popover | `Popover` | `shared/components/ui/popover.tsx` |
 | Accordion | `Accordion` | `shared/components/ui/accordion.tsx` |
 | Badge | `Badge` | `shared/components/ui/badge.tsx` |
+| Pill that does not link, to keep it out of the Tab order (a clipped table cell) | `Pill` | `shared/components/ui/link-pill.tsx` |
 | Count in a rounded badge | `CountBadge` — `variant="raised"` (default) inside a control, such as the filter, sort or columns trigger; `variant="pill"`, smaller and flat, next to a card title or section heading. `hasMore` appends `+`. Place it next to text that names what is counted, because the badge shows only the number | `shared/components/display/count-badge.tsx` |
 | Alert | `Alert` | `shared/components/ui/alert.tsx` |
 | Pagination (one list per page) | `Pagination` — bound to the page-global `pagination` query-string parameter (`usePagination`), so only one list per page can use it | `shared/components/ui/pagination.tsx` |
@@ -181,7 +182,7 @@ Import another entity's `domain/` types and async functions, or its `ui/` hooks/
 | `entities/branches` | `useGetBranches`, `BranchListItem` |
 | `entities/nodes/object` | `useGetObject` from `ui/queries/get-object.query.ts` |
 | `entities/nodes/relationships` | `RelationshipComboboxList`, `AddRelationshipAction` |
-| `entities/search` | One search match as the search dialog and the search results page show it: `useGetSearchResultObject` with `SearchResultNodeSummary` and its skeleton (`ui/search-result-node.tsx`); the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`) |
+| `entities/search` | One search match as the search dialog and the search page show it: `SearchResultNodeContent` (`ui/search-result-node.tsx`; shows a skeleton while it loads the node, then its summary or an error); the end of a search list, `SearchListEnd` (`ui/search-list-end.tsx`); the case-sensitive search button `SearchCaseSensitiveToggle` (`ui/search-case-sensitive-toggle.tsx`), shown inside the search field of the dialog and of the page |
 
 ## Discovery checklist before writing new code
 

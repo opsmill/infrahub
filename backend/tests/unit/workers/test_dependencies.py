@@ -8,7 +8,7 @@ import pytest
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.execution_priority import bind_execution_priority
-from infrahub.license.models import LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import (
     LicenseServiceCommunity,
     LicenseServiceUnavailable,
@@ -146,4 +146,6 @@ async def test_stand_in_for_a_service_that_cannot_be_built_allows_start_and_repo
         service = get_license_service()
 
     assert license_allows_start(service=service) is True
-    assert await read_license_status(service=service, db=unconnected_db) == LicenseStatus(state=LicenseState.UNKNOWN)
+    assert await read_license_status(service=service, db=unconnected_db) == LicenseStatus(
+        status=LicenseValidity.UNKNOWN
+    )

@@ -19,7 +19,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace import Span as SDKSpan
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter, SpanExporter, SpanExportResult
-from opentelemetry.sdk.trace.sampling import ParentBased, Sampler, SamplingResult, TraceIdRatioBased
+from opentelemetry.sdk.trace.sampling import Decision, ParentBased, Sampler, SamplingResult, TraceIdRatioBased
 from opentelemetry.trace import Link, SpanKind, StatusCode
 from opentelemetry.trace.span import TraceState
 from opentelemetry.util.types import Attributes
@@ -232,6 +232,44 @@ class RatioSampler(Sampler):
         return None
 
 
+class ExcludeServerPathsSampler(Sampler):
+    """Drop server spans whose `url.path` attribute is one of `paths` and leave every other decision to `delegate`.
+
+    `delegate` also decides for a span that has no `url.path` attribute when it starts.
+    """
+
+    def __init__(self, delegate: Sampler, paths: frozenset[str]) -> None:
+        self._delegate = delegate
+        self._paths = paths
+
+    def should_sample(
+        self,
+        parent_context: Context | None,
+        trace_id: int,
+        name: str,
+        kind: SpanKind | None = None,
+        attributes: Attributes = None,
+        links: Sequence[Link] | None = None,
+        trace_state: TraceState | None = None,
+    ) -> SamplingResult:
+        if kind == SpanKind.SERVER and attributes:
+            path = attributes.get("url.path")
+            if isinstance(path, str) and path in self._paths:
+                return SamplingResult(Decision.DROP)
+        return self._delegate.should_sample(
+            parent_context=parent_context,
+            trace_id=trace_id,
+            name=name,
+            kind=kind,
+            attributes=attributes,
+            links=links,
+            trace_state=trace_state,
+        )
+
+    def get_description(self) -> str:
+        return f"ExcludeServerPathsSampler{{{','.join(sorted(self._paths))}}}/{self._delegate.get_description()}"
+
+
 _process_sampler: RatioSampler | None = None
 
 
@@ -312,6 +350,7 @@ def create_tracer_provider(
     insecure: bool = True,
     tls_insecure: bool = False,
     tls_ca_bundle: str | None = None,
+    excluded_server_paths: frozenset[str] = frozenset(),
 ) -> TracerProvider:
     exporter = create_span_exporter(
         exporter_type=exporter_type,
@@ -339,7 +378,10 @@ def create_tracer_provider(
     _process_sampler = RatioSampler(default_ratio=sample_ratio)
 
     span_processor = BatchSpanProcessor(MaskingSpanExporter(exporter))
-    tracer_provider = TracerProvider(resource=resource, sampler=ParentBased(root=_process_sampler))
+    sampler: Sampler = ParentBased(root=_process_sampler)
+    if excluded_server_paths:
+        sampler = ExcludeServerPathsSampler(delegate=sampler, paths=excluded_server_paths)
+    tracer_provider = TracerProvider(resource=resource, sampler=sampler)
     tracer_provider.add_span_processor(span_processor)
 
     return tracer_provider
@@ -355,6 +397,7 @@ def configure_trace(
     insecure: bool = True,
     tls_insecure: bool = False,
     tls_ca_bundle: str | None = None,
+    excluded_server_paths: frozenset[str] = frozenset(),
 ) -> None:
     # Create a trace provider with the exporter
     tracer_provider = create_tracer_provider(
@@ -367,6 +410,7 @@ def configure_trace(
         insecure=insecure,
         tls_insecure=tls_insecure,
         tls_ca_bundle=tls_ca_bundle,
+        excluded_server_paths=excluded_server_paths,
     )
 
     # Register the trace provider

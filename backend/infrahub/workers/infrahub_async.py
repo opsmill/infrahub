@@ -30,7 +30,8 @@ from infrahub.exceptions import InitializationError
 from infrahub.execution_priority import bind_execution_priority
 from infrahub.git import initialize_repositories_directory
 from infrahub.git.global_config import apply_git_tls_config, set_git_global_setting
-from infrahub.license.startup import apply_license_at_startup, ensure_license_allows_start
+from infrahub.license.service import run_license_startup
+from infrahub.license.startup import ensure_license_allows_start
 from infrahub.lock import initialize_lock
 from infrahub.message_bus.types import KVTTL
 from infrahub.services import InfrahubServices
@@ -61,6 +62,8 @@ if TYPE_CHECKING:
 WORKER_QUERY_SECONDS = "2"
 WORKER_DEFAULT_RESULT_STORAGE_BLOCK = f"{RedisDatabase.get_block_type_slug()}/{TASK_RESULT_STORAGE_NAME}"
 DEFAULT_TASK_LOGGERS = ["infrahub.tasks"]
+# FastAPI traces the health-check server that Prefect runs in the worker process, and those spans describe no work.
+PREFECT_WORKER_HEALTHCHECK_PATH = "/health"
 
 
 def inject_service_parameter(func: Flow, parameters: dict[str, Any], service: InfrahubServices) -> None:
@@ -164,6 +167,7 @@ class InfrahubWorkerAsync(BaseWorker):
                 insecure=config.SETTINGS.trace.insecure,
                 tls_insecure=config.SETTINGS.trace.tls_insecure,
                 tls_ca_bundle=config.SETTINGS.trace.tls_ca_bundle,
+                excluded_server_paths=frozenset({PREFECT_WORKER_HEALTHCHECK_PATH}),
             )
 
         # Start metric endpoint
@@ -204,7 +208,7 @@ class InfrahubWorkerAsync(BaseWorker):
 
         async with self.service.database.start_session() as dbs:
             await validate_graph_version(db=dbs)
-            await apply_license_at_startup(service=license_service, db=dbs)
+            await run_license_startup(service=license_service, db=dbs)
 
         initialize_repositories_directory()
         build_component_registry()

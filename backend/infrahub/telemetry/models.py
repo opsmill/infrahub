@@ -125,17 +125,17 @@ class TelemetryPrefectData(BaseModel):
 
 
 class TelemetryLicenseData(BaseModel):
-    """The license state of a deployment whose edition requires a license agreement; every value is text."""
+    """The license status of a deployment whose edition requires a license; every value is text."""
 
-    state: str
-    accepted: str | None
-    """The accepted value of the license agreement setting."""
+    status: str
+    kind: str | None
+    """Machine-readable name of the situation, such as an evaluation, set by the edition."""
 
     starts_at: str | None
-    """First instant of the evaluation, in ISO 8601."""
+    """First instant of the current evaluation or license, in ISO 8601."""
 
     ends_at: str | None
-    """First instant after the evaluation, in ISO 8601."""
+    """First instant after it, in ISO 8601."""
 
 
 class TelemetryData(BaseModel):

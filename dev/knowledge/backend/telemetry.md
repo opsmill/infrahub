@@ -41,7 +41,7 @@ distinction that matters operationally is each category's **temporal model** (be
 | Database | database type, node/relationship counts, objects that have an artifact or a generator instance, server versions, the CPU and memory Neo4j can use |
 | Prefect | event tally, automation counts, work-pool state, task manager database type and version |
 | Activity (24h) | logins, checks, started validators per kind, artifacts, branch actions, webhook deliveries, runs of the workflows that execute generators, artifact generations, checks, Transformations and the proposed change pipeline |
-| License | license state, accepted value of the license agreement setting, start and end of an evaluation; the key is absent when no license agreement is required |
+| License | license status, the kind of situation the edition names, and the start and end of the current evaluation or license; the key is absent when no license is required |
 
 ### Activity (24h) field semantics
 
@@ -88,25 +88,25 @@ graph. The count of artifact targets can read one edge of every node in the grap
 
 ## License block
 
-`license` holds the license state of the deployment. It appears only for an edition that replaces
+`license` holds the license status of the deployment. It appears only for an edition that replaces
 the license service and requires a license agreement. The daily flow runs on a task worker, so
-`AnonymousTelemetryGatherer` reads the state from the task worker's license service, which
+`AnonymousTelemetryGatherer` reads the status from the task worker's license service, which
 `build_anonymous_telemetry_gatherer` passes in, through `read_license_status`, and
 `license/reporting.py::license_block` builds the block:
 
 | Field | Value |
 |-------|-------|
-| `state` | One of the license states other than `not_required` (see [Licensing](licensing.md)) |
-| `accepted` | The accepted value of `INFRAHUB_LICENSE_AGREEMENT`, or `null` |
-| `starts_at` | First instant of the evaluation as ISO 8601 text, or `null` |
-| `ends_at` | First instant after the evaluation as ISO 8601 text, or `null` |
+| `status` | `valid`, `invalid` or `unknown` (see [Licensing](licensing.md)) |
+| `kind` | The machine-readable name of the situation the edition sets, such as `evaluation`, or `null` |
+| `starts_at` | First instant of the current evaluation or license as ISO 8601 text, or `null` |
+| `ends_at` | First instant after it as ISO 8601 text, or `null` |
 
 - Infrahub Community reports `not_required`, and the snapshot then has no `license` key at all, not
   `license: null`. The field is excluded when it is empty (`exclude_if` on `TelemetryData.license`),
-  so a Community snapshot, and its checksum, is the same as before the block existed.
+  so a Community snapshot has the same keys as before the block existed.
 - Every value is text or `null`, never a number, so the block cannot break the checksum (see
   [CPU and memory figures](#cpu-and-memory-figures)).
-- A license service that raises gives `state: unknown` with every other field `null`;
+- A license service that raises gives `status: unknown` with every other field `null`;
   `read_license_status` logs the error. A block that cannot be built is reported through
   `safe_metric` and left out of the snapshot.
 - It is part of the stored snapshot, so it is kept when sending is turned off, and the air-gapped

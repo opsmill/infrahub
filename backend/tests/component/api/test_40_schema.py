@@ -1,6 +1,8 @@
 import typing
+from collections.abc import Callable, Generator
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from infrahub_sdk.schema.generated.read import (
     AttributeSchemaRead,
@@ -9,18 +11,22 @@ from infrahub_sdk.schema.generated.read import (
     RelationshipSchemaRead,
 )
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import RESERVED_ATTR_REL_HIERARCHICAL_NAMES, InfrahubKind
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.schema import NodeSchema, SchemaRoot, core_models
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
+from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.conftest import BusRPCMock, TestHelper
+from tests.helpers.schema_change import refusal_blocks_with_sorted_messages
+from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
 
 async def test_schema_read_endpoint_default_branch(
@@ -557,6 +563,8 @@ async def test_schema_load_endpoint_constraints_not_valid(
         )
 
     error_message = (
+        "attribute.parameters.regex.update on TestPerson.name failed."
+        " Cause: the change of 'parameters.regex' on the attribute 'name' of TestPerson.\n"
         "Attribute-level 'regex' constraint violation on schema 'TestPerson'."
         f" Node (John) is not compliant."
         f" The error relates to field name='{person_john_main.name.value}'."
@@ -613,6 +621,8 @@ async def test_schema_load_absent_choice_rejected_while_in_use(
         )
 
     error_message = (
+        "attribute.choices.update on TestCriticality.status failed."
+        " Cause: the change of 'choices' on the attribute 'status' of TestCriticality.\n"
         "Attribute-level 'choices' constraint violation on schema 'TestCriticality'."
         " Node (Med) is not compliant. The error relates to field status='passive'."
     )
@@ -621,6 +631,74 @@ async def test_schema_load_absent_choice_rejected_while_in_use(
     status_choices = registry.schema.get(name="TestCriticality", branch=default_branch).get_attribute("status").choices
     assert status_choices is not None
     assert sorted(choice.name for choice in status_choices) == ["active", "passive"]
+
+
+async def test_schema_check_refusal_names_the_change_that_caused_each_failed_validation(
+    db: InfrahubDatabase,
+    client: TestClient,
+    admin_headers: dict[str, str],
+    rpc_bus: BusRPCMock,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    authentication_base: Node,
+    car_person_schema: SchemaBranch,
+    person_john_main: Node,
+    person_jane_main: Node,
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name)
+    await registry.schema.load_schema_to_db(schema=schema, branch=default_branch, db=db)
+    default_branch.update_schema_hash()
+    await default_branch.save(db=db)
+    stored_hash_before = (await Branch.get_by_name(db=db, name=default_branch.name)).active_schema_hash
+    assert stored_hash_before.main == schema.get_hash()
+    person_schema = {
+        "name": "Person",
+        "namespace": "Test",
+        "default_filter": "name__value",
+        "display_label": "name__value",
+        "branch": "aware",
+        "attributes": [
+            {"name": "name", "kind": "Text", "unique": True},
+            {"name": "height", "kind": "Number", "optional": True, "unique": True},
+        ],
+        "relationships": [{"name": "cars", "peer": "TestCar", "cardinality": "many", "direction": "inbound"}],
+    }
+
+    with client:
+        response = client.post(
+            "/api/schema/check",
+            headers=admin_headers,
+            json={"schemas": [{"version": "1.0", "nodes": [person_schema]}]},
+        )
+
+    expected_blocks = [
+        (
+            "attribute.unique.update on TestPerson.height failed."
+            " Cause: the change of 'unique' on the attribute 'height' of TestPerson.",
+            sorted(
+                "Attribute-level 'unique' constraint violation on schema 'TestPerson'."
+                f" Node ({person}) is not compliant. The error relates to field height='180'."
+                for person in ("John", "Jane")
+            ),
+        ),
+        (
+            "node.uniqueness_constraints.update on TestPerson failed."
+            " Cause: the change of 'unique' on the attribute 'height' of TestPerson (derived by schema processing).",
+            sorted(
+                "Node-level 'uniqueness_constraints' constraint violation on schema 'TestPerson'."
+                f" Node ({person}) is not compliant. The error relates to field height.value='180'."
+                for person in ("John", "Jane")
+            ),
+        ),
+    ]
+    assert response.status_code == 422
+    [error] = response.json()["errors"]
+    assert response.json() == {"data": None, "errors": [{"extensions": {"code": 422}, "message": error["message"]}]}
+    assert refusal_blocks_with_sorted_messages(refusal=error["message"]) == expected_blocks
+    assert registry.schema.get(name="TestPerson", branch=default_branch).get_attribute("height").unique is False
+    stored_branch = await Branch.get_by_name(db=db, name=default_branch.name)
+    assert stored_branch.active_schema_hash == stored_hash_before
 
 
 @pytest.mark.parametrize("allow_anonymous_access", [False, True])
@@ -835,3 +913,140 @@ async def test_schema_check_reserved_suffix_relationship(
         response.json()["errors"][0]["message"]
         == "Reserved suffix '_from_resource_pool' used on relationship 'bar_from_resource_pool' in 'TestTestNode'"
     )
+
+
+@pytest.fixture
+def client_acting_on_the_schema_lock(
+    client: TestClient,
+) -> Generator[Callable[[SchemaLockAction], TestClient]]:
+    """Start the client, and return a function that makes its requests run an action when they wait for the schema lock.
+
+    The application replaces the lock registry when it starts, so the acting registry is installed afterwards.
+    """
+    with client:
+        app = client.app
+        assert isinstance(app, FastAPI)
+        service: InfrahubServices = app.state.service
+        portal = client.portal
+        assert portal is not None
+        original_registry = lock.registry
+
+        def install(action: SchemaLockAction) -> TestClient:
+            lock.registry = ActingLockRegistry(
+                service=service, local_only=original_registry.connection is None, action=action
+            )
+            return client
+
+        try:
+            yield install
+        finally:
+            lock.registry = original_registry
+            portal.call(MergeWriteBlocker(cache=service.cache).delete)
+
+
+async def _start_a_merge(service: InfrahubServices) -> None:
+    await MergeWriteBlocker(cache=service.cache).set(branch="feature", state=MergeProtectionState.MERGING)
+
+
+_WIDGET_SCHEMA = {
+    "version": "1.0",
+    "nodes": [
+        {"name": "Widget", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text", "unique": True}]}
+    ],
+}
+
+
+async def _describe_feature_while_waiting(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.description = "changed while the load waited"
+        await feature.save(db=db)
+
+
+async def _complete_the_merge_of_feature(service: InfrahubServices) -> None:
+    async with service.database.start_session() as db:
+        feature = await Branch.get_by_name(db=db, name="feature")
+        feature.status = BranchStatus.MERGED
+        await feature.save(db=db)
+
+
+async def test_schema_load_refused_when_a_merge_starts_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    helper: TestHelper,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load that passed the write check before a merge started refuses to write once it holds the schema lock."""
+    original_hash = registry.schema.get_schema_branch(name=default_branch.name).get_hash()
+    original_stored_hash = (await registry.schema.load_schema_from_db(db=db, branch=default_branch)).get_hash()
+
+    response = client_acting_on_the_schema_lock(_start_a_merge).post(
+        "/api/schema/load",
+        headers=admin_headers,
+        json={"schemas": [helper.schema_file("infra_simple_01.json")]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        "A merge is currently in progress; writes are temporarily blocked. Please retry shortly."
+    ]
+    assert registry.schema.get_schema_branch(name=default_branch.name).get_hash() == original_hash
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+    assert stored_schema.get_hash() == original_stored_hash
+    assert not stored_schema.has(name="TestDevice")
+
+
+async def test_schema_load_refused_when_its_branch_is_merged_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    helper: TestHelper,
+    admin_headers: dict[str, str],
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load on a branch whose merge completed while it waited for the schema lock refuses to write to it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+    original_stored_hash = (await registry.schema.load_schema_from_db(db=db, branch=feature)).get_hash()
+
+    response = client_acting_on_the_schema_lock(_complete_the_merge_of_feature).post(
+        "/api/schema/load?branch=feature",
+        headers=admin_headers,
+        json={"schemas": [helper.schema_file("infra_simple_01.json")]},
+    )
+
+    assert response.status_code == 422
+    assert [error["message"] for error in response.json()["errors"]] == [
+        "Branch 'feature' has been merged and is read-only. No modifications are allowed."
+    ]
+    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=feature)
+    assert stored_schema.get_hash() == original_stored_hash
+    assert not stored_schema.has(name="TestDevice")
+
+
+async def test_schema_load_keeps_a_branch_change_made_while_it_waits_for_the_schema_lock(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    authentication_base: Node,
+    admin_headers: dict[str, str],
+    prefect_test_fixture: None,
+    workflow_local: WorkflowLocalExecution,
+    client_acting_on_the_schema_lock: Callable[[SchemaLockAction], TestClient],
+) -> None:
+    """A load saves the branch as the database holds it once the load has the schema lock, not as the request read it."""
+    feature = await create_branch(branch_name="feature", db=db)
+    registry.branch[feature.name] = feature
+
+    response = client_acting_on_the_schema_lock(_describe_feature_while_waiting).post(
+        "/api/schema/load?branch=feature",
+        headers=admin_headers,
+        json={"schemas": [_WIDGET_SCHEMA]},
+    )
+
+    assert response.status_code == 200
+    stored_feature = await Branch.get_by_name(db=db, name="feature")
+    assert stored_feature.description == "changed while the load waited"
+    assert stored_feature.active_schema_hash.main == response.json()["hash"]
+    assert (await registry.schema.load_schema_from_db(db=db, branch=stored_feature)).has(name="TestingWidget")

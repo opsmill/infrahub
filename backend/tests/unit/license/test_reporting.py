@@ -5,36 +5,15 @@ from datetime import UTC, datetime
 
 import pytest
 
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.reporting import license_block, license_report_lines
 from infrahub.telemetry.models import TelemetryLicenseData
 
-STARTED_AT = datetime(2026, 6, 1, 9, 30, tzinfo=UTC)
+STARTS_AT = datetime(2026, 6, 1, 9, 30, tzinfo=UTC)
 ENDS_AT = datetime(2026, 7, 1, 9, 30, tzinfo=UTC)
-# An evaluation that ends exactly at midnight covers the day before as its last day.
-ENDS_AT_MIDNIGHT = datetime(2026, 7, 1, tzinfo=UTC)
-STARTED_BEFORE_MIDNIGHT_END = datetime(2026, 6, 1, tzinfo=UTC)
-
-
-def _evaluation(ends_at: datetime = ENDS_AT, started_at: datetime = STARTED_AT) -> LicenseStatus:
-    return LicenseStatus(
-        state=LicenseState.EVALUATION,
-        accepted=AcceptedValue.EVAL,
-        starts_at=started_at,
-        ends_at=ends_at,
-    )
-
-
-def _evaluation_ended() -> LicenseStatus:
-    return LicenseStatus(
-        state=LicenseState.EVALUATION_ENDED,
-        accepted=AcceptedValue.EVAL,
-        starts_at=STARTED_AT,
-        ends_at=ENDS_AT,
-    )
-
-
-ACCEPTED_EVAL = "License agreement: accepted (eval) in the settings of this command"
+WITH_PERIOD = LicenseStatus(
+    status=LicenseValidity.VALID, kind="evaluation", label="Evaluation", starts_at=STARTS_AT, ends_at=ENDS_AT
+)
 
 
 @dataclass
@@ -45,37 +24,36 @@ class ReportLinesCase:
 
 
 REPORT_LINES_CASES = [
-    ReportLinesCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=[]),
+    ReportLinesCase(name="not_required", status=LicenseStatus(status=LicenseValidity.NOT_REQUIRED), expected=[]),
     ReportLinesCase(
-        name="licensed",
-        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
-        expected=["License agreement: accepted (yes) in the settings of this command"],
+        name="status_without_a_label",
+        status=LicenseStatus(status=LicenseValidity.VALID),
+        expected=["License: valid"],
     ),
     ReportLinesCase(
-        name="evaluation",
-        status=_evaluation(),
-        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-07-01."],
+        name="label_with_a_period",
+        status=WITH_PERIOD,
+        expected=[
+            "License: Evaluation",
+            "  Starts at 2026-06-01T09:30:00+00:00",
+            "  Ends at 2026-07-01T09:30:00+00:00",
+        ],
     ),
     ReportLinesCase(
-        name="evaluation_ending_at_midnight_names_the_day_before",
-        status=_evaluation(ends_at=ENDS_AT_MIDNIGHT, started_at=STARTED_BEFORE_MIDNIGHT_END),
-        expected=[ACCEPTED_EVAL, "  Evaluation ends on 2026-06-30."],
-    ),
-    ReportLinesCase(
-        name="evaluation_ended",
-        status=_evaluation_ended(),
-        expected=[ACCEPTED_EVAL, "  Evaluation ended on 2026-07-01. Every user views a banner."],
+        name="end_only",
+        status=LicenseStatus(status=LicenseValidity.INVALID, label="Evaluation ended", ends_at=ENDS_AT),
+        expected=["License: Evaluation ended", "  Ends at 2026-07-01T09:30:00+00:00"],
     ),
     ReportLinesCase(
         name="unknown",
-        status=LicenseStatus(state=LicenseState.UNKNOWN),
-        expected=["License: the state could not be determined. Check the logs."],
+        status=LicenseStatus(status=LicenseValidity.UNKNOWN),
+        expected=["License: the status could not be determined. Check the logs."],
     ),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REPORT_LINES_CASES])
-def test_report_lines_per_state_when_the_start_is_allowed(test_case: ReportLinesCase) -> None:
+def test_report_lines_when_the_start_is_allowed(test_case: ReportLinesCase) -> None:
     assert license_report_lines(may_start=True, status=test_case.status) == test_case.expected
 
 
@@ -86,8 +64,8 @@ def test_report_lines_when_the_start_is_refused_name_the_agreement_setting() -> 
     ]
 
 
-def test_report_lines_require_a_state_when_the_start_is_allowed() -> None:
-    with pytest.raises(ValueError, match="license state is required"):
+def test_report_lines_require_a_status_when_the_start_is_allowed() -> None:
+    with pytest.raises(ValueError, match=r"^The license status is required when the license service allows the start$"):
         license_report_lines(may_start=True, status=None)
 
 
@@ -99,40 +77,30 @@ class LicenseBlockCase:
 
 
 LICENSE_BLOCK_CASES = [
-    LicenseBlockCase(name="not_required", status=LicenseStatus(state=LicenseState.NOT_REQUIRED), expected=None),
+    LicenseBlockCase(name="not_required", status=LicenseStatus(status=LicenseValidity.NOT_REQUIRED), expected=None),
     LicenseBlockCase(
-        name="licensed",
-        status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
-        expected=TelemetryLicenseData(state="licensed", accepted="yes", starts_at=None, ends_at=None),
+        name="status_only",
+        status=LicenseStatus(status=LicenseValidity.VALID, label="Licensed"),
+        expected=TelemetryLicenseData(status="valid", kind=None, starts_at=None, ends_at=None),
     ),
     LicenseBlockCase(
-        name="evaluation",
-        status=_evaluation(),
+        name="kind_and_period",
+        status=WITH_PERIOD,
         expected=TelemetryLicenseData(
-            state="evaluation",
-            accepted="eval",
-            starts_at="2026-06-01T09:30:00+00:00",
-            ends_at="2026-07-01T09:30:00+00:00",
-        ),
-    ),
-    LicenseBlockCase(
-        name="evaluation_ended",
-        status=_evaluation_ended(),
-        expected=TelemetryLicenseData(
-            state="evaluation_ended",
-            accepted="eval",
+            status="valid",
+            kind="evaluation",
             starts_at="2026-06-01T09:30:00+00:00",
             ends_at="2026-07-01T09:30:00+00:00",
         ),
     ),
     LicenseBlockCase(
         name="unknown",
-        status=LicenseStatus(state=LicenseState.UNKNOWN),
-        expected=TelemetryLicenseData(state="unknown", accepted=None, starts_at=None, ends_at=None),
+        status=LicenseStatus(status=LicenseValidity.UNKNOWN),
+        expected=TelemetryLicenseData(status="unknown", kind=None, starts_at=None, ends_at=None),
     ),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LICENSE_BLOCK_CASES])
-def test_license_block_per_state(test_case: LicenseBlockCase) -> None:
+def test_license_block_per_status(test_case: LicenseBlockCase) -> None:
     assert license_block(status=test_case.status) == test_case.expected

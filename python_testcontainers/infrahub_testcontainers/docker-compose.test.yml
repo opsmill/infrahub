@@ -11,6 +11,7 @@ x-ci-labels: &ci-labels
 
 services:
   message-queue:
+    profiles: ["rabbitmq"]
     image: ${MESSAGE_QUEUE_DOCKER_IMAGE:-rabbitmq:4.2.1-management}
     restart: unless-stopped
     environment:
@@ -216,6 +217,7 @@ services:
       INFRAHUB_PRODUCTION: ${INFRAHUB_TESTING_PRODUCTION}
       INFRAHUB_LOG_LEVEL: ${INFRAHUB_TESTING_LOG_LEVEL:-INFO}
       INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_TESTING_BROKER_ADDRESS}
+      INFRAHUB_BROKER_DRIVER: ${INFRAHUB_TESTING_BROKER_DRIVER:-rabbitmq}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_TESTING_CACHE_ADDRESS}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_TESTING_DB_ADDRESS}
       INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_TESTING_WORKFLOW_ADDRESS}
@@ -240,6 +242,8 @@ services:
         condition: service_healthy
       message-queue:
         condition: service_healthy
+        # Compose rejects a dependency on a service whose profile is not enabled unless it is optional.
+        required: false
       cache:
         condition: service_healthy
       task-manager:
@@ -277,6 +281,7 @@ services:
       INFRAHUB_ADDRESS: ${INFRAHUB_TESTING_ADDRESS}
       INFRAHUB_INTERNAL_ADDRESS: ${INFRAHUB_TESTING_INTERNAL_ADDRESS}
       INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_TESTING_BROKER_ADDRESS}
+      INFRAHUB_BROKER_DRIVER: ${INFRAHUB_TESTING_BROKER_DRIVER:-rabbitmq}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_TESTING_CACHE_ADDRESS}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_TESTING_DB_ADDRESS:-database}
       INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_TESTING_WORKFLOW_ADDRESS}

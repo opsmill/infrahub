@@ -22,7 +22,7 @@ from infrahub.core.node import Node
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.database import InfrahubDatabase
 from infrahub.events.account_action import AccountLoggedInEvent
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import LicenseService
 from infrahub.telemetry.constants import TELEMETRY_KIND, TELEMETRY_VERSION, RemoteSendStatus
 from infrahub.telemetry.models import (
@@ -505,15 +505,16 @@ async def test_gather_failing_license_service_reports_the_unknown_state(
     gatherer = await _build_gatherer(license_service=FailingLicenseService())
     data = await gatherer.gather()
 
-    assert data.license == TelemetryLicenseData(state="unknown", accepted=None, starts_at=None, ends_at=None)
+    assert data.license == TelemetryLicenseData(status="unknown", kind=None, starts_at=None, ends_at=None)
     assert data.accounts.active is not None
     assert data.branches.active is not None
 
 
 TELEMETRY_ENDPOINT = "https://telemetry.example.com/snapshots"
 EVALUATION_ENDED = LicenseStatus(
-    state=LicenseState.EVALUATION_ENDED,
-    accepted=AcceptedValue.EVAL,
+    status=LicenseValidity.INVALID,
+    kind="evaluation",
+    label="Evaluation ended",
     starts_at=datetime(2026, 6, 1, 9, 30, tzinfo=UTC),
     ends_at=datetime(2026, 7, 1, 9, 30, tzinfo=UTC),
 )
@@ -572,8 +573,8 @@ async def test_replaced_service_snapshot_carries_the_license_block_as_text(
     stored = await _run_telemetry_flow(db=telemetry_environment)
 
     expected_block = {
-        "state": "evaluation_ended",
-        "accepted": "eval",
+        "status": "invalid",
+        "kind": "evaluation",
         "starts_at": "2026-06-01T09:30:00+00:00",
         "ends_at": "2026-07-01T09:30:00+00:00",
     }

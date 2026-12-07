@@ -13,7 +13,7 @@ from infrahub.cli import upgrade
 from infrahub.cli.db import CoreSchemaStatus
 from infrahub.cli.upgrade import _print_license_section, _upgrade_check, _upgrade_execute, console
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
-from infrahub.license.models import AcceptedValue, LicenseState, LicenseStatus
+from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import LicenseServiceCommunity
 from tests.adapters.license import FailingLicenseService, RecordingLicenseService
 from tests.helpers.log import infrahub_log_payloads
@@ -59,10 +59,7 @@ def _license_section_cases() -> list[LicenseSectionCase]:
         LicenseSectionCase(name="community_default", service=LicenseServiceCommunity(), section=""),
         LicenseSectionCase(
             name="start_refused",
-            service=RecordingLicenseService(
-                status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES),
-                allows_start=False,
-            ),
+            service=RecordingLicenseService(status=LicenseStatus(status=LicenseValidity.VALID), allows_start=False),
             section=(
                 "License agreement: not accepted in the settings of this command "
                 "The API servers and task workers do not start until INFRAHUB_LICENSE_AGREEMENT is set to an "
@@ -71,48 +68,25 @@ def _license_section_cases() -> list[LicenseSectionCase]:
             status_reads=[],
         ),
         LicenseSectionCase(
-            name="licensed",
-            service=RecordingLicenseService(
-                status=LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
-            ),
-            section="License agreement: accepted (yes) in the settings of this command",
+            name="status_without_a_label",
+            service=RecordingLicenseService(status=LicenseStatus(status=LicenseValidity.VALID)),
+            section="License: valid",
             status_reads=[None],
         ),
         LicenseSectionCase(
-            name="evaluation",
+            name="label_with_a_period",
             service=RecordingLicenseService(
                 status=LicenseStatus(
-                    state=LicenseState.EVALUATION,
-                    accepted=AcceptedValue.EVAL,
-                    starts_at=STARTED_AT,
-                    ends_at=ENDS_AT,
+                    status=LicenseValidity.INVALID, label="Evaluation ended", starts_at=STARTED_AT, ends_at=ENDS_AT
                 )
             ),
-            section=(
-                "License agreement: accepted (eval) in the settings of this command Evaluation ends on 2026-07-01."
-            ),
-            status_reads=[None],
-        ),
-        LicenseSectionCase(
-            name="evaluation_ended",
-            service=RecordingLicenseService(
-                status=LicenseStatus(
-                    state=LicenseState.EVALUATION_ENDED,
-                    accepted=AcceptedValue.EVAL,
-                    starts_at=STARTED_AT,
-                    ends_at=ENDS_AT,
-                )
-            ),
-            section=(
-                "License agreement: accepted (eval) in the settings of this command "
-                "Evaluation ended on 2026-07-01. Every user views a banner."
-            ),
+            section=(f"License: Evaluation ended Starts at {STARTED_AT.isoformat()} Ends at {ENDS_AT.isoformat()}"),
             status_reads=[None],
         ),
         LicenseSectionCase(
             name="failing_service",
             service=FailingLicenseService(),
-            section="License: the state could not be determined. Check the logs.",
+            section="License: the status could not be determined. Check the logs.",
         ),
     ]
 
@@ -222,12 +196,12 @@ async def test_upgrade_prints_the_license_section_after_the_upgrade_completes(
 
 
 class UnreportableStatusLicenseService(RecordingLicenseService):
-    """Returns a status whose details are removed after construction, so the report cannot be built from it."""
+    """Returns a status whose value is replaced after construction, so the report cannot be built from it."""
 
     def __init__(self) -> None:
-        status = LicenseStatus(state=LicenseState.LICENSED, accepted=AcceptedValue.YES)
-        # The constructor rejects a state without its details, so the defect is planted after construction.
-        object.__setattr__(status, "accepted", None)
+        status = LicenseStatus(status=LicenseValidity.VALID)
+        # The constructor rejects an unknown status, so the defect is planted after construction.
+        object.__setattr__(status, "status", "not-a-status")
         super().__init__(status=status)
 
 
