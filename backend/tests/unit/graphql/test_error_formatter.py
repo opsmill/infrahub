@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from graphql import GraphQLError
 
+from infrahub.core.constants import PermissionAction
 from infrahub.errors.catalogue import CATALOGUE
 from infrahub.errors.exceptions import (
     AttributeConstraintViolationError,
@@ -35,6 +36,8 @@ from infrahub.graphql.error_formatter import (
     format_graphql_errors,
     resolve_catalogue_code,
 )
+from infrahub.permissions.change_check.exceptions import ChangeRefusedError
+from infrahub.permissions.change_check.models import Refusal
 
 
 @dataclass
@@ -318,6 +321,87 @@ def test_format_graphql_errors_fans_out_multi_field_validation() -> None:
     assert formatted[0]["path"] == ["BuiltinTagCreate", "data", "name"]
     assert formatted[1]["extensions"]["code"] == "ATTRIBUTE_INVALID_TYPE"
     assert formatted[1]["path"] == ["BuiltinTagCreate", "data", "description"]
+
+
+def test_format_graphql_errors_gives_one_error_for_each_refused_item_of_a_change() -> None:
+    refused = ChangeRefusedError(
+        refusals=[
+            Refusal(
+                node_id="device-1",
+                kind="InfraDevice",
+                node_label="atl1-edge1",
+                field="ip_addresses",
+                side="source",
+                action=PermissionAction.UPDATE,
+                message="Only network-na can change ip_addresses",
+                data={"owners": ["network-na"]},
+            ),
+            Refusal(
+                node_id="device-1",
+                kind="InfraDevice",
+                action=PermissionAction.DELETE,
+                message="Only network-na can delete this device",
+            ),
+        ]
+    )
+    wrapper = GraphQLError(message=str(refused), original_error=refused, path=["InfraDeviceUpdate"])
+
+    formatted = format_graphql_errors([wrapper])
+
+    assert formatted == [
+        {
+            "message": "Only network-na can change ip_addresses",
+            "path": ["InfraDeviceUpdate"],
+            "extensions": {
+                "refusal": {
+                    "node_id": "device-1",
+                    "kind": "InfraDevice",
+                    "node_label": "atl1-edge1",
+                    "field": "ip_addresses",
+                    "side": "source",
+                    "action": "update",
+                    "data": {"owners": ["network-na"]},
+                },
+                "code": "PERMISSION_DENIED",
+                "http_status": 403,
+                "data": {"action": "update", "resource_kind": "InfraDevice"},
+            },
+        },
+        {
+            "message": "Only network-na can delete this device",
+            "path": ["InfraDeviceUpdate"],
+            "extensions": {
+                "refusal": {
+                    "node_id": "device-1",
+                    "kind": "InfraDevice",
+                    "node_label": None,
+                    "field": None,
+                    "side": None,
+                    "action": "delete",
+                    "data": None,
+                },
+                "code": "PERMISSION_DENIED",
+                "http_status": 403,
+                "data": {"action": "delete", "resource_kind": "InfraDevice"},
+            },
+        },
+    ]
+
+
+def test_refused_change_is_a_permission_denied_error_outside_the_error_list() -> None:
+    refused = ChangeRefusedError(
+        refusals=[
+            Refusal(node_id="device-1", kind="InfraDevice", action=PermissionAction.UPDATE, message="first reason"),
+            Refusal(node_id="device-2", kind="InfraDevice", action=PermissionAction.UPDATE, message="second reason"),
+        ]
+    )
+
+    assert refused.message == "first reason, second reason"
+    assert build_catalogue_extensions(refused) == {
+        "code": "PERMISSION_DENIED",
+        "http_status": 403,
+        "data": {"action": None, "resource_kind": None},
+    }
 
 
 class _PermissionDeniedWithExtrasError(PermissionDeniedError):
