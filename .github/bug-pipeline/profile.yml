@@ -14,7 +14,8 @@ profile:
       backend/tests/integration_docker); mirror backend/infrahub/core/foo.py ->
       backend/tests/unit/core/test_foo.py; see dev/knowledge/backend/testing.md for the level to pick
     frontend: vitest unit tests as *.test.ts and component tests as *.test.tsx, colocated with
-      source under frontend/app;
+      source under frontend/app; the workspace packages under frontend/packages/* (graph, ui)
+      hold their own colocated vitest tests;
       BDD GIVEN/WHEN/THEN structure, factories in frontend/app/tests/fake/
   setup:
     - git submodule update --init --recursive
@@ -28,6 +29,9 @@ profile:
     - suite: frontend-unit
       framework: vitest
       command_hint: cd frontend/app && pnpm run test <path>
+    - suite: frontend-package
+      framework: vitest
+      command_hint: cd frontend/packages/<package> && pnpm test <path>
   format:
     - uv run invoke format
     - cd frontend && pnpm exec biome check --write .
