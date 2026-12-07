@@ -77,9 +77,6 @@ over its copy of the branch schema and before it reads the unprocessed copy of e
   attribute, which gives an `ignored_value` warning naming the attribute: clearing them would change
   the pool, because `number_pool_id` cannot be updated and `ranges: null` means one range up to the
   largest supported number.
-- It skips a path on an attribute or relationship that the node inherits from a generic, and gives an
-  `ignored_value` warning naming the element: processing copies the generic's attribute or relationship
-  over the node's again, so the clear would have no effect.
 - It sets `optional` on each listed attribute (see the next section).
 - It returns the warnings and the set of cleared paths, which holds each parameter and deprecated field
   of a cleared `parameters`.
@@ -91,15 +88,14 @@ operations* in [schema-changes.md](schema-changes.md)). A cleared path carries t
 names of the file and no ID.
 
 The warnings are `ignored_value` (one per field name, for each `ignored` path) and `kept_value` (one
-per field path, for each listed attribute or relationship that existed before the load, is not
-inherited, and holds a value for an allow-listed path that no file states). `SchemaCandidate.warnings`
+per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states). `SchemaCandidate.warnings`
 returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
 changes nothing and takes the early return. A Git repository sync
 (`InfrahubRepositoryIntegrator.import_schema_files`) logs each warning of the response, except the
 read-only field warnings that its own validation already logged.
 
-A field of an inherited attribute is cleared on the generic: processing copies the generic's attribute
-over the node's again on every load, so a `null` on the node gives the warning above. Profile and template schemas are generated from the node, so a
+A `null` on a generic's attribute reaches every node that inherits the attribute, because processing
+copies the generic's attribute to those nodes on every load. Profile and template schemas are generated from the node, so a
 clear on the node reaches them.
 
 ## The `optional` rule

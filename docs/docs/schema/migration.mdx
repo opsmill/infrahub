@@ -94,7 +94,7 @@ Some fields need more than one change, or behave differently:
   - Otherwise, such as `min_length` on a `List` attribute or `regex` on a `URL` attribute, the load refuses a field inside `parameters` that does not exist. Set `parameters: null` instead, which removes all three deprecated values.
 - The parameters of a `NumberPool` attribute cannot be cleared. Infrahub ignores `parameters: null` and a `null` inside `parameters` on such an attribute, keeps the number pool and its ranges, and returns a warning that names the attribute.
 - When you clear `computed_attribute`, also remove `read_only: true` from the attribute. Otherwise the attribute stays read-only with nothing that computes its value.
-- An attribute that a node inherits from a generic takes its fields from the generic. Clear the field on the generic, and the change applies to every node that inherits the attribute. Infrahub ignores a `null` on the node's copy of the attribute and returns a warning that names the attribute. The same applies to `common_parent` on a relationship that a node inherits from a generic.
+- To clear a field of an attribute that nodes inherit from a generic, clear it on the generic. The change applies to every node that inherits the attribute.
 - Infrahub ignores a `null` on any other field, such as `branch` on an attribute or `human_friendly_id` on a node, keeps the stored value, and returns a warning that names the field.
 
 Clearing `default_value` does not change existing objects: an object created while the default value was set keeps that value.
@@ -113,7 +113,7 @@ When the file lists an attribute or a relationship but leaves out one of the fie
 'parameters.regex' is not in the file and keeps its stored value, set it to null to remove it
 ```
 
-Each field inside `parameters` is checked on its own. There is no such warning for an attribute that the node inherits from a generic, for a new attribute or relationship, or for the parameters of a `NumberPool` attribute. `infrahubctl schema load` prints the warnings of the load, and a Git repository sync writes them to the log of the sync task.
+Each field inside `parameters` is checked on its own. There is no such warning for a new attribute or relationship, or for the parameters of a `NumberPool` attribute. `infrahubctl schema load` prints the warnings of the load, and a Git repository sync writes them to the log of the sync task.
 
 ### Clear a text field of a node or generic with an empty string
 

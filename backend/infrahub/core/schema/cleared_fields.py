@@ -318,8 +318,6 @@ class SchemaFieldClearer:
     ) -> tuple[set[SchemaPath], list[SchemaWarning]]:
         cleared: set[SchemaPath] = set()
         number_pool_attributes: list[tuple[str, str]] = []
-        # Processing copies a generic's attribute or relationship over the node's again, so only the generic can clear it.
-        inherited_elements: list[tuple[str, str, str]] = []
         for kind, kind_paths in _group_by_kind(paths).items():
             if not candidate.has(name=kind):
                 continue
@@ -329,9 +327,6 @@ class SchemaFieldClearer:
                 if path.path_type == SchemaPathType.ATTRIBUTE:
                     attribute = node.get_attribute_or_none(name=path.field_name or "")
                     if attribute is None:
-                        continue
-                    if attribute.inherited:
-                        _append_once(inherited_elements, (kind, "attribute", attribute.name))
                         continue
                     if _is_parameters_path(path) and isinstance(attribute.parameters, NumberPoolParameters):
                         if (kind, attribute.name) not in number_pool_attributes:
@@ -344,9 +339,6 @@ class SchemaFieldClearer:
                 elif path.path_type == SchemaPathType.RELATIONSHIP:
                     relationship = node.get_relationship_or_none(name=path.field_name or "")
                     if relationship is None or path.property_name not in CLEARABLE_FIELDS[SchemaPathType.RELATIONSHIP]:
-                        continue
-                    if relationship.inherited:
-                        _append_once(inherited_elements, (kind, "relationship", relationship.name))
                         continue
                     setattr(relationship, path.property_name, None)
                     cleared.add(path)
@@ -364,17 +356,6 @@ class SchemaFieldClearer:
             )
             for kind, attribute_name in number_pool_attributes
         ]
-        warnings.extend(
-            SchemaWarning(
-                type=SchemaWarningType.IGNORED_VALUE,
-                kinds=[SchemaWarningKind(kind=kind, field=name)],
-                message=(
-                    f"The {element_type} '{name}' is inherited from a generic and can be cleared only on the generic, "
-                    "the submitted value is ignored"
-                ),
-            )
-            for kind, element_type, name in inherited_elements
-        )
         return cleared, warnings
 
     def _clear_attribute_field(self, attribute: AttributeSchema, path: SchemaPath) -> list[str]:
@@ -476,13 +457,13 @@ class SchemaFieldClearer:
     def _kept_field_paths(self, stored: _StoredSchema, candidate: SchemaBranch, element: SchemaPath) -> list[str]:
         """Return each clearable field path of an element that holds a value in `candidate`.
 
-        Returns nothing for a new element or an inherited one, and never returns the parameters of a `NumberPool` attribute.
+        Returns nothing for a new element, and never returns the parameters of a `NumberPool` attribute.
         """
         if not candidate.has(name=element.schema_kind):
             return []
         before_element = stored.get_element(element)
         candidate_element = _find_element(node=candidate.get(name=element.schema_kind, duplicate=False), path=element)
-        if before_element is None or candidate_element is None or candidate_element.inherited:
+        if before_element is None or candidate_element is None:
             return []
 
         values: dict[str, object] = {
@@ -542,11 +523,6 @@ class _StoredSchema:
         stored_id = self.stored_ids.get(path)
         element = self.elements_by_id.get(stored_id) if stored_id is not None else None
         return element if element is not None and element.element_type in element_types else None
-
-
-def _append_once(items: list[tuple[str, str, str]], item: tuple[str, str, str]) -> None:
-    if item not in items:
-        items.append(item)
 
 
 def _group_by_kind(paths: tuple[SchemaPath, ...]) -> dict[str, list[SchemaPath]]:
