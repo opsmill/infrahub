@@ -1,0 +1,23 @@
+backend/tests/component/conftest.py
+  s_186cd9e54ad7af::t_0ca78f08035241 1114-1124,1173
+backend/tests/component/graphql/mutations/test_schema.py
+  s_186cd9e54ad7af::t_5161a8dcd4fba4 5,17,611-619,733-734,736-742,744,747-750,752-793,795-823,825-827,829-862,864-871
+backend/tests/helpers/schema_load.py
+  s_186cd9e54ad7af::t_e3e70c43a5a897 42-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0f59e69d02feaea16f4a48f00bc201eb0fcaf84",
+  "prompts": {},
+  "sessions": {
+    "s_186cd9e54ad7af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e33e7db4-4d98-42d3-91f2-13d13fe6e622",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
