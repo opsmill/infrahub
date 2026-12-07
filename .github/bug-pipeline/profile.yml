@@ -47,3 +47,4 @@ profile:
     - frontend/app/AGENTS.md
     - dev/guides/frontend/writing-unit-tests.md
     - dev/guides/frontend/writing-component-tests.md
+  changelog: uv run towncrier create -c "<description>" <issue_number>.fixed.md
