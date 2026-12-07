@@ -12,6 +12,7 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
+from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
@@ -48,6 +49,10 @@ def build_schema_replay_planner() -> SchemaReplayPlanner:
 
 def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeRepository:
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_merge_application_repository(db: InfrahubDatabase) -> MergeApplicationRepository:
+    return MergeApplicationRepository(db=db, serializer=SchemaChangeRecordSerializer())
 
 
 def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_name: str) -> SchemaChangeVersionResolver:

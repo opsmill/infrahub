@@ -57,6 +57,13 @@ class MigrationCreateParameter(TypedDict):
     causes: list[MigrationCauseProperties]
 
 
+class ValidationCreateParameter(TypedDict):
+    """One validation record to create: its properties, and its causes, which a vertex property cannot hold."""
+
+    properties: RecordProperties
+    causes: list[MigrationCauseProperties]
+
+
 @dataclass(frozen=True)
 class StoredLeftOutOperation:
     """One operation of a schema change that a step did not apply, with its position in that schema change."""
@@ -291,6 +298,26 @@ class SchemaChangeRecordSerializer:
             raise ValueError("The left-out operations of a SchemaChangeStep are not a list")
         return tuple(_read_left_out_operation(entry=entry) for entry in entries)
 
+    def left_out_operations_to_text(self, left_out: Sequence[StoredLeftOutOperation]) -> str:
+        """Build the JSON text that a step stores for the operations that it did not apply, in the order given.
+
+        Each operation is written in the format of a stored operation, where `value` and `previous_value` are JSON text.
+        """
+        entries: list[dict[str, int | str | RecordProperties]] = []
+        for entry in left_out:
+            properties = self.operation_to_properties(
+                record=self.operation_to_record(
+                    uuid="", position=entry.position, operation=entry.operation, created_at="", created_by=""
+                )
+            )
+            stored_operation: RecordProperties = {
+                key: properties[key]
+                for key in (*STORED_OPERATION_TEXT_FIELDS, *STORED_OPERATION_JSON_FIELDS)
+                if key in properties
+            }
+            entries.append({"position": entry.position, "operation": stored_operation, "reason": entry.reason.value})
+        return json.dumps(entries)
+
     def migration_to_properties(self, record: SchemaChangeMigration) -> RecordProperties:
         return _without_unset(
             {
@@ -425,6 +452,17 @@ class SchemaChangeRecordSerializer:
     ) -> MigrationCreateParameter:
         return MigrationCreateParameter(
             properties=self.migration_to_properties(record=record),
+            causes=[
+                MigrationCauseProperties(operation_position=cause.operation_position, cause=cause.cause.value)
+                for cause in causes
+            ],
+        )
+
+    def validation_to_create_parameter(
+        self, record: SchemaChangeValidation, causes: Sequence[SchemaItemCause]
+    ) -> ValidationCreateParameter:
+        return ValidationCreateParameter(
+            properties=self.validation_to_properties(record=record),
             causes=[
                 MigrationCauseProperties(operation_position=cause.operation_position, cause=cause.cause.value)
                 for cause in causes

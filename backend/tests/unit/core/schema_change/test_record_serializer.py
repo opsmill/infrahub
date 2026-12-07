@@ -557,6 +557,11 @@ def test_left_out_operations_are_read_from_the_json_text_of_a_step(test_case: Le
     assert SchemaChangeRecordSerializer().left_out_operations_from_text(text=test_case.text) == test_case.expected
 
 
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LEFT_OUT_OPERATIONS_CASES])
+def test_left_out_operations_are_written_as_the_json_text_that_a_step_stores(test_case: LeftOutOperationsCase) -> None:
+    assert SchemaChangeRecordSerializer().left_out_operations_to_text(left_out=test_case.expected) == test_case.text
+
+
 @dataclass(frozen=True)
 class InvalidLeftOutOperationsCase:
     name: str
