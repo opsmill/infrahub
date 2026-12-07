@@ -13,7 +13,8 @@ profile:
     backend: pytest suites (backend/tests/unit, backend/tests/component, backend/tests/functional,
       backend/tests/integration_docker); mirror backend/infrahub/core/foo.py ->
       backend/tests/unit/core/test_foo.py; see dev/knowledge/backend/testing.md for the level to pick
-    frontend: vitest unit/component tests colocated with source as *.test.ts under frontend/app;
+    frontend: vitest unit tests as *.test.ts and component tests as *.test.tsx, colocated with
+      source under frontend/app;
       BDD GIVEN/WHEN/THEN structure, factories in frontend/app/tests/fake/
   setup:
     - git submodule update --init --recursive
