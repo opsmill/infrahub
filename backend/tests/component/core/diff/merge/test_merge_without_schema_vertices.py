@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.constants import DiffAction
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId, ConflictSelection
@@ -211,6 +212,7 @@ class MergedBranch:
     tag_id: str
     manufacturer_id: str
     added_car_id: str
+    nbr_doors_attribute_id: str
     color_attribute_id: str
     person_schema_id: str
     names_on_default_branch_before_merge: dict[str, str | None]
@@ -257,6 +259,10 @@ class TestMergeWithoutSchemaVertices:
 
         branch = await create_branch(db=db, branch_name="schema-and-data")
         await _load_operations(db=db, branch=branch, operations=[ADD_NBR_DOORS])
+        branch_schema = registry.schema.get_schema_branch(name=branch.name)
+        nbr_doors_attribute_id = (
+            branch_schema.get(name=CAR_KIND, duplicate=False).get_attribute(name="nbr_doors").get_id()
+        )
         await _load_operations(db=db, branch=branch, operations=[RENAME_HEIGHT])
         await _load_operations(db=db, branch=branch, operations=[REMOVE_TAG])
         await _load_operations(db=db, branch=branch, operations=RENAME_MANUFACTURER)
@@ -316,6 +322,7 @@ class TestMergeWithoutSchemaVertices:
             tag_id=tag.id,
             manufacturer_id=manufacturer.id,
             added_car_id=added_car.id,
+            nbr_doors_attribute_id=nbr_doors_attribute_id,
             color_attribute_id=color_attribute_id,
             person_schema_id=person_schema_id,
             names_on_default_branch_before_merge=names_before_merge,
@@ -358,6 +365,34 @@ class TestMergeWithoutSchemaVertices:
 
         assert await _count_vertices(db=db, uuid=merged.manufacturer_id) == 2
         assert uuids == [merged.manufacturer_id]
+
+    async def test_the_created_nodes_are_the_car_and_the_schema_attribute_that_the_branch_added(
+        self, diff_repository: DiffRepository, merged: MergedBranch
+    ) -> None:
+        uuids = await diff_repository.get_created_node_uuids(
+            diff_branch_name=merged.branch.name, tracking_id=BranchTrackingId(name=merged.branch.name)
+        )
+
+        assert uuids == sorted([merged.added_car_id, merged.nbr_doors_attribute_id])
+
+    async def test_a_node_whose_kind_a_migration_changed_is_added_and_removed_in_the_diff_and_is_not_a_created_node(
+        self, diff_repository: DiffRepository, merged: MergedBranch
+    ) -> None:
+        tracking_id = BranchTrackingId(name=merged.branch.name)
+        added_uuids = await diff_repository.get_affected_node_uuids(
+            diff_branch_name=merged.branch.name, tracking_id=tracking_id, include_actions=[DiffAction.ADDED]
+        )
+        removed_uuids = await diff_repository.get_affected_node_uuids(
+            diff_branch_name=merged.branch.name, tracking_id=tracking_id, include_actions=[DiffAction.REMOVED]
+        )
+
+        created_uuids = await diff_repository.get_created_node_uuids(
+            diff_branch_name=merged.branch.name, tracking_id=tracking_id
+        )
+
+        assert merged.manufacturer_id in added_uuids
+        assert merged.manufacturer_id in removed_uuids
+        assert merged.manufacturer_id not in created_uuids
 
     async def test_no_kind_gives_no_uuid(self, diff_repository: DiffRepository, merged: MergedBranch) -> None:
         uuids = await diff_repository.get_node_uuids_by_kind(

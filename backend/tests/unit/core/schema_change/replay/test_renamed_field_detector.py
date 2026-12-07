@@ -120,7 +120,57 @@ async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_
         )
     ]
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
+    assert diff_reader.created_node_requests == [BRANCH_REQUEST]
     assert diff_reader.conflict_requests == []
+
+
+async def test_node_that_the_branch_created_is_not_refused_for_a_field_that_the_default_branch_renamed(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    diff_reader = FakeBranchDiffReader(
+        field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID])], created_node_uuids=[ATLANTA_ID]
+    )
+
+    refusals = await detect(plan, diff_reader)
+
+    assert refusals == []
+    assert diff_reader.created_node_requests == [BRANCH_REQUEST]
+
+
+async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the_node_that_the_branch_created(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    diff_reader = FakeBranchDiffReader(
+        field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID, BOSTON_ID])],
+        created_node_uuids=[ATLANTA_ID],
+    )
+
+    (refusal,) = await detect(plan, diff_reader)
+
+    assert refusal.node_ids == (BOSTON_ID,)
+    assert refusal.nodes_total == 1
+    assert refusal.message == (
+        "The default branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the branch "
+        "changed its value on 1 node (18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
+        "again under the name 'vendor'."
+    )
+
+
+async def test_created_nodes_are_not_read_when_the_branch_changed_no_field_that_the_default_branch_renamed(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    diff_reader = FakeBranchDiffReader(
+        field_summaries=[changed_attribute(DEVICE, "height", [ATLANTA_ID])], created_node_uuids=[ATLANTA_ID]
+    )
+
+    refusals = await detect(plan, diff_reader)
+
+    assert refusals == []
+    assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
+    assert diff_reader.created_node_requests == []
 
 
 async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_renamed_is_refused(

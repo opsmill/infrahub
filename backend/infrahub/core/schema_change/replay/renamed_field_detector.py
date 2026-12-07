@@ -72,7 +72,8 @@ class RenamedFieldChangeDetector:
         """Return one refusal for each renamed field whose value the other side changed.
 
         The fields that the default branch renamed come first, then those that the branch renamed, each in the order of
-        their kind and name. The diff is not read when no side renamed a field.
+        their kind and name. A node that the branch created is not counted for a field that the default branch
+        renamed. The diff is not read when no side renamed a field.
         """
         renamed_on_default_branch = self._renames(steps=plan.default_on_branch, as_applied=True)
         renamed_on_branch = self._renames(steps=plan.branch_on_default, as_applied=False)
@@ -86,15 +87,25 @@ class RenamedFieldChangeDetector:
         # Without a step of the default branch, the schema after the last step names every kind as the branch does.
         branch_schema = plan.default_on_branch[0].origin_schema if plan.default_on_branch else plan.final_schema
 
-        refusals: list[RenamedFieldRefusal] = []
-        for rename in renamed_on_default_branch:
-            node_ids = self._changed_nodes(
+        changed_nodes = [
+            self._changed_nodes(
                 summaries=summaries,
                 kinds=self._kinds_holding(schema=branch_schema, kind=rename.field.kind),
                 rename=rename,
             )
-            if node_ids:
-                refusals.append(self._refusal(rename=rename, renamed_by=ConflictSide.DEFAULT_BRANCH, node_ids=node_ids))
+            for rename in renamed_on_default_branch
+        ]
+        # The diff lists every field of a node that the branch created as changed, and the merge loses no value of it.
+        created_nodes: set[str] = set()
+        if any(changed_nodes):
+            created_nodes = set(
+                await self.diff_reader.get_created_node_uuids(diff_branch_name=branch.name, tracking_id=tracking_id)
+            )
+        refusals = [
+            self._refusal(rename=rename, renamed_by=ConflictSide.DEFAULT_BRANCH, node_ids=node_ids - created_nodes)
+            for rename, node_ids in zip(renamed_on_default_branch, changed_nodes, strict=True)
+            if node_ids - created_nodes
+        ]
         if not renamed_on_branch:
             return refusals
 

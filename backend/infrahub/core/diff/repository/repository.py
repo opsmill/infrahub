@@ -37,6 +37,7 @@ from ..model.path import (
 from ..query.affected_diff_nodes import AffectedDiffNodeUUIDsQuery
 from ..query.all_conflicts import EnrichedDiffAllConflictsQuery
 from ..query.conflicted_diff_nodes import ConflictedDiffNodesQuery
+from ..query.created_node_uuids import DiffCreatedNodeUuidsQuery
 from ..query.delete_query import EnrichedDiffDeleteQuery
 from ..query.diff_get import EnrichedDiffGetQuery
 from ..query.diff_summary import DiffSummaryCounters, DiffSummaryQuery
@@ -673,6 +674,15 @@ class DiffRepository:
         query = DiffNodeUuidsByKindQuery(
             diff_branch_name=diff_branch_name, tracking_id=tracking_id.serialize(), kinds=kinds
         )
+        await query.execute(db=self.db)
+        return [result.uuid for result in query.get_data()]
+
+    async def get_created_node_uuids(self, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
+        """Get the UUIDs of the nodes that the diff branch created, each UUID once and in order.
+
+        A node that the unmerged diff holds with another action than added, alone or beside added, is left out.
+        """
+        query = DiffCreatedNodeUuidsQuery(diff_branch_name=diff_branch_name, tracking_id=tracking_id.serialize())
         await query.execute(db=self.db)
         return [result.uuid for result in query.get_data()]
 

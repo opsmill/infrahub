@@ -29,6 +29,10 @@ class BranchDiffReader(Protocol):
         self, *, diff_branch_name: str, tracking_id: TrackingId
     ) -> list[NodeDiffFieldSummary]: ...
 
+    async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
+        """Return the UUIDs of the nodes that the branch created: the diff holds them with the action added only."""
+        ...
+
 
 class MergeSchemaPlanSource(Protocol):
     """Plans the steps that the merge of a branch into the default branch applies; it writes nothing."""
