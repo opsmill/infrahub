@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { getCronFields, getCronFieldWidths } from "@/entities/tasks/domain/rules/get-cron-fields";
+import { getCronFields, getCronFieldWidth } from "@/entities/tasks/domain/rules/get-cron-fields";
 
 describe("getCronFields", () => {
   test("names the five fields of a cron expression", () => {
@@ -18,12 +18,16 @@ describe("getCronFields", () => {
   });
 });
 
-describe("getCronFieldWidths", () => {
-  test("gives each field the length of its longest value", () => {
-    expect(getCronFieldWidths(["20 2 * * *", "*/5 * * * *", "* * * * *"])).toEqual([3, 1, 1, 1, 1]);
+describe("getCronFieldWidth", () => {
+  test("gives the length of the longest field value", () => {
+    expect(getCronFieldWidth(["20 2 * * *", "*/5 * * * *", "* * * * *"])).toBe(3);
   });
 
   test("leaves out an expression that does not have five fields", () => {
-    expect(getCronFieldWidths(["@daily", "15 3 * * *"])).toEqual([2, 1, 1, 1, 1]);
+    expect(getCronFieldWidth(["@daily", "15 3 * * *"])).toBe(2);
+  });
+
+  test("gives at least one character", () => {
+    expect(getCronFieldWidth([])).toBe(1);
   });
 });

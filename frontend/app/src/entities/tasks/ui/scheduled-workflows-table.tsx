@@ -6,7 +6,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import type { TaskState } from "@/entities/tasks/domain/model/task";
 import { describeCronSchedule } from "@/entities/tasks/domain/rules/describe-cron-schedule";
-import { getCronFields, getCronFieldWidths } from "@/entities/tasks/domain/rules/get-cron-fields";
+import { getCronFields, getCronFieldWidth } from "@/entities/tasks/domain/rules/get-cron-fields";
 import {
   getScheduledWorkflowRunsUrl,
   getTaskDetailsUrl,
@@ -32,7 +32,7 @@ interface ScheduledWorkflowsTableProps {
 }
 
 export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWorkflowsTableProps) {
-  const cronFieldWidths = getCronFieldWidths(workflows.flatMap((workflow) => workflow.schedules));
+  const cronFieldWidth = getCronFieldWidth(workflows.flatMap((workflow) => workflow.schedules));
 
   const rows = workflows.map((workflow) => {
     const latestRunTime = workflow.latestRun?.startTime ?? workflow.latestRun?.expectedStartTime;
@@ -51,7 +51,7 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
               {workflow.schedules.length > 0 ? (
                 <Col className="gap-0.5">
                   {workflow.schedules.map((cron) => (
-                    <CronScheduleDisplay key={cron} cron={cron} fieldWidths={cronFieldWidths} />
+                    <CronScheduleDisplay key={cron} cron={cron} fieldWidth={cronFieldWidth} />
                   ))}
                 </Col>
               ) : (
@@ -91,11 +91,11 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
 
 interface CronScheduleDisplayProps {
   cron: string;
-  /** The width of each field in characters, the same for every row so that the fields line up. */
-  fieldWidths: number[];
+  /** The width of every field in characters, the same for every row so that the fields line up evenly. */
+  fieldWidth: number;
 }
 
-function CronScheduleDisplay({ cron, fieldWidths }: CronScheduleDisplayProps) {
+function CronScheduleDisplay({ cron, fieldWidth }: CronScheduleDisplayProps) {
   const description = describeCronSchedule(cron);
   const fields = getCronFields(cron);
 
@@ -107,8 +107,8 @@ function CronScheduleDisplay({ cron, fieldWidths }: CronScheduleDisplayProps) {
             <span className="sr-only">{cron}</span>
             <span
               aria-hidden="true"
-              className="grid gap-x-1.5"
-              style={{ gridTemplateColumns: fieldWidths.map((width) => `${width}ch`).join(" ") }}
+              className="grid justify-items-center gap-x-1.5"
+              style={{ gridTemplateColumns: `repeat(${fields.length}, ${fieldWidth}ch)` }}
             >
               {fields.map((field) => (
                 <span key={field.name}>{field.value}</span>

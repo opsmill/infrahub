@@ -15,9 +15,10 @@ export function getCronFields(cron: string): CronField[] | null {
   return CRON_FIELD_NAMES.map((name, index) => ({ name, value: values[index] ?? "" }));
 }
 
-/** The length of the longest value of each field, so that expressions shown one below the other can line up field by field. */
-export function getCronFieldWidths(crons: string[]): number[] {
-  return CRON_FIELD_NAMES.map((_, index) =>
-    Math.max(1, ...crons.map((cron) => getCronFields(cron)?.[index]?.value.length ?? 0))
+/** The length of the longest field value, so that every field of every expression can take the same width. */
+export function getCronFieldWidth(crons: string[]): number {
+  const lengths = crons.flatMap(
+    (cron) => getCronFields(cron)?.map((field) => field.value.length) ?? []
   );
+  return Math.max(1, ...lengths);
 }
