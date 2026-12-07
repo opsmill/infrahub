@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
+from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.constants import NO_LEFT_OUT_OPERATIONS, SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
@@ -24,13 +25,15 @@ from infrahub.core.schema_change.models import (
     SchemaChangeStep,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
+from infrahub.core.schema_change.replay.planner import StoredSchemaChange
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
     from infrahub.core.models import SchemaUpdateMigrationInfo
+    from infrahub.core.query import CypherValue
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.record_serializer import (
         MigrationCreateParameter,
@@ -530,6 +533,214 @@ class SchemaChangeDeleteByBranchQuery(Query):
 
 
 @dataclass(frozen=True)
+class StoredSchemaChangeProperties:
+    schema_change: Mapping[str, CypherValue]
+    operations: tuple[Mapping[str, CypherValue], ...]
+
+
+@dataclass(frozen=True)
+class SchemaChangeAppliedListQueryResult:
+    branch: str
+    highest_version: int | None
+    schema_changes: tuple[StoredSchemaChangeProperties, ...]
+
+
+def _record_properties(value: CypherValue, label: str) -> Mapping[str, CypherValue]:
+    if not isinstance(value, dict):
+        raise ValueError(f"The column {label} does not hold the properties of a record")
+    return value
+
+
+def _record_property_list(value: CypherValue, label: str) -> tuple[Mapping[str, CypherValue], ...]:
+    if not isinstance(value, list):
+        raise ValueError(f"The column {label} does not hold a list of records")
+    return tuple(_record_properties(value=item, label=label) for item in value)
+
+
+class SchemaChangeAppliedListQuery(Query):
+    """Return, for each range of a branch and applied times, its applied schema changes with their operations.
+
+    Each row also holds the highest applied version of the branch, which the range does not bound. A range gives one
+    row even when the branch has no applied schema change. The schema changes and their operations come in no order.
+    """
+
+    name = "schema-change-applied-list"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, ranges: Sequence[Mapping[str, str | None]], **kwargs: Any) -> None:
+        """Build the query.
+
+        Args:
+            ranges: Each range as its `branch`, and `applied_after` and `applied_at_or_before`, each a time or none.
+
+        """
+        super().__init__(**kwargs)
+        self.params["ranges"] = [dict(applied_range) for applied_range in ranges]
+        self.params["applied_status"] = SchemaChangeStatus.APPLIED.value
+        query = (
+            """
+        UNWIND $ranges AS applied_range
+        CALL (applied_range) {
+            MATCH (schema_change:%(schema_change_label)s {branch: applied_range.branch, status: $applied_status})
+            RETURN max(schema_change.version) AS highest_version
+        }
+        CALL (applied_range) {
+            MATCH (schema_change:%(schema_change_label)s {branch: applied_range.branch, status: $applied_status})
+            WHERE (applied_range.applied_after IS NULL OR schema_change.applied_at > applied_range.applied_after)
+                AND (
+                    applied_range.applied_at_or_before IS NULL
+                    OR schema_change.applied_at <= applied_range.applied_at_or_before
+                )
+            CALL (schema_change) {
+                MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+                RETURN collect(operation {.*}) AS operations
+            }
+            RETURN collect({schema_change: schema_change {.*}, operations: operations}) AS schema_changes
+        }
+        RETURN applied_range.branch AS branch, highest_version, schema_changes
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["branch", "highest_version", "schema_changes"]
+
+    def get_data(self) -> Generator[SchemaChangeAppliedListQueryResult]:
+        for result in self.get_results():
+            yield SchemaChangeAppliedListQueryResult(
+                branch=result.get_as_type(label="branch", return_type=str),
+                highest_version=result.get_as_optional_type(label="highest_version", return_type=int),
+                schema_changes=tuple(
+                    StoredSchemaChangeProperties(
+                        schema_change=_record_properties(value=row.get("schema_change"), label="schema_changes"),
+                        operations=_record_property_list(value=row.get("operations"), label="schema_changes"),
+                    )
+                    for row in _record_property_list(value=result.get(label="schema_changes"), label="schema_changes")
+                ),
+            )
+
+
+class SchemaChangeOperationNamesUpdateQuery(Query):
+    """Set the summary of applied schema changes of a branch, and the properties given of their operations by position.
+
+    A schema change that is not stored, that belongs to another branch or that is not applied is left as it is.
+    """
+
+    name = "schema-change-operation-names-update"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, branch_name: str, schema_changes: Sequence[Mapping[str, object]], **kwargs: Any) -> None:
+        """Build the query.
+
+        Args:
+            schema_changes: Each schema change as its `schema_change_id`, its `summary`, and `operations`, a list of
+                the `position` of an operation and the `properties` to set on it.
+
+        """
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        self.params["schema_changes"] = [dict(schema_change) for schema_change in schema_changes]
+        self.params["applied_status"] = SchemaChangeStatus.APPLIED.value
+        # No index holds `position`, so each stored operation of a schema change is looked up in the list given.
+        query = (
+            """
+        UNWIND $schema_changes AS moved
+        MATCH (schema_change:%(schema_change_label)s {uuid: moved.schema_change_id})
+        WHERE schema_change.branch = $branch_name AND schema_change.status = $applied_status
+        SET schema_change.summary = moved.summary
+        WITH schema_change, moved
+        CALL (schema_change, moved) {
+            MATCH (schema_change)-[:%(has_operation)s]->(stored_operation:%(operation_label)s)
+            UNWIND [item IN moved.operations WHERE item.position = stored_operation.position] AS moved_operation
+            SET stored_operation += moved_operation.properties
+        }
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+
+
+class SchemaChangeDeleteLoadsOfBranchQuery(Query):
+    """Delete the schema changes of a branch with their operations, and their loads with the steps and records of each.
+
+    It runs in one transaction, so it is for a branch that holds few schema changes. A step of a merge or of an
+    impact that is linked to one of these schema changes is kept and loses that edge.
+    """
+
+    name = "schema-change-delete-loads-of-branch"
+    type = QueryType.WRITE
+    insert_return = False
+
+    def __init__(self, branch_name: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["branch_name"] = branch_name
+        query = (
+            """
+        MATCH (schema_change:%(schema_change_label)s {branch: $branch_name})
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
+                <-[:%(application_has_step)s]-(load:%(application_label)s {branch: $branch_name})
+            CALL (step) {
+                MATCH (step)-[:%(step_has_migration)s|%(step_has_validation)s]->(record)
+                DETACH DELETE record
+            }
+            DETACH DELETE step, load
+        }
+        CALL (schema_change) {
+            MATCH (schema_change)-[:%(has_operation)s]->(operation:%(operation_label)s)
+            DETACH DELETE operation
+        }
+        DETACH DELETE schema_change
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+
+
+class SchemaChangeAppliedCreateQuery(Query):
+    """Create an applied schema change with its operations and no step, linked to its parent when it has one."""
+
+    name = "schema-change-applied-create"
+    type = QueryType.WRITE
+    insert_return = False
+    raise_error_if_empty = True
+
+    def __init__(
+        self,
+        schema_change_properties: RecordProperties,
+        operation_properties: Sequence[RecordProperties],
+        parent_id: str | None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.params["schema_change"] = schema_change_properties
+        self.params["operations"] = list(operation_properties)
+        self.params["parent_id"] = parent_id
+        if parent_id is not None:
+            self.add_to_query("MATCH (parent:%(schema_change_label)s {uuid: $parent_id})" % CYPHER_NAMES)
+        self.add_to_query("CREATE (schema_change:%(schema_change_label)s $schema_change)" % CYPHER_NAMES)
+        if parent_id is not None:
+            self.add_to_query("CREATE (schema_change)-[:%(has_parent)s]->(parent)" % CYPHER_NAMES)
+        query = (
+            """
+        WITH schema_change
+        CALL (schema_change) {
+            UNWIND $operations AS operation
+            CREATE (stored_operation:%(operation_label)s)
+            SET stored_operation = operation
+            CREATE (schema_change)-[:%(has_operation)s]->(stored_operation)
+        }
+        RETURN schema_change.uuid AS schema_change_id
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["schema_change_id"]
+
+
+@dataclass(frozen=True)
 class CreatedSchemaChange:
     schema_change_id: str
     application_id: str
@@ -542,8 +753,30 @@ class AppliedSchemaChangeVersion:
     version: int
 
 
+@dataclass(frozen=True)
+class AppliedSchemaChangeRange:
+    """The applied schema changes of one branch to read, bounded by the time each one was applied."""
+
+    branch: str
+    applied_after: Timestamp | None = None
+    applied_at_or_before: Timestamp | None = None
+
+
+@dataclass(frozen=True)
+class AppliedSchemaChanges:
+    schema_changes: tuple[StoredSchemaChange, ...]
+    """The applied schema changes of a branch inside a range, in version order."""
+
+    highest_version: int | None
+    """The highest applied version of the branch, outside the range too; none when the branch has applied none."""
+
+
+OPERATION_NAME_FIELDS = ("kind", "element_name", "value", "previous_value")
+"""The stored fields of an operation that hold the name of a kind, an attribute or a relationship."""
+
+
 class SchemaChangeRepository:
-    """The writes of the records of a load, the reads of the versions of a branch, and the deletion of a branch's records.
+    """The writes of the records of a load and of a rebase, the reads of the applied schema changes, and the deletion of a branch's records.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,
     a write that Neo4j rejects with a transient error runs again.
@@ -796,6 +1029,175 @@ class SchemaChangeRepository:
         if highest is None:
             return None
         return AppliedSchemaChangeVersion(schema_change_id=highest.schema_change_id, version=highest.version)
+
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]:
+        """Return, by branch, the applied schema changes of each range with their operations, and the highest applied version of the branch.
+
+        Every range is read in one query, and each branch of a range has an entry.
+
+        Raises:
+            ValueError: When two ranges name the same branch, or when a stored record cannot be read.
+
+        """
+        branches = [applied_range.branch for applied_range in ranges]
+        for branch in branches:
+            if branches.count(branch) > 1:
+                raise ValueError(
+                    f"The applied schema changes were requested with more than one range for the branch {branch}"
+                )
+        if not ranges:
+            return {}
+
+        query = SchemaChangeAppliedListQuery(
+            ranges=[
+                {
+                    "branch": applied_range.branch,
+                    "applied_after": applied_range.applied_after.to_string()
+                    if applied_range.applied_after is not None
+                    else None,
+                    "applied_at_or_before": applied_range.applied_at_or_before.to_string()
+                    if applied_range.applied_at_or_before is not None
+                    else None,
+                }
+                for applied_range in ranges
+            ]
+        )
+        await query.execute(db=self.db)
+        return {
+            row.branch: AppliedSchemaChanges(
+                schema_changes=tuple(
+                    sorted(
+                        (self._stored_schema_change(stored=stored) for stored in row.schema_changes),
+                        key=lambda schema_change: schema_change.version,
+                    )
+                ),
+                highest_version=row.highest_version,
+            )
+            for row in query.get_data()
+        }
+
+    def _stored_schema_change(self, stored: StoredSchemaChangeProperties) -> StoredSchemaChange:
+        schema_change = self.serializer.schema_change_from_properties(properties=stored.schema_change)
+        if schema_change.version is None:
+            raise ValueError(f"The applied schema change {schema_change.uuid} has no version")
+        operations = sorted(
+            (self.serializer.operation_from_properties(properties=properties) for properties in stored.operations),
+            key=lambda operation: operation.position,
+        )
+        return StoredSchemaChange(
+            schema_change_id=schema_change.uuid,
+            version=schema_change.version,
+            summary=schema_change.summary,
+            source=schema_change.source,
+            operations=tuple(self.serializer.record_to_operation(record=operation) for operation in operations),
+        )
+
+    async def move_operation_names(
+        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    ) -> None:
+        """Store other names in the operations of applied schema changes of a branch, and the summary that they give.
+
+        Each schema change is given with all its operations in their stored order. Only the kind, the element name,
+        the value and the previous value of a stored operation change. A schema change of another branch, or one that
+        is not applied, is left as it is.
+
+        Raises:
+            ValueError: When a schema change is given with no operation.
+
+        """
+        if not operations_by_schema_change:
+            return
+
+        query = SchemaChangeOperationNamesUpdateQuery(
+            branch_name=branch,
+            schema_changes=[
+                {
+                    "schema_change_id": schema_change_id,
+                    "summary": build_schema_change_summary(operations=operations),
+                    "operations": [
+                        {"position": position, "properties": self._operation_name_properties(operation=operation)}
+                        for position, operation in enumerate(operations)
+                    ],
+                }
+                for schema_change_id, operations in operations_by_schema_change.items()
+            ],
+        )
+        await self._write(query=query)
+
+    def _operation_name_properties(self, operation: SchemaOperation) -> RecordProperties:
+        properties = self.serializer.operation_to_properties(
+            record=self.serializer.operation_to_record(
+                uuid="", position=0, operation=operation, created_at="", created_by=""
+            )
+        )
+        return {field: properties[field] for field in OPERATION_NAME_FIELDS if field in properties}
+
+    async def replace_with_upgrade_schema_change(
+        self,
+        *,
+        branch: str,
+        operation_groups: Sequence[Sequence[SchemaOperation]],
+        version: int,
+        parent_id: str | None,
+        at: Timestamp,
+    ) -> list[str]:
+        """Delete the schema changes of a branch and store one applied schema change with the source `upgrade` for each group that holds an operation.
+
+        The first one stored takes `version` and `parent_id`, and each next one the next version and the one before
+        it as its parent. They have no step and no application, and are created and applied at `at` by the system
+        user. The deleted schema changes go with their operations, and with the steps, the applications and the
+        records of their loads, in one statement without batches, so that the caller can run it in its transaction.
+
+        Returns:
+            The ID of each schema change stored, in the order of the groups.
+
+        Raises:
+            QueryError: When the parent of a schema change is not stored.
+
+        """
+        await self._write(query=SchemaChangeDeleteLoadsOfBranchQuery(branch_name=branch))
+
+        created_at = at.to_string()
+        created_ids: list[str] = []
+        for operations in operation_groups:
+            if not operations:
+                continue
+            schema_change = SchemaChange(
+                uuid=str(UUIDT()),
+                branch=branch,
+                status=SchemaChangeStatus.APPLIED,
+                source=SchemaChangeSource.UPGRADE,
+                summary=build_schema_change_summary(operations=operations),
+                format_version=SCHEMA_OPERATION_FORMAT_VERSION,
+                created_at=created_at,
+                created_by=SYSTEM_USER_ID,
+                updated_at=created_at,
+                updated_by=SYSTEM_USER_ID,
+                version=version + len(created_ids),
+                applied_at=created_at,
+            )
+            query = SchemaChangeAppliedCreateQuery(
+                schema_change_properties=self.serializer.schema_change_to_properties(record=schema_change),
+                operation_properties=[
+                    self.serializer.operation_to_properties(
+                        record=self.serializer.operation_to_record(
+                            uuid=str(UUIDT()),
+                            position=position,
+                            operation=operation,
+                            created_at=created_at,
+                            created_by=SYSTEM_USER_ID,
+                        )
+                    )
+                    for position, operation in enumerate(operations)
+                ],
+                parent_id=created_ids[-1] if created_ids else parent_id,
+            )
+            # Each schema change is the parent of the next one, so it is stored before it.
+            await self._write(query=query)
+            created_ids.append(schema_change.uuid)
+        return created_ids
 
     async def delete_branch_schema_changes(self, *, branch: str, batch_size: int) -> int:
         """Delete what a branch loaded, its merges that were not applied and its impacts, and return the number of schema changes deleted.

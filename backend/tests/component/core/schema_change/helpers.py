@@ -470,3 +470,17 @@ def _validation_properties(*, seed: ValidationRecordSeed, position: int, created
     if seed.result == "error":
         properties["error"] = "The validation could not read the nodes"
     return properties
+
+
+async def set_schema_change_status(*, db: InfrahubDatabase, schema_change_id: str, status: str) -> None:
+    """Write a status on a stored schema change directly, for a status that no repository write sets."""
+    results = await db.execute_query(
+        query="""
+        MATCH (schema_change:SchemaChange {uuid: $schema_change_id})
+        SET schema_change.status = $status
+        RETURN schema_change.uuid AS uuid
+        """,
+        params={"schema_change_id": schema_change_id, "status": status},
+        name="test_schema_change_set_status",
+    )
+    assert len(results) == 1, f"The schema change {schema_change_id} is not stored"

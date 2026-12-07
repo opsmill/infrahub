@@ -17,10 +17,19 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion
+from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+from infrahub.core.schema_change.repository import (
+    AppliedSchemaChangeRange,
+    AppliedSchemaChanges,
+    AppliedSchemaChangeVersion,
+)
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
-from tests.component.core.schema_change.helpers import read_load_step_id, read_schema_change_records
+from tests.component.core.schema_change.helpers import (
+    read_load_step_id,
+    read_schema_change_records,
+    set_schema_change_status,
+)
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     MigrationSeed,
@@ -37,9 +46,13 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.models import SchemaItemCause
+    from infrahub.core.schema_change.repository import CreatedSchemaChange, SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
     from tests.component.core.schema_change.helpers import StoredRecord
+    from tests.helpers.schema_change import SeededSchemaChange
 
 BRANCH_NAME = "main"
 OTHER_BRANCH_NAME = "other-branch"
@@ -866,3 +879,525 @@ async def test_highest_applied_version_at_counts_the_schema_changes_applied_at_o
         AppliedSchemaChangeVersion(schema_change_id=first.id, version=1),
         AppliedSchemaChangeVersion(schema_change_id=second.id, version=2),
     ]
+
+
+NBR_LISTED_OPERATIONS = 2
+BRANCH_WITHOUT_SCHEMA_CHANGE = "branch-without-schema-change"
+
+
+@dataclass(frozen=True)
+class AppliedHistory:
+    main: list[SeededSchemaChange]
+    """The applied schema changes of main, with the versions 1, 2 and 3."""
+
+    other: list[SeededSchemaChange]
+    """The applied schema changes of the other branch, with the versions 3 and 4."""
+
+    before_first: Timestamp
+
+
+@pytest.fixture(scope="class")
+async def applied_history(db: InfrahubDatabase, empty_database_scope_class: None) -> AppliedHistory:
+    """Store applied, failed and running schema changes on two branches, and a staged one with the highest version of each."""
+    before_first = Timestamp()
+    history = await seed_schema_change_history(
+        db=db,
+        branches=[
+            BranchHistorySeed(
+                branch=BRANCH_NAME,
+                changes=[
+                    SchemaChangeStatus.APPLIED,
+                    SchemaChangeStatus.APPLIED,
+                    SchemaChangeStatus.FAILED,
+                    SchemaChangeStatus.APPLIED,
+                    SchemaChangeStatus.APPLIED,
+                ],
+                nbr_operations=NBR_LISTED_OPERATIONS,
+            ),
+            BranchHistorySeed(
+                branch=OTHER_BRANCH_NAME,
+                changes=[
+                    SchemaChangeStatus.APPLIED,
+                    SchemaChangeStatus.RUNNING,
+                    SchemaChangeStatus.APPLIED,
+                    SchemaChangeStatus.APPLIED,
+                ],
+                nbr_operations=NBR_LISTED_OPERATIONS,
+                first_version=3,
+            ),
+        ],
+    )
+    *main, staged_on_main = history.applied_on_branch(BRANCH_NAME)
+    *other, staged_on_other = history.applied_on_branch(OTHER_BRANCH_NAME)
+    for staged in (staged_on_main, staged_on_other):
+        await set_schema_change_status(db=db, schema_change_id=staged.id, status=SchemaChangeStatus.STAGED.value)
+    return AppliedHistory(main=main, other=other, before_first=before_first)
+
+
+@dataclass(frozen=True)
+class AppliedRangeCase:
+    name: str
+    branch: str
+    after: int | None
+    """The index of the applied schema change of main whose time is the lower bound; none for no lower bound."""
+
+    at_or_before: int | None
+    """The index of the applied schema change of main whose time is the upper bound; none for no upper bound."""
+
+    expected_versions: list[int]
+    expected_highest_version: int | None
+
+
+APPLIED_RANGE_CASES: list[AppliedRangeCase] = [
+    AppliedRangeCase(
+        name="no_bound_returns_every_applied_schema_change",
+        branch=BRANCH_NAME,
+        after=None,
+        at_or_before=None,
+        expected_versions=[1, 2, 3],
+        expected_highest_version=3,
+    ),
+    AppliedRangeCase(
+        name="lower_bound_leaves_out_the_schema_change_applied_at_that_time",
+        branch=BRANCH_NAME,
+        after=0,
+        at_or_before=None,
+        expected_versions=[2, 3],
+        expected_highest_version=3,
+    ),
+    AppliedRangeCase(
+        name="upper_bound_keeps_the_schema_change_applied_at_that_time",
+        branch=BRANCH_NAME,
+        after=0,
+        at_or_before=1,
+        expected_versions=[2],
+        expected_highest_version=3,
+    ),
+    AppliedRangeCase(
+        name="empty_range_still_returns_the_highest_version",
+        branch=BRANCH_NAME,
+        after=2,
+        at_or_before=None,
+        expected_versions=[],
+        expected_highest_version=3,
+    ),
+    AppliedRangeCase(
+        name="other_branch_returns_its_own_schema_changes",
+        branch=OTHER_BRANCH_NAME,
+        after=None,
+        at_or_before=None,
+        expected_versions=[3, 4],
+        expected_highest_version=4,
+    ),
+    AppliedRangeCase(
+        name="branch_without_schema_change_returns_none",
+        branch=BRANCH_WITHOUT_SCHEMA_CHANGE,
+        after=None,
+        at_or_before=None,
+        expected_versions=[],
+        expected_highest_version=None,
+    ),
+]
+
+
+class TestListAppliedSchemaChanges:
+    """Every test reads the same schema changes of two branches."""
+
+    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in APPLIED_RANGE_CASES])
+    async def test_list_applied_schema_changes_returns_the_applied_ones_of_the_range_and_the_highest_version(
+        self, db: InfrahubDatabase, applied_history: AppliedHistory, test_case: AppliedRangeCase
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+
+        applied = await repository.list_applied_schema_changes(
+            ranges=[
+                AppliedSchemaChangeRange(
+                    branch=test_case.branch,
+                    applied_after=applied_history.main[test_case.after].at if test_case.after is not None else None,
+                    applied_at_or_before=applied_history.main[test_case.at_or_before].at
+                    if test_case.at_or_before is not None
+                    else None,
+                )
+            ]
+        )
+
+        assert list(applied) == [test_case.branch]
+        assert [
+            schema_change.version for schema_change in applied[test_case.branch].schema_changes
+        ] == test_case.expected_versions
+        assert applied[test_case.branch].highest_version == test_case.expected_highest_version
+
+    async def test_list_applied_schema_changes_reads_several_ranges_with_the_operations_in_stored_order(
+        self, db: InfrahubDatabase, applied_history: AppliedHistory
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+        operations = tuple(build_seeded_operations(nbr_operations=NBR_LISTED_OPERATIONS))
+
+        applied = await repository.list_applied_schema_changes(
+            ranges=[
+                AppliedSchemaChangeRange(branch=OTHER_BRANCH_NAME),
+                AppliedSchemaChangeRange(
+                    branch=BRANCH_NAME,
+                    applied_after=applied_history.before_first,
+                    applied_at_or_before=applied_history.main[1].at,
+                ),
+            ]
+        )
+
+        assert applied == {
+            OTHER_BRANCH_NAME: AppliedSchemaChanges(
+                schema_changes=tuple(
+                    StoredSchemaChange(
+                        schema_change_id=seeded.id,
+                        version=version,
+                        summary="testcar_color_update_and_1_more",
+                        source=SchemaChangeSource.USER,
+                        operations=operations,
+                    )
+                    for version, seeded in zip((3, 4), applied_history.other, strict=True)
+                ),
+                highest_version=4,
+            ),
+            BRANCH_NAME: AppliedSchemaChanges(
+                schema_changes=tuple(
+                    StoredSchemaChange(
+                        schema_change_id=seeded.id,
+                        version=version,
+                        summary="testcar_color_update_and_1_more",
+                        source=SchemaChangeSource.USER,
+                        operations=operations,
+                    )
+                    for version, seeded in zip((1, 2), applied_history.main[:2], strict=True)
+                ),
+                highest_version=3,
+            ),
+        }
+
+    async def test_list_applied_schema_changes_refuses_two_ranges_of_one_branch(
+        self, db: InfrahubDatabase, applied_history: AppliedHistory
+    ) -> None:
+        repository = build_schema_change_repository(db=db)
+
+        with pytest.raises(ValueError, match=r"more than one range for the branch main"):
+            await repository.list_applied_schema_changes(
+                ranges=[
+                    AppliedSchemaChangeRange(branch=BRANCH_NAME),
+                    AppliedSchemaChangeRange(branch=BRANCH_NAME, applied_after=applied_history.before_first),
+                ]
+            )
+
+
+def _operations_before_a_rename() -> list[SchemaOperation]:
+    return [
+        SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind="TestCar",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="color",
+            property_name="label",
+            value="Colour",
+            previous_value="Color",
+        ),
+        SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind="TestCar",
+            property_name="display_labels",
+            value=["name__value", "color__value"],
+            previous_value=["color__value"],
+        ),
+        SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind="TestCar",
+            section=SchemaOperationSection.RELATIONSHIPS,
+            element_name="owner",
+        ),
+    ]
+
+
+def _operations_after_a_rename() -> list[SchemaOperation]:
+    return [
+        SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind="TestVehicle",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="paint",
+            property_name="label",
+            value="Colour",
+            previous_value="Color",
+        ),
+        SchemaOperation(
+            operation_type=SchemaOperationType.NODE_PROPERTY,
+            kind="TestVehicle",
+            property_name="display_labels",
+            value=["name__value", "paint__value"],
+            previous_value=["paint__value"],
+        ),
+        SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind="TestVehicle",
+            section=SchemaOperationSection.RELATIONSHIPS,
+            element_name="owner",
+        ),
+    ]
+
+
+async def _store_applied_schema_change(
+    *, repository: SchemaChangeRepository, branch: str, operations: Sequence[SchemaOperation], version: int
+) -> CreatedSchemaChange:
+    at = Timestamp()
+    created = await repository.create_schema_change(
+        branch=branch, operations=operations, at=at, user_id=SYSTEM_USER_ID, source=SchemaChangeSource.USER
+    )
+    assert await repository.mark_applied(
+        schema_change_id=created.schema_change_id,
+        step_id=created.step_id,
+        version=version,
+        parent_id=None,
+        applied_at=at,
+        user_id=SYSTEM_USER_ID,
+    )
+    return created
+
+
+def _changed_properties(*, before: StoredRecord, after: StoredRecord) -> dict[str, object]:
+    assert before.edges == after.edges
+    assert before.properties.keys() == after.properties.keys()
+    return {key: value for key, value in after.properties.items() if before.properties[key] != value}
+
+
+async def test_move_operation_names_rewrites_the_operations_and_the_summary_of_the_applied_schema_changes_of_the_branch(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_schema_change_repository(db=db)
+    moved = await _store_applied_schema_change(
+        repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=1
+    )
+    left_out = await _store_applied_schema_change(
+        repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=2
+    )
+    staged = await _store_applied_schema_change(
+        repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=3
+    )
+    await set_schema_change_status(
+        db=db, schema_change_id=staged.schema_change_id, status=SchemaChangeStatus.STAGED.value
+    )
+    on_main = await _store_applied_schema_change(
+        repository=repository, branch=BRANCH_NAME, operations=_operations_before_a_rename(), version=1
+    )
+    before = await read_schema_change_records(db=db)
+
+    await repository.move_operation_names(
+        branch=OTHER_BRANCH_NAME,
+        operations_by_schema_change={
+            moved.schema_change_id: _operations_after_a_rename(),
+            staged.schema_change_id: _operations_after_a_rename(),
+            on_main.schema_change_id: _operations_after_a_rename(),
+        },
+    )
+
+    after = await read_schema_change_records(db=db)
+    assert after.keys() == before.keys()
+    changed = {
+        uuid: changes for uuid in before if (changes := _changed_properties(before=before[uuid], after=after[uuid]))
+    }
+    operation_ids = sorted(
+        before[moved.schema_change_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value),
+        key=lambda operation_id: _position(before[operation_id]),
+    )
+    assert changed == {
+        moved.schema_change_id: {"summary": "testvehicle_paint_update_and_2_more"},
+        operation_ids[0]: {"kind": "TestVehicle", "element_name": "paint"},
+        operation_ids[1]: {
+            "kind": "TestVehicle",
+            "value": '["name__value", "paint__value"]',
+            "previous_value": '["paint__value"]',
+        },
+        operation_ids[2]: {"kind": "TestVehicle"},
+    }
+    applied = await repository.list_applied_schema_changes(ranges=[AppliedSchemaChangeRange(branch=OTHER_BRANCH_NAME)])
+    assert {
+        schema_change.schema_change_id: list(schema_change.operations)
+        for schema_change in applied[OTHER_BRANCH_NAME].schema_changes
+    } == {
+        moved.schema_change_id: _operations_after_a_rename(),
+        left_out.schema_change_id: _operations_before_a_rename(),
+    }
+
+
+UPGRADE_VERSION = 7
+UPGRADE_RENAME = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind="TestCar",
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="color",
+    property_name="name",
+    value="paint",
+    previous_value="color",
+)
+UPGRADE_KIND_CHANGE = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind="TestCar",
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="paint",
+    property_name="kind",
+    value="TextArea",
+    previous_value="Text",
+)
+UPGRADE_REMOVAL = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_REMOVE,
+    kind="TestCar",
+    section=SchemaOperationSection.RELATIONSHIPS,
+    element_name="owner",
+)
+NBR_RECORDS_OF_THREE_LOADS = 15
+"""Three loads, each with a schema change, one operation, one application, one step and one migration record."""
+
+
+async def _seed_branches_for_a_replacement(db: InfrahubDatabase) -> str:
+    """Store one schema change on main, loads with migration records on the other branch, and return the one of main."""
+    migrations = [MigrationSeed(migration=attribute_migration(), status=SchemaChangeMigrationStatus.APPLIED)]
+    history = await seed_schema_change_history(
+        db=db,
+        branches=[
+            BranchHistorySeed(branch=BRANCH_NAME, changes=[SchemaChangeStatus.APPLIED], migrations=migrations),
+            BranchHistorySeed(
+                branch=OTHER_BRANCH_NAME,
+                changes=[SchemaChangeStatus.APPLIED, SchemaChangeStatus.FAILED, SchemaChangeStatus.RUNNING],
+                migrations=migrations,
+                first_version=2,
+            ),
+        ],
+    )
+    return history.on_branch(BRANCH_NAME)[0].id
+
+
+async def test_replace_with_upgrade_schema_change_deletes_the_records_of_the_branch_and_stores_one_schema_change_for_each_group(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    parent_id = await _seed_branches_for_a_replacement(db=db)
+    kept = await read_branch_schema_change_records(db=db, branch=BRANCH_NAME)
+    replaced = await read_branch_schema_change_records(db=db, branch=OTHER_BRANCH_NAME)
+    assert len(replaced) == NBR_RECORDS_OF_THREE_LOADS
+    repository = build_schema_change_repository(db=db)
+    at = Timestamp()
+
+    created_ids = await repository.replace_with_upgrade_schema_change(
+        branch=OTHER_BRANCH_NAME,
+        operation_groups=[[UPGRADE_RENAME], [UPGRADE_KIND_CHANGE, UPGRADE_REMOVAL]],
+        version=UPGRADE_VERSION,
+        parent_id=parent_id,
+        at=at,
+    )
+
+    assert len(created_ids) == 2
+    renames_id, others_id = created_ids
+    records = await read_schema_change_records(db=db)
+    assert await read_branch_schema_change_records(db=db, branch=BRANCH_NAME) == kept
+    assert replaced.keys().isdisjoint(records.keys())
+    nbr_created_records = 5
+    assert len(records) == len(kept) + nbr_created_records
+    expected_properties = {
+        "branch": OTHER_BRANCH_NAME,
+        "status": "applied",
+        "source": "upgrade",
+        "format_version": 1,
+        "applied_at": at.to_string(),
+        "created_at": at.to_string(),
+        "created_by": SYSTEM_USER_ID,
+        "updated_at": at.to_string(),
+        "updated_by": SYSTEM_USER_ID,
+    }
+    assert records[renames_id].properties == {
+        **expected_properties,
+        "uuid": renames_id,
+        "version": UPGRADE_VERSION,
+        "summary": "testcar_color_update",
+    }
+    assert records[others_id].properties == {
+        **expected_properties,
+        "uuid": others_id,
+        "version": UPGRADE_VERSION + 1,
+        "summary": "testcar_paint_update_and_1_more",
+    }
+    assert records[renames_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [parent_id]
+    assert records[others_id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [renames_id]
+    assert {edge_type for schema_change_id in created_ids for edge_type, _, _ in records[schema_change_id].edges} == {
+        SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value,
+        SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value,
+    }
+    applied = await repository.list_applied_schema_changes(ranges=[AppliedSchemaChangeRange(branch=OTHER_BRANCH_NAME)])
+    assert applied[OTHER_BRANCH_NAME] == AppliedSchemaChanges(
+        schema_changes=(
+            StoredSchemaChange(
+                schema_change_id=renames_id,
+                version=UPGRADE_VERSION,
+                summary="testcar_color_update",
+                source=SchemaChangeSource.UPGRADE,
+                operations=(UPGRADE_RENAME,),
+            ),
+            StoredSchemaChange(
+                schema_change_id=others_id,
+                version=UPGRADE_VERSION + 1,
+                summary="testcar_paint_update_and_1_more",
+                source=SchemaChangeSource.UPGRADE,
+                operations=(UPGRADE_KIND_CHANGE, UPGRADE_REMOVAL),
+            ),
+        ),
+        highest_version=UPGRADE_VERSION + 1,
+    )
+
+
+@pytest.mark.parametrize(
+    ("operation_groups", "expected_summaries"),
+    [
+        pytest.param([], [], id="no_group_stores_no_schema_change"),
+        pytest.param([[], []], [], id="empty_groups_store_no_schema_change"),
+        pytest.param([[], [UPGRADE_REMOVAL]], ["testcar_owner_remove"], id="one_group_takes_the_version_given"),
+    ],
+)
+async def test_replace_with_upgrade_schema_change_stores_nothing_for_an_empty_group(
+    db: InfrahubDatabase,
+    empty_database: None,
+    operation_groups: list[list[SchemaOperation]],
+    expected_summaries: list[str],
+) -> None:
+    await _seed_branches_for_a_replacement(db=db)
+    repository = build_schema_change_repository(db=db)
+
+    created_ids = await repository.replace_with_upgrade_schema_change(
+        branch=OTHER_BRANCH_NAME,
+        operation_groups=operation_groups,
+        version=UPGRADE_VERSION,
+        parent_id=None,
+        at=Timestamp(),
+    )
+
+    stored = await read_branch_schema_change_records(db=db, branch=OTHER_BRANCH_NAME)
+    assert len(created_ids) == len(expected_summaries)
+    assert [
+        (stored[schema_change_id].properties["summary"], stored[schema_change_id].properties["version"])
+        for schema_change_id in created_ids
+    ] == [(summary, UPGRADE_VERSION) for summary in expected_summaries]
+    nbr_records_of_one_schema_change_with_one_operation = 2
+    assert len(stored) == len(created_ids) * nbr_records_of_one_schema_change_with_one_operation
+
+
+async def test_replace_with_upgrade_schema_change_writes_nothing_when_the_transaction_of_the_caller_rolls_back(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    parent_id = await _seed_branches_for_a_replacement(db=db)
+    before = await read_schema_change_records(db=db)
+
+    with pytest.raises(RuntimeError, match=r"The caller stops its transaction"):
+        async with db.start_transaction() as dbt:
+            created_ids = await build_schema_change_repository(db=dbt).replace_with_upgrade_schema_change(
+                branch=OTHER_BRANCH_NAME,
+                operation_groups=[[UPGRADE_RENAME], [UPGRADE_KIND_CHANGE]],
+                version=UPGRADE_VERSION,
+                parent_id=parent_id,
+                at=Timestamp(),
+            )
+            assert len(created_ids) == 2
+            raise RuntimeError("The caller stops its transaction")
+
+    assert await read_schema_change_records(db=db) == before
