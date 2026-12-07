@@ -1,0 +1,1647 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import pytest
+
+from infrahub.core.schema.attribute_parameters import NumberPoolParameters
+from infrahub.core.schema_change.enums import (
+    SchemaChangeLeftOutReason,
+    SchemaChangeSource,
+    SchemaChangeStepDirection,
+)
+from infrahub.core.schema_change.factory import build_schema_replay_planner
+from infrahub.core.schema_change.replay.conflict_resolutions import (
+    ConflictSide,
+    SchemaConflictResolutions,
+    SchemaPropertyResolution,
+)
+from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
+from tests.unit.core.schema_change.helpers import ItemCauses, ItemType, derived, item_causes, stated
+from tests.unit.core.schema_change.replay.helpers import (
+    ATTRIBUTES,
+    StepSummary,
+    add_element,
+    add_kind,
+    attribute_key,
+    kind_key,
+    remove_element,
+    remove_kind,
+    rename_element,
+    rename_kind,
+    schema_after,
+    set_element_property,
+    set_kind_property,
+    side_schema_changes,
+    stored_schema_change,
+    summarize_steps,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.operations import SchemaOperation
+    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+
+DEVICE = "TestingDevice"
+INTERFACE = "TestingInterface"
+TAG = "TestingTag"
+LABEL = "TestingLabel"
+MARKER = "TestingMarker"
+RACK = "TestingRack"
+CABINET = "TestingCabinet"
+
+DEFAULT_BRANCH_FIRST_VERSION = 1
+BRANCH_FIRST_VERSION = 101
+
+DEFAULT_ON_BRANCH = SchemaChangeStepDirection.DEFAULT_ON_BRANCH
+BRANCH_ON_DEFAULT = SchemaChangeStepDirection.BRANCH_ON_DEFAULT
+
+NO_CONFLICT = SchemaConflictResolutions()
+
+
+@dataclass(frozen=True)
+class Sides:
+    """The schema that both sides started from, and the schema and the schema changes of each side now."""
+
+    base_schema: SchemaBranch
+    default_branch_schema: SchemaBranch
+    branch_schema: SchemaBranch
+    default_branch_changes: list[StoredSchemaChange]
+    branch_changes: list[StoredSchemaChange]
+
+
+def build_sides(
+    *,
+    base_schema: SchemaBranch,
+    default_branch_changes: Sequence[Sequence[SchemaOperation]],
+    branch_changes: Sequence[Sequence[SchemaOperation]],
+) -> Sides:
+    default_branch_schema_changes = side_schema_changes(
+        default_branch_changes, first_version=DEFAULT_BRANCH_FIRST_VERSION
+    )
+    branch_schema_changes = side_schema_changes(branch_changes, first_version=BRANCH_FIRST_VERSION)
+    return Sides(
+        base_schema=base_schema,
+        default_branch_schema=schema_after(schema=base_schema, schema_changes=default_branch_schema_changes),
+        branch_schema=schema_after(schema=base_schema, schema_changes=branch_schema_changes),
+        default_branch_changes=default_branch_schema_changes,
+        branch_changes=branch_schema_changes,
+    )
+
+
+def plan_sides(sides: Sides, resolutions: SchemaConflictResolutions = NO_CONFLICT) -> SchemaReplayPlan:
+    return build_schema_replay_planner().plan(
+        ancestor_schema=sides.base_schema,
+        default_branch_schema=sides.default_branch_schema,
+        branch_schema=sides.branch_schema,
+        default_branch_changes=sides.default_branch_changes,
+        branch_changes=sides.branch_changes,
+        resolutions=resolutions,
+    )
+
+
+def device_attribute(name: str, kind: str, **properties: str | bool) -> SchemaOperation:
+    return add_element(
+        kind=DEVICE, section=ATTRIBUTES, definition={"name": name, "kind": kind, "optional": True, **properties}
+    )
+
+
+def set_device_attribute(name: str, property_name: str, value: str | bool | int) -> SchemaOperation:
+    return set_element_property(kind=DEVICE, section=ATTRIBUTES, name=name, property_name=property_name, value=value)
+
+
+def rename_device_attribute(name: str, new_name: str) -> SchemaOperation:
+    return rename_element(kind=DEVICE, section=ATTRIBUTES, name=name, new_name=new_name)
+
+
+def remove_device_attribute(name: str) -> SchemaOperation:
+    return remove_element(kind=DEVICE, section=ATTRIBUTES, name=name)
+
+
+def applied(*operations: SchemaOperation, positions: Sequence[int] | None = None) -> StepSummary:
+    """Return a step that applies these operations and leaves none out, stored at these positions or from 0."""
+    return StepSummary(
+        operations=list(operations),
+        operation_positions=list(range(len(operations))) if positions is None else list(positions),
+    )
+
+
+def left_out(*reasons: SchemaChangeLeftOutReason) -> StepSummary:
+    """Return a step that leaves out every one of its operations, each for its reason, in stored order."""
+    return StepSummary(left_out=list(enumerate(reasons)))
+
+
+@dataclass(frozen=True)
+class PlanCase:
+    name: str
+    default_branch_changes: list[list[SchemaOperation]]
+    branch_changes: list[list[SchemaOperation]]
+    default_on_branch: list[StepSummary]
+    branch_on_default: list[StepSummary]
+    resolutions: tuple[SchemaPropertyResolution, ...] = ()
+
+
+REMOVE_WEIGHT = remove_device_attribute("weight")
+LABEL_WEIGHT = set_device_attribute("weight", "label", "Mass")
+LABEL_HEIGHT = set_device_attribute("height", "label", "Rack units")
+REMOVE_TAG = remove_kind(kind=TAG)
+LABEL_TAG_DESCRIPTION = set_element_property(
+    kind=TAG, section=ATTRIBUTES, name="description", property_name="label", value="Summary"
+)
+
+WEIGHT_REMOVED_ON_DEFAULT_BRANCH_REFUSAL = (
+    "The default branch removed the attribute 'weight' of TestingDevice, which the branch changes. "
+    "Remove it on the branch as well."
+)
+WEIGHT_REMOVED_ON_BRANCH_REFUSAL = (
+    "The branch removed the attribute 'weight' of TestingDevice, which the default branch changes. "
+    "Remove it on the default branch as well, or make the branch's changes again on a new branch without the "
+    "removal."
+)
+TAG_REMOVED_ON_DEFAULT_BRANCH_REFUSAL = (
+    "The default branch removed the kind TestingTag, which the branch changes. Remove it on the branch as well."
+)
+
+REMOVAL_CASES: list[PlanCase] = [
+    PlanCase(
+        name="attribute_removed_on_both_sides",
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[REMOVE_WEIGHT]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH)],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="attribute_that_the_default_branch_removed_changed_then_removed_on_the_branch",
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[LABEL_WEIGHT, LABEL_HEIGHT], [REMOVE_WEIGHT]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH)],
+        branch_on_default=[
+            StepSummary(
+                operations=[LABEL_HEIGHT],
+                operation_positions=[1],
+                left_out=[(0, SchemaChangeLeftOutReason.REMOVED_ON_DEFAULT_BRANCH)],
+            ),
+            left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="attribute_that_the_branch_removed_changed_then_removed_on_the_default_branch",
+        default_branch_changes=[[LABEL_WEIGHT, LABEL_HEIGHT], [REMOVE_WEIGHT]],
+        branch_changes=[[REMOVE_WEIGHT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[LABEL_HEIGHT],
+                operation_positions=[1],
+                left_out=[(0, SchemaChangeLeftOutReason.REMOVED_ON_BRANCH)],
+            ),
+            left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH),
+        ],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="attribute_that_the_default_branch_removed_changed_on_the_branch_with_no_later_removal",
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[LABEL_HEIGHT], [LABEL_WEIGHT], [LABEL_TAG_DESCRIPTION]],
+        default_on_branch=[applied(REMOVE_WEIGHT)],
+        branch_on_default=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[LABEL_WEIGHT], operation_positions=[0], refusal=WEIGHT_REMOVED_ON_DEFAULT_BRANCH_REFUSAL
+            ),
+            StepSummary(operations=[LABEL_TAG_DESCRIPTION], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="attribute_that_the_branch_removed_changed_on_the_default_branch",
+        default_branch_changes=[[LABEL_WEIGHT], [LABEL_HEIGHT]],
+        branch_changes=[[REMOVE_WEIGHT]],
+        default_on_branch=[
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], refusal=WEIGHT_REMOVED_ON_BRANCH_REFUSAL),
+            StepSummary(operations=[LABEL_HEIGHT], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[applied(REMOVE_WEIGHT)],
+    ),
+    PlanCase(
+        name="attribute_of_a_kind_that_the_default_branch_removed_changed_on_the_branch",
+        default_branch_changes=[[REMOVE_TAG]],
+        branch_changes=[[LABEL_TAG_DESCRIPTION]],
+        default_on_branch=[applied(REMOVE_TAG)],
+        branch_on_default=[
+            StepSummary(
+                operations=[LABEL_TAG_DESCRIPTION],
+                operation_positions=[0],
+                refusal=TAG_REMOVED_ON_DEFAULT_BRANCH_REFUSAL,
+            )
+        ],
+    ),
+]
+
+ASSET_TAG_TEXT = device_attribute("asset_tag", "Text")
+ASSET_TAG_NUMBER = device_attribute("asset_tag", "Number")
+ASSET_TAG_NUMBER_LABELLED_TAG = device_attribute("asset_tag", "Number", label="Tag")
+TAG_NUMBER_LABELLED_TAG = device_attribute("tag", "Number", label="Tag")
+TAG_NUMBER = device_attribute("tag", "Number")
+LABEL_ASSET_TAG = set_device_attribute("asset_tag", "label", "Tag")
+LABEL_TAG = set_device_attribute("tag", "label", "Tag")
+ASSET_TAG_KIND_TEXT = set_device_attribute("asset_tag", "kind", "Text")
+REMOVE_ASSET_TAG = remove_device_attribute("asset_tag")
+RENAME_ASSET_TAG_TO_TAG = rename_device_attribute("asset_tag", "tag")
+DESCRIBE_TAG = set_device_attribute("tag", "description", "The tag of the device")
+WEIGHT_TEXT = device_attribute("weight", "Text")
+RENAME_WEIGHT_TO_MASS = rename_device_attribute("weight", "mass")
+ADD_RACK = add_kind(
+    kind=RACK, definition={"name": "Rack", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]}
+)
+ADD_CABINET = add_kind(
+    kind=CABINET,
+    definition={"name": "Cabinet", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
+)
+RENAME_RACK_TO_CABINET = rename_kind(kind=RACK, namespace="Testing", name="Cabinet")
+TAG_SUMMARY_TEXT = add_element(
+    kind=TAG, section=ATTRIBUTES, definition={"name": "summary", "kind": "Text", "optional": True}
+)
+TAG_SUMMARY_NUMBER = add_element(
+    kind=TAG, section=ATTRIBUTES, definition={"name": "summary", "kind": "Number", "optional": True}
+)
+TAG_REMOVED_ON_BRANCH_REFUSAL = (
+    "The branch removed the kind TestingTag, which the default branch changes. Remove it on the default branch as "
+    "well, or make the branch's changes again on a new branch without the removal."
+)
+
+ASSET_TAG_DIFFERENT_KIND_AND_LABEL_REFUSAL = (
+    "Both branches add the attribute 'asset_tag' of TestingDevice with different values of: kind, label."
+)
+
+ADDITION_CASES: list[PlanCase] = [
+    PlanCase(
+        name="attribute_added_on_both_sides_with_an_equal_definition",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_TEXT]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="kind_added_on_both_sides_with_an_equal_definition",
+        default_branch_changes=[[ADD_RACK]],
+        branch_changes=[[ADD_RACK]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_with_a_different_definition_is_refused_on_its_last_schema_change",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER, LABEL_HEIGHT], [LABEL_ASSET_TAG], [LABEL_WEIGHT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT],
+                operation_positions=[0],
+                refusal=ASSET_TAG_DIFFERENT_KIND_AND_LABEL_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[LABEL_HEIGHT],
+                operation_positions=[1],
+                left_out=[(0, SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
+            ),
+            StepSummary(
+                operations=[LABEL_ASSET_TAG],
+                operation_positions=[0],
+                refusal=ASSET_TAG_DIFFERENT_KIND_AND_LABEL_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_with_a_different_definition_then_changed_to_the_definition_of_the_other_side",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [ASSET_TAG_KIND_TEXT]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="attribute_that_the_default_branch_also_added_is_added_changed_and_removed_on_the_branch",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, LABEL_HEIGHT], [REMOVE_ASSET_TAG]],
+        default_on_branch=[applied(ASSET_TAG_TEXT)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+            StepSummary(
+                operations=[LABEL_HEIGHT],
+                operation_positions=[1],
+                left_out=[(0, SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH)],
+            ),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="attribute_that_the_branch_also_added_is_added_changed_and_removed_on_the_default_branch",
+        default_branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, LABEL_HEIGHT], [REMOVE_ASSET_TAG]],
+        branch_changes=[[ASSET_TAG_TEXT]],
+        default_on_branch=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH),
+            StepSummary(
+                operations=[LABEL_HEIGHT],
+                operation_positions=[1],
+                left_out=[(0, SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH)],
+            ),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH),
+        ],
+        branch_on_default=[applied(ASSET_TAG_TEXT)],
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_default_branch_lacks",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
+        default_on_branch=[applied(ASSET_TAG_TEXT)],
+        branch_on_default=[
+            applied(TAG_NUMBER),
+            StepSummary(
+                operations=[LABEL_TAG],
+                operation_positions=[0],
+                left_out=[(1, SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+            ),
+            applied(DESCRIBE_TAG),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_renamed_on_the_default_branch_to_a_name_that_the_branch_lacks",
+        default_branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
+        branch_changes=[[ASSET_TAG_TEXT]],
+        default_on_branch=[
+            applied(TAG_NUMBER),
+            StepSummary(
+                operations=[LABEL_TAG],
+                operation_positions=[0],
+                left_out=[(1, SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+            ),
+            applied(DESCRIBE_TAG),
+        ],
+        branch_on_default=[applied(ASSET_TAG_TEXT)],
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_default_branch_added",
+        default_branch_changes=[[ASSET_TAG_TEXT, TAG_NUMBER_LABELLED_TAG]],
+        branch_changes=[[ASSET_TAG_NUMBER_LABELLED_TAG], [RENAME_ASSET_TAG_TO_TAG]],
+        default_on_branch=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT],
+                operation_positions=[0],
+                left_out=[(1, SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+            )
+        ],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_with_a_different_definition_and_changed_to_the_other_definition_in_one_schema_change",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER, ASSET_TAG_KIND_TEXT]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+        branch_on_default=[
+            left_out(
+                SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH,
+                SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH,
+            )
+        ],
+    ),
+    PlanCase(
+        name="kind_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_default_branch_lacks",
+        default_branch_changes=[[ADD_RACK]],
+        branch_changes=[[ADD_RACK], [RENAME_RACK_TO_CABINET]],
+        default_on_branch=[applied(ADD_RACK)],
+        branch_on_default=[applied(ADD_CABINET), left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+    ),
+    PlanCase(
+        name="attribute_that_the_default_branch_also_added_is_added_on_the_branch_to_a_kind_that_the_branch_removes",
+        default_branch_changes=[[TAG_SUMMARY_TEXT]],
+        branch_changes=[[TAG_SUMMARY_NUMBER], [REMOVE_TAG]],
+        default_on_branch=[
+            StepSummary(operations=[TAG_SUMMARY_TEXT], operation_positions=[0], refusal=TAG_REMOVED_ON_BRANCH_REFUSAL)
+        ],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH), applied(REMOVE_TAG)],
+    ),
+    PlanCase(
+        name="attribute_that_both_sides_have_had_from_the_start_removed_then_added_on_the_branch",
+        default_branch_changes=[],
+        branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
+        default_on_branch=[],
+        branch_on_default=[applied(REMOVE_WEIGHT), applied(WEIGHT_TEXT)],
+    ),
+    PlanCase(
+        name="attribute_that_both_sides_have_had_from_the_start_removed_then_added_on_the_default_branch",
+        default_branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
+        branch_changes=[],
+        default_on_branch=[applied(REMOVE_WEIGHT), applied(WEIGHT_TEXT)],
+        branch_on_default=[],
+    ),
+    PlanCase(
+        name="attribute_that_both_sides_have_had_from_the_start_renamed_on_the_branch_before_its_name_is_added",
+        default_branch_changes=[],
+        branch_changes=[[RENAME_WEIGHT_TO_MASS], [WEIGHT_TEXT]],
+        default_on_branch=[],
+        branch_on_default=[applied(RENAME_WEIGHT_TO_MASS), applied(WEIGHT_TEXT)],
+    ),
+    PlanCase(
+        name="attribute_that_both_sides_have_had_from_the_start_renamed_on_the_default_branch_before_its_name_is_added",
+        default_branch_changes=[[RENAME_WEIGHT_TO_MASS], [WEIGHT_TEXT]],
+        branch_changes=[],
+        default_on_branch=[applied(RENAME_WEIGHT_TO_MASS), applied(WEIGHT_TEXT)],
+        branch_on_default=[],
+    ),
+]
+
+RENAME_MANUFACTURER_TO_VENDOR = rename_device_attribute("manufacturer", "vendor")
+RENAME_MANUFACTURER_TO_MAKER = rename_device_attribute("manufacturer", "maker")
+RENAME_MAKER_TO_VENDOR = rename_device_attribute("maker", "vendor")
+RENAME_TAG_TO_MARKER = rename_kind(kind=TAG, namespace="Testing", name="Marker")
+RENAME_TAG_TO_LABEL = rename_kind(kind=TAG, namespace="Testing", name="Label")
+RENAME_LABEL_TO_MARKER = rename_kind(kind=LABEL, namespace="Testing", name="Marker")
+
+MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL = (
+    "Both branches renamed the attribute 'manufacturer' of TestingDevice: the branch to 'maker', the default "
+    "branch to 'vendor'."
+)
+TAG_RENAMED_ON_BOTH_SIDES_REFUSAL = (
+    "Both branches renamed the kind TestingTag: the branch to 'TestingLabel', the default branch to 'TestingMarker'."
+)
+
+RENAME_CASES: list[PlanCase] = [
+    PlanCase(
+        name="attribute_renamed_on_both_sides_to_different_names_is_refused_on_the_first_rename_of_each_side",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[LABEL_HEIGHT], [RENAME_MANUFACTURER_TO_MAKER], [LABEL_WEIGHT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[rename_device_attribute("maker", "vendor")],
+                operation_positions=[0],
+                refusal=MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[rename_device_attribute("vendor", "maker")],
+                operation_positions=[0],
+                refusal=MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="kind_renamed_on_both_sides_to_different_names_is_refused_on_the_first_rename_of_each_side",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[LABEL_HEIGHT], [RENAME_TAG_TO_LABEL], [LABEL_WEIGHT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[rename_kind(kind=LABEL, namespace="Testing", name="Marker")],
+                operation_positions=[0],
+                refusal=TAG_RENAMED_ON_BOTH_SIDES_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[rename_kind(kind=MARKER, namespace="Testing", name="Label")],
+                operation_positions=[0],
+                refusal=TAG_RENAMED_ON_BOTH_SIDES_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="attribute_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="attribute_renamed_on_the_default_branch_then_renamed_to_the_name_of_the_branch",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        default_on_branch=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
+        ],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="kind_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_LABEL_TO_MARKER]],
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="kind_renamed_on_the_default_branch_then_renamed_to_the_name_of_the_branch",
+        default_branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_LABEL_TO_MARKER]],
+        branch_changes=[[RENAME_TAG_TO_MARKER]],
+        default_on_branch=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
+        ],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH)],
+    ),
+]
+
+LABEL_MANUFACTURER = set_device_attribute("manufacturer", "label", "Maker")
+RENAME_TAG_DESCRIPTION_TO_SUMMARY = rename_element(kind=TAG, section=ATTRIBUTES, name="description", new_name="summary")
+
+MOVED_NAME_CASES: list[PlanCase] = [
+    PlanCase(
+        name="property_of_an_attribute_that_the_default_branch_renamed",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[LABEL_MANUFACTURER]],
+        default_on_branch=[applied(RENAME_MANUFACTURER_TO_VENDOR)],
+        branch_on_default=[applied(set_device_attribute("vendor", "label", "Maker"))],
+    ),
+    PlanCase(
+        name="property_of_an_attribute_that_the_branch_renamed",
+        default_branch_changes=[[LABEL_MANUFACTURER]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        default_on_branch=[applied(set_device_attribute("vendor", "label", "Maker"))],
+        branch_on_default=[applied(RENAME_MANUFACTURER_TO_VENDOR)],
+    ),
+    PlanCase(
+        name="attribute_that_the_default_branch_renamed_on_a_kind_that_the_branch_renamed",
+        default_branch_changes=[[RENAME_TAG_DESCRIPTION_TO_SUMMARY]],
+        branch_changes=[
+            [RENAME_TAG_TO_LABEL],
+            [
+                set_element_property(
+                    kind=LABEL, section=ATTRIBUTES, name="description", property_name="label", value="Summary"
+                )
+            ],
+        ],
+        default_on_branch=[
+            applied(rename_element(kind=LABEL, section=ATTRIBUTES, name="description", new_name="summary"))
+        ],
+        branch_on_default=[
+            applied(RENAME_TAG_TO_LABEL),
+            applied(
+                set_element_property(
+                    kind=LABEL, section=ATTRIBUTES, name="summary", property_name="label", value="Summary"
+                )
+            ),
+        ],
+    ),
+    PlanCase(
+        name="attribute_that_the_branch_renamed_on_a_kind_that_the_default_branch_renamed",
+        default_branch_changes=[
+            [RENAME_TAG_TO_LABEL],
+            [
+                set_element_property(
+                    kind=LABEL, section=ATTRIBUTES, name="description", property_name="label", value="Summary"
+                )
+            ],
+        ],
+        branch_changes=[[RENAME_TAG_DESCRIPTION_TO_SUMMARY]],
+        default_on_branch=[
+            applied(RENAME_TAG_TO_LABEL),
+            applied(
+                set_element_property(
+                    kind=LABEL, section=ATTRIBUTES, name="summary", property_name="label", value="Summary"
+                )
+            ),
+        ],
+        branch_on_default=[
+            applied(rename_element(kind=LABEL, section=ATTRIBUTES, name="description", new_name="summary"))
+        ],
+    ),
+]
+
+DEFAULT_BRANCH_LABEL = set_device_attribute("manufacturer", "label", "Vendor")
+BRANCH_LABEL = set_device_attribute("manufacturer", "label", "Maker")
+MANUFACTURER_LABEL_CONFLICT_REFUSAL = (
+    "The conflict on the property 'label' of the attribute 'manufacturer' of TestingDevice is not resolved."
+)
+
+
+def manufacturer_label_conflict(selected: ConflictSide | None) -> SchemaPropertyResolution:
+    return SchemaPropertyResolution(
+        element=attribute_key(DEVICE, "manufacturer"), property_name="label", selected=selected
+    )
+
+
+CONFLICT_CASES: list[PlanCase] = [
+    PlanCase(
+        name="conflict_resolved_for_the_default_branch",
+        default_branch_changes=[[DEFAULT_BRANCH_LABEL]],
+        branch_changes=[[BRANCH_LABEL]],
+        resolutions=(manufacturer_label_conflict(ConflictSide.DEFAULT_BRANCH),),
+        default_on_branch=[applied(DEFAULT_BRANCH_LABEL)],
+        branch_on_default=[left_out(SchemaChangeLeftOutReason.CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="conflict_resolved_for_the_branch",
+        default_branch_changes=[[DEFAULT_BRANCH_LABEL]],
+        branch_changes=[[BRANCH_LABEL]],
+        resolutions=(manufacturer_label_conflict(ConflictSide.BRANCH),),
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.CONFLICT_RESOLVED_FOR_BRANCH)],
+        branch_on_default=[applied(BRANCH_LABEL)],
+    ),
+    PlanCase(
+        name="conflict_on_the_property_that_holds_the_property_of_each_operation",
+        default_branch_changes=[[set_device_attribute("manufacturer", "parameters.max_length", 40)]],
+        branch_changes=[[set_device_attribute("manufacturer", "parameters.max_length", 60)]],
+        resolutions=(
+            SchemaPropertyResolution(
+                element=attribute_key(DEVICE, "manufacturer"), property_name="parameters", selected=ConflictSide.BRANCH
+            ),
+        ),
+        default_on_branch=[left_out(SchemaChangeLeftOutReason.CONFLICT_RESOLVED_FOR_BRANCH)],
+        branch_on_default=[applied(set_device_attribute("manufacturer", "parameters.max_length", 60))],
+    ),
+    PlanCase(
+        name="conflict_that_is_not_resolved",
+        default_branch_changes=[[DEFAULT_BRANCH_LABEL], [LABEL_HEIGHT]],
+        branch_changes=[[BRANCH_LABEL], [LABEL_WEIGHT]],
+        resolutions=(manufacturer_label_conflict(None),),
+        default_on_branch=[
+            StepSummary(
+                operations=[DEFAULT_BRANCH_LABEL],
+                operation_positions=[0],
+                refusal=MANUFACTURER_LABEL_CONFLICT_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_HEIGHT], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[BRANCH_LABEL], operation_positions=[0], refusal=MANUFACTURER_LABEL_CONFLICT_REFUSAL
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="conflict_on_a_property_that_no_operation_names",
+        default_branch_changes=[[DEFAULT_BRANCH_LABEL]],
+        branch_changes=[[LABEL_HEIGHT]],
+        resolutions=(
+            SchemaPropertyResolution(element=kind_key(INTERFACE), property_name="used_by", selected=None),
+            SchemaPropertyResolution(
+                element=attribute_key(DEVICE, "manufacturer"), property_name="description", selected=None
+            ),
+        ),
+        default_on_branch=[applied(DEFAULT_BRANCH_LABEL)],
+        branch_on_default=[applied(LABEL_HEIGHT)],
+    ),
+]
+
+COUNTER = add_element(
+    kind=TAG,
+    section=ATTRIBUTES,
+    definition={
+        "name": "counter",
+        "kind": "NumberPool",
+        "read_only": True,
+        "parameters": {"start_range": 1, "end_range": 100},
+    },
+)
+
+NUMBER_POOL_CASES: list[PlanCase] = [
+    PlanCase(
+        name="number_pool_attribute_added_on_the_branch_to_a_kind_that_the_default_branch_renamed",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[LABEL_HEIGHT], [COUNTER], [LABEL_WEIGHT]],
+        default_on_branch=[applied(RENAME_TAG_TO_MARKER)],
+        branch_on_default=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[COUNTER.model_copy(update={"kind": MARKER})],
+                operation_positions=[0],
+                refusal=(
+                    "The branch adds the NumberPool attribute 'counter' to the kind TestingTag, which the default "
+                    "branch renamed to TestingMarker; rebase the branch."
+                ),
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="number_pool_attribute_added_on_the_default_branch_to_a_kind_that_the_branch_renamed",
+        default_branch_changes=[[LABEL_HEIGHT], [COUNTER], [LABEL_WEIGHT]],
+        branch_changes=[[RENAME_TAG_TO_LABEL]],
+        default_on_branch=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[COUNTER.model_copy(update={"kind": LABEL})],
+                operation_positions=[0],
+                refusal=(
+                    "The default branch adds the NumberPool attribute 'counter' to the kind TestingTag, which the "
+                    "branch renamed to TestingLabel; rebase the branch."
+                ),
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[applied(RENAME_TAG_TO_LABEL)],
+    ),
+    PlanCase(
+        name="number_pool_attribute_added_on_the_branch_to_a_kind_that_no_side_renamed",
+        default_branch_changes=[[LABEL_TAG_DESCRIPTION]],
+        branch_changes=[[COUNTER]],
+        default_on_branch=[applied(LABEL_TAG_DESCRIPTION)],
+        branch_on_default=[applied(COUNTER)],
+    ),
+    PlanCase(
+        name="number_pool_attribute_added_on_the_default_branch_to_a_kind_that_no_side_renamed",
+        default_branch_changes=[[COUNTER]],
+        branch_changes=[[LABEL_TAG_DESCRIPTION]],
+        default_on_branch=[applied(COUNTER)],
+        branch_on_default=[applied(LABEL_TAG_DESCRIPTION)],
+    ),
+]
+
+PLAN_CASES: list[PlanCase] = [
+    *REMOVAL_CASES,
+    *ADDITION_CASES,
+    *RENAME_CASES,
+    *MOVED_NAME_CASES,
+    *CONFLICT_CASES,
+    *NUMBER_POOL_CASES,
+]
+
+
+def plan_case(*, base_schema: SchemaBranch, case: PlanCase) -> SchemaReplayPlan:
+    sides = build_sides(
+        base_schema=base_schema,
+        default_branch_changes=case.default_branch_changes,
+        branch_changes=case.branch_changes,
+    )
+    return plan_sides(sides, SchemaConflictResolutions(resolutions=case.resolutions))
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PLAN_CASES])
+def test_steps_of_each_direction(test_case: PlanCase, equivalence_base_schema: SchemaBranch) -> None:
+    plan = plan_case(base_schema=equivalence_base_schema, case=test_case)
+
+    assert summarize_steps(plan.default_on_branch) == test_case.default_on_branch
+    assert summarize_steps(plan.branch_on_default) == test_case.branch_on_default
+
+
+def _reasons_of(cases: Sequence[PlanCase]) -> set[SchemaChangeLeftOutReason]:
+    return {
+        reason
+        for case in cases
+        for step in [*case.default_on_branch, *case.branch_on_default]
+        for _, reason in step.left_out
+    }
+
+
+def test_the_cases_leave_an_operation_out_for_every_reason() -> None:
+    assert _reasons_of(PLAN_CASES) == set(SchemaChangeLeftOutReason)
+    assert len(SchemaChangeLeftOutReason) == 13
+
+
+def test_each_step_holds_its_schema_change_its_direction_and_the_stored_operation_that_it_leaves_out(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[LABEL_WEIGHT, LABEL_HEIGHT], [REMOVE_WEIGHT]],
+    )
+
+    plan = plan_sides(sides)
+
+    assert [(step.direction, step.schema_change) for step in plan.default_on_branch] == [
+        (DEFAULT_ON_BRANCH, sides.default_branch_changes[0])
+    ]
+    assert [(step.direction, step.schema_change) for step in plan.branch_on_default] == [
+        (BRANCH_ON_DEFAULT, sides.branch_changes[0]),
+        (BRANCH_ON_DEFAULT, sides.branch_changes[1]),
+    ]
+    first_step, second_step = plan.branch_on_default
+    assert [(item.position, item.operation) for item in first_step.left_out] == [(0, LABEL_WEIGHT)]
+    assert [(item.position, item.operation) for item in second_step.left_out] == [(0, REMOVE_WEIGHT)]
+
+
+@dataclass(frozen=True)
+class FinalSchemaCase:
+    name: str
+    default_branch_changes: list[list[SchemaOperation]]
+    branch_changes: list[list[SchemaOperation]]
+    device_attribute_kinds: dict[str, str]
+    """The kind of each of these attributes of the device in the schema after the last step on the default branch."""
+
+    absent_device_attributes: list[str] = field(default_factory=list)
+
+
+FINAL_SCHEMA_CASES: list[FinalSchemaCase] = [
+    FinalSchemaCase(
+        name="attribute_removed_then_added_on_the_branch_ends_as_the_addition_defines_it",
+        default_branch_changes=[],
+        branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
+        device_attribute_kinds={"weight": "Text"},
+    ),
+    FinalSchemaCase(
+        name="attribute_renamed_on_the_branch_before_its_name_is_added_ends_as_two_attributes",
+        default_branch_changes=[],
+        branch_changes=[[RENAME_WEIGHT_TO_MASS], [WEIGHT_TEXT]],
+        device_attribute_kinds={"mass": "Number", "weight": "Text"},
+    ),
+    FinalSchemaCase(
+        name="attribute_added_and_removed_on_the_branch_leaves_the_attribute_of_the_default_branch",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG], [REMOVE_ASSET_TAG]],
+        device_attribute_kinds={"asset_tag": "Text"},
+    ),
+    FinalSchemaCase(
+        name="attribute_renamed_on_the_branch_to_a_new_name_is_added_beside_the_attribute_of_the_default_branch",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
+        device_attribute_kinds={"asset_tag": "Text", "tag": "Number"},
+    ),
+    FinalSchemaCase(
+        name="attribute_changed_on_the_branch_to_the_definition_of_the_default_branch_stays_as_it_is",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [ASSET_TAG_KIND_TEXT]],
+        device_attribute_kinds={"asset_tag": "Text"},
+        absent_device_attributes=["tag"],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FINAL_SCHEMA_CASES])
+def test_final_schema_is_the_schema_after_the_last_step_on_the_default_branch(
+    test_case: FinalSchemaCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=test_case.default_branch_changes,
+        branch_changes=test_case.branch_changes,
+    )
+
+    plan = plan_sides(sides)
+
+    assert plan.refusals == []
+    assert plan.final_schema is not None
+    device = plan.final_schema.get(name=DEVICE, duplicate=False)
+    kinds = {attribute.name: attribute.kind for attribute in device.attributes}
+    assert {name: kinds.get(name) for name in test_case.device_attribute_kinds} == test_case.device_attribute_kinds
+    assert [name for name in test_case.absent_device_attributes if name in kinds] == []
+
+
+def test_attribute_added_under_its_last_name_takes_the_later_changes_and_the_other_attribute_keeps_its_definition(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
+    )
+
+    plan = plan_sides(sides)
+
+    assert plan.final_schema is not None
+    device = plan.final_schema.get(name=DEVICE, duplicate=False)
+    tag = device.get_attribute(name="tag")
+    asset_tag = device.get_attribute(name="asset_tag")
+    assert (tag.kind, tag.label, tag.description) == ("Number", "Tag", "The tag of the device")
+    assert (asset_tag.kind, asset_tag.label, asset_tag.description) == ("Text", "Asset Tag", None)
+
+
+def test_final_schema_is_the_schema_of_the_default_branch_when_the_branch_has_no_schema_change(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[[LABEL_HEIGHT]], branch_changes=[])
+
+    plan = plan_sides(sides)
+
+    assert plan.branch_on_default == ()
+    assert plan.final_schema is sides.default_branch_schema
+
+
+def test_refused_plan_lists_its_refused_steps_and_holds_no_final_schema(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[LABEL_HEIGHT], [RENAME_MANUFACTURER_TO_MAKER], [LABEL_WEIGHT]],
+    )
+
+    plan = plan_sides(sides)
+
+    assert plan.refusals == [plan.default_on_branch[0], plan.branch_on_default[1]]
+    assert [step.refusal for step in plan.refusals] == [
+        MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL,
+        MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL,
+    ]
+    assert plan.final_schema is None
+    assert [step.candidate is None for step in plan.branch_on_default] == [False, True, True]
+
+
+@dataclass(frozen=True)
+class InstanceValueCase:
+    name: str
+    addition: SchemaOperation
+    attribute_name: str
+    default_branch_values: dict[str, str | int]
+    branch_values: dict[str, str | int]
+    """The values that each side holds on the attribute it added, set after its schema change was applied."""
+
+
+INSTANCE_VALUE_CASES: list[InstanceValueCase] = [
+    InstanceValueCase(
+        name="order_weight",
+        addition=ASSET_TAG_TEXT,
+        attribute_name="asset_tag",
+        default_branch_values={"order_weight": 7000},
+        branch_values={"order_weight": 9000},
+    ),
+    InstanceValueCase(
+        name="id",
+        addition=ASSET_TAG_TEXT,
+        attribute_name="asset_tag",
+        default_branch_values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d31"},
+        branch_values={"id": "18a6f4c2-6f0b-4b6e-9d3a-0c5e7a1b2d32"},
+    ),
+]
+
+
+def _with_attribute_values(
+    *, schema: SchemaBranch, kind: str, attribute_name: str, values: dict[str, str | int]
+) -> SchemaBranch:
+    """Return a copy of a schema, with a cache of its own, whose attribute holds these values."""
+    copy = schema.duplicate_with_own_cache(name=schema.name)
+    node = copy.get(name=kind, duplicate=True)
+    attribute = node.get_attribute(name=attribute_name)
+    for name, value in values.items():
+        setattr(attribute, name, value)
+    copy.set(name=kind, schema=node)
+    return copy
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in INSTANCE_VALUE_CASES])
+def test_attribute_added_on_both_sides_that_differs_only_by_a_value_of_its_side_is_left_out(
+    test_case: InstanceValueCase, equivalence_base_schema: SchemaBranch
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[test_case.addition]],
+        branch_changes=[[test_case.addition]],
+    )
+    default_branch_schema = _with_attribute_values(
+        schema=sides.default_branch_schema,
+        kind=DEVICE,
+        attribute_name=test_case.attribute_name,
+        values=test_case.default_branch_values,
+    )
+    branch_schema = _with_attribute_values(
+        schema=sides.branch_schema,
+        kind=DEVICE,
+        attribute_name=test_case.attribute_name,
+        values=test_case.branch_values,
+    )
+    default_branch_attribute = default_branch_schema.get(name=DEVICE, duplicate=False).get_attribute(
+        name=test_case.attribute_name
+    )
+    branch_attribute = branch_schema.get(name=DEVICE, duplicate=False).get_attribute(name=test_case.attribute_name)
+    assert {name: getattr(default_branch_attribute, name) for name in test_case.default_branch_values} == (
+        test_case.default_branch_values
+    )
+    assert {name: getattr(branch_attribute, name) for name in test_case.branch_values} == test_case.branch_values
+
+    plan = build_schema_replay_planner().plan(
+        ancestor_schema=sides.base_schema,
+        default_branch_schema=default_branch_schema,
+        branch_schema=branch_schema,
+        default_branch_changes=sides.default_branch_changes,
+        branch_changes=sides.branch_changes,
+        resolutions=NO_CONFLICT,
+    )
+
+    assert summarize_steps(plan.default_on_branch) == [left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)]
+    assert summarize_steps(plan.branch_on_default) == [
+        left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)
+    ]
+
+
+def _with_number_pool_id(*, schema: SchemaBranch, number_pool_id: str) -> SchemaBranch:
+    copy = schema.duplicate_with_own_cache(name=schema.name)
+    node = copy.get(name=TAG, duplicate=True)
+    parameters = node.get_attribute(name="counter").parameters
+    assert isinstance(parameters, NumberPoolParameters)
+    parameters.number_pool_id = number_pool_id
+    copy.set(name=TAG, schema=node)
+    return copy
+
+
+def _number_pool_id(schema: SchemaBranch) -> str | None:
+    parameters = schema.get(name=TAG, duplicate=False).get_attribute(name="counter").parameters
+    assert isinstance(parameters, NumberPoolParameters)
+    return parameters.number_pool_id
+
+
+def test_number_pool_attribute_added_on_both_sides_that_differs_only_by_its_number_pool_is_left_out(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema, default_branch_changes=[[COUNTER]], branch_changes=[[COUNTER]]
+    )
+    default_branch_schema = _with_number_pool_id(
+        schema=sides.default_branch_schema, number_pool_id="5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
+    )
+    branch_schema = _with_number_pool_id(
+        schema=sides.branch_schema, number_pool_id="5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
+    )
+    assert _number_pool_id(default_branch_schema) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d61"
+    assert _number_pool_id(branch_schema) == "5d0c1b7e-2a4f-4c8b-9e6d-3f1a2b4c5d62"
+
+    plan = build_schema_replay_planner().plan(
+        ancestor_schema=sides.base_schema,
+        default_branch_schema=default_branch_schema,
+        branch_schema=branch_schema,
+        default_branch_changes=sides.default_branch_changes,
+        branch_changes=sides.branch_changes,
+        resolutions=NO_CONFLICT,
+    )
+
+    assert summarize_steps(plan.default_on_branch) == [left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)]
+    assert summarize_steps(plan.branch_on_default) == [
+        left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)
+    ]
+
+
+def test_step_with_no_operation_to_apply_holds_the_schema_before_it_with_an_empty_difference(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[LABEL_HEIGHT], [REMOVE_WEIGHT], [LABEL_TAG_DESCRIPTION]],
+    )
+
+    plan = plan_sides(sides)
+
+    first_step, second_step, third_step = plan.branch_on_default
+    assert first_step.candidate is not None
+    assert second_step.candidate is not None
+    assert third_step.candidate is not None
+    assert (second_step.operations, second_step.operation_positions) == ((), ())
+    assert second_step.candidate.operations == []
+    assert second_step.candidate.validation.diff.all == []
+    assert (second_step.candidate.validation.migrations, second_step.candidate.validation.constraints) == ([], [])
+    assert second_step.candidate.schema.get_hash() == first_step.candidate.schema.get_hash()
+    assert plan.final_schema is third_step.candidate.schema
+    assert plan.final_schema.get(name=TAG, duplicate=False).get_attribute(name="description").label == "Summary"
+    assert plan.final_schema.get(name=DEVICE, duplicate=False).get_attribute(name="height").label == "Rack units"
+
+
+def test_first_step_with_no_operation_to_apply_holds_the_schema_of_the_target_side(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema, default_branch_changes=[[REMOVE_WEIGHT]], branch_changes=[[REMOVE_WEIGHT]]
+    )
+
+    plan = plan_sides(sides)
+
+    (default_on_branch_step,) = plan.default_on_branch
+    (branch_on_default_step,) = plan.branch_on_default
+    assert default_on_branch_step.candidate is not None
+    assert branch_on_default_step.candidate is not None
+    assert default_on_branch_step.candidate.schema.get_hash() == sides.branch_schema.get_hash()
+    assert branch_on_default_step.candidate.schema.get_hash() == sides.default_branch_schema.get_hash()
+
+
+MAKE_MANUFACTURER_BRANCH_AGNOSTIC = set_device_attribute("manufacturer", "branch", "agnostic")
+
+
+@dataclass(frozen=True)
+class UpdateSupportCase:
+    name: str
+    source: SchemaChangeSource
+    refusal: str | None
+    enforce_update_support: bool | None
+    """What the validation of the candidate holds; `None` when the step has no candidate."""
+
+
+UPDATE_SUPPORT_CASES: list[UpdateSupportCase] = [
+    UpdateSupportCase(
+        name="core_schema_update_is_checked_without_update_support",
+        source=SchemaChangeSource.CORE_SCHEMA_UPDATE,
+        refusal=None,
+        enforce_update_support=False,
+    ),
+    UpdateSupportCase(
+        name="user_schema_change_is_refused",
+        source=SchemaChangeSource.USER,
+        refusal="'not_supported': TestingDevice manufacturer None",
+        enforce_update_support=None,
+    ),
+    UpdateSupportCase(
+        name="upgrade_schema_change_is_refused",
+        source=SchemaChangeSource.UPGRADE,
+        refusal="'not_supported': TestingDevice manufacturer None",
+        enforce_update_support=None,
+    ),
+]
+
+
+@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UPDATE_SUPPORT_CASES])
+def test_change_of_a_property_without_update_support(
+    test_case: UpdateSupportCase, direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
+) -> None:
+    schema_change = stored_schema_change(
+        version=1, operations=[MAKE_MANUFACTURER_BRANCH_AGNOSTIC], source=test_case.source
+    )
+    changed_schema = schema_after(schema=equivalence_base_schema, schema_changes=[schema_change])
+    is_default_on_branch = direction == DEFAULT_ON_BRANCH
+
+    plan = build_schema_replay_planner().plan(
+        ancestor_schema=equivalence_base_schema,
+        default_branch_schema=changed_schema if is_default_on_branch else equivalence_base_schema,
+        branch_schema=equivalence_base_schema if is_default_on_branch else changed_schema,
+        default_branch_changes=[schema_change] if is_default_on_branch else [],
+        branch_changes=[] if is_default_on_branch else [schema_change],
+        resolutions=NO_CONFLICT,
+    )
+
+    (step,) = plan.default_on_branch if is_default_on_branch else plan.branch_on_default
+    assert step.refusal == test_case.refusal
+    assert (None if step.candidate is None else step.candidate.validation.enforce_update_support) == (
+        test_case.enforce_update_support
+    )
+    assert summarize_steps([step]) == [
+        StepSummary(operations=[MAKE_MANUFACTURER_BRANCH_AGNOSTIC], operation_positions=[0], refusal=test_case.refusal)
+    ]
+
+
+MANUFACTURER_MAX_LENGTH = (
+    "attribute.parameters.max_length.update",
+    "schema/TestingDevice/manufacturer/parameters.max_length",
+)
+PART_NUMBER_UNIQUE = ("attribute.unique.update", "schema/TestingDevice/part_number/unique")
+DEVICE_UNIQUENESS_CONSTRAINTS = ("node.uniqueness_constraints.update", "schema/TestingDevice/uniqueness_constraints")
+PART_NUMBER_RENAME = ("attribute.name.update", "schema/TestingDevice/pn/name")
+
+
+@dataclass(frozen=True)
+class ReplacedConstraintsCase:
+    name: str
+    schema_changes: list[list[SchemaOperation]]
+    constraints: list[list[tuple[str, str]]]
+    """The name and the schema path of each constraint of each step, sorted."""
+
+    replaced_constraints: list[list[tuple[str, str]]]
+    """The name and the schema path of each constraint of each step that a later step replaces, sorted."""
+
+
+REPLACED_CONSTRAINTS_CASES: list[ReplacedConstraintsCase] = [
+    ReplacedConstraintsCase(
+        name="max_length_set_twice",
+        schema_changes=[
+            [set_device_attribute("manufacturer", "parameters.max_length", 10)],
+            [set_device_attribute("manufacturer", "parameters.max_length", 50)],
+        ],
+        constraints=[[MANUFACTURER_MAX_LENGTH], [MANUFACTURER_MAX_LENGTH]],
+        replaced_constraints=[[MANUFACTURER_MAX_LENGTH], []],
+    ),
+    ReplacedConstraintsCase(
+        name="attribute_made_unique_then_renamed",
+        schema_changes=[
+            [
+                set_device_attribute("part_number", "unique", True),
+                set_device_attribute("manufacturer", "parameters.max_length", 20),
+            ],
+            [rename_device_attribute("part_number", "pn")],
+        ],
+        constraints=[
+            [MANUFACTURER_MAX_LENGTH, PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS],
+            [PART_NUMBER_RENAME, DEVICE_UNIQUENESS_CONSTRAINTS],
+        ],
+        replaced_constraints=[[PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS], []],
+    ),
+    ReplacedConstraintsCase(
+        name="attribute_made_unique_then_not_unique",
+        schema_changes=[
+            [set_device_attribute("part_number", "unique", True)],
+            [
+                set_device_attribute("part_number", "unique", False),
+                set_kind_property(kind=DEVICE, property_name="uniqueness_constraints", value=[["name__value"]]),
+            ],
+        ],
+        constraints=[
+            [PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS],
+            [PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS],
+        ],
+        replaced_constraints=[[PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS], []],
+    ),
+    ReplacedConstraintsCase(
+        name="attribute_made_unique_then_removed",
+        schema_changes=[
+            [set_device_attribute("part_number", "unique", True)],
+            [LABEL_HEIGHT],
+            [remove_device_attribute("part_number")],
+        ],
+        constraints=[
+            [PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS],
+            [],
+            [("node.attribute.remove", "schema/TestingDevice/part_number"), DEVICE_UNIQUENESS_CONSTRAINTS],
+        ],
+        replaced_constraints=[[PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS], [], []],
+    ),
+    ReplacedConstraintsCase(
+        name="attribute_made_unique_then_given_a_label",
+        schema_changes=[
+            [set_device_attribute("part_number", "unique", True)],
+            [set_device_attribute("part_number", "label", "Part")],
+        ],
+        constraints=[[PART_NUMBER_UNIQUE, DEVICE_UNIQUENESS_CONSTRAINTS], []],
+        replaced_constraints=[[], []],
+    ),
+    ReplacedConstraintsCase(
+        name="constraint_of_a_kind_that_a_later_step_removes",
+        schema_changes=[
+            [
+                set_element_property(
+                    kind=TAG, section=ATTRIBUTES, name="description", property_name="parameters.max_length", value=10
+                )
+            ],
+            [REMOVE_TAG],
+        ],
+        constraints=[
+            [("attribute.parameters.max_length.update", "schema/TestingTag/description/parameters.max_length")],
+            [],
+        ],
+        replaced_constraints=[
+            [("attribute.parameters.max_length.update", "schema/TestingTag/description/parameters.max_length")],
+            [],
+        ],
+    ),
+    ReplacedConstraintsCase(
+        name="constraint_of_a_kind_that_a_later_step_renames",
+        schema_changes=[
+            [
+                set_element_property(
+                    kind=TAG, section=ATTRIBUTES, name="description", property_name="parameters.max_length", value=10
+                )
+            ],
+            [RENAME_TAG_TO_LABEL],
+        ],
+        constraints=[
+            [("attribute.parameters.max_length.update", "schema/TestingTag/description/parameters.max_length")],
+            [("node.name.update", "schema/TestingLabel/name")],
+        ],
+        replaced_constraints=[
+            [("attribute.parameters.max_length.update", "schema/TestingTag/description/parameters.max_length")],
+            [],
+        ],
+    ),
+]
+
+
+def _constraints_of(step: PlannedStep, *, replaced_only: bool) -> list[tuple[str, str]]:
+    assert step.candidate is not None
+    return sorted(
+        (constraint.constraint_name, constraint.path.get_path())
+        for constraint in step.candidate.validation.constraints
+        if not replaced_only or constraint.path in step.replaced_constraints
+    )
+
+
+@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REPLACED_CONSTRAINTS_CASES])
+def test_constraints_that_a_later_step_of_the_same_direction_replaces(
+    test_case: ReplacedConstraintsCase, direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
+) -> None:
+    is_default_on_branch = direction == DEFAULT_ON_BRANCH
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=test_case.schema_changes if is_default_on_branch else [],
+        branch_changes=[] if is_default_on_branch else test_case.schema_changes,
+    )
+
+    plan = plan_sides(sides)
+
+    steps = plan.default_on_branch if is_default_on_branch else plan.branch_on_default
+    assert [step.refusal for step in steps] == [None] * len(test_case.schema_changes)
+    assert [_constraints_of(step, replaced_only=False) for step in steps] == [
+        sorted(constraints) for constraints in test_case.constraints
+    ]
+    assert [_constraints_of(step, replaced_only=True) for step in steps] == [
+        sorted(constraints) for constraints in test_case.replaced_constraints
+    ]
+    assert [len(step.replaced_constraints) for step in steps] == [
+        len(constraints) for constraints in test_case.replaced_constraints
+    ]
+
+
+@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
+def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
+    direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ASSET_TAG_TEXT]],
+        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ASSET_TAG_TEXT, LABEL_HEIGHT]],
+    )
+    plan = plan_sides(sides)
+    is_default_on_branch = direction == DEFAULT_ON_BRANCH
+
+    steps = build_schema_replay_planner().plan_direction(
+        direction=direction,
+        saves_schema=not is_default_on_branch,
+        base_schema=sides.base_schema,
+        target_schema=sides.branch_schema if is_default_on_branch else sides.default_branch_schema,
+        target_changes=sides.branch_changes if is_default_on_branch else sides.default_branch_changes,
+        changes=sides.default_branch_changes if is_default_on_branch else sides.branch_changes,
+        resolutions=NO_CONFLICT,
+    )
+
+    planned = plan.default_on_branch if is_default_on_branch else plan.branch_on_default
+    assert summarize_steps(steps) == summarize_steps(planned)
+    assert [(step.direction, step.schema_change) for step in steps] == [
+        (step.direction, step.schema_change) for step in planned
+    ]
+    assert [step.candidate is not None for step in steps] == [True, True]
+    assert [step.candidate.schema.get_hash() for step in steps if step.candidate is not None] == [
+        step.candidate.schema.get_hash() for step in planned if step.candidate is not None
+    ]
+
+
+def test_only_the_steps_on_the_default_branch_save_the_schema(equivalence_base_schema: SchemaBranch) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ASSET_TAG_TEXT]],
+        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ASSET_TAG_TEXT, LABEL_HEIGHT]],
+    )
+
+    plan = plan_sides(sides)
+
+    assert summarize_steps(plan.default_on_branch) == [
+        StepSummary(
+            operations=[RENAME_MANUFACTURER_TO_VENDOR],
+            operation_positions=[1],
+            left_out=[(0, SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH)],
+        ),
+        left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH),
+    ]
+    assert summarize_steps(plan.branch_on_default) == [
+        StepSummary(
+            operations=[set_device_attribute("vendor", "label", "Maker")],
+            operation_positions=[1],
+            left_out=[(0, SchemaChangeLeftOutReason.REMOVED_ON_DEFAULT_BRANCH)],
+        ),
+        StepSummary(
+            operations=[LABEL_HEIGHT],
+            operation_positions=[2],
+            left_out=[
+                (0, SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH),
+                (1, SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+            ],
+        ),
+    ]
+    assert [step.saves_schema for step in plan.default_on_branch] == [False, False]
+    assert [step.saves_schema for step in plan.branch_on_default] == [True, True]
+
+
+def test_schema_change_planned_directly_on_a_schema_applies_every_operation(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    default_branch_schema = schema_after(
+        schema=equivalence_base_schema,
+        schema_changes=[stored_schema_change(version=1, operations=[RENAME_MANUFACTURER_TO_VENDOR])],
+    )
+    schema_change = stored_schema_change(
+        version=2,
+        operations=[set_device_attribute("vendor", "label", "Maker"), ASSET_TAG_TEXT, REMOVE_WEIGHT],
+    )
+
+    steps = build_schema_replay_planner().plan_direction(
+        direction=SchemaChangeStepDirection.DIRECT,
+        saves_schema=True,
+        base_schema=default_branch_schema,
+        target_schema=default_branch_schema,
+        target_changes=[],
+        changes=[schema_change],
+        resolutions=NO_CONFLICT,
+    )
+
+    assert summarize_steps(steps) == [
+        applied(set_device_attribute("vendor", "label", "Maker"), ASSET_TAG_TEXT, REMOVE_WEIGHT)
+    ]
+    (step,) = steps
+    assert (step.direction, step.schema_change, step.saves_schema) == (
+        SchemaChangeStepDirection.DIRECT,
+        schema_change,
+        True,
+    )
+    assert step.candidate is not None
+    device = step.candidate.schema.get(name=DEVICE, duplicate=False)
+    assert device.get_attribute(name="vendor").label == "Maker"
+    assert sorted(attribute.name for attribute in device.attributes) == [
+        "airflow",
+        "asset_tag",
+        "height",
+        "name",
+        "part_number",
+        "vendor",
+    ]
+
+
+def test_schema_change_planned_directly_on_a_schema_that_lacks_an_element_it_names_is_refused(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    schema_change = stored_schema_change(
+        version=1, operations=[LABEL_HEIGHT, set_device_attribute("serial", "label", "Serial")]
+    )
+
+    steps = build_schema_replay_planner().plan_direction(
+        direction=SchemaChangeStepDirection.DIRECT,
+        saves_schema=True,
+        base_schema=equivalence_base_schema,
+        target_schema=equivalence_base_schema,
+        target_changes=[],
+        changes=[schema_change],
+        resolutions=NO_CONFLICT,
+    )
+
+    assert summarize_steps(steps) == [
+        StepSummary(
+            operations=[LABEL_HEIGHT, set_device_attribute("serial", "label", "Serial")],
+            operation_positions=[0, 1],
+            refusal=(
+                "Schema operation 1 (element_property) names 'serial' in the attributes of the kind TestingDevice, "
+                "which the schema does not have."
+            ),
+        )
+    ]
+    assert steps[0].candidate is None
+
+
+def test_schema_change_planned_directly_on_a_schema_is_refused_for_a_conflict_without_a_selection(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    schema_change = stored_schema_change(version=1, operations=[BRANCH_LABEL])
+
+    steps = build_schema_replay_planner().plan_direction(
+        direction=SchemaChangeStepDirection.DIRECT,
+        saves_schema=True,
+        base_schema=equivalence_base_schema,
+        target_schema=equivalence_base_schema,
+        target_changes=[],
+        changes=[schema_change],
+        resolutions=SchemaConflictResolutions(resolutions=(manufacturer_label_conflict(None),)),
+    )
+
+    assert summarize_steps(steps) == [
+        StepSummary(operations=[BRANCH_LABEL], operation_positions=[0], refusal=MANUFACTURER_LABEL_CONFLICT_REFUSAL)
+    ]
+
+
+def test_steps_follow_the_versions_of_the_schema_changes_whatever_their_order(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[],
+        branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [RENAME_MAKER_TO_VENDOR]],
+    )
+
+    steps = build_schema_replay_planner().plan_direction(
+        direction=BRANCH_ON_DEFAULT,
+        saves_schema=True,
+        base_schema=sides.base_schema,
+        target_schema=sides.default_branch_schema,
+        target_changes=[],
+        changes=list(reversed(sides.branch_changes)),
+        resolutions=NO_CONFLICT,
+    )
+
+    assert [step.schema_change.version for step in steps] == [BRANCH_FIRST_VERSION, BRANCH_FIRST_VERSION + 1]
+    assert summarize_steps(steps) == [applied(RENAME_MANUFACTURER_TO_MAKER), applied(RENAME_MAKER_TO_VENDOR)]
+
+
+def test_causes_of_a_step_that_leaves_out_its_first_operation_name_the_stored_positions(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[REMOVE_WEIGHT, ASSET_TAG_TEXT, set_device_attribute("part_number", "unique", True)]],
+    )
+
+    plan = plan_sides(sides)
+
+    (step,) = plan.branch_on_default
+    assert step.operation_positions == (1, 2)
+    assert step.candidate is not None
+    assert sorted(item_causes(step.candidate.validation), key=lambda item: (item.item_type, item.schema_path)) == [
+        ItemCauses(
+            item_type=ItemType.MIGRATION,
+            name="node.attribute.add",
+            schema_path="schema/TestingDevice/asset_tag",
+            causes=[stated(1)],
+        ),
+        ItemCauses(
+            item_type=ItemType.MIGRATION,
+            name="attribute.unique.update",
+            schema_path="schema/TestingDevice/part_number/unique",
+            causes=[stated(2)],
+        ),
+        ItemCauses(
+            item_type=ItemType.MIGRATION,
+            name="node.uniqueness_constraints.update",
+            schema_path="schema/TestingDevice/uniqueness_constraints",
+            causes=[derived(2)],
+        ),
+        ItemCauses(
+            item_type=ItemType.VALIDATION,
+            name="node.attribute.add",
+            schema_path="schema/TestingDevice/asset_tag",
+            causes=[stated(1)],
+        ),
+        ItemCauses(
+            item_type=ItemType.VALIDATION,
+            name="attribute.unique.update",
+            schema_path="schema/TestingDevice/part_number/unique",
+            causes=[stated(2)],
+        ),
+        ItemCauses(
+            item_type=ItemType.VALIDATION,
+            name="node.uniqueness_constraints.update",
+            schema_path="schema/TestingDevice/uniqueness_constraints",
+            causes=[derived(2)],
+        ),
+    ]
+
+
+def test_planning_changes_none_of_the_schemas_it_receives(equivalence_base_schema: SchemaBranch) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[ASSET_TAG_TEXT, RENAME_TAG_TO_MARKER, ADD_RACK], [REMOVE_WEIGHT]],
+        branch_changes=[
+            [ASSET_TAG_NUMBER, LABEL_WEIGHT, ADD_RACK],
+            [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG],
+            [REMOVE_WEIGHT, LABEL_TAG_DESCRIPTION],
+        ],
+    )
+    schemas = [sides.base_schema, sides.default_branch_schema, sides.branch_schema]
+    hashes_before = [schema.get_hash() for schema in schemas]
+    kinds_before = [schema.to_dict() for schema in schemas]
+
+    plan = plan_sides(sides)
+
+    assert [step.refusal for step in [*plan.default_on_branch, *plan.branch_on_default]] == [None] * 5
+    assert [schema.get_hash() for schema in schemas] == hashes_before
+    assert [schema.to_dict() for schema in schemas] == kinds_before
+
+
+def test_planned_step_refuses_a_candidate_together_with_a_refusal(equivalence_base_schema: SchemaBranch) -> None:
+    sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[], branch_changes=[[LABEL_HEIGHT]])
+    (step,) = plan_sides(sides).branch_on_default
+    assert step.candidate is not None
+
+    with pytest.raises(ValueError, match=r"^A planned step with a refusal holds no candidate$"):
+        PlannedStep(
+            direction=step.direction,
+            schema_change=step.schema_change,
+            operations=step.operations,
+            operation_positions=step.operation_positions,
+            left_out=step.left_out,
+            candidate=step.candidate,
+            replaced_constraints=step.replaced_constraints,
+            refusal="The step cannot be applied.",
+            checked=True,
+            saves_schema=step.saves_schema,
+        )
+
+
+def test_planned_step_refuses_a_candidate_on_a_step_that_is_not_checked(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[], branch_changes=[[LABEL_HEIGHT]])
+    (step,) = plan_sides(sides).branch_on_default
+    assert step.candidate is not None
+
+    with pytest.raises(ValueError, match=r"^A planned step that is not checked holds no candidate$"):
+        PlannedStep(
+            direction=step.direction,
+            schema_change=step.schema_change,
+            operations=step.operations,
+            operation_positions=step.operation_positions,
+            left_out=step.left_out,
+            candidate=step.candidate,
+            replaced_constraints=step.replaced_constraints,
+            refusal=None,
+            checked=False,
+            saves_schema=step.saves_schema,
+        )

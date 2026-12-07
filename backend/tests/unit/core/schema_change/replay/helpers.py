@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import (
     SchemaChangeSource,
     SchemaOperationNodeType,
@@ -13,6 +14,7 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.protocols import BranchDiffReader
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
@@ -20,7 +22,10 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage
+    from infrahub.core.schema_change.replay.planner import PlannedStep
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
@@ -99,15 +104,63 @@ def rename_element(*, kind: str, section: SchemaOperationSection, name: str, new
     return set_element_property(kind=kind, section=section, name=name, property_name="name", value=new_name)
 
 
-def stored_schema_change(*, version: int, operations: Sequence[SchemaOperation]) -> StoredSchemaChange:
-    """Return an applied schema change of a user, whose ID and summary are made from its version."""
+def stored_schema_change(
+    *, version: int, operations: Sequence[SchemaOperation], source: SchemaChangeSource = SchemaChangeSource.USER
+) -> StoredSchemaChange:
+    """Return an applied schema change whose ID and summary are made from its version."""
     return StoredSchemaChange(
         schema_change_id=f"schema-change-{version}",
         version=version,
         summary=f"schema_change_{version}",
-        source=SchemaChangeSource.USER,
+        source=source,
         operations=tuple(operations),
     )
+
+
+def side_schema_changes(
+    operations_by_schema_change: Sequence[Sequence[SchemaOperation]], *, first_version: int
+) -> list[StoredSchemaChange]:
+    """Return the applied schema changes of one side that hold these operations, in version order from `first_version`."""
+    return [
+        stored_schema_change(version=version, operations=operations)
+        for version, operations in enumerate(operations_by_schema_change, start=first_version)
+    ]
+
+
+def schema_after(*, schema: SchemaBranch, schema_changes: Sequence[StoredSchemaChange]) -> SchemaBranch:
+    """Return the schema that a side holds after its schema changes; `schema` is unchanged."""
+    applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
+    for schema_change in schema_changes:
+        schema = applier.apply(
+            target_schema=schema, operations=schema_change.operations, default_branch_schema=schema
+        ).schema
+    return schema
+
+
+@dataclass(frozen=True)
+class StepSummary:
+    """What a planned step applies, leaves out and refuses, without its schema change and its candidate."""
+
+    operations: list[SchemaOperation] = field(default_factory=list)
+    operation_positions: list[int] = field(default_factory=list)
+    left_out: list[tuple[int, SchemaChangeLeftOutReason]] = field(default_factory=list)
+    """The stored position and the reason of each operation that the step leaves out."""
+
+    refusal: str | None = None
+    checked: bool = True
+
+
+def summarize_steps(steps: Sequence[PlannedStep]) -> list[StepSummary]:
+    return [
+        StepSummary(
+            operations=list(step.operations),
+            operation_positions=list(step.operation_positions),
+            left_out=[(left_out.position, left_out.reason) for left_out in step.left_out],
+            refusal=step.refusal,
+            checked=step.checked,
+        )
+        for step in steps
+    ]
 
 
 def build_lineage(*operations_by_schema_change: Sequence[SchemaOperation]) -> SchemaNameLineage:
