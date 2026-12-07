@@ -90,6 +90,7 @@ from tests.helpers.git import clone_repository
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.prefect_diagnostics import register_prefect_test_server, timeout_diagnostics_section
 from tests.helpers.schema import SHARED_NUMBER_TICKET, TICKET, load_schema
+from tests.helpers.schema.choices import do_choices_schema
 from tests.helpers.schema_cache import install_processed_core_schema_branch, install_processed_internal_schema_branch
 from tests.helpers.test_client import dummy_async_request
 from tests.helpers.utils import find_available_prefect_port
@@ -1112,65 +1113,6 @@ async def base_dataset_04(
 @pytest.fixture
 async def choices_schema(db: InfrahubDatabase, default_branch: Branch, node_group_schema: None) -> None:
     do_choices_schema(branch=default_branch)
-
-
-@pytest.fixture(scope="class")
-async def choices_schema_scope_class(
-    db: InfrahubDatabase, default_branch_scope_class: Branch, node_group_schema_scope_class: None
-) -> None:
-    do_choices_schema(branch=default_branch_scope_class)
-
-
-def do_choices_schema(branch: Branch) -> None:
-    SCHEMA: dict[str, Any] = {
-        "generics": [
-            {
-                "name": "Choice",
-                "namespace": "Base",
-                "default_filter": "name__value",
-                "display_label": "{{ name__value }} {{ color__value }}",
-                "branch": BranchSupportType.AWARE.value,
-                "attributes": [
-                    {"name": "name", "kind": "Text", "unique": True},
-                    {"name": "color", "kind": "Text", "enum": ["red", "green", "blue"], "optional": True},
-                    {"name": "measuring_system", "kind": "Text", "enum": ["metric"], "optional": True},
-                    {"name": "description", "kind": "Text", "optional": True},
-                    {
-                        "name": "section",
-                        "kind": "Dropdown",
-                        "optional": True,
-                        "choices": [
-                            {"name": "backend", "label": "Backend", "color": ""},
-                            {"name": "frontend", "label": "Frontend", "color": "#0000ff"},
-                        ],
-                    },
-                ],
-            },
-        ],
-        "nodes": [
-            {
-                "name": "Choice",
-                "namespace": "Test",
-                "default_filter": "name__value",
-                "display_label": "{{ name__value }} {{ color__value }}",
-                "branch": BranchSupportType.AWARE.value,
-                "attributes": [
-                    {"name": "status", "kind": "Text", "enum": ["active", "passive"]},
-                    {"name": "comment", "kind": "Text", "optional": True},
-                    {
-                        "name": "temperature_scale",
-                        "kind": "Dropdown",
-                        "optional": True,
-                        "choices": [{"name": "celsius", "label": "Celsius"}],
-                    },
-                ],
-                "inherit_from": ["BaseChoice"],
-            },
-        ],
-    }
-
-    schema = SchemaRoot(**SCHEMA)
-    registry.schema.register_schema(schema=schema, branch=branch.name)
 
 
 @pytest.fixture

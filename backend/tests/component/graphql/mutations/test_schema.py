@@ -24,6 +24,7 @@ from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.graphql import graphql
+from tests.helpers.schema.choices import do_choices_schema
 from tests.helpers.schema_load import lab_node_names, lab_node_schema, load_schema_on_branch, store_the_registry_schema
 from tests.helpers.schema_lock import ActingLockRegistry, SchemaLockAction
 
@@ -735,10 +736,11 @@ async def main_with_stored_schema(
     db: InfrahubDatabase,
     default_permission_backend_scope_class: None,
     default_branch_scope_class: Branch,
-    choices_schema_scope_class: None,
+    node_group_schema_scope_class: None,
     session_admin_scope_class: AccountSession,
 ) -> Branch:
     """The default branch with its whole registry schema stored in the database, as a deployed database holds it."""
+    do_choices_schema(branch=default_branch_scope_class)
     main = registry.get_branch_from_registry(branch=default_branch_scope_class.name)
     await store_the_registry_schema(db=db, branch=main)
     return main
