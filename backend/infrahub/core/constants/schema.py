@@ -36,6 +36,20 @@ MIN_COUNT_PROPERTY = "min_count"
 MAX_COUNT_PROPERTY = "max_count"
 PEER_PROPERTY = "peer"
 CHOICES_PROPERTY = "choices"
+USED_BY_PROPERTY = "used_by"
+RELATIONSHIP_HIERARCHICAL_PROPERTY = "hierarchical"
+
+SCHEMA_KIND_PROPERTIES_NAMING_KINDS = (
+    INHERIT_FROM_PROPERTY,
+    HIERARCHY_PROPERTY,
+    PARENT_PROPERTY,
+    CHILDREN_PROPERTY,
+    USED_BY_PROPERTY,
+)
+"""The properties of a node or a generic whose value names one kind, or lists kinds."""
+
+SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS = (PEER_PROPERTY, RELATIONSHIP_HIERARCHICAL_PROPERTY)
+"""The properties of a relationship whose value names a kind; no property of an attribute names one."""
 
 
 class HierarchySide(InfrahubStringEnum):
