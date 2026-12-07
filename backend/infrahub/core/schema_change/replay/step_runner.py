@@ -175,16 +175,18 @@ class SchemaReplayStepRunner:
         user_id: str,
     ) -> None:
         # The save finds the stored elements from the registry schema, which holds the IDs that the step before it saved.
-        origin_schema = self.schema_manager.get_schema_branch(name=target_branch.name)
+        registry_schema = self.schema_manager.get_schema_branch(name=target_branch.name)
         candidate = self.candidate_builder.from_operations(
-            branch_schema=origin_schema,
+            branch_schema=registry_schema,
             operations=step.operations,
-            default_branch_schema=origin_schema,
+            default_branch_schema=registry_schema,
             enforce_update_support=step.schema_change.source != SchemaChangeSource.CORE_SCHEMA_UPDATE,
             operation_positions=step.operation_positions,
         )
         if candidate.validation.errors:
             raise ValidationError("; ".join(error.to_string() for error in candidate.validation.errors))
+        # A copy, because the save changes the schema of the registry in place and the migrations read the schema from before it.
+        origin_schema = registry_schema.duplicate()
         await self.executor.execute(
             branch=target_branch,
             origin_schema=origin_schema,

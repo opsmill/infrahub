@@ -17,7 +17,7 @@ from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaChangeStepDirection
-from infrahub.core.schema_change.factory import build_schema_replay_planner
+from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_replay_planner
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner, StepRun
@@ -38,6 +38,7 @@ from tests.unit.core.schema_change.replay.helpers import (
     OrderRecordingSchemaChangeApplier,
     RecordingStepRecordStore,
     RecordingStepSchemaUpdateExecutor,
+    RegistryChangingStepSchemaUpdateExecutor,
     add_element,
     remove_element,
     schema_after,
@@ -272,14 +273,53 @@ async def test_step_that_saves_the_schema_builds_its_candidate_on_the_registry_s
         )
     ]
     (update,) = harness.executor.updates
-    assert update.origin_schema is harness.registry_schema
-    assert update.rollback_schema is harness.registry_schema
+    assert update.origin_schema is not harness.registry_schema
+    assert update.origin_schema.get_hash() == harness.registry_schema.get_hash()
+    assert update.rollback_schema is update.origin_schema
     saved_device = update.candidate_schema.get(name=DEVICE, duplicate=False)
     assert saved_device.get_attribute(name="asset_tag").kind == "Text"
     assert saved_device.get_attribute(name="height").label == "Rack units"
     assert step.candidate is not None
     assert step.candidate.schema.get(name=DEVICE, duplicate=False).get_attribute(name="height").label == "Height"
     assert harness.registry_schema.get(name=DEVICE, duplicate=False).get_attribute_or_none(name="asset_tag") is None
+
+
+async def test_step_that_saves_the_schema_compares_its_candidate_with_the_schema_from_before_the_save(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    step = plan_step(schema=equivalence_base_schema, operations=[REMOVE_WEIGHT], saves_schema=True)
+    registry_schema = default_branch_registry_schema(equivalence_base_schema)
+    attribute_names_before = registry_schema.get(name=DEVICE, duplicate=False).attribute_names
+    assert "weight" in attribute_names_before
+    schema_manager = SchemaManager()
+    schema_manager.set_schema_branch(name=DEFAULT_BRANCH_NAME, schema=registry_schema)
+    executor = RegistryChangingStepSchemaUpdateExecutor(order=[], schema_manager=schema_manager)
+    runner = SchemaReplayStepRunner(
+        candidate_builder=build_schema_candidate_builder(),
+        executor=executor,
+        migration_runner=SchemaUpdateMigrationRunner(
+            executor=MigrationExecutor.WORKFLOW, workflow=ExecutionRecordingWorkflow()
+        ),
+        step_records=RecordingStepRecordStore(order=[]),
+        schema_manager=schema_manager,
+    )
+
+    await runner.run(
+        step_id=STEP_ID,
+        step=step,
+        target_branch=Branch(name=DEFAULT_BRANCH_NAME),
+        at=Timestamp(STEP_AT),
+        node_scope=CREATED_NODES,
+        operation_ats=[Timestamp(MERGE_AT)],
+        context=InfrahubContext(
+            branch=BranchContext(name=DEFAULT_BRANCH_NAME),
+            account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID),
+        ),
+        user_id=USER_ID,
+    )
+
+    assert executor.origin_attribute_names_after_the_save == [{DEVICE: attribute_names_before}]
+    assert "weight" not in registry_schema.get(name=DEVICE, duplicate=False).attribute_names
 
 
 async def test_step_that_saves_the_schema_gives_the_save_its_timestamp_its_scope_and_the_earlier_timestamps(

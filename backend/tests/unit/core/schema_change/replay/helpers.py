@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
@@ -378,6 +379,65 @@ class RecordingStepSchemaUpdateExecutor(StepSchemaUpdateExecutor):
         if self.error is not None:
             raise self.error
         return candidate_schema.get_hash()
+
+
+class RegistryChangingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor):
+    """A schema update executor that keeps each call, then writes each changed kind into the schema that the registry holds for the branch.
+
+    The write changes the schema object of the registry in place, as the save of a schema does. After it, the
+    executor keeps the names of the attributes of each changed kind in the origin schema that it was given, which is
+    what a migration of the save reads.
+    """
+
+    def __init__(self, order: list[str], schema_manager: SchemaManager) -> None:
+        super().__init__(order=order)
+        self.schema_manager = schema_manager
+        self.origin_attribute_names_after_the_save: list[dict[str, list[str]]] = []
+        """For each call, the attribute names of each changed kind in the origin schema, read after the write."""
+
+    @override
+    async def execute(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        rollback_schema: SchemaBranch,
+        candidate_schema: SchemaBranch,
+        at: Timestamp,
+        context: InfrahubContext,
+        diff: SchemaDiff,
+        migrations: list[SchemaUpdateMigrationInfo],
+        limit: list[str],
+        user_id: str,
+        manage_rollback: bool,
+        step_id: str,
+        node_scope: MigrationNodeScope,
+        operation_ats: Sequence[Timestamp],
+    ) -> str:
+        schema_hash = await super().execute(
+            branch=branch,
+            origin_schema=origin_schema,
+            rollback_schema=rollback_schema,
+            candidate_schema=candidate_schema,
+            at=at,
+            context=context,
+            diff=diff,
+            migrations=migrations,
+            limit=limit,
+            user_id=user_id,
+            manage_rollback=manage_rollback,
+            step_id=step_id,
+            node_scope=node_scope,
+            operation_ats=operation_ats,
+        )
+        for kind in diff.changed:
+            self.schema_manager.set(
+                name=kind, schema=candidate_schema.get(name=kind, duplicate=False), branch=branch.name
+            )
+        self.origin_attribute_names_after_the_save.append(
+            {kind: origin_schema.get(name=kind, duplicate=False).attribute_names for kind in diff.changed}
+        )
+        return schema_hash
 
 
 class OrderRecordingSchemaChangeApplier(RecordingSchemaChangeApplier):
