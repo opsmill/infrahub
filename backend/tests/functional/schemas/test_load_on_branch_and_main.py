@@ -10,6 +10,7 @@ from infrahub.core.constants import HashableModelState, RelationshipCardinality
 from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.core.schema.definitions.core.artifact import core_artifact_target
 from infrahub.core.schema.definitions.core.lineage import lineage_owner, lineage_source
+from tests.functional.schema_change.shared import merge_refusal
 from tests.helpers.schema import CAR_SCHEMA, SNOW_TICKET_SCHEMA, load_schema
 from tests.helpers.schema.car import CAR
 from tests.helpers.test_app import TestInfrahubApp
@@ -50,22 +51,16 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
         return await client.branch.create(branch_name="duplicated_schema")
 
     @pytest.fixture(scope="class")
-    async def merged_branch(self, client: InfrahubClient) -> BranchData:
-        return await client.branch.create(branch_name="duplicated_schema_merged")
-
-    @pytest.fixture(scope="class")
     async def load_schema_on_branch(
         self,
         client: InfrahubClient,
         load_schema: None,
         car_schema_updated: NodeSchema,
         branch: BranchData,
-        merged_branch: BranchData,
     ) -> None:
         schema_root = SchemaRoot(nodes=[car_schema_updated], version="1.0")
-        for branch_name in (branch.name, merged_branch.name):
-            response = await client.schema.load(schemas=[schema_root.model_dump()], branch=branch_name)
-            assert len(response.errors) == 0, response.errors
+        response = await client.schema.load(schemas=[schema_root.model_dump()], branch=branch.name)
+        assert len(response.errors) == 0, response.errors
 
     @pytest.fixture(scope="class")
     async def load_schema_on_main(
@@ -145,13 +140,13 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
         for expected_err in expected_error_messages:
             assert expected_err in excinfo.value.errors[0]["message"]
 
-    async def test_merge_succeeds_with_duplicates_that_have_the_definition_of_the_default_branch(
+    async def test_merge_is_refused_with_duplicates(
         self,
         client: InfrahubClient,
         default_branch: Branch,
         load_schema_on_branch: None,
         load_schema_on_main: None,
-        merged_branch: BranchData,
+        branch: BranchData,
     ) -> None:
         car_schema_before = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
         field_ids_before = {
@@ -161,9 +156,15 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
         }
         assert len(field_ids_before) == 2
 
-        is_success = await client.branch.merge(branch_name=merged_branch.name)
-        assert is_success
+        messages = await merge_refusal(client, branch.name)
 
+        # Each direction refuses its own schema change, and the two have the same summary and the same version.
+        assert messages == [
+            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches add the attribute 'smell' of "
+            "TestingCar. Remove it on the branch, or rename it on the branch.\n"
+            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches add the attribute 'smell' of "
+            "TestingCar. Remove it on the branch, or rename it on the branch."
+        ]
         car_schema_after = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
         assert [attribute.name for attribute in car_schema_after.attributes].count("smell") == 1
         assert [relationship.name for relationship in car_schema_after.relationships].count("partner_car") == 1

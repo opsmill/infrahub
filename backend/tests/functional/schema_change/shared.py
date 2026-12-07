@@ -130,6 +130,21 @@ def without_attribute(definition: dict[str, Any], name: str) -> dict[str, Any]:
     return with_attribute_property(definition, name, state="absent")
 
 
+def with_relationship(definition: dict[str, Any], /, **relationship: Any) -> dict[str, Any]:
+    """Return a copy of the definition of a kind with one more relationship."""
+    changed = deepcopy(definition)
+    changed.setdefault("relationships", []).append(relationship)
+    return changed
+
+
+def without_relationship(definition: dict[str, Any], name: str) -> dict[str, Any]:
+    """Return a copy of the definition of a kind that removes one relationship."""
+    changed = deepcopy(definition)
+    [relationship] = [relationship for relationship in changed["relationships"] if relationship["name"] == name]
+    relationship["state"] = "absent"
+    return changed
+
+
 async def load_kinds(
     client: InfrahubClient, *nodes: dict[str, Any], branch_name: str, generics: Sequence[dict[str, Any]] = ()
 ) -> None:
