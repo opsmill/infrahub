@@ -135,8 +135,9 @@ describe("ScheduledWorkflowsTable", () => {
 
     // THEN
     await expect.element(component.getByText("Every 5 minutes")).toBeVisible();
-    await expect.element(component.getByText("*/5 * * * *")).toBeVisible();
-    await expect.element(component.getByText("0 0 * * 1")).toBeVisible();
+    await expect.element(component.getByText("*/5 * * * *")).toBeInTheDocument();
+    await expect.element(component.getByText("0 0 * * 1")).toBeInTheDocument();
+    await expect.element(component.getByText("*/5", { exact: true })).toBeVisible();
   });
 
   test("marks a paused schedule", async () => {

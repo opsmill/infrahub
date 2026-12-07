@@ -6,6 +6,7 @@ import { Badge } from "@/shared/components/ui/badge";
 import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import type { TaskState } from "@/entities/tasks/domain/model/task";
 import { describeCronSchedule } from "@/entities/tasks/domain/rules/describe-cron-schedule";
+import { getCronFields, getCronFieldWidths } from "@/entities/tasks/domain/rules/get-cron-fields";
 import {
   getScheduledWorkflowRunsUrl,
   getTaskDetailsUrl,
@@ -31,6 +32,8 @@ interface ScheduledWorkflowsTableProps {
 }
 
 export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWorkflowsTableProps) {
+  const cronFieldWidths = getCronFieldWidths(workflows.flatMap((workflow) => workflow.schedules));
+
   const rows = workflows.map((workflow) => {
     const latestRunTime = workflow.latestRun?.startTime ?? workflow.latestRun?.expectedStartTime;
 
@@ -48,7 +51,7 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
               {workflow.schedules.length > 0 ? (
                 <Col className="gap-0.5">
                   {workflow.schedules.map((cron) => (
-                    <CronScheduleDisplay key={cron} cron={cron} />
+                    <CronScheduleDisplay key={cron} cron={cron} fieldWidths={cronFieldWidths} />
                   ))}
                 </Col>
               ) : (
@@ -86,13 +89,36 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
   return <Table columns={getColumns(windowHours)} rows={rows} className="border-none" />;
 }
 
-function CronScheduleDisplay({ cron }: { cron: string }) {
+interface CronScheduleDisplayProps {
+  cron: string;
+  /** The width of each field in characters, the same for every row so that the fields line up. */
+  fieldWidths: number[];
+}
+
+function CronScheduleDisplay({ cron, fieldWidths }: CronScheduleDisplayProps) {
   const description = describeCronSchedule(cron);
+  const fields = getCronFields(cron);
 
   return (
     <span className="flex items-center gap-2 whitespace-nowrap">
-      {/* A shared minimum width lines up the descriptions of the common schedules from row to row. */}
-      <Badge className="min-w-20 font-normal">{cron}</Badge>
+      <Badge className="font-normal tabular-nums">
+        {fields ? (
+          <>
+            <span className="sr-only">{cron}</span>
+            <span
+              aria-hidden="true"
+              className="grid gap-x-1.5"
+              style={{ gridTemplateColumns: fieldWidths.map((width) => `${width}ch`).join(" ") }}
+            >
+              {fields.map((field) => (
+                <span key={field.name}>{field.value}</span>
+              ))}
+            </span>
+          </>
+        ) : (
+          cron
+        )}
+      </Badge>
       {description && <span>{description}</span>}
     </span>
   );
