@@ -3,13 +3,12 @@ import { FileKeyIcon } from "lucide-react";
 
 import { Badge } from "@/shared/components/ui/badge";
 
-import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 import {
   LICENSE_STATUS_TEXT,
   licenseStatusBadge,
   showsLicenseStatus,
 } from "@/entities/license/domain/rules/license-status";
-import { readLicense } from "@/entities/license/domain/rules/read-license";
+import { useLicense } from "@/entities/license/ui/hooks/use-license";
 
 interface LicenseStatusMenuItemProps {
   onAction: () => void;
@@ -17,9 +16,8 @@ interface LicenseStatusMenuItemProps {
 
 /** The account menu entry that opens the license dialog, in a group of its own. */
 export function LicenseStatusMenuItem({ onAction }: LicenseStatusMenuItemProps) {
-  const { data } = useGetAppInfo();
+  const { license } = useLicense();
 
-  const license = data ? readLicense(data.license) : null;
   if (license === null || !showsLicenseStatus(license)) {
     return null;
   }

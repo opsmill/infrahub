@@ -6,18 +6,16 @@ import { Heading } from "react-aria-components";
 import { Separator } from "@/shared/components/aria/separator";
 import { Col, Row } from "@/shared/components/container";
 import { InfoRow } from "@/shared/components/display/info-row";
-import { useFormatDate } from "@/shared/context/date-preferences-context";
 import { capitalizeFirstLetter } from "@/shared/utils/string";
 
 import { useConfig } from "@/entities/config/ui/config-provider";
-import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 import { licenseNotice } from "@/entities/license/domain/rules/license-banner";
 import {
   LICENSE_STATUS_TEXT,
   licenseStatusRows,
 } from "@/entities/license/domain/rules/license-status";
-import { readLicense } from "@/entities/license/domain/rules/read-license";
+import { useLicense } from "@/entities/license/ui/hooks/use-license";
 import { LicenseNotice } from "@/entities/license/ui/license-notice";
 
 interface LicenseStatusDialogProps {
@@ -26,8 +24,7 @@ interface LicenseStatusDialogProps {
 }
 
 export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialogProps) {
-  const { data } = useGetAppInfo();
-  const license = data ? readLicense(data.license) : null;
+  const { license, deploymentId, formatDay } = useLicense();
 
   return (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange} className="w-120">
@@ -47,8 +44,8 @@ export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialo
         </Button>
       </Row>
 
-      {data && license && (
-        <LicenseStatusContent license={license} deploymentId={data.deployment_id} />
+      {license && deploymentId !== null && (
+        <LicenseStatusContent license={license} deploymentId={deploymentId} formatDay={formatDay} />
       )}
     </Modal>
   );
@@ -57,12 +54,11 @@ export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialo
 interface LicenseStatusContentProps {
   license: LicenseInfo;
   deploymentId: string;
+  formatDay: (date: string) => string;
 }
 
-function LicenseStatusContent({ license, deploymentId }: LicenseStatusContentProps) {
+function LicenseStatusContent({ license, deploymentId, formatDay }: LicenseStatusContentProps) {
   const config = useConfig();
-  const { formatDate } = useFormatDate();
-  const formatDay = (date: string) => formatDate(date, "date");
 
   const notice = licenseNotice(license, formatDay);
   const rows = licenseStatusRows(

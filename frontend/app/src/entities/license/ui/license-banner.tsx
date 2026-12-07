@@ -1,20 +1,11 @@
-import { useFormatDate } from "@/shared/context/date-preferences-context";
-
-import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 import { licenseNotice } from "@/entities/license/domain/rules/license-banner";
-import { readLicense } from "@/entities/license/domain/rules/read-license";
+import { useLicense } from "@/entities/license/ui/hooks/use-license";
 import { LicenseNotice } from "@/entities/license/ui/license-notice";
 
 export function LicenseBanner() {
-  const { data } = useGetAppInfo();
-  const { formatDate } = useFormatDate();
+  const { license, formatDay } = useLicense();
 
-  const license = data ? readLicense(data.license) : null;
-  if (license === null) {
-    return null;
-  }
-
-  const notice = licenseNotice(license, (date) => formatDate(date, "date"));
+  const notice = license === null ? null : licenseNotice(license, formatDay);
   if (notice === null) {
     return null;
   }

@@ -40,5 +40,5 @@ export function LicenseNotice({ notice, className }: LicenseNoticeProps) {
 
 // A web page opens in a new tab, so the viewer keeps their place in Infrahub; a mail link opens the mail client.
 function newTabProps(href: string) {
-  return href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noreferrer" };
+  return /^mailto:/i.test(href) ? {} : { target: "_blank", rel: "noreferrer" };
 }

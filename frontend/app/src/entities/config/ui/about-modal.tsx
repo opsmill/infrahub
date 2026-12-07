@@ -16,10 +16,11 @@ interface AboutModalProps {
 
 export function AboutModal({ isOpen, onOpenChange }: AboutModalProps) {
   const config = useConfig();
-  const { data, isPending, isError } = useGetAppInfo();
+  const { data, isPending } = useGetAppInfo();
 
-  const version = isPending ? null : isError || !data ? "N/A" : `v${data.version}`;
-  const deploymentId = isPending ? null : isError || !data ? "N/A" : data.deployment_id;
+  // A failed refresh keeps the values loaded before, so only a first load that failed shows N/A.
+  const version = isPending ? null : data ? `v${data.version}` : "N/A";
+  const deploymentId = isPending ? null : data ? data.deployment_id : "N/A";
 
   return (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange} aria-label="About Infrahub">
