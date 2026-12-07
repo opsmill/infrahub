@@ -11631,6 +11631,8 @@ export type CoreObjectPermission = CoreBasePermission & CoreNode & {
   __typename: 'CoreObjectPermission';
   /** The action this permission grants or denies */
   action: Maybe<TextAttribute>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to: Maybe<TextAttribute>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision: Maybe<NumberAttribute>;
   description: Maybe<TextAttribute>;
@@ -11744,6 +11746,8 @@ export type CoreObjectPermissionCreate = {
 export type CoreObjectPermissionCreateInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeCreate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeCreate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
@@ -11773,6 +11777,8 @@ export type CoreObjectPermissionUpdate = {
 export type CoreObjectPermissionUpdateInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeUpdate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeUpdate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -11797,6 +11803,8 @@ export type CoreObjectPermissionUpsert = {
 export type CoreObjectPermissionUpsertInput = {
   /** The action this permission grants or denies */
   action?: InputMaybe<TextAttributeUpdate>;
+  /** The objects of the kind that this permission applies to, by their owners */
+  applies_to?: InputMaybe<TextAttributeUpdate>;
   /** Decide to deny or allow the action.If allowed, it can be configured for the default branch, any other branches or all branches */
   decision?: InputMaybe<NumberAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
@@ -36245,6 +36253,12 @@ export type QueryCoreObjectPermissionArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  applies_to__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  applies_to__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  applies_to__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  applies_to__source__id?: InputMaybe<Scalars['ID']['input']>;
+  applies_to__value?: InputMaybe<Scalars['String']['input']>;
+  applies_to__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   decision__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   decision__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   decision__owner__id?: InputMaybe<Scalars['ID']['input']>;
