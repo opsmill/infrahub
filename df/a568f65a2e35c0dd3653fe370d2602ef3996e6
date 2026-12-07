@@ -1,0 +1,33 @@
+backend/tests/component/core/merge/conftest.py
+  s_e4be6c60570a18::t_689d372594ff85 14,106
+backend/infrahub/core/merge/failure_recoverer.py
+  s_e4be6c60570a18::t_689d372594ff85 11,17,27-28,30-31,42-52,74-78,92,103,135-137,161-167,294-305,312-317,323,327-343
+  s_e4be6c60570a18::t_62901a1c0d6c26 344-345
+backend/tests/component/core/merge/helpers.py
+  s_e4be6c60570a18::t_e36e40877f40a8 220-225,227-229,597-601,616,626-635
+  s_e4be6c60570a18::t_c021f100d54ff7 438-439,442-444,486-488
+  s_e4be6c60570a18::t_db5de669e416f1 10,218-219,226,230-437,440-441,445-485,489-596,602-615,617-625,636-676
+  s_e4be6c60570a18::t_daff35a4e90137 4,11-12,14,17-19,23,28,31-32,39-40,46-47,50-54,57-60,62-69
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_e4be6c60570a18::t_8ddb09e8d0ecbd 7-8,13,27-33,40-46,50-62,65-66,70-72
+  s_e4be6c60570a18::t_62d58d09160257 73
+  s_e4be6c60570a18::t_54490ad137d766 74,532-704
+backend/infrahub/cli/recover.py
+  s_e4be6c60570a18::t_689d372594ff85 23,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfa568f65a2e35c0dd3653fe370d2602ef3996e6",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
