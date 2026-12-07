@@ -133,7 +133,7 @@ such as the one `infrahub upgrade` saves after each migration, therefore cannot 
 
 | Surface | Code | What it shows |
 |---------|------|---------------|
-| Startup log | `license/reporting.py::log_license_state` | One line per API server and task worker: INFO, WARNING for `evaluation_ended`, ERROR for `unknown`; the state, accepted value, evaluation dates and day count as structured fields |
+| Startup log | `license/reporting.py::log_license_state` | One line per API server and task worker: INFO, WARNING for `evaluation_ended`, ERROR for `unknown`; `license_state`, `license_accepted`, `license_starts_at` and `license_ends_at` as structured fields |
 | `GET /api/info` | `api/internal.py::get_info` → `LicenseInfoAPI.from_status` | `license`: `state`, `accepted`, `starts_at`, `ends_at` and `banner` (`audience`) |
 | `infrahub upgrade` | `cli/upgrade.py::_print_license_section` → `license/reporting.py::license_report_lines` | Whether the agreement is accepted in the settings of this command and the evaluation end; nothing for `not_required` |
 | Telemetry | `license/reporting.py::license_block` | The `license` block of the daily snapshot, absent for `not_required`; see [Telemetry](telemetry.md#license-block) |

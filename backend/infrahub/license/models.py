@@ -82,3 +82,8 @@ class LicenseStatus:
                 raise ValueError(f"License status '{field_name}' must be a timezone-aware datetime, got {value!r}")
             # The dataclass is frozen, so normalizing a field has to bypass its own __setattr__.
             object.__setattr__(self, field_name, value.astimezone(UTC))
+        if self.starts_at is not None and self.ends_at is not None and self.ends_at <= self.starts_at:
+            raise ValueError(
+                f"License status 'ends_at' must be after 'starts_at', got {self.starts_at.isoformat()} "
+                f"and {self.ends_at.isoformat()}"
+            )

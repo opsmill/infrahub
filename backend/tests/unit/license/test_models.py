@@ -112,6 +112,24 @@ def test_status_rejects_a_detail_its_state_does_not_carry(case: InvalidStatusCas
         LicenseStatus(state=case.state, **case.details)
 
 
+@pytest.mark.parametrize(
+    "ends_at",
+    [datetime(2026, 6, 1, tzinfo=UTC), datetime(2026, 5, 31, tzinfo=UTC)],
+    ids=["at_the_start", "before_the_start"],
+)
+def test_status_rejects_an_end_that_is_not_after_the_start(ends_at: datetime) -> None:
+    with pytest.raises(
+        ValueError,
+        match=rf"^License status 'ends_at' must be after 'starts_at', got 2026-06-01T00:00:00\+00:00 and {re.escape(ends_at.isoformat())}$",
+    ):
+        LicenseStatus(
+            state=LicenseState.EVALUATION,
+            accepted=AcceptedValue.EVAL,
+            starts_at=datetime(2026, 6, 1, tzinfo=UTC),
+            ends_at=ends_at,
+        )
+
+
 @pytest.mark.parametrize("field_name", ["starts_at", "ends_at"])
 def test_status_rejects_a_naive_evaluation_date(field_name: str) -> None:
     details: dict[str, Any] = {**EVALUATION_DATES, field_name: datetime(2026, 6, 1)}  # noqa: DTZ001

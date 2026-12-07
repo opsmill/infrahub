@@ -59,11 +59,19 @@ class LicenseServiceUnavailable(LicenseService):
 def license_allows_start(service: LicenseService) -> bool:
     """Return whether the service lets this process start, counting an error it raises as allowed."""
     try:
-        return service.may_start()
+        allowed = service.may_start()
     # Top-level boundary: only an explicit refusal stops a process, never a defect in a replaceable service.
     except Exception:
         log.exception("The license service failed to answer whether this process may start; letting it start")
         return True
+    if not isinstance(allowed, bool):
+        log.error(
+            "The license service answered whether this process may start with something other than a boolean; "
+            "letting it start",
+            returned_type=type(allowed).__name__,
+        )
+        return True
+    return allowed
 
 
 async def run_license_startup(service: LicenseService, db: InfrahubDatabase) -> None:

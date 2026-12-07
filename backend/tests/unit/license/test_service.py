@@ -124,13 +124,14 @@ async def test_read_license_status_logs_each_kind_of_failure_once(
 
 
 class WrongAnswerLicenseService(LicenseService):
-    """Answers the state query with a value that is not a license status, as a defective service could."""
+    """Answers with values of the wrong type, as a defective service could."""
 
-    def __init__(self, answer: Any) -> None:
+    def __init__(self, answer: Any = None, start_answer: Any = True) -> None:
         self._answer = answer
+        self._start_answer = start_answer
 
     def may_start(self) -> bool:
-        return True
+        return self._start_answer
 
     async def on_startup(self, db: InfrahubDatabase) -> None:
         pass
@@ -150,4 +151,22 @@ async def test_read_license_status_reports_an_answer_that_is_not_a_status_as_unk
         caplog,
         event="The license service returned something other than a license status; reporting the license state as unknown",
         returned_type="str",
+    )
+
+
+@pytest.mark.parametrize("start_answer", [None, 0, ""], ids=["none", "zero", "empty_text"])
+def test_license_allows_start_counts_an_answer_that_is_not_a_boolean_as_allowed(
+    start_answer: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        allowed = license_allows_start(service=WrongAnswerLicenseService(start_answer=start_answer))
+
+    assert allowed is True
+    assert find_logged_events(
+        caplog,
+        event=(
+            "The license service answered whether this process may start with something other than a boolean; "
+            "letting it start"
+        ),
+        returned_type=type(start_answer).__name__,
     )

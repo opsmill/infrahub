@@ -103,7 +103,7 @@ the license service and requires a license agreement. The daily flow runs on a t
 
 - Infrahub Community reports `not_required`, and the snapshot then has no `license` key at all, not
   `license: null`. The field is excluded when it is empty (`exclude_if` on `TelemetryData.license`),
-  so a Community snapshot, and its checksum, is the same as before the block existed.
+  so a Community snapshot has the same keys as before the block existed.
 - Every value is text or `null`, never a number, so the block cannot break the checksum (see
   [CPU and memory figures](#cpu-and-memory-figures)).
 - A license service that raises gives `state: unknown` with every other field `null`;
