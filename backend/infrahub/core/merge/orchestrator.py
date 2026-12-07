@@ -9,7 +9,13 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import MergeRecoveryRequiredError, MergeRefusedError
+from infrahub.exceptions import (
+    MergeFailedError,
+    MergeFinalCheckFailedError,
+    MergeRecoveryRequiredError,
+    MergeRefusedError,
+    MergeSchemaStepFailedError,
+)
 from infrahub.log import get_logger
 
 from .rollback_handler import PreMergeState
@@ -62,6 +68,17 @@ def refuse_merge_under_protection(protection: MergeProtection | None, source_bra
             merging_branch=protection.branch,
         )
     raise MergeRefusedError("Cannot merge a branch while a merge is in progress.")
+
+
+def build_merge_failed_error(*, branch_name: str, error: Exception) -> MergeFailedError:
+    """Build the error of a merge that failed after its first write, with a reason only for a failed step or final check.
+
+    The text of any other error is left out, because it can hold a value of a node or a message of the database.
+    """
+    reason: str | None = None
+    if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
+        reason = error.message
+    return MergeFailedError(branch_name=branch_name, reason=reason)
 
 
 class ChangelogCollector(Protocol):
@@ -118,6 +135,15 @@ class BranchMergeOrchestrator:
         self.log = logger or get_logger()
 
     async def merge(self, *, context: InfrahubContext, proposed_change_id: str | None = None) -> None:
+        """Merge the source branch into the destination branch, and roll the merge back when it fails.
+
+        A refusal before the first write to the destination branch is raised as it is.
+
+        Raises:
+            MergeFailedError: When the merge fails after its first write, once the rollback has run; the error that
+                caused the failure is its cause.
+
+        """
         user_id = context.account.account_id
 
         refuse_merge_under_protection(
@@ -144,6 +170,7 @@ class BranchMergeOrchestrator:
 
         schema_diff: SchemaDiff | None = None
         schema_updated_hash: str | None = None
+        graph_merged = False
 
         try:
             self.log.info("Acquiring global graph lock for merge")
@@ -152,6 +179,7 @@ class BranchMergeOrchestrator:
                 await self._record_merge_start(merge_at=merge_at, user_id=user_id)
                 with trace.get_tracer(__name__).start_as_current_span("merge.graph_merge"):
                     await self.graph_merger.merge(at=merge_at, user_id=user_id)
+                graph_merged = True
 
             self.log.info("Loading enriched diff")
             with trace.get_tracer(__name__).start_as_current_span("merge.load_diff"):
@@ -194,12 +222,15 @@ class BranchMergeOrchestrator:
                     target_branch_name=self.destination_branch.name,
                 )
         except BaseException as exc:
-            self.log.error("Merge failed, beginning rollback", extra={"error": str(exc)})
-            await self.rollback_handler.rollback(
-                merge_started_at=merge_at,
+            merge_failed_error = await self._roll_back(
+                error=exc,
+                graph_merged=graph_merged,
+                merge_at=merge_at,
                 pre_merge_state=pre_merge_state,
                 user_id=user_id,
             )
+            if merge_failed_error is not None:
+                raise merge_failed_error from exc
             raise
 
         # Failing to update diffs must not fail the merge or trigger a rollback of correct data.
@@ -227,6 +258,35 @@ class BranchMergeOrchestrator:
             schema_diff=schema_diff,
             schema_hash=schema_updated_hash,
         )
+
+    async def _roll_back(
+        self,
+        *,
+        error: BaseException,
+        graph_merged: bool,
+        merge_at: Timestamp,
+        pre_merge_state: PreMergeState,
+        user_id: str,
+    ) -> MergeFailedError | None:
+        """Roll the merge back, and return the error to raise in place of `error`, or none to raise `error` as it is.
+
+        Kept as it is: an error raised before the graph merge ended, which is a refusal or the failure of the graph
+        merge itself, and a cancellation.
+        """
+        failure_after_graph_merge = error if graph_merged and isinstance(error, Exception) else None
+        if failure_after_graph_merge is None:
+            self.log.error("Merge failed, beginning rollback", extra={"error": str(error)})
+        else:
+            # The error that the user reads leaves this text out, so the log is the only place that keeps it.
+            self.log.error("Merge failed after the graph merge, beginning rollback", exc_info=failure_after_graph_merge)
+        await self.rollback_handler.rollback(
+            merge_started_at=merge_at,
+            pre_merge_state=pre_merge_state,
+            user_id=user_id,
+        )
+        if failure_after_graph_merge is None:
+            return None
+        return build_merge_failed_error(branch_name=self.source_branch.name, error=failure_after_graph_merge)
 
     async def _run_post_merge(
         self,

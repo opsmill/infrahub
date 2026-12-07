@@ -5,11 +5,15 @@ from typing import TYPE_CHECKING, Any
 from infrahub.log import suppress_traceback_in_logs
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from infrahub.core.diff.model.diff import SchemaConflict
+    from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
+    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.model import SchemaViolation
     from infrahub.git.models import PushRejectionReason
     from infrahub.pools.scope import Division
@@ -791,10 +795,142 @@ class MergeRefusedError(ValidationError):
 
 
 class MergeFailedError(Error):
+    """Raised when a merge fails after its first write to the default branch."""
+
     HTTP_CODE: int = 500
 
-    def __init__(self, branch_name: str) -> None:
+    def __init__(self, branch_name: str, reason: str | None = None) -> None:
+        """Build the error.
+
+        Args:
+            reason: What failed, which the text appends; it must hold no value of a node and no message of the database.
+
+        """
         self.message = f"Failed to merge branch '{branch_name}'"
+        if reason is not None:
+            self.message += f": {reason}"
+        super().__init__(self.message)
+
+
+def _describe_schema_change(summary: str, version: int | None) -> str:
+    if version is None:
+        return f"'{summary}'"
+    return f"'{summary}' (version {version})"
+
+
+def _describe_validation_that_did_not_pass(outcome: ValidationOutcome) -> str:
+    """Name a validation by its constraint and its schema path, without the nodes it reported and without its error."""
+    target = f"{outcome.constraint_name} on {outcome.schema_path.get_path()}"
+    if outcome.error is not None:
+        return f"{target} could not run"
+    nodes = "node" if outcome.failing_nodes_total == 1 else "nodes"
+    return f"{target} failed for {outcome.failing_nodes_total} {nodes}"
+
+
+@suppress_traceback_in_logs
+class MergeSchemaChangesRefusedError(MergeRefusedError):
+    """Raised when the schema changes of a branch refuse its merge before any write to the default branch."""
+
+    def __init__(
+        self,
+        steps: Sequence[PlannedStep],
+        refusals: Sequence[str],
+        validations: Mapping[str, Sequence[ValidationOutcome]],
+    ) -> None:
+        """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
+
+        The text names each schema change, constraint, schema path and total of failing nodes, and holds no value of
+        a node and no error of a validation.
+
+        Args:
+            steps: The planned steps in their order; a step is listed when it holds a refusal.
+            refusals: The refusals that belong to no step.
+            validations: The outcomes of the validations of each schema change, by the ID of the schema change.
+
+        Raises:
+            ValueError: When no step is refused, no other refusal is given and every validation passed.
+
+        """
+        lines = [
+            f"Schema change {self._describe_step(step=step)}: {step.refusal}"
+            for step in steps
+            if step.refusal is not None
+        ]
+        lines.extend(refusals)
+        for step in steps:
+            lines.extend(
+                f"Schema change {self._describe_step(step=step)}: {_describe_validation_that_did_not_pass(outcome)}"
+                for outcome in validations.get(step.schema_change.schema_change_id, ())
+                if outcome.error is not None or outcome.failing_nodes_total > 0
+            )
+        super().__init__("\n".join(lines))
+
+    def _describe_step(self, step: PlannedStep) -> str:
+        return _describe_schema_change(summary=step.schema_change.summary, version=step.schema_change.version)
+
+
+class MergeSchemaStepFailedError(Error):
+    """Raised inside a merge when a step of its schema changes, or the write that completes them, fails.
+
+    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    one. The error that the step raised is the cause of this error.
+    """
+
+    def __init__(
+        self,
+        schema_change_summary: str | None,
+        version: int | None,
+        failed_part: str,
+        schema_path: SchemaPath | None,
+        step_timestamps: Sequence[Timestamp],
+    ) -> None:
+        """Build the error.
+
+        Args:
+            schema_change_summary: The summary of the schema change of the step; none for a failure that belongs to
+                no schema change.
+            version: The version of that schema change.
+            failed_part: What failed, as a phrase such as "the save of the schema" or "the migration
+                node.attribute.add"; never the text of an error.
+            schema_path: The schema path of the migration that failed.
+            step_timestamps: The timestamp of each step that started, which the rollback needs.
+
+        """
+        self.schema_change_summary = schema_change_summary
+        self.version = version
+        self.failed_part = failed_part
+        self.schema_path = schema_path
+        self.step_timestamps = tuple(step_timestamps)
+        if schema_change_summary is None:
+            self.message = f"{failed_part} failed"
+        else:
+            schema_change = _describe_schema_change(summary=schema_change_summary, version=version)
+            self.message = f"the schema change {schema_change} failed in {failed_part}"
+            if schema_path is not None:
+                self.message += f" on {schema_path.get_path()}"
+        super().__init__(self.message)
+
+
+class MergeFinalCheckFailedError(Error):
+    """Raised inside a merge when a validation of the check that follows its last step does not pass.
+
+    It is not shown to a user: the merge raises its own error after its rollback, and takes its reason from this
+    one.
+    """
+
+    def __init__(self, outcomes: Sequence[ValidationOutcome], step_timestamps: Sequence[Timestamp]) -> None:
+        """Build the error.
+
+        Args:
+            outcomes: The validations that did not pass.
+            step_timestamps: The timestamp of each step that started, which the rollback needs.
+
+        """
+        self.outcomes = tuple(outcomes)
+        self.step_timestamps = tuple(step_timestamps)
+        self.message = "the final check failed: " + "; ".join(
+            _describe_validation_that_did_not_pass(outcome) for outcome in self.outcomes
+        )
         super().__init__(self.message)
 
 
