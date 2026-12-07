@@ -13,6 +13,7 @@ from infrahub.core.node import Node
 from infrahub.core.protocols import CoreNumberPool
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
+from infrahub.database.validation import verify_graph
 from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
 from infrahub.pools.number_pool_locker import NumberPoolLock
@@ -20,6 +21,15 @@ from infrahub.pools.number_pool_repository import NumberPoolRepository
 from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynchronizer
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
 from infrahub.pools.scoped_number_pool_reader import ScopedNumberPoolReader
+from tests.functional.schema_change.shared import (
+    SCHEMA_VERTEX_KINDS,
+    MergeApplication,
+    MergeMigration,
+    MergeStep,
+    MergeValidation,
+    read_merge_application,
+    store_default_branch_schema,
+)
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -792,3 +802,134 @@ class TestAddNumberPoolToExistingGenericWithInheritingNode(TestInfrahubApp):
         assert asset_tag.tracking_pool == TrackingPool(
             pool_id=expected_pool_id, provenance=PoolRecordProvenance.ALLOCATED
         )
+
+
+class TestNumberPoolAttributeAddedOnABranchThenMerged(TestInfrahubApp):
+    """A branch adds a NumberPool attribute to a kind that holds a server, then both branches create a server before the merge."""
+
+    @pytest.fixture(scope="class")
+    def schema_without_numberpool(self) -> dict[str, Any]:
+        return {
+            "version": "1.0",
+            "nodes": [
+                {
+                    "name": "Server",
+                    "namespace": "Testing",
+                    "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+                }
+            ],
+        }
+
+    @pytest.fixture(scope="class")
+    def schema_with_numberpool(self, schema_without_numberpool: dict[str, Any]) -> dict[str, Any]:
+        schema_with_numberpool = deepcopy(schema_without_numberpool)
+        schema_with_numberpool["nodes"][0]["attributes"].append(
+            {
+                "name": "rack_unit",
+                "kind": "NumberPool",
+                "optional": False,
+                "read_only": True,
+                "parameters": {"start_range": 1, "end_range": 42},
+            }
+        )
+        return schema_with_numberpool
+
+    async def _run_synchronizer(self, db: InfrahubDatabase) -> None:
+        upserter = SchemaNumberPoolUpserter(
+            db=db, schema_manager=registry.schema, range_store_factory=NumberPoolRepository
+        )
+        synchronizer = SchemaNumberPoolSynchronizer(
+            db=db,
+            scope_reader=ScopedNumberPoolReader(db=db),
+            pool_locker=NumberPoolLock(db=db),
+            schema_manager=registry.schema,
+            upserter=upserter,
+            range_store_factory=NumberPoolRepository,
+        )
+        await synchronizer.run()
+
+    @pytest.fixture(scope="class")
+    async def merged_branch(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        initialize_registry: None,
+        client: InfrahubClient,
+        schema_without_numberpool: dict[str, Any],
+        schema_with_numberpool: dict[str, Any],
+    ) -> str:
+        """Merge the branch, then run the synchronizer as the event of a merge does on a deployed instance."""
+        await store_default_branch_schema(db=db)
+        response = await client.schema.load(schemas=[schema_without_numberpool], branch=default_branch.name)
+        assert not response.errors
+        server = await Node.init(schema=SERVER_KIND, db=db, branch=default_branch)
+        await server.new(db=db, name="server-before-the-branch")
+        await server.save(db=db)
+
+        branch = await client.branch.create(branch_name="numberpool-added-on-branch")
+        response = await client.schema.load(schemas=[schema_with_numberpool], branch=branch.name)
+        assert not response.errors
+        await self._run_synchronizer(db=db)
+        server_on_branch = await Node.init(schema=SERVER_KIND, db=db, branch=branch.name)
+        await server_on_branch.new(db=db, name="server-on-the-branch")
+        await server_on_branch.save(db=db)
+        server_on_default_branch = await Node.init(schema=SERVER_KIND, db=db, branch=default_branch)
+        await server_on_default_branch.new(db=db, name="server-on-the-default-branch")
+        await server_on_default_branch.save(db=db)
+
+        assert await client.branch.merge(branch_name=branch.name)
+        await self._run_synchronizer(db=db)
+        return branch.name
+
+    async def test_merge_adds_the_attribute_to_the_server_that_the_default_branch_created(
+        self, db: InfrahubDatabase, client: InfrahubClient, merged_branch: str
+    ) -> None:
+        assert await read_merge_application(client=client, db=db, source_branch=merged_branch) == MergeApplication(
+            status="APPLIED",
+            steps=[
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="APPLIED",
+                    schema_change="main:00002_testingserver_rack_unit_add",
+                    operations=["ELEMENT_ADD TestingServer.rack_unit"],
+                    # The server that the default branch created after the branch was created.
+                    migrations=[
+                        MergeMigration(name="node.attribute.add", path="schema/TestingServer/rack_unit", nbr_nodes=1)
+                    ],
+                )
+            ],
+            final_validations=[
+                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingServer/rack_unit")
+            ],
+        )
+        await verify_graph(db=db, kinds=[SERVER_KIND, *SCHEMA_VERTEX_KINDS])
+
+    async def test_one_schema_number_pool_exists_and_the_attribute_of_the_default_branch_holds_its_id(
+        self, db: InfrahubDatabase, default_branch: Branch, merged_branch: str
+    ) -> None:
+        pools = await NodeManager.query(
+            db=db,
+            schema=CoreNumberPool,
+            filters={"pool_type__value": NumberPoolType.SCHEMA.value},
+            branch_agnostic=True,
+        )
+        assert [(pool.node.value, pool.node_attribute.value) for pool in pools] == [(SERVER_KIND, "rack_unit")]
+
+        registry_attribute = registry.schema.get_node_schema(
+            name=SERVER_KIND, branch=default_branch.name, duplicate=False
+        ).get_attribute(name="rack_unit")
+        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+        stored_attribute = stored_schema.get_node(name=SERVER_KIND, duplicate=False).get_attribute(name="rack_unit")
+        assert isinstance(registry_attribute.parameters, NumberPoolParameters)
+        assert isinstance(stored_attribute.parameters, NumberPoolParameters)
+        assert registry_attribute.parameters.number_pool_id == pools[0].id
+        assert stored_attribute.parameters.number_pool_id == pools[0].id
+
+    async def test_servers_of_both_branches_hold_distinct_numbers_of_the_pool(
+        self, db: InfrahubDatabase, default_branch: Branch, merged_branch: str
+    ) -> None:
+        servers = await registry.manager.query(db=db, schema=SERVER_KIND, branch=default_branch)
+        numbers = {server.name.value: server.rack_unit.value for server in servers}
+
+        assert sorted(numbers) == ["server-before-the-branch", "server-on-the-branch", "server-on-the-default-branch"]
+        assert sorted(numbers.values()) == [1, 2, 3]
