@@ -9,8 +9,10 @@ if TYPE_CHECKING:
     from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
-    from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
+    from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication, SchemaChangeCopy
+    from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
 
 
@@ -51,4 +53,26 @@ class MergeApplicationStore(Protocol):
         self, *, application_id: str, status: SchemaChangeApplicationStatus, error: str, user_id: str
     ) -> bool:
         """Set the application to refused, failed or rolled back with its error, and return whether it is stored."""
+        ...
+
+    async def create_final_validation_records(
+        self, *, application_id: str, validations: Sequence[ValidationOutcome]
+    ) -> None:
+        """Create one validation record under the application for each outcome, in their order."""
+        ...
+
+    async def complete_merge_application(
+        self,
+        *,
+        application_id: str,
+        default_branch: str,
+        copies: Sequence[SchemaChangeCopy],
+        parent_id: str | None,
+        user_id: str,
+    ) -> bool:
+        """Set the application to applied and write the copies on the default branch, and return whether it is stored."""
+        ...
+
+    async def get_failed_migration(self, *, step_id: str) -> SchemaChangeMigration | None:
+        """Return the first migration record of the step that failed or did not end, or none."""
         ...

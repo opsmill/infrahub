@@ -22,6 +22,7 @@ from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
     build_schema_change_repository,
+    build_schema_change_version_resolver,
     build_schema_replay_planner,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
@@ -52,6 +53,8 @@ from .rollback_handler import MergeRollbackHandler
 from .schema_analyzer import MergeSchemaAnalyzer
 from .schema_gate import MergeSchemaGate
 from .schema_plan_builder import MergeSchemaPlanBuilder
+from .schema_step_applier import MergeSchemaStepApplier
+from .schema_vertex_metadata import SchemaVertexMetadataRepository
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
 from .selective_regen.definition_selector.generator_selector import GeneratorSelector
 from .selective_regen.gate import DefinitionGate
@@ -65,9 +68,12 @@ if TYPE_CHECKING:
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
+    from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
     from infrahub.database import InfrahubDatabase
     from infrahub.git.writeback.ports import DeliveryStatePort
+    from infrahub.lock import InfrahubLockRegistry
     from infrahub.services.adapters.workflow import InfrahubWorkflow
 
     from .before_merge_check import BeforeMergeCheck
@@ -110,6 +116,28 @@ def build_merge_schema_gate(
         conflict_gate=conflict_gate,
         before_merge_check=before_merge_check,
         records=build_merge_application_repository(db=db),
+        source_branch=source_branch,
+        destination_branch=destination_branch,
+    )
+
+
+def build_merge_schema_step_applier(
+    *,
+    db: InfrahubDatabase,
+    step_runner: SchemaReplayStepRunner,
+    lock_registry: InfrahubLockRegistry,
+    schema_manager: SchemaManager,
+    source_branch: Branch,
+    destination_branch: Branch,
+) -> MergeSchemaStepApplier:
+    return MergeSchemaStepApplier(
+        step_runner=step_runner,
+        validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator()),
+        records=build_merge_application_repository(db=db),
+        metadata_store=SchemaVertexMetadataRepository(db=db),
+        version_resolver=build_schema_change_version_resolver(db=db, default_branch_name=destination_branch.name),
+        lock_registry=lock_registry,
+        schema_manager=schema_manager,
         source_branch=source_branch,
         destination_branch=destination_branch,
     )
