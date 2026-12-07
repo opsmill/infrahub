@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from fast_depends import dependency_provider as provider
 
-from infrahub import config
+from infrahub import config, lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
@@ -70,6 +70,8 @@ from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
+from tests.helpers.schema_load import load_schema_on_branch
 from tests.helpers.workflow_override import override_workflow
 from tests.unit.core.merge.helpers import (
     APPLICATION_ID,
@@ -83,7 +85,7 @@ from tests.unit.core.merge.helpers import (
 from .helpers import FixedMergeSchemaStepApplier, SchemaStepApplication, gate_result_without_a_step
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Sequence
+    from collections.abc import AsyncGenerator, Callable, Generator, Sequence
 
     from fast_depends import Provider
 
@@ -119,6 +121,37 @@ class _RaisingGraphMerger(GraphMerger):
 
     async def merge(self, at: Timestamp, user_id: str = "") -> MergeSchemaGateResult:
         raise self._error
+
+
+class _SchemaObservingGraphMerger(GraphMerger):
+    """Graph merger that records the destination schema it would merge against, then fails."""
+
+    def __init__(self, destination_branch: Branch) -> None:
+        self._destination_branch = destination_branch
+        self.destination_hash_during_merge: str | None = None
+        self.destination_generics_during_merge: list[str] = []
+        self.merge_at: Timestamp | None = None
+
+    async def merge(self, at: Timestamp, user_id: str = "") -> MergeSchemaGateResult:
+        self.merge_at = at
+        self.destination_hash_during_merge = self._destination_branch.active_schema_hash.main
+        self.destination_generics_during_merge = registry.schema.get_schema_branch(
+            name=self._destination_branch.name
+        ).generic_names
+        raise RuntimeError("graph merge failed")
+
+
+class _SignallingCache(MemoryCache):
+    """Memory cache that signals the first write, such as the merge publishing its write protection."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.written = asyncio.Event()
+
+    async def set(self, key: str, value: str, expires: int | None = None, not_exists: bool = False) -> bool | None:
+        result = await super().set(key=key, value=value, expires=expires, not_exists=not_exists)
+        self.written.set()
+        return result
 
 
 class _NoRepositoryStatusReader(RepositoryBranchSyncStatusReader):
@@ -178,20 +211,19 @@ class _RecordingRollbackHandler(MergeRollbackHandler):
     def __init__(self, rolled_back: bool = True) -> None:
         self.calls = 0
         self.rolled_back = rolled_back
-        self.merge_started_ats: list[Timestamp] = []
+        self.pre_merge_states: list[PreMergeState] = []
         self.step_timestamps: list[list[Timestamp]] = []
         """The step timestamps of each rollback."""
 
     async def rollback(
         self,
         *,
-        merge_started_at: Timestamp,
         step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> bool:
         self.calls += 1
-        self.merge_started_ats.append(merge_started_at)
+        self.pre_merge_states.append(pre_merge_state)
         self.step_timestamps.append(list(step_timestamps))
         return self.rolled_back
 
@@ -347,6 +379,24 @@ class _Harness:
 
 
 @pytest.fixture
+async def held_graph_lock() -> AsyncGenerator[asyncio.Event]:
+    """Hold the global graph lock from another task until the test sets the yielded event, or until teardown."""
+    graph_lock_held = asyncio.Event()
+    release_graph_lock = asyncio.Event()
+
+    async def hold_graph_lock() -> None:
+        async with lock.registry.global_graph_lock():
+            graph_lock_held.set()
+            await release_graph_lock.wait()
+
+    holder_task = asyncio.create_task(hold_graph_lock())
+    await asyncio.wait_for(graph_lock_held.wait(), timeout=30)
+    yield release_graph_lock
+    release_graph_lock.set()
+    await holder_task
+
+
+@pytest.fixture
 def full_regeneration_after_merge() -> Generator[None]:
     """Skip the diff summary capture; the merge diff here carries no nodes to summarize."""
     original = config.SETTINGS.main.selective_execution_after_merge
@@ -425,6 +475,138 @@ class TestMergeChangelogCollection:
         assert await merge_write_blocker.get() is None
         assert harness.steps == []
         assert harness.post_merge_dispatcher.dispatched_node_events == []
+
+
+class TestMergeFailingBeforeTheCapture:
+    async def test_lifts_the_write_protection_without_a_rollback(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        car_person_schema: SchemaBranch,
+        held_graph_lock: asyncio.Event,
+    ) -> None:
+        """A merge cancelled while it waits for the graph lock wrote nothing, so it only lifts the write protection."""
+        source_branch = await create_branch(branch_name="feature", db=db)
+        cache = _SignallingCache()
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        harness = _Harness(
+            db=db,
+            source_branch=source_branch,
+            destination_branch=default_branch,
+            collector=_RaisingChangelogCollector(),
+            merge_write_blocker=merge_write_blocker,
+            cache=cache,
+            steps=[],
+        )
+
+        merge_task = asyncio.create_task(harness.orchestrator.merge(context=_context(default_branch)))
+        await asyncio.wait_for(cache.written.wait(), timeout=30)
+        merge_task.cancel()
+
+        with pytest.raises(asyncio.CancelledError, match=r"^$"):
+            await merge_task
+
+        assert await merge_write_blocker.get() is None
+        assert harness.rollback_handler.calls == 0
+
+
+class TestMergeAfterAConcurrentSchemaLoad:
+    """A schema load on main can commit while the merge waits for the graph lock, unseen by this worker's cache."""
+
+    async def test_merge_works_against_the_schema_committed_while_it_waited(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_schema_db: None,
+    ) -> None:
+        await load_schema_on_branch(db=db, branch=default_branch, schema=CAR_ONLY_SCHEMA)
+        source_branch = await create_branch(branch_name="feature", db=db)
+        cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
+        cached_main_schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+
+        await load_schema_on_branch(db=db, branch=default_branch, schema=WHEELED_CAR_SCHEMA)
+        main_after_load = await Branch.get_by_name(db=db, name=default_branch.name)
+        hash_of_committed_load = main_after_load.active_schema_hash.main
+        assert hash_of_committed_load != cached_main.active_schema_hash.main
+        assert main_after_load.schema_changed_at != cached_main.schema_changed_at
+
+        # This worker has not refreshed since the load committed
+        registry.schema.set_schema_branch(name=default_branch.name, schema=cached_main_schema)
+        registry.branch[default_branch.name] = cached_main
+        cached_generics = registry.schema.get_schema_branch(name=default_branch.name).generic_names
+        assert {name for name in cached_generics if name.startswith("Test")} == set()
+
+        cache = MemoryCache()
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        graph_merger = _SchemaObservingGraphMerger(destination_branch=cached_main)
+        harness = _Harness(
+            db=db,
+            source_branch=source_branch,
+            destination_branch=cached_main,
+            collector=_RaisingChangelogCollector(),
+            merge_write_blocker=merge_write_blocker,
+            cache=cache,
+            steps=[],
+            graph_merger=graph_merger,
+        )
+
+        with pytest.raises(RuntimeError, match=r"^graph merge failed$"):
+            await harness.orchestrator.merge(context=_context(default_branch))
+
+        assert graph_merger.destination_hash_during_merge == hash_of_committed_load
+        assert {name for name in graph_merger.destination_generics_during_merge if name.startswith("Test")} == {
+            "TestWheeled"
+        }
+        assert len(harness.rollback_handler.pre_merge_states) == 1
+        pre_merge_state = harness.rollback_handler.pre_merge_states[0]
+        assert pre_merge_state.destination_schema.get_hash_full().main == hash_of_committed_load
+        assert pre_merge_state.destination_schema_changed_at == main_after_load.schema_changed_at
+        assert cached_main.schema_changed_at == main_after_load.schema_changed_at
+        stored_source = await Branch.get_by_name(db=db, name=source_branch.name)
+        assert stored_source.pre_merge_destination_schema_changed_at == main_after_load.schema_changed_at
+        assert {name for name in pre_merge_state.destination_schema.generic_names if name.startswith("Test")} == {
+            "TestWheeled"
+        }
+
+    async def test_merge_start_is_stamped_after_a_schema_load_committed_while_it_waited(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_schema_db: None,
+        held_graph_lock: asyncio.Event,
+    ) -> None:
+        """A schema load that commits while the merge waits for the graph lock must stay out of the rollback range."""
+        await load_schema_on_branch(db=db, branch=default_branch, schema=CAR_ONLY_SCHEMA)
+        source_branch = await create_branch(branch_name="feature", db=db)
+        cached_main = await Branch.get_by_name(db=db, name=default_branch.name)
+
+        cache = _SignallingCache()
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        graph_merger = _SchemaObservingGraphMerger(destination_branch=cached_main)
+        harness = _Harness(
+            db=db,
+            source_branch=source_branch,
+            destination_branch=cached_main,
+            collector=_RaisingChangelogCollector(),
+            merge_write_blocker=merge_write_blocker,
+            cache=cache,
+            steps=[],
+            graph_merger=graph_merger,
+        )
+
+        merge_task = asyncio.create_task(harness.orchestrator.merge(context=_context(default_branch)))
+        await asyncio.wait_for(cache.written.wait(), timeout=30)
+        async with db.start_session() as load_db:
+            await load_schema_on_branch(db=load_db, branch=default_branch, schema=WHEELED_CAR_SCHEMA)
+            main_after_load = await Branch.get_by_name(db=load_db, name=default_branch.name)
+        held_graph_lock.set()
+
+        with pytest.raises(RuntimeError, match=r"^graph merge failed$"):
+            await merge_task
+
+        assert graph_merger.merge_at is not None
+        assert main_after_load.schema_changed_at is not None
+        assert graph_merger.merge_at > Timestamp(main_after_load.schema_changed_at)
 
 
 NODE_VALUE = "SN-48213"
@@ -873,7 +1055,7 @@ class TestRecordsOfAFailedMerge:
             [timestamp.to_string() for timestamp in step_timestamps]
             for step_timestamps in harness.rollback_handler.step_timestamps
         ] == [case.expected_step_timestamps]
-        merge_at = harness.rollback_handler.merge_started_ats[0]
+        merge_at = harness.rollback_handler.pre_merge_states[0].captured_at
         assert merge_applications.calls == [
             MergeStoreCall(method=GET_MERGE_APPLICATION, arguments={"source_branch": "feature", "merge_at": merge_at}),
             *case.expected_record_writes,

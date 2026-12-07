@@ -55,6 +55,7 @@ from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
 from .schema_gate import MergeSchemaGate
 from .schema_plan_builder import MergeSchemaPlanBuilder
+from .schema_realigner import DestinationSchemaRealigner
 from .schema_step_applier import MergeSchemaStepApplier
 from .schema_vertex_metadata import SchemaVertexMetadataRepository
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
@@ -239,6 +240,7 @@ async def build_branch_merge_orchestrator(
         diff_merger=diff_merger,
         merge_write_blocker=merge_write_blocker,
         schema_manager=registry.schema,
+        schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
         logger=logger,
     )
     post_merge_dispatcher = PostMergeDispatcher(

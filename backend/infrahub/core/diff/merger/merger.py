@@ -63,6 +63,11 @@ class DiffMerger:
         self.rollbacker = rollbacker
         self._merge_started = False
 
+    @property
+    def merge_started(self) -> bool:
+        """Whether this instance began writing the merge on the destination."""
+        return self._merge_started
+
     async def merge_graph(
         self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
     ) -> None:

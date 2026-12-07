@@ -24,6 +24,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.adapters.cache import MemoryCache
+from tests.component.core.merge.conftest import InMemorySchemaRealigner
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -131,21 +132,21 @@ class TestRollbackOfAMergeWithSteps:
             diff_merger=diff_merger,
             merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
             schema_manager=registry.schema,
-        )
-        pre_merge_state = PreMergeState(
-            destination_schema=registry.schema.get_schema_branch(name=default_branch.name).duplicate(),
-            destination_schema_changed_at=default_branch.schema_changed_at,
-            destination_schema_hash=default_branch.schema_hash,
-            source_branched_from=branch.branched_from,
+            schema_realigner=InMemorySchemaRealigner(db=db, schema_manager=registry.schema),
         )
         merge_at = Timestamp()
+        pre_merge_state = PreMergeState(
+            captured_at=merge_at,
+            destination_schema=registry.schema.get_schema_branch(name=default_branch.name).duplicate(),
+            destination_schema_changed_at=default_branch.schema_changed_at,
+            source_branched_from=branch.branched_from,
+        )
         first_step_at = merge_at.add(microseconds=1)
         second_step_at = merge_at.add(microseconds=2)
         await diff_merger.merge_graph(at=merge_at)
         assert await NodeManager.get_one(db=db, id=person.id, branch=default_branch) is not None
 
         rolled_back = await rollback_handler.rollback(
-            merge_started_at=merge_at,
             step_timestamps=[first_step_at, second_step_at],
             pre_merge_state=pre_merge_state,
             user_id=SYSTEM_USER_ID,
