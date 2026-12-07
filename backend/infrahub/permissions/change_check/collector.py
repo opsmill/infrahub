@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+from infrahub.core.changelog.models import RelationshipCardinalityManyChangelog
+from infrahub.core.constants import DiffAction, PermissionAction
+from infrahub.core.constants.schema import NodeProperty
+from infrahub.core.ownership.fields import (
+    ATTRIBUTE_OWNERS_PROPERTY,
+    FIELD_OWNERS_SUFFIX,
+    NODE_SOURCES_FIELD,
+    stored_holder_field_name,
+)
+from infrahub.core.ownership.models import (
+    NODE_HOLDER,
+    NODE_SOURCES_HOLDER,
+    HolderKey,
+    HolderList,
+    HolderVertex,
+)
+from infrahub.core.ownership.queries import parent_relationship
+
+from .models import ChangeSet, ItemChange, LinkChange, LinkEnd, MoveChange, OwnerChange
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable, Iterator
+
+    from infrahub.core.changelog.models import AttributeChangelog, NodeChangelog, RelationshipCardinalityOneChangelog
+    from infrahub.core.schema.schema_branch import SchemaBranch
+
+OWNER_PROPERTIES = frozenset({NodeProperty.OWNER.value, ATTRIBUTE_OWNERS_PROPERTY})
+"""The properties that the changelog of an attribute records a change of its owners under."""
+
+
+class ChangeSetCollector:
+    """Build the change set of a mutation from what the user sent and from what the write changed."""
+
+    def __init__(self, schema_branch: SchemaBranch) -> None:
+        self.schema_branch = schema_branch
+
+    def node_change(
+        self,
+        changelog: NodeChangelog,
+        fields: Collection[str],
+        action: PermissionAction,
+        owner_holders: Iterable[HolderKey] = (),
+        peer_kinds: Mapping[str, str] | None = None,
+    ) -> ChangeSet:
+        """Return the change of a create or an update of one node.
+
+        An attribute or a relationship is in the set only when the user sent it and the write changed it. So the set
+        leaves out the values that the write derives, and the other nodes that the write creates.
+
+        Args:
+            changelog: What the write changed on the node.
+            fields: The names of the input of the node that the user sent.
+            action: The create action or the update action.
+            owner_holders: The holders that the user sent owners or sources for. A change of the sources of a node
+                is an update of the node.
+            peer_kinds: The kind of each peer that the caller read, by node ID. The changelog gives the peer kind of
+                the relationship, which can be a generic, for a peer that the write did not read.
+
+        """
+        node_id, kind = changelog.node_id, changelog.node_kind
+        created = action == PermissionAction.CREATE
+        owner_holders = list(owner_holders)
+        changes_sources = NODE_SOURCES_HOLDER in owner_holders and NODE_SOURCES_FIELD in changelog.attributes
+        items = [ItemChange(node_id=node_id, kind=kind, action=action)] if created or changes_sources else []
+        items += [
+            ItemChange(node_id=node_id, kind=kind, action=action, field=name)
+            for name in (*changelog.attributes, *changelog.relationships)
+            if name in fields and not _changes_owners_only(attribute=changelog.attributes.get(name))
+        ]
+        links, moves = self._links_and_moves(
+            changelog=changelog, fields=fields, created=created, peer_kinds=peer_kinds or {}
+        )
+        return ChangeSet(
+            items=tuple(items),
+            links=tuple(links),
+            owner_changes=tuple(
+                OwnerChange(node_id=node_id, kind=kind, field=field)
+                for field in self._owner_change_fields(changelog=changelog, owner_holders=owner_holders)
+            ),
+            moves=tuple(moves),
+            created_node_ids=(node_id,) if created else (),
+        )
+
+    def delete(self, kinds_by_id: Mapping[str, str], requested_ids: Collection[str]) -> ChangeSet:
+        """Return the change of a delete.
+
+        Args:
+            kinds_by_id: The kind of every node that the delete removes, by node ID.
+            requested_ids: The nodes that the user named. The other nodes are the cascade of the delete.
+
+        """
+        return ChangeSet(
+            items=tuple(
+                ItemChange(node_id=node_id, kind=kind, action=PermissionAction.DELETE)
+                for node_id, kind in kinds_by_id.items()
+            ),
+            cascade_node_ids=tuple(node_id for node_id in kinds_by_id if node_id not in requested_ids),
+        )
+
+    def _owner_change_fields(self, changelog: NodeChangelog, owner_holders: Iterable[HolderKey]) -> list[str | None]:
+        """Return the item of each owner change that the user sent and that the write stored. None is the node."""
+        schema = self.schema_branch.get(name=changelog.node_kind, duplicate=False)
+        changed: dict[str | None, None] = {}
+        for holder in owner_holders:
+            if holder.holds == HolderList.SOURCES:
+                continue
+            if holder.vertex == HolderVertex.ATTRIBUTE:
+                attribute = changelog.attributes.get(str(holder.attribute))
+                if attribute and OWNER_PROPERTIES & attribute.properties.keys():
+                    changed[holder.attribute] = None
+                continue
+            name = stored_holder_field_name(holder=holder, schema=schema, schema_branch=self.schema_branch)
+            if name is None or name not in changelog.attributes:
+                continue
+            if holder == NODE_HOLDER:
+                changed[None] = None
+            else:
+                item = name.removesuffix(FIELD_OWNERS_SUFFIX) if holder.vertex == HolderVertex.FIELD_SET else name
+                changed[item] = None
+        return list(changed)
+
+    def _links_and_moves(
+        self, changelog: NodeChangelog, fields: Collection[str], created: bool, peer_kinds: Mapping[str, str]
+    ) -> tuple[list[LinkChange], list[MoveChange]]:
+        node_id, kind = changelog.node_id, changelog.node_kind
+        schema = self.schema_branch.get(name=kind, duplicate=False)
+        node_parent = parent_relationship(schema=schema)
+        links: list[LinkChange] = []
+        # The parent that each moved node gets is under True, and the parent that it leaves is under False.
+        parents: dict[tuple[str, str], dict[bool, str]] = {}
+        for name, relationship in changelog.relationships.items():
+            if name not in fields:
+                continue
+            rel_schema = schema.get_relationship(name=name)
+            identifier = rel_schema.get_identifier()
+            for peer_id, changelog_kind, added in _changed_peers(relationship=relationship):
+                peer_kind = peer_kinds.get(peer_id, changelog_kind)
+                peer_schema = self.schema_branch.get(name=peer_kind, duplicate=False)
+                peer_rel = next(
+                    (
+                        rel
+                        for rel in peer_schema.get_relationships_by_identifier(id=identifier)
+                        if rel.mirrors(rel_schema)
+                    ),
+                    None,
+                )
+                links.append(
+                    LinkChange(
+                        identifier=identifier,
+                        source=LinkEnd(node_id=node_id, kind=kind, field=name),
+                        peer=LinkEnd(node_id=peer_id, kind=peer_kind, field=peer_rel.name if peer_rel else None),
+                    )
+                )
+                # A new node has no old parent, so its parent is not a move.
+                if node_parent is rel_schema and not created:
+                    parents.setdefault((node_id, kind), {})[added] = peer_id
+                if peer_rel is not None and parent_relationship(schema=peer_schema) is peer_rel:
+                    parents.setdefault((peer_id, peer_kind), {})[added] = node_id
+        moves = [
+            MoveChange(
+                node_id=moved_id, kind=moved_kind, old_parent_id=change.get(False), new_parent_id=change.get(True)
+            )
+            for (moved_id, moved_kind), change in parents.items()
+        ]
+        return links, moves
+
+
+def sent_owner_holders(data: Mapping[str, Any], owner_holders: Iterable[HolderKey]) -> list[HolderKey]:
+    """Return the holders that the input of a mutation gives owners or sources to.
+
+    The deprecated `owner` of an attribute replaces the owners of the attribute, so it counts as an owner input.
+
+    Args:
+        data: The input of the mutation.
+        owner_holders: The holders that the parse of the owners and the sources of the input gave.
+
+    """
+    deprecated = (
+        HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=name)
+        for name, value in data.items()
+        if isinstance(value, Mapping) and NodeProperty.OWNER.value in value
+    )
+    return list(dict.fromkeys([*owner_holders, *deprecated]))
+
+
+def _changes_owners_only(attribute: AttributeChangelog | None) -> bool:
+    """Tell if the changelog of an attribute holds a change of its owners and no other change."""
+    return (
+        attribute is not None
+        and attribute.value_update_status == DiffAction.UNCHANGED
+        and bool(attribute.properties)
+        and attribute.properties.keys() <= OWNER_PROPERTIES
+    )
+
+
+def _changed_peers(
+    relationship: RelationshipCardinalityOneChangelog | RelationshipCardinalityManyChangelog,
+) -> Iterator[tuple[str, str, bool]]:
+    """Yield the ID and the kind of each peer that the change adds or removes, with True for a peer that it adds."""
+    if isinstance(relationship, RelationshipCardinalityManyChangelog):
+        for peer in relationship.peers:
+            if peer.peer_status in {DiffAction.ADDED, DiffAction.REMOVED}:
+                yield peer.peer_id, peer.peer_kind, peer.peer_status == DiffAction.ADDED
+        return
+    if relationship.peer_id_previous == relationship.peer_id:
+        return
+    if relationship.peer_id_previous and relationship.peer_kind_previous:
+        yield relationship.peer_id_previous, relationship.peer_kind_previous, False
+    if relationship.peer_id and relationship.peer_kind:
+        yield relationship.peer_id, relationship.peer_kind, True
