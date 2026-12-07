@@ -584,6 +584,16 @@ class SchemaChangeRecordNotFoundError(Error):
         super().__init__(self.message)
 
 
+class SchemaChangeStepNotFoundError(Error):
+    """A status of a step of a schema application could not be written, because the step is not stored."""
+
+    def __init__(self, *, step_id: str, status: str) -> None:
+        self.step_id = step_id
+        self.status = status
+        self.message = f"The step {step_id} is not stored, so its status '{status}' was not written."
+        super().__init__(self.message)
+
+
 class QueryError(Error):
     def __init__(self, query: str, params: dict, message: str = "Unable to execute the CYPHER query.") -> None:
         self.query = query

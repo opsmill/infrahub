@@ -133,7 +133,8 @@ class PlannedStep:
     """What applying one schema change of a side to the schema of the other side does.
 
     Raises:
-        ValueError: When the step holds a candidate together with a refusal, or a candidate while it is not checked.
+        ValueError: When the step holds a candidate together with a refusal, a candidate while it is not checked, or
+            a candidate without the schema that it starts from.
 
     """
 
@@ -146,6 +147,9 @@ class PlannedStep:
     """The stored position, in the schema change, of each operation of `operations`."""
 
     left_out: tuple[LeftOutOperation, ...]
+    origin_schema: SchemaBranch | None
+    """The schema that the step starts from, which no registry holds; `None` for a step that is not checked."""
+
     candidate: SchemaCandidate | None
     """The schema after the step, whose causes name stored positions; `None` for a refused step and one not checked."""
 
@@ -166,6 +170,8 @@ class PlannedStep:
             raise ValueError("A planned step with a refusal holds no candidate")
         if self.candidate is not None and not self.checked:
             raise ValueError("A planned step that is not checked holds no candidate")
+        if self.candidate is not None and self.origin_schema is None:
+            raise ValueError("A planned step with a candidate holds the schema that it starts from")
 
 
 @dataclass(frozen=True)
@@ -1019,6 +1025,7 @@ class SchemaReplayPlanner:
                         for operation in of_schema_change
                         if operation.place in decisions.left_out
                     ),
+                    origin_schema=schema if checked else None,
                     candidate=candidate,
                     replaced_constraints=frozenset(),
                     refusal=refusal,

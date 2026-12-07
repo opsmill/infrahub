@@ -11,28 +11,12 @@ from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from tests.unit.core.schema_change.equivalence_cases import COMBINED_LOAD_CASES
 from tests.unit.core.schema_change.helpers import (
     CombinedLoad,
-    build_base_schema_root,
     build_direct_load_result,
     merge_schema_files,
     validate_candidate_schema,
 )
 
 RECORD_WRITE_RETRY_LIMIT = 3
-
-
-@pytest.fixture(scope="session")
-def equivalence_base_schema() -> SchemaBranch:
-    """The processed internal, core and base schema, with an ID on every kind, attribute and relationship.
-
-    Built once for the session, so no test may change it.
-    """
-    schema_roots = [SchemaRoot(**internal_schema), SchemaRoot(**core_models), build_base_schema_root()]
-    schema = SchemaBranch(cache={}, name="main")
-    for schema_root in schema_roots:
-        schema_root.generate_uuid()
-        schema.load_schema(schema=schema_root)
-    schema.process()
-    return schema
 
 
 @pytest.fixture(scope="session")

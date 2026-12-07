@@ -1120,6 +1120,45 @@ def test_first_step_with_no_operation_to_apply_holds_the_schema_of_the_target_si
     assert branch_on_default_step.candidate.schema.get_hash() == sides.default_branch_schema.get_hash()
 
 
+def test_step_starts_from_the_schema_of_the_target_side_then_from_the_schema_of_the_step_before_it(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[LABEL_HEIGHT], [LABEL_TAG_DESCRIPTION]],
+        branch_changes=[[LABEL_WEIGHT], [REMOVE_WEIGHT]],
+    )
+
+    plan = plan_sides(sides)
+
+    first_on_branch, second_on_branch = plan.default_on_branch
+    first_on_default, second_on_default = plan.branch_on_default
+    assert first_on_branch.candidate is not None
+    assert first_on_default.candidate is not None
+    assert first_on_branch.origin_schema is sides.branch_schema
+    assert second_on_branch.origin_schema is first_on_branch.candidate.schema
+    assert first_on_default.origin_schema is sides.default_branch_schema
+    assert second_on_default.origin_schema is first_on_default.candidate.schema
+
+
+def test_refused_step_holds_the_schema_that_it_starts_from_and_a_step_that_is_not_checked_holds_none(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[REMOVE_WEIGHT]],
+        branch_changes=[[LABEL_HEIGHT], [LABEL_WEIGHT], [LABEL_TAG_DESCRIPTION]],
+    )
+
+    plan = plan_sides(sides)
+
+    applied_step, refused_step, unchecked_step = plan.branch_on_default
+    assert applied_step.candidate is not None
+    assert (refused_step.refusal, refused_step.checked) == (WEIGHT_REMOVED_ON_DEFAULT_BRANCH_REFUSAL, True)
+    assert refused_step.origin_schema is applied_step.candidate.schema
+    assert (unchecked_step.checked, unchecked_step.origin_schema) == (False, None)
+
+
 MAKE_MANUFACTURER_BRANCH_AGNOSTIC = set_device_attribute("manufacturer", "branch", "agnostic")
 
 
@@ -1617,6 +1656,7 @@ def test_planned_step_refuses_a_candidate_together_with_a_refusal(equivalence_ba
             operations=step.operations,
             operation_positions=step.operation_positions,
             left_out=step.left_out,
+            origin_schema=step.origin_schema,
             candidate=step.candidate,
             replaced_constraints=step.replaced_constraints,
             refusal="The step cannot be applied.",
@@ -1639,9 +1679,33 @@ def test_planned_step_refuses_a_candidate_on_a_step_that_is_not_checked(
             operations=step.operations,
             operation_positions=step.operation_positions,
             left_out=step.left_out,
+            origin_schema=step.origin_schema,
             candidate=step.candidate,
             replaced_constraints=step.replaced_constraints,
             refusal=None,
             checked=False,
+            saves_schema=step.saves_schema,
+        )
+
+
+def test_planned_step_refuses_a_candidate_without_the_schema_that_it_starts_from(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[], branch_changes=[[LABEL_HEIGHT]])
+    (step,) = plan_sides(sides).branch_on_default
+    assert step.candidate is not None
+
+    with pytest.raises(ValueError, match=r"^A planned step with a candidate holds the schema that it starts from$"):
+        PlannedStep(
+            direction=step.direction,
+            schema_change=step.schema_change,
+            operations=step.operations,
+            operation_positions=step.operation_positions,
+            left_out=step.left_out,
+            origin_schema=None,
+            candidate=step.candidate,
+            replaced_constraints=step.replaced_constraints,
+            refusal=None,
+            checked=True,
             saves_schema=step.saves_schema,
         )

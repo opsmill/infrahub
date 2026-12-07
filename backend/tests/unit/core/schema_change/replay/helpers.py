@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import (
@@ -14,19 +14,28 @@ from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.protocols import BranchDiffReader
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+from infrahub.core.schema_change.replay.step_runner import StepRecordStore, StepSchemaUpdateExecutor
 from infrahub.core.schema_change.replay.validation_runner import MigrationValidator
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
+from infrahub.exceptions import DatabaseError
+from tests.unit.core.schema_change.helpers import RecordingSchemaChangeApplier
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
 
     from pydantic import JsonValue
 
+    from infrahub.context import InfrahubContext
+    from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
+    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
+    from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage
     from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.models.validate_migration import (
         SchemaValidateMigrationData,
         SchemaValidatorPathResponseData,
@@ -34,6 +43,12 @@ if TYPE_CHECKING:
 
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
+
+MARK_STEP_RUNNING = "mark_step_running"
+MARK_STEP_APPLIED = "mark_step_applied"
+APPLY_OPERATIONS = "apply_operations"
+EXECUTE_SCHEMA_UPDATE = "execute_schema_update"
+STEP_RECORD_STORE_ERROR = "Unable to connect to the database"
 
 
 def kind_key(kind: str) -> SchemaElementKey:
@@ -227,3 +242,134 @@ class RecordingMigrationValidator(MigrationValidator):
             for response in self.responses
             if (response.constraint_name, response.schema_path.get_path()) in requested
         ]
+
+
+class RecordingStepRecordStore(StepRecordStore):
+    """A step record store that keeps each write and appends its name to `order`, which it can share; it stores nothing."""
+
+    def __init__(self, order: list[str], running_stored: bool = True, applied_stored: bool = True) -> None:
+        self.order = order
+        self.running_stored = running_stored
+        """What `mark_step_running` returns."""
+
+        self.applied_stored = applied_stored
+        """What `mark_step_applied` returns."""
+
+        self.running_writes: list[tuple[str, Timestamp]] = []
+        self.applied_writes: list[str] = []
+
+    @override
+    async def mark_step_running(self, *, step_id: str, at: Timestamp) -> bool:
+        self.order.append(MARK_STEP_RUNNING)
+        self.running_writes.append((step_id, at))
+        return self.running_stored
+
+    @override
+    async def mark_step_applied(self, *, step_id: str) -> bool:
+        self.order.append(MARK_STEP_APPLIED)
+        self.applied_writes.append(step_id)
+        return self.applied_stored
+
+
+class FailingStepRecordStore(RecordingStepRecordStore):
+    """A step record store that keeps each write, and raises a database error from `mark_step_running`."""
+
+    @override
+    async def mark_step_running(self, *, step_id: str, at: Timestamp) -> bool:
+        await super().mark_step_running(step_id=step_id, at=at)
+        raise DatabaseError(message=STEP_RECORD_STORE_ERROR)
+
+
+@dataclass(frozen=True)
+class StepSchemaUpdate:
+    """What one call asked a schema update executor to save and to migrate."""
+
+    branch: Branch
+    origin_schema: SchemaBranch
+    rollback_schema: SchemaBranch
+    candidate_schema: SchemaBranch
+    at: Timestamp
+    context: InfrahubContext
+    diff: SchemaDiff
+    migrations: list[SchemaUpdateMigrationInfo]
+    limit: list[str]
+    user_id: str
+    manage_rollback: bool
+    step_id: str
+    node_scope: MigrationNodeScope
+    operation_ats: list[Timestamp]
+
+
+class RecordingStepSchemaUpdateExecutor(StepSchemaUpdateExecutor):
+    """A schema update executor that keeps each call and appends its name to `order`, then raises `error` when it has one.
+
+    It saves no schema and runs no migration, and returns the hash of the candidate schema.
+    """
+
+    def __init__(self, order: list[str], error: Exception | None = None) -> None:
+        self.order = order
+        self.error = error
+        self.updates: list[StepSchemaUpdate] = []
+
+    @override
+    async def execute(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        rollback_schema: SchemaBranch,
+        candidate_schema: SchemaBranch,
+        at: Timestamp,
+        context: InfrahubContext,
+        diff: SchemaDiff,
+        migrations: list[SchemaUpdateMigrationInfo],
+        limit: list[str],
+        user_id: str,
+        manage_rollback: bool,
+        step_id: str,
+        node_scope: MigrationNodeScope,
+        operation_ats: Sequence[Timestamp],
+    ) -> str:
+        self.order.append(EXECUTE_SCHEMA_UPDATE)
+        self.updates.append(
+            StepSchemaUpdate(
+                branch=branch,
+                origin_schema=origin_schema,
+                rollback_schema=rollback_schema,
+                candidate_schema=candidate_schema,
+                at=at,
+                context=context,
+                diff=diff,
+                migrations=list(migrations),
+                limit=list(limit),
+                user_id=user_id,
+                manage_rollback=manage_rollback,
+                step_id=step_id,
+                node_scope=node_scope,
+                operation_ats=list(operation_ats),
+            )
+        )
+        if self.error is not None:
+            raise self.error
+        return candidate_schema.get_hash()
+
+
+class OrderRecordingSchemaChangeApplier(RecordingSchemaChangeApplier):
+    """An applier that records each call and appends its name to `order`, which it can share, then applies the operations."""
+
+    def __init__(self, processor: SchemaProcessor, order: list[str]) -> None:
+        super().__init__(processor=processor)
+        self.order = order
+
+    @override
+    def apply(
+        self,
+        *,
+        target_schema: SchemaBranch,
+        operations: Sequence[SchemaOperation],
+        default_branch_schema: SchemaBranch,
+    ) -> AppliedSchema:
+        self.order.append(APPLY_OPERATIONS)
+        return super().apply(
+            target_schema=target_schema, operations=operations, default_branch_schema=default_branch_schema
+        )

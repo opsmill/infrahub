@@ -21,12 +21,16 @@ from infrahub.core.schema_change.recorder import SchemaChangeRecorder
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
+from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 
 if TYPE_CHECKING:
+    from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
+    from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.database import InfrahubDatabase
 
 
@@ -44,6 +48,21 @@ def build_schema_replay_planner() -> SchemaReplayPlanner:
         candidate_builder=build_schema_candidate_builder(),
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
+    )
+
+
+def build_schema_replay_step_runner(
+    db: InfrahubDatabase,
+    executor: StepSchemaUpdateExecutor,
+    migration_runner: SchemaUpdateMigrationRunner,
+    schema_manager: SchemaManager,
+) -> SchemaReplayStepRunner:
+    return SchemaReplayStepRunner(
+        candidate_builder=build_schema_candidate_builder(),
+        executor=executor,
+        migration_runner=migration_runner,
+        step_records=build_merge_application_repository(db=db),
+        schema_manager=schema_manager,
     )
 
 

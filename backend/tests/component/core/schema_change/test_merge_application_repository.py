@@ -163,6 +163,7 @@ def planned_step(
         operations=tuple(operation for _, operation in applied),
         operation_positions=tuple(position for position, _ in applied),
         left_out=tuple(left_out),
+        origin_schema=None,
         candidate=None,
         replaced_constraints=frozenset(),
         refusal=None,

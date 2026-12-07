@@ -95,6 +95,7 @@ def planned_step(*, schema_change_id: str, version: int, summary: str, refusal: 
         operations=(),
         operation_positions=(),
         left_out=(),
+        origin_schema=None,
         candidate=None,
         replaced_constraints=frozenset(),
         refusal=refusal,
