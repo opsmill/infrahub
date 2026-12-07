@@ -1,5 +1,12 @@
-import { Autocomplete, Button, ListBox, ListBoxItem, Popover, PopoverTrigger } from "@infrahub/ui";
-import type { ColumnDef } from "@tanstack/react-table";
+import {
+  Autocomplete,
+  Button,
+  ListBox,
+  ListBoxItem,
+  Popover,
+  PopoverTrigger,
+  ScrollArea,
+} from "@infrahub/ui";
 import {
   ArrowUpDownIcon,
   ChevronRightIcon,
@@ -21,28 +28,26 @@ import { CountBadge } from "@/shared/components/display/count-badge";
 import { Icon } from "@/shared/components/display/icon";
 import { SearchInput } from "@/shared/components/inputs/search-input";
 import Content from "@/shared/components/layout/content";
-import { HeaderContainer } from "@/shared/components/layout/header-container";
-import { DataTable } from "@/shared/components/table/data-table";
-import { cellFooterStyle, cellHeaderStyle, cellsStyle } from "@/shared/components/table/style";
-import { TableCell } from "@/shared/components/table/table-cell";
-import { Badge } from "@/shared/components/ui/badge";
-import { Input } from "@/shared/components/ui/input";
 import { classNames } from "@/shared/utils/common";
 
 import { FilterTag } from "@/entities/nodes/object/ui/filters/filter-tag";
+import { ObjectItemsHeader } from "@/entities/nodes/object/ui/object-items-header";
 
 import {
   applyFilters,
   DEVICES,
-  type Device,
-  IS_EMPTY,
-  IS_NOT_EMPTY,
-  KIND_SINGULAR,
+  displayValue,
+  FIELD_ICONS,
+  FIELD_ORDER,
+  type FieldFilter,
+  fieldLabel,
+  type LineageField,
   type LineageKind,
   type LineageNode,
   type ProtoFilters,
   toApiFilter,
 } from "./data";
+import { DEVICE_SCHEMA, ObjectTable } from "./object-table";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Icons
@@ -72,114 +77,24 @@ export function KindIcon({ kind, className }: { kind: LineageKind | "none"; clas
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Page shell
 
-const statusVariant: Record<Device["status"], "green" | "yellow" | "blue" | "gray"> = {
-  Active: "green",
-  Provisioning: "blue",
-  Maintenance: "yellow",
-  Decommissioning: "gray",
-};
-
-function HeaderCell({ children }: { children: React.ReactNode }) {
-  return <div className={classNames(cellsStyle, cellHeaderStyle)}>{children}</div>;
-}
-
-const columns: ColumnDef<Device>[] = [
-  {
-    id: "name",
-    header: () => <HeaderCell key="name">Name</HeaderCell>,
-    cell: ({ row }) => (
-      <TableCell key="name" className="font-medium">
-        <span className="truncate text-custom-blue-700 dark:text-custom-blue-300">
-          {row.original.name}
-        </span>
-      </TableCell>
-    ),
-  },
-  {
-    id: "description",
-    header: () => <HeaderCell key="description">Description</HeaderCell>,
-    cell: ({ row }) => (
-      <TableCell key="description">
-        <span className="truncate">{row.original.description || "-"}</span>
-      </TableCell>
-    ),
-  },
-  {
-    id: "status",
-    header: () => <HeaderCell key="status">Status</HeaderCell>,
-    cell: ({ row }) => (
-      <TableCell key="status">
-        <Badge variant={statusVariant[row.original.status]}>{row.original.status}</Badge>
-      </TableCell>
-    ),
-  },
-  {
-    id: "role",
-    header: () => <HeaderCell key="role">Role</HeaderCell>,
-    cell: ({ row }) => <TableCell key="role">{row.original.role}</TableCell>,
-  },
-  {
-    id: "asn",
-    header: () => <HeaderCell key="asn">ASN</HeaderCell>,
-    cell: ({ row }) => (
-      <TableCell key="asn" className="tabular-nums">
-        {row.original.asn}
-      </TableCell>
-    ),
-  },
-  {
-    id: "site",
-    header: () => <HeaderCell key="site">Site</HeaderCell>,
-    cell: ({ row }) => <TableCell key="site">{row.original.site}</TableCell>,
-  },
-  {
-    id: "platform",
-    header: () => <HeaderCell key="platform">Platform</HeaderCell>,
-    cell: ({ row }) => <TableCell key="platform">{row.original.platform}</TableCell>,
-  },
-];
-
 interface ProtoPageProps {
   filters: ProtoFilters;
   toolbar: React.ReactNode;
-  below?: React.ReactNode;
+  onClearFilters: () => void;
 }
 
-export function ProtoPage({ filters, toolbar, below }: ProtoPageProps) {
-  const rows = applyFilters(DEVICES, filters);
-
+export function ProtoPage({ filters, toolbar, onClearFilters }: ProtoPageProps) {
   return (
     <Content.Card>
-      <HeaderContainer className="items-start">
-        <div>
-          <h1 className="truncate font-bold text-xl">Device</h1>
-          <div className="text-sm">A physical or virtual network device</div>
-        </div>
-      </HeaderContainer>
+      <ObjectItemsHeader schema={DEVICE_SCHEMA} />
 
       <Col className="shrink-0 gap-0">{toolbar}</Col>
-      {below}
 
-      <div className="min-h-0 flex-1 overflow-auto border-t">
-        <DataTable
-          columns={columns}
-          data={rows}
-          getRowId={(row) => row.id}
-          gridTemplateColumns={(n) => `repeat(${n - 1}, fit-content(20rem)) 1fr`}
-          renderEmpty={() => (
-            <div className="col-span-full p-8 text-center text-sm text-subtle-muted">
-              No devices match these filters.
-            </div>
-          )}
-        />
-      </div>
-      <div className={classNames(cellFooterStyle, "flex items-center text-sm text-subtle-muted")}>
-        <span className="tabular-nums">
-          {rows.length === DEVICES.length
-            ? `${DEVICES.length} devices`
-            : `${rows.length} of ${DEVICES.length} devices`}
-        </span>
-      </div>
+      <ObjectTable
+        devices={applyFilters(DEVICES, filters)}
+        filters={filters}
+        onClearFilters={onClearFilters}
+      />
       <ApiPanel filters={filters} />
     </Content.Card>
   );
@@ -309,21 +224,17 @@ export function CreateButton() {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Filter menu, as it is today, with room for extra entries
 
-const TEXT_FIELDS = [
-  { id: "name", label: "Name", icon: "mdi:format-text" },
-  { id: "description", label: "Description", icon: "mdi:format-text" },
-  { id: "status", label: "Status", icon: "mdi:form-dropdown" },
-  { id: "role", label: "Role", icon: "mdi:form-dropdown" },
-  { id: "asn", label: "ASN", icon: "mdi:numeric" },
-  { id: "site", label: "Site", icon: "mdi:arrow-top-right" },
-  { id: "platform", label: "Platform", icon: "mdi:arrow-top-right" },
-];
+const MENU_FIELDS = FIELD_ORDER.map((id) => ({
+  id,
+  label: fieldLabel(id),
+  icon: FIELD_ICONS[id],
+}));
 
 const METADATA_FIELDS = [
   { id: "created_at", label: "Created at", icon: "mdi:calendar-clock" },
   { id: "updated_at", label: "Updated at", icon: "mdi:calendar-clock" },
-  { id: "created_by", label: "Created by", icon: "mdi:account-outline" },
-  { id: "updated_by", label: "Updated by", icon: "mdi:account-outline" },
+  { id: "created_by", label: "Created by", icon: "mdi:account" },
+  { id: "updated_by", label: "Updated by", icon: "mdi:account" },
 ];
 
 export type ExtraFilterItem = {
@@ -336,17 +247,14 @@ export type ExtraFilterItem = {
 
 interface FilterMenuProps {
   filters: ProtoFilters;
-  setFilters: (f: ProtoFilters) => void;
   extraItems?: ExtraFilterItem[];
   activeCount: number;
-  /** Replaces the default "contains" form of attribute and relationship fields. */
-  renderFieldForm?: (field: { id: string; label: string }, close: () => void) => React.ReactNode;
-  isFieldActive?: (id: string) => boolean;
+  renderFieldForm: (field: { id: string; label: string }, close: () => void) => React.ReactNode;
+  isFieldActive: (id: string) => boolean;
 }
 
 export function FilterMenu({
   filters,
-  setFilters,
   extraItems = [],
   activeCount,
   renderFieldForm,
@@ -372,7 +280,7 @@ export function FilterMenu({
   };
 
   const extra = extraItems.find((item) => item.id === selected);
-  const textField = TEXT_FIELDS.find((f) => f.id === selected);
+  const menuField = MENU_FIELDS.find((f) => f.id === selected);
   const metadataField = METADATA_FIELDS.find((f) => f.id === selected);
 
   return (
@@ -401,9 +309,9 @@ export function FilterMenu({
               selectionIndicator="highlight"
               selectedKeys={selected ? [selected] : []}
               onAction={handleAction}
-              className="max-h-80"
+              className="max-h-72"
             >
-              {TEXT_FIELDS.map((field) => (
+              {MENU_FIELDS.map((field) => (
                 <ListBoxItem
                   key={field.id}
                   id={field.id}
@@ -412,7 +320,7 @@ export function FilterMenu({
                 >
                   <Icon icon={field.icon} />
                   <span className="mr-auto">{field.label}</span>
-                  {(filters.text[field.id] || isFieldActive?.(field.id)) && <ActiveDot />}
+                  {(filters.fields[field.id] || isFieldActive(field.id)) && <ActiveDot />}
                   <ChevronRightIcon className="size-3.5" />
                 </ListBoxItem>
               ))}
@@ -458,17 +366,7 @@ export function FilterMenu({
           placement="end top"
         >
           {extra?.renderForm(close)}
-          {textField && renderFieldForm?.(textField, close)}
-          {textField && !renderFieldForm && (
-            <TextFilterForm
-              label={textField.label}
-              initial={filters.text[textField.id] ?? ""}
-              onApply={(value) => {
-                setFilters({ ...filters, text: { ...filters.text, [textField.id]: value } });
-                close();
-              }}
-            />
-          )}
+          {menuField && renderFieldForm(menuField, close)}
           {metadataField && (
             <div className="max-w-60 p-3 text-sm text-subtle-muted">
               {metadataField.label} works as it does today. This prototype changes only the owner
@@ -485,44 +383,6 @@ function ActiveDot() {
   return <span className="size-1 rounded-full bg-accent" />;
 }
 
-function TextFilterForm({
-  label,
-  initial,
-  onApply,
-}: {
-  label: string;
-  initial: string;
-  onApply: (value: string) => void;
-}) {
-  const [value, setValue] = React.useState(initial);
-  return (
-    <div className="flex w-84 flex-col gap-2 p-2">
-      <div className="flex items-center gap-1 text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="text-subtle-muted">contains</span>
-      </div>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (value.trim()) onApply(value.trim());
-        }}
-      >
-        <Input
-          autoFocus
-          aria-label={`${label} contains`}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          className="h-8 flex-1"
-        />
-        <Button type="submit" size="sm" isDisabled={!value.trim()}>
-          Apply
-        </Button>
-      </form>
-    </div>
-  );
-}
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Owners or sources to pick from; one value, as today's filters take one ID
 
@@ -535,7 +395,7 @@ interface LineageListProps {
 
 export function LineageList({ nodes, selected, onSelect, noun }: LineageListProps) {
   return (
-    <div className="overflow-hidden rounded-md border border-border-strong bg-input">
+    <div className="min-h-0 w-80 overflow-hidden rounded-md border border-border-strong bg-input">
       <Autocomplete>
         <ListBox
           aria-label={`Pick from ${noun}`}
@@ -556,7 +416,6 @@ export function LineageList({ nodes, selected, onSelect, noun }: LineageListProp
               <span className="min-w-0 flex-1 truncate" title={node.label}>
                 {node.label}
               </span>
-              <span className="shrink-0 text-subtle-muted text-xs">{KIND_SINGULAR[node.kind]}</span>
             </ListBoxItem>
           ))}
         </ListBox>
@@ -580,7 +439,7 @@ interface ActiveTagsProps {
   tags: TagItem[];
   onRemove: (id: string) => void;
   onClear: () => void;
-  onEdit?: (id: string, element: Element) => void;
+  onEdit: (id: string, element: Element) => void;
 }
 
 export function ActiveTags({ tags, onRemove, onClear, onEdit }: ActiveTagsProps) {
@@ -588,72 +447,72 @@ export function ActiveTags({ tags, onRemove, onClear, onEdit }: ActiveTagsProps)
   if (tags.length === 0) return null;
 
   return (
-    <Row className="flex-wrap p-2 pt-0">
-      <TagGroup
-        aria-label="Active filters"
-        selectionMode={onEdit ? "single" : "none"}
-        selectedKeys={[]}
-        onSelectionChange={(keys) => {
-          if (keys === "all") return;
-          const id = [...keys][0];
-          const el = id ? elements.current.get(String(id)) : null;
-          if (id && el) onEdit?.(String(id), el);
-        }}
-        onRemove={(keys) => {
-          const id = [...keys][0];
-          if (id) onRemove(String(id));
-        }}
-      >
-        <TagList className="flex flex-wrap items-center gap-2">
-          {tags.map((tag) => (
-            <FilterTag
-              key={tag.id}
-              id={tag.id}
-              ref={(el: HTMLDivElement | null) => {
-                if (el) elements.current.set(tag.id, el);
-              }}
-              label={tag.label}
-              condition={tag.condition}
-              value={tag.value}
-              textValue={tag.textValue}
-            />
-          ))}
-        </TagList>
-      </TagGroup>
-      <Button variant="input" size="xs" className="h-auto rounded-full py-0.5" onPress={onClear}>
-        <Icon icon="mdi:filter-variant-remove" className="text-base" />
-        Clear filters
-      </Button>
-    </Row>
+    <ScrollArea scrollX scrollBarClassName="hidden">
+      <Row className="p-2 pt-0">
+        <TagGroup
+          aria-label="Active filters"
+          selectionMode="single"
+          selectedKeys={[]}
+          onSelectionChange={(keys) => {
+            if (keys === "all") return;
+            const id = [...keys][0];
+            const el = id ? elements.current.get(String(id)) : null;
+            if (id && el) onEdit(String(id), el);
+          }}
+          onRemove={(keys) => {
+            const id = [...keys][0];
+            if (id) onRemove(String(id));
+          }}
+        >
+          <TagList className="flex items-center gap-2">
+            {tags.map((tag) => (
+              <FilterTag
+                key={tag.id}
+                id={tag.id}
+                ref={(el: HTMLDivElement | null) => {
+                  if (el) elements.current.set(tag.id, el);
+                }}
+                label={tag.label}
+                condition={tag.condition}
+                value={tag.value}
+                textValue={tag.textValue}
+              />
+            ))}
+          </TagList>
+        </TagGroup>
+
+        <Button
+          variant="input"
+          size="xs"
+          className="sticky right-0 z-10 h-auto rounded-full py-0.5"
+          onPress={onClear}
+        >
+          <Icon icon="mdi:filter-variant-remove" className="text-base" />
+          Clear filters
+        </Button>
+      </Row>
+    </ScrollArea>
   );
 }
 
-export function textTags(filters: ProtoFilters): TagItem[] {
-  return Object.entries(filters.text)
-    .filter(([, value]) => value)
-    .map(([field, value]) => {
-      const label = TEXT_FIELDS.find((f) => f.id === field)?.label ?? field;
-      const condition =
-        value === IS_EMPTY ? "is empty" : value === IS_NOT_EMPTY ? "is not empty" : "contains";
-      const shown = value === IS_EMPTY || value === IS_NOT_EMPTY ? "" : value;
+/** Tags of the value filters, worded as the production tags word them. */
+export function fieldTags(filters: ProtoFilters): TagItem[] {
+  return (Object.entries(filters.fields) as Array<[LineageField, FieldFilter]>).map(
+    ([field, filter]) => {
+      const label = fieldLabel(field);
+      const value =
+        filter.condition === "contains"
+          ? displayValue(field, filter.value)
+          : filter.condition === "is any of"
+            ? filter.value.map((peer) => peer.display_label).join(", ")
+            : "";
       return {
-        id: `text:${field}`,
+        id: `field:${field}`,
         label,
-        condition,
-        value: shown,
-        textValue: `${label} ${condition} ${shown}`,
+        condition: filter.condition,
+        value,
+        textValue: `${label} ${filter.condition} ${value}`,
       };
-    });
-}
-
-export function removeTextTag(filters: ProtoFilters, id: string): ProtoFilters {
-  const field = id.replace("text:", "");
-  const { [field]: _, ...text } = filters.text;
-  return { ...filters, text };
-}
-
-/** Joins selected values for a tag, keeping it short. */
-export function summarize(labels: string[]) {
-  if (labels.length <= 2) return labels.join(", ");
-  return `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`;
+    }
+  );
 }

@@ -9,16 +9,6 @@ export type LineageKind =
 
 export type LineageNode = { id: string; label: string; kind: LineageKind };
 
-export const KIND_SINGULAR: Record<LineageKind, string> = {
-  account: "Account",
-  group: "Account group",
-  repository: "Repository",
-  "number-pool": "Number pool",
-  "ip-pool": "IP pool",
-  profile: "Profile",
-  template: "Template",
-};
-
 const REPO_EDGE: LineageNode = {
   id: "repo-edge",
   label: "infrahub-demo-edge-configuration-and-topology",
@@ -81,22 +71,78 @@ export const NODE_BY_ID = Object.fromEntries(
   [...OWNERS, ...SOURCES].map((node) => [node.id, node])
 ) as Record<string, LineageNode>;
 
+// Fields of the demo InfraDevice schema, in its order_weight order.
 export const ATTRIBUTE_FIELDS = [
   { name: "name", label: "Name" },
   { name: "description", label: "Description" },
+  { name: "computed_description", label: "Computed Description" },
+  { name: "type", label: "Type" },
   { name: "status", label: "Status" },
   { name: "role", label: "Role" },
-  { name: "asn", label: "ASN" },
 ] as const;
 
 export const RELATIONSHIP_FIELDS = [
   { name: "site", label: "Site" },
+  { name: "asn", label: "Asn" },
+  { name: "tags", label: "Tags" },
+  { name: "primary_address", label: "Primary IP Address" },
   { name: "platform", label: "Platform" },
+  { name: "mlag_domain", label: "Mlag Domain" },
 ] as const;
 
 type AttributeField = (typeof ATTRIBUTE_FIELDS)[number]["name"];
 type RelationshipField = (typeof RELATIONSHIP_FIELDS)[number]["name"];
 export type LineageField = AttributeField | RelationshipField;
+
+export const FIELD_ORDER: LineageField[] = [
+  "site",
+  "name",
+  "description",
+  "computed_description",
+  "type",
+  "status",
+  "role",
+  "asn",
+  "tags",
+  "primary_address",
+  "platform",
+  "mlag_domain",
+];
+
+/** Icons the real filter menu and column headers give each field. */
+export const FIELD_ICONS: Record<LineageField, string> = {
+  site: "ri:building-line",
+  name: "mdi:text",
+  description: "mdi:text",
+  computed_description: "mdi:text",
+  type: "mdi:text",
+  status: "mdi:format-list-bulleted-square",
+  role: "mdi:format-list-bulleted-square",
+  asn: "mdi:bank-circle-outline",
+  tags: "mdi:tag-multiple",
+  primary_address: "mdi:ip-outline",
+  platform: "mdi:application-cog-outline",
+  mlag_domain: "mdi:cube-outline",
+};
+
+/** Dropdown choices of the demo schema, with their labels and colours. */
+export const CHOICES: Record<
+  "status" | "role",
+  Record<string, { label: string; color: string }>
+> = {
+  status: {
+    provisioning: { label: "Provisioning", color: "#ffff7f" },
+    maintenance: { label: "Maintenance", color: "#ffd27f" },
+    drained: { label: "Drained", color: "#bfbfbf" },
+    active: { label: "Active", color: "#7fbf7f" },
+  },
+  role: {
+    spine: { label: "Spine Router", color: "#aeeeee" },
+    leaf: { label: "Leaf Switch", color: "#e6e6fa" },
+    edge: { label: "Edge Router", color: "#bf7fbf" },
+    core: { label: "Core Router", color: "#7f7fff" },
+  },
+};
 
 type Lineage = { owner: string | null; source: string | null };
 
@@ -104,44 +150,92 @@ export type Device = {
   id: string;
   name: string;
   description: string;
-  status: "Active" | "Provisioning" | "Maintenance" | "Decommissioning";
+  computed_description: string;
+  type: string;
+  /** Dropdown choice name. */
+  status: string;
+  /** Dropdown choice name. */
   role: string;
   site: string;
-  platform: string;
   asn: string;
+  tags: string[];
+  primary_address: string;
+  platform: string;
+  mlag_domain: string;
   /** Owner and source of the node itself. */
   node: Lineage;
   /** Owner and source of each attribute value and each relationship. */
   fields: Record<LineageField, Lineage>;
 };
 
-const SITES = ["atl1", "jfk1", "ord1", "den1", "lax1", "fra1", "ams1", "sin1"];
-const ROLES = ["edge", "core", "leaf", "spine", "border-leaf"];
-const PLATFORMS = ["Arista EOS", "Cisco IOS XR", "Juniper Junos", "Cisco NX-OS"];
-const STATUSES: Device["status"][] = ["Active", "Active", "Active", "Provisioning", "Maintenance"];
+// Peer display labels as the demo dataset names them, so the real peer pickers match the rows.
+const SITES = ["atl1", "den1", "dfw1", "jfk1", "ord1"];
+const ROLES = ["edge", "core", "leaf", "spine"];
+const PLATFORMS = ["Arista EOS", "Cisco IOS", "Cisco IOS XR", "Juniper JunOS"];
+const TYPES: Record<string, string> = {
+  "Arista EOS": "7280R3",
+  "Cisco IOS": "C9300-48P",
+  "Cisco IOS XR": "ASR-9901",
+  "Juniper JunOS": "MX204",
+};
+const ASNS = [
+  "AS174 174",
+  "AS701 701",
+  "AS1239 1239",
+  "AS1299 1299",
+  "AS2914 2914",
+  "AS3257 3257",
+  "AS3356 3356",
+  "AS3491 3491",
+  "AS5511 5511",
+  "AS6453 6453",
+  "AS6461 6461",
+  "AS6762 6762",
+  "AS6939 6939",
+  "AS7018 7018",
+  "AS7922 7922",
+  "AS8220 8220",
+  "AS20710 20710",
+  "AS24115 24115",
+  "AS64496 64496",
+];
+const TAGS = ["blue", "green", "red"];
+const STATUSES = ["active", "active", "active", "provisioning", "maintenance"];
 
 function sameOnEveryField(owner: string | null, source: string | null) {
   const fields = {} as Record<LineageField, Lineage>;
-  for (const { name } of [...ATTRIBUTE_FIELDS, ...RELATIONSHIP_FIELDS]) {
+  for (const name of FIELD_ORDER) {
     fields[name] = { owner, source };
   }
-  // The ASN always comes from the number pool, whoever created the device.
+  // The ASN always comes from the pool, whoever created the device.
   fields.asn = { owner: null, source: POOL_ASN.id };
   return fields;
 }
 
+function pick<T>(list: readonly T[], i: number): T {
+  return list[i % list.length] as T;
+}
+
 function buildDevice(i: number): Device {
-  const site = SITES[i % SITES.length];
-  const role = ROLES[i % ROLES.length];
+  const site = pick(SITES, i);
+  const role = pick(ROLES, i);
+  const platform = pick(PLATFORMS, i);
+  const type = TYPES[platform] ?? "";
+  const roleLabel = CHOICES.role[role]?.label ?? role;
   const base = {
     id: `device-${i}`,
     name: `${site}-${role}${(i % 3) + 1}`,
-    description: `${role[0].toUpperCase()}${role.slice(1)} router for ${site.toUpperCase()}`,
-    status: STATUSES[i % STATUSES.length],
+    description: `${roleLabel} for ${site.toUpperCase()}`,
+    computed_description: `${type} device used as ${role} on ${site}`,
+    type,
+    status: pick(STATUSES, i),
     role,
-    site: site.toUpperCase(),
-    platform: PLATFORMS[i % PLATFORMS.length],
-    asn: String(65_000 + i),
+    site,
+    asn: pick(ASNS, i),
+    tags: i % 4 === 0 ? [pick(TAGS, i), pick(TAGS, i + 1)] : [pick(TAGS, i)],
+    primary_address: `10.0.0.${i + 1}/32`,
+    platform,
+    mlag_domain: role === "leaf" ? `${site}-leaf-12` : "",
   };
 
   // Loaded from the demo Git repository, which owns and sources the node and every value.
@@ -181,12 +275,14 @@ function buildDevice(i: number): Device {
 }
 
 export const DEVICES: Device[] = Array.from({ length: 40 }, (_, i) => buildDevice(i));
-DEVICES[4].name = "fra1-edge-border-leaf-pair-a-temporary-migration-01";
-DEVICES[4].site = "FRA1";
-DEVICES[4].description =
-  "Temporary border leaf used during the Frankfurt data center migration — remove after cutover in Q3";
-DEVICES[9].description = "";
-DEVICES[17].description = "";
+Object.assign(DEVICES[4] as Device, {
+  name: "dfw1-edge-border-leaf-pair-a-temporary-migration-01",
+  site: "dfw1",
+  description:
+    "Temporary border leaf used during the Dallas data center migration — remove after cutover in Q3",
+});
+(DEVICES[9] as Device).description = "";
+(DEVICES[17] as Device).description = "";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Filters
@@ -197,15 +293,22 @@ export type LineageScope = { type: "node" } | { type: "field"; field: LineageFie
 
 export type LineageFilter = { key: LineageKey; scope: LineageScope; value: string };
 
-export type TextFilters = Partial<Record<string, string>>;
+/** A peer picked in the real relationship picker. */
+export type PeerValue = { id: string; display_label: string };
+
+/** A value filter, as the production filter forms build them. */
+export type FieldFilter =
+  | { condition: "contains"; value: string }
+  | { condition: "is any of"; value: PeerValue[] }
+  | { condition: "is empty" | "is not empty" };
 
 export type ProtoFilters = {
   search: string;
-  text: TextFilters;
+  fields: Partial<Record<LineageField, FieldFilter>>;
   lineage: LineageFilter[];
 };
 
-export const EMPTY_FILTERS: ProtoFilters = { search: "", text: {}, lineage: [] };
+export const EMPTY_FILTERS: ProtoFilters = { search: "", fields: {}, lineage: [] };
 
 export const NODE_SCOPE: LineageScope = { type: "node" };
 
@@ -227,6 +330,17 @@ export function fieldLabel(field: LineageField) {
   );
 }
 
+/** The value as a tag shows it: a dropdown shows its choice label. */
+export function displayValue(field: LineageField, value: string) {
+  if (field === "status" || field === "role") return CHOICES[field][value]?.label ?? value;
+  return value;
+}
+
+function fieldValues(device: Device, field: LineageField): string[] {
+  const value = device[field];
+  return (Array.isArray(value) ? value : [value]).filter(Boolean);
+}
+
 function lineageValues(device: Device, key: LineageKey, scope: LineageScope) {
   switch (scope.type) {
     case "node":
@@ -236,27 +350,38 @@ function lineageValues(device: Device, key: LineageKey, scope: LineageScope) {
   }
 }
 
-export const IS_EMPTY = "__empty__";
-export const IS_NOT_EMPTY = "__not_empty__";
-
-function matchesText(device: Device, text: TextFilters) {
-  return Object.entries(text).every(([field, value]) => {
-    if (!value) return true;
-    const cell = String(device[field as keyof Device] ?? "");
-    if (value === IS_EMPTY) return cell === "";
-    if (value === IS_NOT_EMPTY) return cell !== "";
-    return cell.toLowerCase().includes(value.toLowerCase());
-  });
+function matchesField(device: Device, field: LineageField, filter: FieldFilter) {
+  const values = fieldValues(device, field);
+  switch (filter.condition) {
+    case "is empty":
+      return values.length === 0;
+    case "is not empty":
+      return values.length > 0;
+    case "contains":
+      return values.some((v) => v.toLowerCase().includes(filter.value.toLowerCase()));
+    case "is any of":
+      return filter.value.some((peer) => values.includes(peer.display_label));
+  }
 }
 
 export function applyFilters(devices: Device[], filters: ProtoFilters) {
   const search = filters.search.trim().toLowerCase();
+  const fieldFilters = Object.entries(filters.fields) as Array<[LineageField, FieldFilter]>;
   return devices.filter(
     (device) =>
       (!search || device.name.toLowerCase().includes(search)) &&
-      matchesText(device, filters.text) &&
+      fieldFilters.every(([field, filter]) => matchesField(device, field, filter)) &&
       filters.lineage.every((f) => lineageValues(device, f.key, f.scope).includes(f.value))
   );
+}
+
+export function setFieldFilter(
+  filters: ProtoFilters,
+  field: LineageField,
+  filter: FieldFilter | null
+): ProtoFilters {
+  const { [field]: _, ...rest } = filters.fields;
+  return { ...filters, fields: filter ? { ...rest, [field]: filter } : rest };
 }
 
 /** Adds the filter, replacing one on the same key and level, and the one being edited. */

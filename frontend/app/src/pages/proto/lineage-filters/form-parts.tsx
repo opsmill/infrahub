@@ -1,29 +1,63 @@
-import { SelectTrigger } from "@infrahub/ui";
+import { Select, SelectItem, SelectList, SelectTrigger } from "@infrahub/ui";
 import type React from "react";
 
-import { classNames } from "@/shared/utils/common";
+import { Col, Row } from "@/shared/components/container";
+import { Form, FormSubmit } from "@/shared/components/ui/form";
 
-/** A filter form reads as one sentence on top ("Name owner is"), with the choices below it. */
-export function SentenceForm({
-  sentence,
-  children,
-  className,
-}: {
-  sentence: React.ReactNode;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={classNames("flex w-84 flex-col gap-2 p-2", className)}>
-      <div className="flex items-center gap-0.5 text-sm">{sentence}</div>
-      {children}
-    </div>
-  );
+export type ConditionOption = { id: string; label: string };
+
+interface FilterFormShellProps {
+  label: React.ReactNode;
+  conditions: ConditionOption[];
+  condition: string;
+  onConditionChange: (condition: string) => void;
+  onSubmit: (formData: Record<string, unknown>) => void;
+  children?: React.ReactNode;
 }
 
-/** A select that sits inside the sentence like a word you can change. */
-export function InlineSelectTrigger() {
+/** The production filter form layout, with a condition list that can hold "owner is" and "source is"; one condition shows as text. */
+export function FilterFormShell({
+  label,
+  conditions,
+  condition,
+  onConditionChange,
+  onSubmit,
+  children,
+}: FilterFormShellProps) {
   return (
-    <SelectTrigger className="h-auto min-h-auto rounded-md border-transparent bg-transparent px-1 py-0.5 font-medium text-accent shadow-none data-hovered:bg-highlight" />
+    // biome-ignore lint/nursery/noTailwindArbitraryValue: no-utility: inherit is a CSS keyword, not a scale value
+    <Col className="max-h-[inherit] overflow-hidden p-2">
+      <Row className="shrink-0 gap-0">
+        <span className="font-semibold text-sm">{label}</span>
+        {conditions.length === 1 ? (
+          // A single condition is read, not chosen.
+          <span className="px-1 text-sm">{conditions[0]?.label}</span>
+        ) : (
+          <Select
+            placeholder="Filter by"
+            aria-label="select a condition"
+            isRequired
+            selectedKey={condition}
+            onSelectionChange={(key) => onConditionChange(String(key))}
+          >
+            <SelectTrigger className="h-auto min-h-auto border-transparent bg-transparent px-1 py-0" />
+
+            <SelectList items={conditions} width="content">
+              {(item) => <SelectItem>{item.label}</SelectItem>}
+            </SelectList>
+          </Select>
+        )}
+      </Row>
+
+      <Form
+        className="inline-flex min-h-0 flex-col gap-0 space-y-2"
+        onSubmit={(formData) => onSubmit(formData as Record<string, unknown>)}
+      >
+        {children}
+        <FormSubmit size="sm" className="shrink-0 self-end">
+          Apply
+        </FormSubmit>
+      </Form>
+    </Col>
   );
 }

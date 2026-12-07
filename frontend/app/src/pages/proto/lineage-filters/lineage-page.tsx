@@ -15,6 +15,7 @@ import {
   NODE_BY_ID,
   type ProtoFilters,
   removeLineage,
+  setFieldFilter,
   upsertLineage,
 } from "./data";
 import {
@@ -22,19 +23,19 @@ import {
   ColumnsButton,
   CreateButton,
   FilterMenu,
+  fieldTags,
   ProtoPage,
-  removeTextTag,
   SearchBox,
   SortButton,
   type TagItem,
-  textTags,
 } from "./shared";
 
 export type LineageFormProps = {
   lineageKey: LineageKey;
   /** The filter being edited from its tag, if any. */
   initial?: LineageFilter;
-  onApply: (filter: LineageFilter) => void;
+  /** Receives null when Apply is pressed with no value picked, which removes the filter. */
+  onApply: (filter: LineageFilter | null) => void;
 };
 
 export type FieldFormProps = {
@@ -70,7 +71,7 @@ export function LineagePage({
   const [editing, setEditing] = React.useState<Editing | null>(null);
   const editRef = React.useRef<Element | null>(null);
 
-  const tags = [...textTags(filters), ...lineageTags(filters)];
+  const tags = [...fieldTags(filters), ...lineageTags(filters)];
 
   const menuItem = (key: LineageKey) => ({
     id: key,
@@ -81,7 +82,11 @@ export function LineagePage({
       <Form
         lineageKey={key}
         onApply={(filter) => {
-          setFilters(upsertLineage(filters, filter));
+          setFilters(
+            filter
+              ? upsertLineage(filters, filter)
+              : removeLineage(filters, lineageFilterId({ key, scope: { type: "node" } }))
+          );
           close();
         }}
       />
@@ -101,8 +106,8 @@ export function LineagePage({
 
   const startEdit = (id: string, el: Element) => {
     editRef.current = el;
-    if (id.startsWith("text:")) {
-      setEditing({ type: "field", field: id.replace("text:", "") as LineageField });
+    if (id.startsWith("field:")) {
+      setEditing({ type: "field", field: id.replace("field:", "") as LineageField });
       return;
     }
     const filter = filters.lineage.find((f) => `lineage:${lineageFilterId(f)}` === id);
@@ -117,6 +122,7 @@ export function LineagePage({
   return (
     <ProtoPage
       filters={filters}
+      onClearFilters={() => setFilters(EMPTY_FILTERS)}
       toolbar={
         <>
           <Row className="p-2">
@@ -125,7 +131,6 @@ export function LineagePage({
             <ColumnsButton />
             <FilterMenu
               filters={filters}
-              setFilters={setFilters}
               activeCount={tags.length}
               extraItems={[menuItem("owner"), menuItem("source")]}
               renderFieldForm={fieldForm}
@@ -142,7 +147,7 @@ export function LineagePage({
               if (id.startsWith("lineage:")) {
                 setFilters(removeLineage(filters, id.replace("lineage:", "")));
               } else {
-                setFilters(removeTextTag(filters, id));
+                setFilters(setFieldFilter(filters, id.replace("field:", "") as LineageField, null));
               }
             }}
             onEdit={startEdit}
@@ -159,7 +164,12 @@ export function LineagePage({
                   lineageKey={editing.filter.key}
                   initial={editing.filter}
                   onApply={(filter) => {
-                    setFilters(upsertLineage(filters, filter, lineageFilterId(editing.filter)));
+                    const editedId = lineageFilterId(editing.filter);
+                    setFilters(
+                      filter
+                        ? upsertLineage(filters, filter, editedId)
+                        : removeLineage(filters, editedId)
+                    );
                     setEditing(null);
                   }}
                 />
