@@ -1,0 +1,20 @@
+dev/knowledge/backend/schema-change-causes.md
+  s_25875543778106::t_ddaa0221653277 78-84
+  s_25875543778106::t_c9287e8d05c2c4 193-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b62f348ae2efc520a29a9eb4352b286730ddac3e",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

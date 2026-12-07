@@ -1,0 +1,23 @@
+pyproject.toml
+  s_389036a22a483f::t_d26a69d3e2f470 67
+python_sdk
+  s_389036a22a483f::t_898570c180171c 1
+uv.lock
+  s_389036a22a483f::t_68f2765cdfcd68 2,1642,2812-2813,4740,4746-4804
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9726c7d7e349b44143a696da693e1a1bce29d21f",
+  "prompts": {},
+  "sessions": {
+    "s_389036a22a483f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d760073-f1da-470a-8153-605be6d04073",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

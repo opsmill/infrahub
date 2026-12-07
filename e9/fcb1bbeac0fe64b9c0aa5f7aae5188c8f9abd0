@@ -1,0 +1,25 @@
+backend/infrahub/core/registry.py
+  s_fb93ba73175985::t_23dfd03a9f5cf0 217-218
+backend/infrahub/core/schema/manager.py
+  s_fb93ba73175985::t_c4690443878cc8 59,1075-1098
+backend/infrahub/tasks/registry.py
+  s_fb93ba73175985::t_b70c9a58b8eeb2 36,53-59,92-93
+backend/tests/component/tasks/test_registry.py
+  s_fb93ba73175985::t_c380c90e55fab8 13,169-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9fcb1bbeac0fe64b9c0aa5f7aae5188c8f9abd0",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

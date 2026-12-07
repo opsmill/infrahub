@@ -1,0 +1,99 @@
+backend/AGENTS.md
+  s_8bbbdaeb79b2ee::t_9eebec808bb42b 146
+backend/infrahub/cli/recover.py
+  s_8bbbdaeb79b2ee::t_3d7a48dffc2b54 17,132
+backend/infrahub/core/diff/merger/merger.py
+  s_8bbbdaeb79b2ee::t_bd8eccf6a262bd 64-68
+backend/infrahub/core/merge/builder.py
+  s_8bbbdaeb79b2ee::t_8cbbafbe4bcc9b 44,143
+backend/infrahub/core/merge/failure_recoverer.py
+  s_8bbbdaeb79b2ee::t_9205f1cfa6f12d 31,71,81,289-295
+backend/infrahub/core/merge/orchestrator.py
+  s_8bbbdaeb79b2ee::t_b953359cb6cabb 8,133,139-142,189-192,271-304
+backend/infrahub/core/merge/rollback_handler.py
+  s_8bbbdaeb79b2ee::t_f65a3d809db766 9,21,27,29-34,44-46,61,70,79-90,92,94-99,102-104,125-171
+backend/infrahub/core/merge/schema_realigner.py
+  s_8bbbdaeb79b2ee::t_4c6900b07f4a07 1-61
+backend/infrahub/server.py
+  s_8bbbdaeb79b2ee::t_1cec8469e57d3b 167-168
+backend/infrahub/trace.py
+  s_8bbbdaeb79b2ee::t_70b6efd284aa4f 22,235-272,353,381-384,400,413
+backend/infrahub/workers/infrahub_async.py
+  s_8bbbdaeb79b2ee::t_d0615d9c3ecac4 62-63,165
+backend/tests/component/api/test_trace_spans.py
+  s_8bbbdaeb79b2ee::t_d2212d354eadb8 58-59
+backend/tests/component/core/merge/conftest.py
+  s_8bbbdaeb79b2ee::t_24cada16adc1db 10,28-29,35,39,50,85,87,102
+backend/tests/component/core/merge/test_orchestrator.py
+  s_8bbbdaeb79b2ee::t_c623255711ec9f 3,9,13,38-39,42,63-93,146,148-153,155,261,265,300,302-322,345,354,360,390,403-535
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_8bbbdaeb79b2ee::t_f20eb5a59078ee 17-18,468,486
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_8bbbdaeb79b2ee::t_49b90cf5f65128 1-160
+backend/tests/component/core/merge/test_schema_realigner.py
+  s_8bbbdaeb79b2ee::t_52b5330f190ff7 1-32
+backend/tests/helpers/schema/wheeled_car.py
+  s_8bbbdaeb79b2ee::t_f8fbf5ddd8fd65 1-21
+backend/tests/helpers/schema_load.py
+  s_8bbbdaeb79b2ee::t_c08dc6694e7388 1-36
+backend/tests/integration/diff/test_merge_rollback.py
+  s_8bbbdaeb79b2ee::t_3578cd0f517734 102,105-110,141-142
+backend/tests/integration/schema_lifecycle/test_schema_duplicate_merge.py
+  s_8bbbdaeb79b2ee::t_c75786db840cfb 45-49
+backend/tests/unit/test_server.py
+  s_8bbbdaeb79b2ee::t_a98d80d685d95c 3,9-10,16,18-19,28-40,50,52,56-58,60,62-85,104-142
+backend/tests/unit/test_trace.py
+  s_8bbbdaeb79b2ee::t_75a3abbbd3a4e8 20-21,25,480-576
+backend/tests/unit/workers/test_infrahub_async.py
+  s_8bbbdaeb79b2ee::t_6ec8452d2d8e92 1-2,6-7,9,12-17,53-82
+changelog/+csv-preview-escaped-quotes.fixed.md
+  s_8bbbdaeb79b2ee::t_193c3f313c8374 1
+changelog/+fastapi-0-150.changed.md
+  s_8bbbdaeb79b2ee::t_6d3b30ad546ea2 1
+changelog/+graphql-request-span-name.fixed.md
+  s_8bbbdaeb79b2ee::t_d5cfa33c78cfd1 1
+changelog/11820.fixed.md
+  s_8bbbdaeb79b2ee::t_51d2175088966b 1
+dev/knowledge/backend/merge-failure-recovery.md
+  s_8bbbdaeb79b2ee::t_0b4649f64b5eb3 120-147
+dev/knowledge/backend/observability.md
+  s_8bbbdaeb79b2ee::t_ed0221590a6c3e 40-44,47-75,100-101,304
+docs/docs/deploy-manage/user-management/managing-preferences.mdx
+  s_8bbbdaeb79b2ee::t_a1139b7a2fbffe 116-117,140-141
+docs/docs/media/instance-identity-colors.svg
+  s_8bbbdaeb79b2ee::t_a2008590cbded8 1-5
+docs/docs/media/instance-identity-tabs.svg
+  s_8bbbdaeb79b2ee::t_1b5ca2ca74bbf4 1-5
+docs/package-lock.json
+  s_8bbbdaeb79b2ee::t_d502aab50c8c7b 22519-22521,22526,22529,22533-22535,22538
+docs/package.json
+  s_8bbbdaeb79b2ee::t_b26f7d20a99eff 75-76
+frontend/app/src/shared/components/data-viewer/data-viewer.test.tsx
+  s_8bbbdaeb79b2ee::t_a9c5a4bd81217b 11-26
+frontend/app/src/shared/components/editor/csv-table.tsx
+  s_8bbbdaeb79b2ee::t_7146a1e815ce17 14-19
+frontend/pnpm-lock.yaml
+  s_8bbbdaeb79b2ee::t_e5ee5a61c1d449 55,93,171,7323-7324,8061,8063,8074,8076,8088,8090-8091,8105,8107,8113,8115,8144,8150,8358-8359,8361,8388,8390,8511,8514,10792,10810,11854,11887,11889-11893,11923,11945,11949,12028,12141,12143,12145,12147,12798,13806,14309
+frontend/pnpm-workspace.yaml
+  s_8bbbdaeb79b2ee::t_de66d90140fe0f 37
+pyproject.toml
+  s_8bbbdaeb79b2ee::t_948ff9af811ab2 41
+uv.lock
+  s_8bbbdaeb79b2ee::t_15012355a335d2 961,965,971,973,1481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2dd1ad2c172bf4f3d45a59e358aeadbe9dc788bd",
+  "prompts": {},
+  "sessions": {
+    "s_8bbbdaeb79b2ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ccfea34-8298-475d-9a80-be5bf3e29ef5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

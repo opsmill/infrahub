@@ -1,0 +1,20 @@
+backend/infrahub/core/merge/rollback_handler.py
+  s_fb93ba73175985::t_1731d351619047 31,93-94,98-99,170
+  s_fb93ba73175985::t_35771764f8b6b9 171-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06a69efadafcdf6f00db1d80e540b58988bdd577",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

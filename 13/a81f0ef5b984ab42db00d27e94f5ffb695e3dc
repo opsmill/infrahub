@@ -1,0 +1,41 @@
+backend/tests/component/core/migrations/schema/test_migration_node_scope.py
+  s_10bc77a7897ba4::t_bc2e59cc13cde7 440
+backend/infrahub/core/migrations/schema/attribute_name_update.py
+  s_10bc77a7897ba4::t_70e7be8d04e1f9 4-6,14,17-18,27,30,57,71-81,85-99
+  s_10bc77a7897ba4::t_bc29d1c12acc90 82-84
+backend/infrahub/core/migrations/shared.py
+  s_10bc77a7897ba4::t_70e7be8d04e1f9 19,155-185,202-233
+  s_10bc77a7897ba4::t_8ecc0dba878502 234
+backend/tests/component/core/migrations/schema/test_migration_second_run.py
+  s_10bc77a7897ba4::t_bc2e59cc13cde7 36
+backend/tests/component/core/migrations/schema/test_node_kind_update_generated_kinds.py
+  s_10bc77a7897ba4::t_bc29d1c12acc90 17
+backend/tests/component/core/migrations/schema/selection_dataset.py
+  s_10bc77a7897ba4::t_bc29d1c12acc90 38
+backend/tests/component/core/migrations/schema/test_attribute_name_update.py
+  s_10bc77a7897ba4::t_d3154d25e226c7 730,732
+  s_10bc77a7897ba4::t_bc2e59cc13cde7 20,482-483,729,733-734
+backend/tests/unit/core/migrations/schema/test_tasks.py
+  s_10bc77a7897ba4::t_cbcd862204ca15 6,78,83-84,88
+backend/infrahub/core/migrations/schema/tasks.py
+  s_10bc77a7897ba4::t_6267cb75bd210a 9,13,39,41,45-48,52-53,81,88,101-102,106,118,122-123
+  s_10bc77a7897ba4::t_18cf71057d757a 42-43
+dev/knowledge/backend/schema-changes.md
+  s_10bc77a7897ba4::t_7a0180cf4af198 321-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13a81f0ef5b984ab42db00d27e94f5ffb695e3dc",
+  "prompts": {},
+  "sessions": {
+    "s_10bc77a7897ba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f01907b-274a-47a2-8923-aa27cb1793d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

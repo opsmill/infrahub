@@ -1,0 +1,19 @@
+backend/tests/component/api/test_40_schema.py
+  s_10fc829d3bfd71::t_418140f82470b3 921
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c971045f14af50131f8440c265b942319dbbba55",
+  "prompts": {},
+  "sessions": {
+    "s_10fc829d3bfd71": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8301a80-4571-4c9c-9aff-d7021af1ae57",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

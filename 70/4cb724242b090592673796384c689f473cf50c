@@ -1,0 +1,64 @@
+dev/specs/ifc-3614-migration-operation-link/alignment-check.md
+  s_25875543778106::t_b84918c0b6fa80 1-63
+dev/specs/ifc-3614-migration-operation-link/call-chains.md
+  s_25875543778106::t_536b0bf44241ba 1-168
+dev/specs/ifc-3614-migration-operation-link/checklists/requirements.md
+  s_25875543778106::t_e30207b83a1204 1-55
+dev/specs/ifc-3614-migration-operation-link/contracts/derivation-records.md
+  s_25875543778106::t_4259e633ba111a 1-83
+dev/specs/ifc-3614-migration-operation-link/contracts/graphql-operation-migrations.md
+  s_25875543778106::t_368450195ea214 1-142
+dev/specs/ifc-3614-migration-operation-link/contracts/refusal-text.md
+  s_25875543778106::t_acfbf810161571 1-156
+dev/specs/ifc-3614-migration-operation-link/critiques/critique-20261201-0601.md
+  s_25875543778106::t_90b2791a638332 1-202
+dev/specs/ifc-3614-migration-operation-link/data-model.md
+  s_25875543778106::t_a763b74ff126e7 1-206
+dev/specs/ifc-3614-migration-operation-link/idea-brief.md
+  s_25875543778106::t_3716af3352f081 1-306
+dev/specs/ifc-3614-migration-operation-link/plan.md
+  s_25875543778106::t_977886f0c95af3 1-387
+dev/specs/ifc-3614-migration-operation-link/quickstart.md
+  s_25875543778106::t_fe60e5282184a6 1-168
+dev/specs/ifc-3614-migration-operation-link/research.md
+  s_25875543778106::t_c8ee83af8418bc 1-900
+dev/specs/ifc-3614-migration-operation-link/spec.md
+  s_25875543778106::t_751a1c6e964d49 1-496
+dev/specs/ifc-3614-migration-operation-link/tasks.md
+  s_25875543778106::t_32d11cdc51c246 1-810
+backend/tests/unit/core/migrations/schema/test_apply_migration_payload.py
+  s_25875543778106::t_188ced291f442e 67-69
+  s_25875543778106::t_c83b914c6cd593 1-66,70-92
+backend/tests/component/core/schema_manager/test_manager_schema.py
+  s_25875543778106::t_72b96f3e84c023 2923,2938,3027,3039
+backend/infrahub/core/constants/__init__.py
+  s_25875543778106::t_236f7dbdf0c376 367-368,373
+  s_25875543778106::t_6fde2657d66a54 366,369-372,374-381
+backend/tests/unit/core/schema/test_schema_derivations.py
+  s_25875543778106::t_5fa6b1a4b6da73 1-123
+backend/infrahub/core/schema/derivation.py
+  s_25875543778106::t_d91cdb25a75c63 1-58,60-64
+  s_25875543778106::t_7bab9772e304bf 59
+backend/infrahub/core/validators/models/validate_migration.py
+  s_25875543778106::t_7531623d2cb987 32
+  s_25875543778106::t_715029aa38943e 31
+backend/infrahub/core/models.py
+  s_25875543778106::t_201595f85f60fe 12-17,19,152-161,166,184,186,214,224,256,263,267-271,276
+  s_25875543778106::t_060db21223dce5 167,185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "704cb724242b090592673796384c689f473cf50c",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

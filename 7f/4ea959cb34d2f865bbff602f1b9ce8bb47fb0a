@@ -1,0 +1,25 @@
+backend/infrahub/core/schema/manager.py
+  s_fb93ba73175985::t_80b997d79b31f9 35,1019-1026,1043-1070
+backend/tests/component/tasks/test_registry.py
+  s_fb93ba73175985::t_80975bb824cf9a 9,16-17,112-191
+backend/tests/helpers/schema/wheeled_car.py
+  s_fb93ba73175985::t_8a531e57ec69f6 1-31
+backend/tests/helpers/schema_load.py
+  s_fb93ba73175985::t_fb97c31f718cdc 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f4ea959cb34d2f865bbff602f1b9ce8bb47fb0a",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+backend/tests/unit/core/schema/test_schema_derivations.py
+  s_25875543778106::t_d1eb7e05d0af1a 1011-1022
+  s_25875543778106::t_b5c988b1040b84 963-1010,1023-1034,1036-1084,1086-1105
+  s_25875543778106::t_f447a06ff893b3 1035
+  s_25875543778106::t_02194f0a5c52bc 1085
+backend/infrahub/core/schema/derivation.py
+  s_25875543778106::t_fd5c960faa2da6 99-126
+  s_25875543778106::t_0b8c6e35e100fb 7,12
+  s_25875543778106::t_c19aedff0d9c18 13
+backend/infrahub/core/schema/schema_branch.py
+  s_25875543778106::t_2f57fde821f921 72
+  s_25875543778106::t_8c635140620caa 2656-2682
+  s_25875543778106::t_65c478d15c8a27 2731-2739,2741
+  s_25875543778106::t_f1b5fa85a3dec1 941,947
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "534b7f95d8f1164d375b11580c99893458445c9b",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

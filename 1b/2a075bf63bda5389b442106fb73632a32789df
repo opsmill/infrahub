@@ -1,0 +1,29 @@
+backend/tests/helpers/schema/item.py
+  s_10bc77a7897ba4::t_76ac26baf3feaf 17,24-25,36
+backend/infrahub/core/migrations/schema/node_attribute_remove.py
+  s_10bc77a7897ba4::t_f5a056ac5fb060 35
+backend/tests/unit/core/migrations/test_generic_attribute_migration.py
+  s_10bc77a7897ba4::t_76ac26baf3feaf 132-156
+  s_10bc77a7897ba4::t_45e75d4a0de8f1 131
+backend/infrahub/core/migrations/schema/attribute_name_update.py
+  s_10bc77a7897ba4::t_f5a056ac5fb060 4
+  s_10bc77a7897ba4::t_086296357b393b 67
+changelog/+ifc-3656-generic-attribute-rename-overriding-kinds.fixed.md
+  s_10bc77a7897ba4::t_76ac26baf3feaf 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1b2a075bf63bda5389b442106fb73632a32789df",
+  "prompts": {},
+  "sessions": {
+    "s_10bc77a7897ba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f01907b-274a-47a2-8923-aa27cb1793d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

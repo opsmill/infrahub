@@ -1,0 +1,35 @@
+backend/infrahub/core/merge/rollback_handler.py
+  s_fb93ba73175985::t_759baecb2e5b23 7,10
+  s_fb93ba73175985::t_eb898d7274c29e 126-134
+  s_fb93ba73175985::t_64d246ef05247b 69,72-78,85-92
+  s_fb93ba73175985::t_4c25598d5c2c74 119-124
+  s_fb93ba73175985::t_07d8f9f7b58a95 112-118,125,135-136
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_fb93ba73175985::t_7918078c59dd94 69-74,97-102
+  s_fb93ba73175985::t_11c0b16e0fa63d 16,21,30-68,75-96,103-124
+  s_fb93ba73175985::t_6fd44a41474a45 1-15,17-20,22-29
+backend/infrahub/core/merge/orchestrator.py
+  s_fb93ba73175985::t_39aa1b75bf199b 176
+  s_fb93ba73175985::t_3901500baaa13c 148,177,206
+backend/tests/component/core/merge/test_orchestrator.py
+  s_fb93ba73175985::t_4c6d49c83202ac 113-119
+  s_fb93ba73175985::t_09e49b11b4174f 120
+backend/tests/integration/diff/test_merge_rollback.py
+  s_fb93ba73175985::t_997379a7371dd7 108,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce73ee95bac6846bcec3954055720df45d77073c",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

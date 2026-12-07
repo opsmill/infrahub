@@ -1,0 +1,24 @@
+backend/tests/unit/core/schema_change/test_generic_attribute_loads.py
+  s_10bc77a7897ba4::t_bf68824c0df550 1-10,12-13,15,30,32-33,36-39
+  s_10bc77a7897ba4::t_272bcf7f7be109 11,14,16-29,31,34-35,40-66
+  s_10bc77a7897ba4::t_40156aa2ea692f 67-68
+backend/tests/unit/core/schema_change/equivalence_cases_kinds.py
+  s_10bc77a7897ba4::t_bf68824c0df550 10,60-85,87-94,200-213
+  s_10bc77a7897ba4::t_a7c00fbc9b52e8 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9384b321346fcfb301db3697bf3cfccac4fdc380",
+  "prompts": {},
+  "sessions": {
+    "s_10bc77a7897ba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f01907b-274a-47a2-8923-aa27cb1793d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

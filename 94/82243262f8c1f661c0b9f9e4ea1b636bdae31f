@@ -1,0 +1,19 @@
+backend/infrahub/core/schema/schema_branch.py
+  s_63f863b0bb079b::t_448a16cb7ffbc4 1152-1157,1159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9482243262f8c1f661c0b9f9e4ea1b636bdae31f",
+  "prompts": {},
+  "sessions": {
+    "s_63f863b0bb079b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31827ea6-28b8-4178-b4b0-cd705b27720e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
