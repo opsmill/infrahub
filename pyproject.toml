@@ -1563,16 +1563,6 @@ include = ["backend/infrahub/transformations/**"]
 no-matching-overload = "ignore"
 
 [[tool.ty.overrides]]
-include = ["backend/infrahub/actions/tasks.py"]
-
-[tool.ty.overrides.rules]
-##################################################################################################
-# The ignored rules below should be removed once the code has been updated, they are included    #
-# like this so that we can reactivate them one by one.                                           #
-##################################################################################################
-invalid-assignment = "ignore"
-
-[[tool.ty.overrides]]
 include = ["backend/infrahub/*.py"]
 
 [tool.ty.overrides.rules]
