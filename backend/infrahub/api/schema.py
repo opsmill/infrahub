@@ -547,36 +547,14 @@ async def load_schema(
         # ----------------------------------------------------------
         # Validate if the new schema is valid with the content of the database
         # ----------------------------------------------------------
-<<<<<<< HEAD
-        await migration_validator.validate(branch=branch, candidate=candidate, context=context)
-=======
-        await _validate_migrations(
-            branch=stored_branch,
-            candidate_schema=candidate_schema,
-            constraints=result.constraints,
-            service=service,
-            context=context,
-        )
->>>>>>> origin/stable
+        await migration_validator.validate(branch=stored_branch, candidate=candidate, context=context)
 
         origin_schema = branch_schema.duplicate()
 
         log.info("Schema has diff, will need to be updated", diff=result.diff.all, branch=branch.name)
 
-<<<<<<< HEAD
         updated_hash = await runner.run(
-            branch=branch,
-=======
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            workflow=service.workflow,
-        )
-
-        updated_hash = await coordinator.execute(
             branch=stored_branch,
->>>>>>> origin/stable
             origin_schema=origin_schema,
             candidate=candidate,
             at=Timestamp(),
