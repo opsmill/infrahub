@@ -25,6 +25,7 @@ $ infrahub db [OPTIONS] COMMAND [ARGS]...
 * `delete-diffs`: Delete the stored diffs that are not...
 * `check-duplicate-schema-fields`: Check for any duplicate schema attributes...
 * `ownership-report`: List the data that the upgrade to node...
+* `account-group-tree-report`: List the roles that accounts gain when the...
 * `update-core-schema`: Reload the internal core schema definition...
 * `constraint`: Manage Database Constraints.
 * `index`: Manage Database Indexes.
@@ -230,6 +231,29 @@ changes no data.
 
 ```console
 $ infrahub db ownership-report [OPTIONS] [CONFIG_FILE]
+```
+
+**Arguments**:
+
+* `[CONFIG_FILE]`: [env var: INFRAHUB_CONFIG; default: infrahub.toml]
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `infrahub db account-group-tree-report`
+
+List the roles that accounts gain when the account group tree setting is on.
+
+With the setting `security.account_group_tree` on, a member of an account group also gets the roles of every
+account group above it. The report lists each account, each role that it gains and the parent group that gives
+the role. Run this command before you turn the setting on. It reads the default branch, it gives the same result
+with the setting on or off, and it changes no data.
+
+**Usage**:
+
+```console
+$ infrahub db account-group-tree-report [OPTIONS] [CONFIG_FILE]
 ```
 
 **Arguments**:
