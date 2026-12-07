@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self
 
+from infrahub import config
 from infrahub.core.constants import NULL_VALUE, InfrahubKind, PermissionAppliesTo, PermissionDecision
 from infrahub.core.query import Query, QueryType
 from infrahub.core.registry import registry
@@ -49,29 +51,16 @@ class ObjectPermission:
         return f"object:{self.namespace}:{self.name}:{self.action}:{decision.name.lower()}"
 
 
-class AccountGlobalPermissionQuery(Query):
-    name: str = "account_global_permissions"
-    type: QueryType = QueryType.READ
+def _account_groups_query(branch_filter: str, group_tree: bool) -> tuple[str, dict[str, str]]:
+    """Return the Cypher and its parameters that bind `account_group` to each group that gives its roles to `account`.
 
-    def __init__(
-        self,
-        account_id: str,
-        branch: Branch | None = None,
-        branch_agnostic: bool = False,
-    ) -> None:
-        super().__init__(branch=branch, branch_agnostic=branch_agnostic)
-        self.account_id = account_id
+    Args:
+        branch_filter: The branch filter of the query, on the variable `r`.
+        group_tree: Also bind the account groups above the groups of the account, following only the links from a
+            group to its parent.
 
-        self.params["account_id"] = self.account_id
-
-        branch_filter, branch_params = self.branch.get_query_filter_path(
-            at=self.at.to_string(), branch_agnostic=self.branch_agnostic, is_isolated=False
-        )
-        self.params.update(branch_params)
-
-        query = """
-        MATCH (account:Node:%(generic_account_node)s)
-        WHERE account.uuid = $account_id
+    """
+    query = """
         CALL (account) {
             MATCH (account)-[r:IS_PART_OF]-(root:Root)
             WHERE %(branch_filter)s
@@ -91,6 +80,113 @@ class AccountGlobalPermissionQuery(Query):
             WHERE latest_is_active = TRUE
             RETURN account_group
         }
+    """
+    if not group_tree:
+        return query % {"branch_filter": branch_filter, "account_group_node": InfrahubKind.ACCOUNTGROUP}, {}
+
+    # A branch that removes a parent keeps the active edges of its origin branch, so a later deleted edge between the
+    # same two vertices closes the step of the path.
+    query += """
+        CALL (account_group) {
+            RETURN account_group AS member_group
+            UNION
+            MATCH path = (account_group)-[:IS_RELATED*2..%(max_hops)s {hierarchy: $group_hierarchy}]->(member_group:%(account_group_node)s)
+            WHERE all(r IN relationships(path) WHERE r.status = "active" AND (%(branch_filter)s))
+                AND NOT EXISTS {
+                    UNWIND relationships(path) AS edge
+                    WITH edge, startNode(edge) AS edge_start, endNode(edge) AS edge_end
+                    MATCH (edge_start)-[r:IS_RELATED {status: "deleted"}]->(edge_end)
+                    WHERE (%(branch_filter)s)
+                        AND (r.branch_level > edge.branch_level OR (r.branch_level = edge.branch_level AND r.from > edge.from))
+                }
+            RETURN member_group
+        }
+        WITH DISTINCT account, member_group AS account_group
+    """
+    rendered = query % {
+        "branch_filter": branch_filter,
+        "account_group_node": InfrahubKind.ACCOUNTGROUP,
+        "max_hops": config.SETTINGS.database.max_depth_search_hierarchy * 2,
+    }
+    return rendered, {"group_hierarchy": InfrahubKind.GENERICGROUP}
+
+
+class AccountGroupQuery(Query):
+    """Read the groups that give their roles to each account."""
+
+    name: str = "account_groups"
+    type: QueryType = QueryType.READ
+
+    def __init__(self, account_ids: list[str], group_tree: bool, branch: Branch | None = None) -> None:
+        super().__init__(branch=branch)
+        self.params["account_ids"] = account_ids
+
+        branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at.to_string(), is_isolated=False)
+        self.params.update(branch_params)
+        account_groups, account_groups_params = _account_groups_query(
+            branch_filter=branch_filter, group_tree=group_tree
+        )
+        self.params.update(account_groups_params)
+
+        self.add_to_query(
+            """
+        MATCH (account:Node:%(generic_account_node)s)
+        WHERE account.uuid IN $account_ids
+        %(account_groups)s
+        """
+            % {"generic_account_node": InfrahubKind.GENERICACCOUNT, "account_groups": account_groups}
+        )
+        self.return_labels = ["account.uuid AS account_id", "account_group.uuid AS group_id"]
+
+    def get_group_ids(self) -> dict[str, frozenset[str]]:
+        group_ids: dict[str, set[str]] = defaultdict(set)
+        for result in self.get_results():
+            group_ids[result.get_as_type(label="account_id", return_type=str)].add(
+                result.get_as_type(label="group_id", return_type=str)
+            )
+        return {account_id: frozenset(ids) for account_id, ids in group_ids.items()}
+
+
+async def fetch_group_ids(db: InfrahubDatabase, account_ids: list[str], group_tree: bool) -> dict[str, frozenset[str]]:
+    """Return the IDs of the groups that give their roles to each account, as the default branch holds them.
+
+    An account without a group is not in the result.
+    """
+    default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+    query = AccountGroupQuery(branch=default_branch, account_ids=account_ids, group_tree=group_tree)
+    await query.execute(db=db)
+    return query.get_group_ids()
+
+
+class AccountGlobalPermissionQuery(Query):
+    name: str = "account_global_permissions"
+    type: QueryType = QueryType.READ
+
+    def __init__(
+        self,
+        account_id: str,
+        branch: Branch | None = None,
+        branch_agnostic: bool = False,
+        group_tree: bool = False,
+    ) -> None:
+        super().__init__(branch=branch, branch_agnostic=branch_agnostic)
+        self.account_id = account_id
+
+        self.params["account_id"] = self.account_id
+
+        branch_filter, branch_params = self.branch.get_query_filter_path(
+            at=self.at.to_string(), branch_agnostic=self.branch_agnostic, is_isolated=False
+        )
+        self.params.update(branch_params)
+        account_groups, account_groups_params = _account_groups_query(
+            branch_filter=branch_filter, group_tree=group_tree
+        )
+        self.params.update(account_groups_params)
+
+        query = """
+        MATCH (account:Node:%(generic_account_node)s)
+        WHERE account.uuid = $account_id
+        %(account_groups)s
         WITH account_group
 
         CALL (account_group) {
@@ -138,7 +234,7 @@ class AccountGlobalPermissionQuery(Query):
         """ % {
             "branch_filter": branch_filter,
             "generic_account_node": InfrahubKind.GENERICACCOUNT,
-            "account_group_node": InfrahubKind.ACCOUNTGROUP,
+            "account_groups": account_groups,
             "account_role_node": InfrahubKind.ACCOUNTROLE,
             "global_permission_node": InfrahubKind.GLOBALPERMISSION,
         }
@@ -164,8 +260,9 @@ class AccountObjectPermissionQuery(Query):
     name: str = "account_object_permissions"
     type: QueryType = QueryType.READ
 
-    def __init__(self, account_id: str, **kwargs: Any) -> None:
+    def __init__(self, account_id: str, group_tree: bool = False, **kwargs: Any) -> None:
         self.account_id = account_id
+        self.group_tree = group_tree
         super().__init__(**kwargs)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -175,29 +272,15 @@ class AccountObjectPermissionQuery(Query):
             at=self.at.to_string(), branch_agnostic=self.branch_agnostic, is_isolated=False
         )
         self.params.update(branch_params)
+        account_groups, account_groups_params = _account_groups_query(
+            branch_filter=branch_filter, group_tree=self.group_tree
+        )
+        self.params.update(account_groups_params)
 
         query = """
         MATCH (account:Node:%(generic_account_node)s)
         WHERE account.uuid = $account_id
-        CALL (account) {
-            MATCH (account)-[r:IS_PART_OF]-(root:Root)
-            WHERE %(branch_filter)s
-            RETURN account as account1, r as r1
-            ORDER BY r.branch_level DESC, r.from DESC
-            LIMIT 1
-        }
-        WITH account, r1 as r
-        WHERE r.status = "active"
-        WITH account
-        CALL (account) {
-            MATCH (account)-[r1:IS_RELATED]->(:Relationship {name: "group_member"})<-[r2:IS_RELATED]-(account_group:%(account_group_node)s)
-            WHERE all(r IN [r1, r2] WHERE (%(branch_filter)s))
-            WITH account_group, r1, r2, (r1.status = "active" AND r2.status = "active") AS is_active
-            ORDER BY account_group.uuid, r2.branch_level DESC, r2.from DESC, r1.branch_level DESC, r1.from DESC
-            WITH account_group, head(collect(is_active)) as latest_is_active
-            WHERE latest_is_active = TRUE
-            RETURN account_group
-        }
+        %(account_groups)s
         WITH account_group
 
         CALL (account_group) {
@@ -269,7 +352,7 @@ class AccountObjectPermissionQuery(Query):
             CASE WHEN is_active = TRUE THEN applies_to_value.value ELSE NULL END AS object_permission_applies_to
         """ % {
             "branch_filter": branch_filter,
-            "account_group_node": InfrahubKind.ACCOUNTGROUP,
+            "account_groups": account_groups,
             "account_role_node": InfrahubKind.ACCOUNTROLE,
             "generic_account_node": InfrahubKind.GENERICACCOUNT,
             "object_permission_node": InfrahubKind.OBJECTPERMISSION,
@@ -303,12 +386,13 @@ class AccountObjectPermissionQuery(Query):
 
 
 async def fetch_permissions(account_id: str, db: InfrahubDatabase, branch: Branch) -> AssignedPermissions:
+    group_tree = config.SETTINGS.security.account_group_tree
     default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
-    query1 = AccountGlobalPermissionQuery(branch=default_branch, account_id=account_id)
+    query1 = AccountGlobalPermissionQuery(branch=default_branch, account_id=account_id, group_tree=group_tree)
     await query1.execute(db=db)
     global_permissions = query1.get_permissions()
 
-    query2 = await AccountObjectPermissionQuery.init(db=db, branch=branch, account_id=account_id)
+    query2 = await AccountObjectPermissionQuery.init(db=db, branch=branch, account_id=account_id, group_tree=group_tree)
     await query2.execute(db=db)
     object_permissions = query2.get_permissions()
 

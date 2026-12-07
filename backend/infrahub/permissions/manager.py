@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Self
 
-from infrahub.core.account import GlobalPermission
+from infrahub import config
+from infrahub.core.account import GlobalPermission, fetch_group_ids
 from infrahub.exceptions import PermissionDeniedError
 from infrahub.permissions.change_check.community import ChangeCheckCommunity
 from infrahub.permissions.constants import GLOBAL_PERMISSION_DENIAL_MESSAGE, PermissionDecisionFlag
@@ -22,9 +23,16 @@ __all__ = ["PermissionManager"]
 
 
 class PermissionManager:
+    """Hold the permissions of one request, and who the user is: the account and the groups that give it roles.
+
+    `account_id` stays the account that the permissions were loaded for, also when the session changes account later.
+    """
+
     def __init__(self, account_session: AccountSession, resolver: PermissionResolver) -> None:
         self.account_session = account_session
         self.resolver = resolver
+        self.account_id = account_session.account_id
+        self._group_ids: frozenset[str] | None = None
 
     @classmethod
     async def load_for_account(
@@ -45,6 +53,24 @@ class PermissionManager:
         )
         resolver = PermissionResolver(permissions=permissions, default_branch_name=default_branch_name)
         return cls(account_session=account_session, resolver=resolver)
+
+    async def get_group_ids(self, db: InfrahubDatabase) -> frozenset[str]:
+        """Return the IDs of the groups that give their roles to the account, read at the first call only.
+
+        The groups come from the default branch, so that a membership added on another branch does not change who
+        the user is. With the account group tree setting on, the groups above them count too. A session that is not
+        authenticated has no group.
+        """
+        if self._group_ids is None:
+            group_ids = (
+                await fetch_group_ids(
+                    db=db, account_ids=[self.account_id], group_tree=config.SETTINGS.security.account_group_tree
+                )
+                if self.account_session.authenticated
+                else {}
+            )
+            self._group_ids = group_ids.get(self.account_id, frozenset())
+        return self._group_ids
 
     def is_super_admin(self) -> bool:
         return self.resolver.is_super_admin()

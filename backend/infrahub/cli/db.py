@@ -78,6 +78,7 @@ from infrahub.exceptions import ValidationError
 from infrahub.lock import initialize_lock
 
 from .constants import APPLIED_BADGE, ERROR_BADGE, FAILED_BADGE, SUCCESS_BADGE
+from .db_commands.account_group_tree_report import account_group_tree_report
 from .db_commands.check_inheritance import check_inheritance
 from .db_commands.clean_duplicate_schema_fields import clean_duplicate_schema_fields
 from .db_commands.ownership_report import ownership_report
@@ -717,6 +718,39 @@ async def ownership_report_cmd(
     dbdriver = await context.init_db(retry=1)
 
     await ownership_report(db=dbdriver)
+
+    await dbdriver.close()
+
+
+@app.command(name="account-group-tree-report")
+async def account_group_tree_report_cmd(
+    ctx: typer.Context,
+    config_file: str = typer.Argument("infrahub.toml", envvar="INFRAHUB_CONFIG"),
+) -> None:
+    """List the roles that accounts gain when the account group tree setting is on.
+
+    With the setting `security.account_group_tree` on, a member of an account group also gets the roles of every
+    account group above it. The report lists each account, each role that it gains and the parent group that gives
+    the role. Run this command before you turn the setting on. It reads the default branch, it gives the same result
+    with the setting on or off, and it changes no data.
+    """
+    logging.getLogger("infrahub").setLevel(logging.WARNING)
+    logging.getLogger("neo4j").setLevel(logging.ERROR)
+    logging.getLogger("prefect").setLevel(logging.ERROR)
+
+    config.load_and_exit(config_file_name=config_file)
+
+    context: CliContext = ctx.obj
+    dbdriver = await context.init_db(retry=1)
+    await initialize_registry(db=dbdriver)
+    await initialize_internal_schema()
+    default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
+    registry.schema.set_schema_branch(
+        name=default_branch.name,
+        schema=await registry.schema.load_schema_from_db(db=dbdriver, branch=default_branch),
+    )
+
+    await account_group_tree_report(db=dbdriver)
 
     await dbdriver.close()
 
