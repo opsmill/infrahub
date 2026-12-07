@@ -40,3 +40,6 @@ profile:
     - AGENTS.md
     - dev/knowledge/backend/testing.md
     - dev/guidelines/backend/testing.md
+    - frontend/app/AGENTS.md
+    - dev/guides/frontend/writing-unit-tests.md
+    - dev/guides/frontend/writing-component-tests.md
