@@ -10,12 +10,16 @@ from infrahub.core.constants import SchemaPathType as SchemaPathTypeEnum
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_APPLICATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_STEPS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus as SchemaChangeApplicationStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeApplicationType as SchemaChangeApplicationTypeEnum
@@ -25,17 +29,21 @@ from infrahub.core.schema_change.enums import SchemaChangeSource as SchemaChange
 from infrahub.core.schema_change.enums import SchemaChangeStatus as SchemaChangeStatusEnum
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection as SchemaChangeStepDirectionEnum
 from infrahub.core.schema_change.enums import SchemaChangeStepStatus as SchemaChangeStepStatusEnum
+from infrahub.core.schema_change.enums import SchemaChangeValidationResult as SchemaChangeValidationResultEnum
 from infrahub.core.schema_change.enums import SchemaOperationNodeType as SchemaOperationNodeTypeEnum
 from infrahub.core.schema_change.enums import SchemaOperationSection as SchemaOperationSectionEnum
 from infrahub.core.schema_change.enums import SchemaOperationType as SchemaOperationTypeEnum
 from infrahub.graphql.resolvers.schema_change import (
     schema_change_applications_resolver,
+    schema_change_final_validations_resolver,
     schema_change_migrations_resolver,
     schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
     schema_change_step_left_out_operations_resolver,
     schema_change_step_schema_change_resolver,
+    schema_change_step_validations_resolver,
     schema_change_steps_resolver,
+    schema_change_validation_failing_nodes_resolver,
 )
 
 if TYPE_CHECKING:
@@ -176,6 +184,16 @@ SchemaChangeMigrationStatus = Enum.from_enum(
     description=_describe_values(
         description="Status of one migration that a step runs on the data of a branch.",
         values={SchemaChangeMigrationStatusEnum.PLANNED: "A migration that a step of an impact would run."},
+    ),
+)
+
+SchemaChangeValidationResult = Enum.from_enum(
+    SchemaChangeValidationResultEnum,
+    description=_describe_values(
+        description="Result of one constraint validation on one schema path.",
+        values={
+            SchemaChangeValidationResultEnum.ERROR: "The validation could not run. `error` holds the reason.",
+        },
     ),
 )
 
@@ -328,6 +346,85 @@ class InfrahubSchemaChangeMigrations(ObjectType):
     edges = List(of_type=NonNull(InfrahubSchemaChangeMigrationEdge), required=True)
 
 
+class InfrahubSchemaChangeFailingNode(ObjectType):
+    """One node that fails a validation."""
+
+    id = ID(required=True)
+    kind = String(required=False, description="Current kind of the node. Null when the node no longer exists.")
+    display_label = String(
+        required=False,
+        description="Current display label of the node. Null when the node no longer exists or has no stored label.",
+    )
+    detail = String(
+        required=False,
+        description=(
+            "What the validation reported for this node, for example the value that is duplicated. Null when it "
+            "reported nothing, or when the node no longer exists."
+        ),
+    )
+
+
+class InfrahubSchemaChangeFailingNodeEdge(ObjectType):
+    node = Field(InfrahubSchemaChangeFailingNode, required=True)
+
+
+class InfrahubSchemaChangeFailingNodes(ObjectType):
+    """One page of the failing nodes of a validation that the viewer can view."""
+
+    total = Int(
+        required=True,
+        description="Number of nodes that fail the validation. Can be higher than the number of stored nodes.",
+    )
+    count = Int(
+        required=True, description="Number of stored nodes that the viewer can view. The pages cover these nodes."
+    )
+    hidden_count = Int(required=True, description="Number of stored nodes on a kind that the viewer cannot view.")
+    edges = List(of_type=NonNull(InfrahubSchemaChangeFailingNodeEdge), required=True)
+
+
+class InfrahubSchemaChangeValidation(ObjectType):
+    """One constraint validation on one schema path."""
+
+    id = ID(required=True)
+    position = Int(required=True, description="Order in the list of validations of its step or application, from 0.")
+    constraint_name = String(
+        required=True, description='Name of the constraint, for example "attribute.optional.update".'
+    )
+    path = String(
+        required=True,
+        description='Text form of the schema path, for example "schema/DcimDevice/serial/optional".',
+    )
+    path_type = Field(SchemaPathType, required=True)
+    schema_kind = String(required=True)
+    field_name = String(required=False)
+    property_name = String(required=False)
+    result = Field(SchemaChangeValidationResult, required=True)
+    error = String(required=False, description="Set when the result is ERROR.")
+    failing_nodes = Field(
+        InfrahubSchemaChangeFailingNodes,
+        required=True,
+        limit=Int(
+            description=(
+                f"Number of nodes to return. Default {SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of nodes to skip. Minimum 0."),
+        resolver=schema_change_validation_failing_nodes_resolver,
+    )
+
+
+class InfrahubSchemaChangeValidationEdge(ObjectType):
+    node = Field(InfrahubSchemaChangeValidation, required=True)
+
+
+class InfrahubSchemaChangeValidations(ObjectType):
+    """One page of the validation records of a step or of the final check of a merge, in the order of `position`."""
+
+    count = Int(required=True, description="Number of validation records, on all pages.")
+    edges = List(of_type=NonNull(InfrahubSchemaChangeValidationEdge), required=True)
+
+
 class InfrahubSchemaChangeStepSchemaChange(ObjectType):
     """The schema change of a step. Its version is null until the schema change is applied."""
 
@@ -393,6 +490,22 @@ class InfrahubSchemaChangeStep(ObjectType):
         offset=Int(description="Number of migration records to skip. Minimum 0."),
         resolver=schema_change_migrations_resolver,
     )
+    validations = Field(
+        InfrahubSchemaChangeValidations,
+        required=True,
+        description=(
+            "The validations of this schema change in an impact. Empty for a step of an application: a merge "
+            "validates after its last step, in `final_validations`."
+        ),
+        limit=Int(
+            description=(
+                f"Number of validation records to return. Default {SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of validation records to skip. Minimum 0."),
+        resolver=schema_change_step_validations_resolver,
+    )
 
 
 class InfrahubSchemaChangeStepEdge(ObjectType):
@@ -439,6 +552,23 @@ class InfrahubSchemaChangeApplication(ObjectType):
         ),
         offset=Int(description="Number of steps to skip. Minimum 0."),
         resolver=schema_change_steps_resolver,
+    )
+    final_validations = Field(
+        InfrahubSchemaChangeValidations,
+        required=True,
+        description=(
+            "The validations that a merge runs once after its last step, on the difference between the default "
+            "branch's schema at `branched_from` and after the last step, which holds the schema changes of both "
+            "branches. Empty for a load, and for a merge that did not reach its last step."
+        ),
+        limit=Int(
+            description=(
+                f"Number of validation records to return. Default {SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of validation records to skip. Minimum 0."),
+        resolver=schema_change_final_validations_resolver,
     )
 
 

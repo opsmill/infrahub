@@ -18690,6 +18690,8 @@ export type InfrahubSchemaChangeApplication = {
   created_at: Scalars['DateTime']['output'];
   /** Set when the status is REFUSED, FAILED or ROLLED_BACK. */
   error: Maybe<Scalars['String']['output']>;
+  /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
+  final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
   /** Branch that was merged. Null for a load. */
   source_branch: Maybe<Scalars['String']['output']>;
@@ -18697,6 +18699,13 @@ export type InfrahubSchemaChangeApplication = {
   steps: InfrahubSchemaChangeSteps;
   type: SchemaChangeApplicationType;
   updated_at: Scalars['DateTime']['output'];
+};
+
+
+/** One load, merge or rebase that applied one or more schema changes to a branch. */
+export type InfrahubSchemaChangeApplicationFinal_ValidationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -18722,6 +18731,35 @@ export type InfrahubSchemaChangeApplications = {
 export type InfrahubSchemaChangeEdge = {
   __typename: 'InfrahubSchemaChangeEdge';
   node: InfrahubSchemaChangeNode;
+};
+
+/** One node that fails a validation. */
+export type InfrahubSchemaChangeFailingNode = {
+  __typename: 'InfrahubSchemaChangeFailingNode';
+  /** What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing, or when the node no longer exists. */
+  detail: Maybe<Scalars['String']['output']>;
+  /** Current display label of the node. Null when the node no longer exists or has no stored label. */
+  display_label: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** Current kind of the node. Null when the node no longer exists. */
+  kind: Maybe<Scalars['String']['output']>;
+};
+
+export type InfrahubSchemaChangeFailingNodeEdge = {
+  __typename: 'InfrahubSchemaChangeFailingNodeEdge';
+  node: InfrahubSchemaChangeFailingNode;
+};
+
+/** One page of the failing nodes of a validation that the viewer can view. */
+export type InfrahubSchemaChangeFailingNodes = {
+  __typename: 'InfrahubSchemaChangeFailingNodes';
+  /** Number of stored nodes that the viewer can view. The pages cover these nodes. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeFailingNodeEdge>;
+  /** Number of stored nodes on a kind that the viewer cannot view. */
+  hidden_count: Scalars['Int']['output'];
+  /** Number of nodes that fail the validation. Can be higher than the number of stored nodes. */
+  total: Scalars['Int']['output'];
 };
 
 /** One operation of a schema change that a step did not apply. */
@@ -18890,11 +18928,20 @@ export type InfrahubSchemaChangeStep = {
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
+  /** The validations of this schema change in an impact. Empty for a step of an application: a merge validates after its last step, in `final_validations`. */
+  validations: InfrahubSchemaChangeValidations;
 };
 
 
 /** One schema change inside an application or an impact. */
 export type InfrahubSchemaChangeStepMigrationsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+/** One schema change inside an application or an impact. */
+export type InfrahubSchemaChangeStepValidationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -18920,6 +18967,46 @@ export type InfrahubSchemaChangeSteps = {
   /** Number of steps, on all pages. */
   count: Scalars['Int']['output'];
   edges: Array<InfrahubSchemaChangeStepEdge>;
+};
+
+/** One constraint validation on one schema path. */
+export type InfrahubSchemaChangeValidation = {
+  __typename: 'InfrahubSchemaChangeValidation';
+  /** Name of the constraint, for example "attribute.optional.update". */
+  constraint_name: Scalars['String']['output'];
+  /** Set when the result is ERROR. */
+  error: Maybe<Scalars['String']['output']>;
+  failing_nodes: InfrahubSchemaChangeFailingNodes;
+  field_name: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  /** Text form of the schema path, for example "schema/DcimDevice/serial/optional". */
+  path: Scalars['String']['output'];
+  path_type: SchemaPathType;
+  /** Order in the list of validations of its step or application, from 0. */
+  position: Scalars['Int']['output'];
+  property_name: Maybe<Scalars['String']['output']>;
+  result: SchemaChangeValidationResult;
+  schema_kind: Scalars['String']['output'];
+};
+
+
+/** One constraint validation on one schema path. */
+export type InfrahubSchemaChangeValidationFailing_NodesArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type InfrahubSchemaChangeValidationEdge = {
+  __typename: 'InfrahubSchemaChangeValidationEdge';
+  node: InfrahubSchemaChangeValidation;
+};
+
+/** One page of the validation records of a step or of the final check of a merge, in the order of `position`. */
+export type InfrahubSchemaChangeValidations = {
+  __typename: 'InfrahubSchemaChangeValidations';
+  /** Number of validation records, on all pages. */
+  count: Scalars['Int']['output'];
+  edges: Array<InfrahubSchemaChangeValidationEdge>;
 };
 
 /** One page of the schema changes of a branch. */
@@ -26618,6 +26705,8 @@ export type Query = {
   InfrahubResourcePoolUtilization: PoolUtilization;
   /** Retrieve the schema changes of the branch of the request, the most recently created first. */
   InfrahubSchemaChange: InfrahubSchemaChanges;
+  /** Retrieve the latest merge application of a branch: running, refused, failed, rolled back or applied. The result does not depend on the branch of the request. The applied application of a merged branch is returned after the branch is deleted. While a branch with this name exists, an application of an earlier branch with the same name is not returned. Null when no application is stored. Requires an authenticated account. */
+  InfrahubSchemaChangeMergeApplication: Maybe<InfrahubSchemaChangeApplication>;
   InfrahubSearchAnywhere: NodeEdges;
   /** Retrieve the status of all infrahub workers. */
   InfrahubStatus: Status;
@@ -39220,6 +39309,11 @@ export type QueryInfrahubSchemaChangeArgs = {
 };
 
 
+export type QueryInfrahubSchemaChangeMergeApplicationArgs = {
+  source_branch: Scalars['String']['input'];
+};
+
+
 export type QueryInfrahubSearchAnywhereArgs = {
   case_sensitive?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -40526,6 +40620,15 @@ export const SchemaChangeStepStatus = {
 } as const;
 
 export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];
+/** Result of one constraint validation on one schema path. */
+export const SchemaChangeValidationResult = {
+  /** The validation could not run. `error` holds the reason. */
+  ERROR: 'ERROR',
+  FAILED: 'FAILED',
+  PASSED: 'PASSED'
+} as const;
+
+export type SchemaChangeValidationResult = typeof SchemaChangeValidationResult[keyof typeof SchemaChangeValidationResult];
 export type SchemaDropdownAdd = {
   __typename: 'SchemaDropdownAdd';
   object: Maybe<DropdownFields>;

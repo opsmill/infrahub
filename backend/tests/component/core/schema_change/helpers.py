@@ -46,6 +46,12 @@ class ValidationRecordSeed:
     causes: tuple[tuple[int, str], ...] = ()
     """Each cause, as the position of an operation of the schema change of the step and `stated` or `derived`."""
 
+    failing_nodes: tuple[tuple[str, str], ...] | None = None
+    """The ID and the detail of each stored failing node of a `failed` record; one seeded node when not given."""
+
+    failing_nodes_total: int | None = None
+    """The total of failing nodes of a `failed` record; the number of stored nodes when not given."""
+
 
 @dataclass(frozen=True)
 class StepSeed:
@@ -461,7 +467,13 @@ def _cause_rows(
 
 
 def _validation_properties(*, seed: ValidationRecordSeed, position: int, created_at: str) -> dict[str, object]:
-    failed = seed.result == "failed"
+    failing_nodes: tuple[tuple[str, str], ...] = ()
+    if seed.result == "failed":
+        failing_nodes = (
+            seed.failing_nodes
+            if seed.failing_nodes is not None
+            else ((SEEDED_FAILING_NODE_ID, SEEDED_FAILING_NODE_DETAIL),)
+        )
     properties: dict[str, object] = {
         "uuid": str(UUIDT()),
         "position": position,
@@ -471,9 +483,9 @@ def _validation_properties(*, seed: ValidationRecordSeed, position: int, created
         "field_name": seed.field_name,
         "property_name": "optional",
         "result": seed.result,
-        "failing_nodes_total": 1 if failed else 0,
-        "failing_node_ids": [SEEDED_FAILING_NODE_ID] if failed else [],
-        "failing_node_details": [SEEDED_FAILING_NODE_DETAIL] if failed else [],
+        "failing_nodes_total": seed.failing_nodes_total if seed.failing_nodes_total is not None else len(failing_nodes),
+        "failing_node_ids": [node_id for node_id, _ in failing_nodes],
+        "failing_node_details": [detail for _, detail in failing_nodes],
         "created_at": created_at,
     }
     if seed.result == "error":

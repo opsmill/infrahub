@@ -1,4 +1,4 @@
-"""DataLoaders for the operations, the applications, the steps and the migration records of the schema changes of one request."""
+"""DataLoaders for the operations, the applications, the steps and the migration and validation records of the schema changes of one request."""
 
 from __future__ import annotations
 
@@ -12,14 +12,17 @@ from infrahub.core.schema_change.history_reader import (
     SchemaChangeApplicationPage,
     SchemaChangeMigrationPage,
     SchemaChangeStepPage,
+    SchemaChangeValidationPage,
     SchemaOperationKey,
     SchemaOperationMigrationPage,
     SchemaOperationPage,
+    StoredFailingNodes,
 )
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.models import SchemaChange
     from infrahub.database import InfrahubDatabase
+    from infrahub.graphql.resolvers.schema_change import FailingNodeViewFilter, ViewableFailingNodes
 
 
 class DatabaseSessionOpener(Protocol):
@@ -30,6 +33,23 @@ class DatabaseSessionOpener(Protocol):
 class PageParams:
     limit: int
     offset: int
+
+
+@dataclass(frozen=True)
+class FailingNodeScope:
+    """Where the failing nodes of a validation are read, and where the viewer needs the view permission on their kind."""
+
+    branch: str
+    """The branch whose data the validation read."""
+
+    permission_branches: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LoadedFailingNodes:
+    stored: StoredFailingNodes
+    viewable: ViewableFailingNodes
+    """What the viewer may read of the stored nodes, and of the nodes of the other validations of the same batch."""
 
 
 class SchemaChangeOperationsDataLoader(DataLoader[str, SchemaOperationPage]):
@@ -109,6 +129,69 @@ class SchemaChangeMigrationsDataLoader(DataLoader[str, SchemaChangeMigrationPage
         return [pages.get(key, SchemaChangeMigrationPage(count=0, migrations=[])) for key in keys]
 
 
+class SchemaChangeStepValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage]):
+    """Load one page of the validation records of each step ID, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+        self.params = params
+
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage]:
+        async with self.open_session(read_only=True) as db:
+            pages = await build_schema_change_history_reader(db=db).list_validations(
+                step_ids=keys, limit=self.params.limit, offset=self.params.offset
+            )
+        return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
+
+
+class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidationPage]):
+    """Load one page of the validation records that hang from each application ID, with one query for all the IDs of a batch."""
+
+    def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+        self.params = params
+
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeValidationPage]:
+        async with self.open_session(read_only=True) as db:
+            pages = await build_schema_change_history_reader(db=db).list_parent_validations(
+                parent_ids=keys, limit=self.params.limit, offset=self.params.offset
+            )
+        return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
+
+
+class SchemaChangeFailingNodesDataLoader(DataLoader[str, LoadedFailingNodes]):
+    """Load the failing nodes of each validation ID with what the viewer may read of them.
+
+    One query reads the stored nodes of all the IDs of a batch, and the filter runs once for all of them.
+    """
+
+    def __init__(
+        self,
+        open_session: DatabaseSessionOpener,
+        scope: FailingNodeScope,
+        view_filter: FailingNodeViewFilter,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.open_session = open_session
+        self.scope = scope
+        self.view_filter = view_filter
+
+    async def batch_load_fn(self, keys: list[str]) -> list[LoadedFailingNodes]:
+        async with self.open_session(read_only=True) as db:
+            stored = await build_schema_change_history_reader(db=db).get_failing_nodes(validation_ids=keys)
+        viewable = await self.view_filter.filter(
+            node_ids=list(dict.fromkeys(node_id for nodes in stored.values() for node_id in nodes.node_ids)),
+            branch=self.scope.branch,
+            permission_branches=self.scope.permission_branches,
+        )
+        no_failing_node = StoredFailingNodes(total=0, node_ids=(), details=())
+        return [LoadedFailingNodes(stored=stored.get(key, no_failing_node), viewable=viewable) for key in keys]
+
+
 class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaOperationMigrationPage]):
     """Load one page of the migration records that each operation caused, with one query for all the keys of a batch."""
 
@@ -141,6 +224,9 @@ class SchemaChangeLoaders:
         self._step_schema_changes = SchemaChangeStepSchemaChangesDataLoader(open_session=open_session)
         self._migrations: dict[PageParams, SchemaChangeMigrationsDataLoader] = {}
         self._operation_migrations: dict[PageParams, SchemaOperationMigrationsDataLoader] = {}
+        self._validations: dict[PageParams, SchemaChangeStepValidationsDataLoader] = {}
+        self._final_validations: dict[PageParams, SchemaChangeFinalValidationsDataLoader] = {}
+        self._failing_nodes: dict[FailingNodeScope, SchemaChangeFailingNodesDataLoader] = {}
 
     def operations(self, *, limit: int, offset: int) -> SchemaChangeOperationsDataLoader:
         params = PageParams(limit=limit, offset=offset)
@@ -178,3 +264,29 @@ class SchemaChangeLoaders:
                 open_session=self.open_session, params=params
             )
         return self._operation_migrations[params]
+
+    def validations(self, *, limit: int, offset: int) -> SchemaChangeStepValidationsDataLoader:
+        params = PageParams(limit=limit, offset=offset)
+        if params not in self._validations:
+            self._validations[params] = SchemaChangeStepValidationsDataLoader(
+                open_session=self.open_session, params=params
+            )
+        return self._validations[params]
+
+    def final_validations(self, *, limit: int, offset: int) -> SchemaChangeFinalValidationsDataLoader:
+        params = PageParams(limit=limit, offset=offset)
+        if params not in self._final_validations:
+            self._final_validations[params] = SchemaChangeFinalValidationsDataLoader(
+                open_session=self.open_session, params=params
+            )
+        return self._final_validations[params]
+
+    def failing_nodes(
+        self, *, scope: FailingNodeScope, view_filter: FailingNodeViewFilter
+    ) -> SchemaChangeFailingNodesDataLoader:
+        """Return the loader of the failing nodes of a scope, which keeps the filter of its first call."""
+        if scope not in self._failing_nodes:
+            self._failing_nodes[scope] = SchemaChangeFailingNodesDataLoader(
+                open_session=self.open_session, scope=scope, view_filter=view_filter
+            )
+        return self._failing_nodes[scope]

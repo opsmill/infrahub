@@ -11,8 +11,11 @@ from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, Schem
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
 from infrahub.core.schema_change.history_reader import SchemaOperationKey
 from tests.component.core.schema_change.helpers import (
+    SEEDED_FAILING_NODE_DETAIL,
+    SEEDED_FAILING_NODE_ID,
     MigrationRecordSeed,
     StepSeed,
+    ValidationRecordSeed,
     read_load_step_id,
     seed_application_with_steps,
     seed_impact_with_steps,
@@ -36,6 +39,7 @@ if TYPE_CHECKING:
         SchemaChangeHistoryPage,
         SchemaChangeMigrationPage,
         SchemaChangeStepPage,
+        SchemaChangeValidationPage,
         SchemaOperationMigrationPage,
     )
     from infrahub.core.timestamp import Timestamp
@@ -51,6 +55,10 @@ OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
 UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
 UNKNOWN_STEP_ID = "7a1d4c9e-2b6f-4e83-a5c0-9d3f1b8e6a24"
+UNKNOWN_VALIDATION_ID = "c5e8a2f1-4b7d-4a39-8e60-1f2d3c4b5a69"
+VALIDATION_ERROR = "The validation could not read the nodes"
+FIRST_FAILING_NODE = ("18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d", "The value red is duplicated")
+SECOND_FAILING_NODE = ("18a2cd60-3333-4a6b-9c3d-2e4f6a8b0c1d", "")
 LEFT_OUT_OPERATIONS = (
     '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
     '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\""}, '
@@ -917,4 +925,169 @@ class TestSchemaChangeHistoryReader:
                     ("description", "node.attribute.add", 2, "cancelled", "stated"),
                 ],
             )
+        }
+
+
+@dataclass(frozen=True)
+class MergesWithValidations:
+    merge: SeededStepParent
+    """Its first step holds three validation records and its second step none; four records hang from it directly."""
+
+    other_merge: SeededStepParent
+    """It has one step with no validation record, and one record that hangs from it directly."""
+
+
+@pytest.fixture(scope="class")
+async def merges_with_validations(db: InfrahubDatabase, empty_database_scope_class: None) -> MergesWithValidations:
+    history = await seed_schema_change_history(
+        db=db, branches=[BranchHistorySeed(branch=MAIN, changes=[SchemaChangeStatus.APPLIED])]
+    )
+    (main_change,) = history.on_branch(MAIN)
+    merge = await seed_application_with_steps(
+        db=db,
+        branch=MAIN,
+        application_type="merge",
+        status="rolled_back",
+        at=main_change.at.add(minutes=1),
+        source_branch=BRANCH_WITH_CHANGES,
+        steps=[
+            StepSeed(
+                direction="default_on_branch",
+                status="rolled_back",
+                schema_change_id=main_change.id,
+                validations=[
+                    ValidationRecordSeed(
+                        field_name="color",
+                        result="failed",
+                        failing_nodes=(FIRST_FAILING_NODE, SECOND_FAILING_NODE),
+                        failing_nodes_total=5,
+                    ),
+                    ValidationRecordSeed(field_name="name"),
+                    ValidationRecordSeed(field_name="height", result="error"),
+                ],
+            ),
+            StepSeed(direction="default_on_branch", status="not_reached", schema_change_id=main_change.id),
+        ],
+        final_validations=[
+            ValidationRecordSeed(field_name="final_0"),
+            ValidationRecordSeed(field_name="final_1", result="failed"),
+            ValidationRecordSeed(field_name="final_2", result="error"),
+            ValidationRecordSeed(field_name="final_3"),
+        ],
+    )
+    other_merge = await seed_application_with_steps(
+        db=db,
+        branch=MAIN,
+        application_type="merge",
+        status="applied",
+        at=main_change.at.add(minutes=2),
+        source_branch=BRANCH_WITH_RUNNING_CHANGE,
+        steps=[StepSeed(direction="default_on_branch", status="applied", schema_change_id=main_change.id)],
+        final_validations=[ValidationRecordSeed(field_name="other_final_0", result="failed")],
+    )
+    return MergesWithValidations(merge=merge, other_merge=other_merge)
+
+
+def _describe_validations(
+    page: SchemaChangeValidationPage,
+) -> tuple[int, list[tuple[int, str | None, str, str | None, int, tuple[str, ...], tuple[str, ...]]]]:
+    return page.count, [
+        (
+            validation.position,
+            validation.field_name,
+            validation.result.value,
+            validation.error,
+            validation.failing_nodes_total,
+            validation.failing_node_ids,
+            validation.failing_node_details,
+        )
+        for validation in page.validations
+    ]
+
+
+class TestSchemaChangeValidationReader:
+    async def test_validations_of_steps_come_in_pages_in_the_order_of_position_with_their_count_and_no_failing_node(
+        self, db: InfrahubDatabase, merges_with_validations: MergesWithValidations
+    ) -> None:
+        first_step, second_step = merges_with_validations.merge.steps
+        step_ids = [first_step.id, second_step.id, UNKNOWN_STEP_ID]
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_validations(step_ids=step_ids, limit=2, offset=0)
+        second_pages = await reader.list_validations(step_ids=step_ids, limit=2, offset=2)
+        pages_past_the_end = await reader.list_validations(step_ids=step_ids, limit=2, offset=3)
+
+        assert {key: _describe_validations(page) for key, page in first_pages.items()} == {
+            first_step.id: (3, [(0, "color", "failed", None, 5, (), ()), (1, "name", "passed", None, 0, (), ())]),
+            second_step.id: (0, []),
+        }
+        assert {key: _describe_validations(page) for key, page in second_pages.items()} == {
+            first_step.id: (3, [(2, "height", "error", VALIDATION_ERROR, 0, (), ())]),
+            second_step.id: (0, []),
+        }
+        assert {key: _describe_validations(page) for key, page in pages_past_the_end.items()} == {
+            first_step.id: (3, []),
+            second_step.id: (0, []),
+        }
+        assert [validation.uuid for validation in first_pages[first_step.id].validations] == (
+            first_step.validation_ids[:2]
+        )
+        assert [
+            (validation.constraint_name, validation.path_type.value, validation.schema_kind, validation.property_name)
+            for validation in first_pages[first_step.id].validations
+        ] == [("attribute.optional.update", "attribute", "TestCar", "optional")] * 2
+
+    async def test_validations_of_an_application_are_the_ones_that_hang_from_it_directly(
+        self, db: InfrahubDatabase, merges_with_validations: MergesWithValidations
+    ) -> None:
+        merge = merges_with_validations.merge
+        other_merge = merges_with_validations.other_merge
+        (first_step, _) = merge.steps
+        parent_ids = [merge.id, other_merge.id, first_step.id, UNKNOWN_SCHEMA_CHANGE_ID]
+        reader = build_schema_change_history_reader(db=db)
+
+        first_pages = await reader.list_parent_validations(parent_ids=parent_ids, limit=3, offset=0)
+        second_pages = await reader.list_parent_validations(parent_ids=parent_ids, limit=3, offset=3)
+
+        assert {key: _describe_validations(page) for key, page in first_pages.items()} == {
+            merge.id: (
+                4,
+                [
+                    (0, "final_0", "passed", None, 0, (), ()),
+                    (1, "final_1", "failed", None, 1, (), ()),
+                    (2, "final_2", "error", VALIDATION_ERROR, 0, (), ()),
+                ],
+            ),
+            other_merge.id: (1, [(0, "other_final_0", "failed", None, 1, (), ())]),
+        }
+        assert {key: _describe_validations(page) for key, page in second_pages.items()} == {
+            merge.id: (4, [(3, "final_3", "passed", None, 0, (), ())]),
+            other_merge.id: (1, []),
+        }
+        assert [validation.uuid for validation in first_pages[merge.id].validations] == merge.final_validation_ids[:3]
+
+    async def test_failing_nodes_of_each_validation_come_from_one_call_with_their_total_and_their_details(
+        self, db: InfrahubDatabase, merges_with_validations: MergesWithValidations
+    ) -> None:
+        merge = merges_with_validations.merge
+        failed_of_step, passed_of_step, error_of_step = merge.steps[0].validation_ids
+        failed_of_merge = merge.final_validation_ids[1]
+        reader = build_schema_change_history_reader(db=db)
+
+        failing_nodes = await reader.get_failing_nodes(
+            validation_ids=[failed_of_step, passed_of_step, error_of_step, failed_of_merge, UNKNOWN_VALIDATION_ID]
+        )
+
+        assert {
+            validation_id: (stored.total, stored.node_ids, stored.details)
+            for validation_id, stored in failing_nodes.items()
+        } == {
+            failed_of_step: (
+                5,
+                (FIRST_FAILING_NODE[0], SECOND_FAILING_NODE[0]),
+                (FIRST_FAILING_NODE[1], SECOND_FAILING_NODE[1]),
+            ),
+            passed_of_step: (0, (), ()),
+            error_of_step: (0, (), ()),
+            failed_of_merge: (1, (SEEDED_FAILING_NODE_ID,), (SEEDED_FAILING_NODE_DETAIL,)),
         }

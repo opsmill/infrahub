@@ -16,6 +16,7 @@ if TYPE_CHECKING:
         SchemaChangeApplication,
         SchemaChangeMigration,
         SchemaChangeStep,
+        SchemaChangeValidation,
         SchemaOperationMigrationLink,
     )
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -263,6 +264,101 @@ class SchemaChangeMigrationPageQuery(RecordPageQuery):
         """
 
 
+class SchemaChangeStepValidationPageQuery(RecordPageQuery):
+    """Return one page of the validation records of each step of a set, in the order of position.
+
+    The records are returned with their total of failing nodes and without their failing nodes, so that a page
+    does not read the stored IDs and details of every record.
+    """
+
+    name = "schema-change-step-validation-page"
+    cypher = """
+        MATCH (step:%(step_label)s)
+        WHERE step.uuid IN $parent_ids
+        CALL (step) {
+            MATCH (step)-[:%(step_has_validation)s]->(counted:%(validation_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (step) {
+            MATCH (step)-[:%(step_has_validation)s]->(record:%(validation_label)s)
+            WITH record
+            ORDER BY record.position, record.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(record {.*, failing_node_ids: [], failing_node_details: []}) AS records
+        }
+        RETURN step.uuid AS parent_id, count, records
+        """
+
+
+class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
+    """Return one page of the validation records that hang from each application of a set, in the order of position.
+
+    The records are returned with their total of failing nodes and without their failing nodes, so that a page
+    does not read the stored IDs and details of every record.
+    """
+
+    name = "schema-change-application-validation-page"
+    cypher = """
+        MATCH (application:%(application_label)s)
+        WHERE application.uuid IN $parent_ids
+        CALL (application) {
+            MATCH (application)-[:%(application_has_validation)s]->(counted:%(validation_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (application) {
+            MATCH (application)-[:%(application_has_validation)s]->(record:%(validation_label)s)
+            WITH record
+            ORDER BY record.position, record.uuid
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect(record {.*, failing_node_ids: [], failing_node_details: []}) AS records
+        }
+        RETURN application.uuid AS parent_id, count, records
+        """
+
+
+@dataclass(frozen=True)
+class SchemaChangeFailingNodesQueryResult:
+    validation_id: str
+    total: int
+    node_ids: tuple[str, ...]
+    details: tuple[str, ...]
+
+
+class SchemaChangeFailingNodesQuery(Query):
+    """Return the total of failing nodes of each validation record of a set, with the IDs and the details that it stores."""
+
+    name = "schema-change-validation-failing-nodes"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, validation_ids: Sequence[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.params["validation_ids"] = list(validation_ids)
+        query = (
+            """
+        MATCH (record:%(validation_label)s)
+        WHERE record.uuid IN $validation_ids
+        RETURN record.uuid AS validation_id, record.failing_nodes_total AS total,
+            record.failing_node_ids AS node_ids, record.failing_node_details AS details
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["validation_id", "total", "node_ids", "details"]
+
+    def get_data(self) -> Generator[SchemaChangeFailingNodesQueryResult]:
+        for result in self.get_results():
+            yield SchemaChangeFailingNodesQueryResult(
+                validation_id=result.get_as_type(label="validation_id", return_type=str),
+                total=result.get_as_type(label="total", return_type=int),
+                node_ids=tuple(result.get_as_list_of_type(label="node_ids", return_type=str)),
+                details=tuple(result.get_as_list_of_type(label="details", return_type=str)),
+            )
+
+
 @dataclass(frozen=True)
 class SchemaChangeStepSchemaChangeQueryResult:
     step_id: str
@@ -438,6 +534,27 @@ class SchemaChangeMigrationPage:
 
 
 @dataclass(frozen=True)
+class SchemaChangeValidationPage:
+    count: int
+    """The number of validation records of the step or of the application, on all pages."""
+
+    validations: list[SchemaChangeValidation]
+    """Each record holds its total of failing nodes and no failing node; the failing nodes are read apart."""
+
+
+@dataclass(frozen=True)
+class StoredFailingNodes:
+    """The failing nodes that one validation record stores."""
+
+    total: int
+    """The number of distinct failing nodes, which can be higher than the number of stored IDs."""
+
+    node_ids: tuple[str, ...]
+    details: tuple[str, ...]
+    """What the validation reported for the node at the same index of `node_ids`; an empty text for none."""
+
+
+@dataclass(frozen=True)
 class SchemaOperationKey:
     """A stored operation, which its position identifies inside its schema change."""
 
@@ -456,9 +573,9 @@ class SchemaOperationMigrationPage:
 class SchemaChangeHistoryReader:
     """The paged reads of the schema change history of a branch.
 
-    The reads for a set of schema changes, applications, steps or operations return a key for each member of the set
-    that is stored: the `uuid` of a schema change, an application or a step, the ID of the schema change and the
-    position of an operation.
+    The reads for a set of schema changes, applications, steps, validation records or operations return a key for
+    each member of the set that is stored: the `uuid` of a schema change, an application, a step or a validation
+    record, the ID of the schema change and the position of an operation.
     """
 
     def __init__(self, db: InfrahubDatabase, serializer: SchemaChangeRecordSerializer) -> None:
@@ -572,6 +689,62 @@ class SchemaChangeHistoryReader:
             )
             for row in query.get_data()
         }
+
+    async def list_validations(
+        self, *, step_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeValidationPage]:
+        """Return one page of the validation records of each step, in the order of position, without their failing nodes."""
+        query = await SchemaChangeStepValidationPageQuery.init(
+            db=self.db, parent_ids=step_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return self._validation_pages(query=query)
+
+    async def list_parent_validations(
+        self, *, parent_ids: Sequence[str], limit: int, offset: int
+    ) -> dict[str, SchemaChangeValidationPage]:
+        """Return one page of the validation records that hang from each application directly, in the order of position.
+
+        The records are returned without their failing nodes. A validation record of a step of an application is
+        not one of them.
+        """
+        query = await SchemaChangeApplicationValidationPageQuery.init(
+            db=self.db, parent_ids=parent_ids, limit=limit, offset=offset
+        )
+        await query.execute(db=self.db)
+        return self._validation_pages(query=query)
+
+    def _validation_pages(self, query: RecordPageQuery) -> dict[str, SchemaChangeValidationPage]:
+        return {
+            row.parent_id: SchemaChangeValidationPage(
+                count=row.count,
+                validations=[
+                    self.serializer.validation_from_properties(properties=properties) for properties in row.records
+                ],
+            )
+            for row in query.get_data()
+        }
+
+    async def get_failing_nodes(self, *, validation_ids: Sequence[str]) -> dict[str, StoredFailingNodes]:
+        """Return the total of failing nodes of each validation record, with the IDs and the details that it stores.
+
+        Raises:
+            ValueError: When a record does not store one detail for each ID.
+
+        """
+        query = SchemaChangeFailingNodesQuery(validation_ids=validation_ids)
+        await query.execute(db=self.db)
+        failing_nodes: dict[str, StoredFailingNodes] = {}
+        for row in query.get_data():
+            if len(row.node_ids) != len(row.details):
+                raise ValueError(
+                    f"The validation record {row.validation_id} stores {len(row.node_ids)} failing nodes "
+                    f"and {len(row.details)} details"
+                )
+            failing_nodes[row.validation_id] = StoredFailingNodes(
+                total=row.total, node_ids=row.node_ids, details=row.details
+            )
+        return failing_nodes
 
     async def list_operation_migrations(
         self, *, operations: Sequence[SchemaOperationKey], limit: int, offset: int
