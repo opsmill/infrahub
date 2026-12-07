@@ -1,0 +1,27 @@
+backend/tests/conftest.py
+  s_186cd9e54ad7af::t_385c56193de6bd 57,90,1547-1564,1568,1675,1731,1799,1892
+backend/tests/functional/convert_object_type/test_convert_object_type.py
+  s_186cd9e54ad7af::t_2a0fa84a0641fc 18,226-227,230
+backend/tests/functional/pools/test_numberpool_lifecycle.py
+  s_186cd9e54ad7af::t_2009bcb83886a1 29,104-105
+backend/tests/helpers/schema_load.py
+  s_186cd9e54ad7af::t_b18c000632d7df 7,13-14,55-62
+backend/tests/integration/schema_lifecycle/test_number_pool_branch_merge.py
+  s_186cd9e54ad7af::t_bfa698bda560e3 23,177-178,425-426,473-474,697-698
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6c1086540f3b6575da3f2ddca9a63f8222def21",
+  "prompts": {},
+  "sessions": {
+    "s_186cd9e54ad7af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e33e7db4-4d98-42d3-91f2-13d13fe6e622",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
