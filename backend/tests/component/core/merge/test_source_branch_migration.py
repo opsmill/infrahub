@@ -1,24 +1,34 @@
 """Source-branch node-kind migration matrix test.
 
-The diff branch runs a node-kind migration (TestCar -> Test2NewCar) before
-staging every change type. When merged, the migration lands on the default
+The diff branch loads a schema file that renames a kind (TestCar -> Test2NewCar)
+before staging every change type. When merged, the migration lands on the default
 branch, all TestCar nodes become Test2NewCar, and the branch-side data changes
 are applied on top.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from infrahub.core import registry
+import pytest
+
+from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.timestamp import Timestamp
+from infrahub.core.registry import registry
 from infrahub.database.validation import verify_graph
-
-from ._matrix_setup import stage_all_change_types
-from ._migrations import migrate_testcar_to_test2newcar
-from ._validators import (
+from infrahub.dependencies.registry import get_component_registry
+from tests.component.core.diff.merge._main_data import (
+    car_person_schema_with_manufacturer,
+    create_car_with_driver,
+    create_car_with_manufacturer,
+    create_car_with_properties_to_clear,
+    create_car_without_manufacturer,
+    create_manufacturer,
+    create_tagged_car,
+)
+from tests.component.core.diff.merge._matrix_setup import stage_all_change_types
+from tests.component.core.diff.merge._validators import (
     validate_added_node,
     validate_added_relationship,
     validate_cleared_attribute_property,
@@ -31,38 +41,77 @@ from ._validators import (
     validate_updated_attribute_value,
     validate_updated_relationship_property,
 )
-from .conftest import get_diff_coordinator, get_diff_merger
+from tests.component.core.schema_change.helpers import load_schema_file
+
+from .helpers import merge_with_the_components_of_a_merge, roll_back_completed_merge, store_default_branch_schema
 
 if TYPE_CHECKING:
+    from fast_depends import Provider
+
     from infrahub.core.branch import Branch
     from infrahub.core.node import Node
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+
+
+@pytest.fixture
+async def car_person_schema(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> SchemaBranch:
+    """Overrides the shared fixture with the schema of the matrix tests, which adds a manufacturer and tags to the car."""
+    return registry.schema.register_schema(schema=car_person_schema_with_manufacturer(), branch=default_branch.name)
+
+
+def _renamed_car_file(*, car_id: str) -> dict[str, Any]:
+    """Return a schema file that renames ``TestCar`` to ``Test2NewCar`` and moves the relationships that name it.
+
+    Args:
+        car_id: The ID of the stored kind, which makes the load rename that kind.
+
+    """
+    schema_root = car_person_schema_with_manufacturer()
+    schema_root.version = "1.0"
+    for node in schema_root.nodes:
+        if node.kind == "TestCar":
+            node.id = car_id
+            node.name = "NewCar"
+            node.namespace = "Test2"
+        for relationship in node.relationships:
+            if relationship.peer == "TestCar":
+                relationship.peer = "Test2NewCar"
+    return schema_root.model_dump(exclude_unset=True)
 
 
 async def test_source_branch_migration(
     db: InfrahubDatabase,
     default_branch: Branch,
+    dependency_provider: Provider,
     person_john_main: Node,
     person_jane_main: Node,
     person_alfred_main: Node,
     car_accord_main: Node,
     car_camry_main: Node,
     car_yaris_main: Node,
-    car_prop_cleared_main: Node,
-    car_driver_main: Node,
-    manufacturer_toyota_main: Node,
-    car_no_manufacturer_main: Node,
-    car_with_manufacturer_main: Node,
-    car_tagged_main: Node,
 ) -> None:
+    manufacturer_toyota_main = await create_manufacturer(db=db, branch=default_branch, name="Toyota")
+    car_no_manufacturer_main = await create_car_without_manufacturer(
+        db=db, branch=default_branch, owner=person_john_main
+    )
+    car_tagged_main = await create_tagged_car(db=db, branch=default_branch, owner=person_john_main)
+    car_with_manufacturer_main = await create_car_with_manufacturer(
+        db=db, branch=default_branch, owner=person_john_main, manufacturer=manufacturer_toyota_main
+    )
+    car_prop_cleared_main = await create_car_with_properties_to_clear(
+        db=db, branch=default_branch, owner=person_john_main, driver=person_jane_main, source=person_alfred_main
+    )
+    car_driver_main = await create_car_with_driver(
+        db=db, branch=default_branch, owner=person_john_main, driver=person_jane_main
+    )
+    await store_default_branch_schema(db=db, default_branch=default_branch)
     branch = await create_branch(db=db, branch_name="matrix-src-migration")
 
-    # Ensure default branch has a registered schema before the migration runs
-    # on the diff branch (otherwise the diff coordinator can't resolve main's kinds).
-    main_schema = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.update_schema_branch(db=db, branch=default_branch, schema=main_schema, update_db=True)
-
-    await migrate_testcar_to_test2newcar(db=db, target_branch=branch, delete_old_schema=False)
+    car_schema = registry.schema.get_node_schema(name="TestCar", branch=branch.name, duplicate=False)
+    await load_schema_file(db=db, branch=branch, schema_file=_renamed_car_file(car_id=car_schema.get_id()))
 
     # After migration, existing TestCar nodes are Test2NewCar on the branch.
     # Stage every change type against the migrated kind.
@@ -90,15 +139,20 @@ async def test_source_branch_migration(
     assert contexts.deleted_node
     contexts.deleted_node.expected_kind = "TestCar"
 
-    coordinator = await get_diff_coordinator(db=db, branch=branch)
+    coordinator = await get_component_registry().get_component(DiffCoordinator, db=db, branch=branch)
     enriched_diff = await coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
     assert not enriched_diff.get_all_conflicts(), (
         f"source migration should be conflict-free; got {enriched_diff.get_all_conflicts()}"
     )
 
-    merger = await get_diff_merger(db=db, branch=branch)
-    merge_at = Timestamp()
-    await merger.merge_graph(at=merge_at)
+    merge = await merge_with_the_components_of_a_merge(
+        db=db,
+        branch=branch,
+        default_branch=default_branch,
+        dependency_provider=dependency_provider,
+        user_id="merge-user",
+    )
+    merge_at = merge.merge_at
 
     # Reload main schema so NodeManager uses the migrated kind.
     updated_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
@@ -128,7 +182,7 @@ async def test_source_branch_migration(
     await verify_graph(db=db)
 
     # Rollback reverts both the data changes and the migration.
-    await merger.rollback(merge_started_at=merge_at)
+    await roll_back_completed_merge(db=db, default_branch=default_branch, merge=merge)
 
     # After rollback, schema on default_branch reverts to TestCar.
     rolled_back_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
