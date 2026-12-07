@@ -19,6 +19,8 @@ from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+from infrahub.core.schema_change.factory import build_schema_change_repository, build_schema_replay_planner
+from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.core.validators.tasks import schema_validate_migrations
@@ -42,6 +44,7 @@ from .repository_import_guard import RepositoryImportGuard
 from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
 from .schema_analyzer import MergeSchemaAnalyzer
+from .schema_plan_builder import MergeSchemaPlanBuilder
 from .selective_regen.definition_selector.artifact_selector import ArtifactSelector
 from .selective_regen.definition_selector.generator_selector import GeneratorSelector
 from .selective_regen.gate import DefinitionGate
@@ -62,6 +65,16 @@ if TYPE_CHECKING:
 
 def build_repository_import_guard(*, db: InfrahubDatabase) -> RepositoryImportGuard:
     return RepositoryImportGuard(status_reader=RepositoryBranchSyncStatusReader(db=db))
+
+
+def build_merge_schema_plan_builder(*, db: InfrahubDatabase, diff_repository: DiffRepository) -> MergeSchemaPlanBuilder:
+    return MergeSchemaPlanBuilder(
+        db=db,
+        schema_source=registry.schema,
+        records=build_schema_change_repository(db=db),
+        resolution_reader=SchemaConflictResolutionReader(diff_reader=diff_repository),
+        planner=build_schema_replay_planner(),
+    )
 
 
 async def build_branch_merge_orchestrator(
