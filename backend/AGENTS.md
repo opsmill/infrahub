@@ -142,7 +142,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/schema-load.md` - How a schema load treats a `null`, a missing key and a missing `optional`: the payload walk, the clearer and its warnings, and how merge, rebase and proposed-change checks keep a value the branch cleared; read before changing what a schema file means or how a merge candidate schema is built
 - `dev/knowledge/backend/graphql-execution.md` - How graphql-core resolves fields and why each query resolver opens its own database session; read before adding a GraphQL query resolver or middleware
 - `dev/knowledge/backend/mutations.md` - GraphQL mutation flow, upsert and HFID derivation; read before adding or overriding a mutation
-- `dev/knowledge/backend/permissions.md` - Global/object permission model and checker pipeline; read before touching authorization
+- `dev/knowledge/backend/permissions.md` - Global/object permission model, checker pipeline, change check, `applies_to` and the account group tree; read before touching authorization or replacing the change check
 - `dev/knowledge/backend/ownership.md` - How the owners and the sources of a node and of its fields are stored, written, resolved and migrated; read before touching `core/ownership/` or an owner or source edge
 - `dev/knowledge/backend/ownership-graphql.md` - The owner and source inputs of a mutation and their checks, the `ownership` and `sources` reads, the owner and source list filters, and the activity log entries; read before touching one of them
 - `dev/knowledge/backend/api-backpressure.md` - Priority-aware load shedding (admission middleware, CoDel, slot pool) and the database-stress signal; read before touching the admission layer or request prioritization
