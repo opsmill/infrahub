@@ -10,6 +10,7 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeLeftOutReason,
     SchemaChangeSource,
     SchemaChangeStepDirection,
+    SchemaOperationNodeType,
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import (
@@ -18,9 +19,11 @@ from infrahub.core.schema_change.replay.conflict_resolutions import (
     SchemaPropertyResolution,
 )
 from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
+from tests.helpers.schema import LOCATION_SCHEMA
 from tests.unit.core.schema_change.helpers import ItemCauses, ItemType, derived, item_causes, stated
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
+    RELATIONSHIPS,
     StepSummary,
     add_element,
     add_kind,
@@ -52,6 +55,20 @@ LABEL = "TestingLabel"
 MARKER = "TestingMarker"
 RACK = "TestingRack"
 CABINET = "TestingCabinet"
+SFP = "TestingSfp"
+INTERFACE_HOLDER = "TestingInterfaceHolder"
+CHASSIS = "TestingChassis"
+SHELF = "TestingShelf"
+PHYSICAL_INTERFACE = "TestingPhysicalInterface"
+PHYSICAL_PORT = "TestingPhysicalPort"
+LAG_INTERFACE = "TestingLagInterface"
+PLUGGABLE = "TestingPluggable"
+LOCATION = "TestingLocation"
+CONTINENT = "TestingContinent"
+COUNTRY = "TestingCountry"
+NATION = "TestingNation"
+SITE = "TestingSite"
+CITY = "TestingCity"
 
 DEFAULT_BRANCH_FIRST_VERSION = 1
 BRANCH_FIRST_VERSION = 101
@@ -766,6 +783,230 @@ NUMBER_POOL_CASES: list[PlanCase] = [
     ),
 ]
 
+
+def device_tags(peer: str) -> SchemaOperation:
+    return add_element(
+        kind=DEVICE,
+        section=RELATIONSHIPS,
+        definition={"name": "tags", "peer": peer, "kind": "Generic", "cardinality": "many", "optional": True},
+    )
+
+
+def shelf(generic: str) -> SchemaOperation:
+    return add_kind(
+        kind=SHELF,
+        definition={
+            "name": "Shelf",
+            "namespace": "Testing",
+            "inherit_from": [generic],
+            "attributes": [{"name": "name", "kind": "Text"}],
+        },
+    )
+
+
+def tag_inherits(generic: str) -> SchemaOperation:
+    return set_kind_property(kind=TAG, property_name="inherit_from", value=[generic])
+
+
+MOVE_DEVICE_TAGS_TO_SFP = set_element_property(
+    kind=DEVICE, section=RELATIONSHIPS, name="tags", property_name="peer", value=SFP
+)
+RENAME_INTERFACE_HOLDER_TO_CHASSIS = [
+    rename_kind(kind=INTERFACE_HOLDER, namespace="Testing", name="Chassis"),
+    set_kind_property(kind=DEVICE, property_name="inherit_from", value=[CHASSIS]),
+    set_element_property(kind=INTERFACE, section=RELATIONSHIPS, name="device", property_name="peer", value=CHASSIS),
+]
+RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT = [
+    rename_kind(kind=PHYSICAL_INTERFACE, namespace="Testing", name="PhysicalPort"),
+    set_element_property(kind=SFP, section=RELATIONSHIPS, name="interface", property_name="peer", value=PHYSICAL_PORT),
+]
+ADD_LAG_INTERFACE = add_kind(
+    kind=LAG_INTERFACE, definition={"name": "LagInterface", "namespace": "Testing", "inherit_from": [INTERFACE]}
+)
+ADD_PLUGGABLE = add_kind(
+    kind=PLUGGABLE,
+    node_type=SchemaOperationNodeType.GENERIC,
+    definition={
+        "name": "Pluggable",
+        "namespace": "Testing",
+        "attributes": [{"name": "slot", "kind": "Text", "optional": True}],
+    },
+)
+
+DEVICE_TAGS_NAME_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
+    "The relationship 'tags' of TestingDevice refers to the kind TestingTag, which the default branch renamed to "
+    "TestingMarker; rebase the branch."
+)
+DEVICE_TAGS_NAME_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
+    "The relationship 'tags' of TestingDevice refers to the kind TestingTag, which the branch renamed to TestingLabel."
+)
+SHELF_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
+    "The kind TestingShelf refers to the kind TestingInterfaceHolder, which the default branch renamed to "
+    "TestingChassis; rebase the branch."
+)
+SHELF_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
+    "The kind TestingShelf refers to the kind TestingInterfaceHolder, which the branch renamed to TestingChassis."
+)
+TAG_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
+    "The kind TestingTag refers to the kind TestingInterfaceHolder, which the default branch renamed to "
+    "TestingChassis; rebase the branch."
+)
+TAG_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
+    "The kind TestingTag refers to the kind TestingInterfaceHolder, which the branch renamed to TestingChassis."
+)
+
+KIND_REFERENCE_CASES: list[PlanCase] = [
+    PlanCase(
+        name="relationship_added_on_the_branch_with_a_peer_that_the_default_branch_renamed",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER], [LABEL_HEIGHT]],
+        branch_changes=[[device_tags(TAG)]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_TAG_TO_MARKER],
+                operation_positions=[0],
+                refusal=DEVICE_TAGS_NAME_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_HEIGHT], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[applied(device_tags(MARKER))],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_default_branch_with_a_peer_that_the_branch_renamed",
+        default_branch_changes=[[device_tags(TAG)]],
+        branch_changes=[[RENAME_TAG_TO_LABEL], [LABEL_HEIGHT]],
+        default_on_branch=[applied(device_tags(LABEL))],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_TAG_TO_LABEL],
+                operation_positions=[0],
+                refusal=DEVICE_TAGS_NAME_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL,
+            ),
+            StepSummary(operations=[LABEL_HEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_branch_with_a_peer_that_the_default_branch_renamed_twice",
+        default_branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_LABEL_TO_MARKER]],
+        branch_changes=[[device_tags(TAG)]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_TAG_TO_LABEL],
+                operation_positions=[0],
+                refusal=DEVICE_TAGS_NAME_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_LABEL_TO_MARKER], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[applied(device_tags(MARKER))],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_branch_whose_peer_a_later_schema_change_of_the_branch_moves",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[device_tags(TAG)], [MOVE_DEVICE_TAGS_TO_SFP]],
+        default_on_branch=[applied(RENAME_TAG_TO_MARKER)],
+        branch_on_default=[applied(device_tags(MARKER)), applied(MOVE_DEVICE_TAGS_TO_SFP)],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_default_branch_whose_peer_a_later_schema_change_of_the_default_branch_moves",
+        default_branch_changes=[[device_tags(TAG)], [MOVE_DEVICE_TAGS_TO_SFP]],
+        branch_changes=[[RENAME_TAG_TO_LABEL]],
+        default_on_branch=[applied(device_tags(LABEL)), applied(MOVE_DEVICE_TAGS_TO_SFP)],
+        branch_on_default=[applied(RENAME_TAG_TO_LABEL)],
+    ),
+    PlanCase(
+        name="kind_added_on_the_branch_that_inherits_from_a_generic_that_the_default_branch_renamed",
+        default_branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        branch_changes=[[shelf(INTERFACE_HOLDER)]],
+        default_on_branch=[
+            StepSummary(
+                operations=RENAME_INTERFACE_HOLDER_TO_CHASSIS,
+                operation_positions=[0, 1, 2],
+                refusal=SHELF_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL,
+            )
+        ],
+        branch_on_default=[applied(shelf(CHASSIS))],
+    ),
+    PlanCase(
+        name="kind_added_on_the_default_branch_that_inherits_from_a_generic_that_the_branch_renamed",
+        default_branch_changes=[[shelf(INTERFACE_HOLDER)]],
+        branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        default_on_branch=[applied(shelf(CHASSIS))],
+        branch_on_default=[
+            StepSummary(
+                operations=RENAME_INTERFACE_HOLDER_TO_CHASSIS,
+                operation_positions=[0, 1, 2],
+                refusal=SHELF_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="kind_that_the_branch_made_inherit_from_a_generic_that_the_default_branch_renamed",
+        default_branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        branch_changes=[[tag_inherits(INTERFACE_HOLDER)]],
+        default_on_branch=[
+            StepSummary(
+                operations=RENAME_INTERFACE_HOLDER_TO_CHASSIS,
+                operation_positions=[0, 1, 2],
+                refusal=TAG_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL,
+            )
+        ],
+        branch_on_default=[applied(tag_inherits(CHASSIS))],
+    ),
+    PlanCase(
+        name="kind_that_the_default_branch_made_inherit_from_a_generic_that_the_branch_renamed",
+        default_branch_changes=[[tag_inherits(INTERFACE_HOLDER)]],
+        branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        default_on_branch=[applied(tag_inherits(CHASSIS))],
+        branch_on_default=[
+            StepSummary(
+                operations=RENAME_INTERFACE_HOLDER_TO_CHASSIS,
+                operation_positions=[0, 1, 2],
+                refusal=TAG_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="kind_added_on_the_branch_that_inherits_a_relationship_to_a_kind_that_the_default_branch_renamed",
+        default_branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        branch_changes=[[ADD_LAG_INTERFACE]],
+        default_on_branch=[applied(*RENAME_INTERFACE_HOLDER_TO_CHASSIS)],
+        branch_on_default=[applied(ADD_LAG_INTERFACE)],
+    ),
+    PlanCase(
+        name="generic_added_on_the_branch_that_a_kind_renamed_on_the_default_branch_inherits_from",
+        default_branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        branch_changes=[
+            [
+                ADD_PLUGGABLE,
+                set_kind_property(kind=PHYSICAL_INTERFACE, property_name="inherit_from", value=[INTERFACE, PLUGGABLE]),
+            ]
+        ],
+        default_on_branch=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+        branch_on_default=[
+            applied(
+                ADD_PLUGGABLE,
+                set_kind_property(kind=PHYSICAL_PORT, property_name="inherit_from", value=[INTERFACE, PLUGGABLE]),
+            )
+        ],
+    ),
+    PlanCase(
+        name="generic_added_on_the_default_branch_that_a_kind_renamed_on_the_branch_inherits_from",
+        default_branch_changes=[
+            [
+                ADD_PLUGGABLE,
+                set_kind_property(kind=PHYSICAL_INTERFACE, property_name="inherit_from", value=[INTERFACE, PLUGGABLE]),
+            ]
+        ],
+        branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        default_on_branch=[
+            applied(
+                ADD_PLUGGABLE,
+                set_kind_property(kind=PHYSICAL_PORT, property_name="inherit_from", value=[INTERFACE, PLUGGABLE]),
+            )
+        ],
+        branch_on_default=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+    ),
+]
+
 PLAN_CASES: list[PlanCase] = [
     *REMOVAL_CASES,
     *ADDITION_CASES,
@@ -773,6 +1014,7 @@ PLAN_CASES: list[PlanCase] = [
     *MOVED_NAME_CASES,
     *CONFLICT_CASES,
     *NUMBER_POOL_CASES,
+    *KIND_REFERENCE_CASES,
 ]
 
 
@@ -788,6 +1030,87 @@ def plan_case(*, base_schema: SchemaBranch, case: PlanCase) -> SchemaReplayPlan:
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PLAN_CASES])
 def test_steps_of_each_direction(test_case: PlanCase, equivalence_base_schema: SchemaBranch) -> None:
     plan = plan_case(base_schema=equivalence_base_schema, case=test_case)
+
+    assert summarize_steps(plan.default_on_branch) == test_case.default_on_branch
+    assert summarize_steps(plan.branch_on_default) == test_case.branch_on_default
+
+
+@pytest.fixture(scope="module")
+def location_base_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with the kinds of a hierarchy of locations, built once for the module, so no test may change it."""
+    schema = equivalence_base_schema.duplicate()
+    schema_root = LOCATION_SCHEMA.duplicate()
+    schema_root.generate_uuid()
+    schema.load_schema(schema=schema_root)
+    schema.process()
+    return schema
+
+
+RENAME_COUNTRY_TO_NATION = [
+    rename_kind(kind=COUNTRY, namespace="Testing", name="Nation"),
+    set_kind_property(kind=SITE, property_name="parent", value=NATION),
+    set_kind_property(kind=CONTINENT, property_name="children", value=NATION),
+]
+
+
+def city(parent: str) -> SchemaOperation:
+    return add_kind(
+        kind=CITY,
+        definition={
+            "name": "City",
+            "namespace": "Testing",
+            "inherit_from": [LOCATION],
+            "parent": parent,
+            "children": "",
+        },
+    )
+
+
+HIERARCHY_REFERENCE_CASES: list[PlanCase] = [
+    PlanCase(
+        name="kind_added_on_the_branch_with_a_parent_that_the_default_branch_renamed",
+        default_branch_changes=[RENAME_COUNTRY_TO_NATION],
+        branch_changes=[[city(COUNTRY)]],
+        default_on_branch=[
+            StepSummary(
+                operations=RENAME_COUNTRY_TO_NATION,
+                operation_positions=[0, 1, 2],
+                refusal=(
+                    "The kind TestingCity refers to the kind TestingCountry, which the default branch renamed to "
+                    "TestingNation; rebase the branch."
+                ),
+            )
+        ],
+        branch_on_default=[applied(city(NATION))],
+    ),
+    PlanCase(
+        name="kind_added_on_the_default_branch_with_a_parent_that_the_branch_renamed",
+        default_branch_changes=[[city(COUNTRY)]],
+        branch_changes=[RENAME_COUNTRY_TO_NATION],
+        default_on_branch=[applied(city(NATION))],
+        branch_on_default=[
+            StepSummary(
+                operations=RENAME_COUNTRY_TO_NATION,
+                operation_positions=[0, 1, 2],
+                refusal="The kind TestingCity refers to the kind TestingCountry, which the branch renamed to TestingNation.",
+            )
+        ],
+    ),
+    PlanCase(
+        name="kind_of_a_hierarchy_renamed_on_the_default_branch_while_the_branch_changes_no_kind_of_the_hierarchy",
+        default_branch_changes=[RENAME_COUNTRY_TO_NATION],
+        branch_changes=[[LABEL_HEIGHT]],
+        default_on_branch=[applied(*RENAME_COUNTRY_TO_NATION)],
+        branch_on_default=[applied(LABEL_HEIGHT)],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in HIERARCHY_REFERENCE_CASES])
+def test_steps_of_each_direction_in_a_schema_with_a_hierarchy(
+    test_case: PlanCase, location_base_schema: SchemaBranch
+) -> None:
+    plan = plan_case(base_schema=location_base_schema, case=test_case)
 
     assert summarize_steps(plan.default_on_branch) == test_case.default_on_branch
     assert summarize_steps(plan.branch_on_default) == test_case.branch_on_default
