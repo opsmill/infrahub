@@ -113,18 +113,10 @@
           "fix": "safe",
           "level": "error",
           "options": {
-            // ultracite's list, plus classNames: the app's own Tailwind helper
-            // (twMerge(clsx(...)) in app/src/shared/utils/common.ts).
-            "functions": [
-              "classNames",
-              "clsx",
-              "cva",
-              "tw",
-              "twMerge",
-              "cn",
-              "twJoin",
-              "tv"
-            ]
+            // Replaces ultracite's list rather than extending it. The Tailwind helpers in use
+            // here: classNames (app), cn (packages/ui) and the libraries they wrap.
+            // noTailwindArbitraryValue in app/biome.jsonc keeps its own list.
+            "functions": ["classNames", "clsx", "cn", "cva", "twMerge", "tv"]
           }
         }
       },
