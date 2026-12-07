@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from graphql.error.graphql_error import format_error
+from graphql.error.graphql_error import GraphQLError, format_error
 
 from infrahub.errors.catalogue import CATALOGUE, EXCEPTION_TO_CODE
 from infrahub.errors.exceptions import (
@@ -44,14 +44,19 @@ from infrahub.exceptions import (
     WorkerTimeoutError,
 )
 from infrahub.log import get_logger
+from infrahub.permissions.change_check.exceptions import ChangeRefusedError, RefusedItemError
 
 if TYPE_CHECKING:
-    from graphql import GraphQLError, GraphQLFormattedError
+    from graphql import GraphQLFormattedError
     from pydantic import BaseModel
+
+    from infrahub.permissions.change_check.models import Refusal
 
 
 UNDEFINED_ERROR_CODE = "UNDEFINED_ERROR"
 UNDEFINED_ERROR_HTTP_STATUS = 500
+REFUSAL_EXTENSION = "refusal"
+"""The key of the error extensions that holds the refused item of a change."""
 
 # Substring in an AuthorizationError message that signals an expired JWT.
 _EXPIRED_SIGNATURE_MARKER = "Expired Signature"
@@ -175,13 +180,40 @@ def catalogue_error_formatter(error: GraphQLError) -> GraphQLFormattedError:
     return formatted  # type: ignore[return-value]
 
 
+def _refused_item_error(error: GraphQLError, refusal: Refusal) -> GraphQLError:
+    """Return the error of one refused item, at the place of the error of the whole change."""
+    return GraphQLError(
+        message=refusal.message,
+        nodes=error.nodes,
+        path=error.path,
+        original_error=RefusedItemError(refusal=refusal),
+        extensions={
+            REFUSAL_EXTENSION: {
+                "node_id": refusal.node_id,
+                "kind": refusal.kind,
+                "node_label": refusal.node_label,
+                "field": refusal.field,
+                "side": refusal.side,
+                "action": refusal.action.value,
+                "data": dict(refusal.data) if refusal.data is not None else None,
+            }
+        },
+    )
+
+
 def format_graphql_errors(errors: list[GraphQLError]) -> list[GraphQLFormattedError]:
-    """Format a list of GraphQL errors, expanding any ``MultiFieldValidationError`` fan-outs."""
+    """Format a list of GraphQL errors, with one entry for each field error and for each refused item of a change."""
     out: list[GraphQLFormattedError] = []
     for error in errors:
         original = error.original_error
         if isinstance(original, MultiFieldValidationError):
             out.extend(catalogue_error_formatter(child) for child in original.errors)
+            continue
+        if isinstance(original, ChangeRefusedError):
+            out.extend(
+                catalogue_error_formatter(_refused_item_error(error=error, refusal=refusal))
+                for refusal in original.refusals
+            )
             continue
         out.append(catalogue_error_formatter(error))
     return out
