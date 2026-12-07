@@ -21,6 +21,7 @@ from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdat
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import build_schema_change_repository, build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
+from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.core.validators.tasks import schema_validate_migrations
@@ -31,6 +32,7 @@ from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.workers.dependencies import get_cache, get_client, get_event_service, get_workflow
 
+from .before_merge_check import UnstoredBeforeMergeCheck
 from .constraints import MergeConstraintValidator
 from .graph_merger import GraphMerger
 from .orchestrator import BranchMergeOrchestrator
@@ -74,6 +76,12 @@ def build_merge_schema_plan_builder(*, db: InfrahubDatabase, diff_repository: Di
         records=build_schema_change_repository(db=db),
         resolution_reader=SchemaConflictResolutionReader(diff_reader=diff_repository),
         planner=build_schema_replay_planner(),
+    )
+
+
+def build_unstored_before_merge_check() -> UnstoredBeforeMergeCheck:
+    return UnstoredBeforeMergeCheck(
+        validation_runner=StepValidationRunner(migration_validator=WorkflowMigrationValidator())
     )
 
 
