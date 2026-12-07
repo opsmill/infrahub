@@ -1,0 +1,21 @@
+.github/workflows/bug-pipeline-relay.yml
+  s_b5b0543ceee668::t_645914d728f059 31
+.github/workflows/ci.yml
+  s_b5b0543ceee668::t_62e83038e37bb4 593
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bea465e67d045208718da61552cb198aae9a673d",
+  "prompts": {},
+  "sessions": {
+    "s_b5b0543ceee668": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_b5b0543ceee668",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
