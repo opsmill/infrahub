@@ -471,6 +471,13 @@ class SchemaBranch:
         schema_hash = schema.get_hash()
         if schema_hash not in self._cache:
             self._cache[schema_hash] = schema
+        else:
+            # The hash leaves out the ID of the generic's attribute that an inherited attribute comes from.
+            linked_schema = self._with_missing_source_attribute_ids(
+                cached_schema=self._cache[schema_hash], schema=schema
+            )
+            if linked_schema is not None:
+                self._cache[schema_hash] = linked_schema
 
         if "Node" in schema.__class__.__name__:
             self.nodes[name] = schema_hash
@@ -482,6 +489,37 @@ class SchemaBranch:
             self.templates[name] = schema_hash
 
         return schema_hash
+
+    def _with_missing_source_attribute_ids(
+        self, cached_schema: MainSchemaTypes, schema: MainSchemaTypes
+    ) -> MainSchemaTypes | None:
+        """Return a copy of the cached schema with the links of inherited attributes that only the schema holds.
+
+        A link is the ID of the generic's attribute that an inherited attribute comes from. Returns None when the
+        cached schema lacks no link that the schema holds.
+        """
+        if cached_schema is schema:
+            return None
+        source_attribute_ids = {
+            attribute.name: attribute.source_attribute_id
+            for attribute in schema.attributes
+            if attribute.inherited and attribute.source_attribute_id is not None
+        }
+        if not source_attribute_ids:
+            return None
+        unlinked_attribute_names = {
+            attribute.name
+            for attribute in cached_schema.attributes
+            if attribute.inherited and attribute.source_attribute_id is None and attribute.name in source_attribute_ids
+        }
+        if not unlinked_attribute_names:
+            return None
+
+        linked_schema = cached_schema.duplicate()
+        for attribute in linked_schema.attributes:
+            if attribute.inherited and attribute.name in unlinked_attribute_names:
+                attribute.source_attribute_id = source_attribute_ids[attribute.name]
+        return linked_schema
 
     def get(self, name: str, duplicate: bool = True) -> MainSchemaTypes:
         """Access a specific NodeSchema or GenericSchema, defined by its kind.

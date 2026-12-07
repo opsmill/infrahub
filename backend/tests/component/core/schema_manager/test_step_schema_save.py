@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.candidate import SchemaCandidate
     from infrahub.database import InfrahubDatabase
 
 ASSET_KIND = "TestingAsset"
@@ -87,6 +88,29 @@ RELABEL_PORTS = SchemaOperation(
     property_name="label",
     value="Port names",
 )
+ADD_ASSET = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_ADD,
+    kind=ASSET_KIND,
+    node_type=SchemaOperationNodeType.GENERIC,
+    value={
+        "name": "Asset",
+        "namespace": "Testing",
+        "include_in_menu": False,
+        "attributes": [{"name": "serial", "kind": "Text", "unique": True}],
+    },
+)
+ADD_SWITCH = SchemaOperation(
+    operation_type=SchemaOperationType.NODE_ADD,
+    kind=SWITCH_KIND,
+    node_type=SchemaOperationNodeType.NODE,
+    value={
+        "name": "Switch",
+        "namespace": "Testing",
+        "include_in_menu": False,
+        "inherit_from": [ASSET_KIND],
+        "attributes": [{"name": "name", "kind": "Text"}],
+    },
+)
 ADD_ROUTER = SchemaOperation(
     operation_type=SchemaOperationType.NODE_ADD,
     kind=ROUTER_KIND,
@@ -99,6 +123,21 @@ ADD_ROUTER = SchemaOperation(
         "attributes": [{"name": "name", "kind": "Text"}],
     },
 )
+ADD_ASSET_TAG = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_ADD,
+    kind=ASSET_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="asset_tag",
+    value={"name": "asset_tag", "kind": "Text", "unique": True},
+)
+RENAME_ASSET_TAG = SchemaOperation(
+    operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+    kind=ASSET_KIND,
+    section=SchemaOperationSection.ATTRIBUTES,
+    element_name="asset_tag",
+    property_name="name",
+    value="tag",
+)
 RENAME_SERIAL = SchemaOperation(
     operation_type=SchemaOperationType.ELEMENT_PROPERTY,
     kind=ASSET_KIND,
@@ -109,7 +148,9 @@ RENAME_SERIAL = SchemaOperation(
 )
 
 
-async def _save_operations(db: InfrahubDatabase, branch: Branch, operations: Sequence[SchemaOperation]) -> None:
+async def _save_operations(
+    db: InfrahubDatabase, branch: Branch, operations: Sequence[SchemaOperation]
+) -> SchemaCandidate:
     """Apply the operations to the schema that the branch holds in the registry, and save the difference."""
     branch_schema = registry.schema.get_schema_branch(name=branch.name)
     candidate = build_schema_candidate_builder().from_operations(
@@ -124,6 +165,7 @@ async def _save_operations(db: InfrahubDatabase, branch: Branch, operations: Seq
         at=Timestamp(),
         user_id=SAVE_USER_ID,
     )
+    return candidate
 
 
 async def _read_stored_schema(db: InfrahubDatabase, branch: Branch, core_schema: SchemaBranch) -> SchemaBranch:
@@ -388,3 +430,231 @@ class TestRenameAUniqueAttributeOfAGenericAfterAKindThatInheritsItWasAdded:
 
     async def test_the_graph_is_valid_after_the_saves(self, db: InfrahubDatabase, saves: RenameOnGenericSaves) -> None:
         await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+
+
+@dataclass(frozen=True)
+class RenameOfAnInheritedAttributeSaves:
+    stored_before_the_rename: SchemaBranch
+    stored_after_the_rename: SchemaBranch
+    registry_after_the_rename: SchemaBranch
+    renamed_from: str
+    rename_migrations: list[tuple[str, str]]
+    """The name and the path of each migration of the rename."""
+
+    @property
+    def asset_id(self) -> str:
+        return self.stored_before_the_rename.get(name=ASSET_KIND, duplicate=False).get_id()
+
+    @property
+    def attribute_id_before_the_rename(self) -> str:
+        asset = self.stored_before_the_rename.get(name=ASSET_KIND, duplicate=False)
+        return asset.get_attribute(name=self.renamed_from).get_id()
+
+
+async def _save_the_rename(
+    db: InfrahubDatabase, branch: Branch, core_schema: SchemaBranch, rename: SchemaOperation, renamed_from: str
+) -> RenameOfAnInheritedAttributeSaves:
+    stored_before_the_rename = await _read_stored_schema(db=db, branch=branch, core_schema=core_schema)
+    candidate = await _save_operations(db=db, branch=branch, operations=[rename])
+    stored_after_the_rename = await _read_stored_schema(db=db, branch=branch, core_schema=core_schema)
+    return RenameOfAnInheritedAttributeSaves(
+        stored_before_the_rename=stored_before_the_rename,
+        stored_after_the_rename=stored_after_the_rename,
+        registry_after_the_rename=registry.schema.get_schema_branch(name=branch.name).duplicate(),
+        renamed_from=renamed_from,
+        rename_migrations=sorted(
+            (migration.migration_name, migration.path.get_path()) for migration in candidate.validation.migrations
+        ),
+    )
+
+
+def _attribute_names(schema: SchemaBranch, kinds: Sequence[str]) -> dict[str, list[str]]:
+    return {kind: schema.get(name=kind, duplicate=False).attribute_names for kind in kinds}
+
+
+def _uniqueness_constraints(schema: SchemaBranch, kinds: Sequence[str]) -> dict[str, list[list[str]] | None]:
+    return {kind: schema.get(name=kind, duplicate=False).uniqueness_constraints for kind in kinds}
+
+
+class TestRenameAUniqueAttributeOfAGenericSavedWithAKindThatInheritsIt:
+    """One save stores the generic and a kind that inherits from it."""
+
+    @pytest.fixture(scope="class")
+    async def saves(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> RenameOfAnInheritedAttributeSaves:
+        branch = default_branch_scope_class
+        core_schema = register_core_models_schema_scope_class.duplicate()
+        await _save_operations(db=db, branch=branch, operations=[ADD_ASSET, ADD_SWITCH])
+
+        return await _save_the_rename(
+            db=db, branch=branch, core_schema=core_schema, rename=RENAME_SERIAL, renamed_from="serial"
+        )
+
+    async def test_the_rename_reaches_the_generic_and_the_kind_that_inherits_it(
+        self, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        kinds = [ASSET_KIND, SWITCH_KIND]
+        expected = _lay_schema_file_over(
+            schema=saves.stored_before_the_rename,
+            schema_root=SchemaRoot(
+                generics=[
+                    _asset(
+                        asset_id=saves.asset_id,
+                        serial=_serial(name="serial_number", serial_id=saves.attribute_id_before_the_rename),
+                    )
+                ]
+            ),
+        )
+
+        assert _attribute_names(schema=saves.stored_before_the_rename, kinds=kinds) == {
+            ASSET_KIND: ["serial"],
+            SWITCH_KIND: ["name", "serial"],
+        }
+        for schema in (saves.stored_after_the_rename, saves.registry_after_the_rename):
+            assert _attribute_names(schema=schema, kinds=kinds) == {
+                ASSET_KIND: ["serial_number"],
+                SWITCH_KIND: ["name", "serial_number"],
+            }
+            assert _uniqueness_constraints(schema=schema, kinds=kinds) == {
+                ASSET_KIND: [["serial_number__value"]],
+                SWITCH_KIND: [["serial_number__value"]],
+            }
+            assert _differing_kinds(expected=expected, stored=schema) == []
+
+    async def test_the_rename_adds_no_attribute_to_the_kind_that_inherits_it(
+        self, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        assert saves.rename_migrations == [
+            ("attribute.name.update", "schema/TestingAsset/serial_number/name"),
+            ("node.uniqueness_constraints.update", "schema/TestingAsset/uniqueness_constraints"),
+            ("node.uniqueness_constraints.update", "schema/TestingSwitch/uniqueness_constraints"),
+        ]
+
+    async def test_the_rename_keeps_the_vertex_of_the_attribute(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        asset = saves.stored_after_the_rename.get(name=ASSET_KIND, duplicate=False)
+
+        assert asset.get_attribute(name="serial_number").id == saves.attribute_id_before_the_rename
+        assert await _attribute_vertex_ids(
+            db=db, branch=default_branch_scope_class, kind_id=saves.asset_id, name="serial_number"
+        ) == [saves.attribute_id_before_the_rename]
+        assert (
+            await _attribute_vertex_ids(db=db, branch=default_branch_scope_class, kind_id=saves.asset_id, name="serial")
+            == []
+        )
+
+    async def test_the_graph_is_valid_after_the_saves(
+        self, db: InfrahubDatabase, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+
+
+class TestRenameAUniqueAttributeThatAGenericGainedAfterAKindInheritedFromIt:
+    """One save adds an attribute to a generic that a stored kind inherits from, and a kind that inherits from it."""
+
+    @pytest.fixture(scope="class")
+    async def saves(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> RenameOfAnInheritedAttributeSaves:
+        branch = default_branch_scope_class
+        core_schema = register_core_models_schema_scope_class.duplicate()
+        await save_schema(db=db, schema=SchemaRoot(generics=[_asset(serial=_serial())]))
+        await save_schema(db=db, schema=SchemaRoot(nodes=[_switch(attributes=[])]))
+        await _save_operations(db=db, branch=branch, operations=[ADD_ASSET_TAG, ADD_ROUTER])
+
+        return await _save_the_rename(
+            db=db, branch=branch, core_schema=core_schema, rename=RENAME_ASSET_TAG, renamed_from="asset_tag"
+        )
+
+    async def test_the_rename_reaches_the_generic_and_every_kind_that_inherits_it(
+        self, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        assert _attribute_names(schema=saves.stored_before_the_rename, kinds=TEST_KINDS) == {
+            ASSET_KIND: ["serial", "asset_tag"],
+            SWITCH_KIND: ["name", "serial", "asset_tag"],
+            ROUTER_KIND: ["name", "serial", "asset_tag"],
+        }
+        assert _uniqueness_constraints(schema=saves.stored_before_the_rename, kinds=[ASSET_KIND, ROUTER_KIND]) == {
+            ASSET_KIND: [["serial__value"], ["asset_tag__value"]],
+            ROUTER_KIND: [["serial__value"], ["asset_tag__value"]],
+        }
+        for schema in (saves.stored_after_the_rename, saves.registry_after_the_rename):
+            assert _attribute_names(schema=schema, kinds=TEST_KINDS) == {
+                ASSET_KIND: ["serial", "tag"],
+                SWITCH_KIND: ["name", "serial", "tag"],
+                ROUTER_KIND: ["name", "serial", "tag"],
+            }
+            assert _uniqueness_constraints(schema=schema, kinds=[ASSET_KIND, ROUTER_KIND]) == {
+                ASSET_KIND: [["serial__value"], ["tag__value"]],
+                ROUTER_KIND: [["serial__value"], ["tag__value"]],
+            }
+        assert _differing_kinds(expected=saves.stored_after_the_rename, stored=saves.registry_after_the_rename) == []
+
+    async def test_the_rename_adds_no_attribute_to_the_kinds_that_inherit_it(
+        self, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        assert saves.rename_migrations == [
+            ("attribute.name.update", "schema/TestingAsset/tag/name"),
+            ("node.uniqueness_constraints.update", "schema/TestingAsset/uniqueness_constraints"),
+            ("node.uniqueness_constraints.update", "schema/TestingRouter/uniqueness_constraints"),
+        ]
+
+    async def test_the_rename_keeps_the_vertex_of_the_attribute(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        asset = saves.stored_after_the_rename.get(name=ASSET_KIND, duplicate=False)
+
+        assert asset.get_attribute(name="tag").id == saves.attribute_id_before_the_rename
+        assert await _attribute_vertex_ids(
+            db=db, branch=default_branch_scope_class, kind_id=saves.asset_id, name="tag"
+        ) == [saves.attribute_id_before_the_rename]
+        assert (
+            await _attribute_vertex_ids(
+                db=db, branch=default_branch_scope_class, kind_id=saves.asset_id, name="asset_tag"
+            )
+            == []
+        )
+
+    async def test_the_graph_is_valid_after_the_saves(
+        self, db: InfrahubDatabase, saves: RenameOfAnInheritedAttributeSaves
+    ) -> None:
+        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+
+
+async def test_a_save_links_each_inherited_attribute_to_the_attribute_of_the_generic_before_the_schema_is_read_back(
+    db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
+) -> None:
+    await _save_operations(db=db, branch=default_branch, operations=[ADD_ASSET, ADD_SWITCH])
+    branch_schema = registry.schema.get_schema_branch(name=default_branch.name)
+    candidate = build_schema_candidate_builder().from_operations(
+        branch_schema=branch_schema, operations=[ADD_ASSET_TAG, ADD_ROUTER], default_branch_schema=branch_schema
+    )
+
+    await registry.schema.update_schema_to_db(
+        schema=candidate.schema,
+        db=db,
+        branch=default_branch,
+        diff=candidate.validation.diff,
+        at=Timestamp(),
+        user_id=SAVE_USER_ID,
+    )
+
+    asset = candidate.schema.get(name=ASSET_KIND, duplicate=False)
+    attribute_ids = {attribute.name: attribute.get_id() for attribute in asset.attributes}
+    assert sorted(attribute_ids) == ["asset_tag", "serial"]
+    assert {
+        kind: {
+            attribute.name: attribute.source_attribute_id
+            for attribute in candidate.schema.get(name=kind, duplicate=False).attributes
+            if attribute.inherited
+        }
+        for kind in (SWITCH_KIND, ROUTER_KIND)
+    } == {SWITCH_KIND: attribute_ids, ROUTER_KIND: attribute_ids}

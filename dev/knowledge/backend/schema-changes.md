@@ -137,9 +137,10 @@ through `api/schema.py::build_candidate_from_schemas`:
 2. When the file renames a kind and states a kind without an ID under the old name of that kind,
    it raises `SchemaNameReusedError` (HTTP 422) before any operation is built. Laying the file over
    the branch schema (`SchemaBranch.load_schema`) and saving the schema
-   (`SchemaManager.update_schema_to_db`, which saves added kinds before changed kinds) both find a
-   kind without an ID by its name. Depending on the order of the two kinds in the file, the new kind
-   is merged into the renamed kind and lost, or it overwrites the stored row of the renamed kind.
+   (`SchemaManager.update_schema_to_db`, which saves generics before nodes and, within each, added
+   kinds before changed kinds) both find a kind without an ID by its name. Depending on the order
+   of the two kinds in the file, the new kind is merged into the renamed kind and lost, or it
+   overwrites the stored row of the renamed kind.
 3. `SchemaOperationBuilder` lays the merged file over a copy of the branch schema, processes it,
    diffs it against the branch schema, and keeps each path of that diff that the file states as an
    operation. A file states the fields its model has as set, so `SchemaRoot.merge` and
@@ -202,6 +203,17 @@ later run skips the copy, the inheritance and the store of a node while all thes
 unchanged. It still validates the node against each generic and, unless the namespace of the node is
 `Internal`, lists it in the `used_by` of its generics, as it does for a node it does not skip. A
 generic changed in place keeps its hash, so the nodes that inherit from it miss that change too.
+
+The hash of a kind leaves out `source_attribute_id`, the ID of the generic's attribute that an
+inherited attribute comes from. `NodeInheritanceHandler` finds a renamed attribute of a generic
+through that ID only, and a generic's attribute has no ID until it is saved, so a candidate built
+before the save holds inherited attributes without it. Two places set it afterwards:
+
+- `SchemaManager.update_schema_to_db` saves generics before nodes, and sets the ID on a copy of each
+  node before it saves the node.
+- `SchemaBranch.set` keeps the copy already cached under a hash. When the copy it is given holds a
+  `source_attribute_id` that the cached copy lacks, it replaces the cached copy with a duplicate of
+  it that has that ID. It does not change a `source_attribute_id` that the cached copy already holds.
 
 When the applier refuses an operation, raises a `ValueError` (a malformed operation, or an applied
 schema that processing refuses), or a kind differs, the builder raises
