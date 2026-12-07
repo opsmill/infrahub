@@ -59,9 +59,9 @@ INFRAHUB_TESTING_IMAGE_VER=e2e-pytest INFRAHUB_TESTING_DOCKER_PULL=false \
 
 CI builds and uses its own `local-<runner>-<sha>` tag.
 
-On `develop` and the pull requests into it, CI runs the stack on the
-experimental Redis message bus driver. Add `INFRAHUB_TESTING_BROKER_DRIVER=redis`
-to reproduce such a run; without it the stack uses the default RabbitMQ driver.
+On every branch, CI runs the stack on the experimental Redis message bus
+driver. Add `INFRAHUB_TESTING_BROKER_DRIVER=redis` to reproduce a CI run;
+without it the stack uses the default RabbitMQ driver.
 
 ### Response-delay mode
 
