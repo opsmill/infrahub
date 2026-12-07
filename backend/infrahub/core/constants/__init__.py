@@ -133,6 +133,7 @@ class GlobalPermissions(InfrahubStringEnum):
     MANAGE_SCHEMA = "manage_schema"
     MANAGE_ACCOUNTS = "manage_accounts"
     MANAGE_GLOBAL_PREFERENCES = "manage_global_preferences"
+    MANAGE_OWNERSHIP = "manage_ownership"
     MANAGE_PERMISSIONS = "manage_permissions"
     MANAGE_REPOSITORIES = "manage_repositories"
     OVERRIDE_CONTEXT = "override_context"
@@ -146,6 +147,16 @@ class PermissionAction(InfrahubStringEnum):
     UPDATE = "update"
     DELETE = "delete"
     VIEW = "view"
+    HAND_OVER = "hand_over"
+    """Change the owners of a node. The `any` action does not include it."""
+
+
+class PermissionAppliesTo(InfrahubStringEnum):
+    """The nodes of its kind that an object permission applies to, by their owners."""
+
+    ALL_OBJECTS = "all_objects"
+    OWNED_OBJECTS = "owned_objects"
+    OBJECTS_WITHOUT_OWNERS = "objects_without_owners"
 
 
 class PermissionDecision(InfrahubNumberEnum):
