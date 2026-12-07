@@ -118,9 +118,10 @@ class ActionTriggerRuleTriggerDefinition(TriggerDefinition):
                 event_trigger.match["infrahub.branch.name"] = f"!{registry.default_branch}"
 
         related_matches: list[dict[str, str | list[str]]] = []
+        match_related: dict[str, str | list[str]]
         for match in trigger_rule.matches:
             if isinstance(match, CoreNodeTriggerAttributeMatch):
-                match_related: dict[str, str | list[str]] = {
+                match_related = {
                     "prefect.resource.role": "infrahub.node.attribute_update",
                     "infrahub.field.name": match.attribute_name,
                     "infrahub.attribute.action": ["added", "updated", "removed"],

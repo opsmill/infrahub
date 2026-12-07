@@ -1,149 +1,247 @@
-import { Button } from "@infrahub/ui";
-import { type ReactNode, useId } from "react";
+import { Button, Card, CardHeader, ScrollArea } from "@infrahub/ui";
+import React from "react";
+import * as R from "remeda";
 
 import { Col, Row } from "@/shared/components/container";
+import { CountBadge } from "@/shared/components/display/count-badge";
 import { Icon } from "@/shared/components/display/icon";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
-import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
+import { InfiniteTrigger } from "@/shared/components/utils/infinite-trigger";
 import { classNames } from "@/shared/utils/common";
-import { getOffset } from "@/shared/utils/table-pagination";
+import { hasModifierKey } from "@/shared/utils/keyboard";
 
-import type { ObjectResult } from "@/entities/search/domain/use-cases/search-anywhere";
+import type { ObjectResult } from "@/entities/search/domain/model/search-result";
 import {
-  SEARCH_RESULTS_PAGE_SIZE,
-  useGetSearchResultsPage,
-} from "@/entities/search/ui/queries/search-anywhere.query";
-import { SearchResultLink } from "@/entities/search/ui/search-results/search-result-link";
-import { SearchResultsPager } from "@/entities/search/ui/search-results/search-results-pager";
+  SEARCH_RESULTS_BATCH_SIZE,
+  useGetSearchResults,
+} from "@/entities/search/ui/queries/get-search-results.query";
+import { SearchListEnd } from "@/entities/search/ui/search-list-end";
+import {
+  SearchResultLink,
+  SearchResultLinkSkeleton,
+} from "@/entities/search/ui/search-results/search-result-link";
+
+const SKELETON_ROWS = 8;
 
 interface SearchResultsListProps {
   search: string;
   caseSensitive: boolean;
-  page: number;
-  onPageChange: (page: number) => void;
+  resultsRef: React.RefObject<HTMLDivElement | null>;
+  onExitTop: () => void;
 }
 
 export function SearchResultsList({
   search,
   caseSensitive,
-  page,
-  onPageChange,
+  resultsRef,
+  onExitTop,
 }: SearchResultsListProps) {
-  const { data, error, isPending, isPlaceholderData, refetch } = useGetSearchResultsPage({
-    search,
-    caseSensitive,
-    page,
-  });
+  const viewportRef = React.useRef<HTMLDivElement>(null);
+  const {
+    data,
+    error,
+    isPending,
+    isFetching,
+    isPlaceholderData,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isRefetchError,
+  } = useGetSearchResults({ search, caseSensitive });
+
+  // A new search opens at the top of its results, as the previous rows stay mounted while it loads.
+  React.useLayoutEffect(() => {
+    if (!isPlaceholderData) viewportRef.current?.scrollTo({ top: 0 });
+  }, [search, caseSensitive, isPlaceholderData]);
 
   if (search === "") {
     return (
       <NoDataFound
         title="No search text"
-        message="Open the search with Ctrl+K (Cmd+K on macOS) or the Search button in the menu, type the search text, then select View all results."
+        message="Type a name, an IP address or any other attribute value in the search field."
         icon={<Icon icon="mdi:magnify" className="mb-2 text-3xl" />}
       />
     );
   }
 
-  if (isPending) return <LoadingIndicator className="p-8" />;
+  if (isPending) return <SearchResultsSkeleton />;
 
-  if (error) {
+  if (error && !data) {
     return (
-      <div role="alert">
+      <Col role="alert" className="flex-1">
         <ErrorScreen
           message={
-            <Col className="items-center gap-2">
-              Could not load the search results.
+            <Col className="items-center">
+              <span className="wrap-anywhere">
+                Could not search for “{search}”: {error.message}
+              </span>
               <Button variant="outline" size="xs" onPress={() => refetch()}>
                 Try again
               </Button>
             </Col>
           }
         />
-      </div>
+      </Col>
     );
   }
 
-  const { matchingObjects, parentPrefixes, hasMore } = data;
-
-  if (matchingObjects.length === 0 && page > 1) {
-    return (
-      <Row role="status" className="p-4 text-sm">
-        Page {page} has no results.
-        <Button variant="outline" size="xs" className="ml-auto" onPress={() => onPageChange(1)}>
-          Go to first page
-        </Button>
-      </Row>
-    );
-  }
+  // Offsets shift when nodes change between two batches, so a node can come back in the next batch.
+  const matchingObjects = R.uniqueBy(
+    data.pages.flatMap((batch) => batch.matchingObjects),
+    (node) => node.id
+  );
+  const parentPrefixes = data.pages[0]?.parentPrefixes ?? null;
 
   return (
-    <Col className="items-stretch gap-4 p-4">
-      {page === 1 && parentPrefixes && (
-        <SearchResultsSection
-          title="Parent prefixes"
-          nodes={parentPrefixes}
-          emptyMessage="No containing prefixes found."
-        />
+    <>
+      {isRefetchError && (
+        <Row
+          role="alert"
+          className="shrink-0 justify-center border-b px-4 py-2 text-foreground-muted text-xs"
+        >
+          <span className="wrap-anywhere">Could not refresh the results: {error?.message}</span>
+          <Button variant="outline" size="xs" onPress={() => refetch()}>
+            Try again
+          </Button>
+        </Row>
       )}
 
-      <SearchResultsSection
-        title="Objects"
-        nodes={matchingObjects}
-        emptyMessage={`No objects match "${search}".`}
-        isLoading={isPlaceholderData}
-      >
-        <SearchResultsPager
-          page={page}
-          offset={getOffset(page, SEARCH_RESULTS_PAGE_SIZE)}
-          rowCount={matchingObjects.length}
-          hasMore={hasMore}
-          isLoading={isPlaceholderData}
-          onPageChange={onPageChange}
-        />
-      </SearchResultsSection>
-    </Col>
+      <ScrollArea ref={viewportRef} className="min-h-0 grow">
+        <Col
+          ref={resultsRef}
+          aria-busy={isPlaceholderData}
+          onKeyDown={(event) => moveFocusBetweenResults(event, onExitTop)}
+          className={classNames("gap-4 p-4", isPlaceholderData && "opacity-60")}
+        >
+          {parentPrefixes && (
+            <SearchResultsCard
+              title="Parent prefixes"
+              count={isPlaceholderData ? undefined : parentPrefixes.length}
+            >
+              {parentPrefixes.length === 0 ? (
+                <EmptyMessage>No containing prefixes found.</EmptyMessage>
+              ) : (
+                <SearchResultsLinks nodes={parentPrefixes} />
+              )}
+            </SearchResultsCard>
+          )}
+
+          <SearchResultsCard
+            title="Objects"
+            count={isPlaceholderData ? undefined : matchingObjects.length}
+            hasMore={hasNextPage}
+          >
+            {matchingObjects.length === 0 && isPlaceholderData && <SearchResultsSkeletonRows />}
+
+            {matchingObjects.length === 0 && !isPlaceholderData && (
+              <EmptyMessage>
+                No objects match “{search}”.{" "}
+                {caseSensitive
+                  ? "Turn off case sensitivity, or search for part of a value."
+                  : "Search for part of a name, an IP address or another attribute value."}
+              </EmptyMessage>
+            )}
+
+            {matchingObjects.length > 0 && (
+              <>
+                <SearchResultsLinks nodes={matchingObjects} />
+
+                <InfiniteTrigger
+                  hasNextPage={hasNextPage && !isFetching && !isFetchNextPageError}
+                  onLoadMore={fetchNextPage}
+                  rootRef={viewportRef}
+                />
+
+                <SearchListEnd
+                  isLoadingMore={isFetchingNextPage}
+                  hasFailed={isFetchNextPageError}
+                  // The rows of the previous search do not end the results of the new one.
+                  hasMore={hasNextPage || isPlaceholderData}
+                  loadedCount={matchingObjects.length}
+                  batchSize={SEARCH_RESULTS_BATCH_SIZE}
+                  onRetry={() => fetchNextPage()}
+                />
+              </>
+            )}
+          </SearchResultsCard>
+        </Col>
+      </ScrollArea>
+    </>
   );
 }
 
-interface SearchResultsSectionProps {
+const SearchResultsSkeleton = () => (
+  <Col aria-busy className="p-4">
+    <SearchResultsCard title="Objects">
+      <SearchResultsSkeletonRows />
+    </SearchResultsCard>
+  </Col>
+);
+
+const SearchResultsSkeletonRows = () => (
+  <ul>
+    {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+      <SearchResultLinkSkeleton key={index} />
+    ))}
+  </ul>
+);
+
+interface SearchResultsCardProps {
   title: string;
-  nodes: ObjectResult[];
-  emptyMessage: string;
-  isLoading?: boolean;
-  children?: ReactNode;
+  count?: number;
+  hasMore?: boolean;
+  children: React.ReactNode;
 }
 
-function SearchResultsSection({
-  title,
-  nodes,
-  emptyMessage,
-  isLoading = false,
-  children,
-}: SearchResultsSectionProps) {
-  const headingId = useId();
+function SearchResultsCard({ title, count, hasMore, children }: SearchResultsCardProps) {
+  const headingId = React.useId();
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex flex-col gap-1 rounded-xl border bg-input p-2 shadow-card"
-    >
-      <h2 id={headingId} className="px-2 py-1.5 font-medium text-subtle text-xs">
-        {title}
-      </h2>
+    <Card role="region" aria-labelledby={headingId}>
+      <CardHeader className="flex items-center gap-2">
+        <h2 id={headingId}>{title}</h2>
+        {count !== undefined && <CountBadge variant="pill" count={count} hasMore={hasMore} />}
+      </CardHeader>
 
-      {nodes.length === 0 ? (
-        <p className="px-2 pb-1.5 text-foreground-muted text-sm">{emptyMessage}</p>
-      ) : (
-        <ul aria-busy={isLoading} className={classNames(isLoading && "opacity-60")}>
-          {nodes.map((node) => (
-            <SearchResultLink key={node.id} node={node} />
-          ))}
-        </ul>
-      )}
-
-      {children}
-    </section>
+      <div className="p-1">{children}</div>
+    </Card>
   );
+}
+
+const EmptyMessage = ({ children }: { children: React.ReactNode }) => (
+  <p className="wrap-anywhere px-2 py-3 text-foreground-muted text-sm">{children}</p>
+);
+
+const SearchResultsLinks = ({ nodes }: { nodes: ObjectResult[] }) => (
+  <ul>
+    {nodes.map((node) => (
+      <SearchResultLink key={node.id} node={node} />
+    ))}
+  </ul>
+);
+
+const ResultStepByKey: ReadonlyMap<string, number> = new Map([
+  ["ArrowDown", 1],
+  ["ArrowUp", -1],
+]);
+
+// The rows stay links so that Cmd+Enter or Ctrl+Enter opens one in a new tab.
+function moveFocusBetweenResults(event: React.KeyboardEvent<HTMLElement>, onExitTop: () => void) {
+  const links: Element[] = Array.from(event.currentTarget.querySelectorAll("a"));
+  const active = document.activeElement;
+  const index = active ? links.indexOf(active) : -1;
+  const step = ResultStepByKey.get(event.key);
+  if (index === -1 || step === undefined || hasModifierKey(event)) return;
+
+  event.preventDefault();
+  const nextIndex = index + step;
+  if (nextIndex < 0) {
+    onExitTop();
+    return;
+  }
+  const nextLink = links[Math.min(nextIndex, links.length - 1)];
+  if (nextLink instanceof HTMLElement) nextLink.focus();
 }

@@ -11,7 +11,12 @@ if TYPE_CHECKING:
 
     from infrahub.core.query import CypherValue, QueryResult
     from infrahub.core.schema_change.enums import SchemaChangeStatus
-    from infrahub.core.schema_change.models import SchemaChange, SchemaChangeApplication, SchemaChangeMigration
+    from infrahub.core.schema_change.models import (
+        SchemaChange,
+        SchemaChangeApplication,
+        SchemaChangeMigration,
+        SchemaOperationMigrationLink,
+    )
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
     from infrahub.database import InfrahubDatabase
@@ -229,6 +234,89 @@ class SchemaChangeMigrationPageQuery(RecordPageQuery):
 
 
 @dataclass(frozen=True)
+class StoredMigrationLink:
+    link: StoredProperties
+    """The properties of the edge from the operation to the migration record."""
+
+    migration: StoredProperties
+
+
+@dataclass(frozen=True)
+class SchemaOperationMigrationPageQueryResult:
+    schema_change_id: str
+    position: int
+    count: int
+    links: tuple[StoredMigrationLink, ...]
+
+
+def _stored_link(value: CypherValue) -> StoredMigrationLink:
+    columns = _properties(value=value, label="links")
+    return StoredMigrationLink(
+        link=_properties(value=columns.get("link"), label="links"),
+        migration=_properties(value=columns.get("migration"), label="links"),
+    )
+
+
+class SchemaOperationMigrationPageQuery(Query):
+    """Return one page of the migration records that each operation of a set caused, with the number of them.
+
+    The operations are given as the positions of each schema change. The page and the count read only the records
+    that hang from an application, because a page is in the order of the `at` of the application of each record,
+    then the `uuid` of the application, then the position of the record.
+    """
+
+    name = "schema-operation-migration-page"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(self, operation_positions: Mapping[str, Sequence[int]], limit: int, **kwargs: Any) -> None:
+        super().__init__(limit=limit, **kwargs)
+        self.params["operations"] = [
+            {"schema_change_id": schema_change_id, "positions": list(positions)}
+            for schema_change_id, positions in operation_positions.items()
+        ]
+        self.params["page_offset"] = self.offset or 0
+        self.params["page_limit"] = self.limit
+        # An operation has no index, so the read starts from the index on the `uuid` of its schema change.
+        query = (
+            """
+        UNWIND $operations AS requested
+        MATCH (schema_change:%(schema_change_label)s {uuid: requested.schema_change_id})
+            -[:%(has_operation)s]->(stored_operation:%(operation_label)s)
+        WHERE stored_operation.position IN requested.positions
+        CALL (stored_operation) {
+            MATCH (stored_operation)-[counted:%(caused_migration)s]->(:%(migration_label)s)
+                <-[:%(has_migration)s]-(:%(application_label)s)
+            RETURN count(counted) AS count
+        }
+        CALL (stored_operation) {
+            MATCH (stored_operation)-[link:%(caused_migration)s]->(record:%(migration_label)s)
+                <-[:%(has_migration)s]-(application:%(application_label)s)
+            WITH link, record, application
+            ORDER BY application.at, application.uuid, record.position
+            SKIP $page_offset
+            LIMIT $page_limit
+            RETURN collect({link: link {.*}, migration: record {.*}}) AS links
+        }
+        RETURN schema_change.uuid AS schema_change_id, stored_operation.position AS position, count, links
+        """
+            % CYPHER_NAMES
+        )
+        self.add_to_query(query)
+        self.return_labels = ["schema_change_id", "position", "count", "links"]
+
+    def get_data(self) -> Generator[SchemaOperationMigrationPageQueryResult]:
+        for result in self.get_results():
+            yield SchemaOperationMigrationPageQueryResult(
+                schema_change_id=result.get_as_type(label="schema_change_id", return_type=str),
+                position=result.get_as_type(label="position", return_type=int),
+                count=result.get_as_type(label="count", return_type=int),
+                links=tuple(_stored_link(value=item) for item in result.get_list(label="links")),
+            )
+
+
+@dataclass(frozen=True)
 class SchemaChangeHistoryEntry:
     schema_change: SchemaChange
     parent: SchemaChange | None
@@ -272,11 +360,28 @@ class SchemaChangeMigrationPage:
     migrations: list[SchemaChangeMigration]
 
 
+@dataclass(frozen=True)
+class SchemaOperationKey:
+    """A stored operation, which its position identifies inside its schema change."""
+
+    schema_change_id: str
+    position: int
+
+
+@dataclass(frozen=True)
+class SchemaOperationMigrationPage:
+    count: int
+    """The number of migration records that the operation caused, on all pages."""
+
+    links: list[SchemaOperationMigrationLink]
+
+
 class SchemaChangeHistoryReader:
     """The paged reads of the schema change history of a branch.
 
-    The reads for a set of schema changes or applications return a key, the `uuid` of the record, for each ID
-    that names a stored record.
+    The reads for a set of schema changes, applications or operations return a key for each member of the set that
+    is stored: the `uuid` of a schema change or an application, the ID of the schema change and the position of an
+    operation.
     """
 
     def __init__(self, db: InfrahubDatabase, serializer: SchemaChangeRecordSerializer) -> None:
@@ -366,6 +471,37 @@ class SchemaChangeHistoryReader:
                 migrations=[
                     self.serializer.migration_from_properties(properties=properties) for properties in row.records
                 ],
+            )
+            for row in query.get_data()
+        }
+
+    async def list_operation_migrations(
+        self, *, operations: Sequence[SchemaOperationKey], limit: int, offset: int
+    ) -> dict[SchemaOperationKey, SchemaOperationMigrationPage]:
+        """Return one page of the migration records that each operation caused, with one query for all of them."""
+        positions: dict[str, set[int]] = {}
+        for key in operations:
+            positions.setdefault(key.schema_change_id, set()).add(key.position)
+        query = SchemaOperationMigrationPageQuery(
+            operation_positions={
+                schema_change_id: sorted(schema_change_positions)
+                for schema_change_id, schema_change_positions in positions.items()
+            },
+            limit=limit,
+            offset=offset,
+        )
+        await query.execute(db=self.db)
+        return {
+            SchemaOperationKey(schema_change_id=row.schema_change_id, position=row.position): (
+                SchemaOperationMigrationPage(
+                    count=row.count,
+                    links=[
+                        self.serializer.migration_link_from_properties(
+                            link_properties=stored.link, migration_properties=stored.migration
+                        )
+                        for stored in row.links
+                    ],
+                )
             )
             for row in query.get_data()
         }

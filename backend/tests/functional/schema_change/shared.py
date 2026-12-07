@@ -113,6 +113,15 @@ class TestSchemaChangeBase(TestInfrahubApp):
         return _schema_file(SchemaRoot(nodes=[card]))
 
     @pytest.fixture(scope="class")
+    def schema_card_unique_serial(self) -> dict[str, Any]:
+        """Make the serial of the card unique, and keep the label that an earlier file set."""
+        card = CARD.duplicate()
+        card.attributes.append(
+            AttributeSchema(name=SERIAL_ATTRIBUTE, kind="Text", optional=True, label=SERIAL_LABEL, unique=True)
+        )
+        return _schema_file(SchemaRoot(nodes=[card]))
+
+    @pytest.fixture(scope="class")
     def schema_card_invalid_human_friendly_id(self) -> dict[str, Any]:
         card = CARD.duplicate()
         card.human_friendly_id = [INVALID_HUMAN_FRIENDLY_ID]

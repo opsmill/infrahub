@@ -1,23 +1,38 @@
 import { useCommandState } from "cmdk";
 
 import { Icon } from "@/shared/components/display/icon";
-import { INFRAHUB_API_SERVER_URL } from "@/shared/config/config";
+import { commandItemStyle } from "@/shared/components/ui/command";
+import { classNames } from "@/shared/utils/common";
 
+import { useSearchInDocsUrl } from "@/entities/search/ui/hooks/use-search-in-docs-url";
+import { useSearchAnywhereContext } from "@/entities/search/ui/search-anywhere/search-anywhere-context";
 import { SearchAnywhereGroup } from "@/entities/search/ui/search-anywhere/search-anywhere-group";
-import { SearchAnywhereItem } from "@/entities/search/ui/search-anywhere/search-anywhere-item";
 
 export function SearchAnywhereEmpty() {
-  const count = useCommandState((state) => state.filtered.count);
+  const { closeDialog } = useSearchAnywhereContext();
   const query = useCommandState((state) => state.search);
+  const searchInDocsUrl = useSearchInDocsUrl();
 
-  if (query === "" || count !== 0) return null;
+  if (!searchInDocsUrl) return null;
 
+  // Not a cmdk row: it shows only when cmdk counts no row, so it would need forceMount, and cmdk 1.1.1 keeps a removed forceMount row's value and then selects none of the rows that load later.
   return (
     <SearchAnywhereGroup>
-      <SearchAnywhereItem forceMount to={`${INFRAHUB_API_SERVER_URL}/docs/search?q=${query}`}>
-        <Icon icon="mdi:book-open-blank-variant-outline" className="text-lg" />
-        Search in docs: <span className="font-semibold">{query}</span>
-      </SearchAnywhereItem>
+      <a
+        role="option"
+        aria-selected
+        tabIndex={-1}
+        href={searchInDocsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={closeDialog}
+        className={classNames(commandItemStyle, "bg-highlight text-highlight-foreground")}
+      >
+        <Icon icon="mdi:book-open-blank-variant-outline" className="shrink-0 text-lg" />
+        <span className="min-w-0 truncate">
+          Search in docs: <span className="font-semibold">{query}</span>
+        </span>
+      </a>
     </SearchAnywhereGroup>
   );
 }
