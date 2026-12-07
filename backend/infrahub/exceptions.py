@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.log import suppress_traceback_in_logs
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from infrahub.core.diff.model.diff import SchemaConflict
@@ -517,6 +518,21 @@ class SchemaNameReusedError(Error):
                 f"The schema load frees the kind {kind} and gives it to another kind, which Infrahub cannot apply in "
                 "one load. Load the changes in separate steps, so that no load both frees and reuses a kind."
             )
+        super().__init__(self.message)
+
+
+class SchemaAttributeRenameChainError(Error):
+    """Attributes of a kind were renamed so that one takes the name that another one had, as in a swap or a chain."""
+
+    HTTP_CODE: int = 422
+
+    def __init__(self, *, kind: str, attributes: Sequence[str]) -> None:
+        self.kind = kind
+        self.attributes = list(attributes)
+        self.message = (
+            f"The attributes {', '.join(self.attributes)} of the kind {kind} were renamed so that one of them takes "
+            "the name that another one had, which Infrahub cannot apply as one schema change."
+        )
         super().__init__(self.message)
 
 

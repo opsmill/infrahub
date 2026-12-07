@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from infrahub.core.constants import HashableModelState
+from infrahub.core.constants.schema import (
+    SCHEMA_KIND_PROPERTIES_NAMING_KINDS,
+    SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS,
+    USED_BY_PROPERTY,
+)
+from infrahub.core.schema import GenericSchema, RelationshipSchema, SchemaRoot
+from infrahub.core.schema_change.enums import SchemaOperationSection
+from infrahub.core.schema_change.operations import INSTANCE_ID_KEY, KindName
+from infrahub.core.schema_change.schema_elements import find_element, find_element_by_id, section_elements
+from infrahub.exceptions import (
+    SchemaAttributeRenameChainError,
+    SchemaNameReusedError,
+    SchemaNotFoundError,
+    ValidationError,
+)
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
+
+    from infrahub.core.schema import AttributeSchema, MainSchemaTypes
+    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+    from infrahub.core.schema_change.operations import SchemaOperation
+
+    type Definition = dict[str, JsonValue]
+
+STATE_KEY = "state"
+NAME_KEY = "name"
+NAMESPACE_KEY = "namespace"
+CHOICES_KEY = "choices"
+SECTION_KEYS = frozenset(section.value for section in SchemaOperationSection)
+
+SCHEMA_DIFFERENCE_ERRORS = (
+    SchemaAttributeRenameChainError,
+    SchemaNameReusedError,
+    SchemaNotFoundError,
+    ValidationError,
+    ValueError,
+)
+"""What building the difference of two schemas raises for schemas whose difference it cannot state as operations."""
+
+
+@dataclass
+class _Renames:
+    """The kinds, attributes and relationships that hold another name in the end schema, found by their IDs."""
+
+    kinds: dict[str, KindName] = field(default_factory=dict)
+    """The name in the end schema of each renamed kind, by its kind in the start schema."""
+
+    elements: dict[tuple[str, SchemaOperationSection], dict[str, str]] = field(default_factory=dict)
+    """The new name of each renamed element that a kind defines itself, by the kind in the start schema, then by the ID of the element."""
+
+    freed_elements: dict[tuple[str, SchemaOperationSection], set[str]] = field(default_factory=dict)
+    """The ID of each element that the end schema lacks and whose name a renamed element of the same kind takes, by the kind in the start schema."""
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.kinds and not self.elements
+
+
+class SchemaDifferenceOperationBuilder:
+    """Builds the operations that turn one processed schema into another one.
+
+    The second schema is written as a schema file that is laid over the first one, so a kind, an attribute or a
+    relationship is the same in both schemas when it has the same ID in both, and the operations hold the values
+    that processing calculated beside the values that a user stated.
+    """
+
+    def __init__(self, operation_builder: SchemaOperationBuilder) -> None:
+        self.operation_builder = operation_builder
+
+    def build(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> list[list[SchemaOperation]]:
+        """Return the operations that turn `start_schema` into `end_schema`, as one or two schema changes to apply in order.
+
+        The first group holds the renames of kinds, attributes and relationships, with the references to a renamed
+        kind and the removal of an element whose name a rename takes. The second group holds every other operation,
+        and names each kind and element as it is after the first group. A group that would hold no operation is left
+        out, so two equal schemas give no group. Neither schema is changed.
+
+        Raises:
+            SchemaAttributeRenameChainError: When an attribute of a kind takes the name that another attribute of
+                the kind had, as in a swap or a chain of renames.
+            SchemaNameReusedError: When a kind takes the name that another kind had.
+            SchemaNotFoundError: When a schema file built from one schema names a kind that the other does not hold.
+            ValueError: When a schema file built from the end schema cannot be laid over the start schema.
+            ValidationError: When processing refuses a schema file laid over the start schema.
+
+        """
+        renames = self._find_renames(start_schema=start_schema, end_schema=end_schema)
+        groups: list[list[SchemaOperation]] = []
+        renamed_schema = start_schema
+        if not renames.is_empty:
+            renamed = self.operation_builder.build(
+                branch_schema=start_schema,
+                schema_root=self._renames_file(start_schema=start_schema, renames=renames),
+                default_branch_schema=start_schema,
+            )
+            groups.append(renamed.operations)
+            renamed_schema = renamed.direct_load_schema
+
+        difference_file = self._difference_file(start_schema=renamed_schema, end_schema=end_schema)
+        if difference_file.nodes or difference_file.generics:
+            difference = self.operation_builder.build(
+                branch_schema=renamed_schema, schema_root=difference_file, default_branch_schema=start_schema
+            )
+            groups.append(difference.operations)
+        return [group for group in groups if group]
+
+    def _kinds(self, schema: SchemaBranch) -> list[MainSchemaTypes]:
+        return [
+            schema.get(name=kind, duplicate=False)
+            for kind in [*schema.generic_names_without_templates, *schema.node_names]
+        ]
+
+    def _find_renames(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> _Renames:
+        end_kinds_by_id = {node.id: node for node in self._kinds(schema=end_schema) if node.id is not None}
+        renames = _Renames()
+        for start_node in self._kinds(schema=start_schema):
+            end_node = end_kinds_by_id.get(start_node.id) if start_node.id is not None else None
+            if end_node is None:
+                continue
+            if end_node.kind != start_node.kind:
+                renames.kinds[start_node.kind] = KindName(name=end_node.name, namespace=end_node.namespace)
+            for section in SchemaOperationSection:
+                self._find_element_renames(renames=renames, section=section, start_node=start_node, end_node=end_node)
+
+        for old_kind, new_name in sorted(renames.kinds.items()):
+            if new_name.kind in renames.kinds:
+                raise SchemaNameReusedError(kind=old_kind)
+        return renames
+
+    def _find_element_renames(
+        self,
+        *,
+        renames: _Renames,
+        section: SchemaOperationSection,
+        start_node: MainSchemaTypes,
+        end_node: MainSchemaTypes,
+    ) -> None:
+        names: list[tuple[str, str]] = []
+        defined_renames: dict[str, str] = {}
+        lost_elements: dict[str, str] = {}
+        for start_element in section_elements(node=start_node, section=section):
+            if start_element.id is None:
+                continue
+            end_element = find_element_by_id(node=end_node, section=section, element_id=start_element.id)
+            if end_element is None:
+                if not start_element.inherited:
+                    lost_elements[start_element.id] = start_element.name
+                continue
+            if end_element.name == start_element.name:
+                continue
+            names.append((start_element.name, end_element.name))
+            if not start_element.inherited and not end_element.inherited:
+                defined_renames[start_element.id] = end_element.name
+
+        if section == SchemaOperationSection.ATTRIBUTES:
+            self._refuse_a_name_passed_between_attributes(kind=end_node.kind, names=names)
+        if not defined_renames:
+            return
+
+        renames.elements[start_node.kind, section] = defined_renames
+        taken_names = set(defined_renames.values())
+        freed = {element_id for element_id, name in lost_elements.items() if name in taken_names}
+        if freed:
+            renames.freed_elements[start_node.kind, section] = freed
+
+    def _refuse_a_name_passed_between_attributes(self, *, kind: str, names: list[tuple[str, str]]) -> None:
+        # The data migrations of the attribute renames of one schema change find the attributes by name, in no order.
+        passed_names = {old_name for old_name, _ in names} & {new_name for _, new_name in names}
+        if not passed_names:
+            return
+        attributes = {
+            name
+            for old_name, new_name in names
+            if old_name in passed_names or new_name in passed_names
+            for name in (old_name, new_name)
+        }
+        raise SchemaAttributeRenameChainError(kind=kind, attributes=sorted(attributes))
+
+    def _renames_file(self, *, start_schema: SchemaBranch, renames: _Renames) -> SchemaRoot:
+        """Return the kinds of the start schema that a rename changes, each with the names of the end schema."""
+        new_kinds = {old_kind: new_name.kind for old_kind, new_name in renames.kinds.items()}
+        definitions: list[tuple[MainSchemaTypes, Definition]] = []
+        for node in self._kinds(schema=start_schema):
+            definition = self._definition(node=node)
+            renamed = deepcopy(definition)
+            if node.kind in renames.kinds:
+                renamed[NAME_KEY] = renames.kinds[node.kind].name
+                renamed[NAMESPACE_KEY] = renames.kinds[node.kind].namespace
+            self._rename_kinds(definition=renamed, property_names=SCHEMA_KIND_PROPERTIES_NAMING_KINDS, kinds=new_kinds)
+            for section in SchemaOperationSection:
+                new_names = renames.elements.get((node.kind, section), {})
+                freed = renames.freed_elements.get((node.kind, section), set())
+                for element in self._elements(definition=renamed, section=section):
+                    element_id = element.get(INSTANCE_ID_KEY)
+                    if isinstance(element_id, str) and element_id in new_names:
+                        element[NAME_KEY] = new_names[element_id]
+                    if isinstance(element_id, str) and element_id in freed:
+                        element[STATE_KEY] = HashableModelState.ABSENT.value
+                    if section == SchemaOperationSection.RELATIONSHIPS:
+                        self._rename_kinds(
+                            definition=element,
+                            property_names=SCHEMA_RELATIONSHIP_PROPERTIES_NAMING_KINDS,
+                            kinds=new_kinds,
+                        )
+            if renamed != definition:
+                definitions.append((node, renamed))
+        return self._schema_file(definitions=definitions)
+
+    def _rename_kinds(self, *, definition: Definition, property_names: tuple[str, ...], kinds: dict[str, str]) -> None:
+        for property_name in property_names:
+            if property_name in definition:
+                definition[property_name] = self._renamed_kinds(value=definition[property_name], kinds=kinds)
+
+    def _renamed_kinds(self, *, value: JsonValue, kinds: dict[str, str]) -> JsonValue:
+        if isinstance(value, str):
+            return kinds.get(value, value)
+        if isinstance(value, list):
+            return [self._renamed_kinds(value=item, kinds=kinds) for item in value]
+        return value
+
+    def _elements(self, *, definition: Definition, section: SchemaOperationSection) -> list[Definition]:
+        elements = definition.get(section.value)
+        if not isinstance(elements, list):
+            return []
+        return [element for element in elements if isinstance(element, dict)]
+
+    def _difference_file(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> SchemaRoot:
+        """Return the kinds that differ between two schemas that name each kind and element alike, as the end schema holds them.
+
+        A kind, an attribute, a relationship or a dropdown choice that only the start schema holds is stated as absent.
+        """
+        diff = start_schema.diff(other=end_schema)
+        definitions: list[tuple[MainSchemaTypes, Definition]] = []
+        for kind in sorted(diff.removed):
+            node = start_schema.get(name=kind, duplicate=False)
+            definitions.append((node, {**self._definition(node=node), STATE_KEY: HashableModelState.ABSENT.value}))
+        for kind in sorted(diff.added):
+            node = end_schema.get(name=kind, duplicate=False)
+            definitions.append((node, self._definition(node=node)))
+        for kind in sorted(diff.changed):
+            node = end_schema.get(name=kind, duplicate=False)
+            definitions.append(
+                (node, self._definition(node=node, start_node=self._same_kind(schema=start_schema, node=node)))
+            )
+        return self._schema_file(definitions=definitions)
+
+    def _same_kind(self, *, schema: SchemaBranch, node: MainSchemaTypes) -> MainSchemaTypes:
+        if node.id is not None:
+            for candidate in self._kinds(schema=schema):
+                if candidate.id == node.id:
+                    return candidate
+        return schema.get(name=node.kind, duplicate=False)
+
+    def _definition(self, *, node: MainSchemaTypes, start_node: MainSchemaTypes | None = None) -> Definition:
+        """Return a kind as a schema file states it: its ID, the values that are set, and the elements that it defines itself.
+
+        Args:
+            start_node: The same kind in the schema that the file is laid over. Each element and each dropdown
+                choice that this kind defines and that `node` does not is then stated as absent.
+
+        """
+        definition: Definition = node.model_dump(
+            mode="json", exclude_none=True, serialize_as_any=True, exclude={USED_BY_PROPERTY, *SECTION_KEYS}
+        )
+        for section in SchemaOperationSection:
+            elements: list[JsonValue] = []
+            for element in section_elements(node=node, section=section):
+                if element.inherited:
+                    continue
+                element_definition = self._element_definition(element=element)
+                start_element = (
+                    self._same_element(node=start_node, section=section, element=element)
+                    if start_node is not None
+                    else None
+                )
+                if start_element is not None:
+                    self._state_removed_choices(
+                        definition=element_definition, start_element=start_element, element=element
+                    )
+                elements.append(element_definition)
+            if start_node is not None:
+                for start_element in section_elements(node=start_node, section=section):
+                    if start_element.inherited:
+                        continue
+                    kept = self._same_element(node=node, section=section, element=start_element)
+                    if kept is None or kept.inherited:
+                        elements.append(
+                            {
+                                **self._element_definition(element=start_element),
+                                STATE_KEY: HashableModelState.ABSENT.value,
+                            }
+                        )
+            definition[section.value] = elements
+        return definition
+
+    def _element_definition(self, *, element: AttributeSchema | RelationshipSchema) -> Definition:
+        definition: Definition = element.model_dump(mode="json", exclude_none=True, serialize_as_any=True)
+        return definition
+
+    def _same_element(
+        self, *, node: MainSchemaTypes, section: SchemaOperationSection, element: AttributeSchema | RelationshipSchema
+    ) -> AttributeSchema | RelationshipSchema | None:
+        same = None
+        if element.id is not None:
+            same = find_element_by_id(node=node, section=section, element_id=element.id)
+        return same or find_element(node=node, section=section, name=element.name)
+
+    def _state_removed_choices(
+        self,
+        *,
+        definition: Definition,
+        start_element: AttributeSchema | RelationshipSchema,
+        element: AttributeSchema | RelationshipSchema,
+    ) -> None:
+        kept_names = set(self._choice_names(element=element))
+        removed: list[JsonValue] = [
+            {NAME_KEY: name, STATE_KEY: HashableModelState.ABSENT.value}
+            for name in self._choice_names(element=start_element)
+            if name not in kept_names
+        ]
+        if not removed:
+            return
+        stated = definition.get(CHOICES_KEY)
+        definition[CHOICES_KEY] = [*(stated if isinstance(stated, list) else []), *removed]
+
+    def _choice_names(self, *, element: AttributeSchema | RelationshipSchema) -> list[str]:
+        if isinstance(element, RelationshipSchema) or element.choices is None:
+            return []
+        return [choice.name for choice in element.choices]
+
+    def _schema_file(self, *, definitions: list[tuple[MainSchemaTypes, Definition]]) -> SchemaRoot:
+        return SchemaRoot.model_validate(
+            {
+                "generics": [definition for node, definition in definitions if isinstance(node, GenericSchema)],
+                "nodes": [definition for node, definition in definitions if not isinstance(node, GenericSchema)],
+            }
+        )
