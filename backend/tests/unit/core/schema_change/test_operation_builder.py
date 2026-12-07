@@ -15,7 +15,7 @@ from infrahub.core.schema import (
     SchemaWarningKind,
     SchemaWarningType,
 )
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
@@ -63,7 +63,10 @@ OperationTarget = tuple[
 
 def _build(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaOperationBuildResult:
     return SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
-        branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
+        branch_schema=branch_schema,
+        schema_root=schema_root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
 
 
@@ -625,7 +628,7 @@ def test_an_attribute_loaded_without_its_optional_key_keeps_its_stored_value(
         branch_schema=clearable_values_schema,
         schema_root=SchemaRoot.model_validate(parsed_payload),
         default_branch_schema=clearable_values_schema,
-        clears=SchemaFieldClears.from_payload(payload=payload),
+        clears=SchemaFieldClearsReader().read(payloads=[payload]),
     )
 
     assert result.operations == []

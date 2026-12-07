@@ -83,13 +83,13 @@ The five agents ran in parallel, then `code-simplifier`; its edits were recorded
 | medium | `test_cleared_schema_values.py` | No test loads the clearing file again on main after a merge, and none asserts the deprecated top-level `regex` that the candidate keeps. | Left for the pull request review. The checks read `parameters.regex`, as chunk 6 and the code reviewer confirmed. |
 | low | `cleared_fields.py` | A `null` on a parameter that the attribute kind does not have is dropped without a warning. | Not confirmed whether the write contract rejects such a file first. |
 | low | `candidate.py`, `operation_builder.py` | `clears` is optional with a `None` default. | T015 specifies `clears: SchemaFieldClears \| None = None`. |
-| low | `cleared_fields.py` `merge` | An earlier ignored `branch: null` still warns when a later file sets `branch`. | The spec does not cover this case. |
+| low | `cleared_fields.py` `merge` (now `SchemaFieldClearsReader.read`) | An earlier ignored `branch: null` still warns when a later file sets `branch`. | The spec does not cover this case. |
 | low | several test files | Some parametrizations use plain values instead of the dataclass case pattern. | Style. |
 | low | `cleared_fields.py`, `cleared_value_resolver.py` | `getattr` and `setattr` are used instead of `isinstance` narrowing for `parameters`. | Style. |
-| low | `cleared_fields.py` | A missing `namespace` or `name` builds the kind `"None…"`, and `sets_value` scans every value set. | No effect at schema-file sizes. |
+| low | `cleared_fields.py` | A missing `namespace` or `name` builds the kind `"None…"`, and `sets_value` (now `SchemaFieldClearsReader._sets_value`) scans every value set. | No effect at schema-file sizes. |
 | low | `changelog/+schema-load-null-clears.changed.md` | Repeats the SDK fragment's `infrahubctl` sentence. | Intended: T040 asks the fragment to state it. |
 | low | `docs/docs/schema/migration.mdx` | Does not say that the merge checks keep the deprecated top-level `regex`. | The checks read `parameters.regex`, so the customer does not notice it. It is stated in `dev/knowledge`. |
-| low (simplifier) | `cleared_fields.py` `from_payload` | Merge the `nodes` and `generics` loops. | Discarded, as the skill requires. |
+| low (simplifier) | `cleared_fields.py` `from_payload` (now `SchemaFieldClearsReader._read_file`) | Merge the `nodes` and `generics` loops. | Discarded, as the skill requires. |
 | low (simplifier) | `cleared_fields.py` `_kept_value_warnings` | Remove the parentheses around the `message=` f-string. | Discarded. |
 | low (simplifier) | `operation_builder.py` `_collect_element_operations` | Name the stated condition `is_stated`. | Discarded. |
 
@@ -241,6 +241,24 @@ The dev instance was built from `fc391c8497` (SDK `84ddf1eb`) with empty volumes
   - Scenario 8 step 4: `infrahubctl schema format` refuses a flow-style empty value with exit code 1 and leaves the file unchanged.
 - `quickstart.md` changed: Scenarios 7 and 8 use `InfraShelf` and Scenario 9 uses `InfraCabinet`, because the `router-1` node from Scenario 1 does not match `^dev-` and has no `status`. Scenario 8 has a new step 4 for the flow-style empty value.
 - Tests: `INFRAHUB_USE_TEST_CONTAINERS=true uv run pytest backend/tests/unit/core/schema_change/ backend/tests/component/api/test_schema_load_null_clears.py backend/tests/component/git/ -q`, from 2026-12-03T13:49:03Z to 14:00:19Z: `696 passed, 7 xfailed`. The xfailed tests are the four known bugs in `test_applier_known_bugs.py` and three existing markers in `test_git_repository.py` and `test_readonly_rewrite.py`.
+
+## Component design changes on 2026-12-07
+
+Not part of the run. Three changes to how the classes are structured:
+
+- `SchemaFieldClears` holds data only. The new component `SchemaFieldClearsReader.read(payloads=...)` reads each file and combines the files in load order; it replaces `SchemaFieldClears.from_payload`, `merge` and `sets_value`. `SchemaLoadAPI` keeps the raw payload (`payload`), and the load and check endpoints create the reader with their other collaborators and call it once. `_merge_candidate_clears` is removed.
+- `clears` is a required parameter of `SchemaOperationBuilder.build` and `SchemaCandidateBuilder.from_schema_root`. A caller without a schema file payload, such as the core schema update in `cli/db.py`, passes `SchemaFieldClears()`, which gives the same result as the former `None`.
+- `MergeSchemaAnalyzer.get_candidate_schema()` and `get_candidate_schema_for_check()` take no argument. They run the resolver when the hashes of the source and destination schemas differ and `has_schema_changes()` finds a schema change on the source branch, for the merge, the rebase and the proposed-change check alike.
+
+What a schema load returns does not change. What the merge, the rebase and the proposed-change check do changes as follows, because each caller used to pass its own condition:
+
+- The merge loads the common-ancestor schema under the same condition as before (`has_schema_changes()`), and runs one more diff summary query when the hashes differ.
+- The rebase used `Branch.schema_differs_from_default_branch`. It now also needs `has_schema_changes()` to be true.
+- The proposed-change check used the hashes only. It now also needs `has_schema_changes()` to be true, so a branch that changed no schema no longer loads the common-ancestor schema.
+
+A first version of this change used the hashes only. The local review found that a merge of a branch with only data changes, made after the default branch changed its schema, then loaded the common-ancestor schema inside the global graph lock and was rolled back when that load failed. Two component tests in `backend/tests/component/core/merge/test_cleared_schema_values.py` now cover a branch that changed no schema after the default branch changed its schema; both failed with the hash-only gate.
+
+Test run: `uv run invoke backend.lint` passed. Unit tests under `backend/tests/unit/core/schema`, `core/schema_change`, `core/merge`, `api` and `git`: `3525 passed, 9 xfailed`. Component tests under `backend/tests/component/api`, `core/merge`, `core/test_branch_merge.py`, `cli/test_core_schema_update.py`, `git/test_import_schema_warnings.py`, `proposed_change`, the number pool tests, and `backend/tests/functional/proposed_change/test_schema_integrity_cleared_value.py`, run with `--dist loadscope -n 4 --neo4j`: `465 passed, 2 xfailed`.
 
 ## Suggested next steps
 

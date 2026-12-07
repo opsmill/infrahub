@@ -137,7 +137,7 @@ class OperationBuilderThatFailsUnexpectedly(SchemaOperationBuilder):
         branch_schema: SchemaBranch,
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears | None = None,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         raise RuntimeError(UNEXPECTED_FAILURE)
 

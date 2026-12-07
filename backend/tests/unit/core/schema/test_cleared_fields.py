@@ -5,7 +5,7 @@ import pytest
 
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.path import SchemaPath
-from infrahub.core.schema.cleared_fields import SchemaFieldClears
+from infrahub.core.schema.cleared_fields import SchemaFieldClears, SchemaFieldClearsReader
 
 DEVICE_KIND = "InfraDevice"
 INTERFACE_KIND = "InfraInterface"
@@ -25,6 +25,10 @@ def _relationship_path(field_name: str, property_name: str | None = None, kind: 
 
 def _node_path(name: str, kind: str = DEVICE_KIND) -> SchemaPath:
     return SchemaPath(path_type=SchemaPathType.NODE, schema_kind=kind, field_name=name, property_name=name)
+
+
+def _read(*payloads: dict[str, Any]) -> SchemaFieldClears:
+    return SchemaFieldClearsReader().read(payloads=list(payloads))
 
 
 def _device_file(
@@ -178,8 +182,8 @@ NULL_RECORD_CASES: list[NullRecordCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in NULL_RECORD_CASES])
-def test_from_payload_records_each_null(test_case: NullRecordCase) -> None:
-    clears = SchemaFieldClears.from_payload(test_case.payload)
+def test_read_records_each_null(test_case: NullRecordCase) -> None:
+    clears = _read(test_case.payload)
 
     assert clears.clears == test_case.clears
     assert clears.ignored == test_case.ignored
@@ -238,22 +242,20 @@ VALUE_RECORD_CASES: list[ValueRecordCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in VALUE_RECORD_CASES])
-def test_from_payload_records_each_value_on_the_list(test_case: ValueRecordCase) -> None:
-    clears = SchemaFieldClears.from_payload(_device_file(attributes=[test_case.attribute]))
+def test_read_records_each_value_on_the_list(test_case: ValueRecordCase) -> None:
+    clears = _read(_device_file(attributes=[test_case.attribute]))
 
     assert clears.values_set == test_case.values_set
     assert clears.clears == ()
 
 
-def test_from_payload_records_a_value_on_a_relationship() -> None:
-    clears = SchemaFieldClears.from_payload(
-        _device_file(relationships=[{"name": "members", "peer": INTERFACE_KIND, "common_parent": "device"}])
-    )
+def test_read_records_a_value_on_a_relationship() -> None:
+    clears = _read(_device_file(relationships=[{"name": "members", "peer": INTERFACE_KIND, "common_parent": "device"}]))
 
     assert clears.values_set == frozenset({_relationship_path("members", "common_parent")})
 
 
-def test_from_payload_lists_every_attribute_and_relationship_of_the_file() -> None:
+def test_read_lists_every_attribute_and_relationship_of_the_file() -> None:
     payload = {
         "version": "1.0",
         "nodes": [
@@ -268,7 +270,7 @@ def test_from_payload_lists_every_attribute_and_relationship_of_the_file() -> No
         "extensions": {"nodes": [{"kind": "InfraRack", "relationships": [{"name": "devices", "peer": DEVICE_KIND}]}]},
     }
 
-    clears = SchemaFieldClears.from_payload(payload)
+    clears = _read(payload)
 
     assert clears.listed_elements == frozenset(
         {
@@ -280,7 +282,7 @@ def test_from_payload_lists_every_attribute_and_relationship_of_the_file() -> No
     )
 
 
-def test_from_payload_records_the_optional_key_of_each_attribute() -> None:
+def test_read_records_the_optional_key_of_each_attribute() -> None:
     payload = _device_file(
         attributes=[
             {"name": "name", "kind": "Text", "optional": True},
@@ -290,7 +292,7 @@ def test_from_payload_records_the_optional_key_of_each_attribute() -> None:
         relationships=[{"name": "members", "peer": INTERFACE_KIND, "optional": False}],
     )
 
-    clears = SchemaFieldClears.from_payload(payload)
+    clears = _read(payload)
 
     assert clears.optional_keys == (
         (DEVICE_KIND, "name", True),
@@ -316,26 +318,26 @@ class OptionalValueCase:
     ],
     ids=lambda test_case: test_case.name,
 )
-def test_from_payload_records_the_optional_value_the_load_converts_it_to(test_case: OptionalValueCase) -> None:
+def test_read_records_the_optional_value_the_load_converts_it_to(test_case: OptionalValueCase) -> None:
     payload = _device_file(attributes=[{"name": "name", "kind": "Text", "optional": test_case.written}])
 
-    clears = SchemaFieldClears.from_payload(payload)
+    clears = _read(payload)
 
     assert clears.optional_keys == ((DEVICE_KIND, "name", test_case.recorded),)
 
 
-def test_from_payload_records_nothing_for_a_removed_attribute_or_relationship() -> None:
+def test_read_records_nothing_for_a_removed_attribute_or_relationship() -> None:
     payload = _device_file(
         attributes=[{"name": "serial", "kind": "Text", "state": "absent", "default_value": None}],
         relationships=[{"name": "members", "peer": INTERFACE_KIND, "state": "absent", "common_parent": None}],
     )
 
-    clears = SchemaFieldClears.from_payload(payload)
+    clears = _read(payload)
 
     assert clears == SchemaFieldClears()
 
 
-def test_from_payload_builds_paths_for_kinds_that_no_schema_holds() -> None:
+def test_read_builds_paths_for_kinds_that_no_schema_holds() -> None:
     payload = {
         "version": "1.0",
         "nodes": [
@@ -347,14 +349,14 @@ def test_from_payload_builds_paths_for_kinds_that_no_schema_holds() -> None:
         ],
     }
 
-    clears = SchemaFieldClears.from_payload(payload)
+    clears = _read(payload)
 
     assert clears.clears == (_attribute_path("missing", "default_value", kind="NowhereUnknown"),)
     assert all(path.schema_id is None for path in clears.clears)
 
 
-def test_from_payload_of_a_file_without_nodes_records_nothing() -> None:
-    clears = SchemaFieldClears.from_payload({"version": "1.0"})
+def test_read_of_a_file_without_nodes_records_nothing() -> None:
+    clears = _read({"version": "1.0"})
 
     assert clears == SchemaFieldClears()
 
@@ -422,25 +424,21 @@ MERGE_CASES: list[MergeCase] = [
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in MERGE_CASES])
-def test_merge_combines_the_nulls_in_load_order(test_case: MergeCase) -> None:
-    merged = SchemaFieldClears.from_payload(test_case.earlier).merge(SchemaFieldClears.from_payload(test_case.later))
+def test_read_of_two_files_combines_the_nulls_in_load_order(test_case: MergeCase) -> None:
+    merged = _read(test_case.earlier, test_case.later)
 
     assert merged.clears == test_case.clears
     assert merged.ignored == test_case.ignored
 
 
-def test_merge_joins_the_values_and_the_listed_elements_of_both_files() -> None:
-    earlier = SchemaFieldClears.from_payload(
-        _device_file(attributes=[{"name": "name", "kind": "Text", "parameters": {"regex": "^a"}}])
-    )
-    later = SchemaFieldClears.from_payload(
-        _device_file(
-            attributes=[{"name": "name", "kind": "Text", "parameters": {"max_length": 10}}],
-            relationships=[{"name": "members", "peer": INTERFACE_KIND, "common_parent": "device"}],
-        )
+def test_read_of_two_files_joins_the_values_and_the_listed_elements_of_both_files() -> None:
+    earlier = _device_file(attributes=[{"name": "name", "kind": "Text", "parameters": {"regex": "^a"}}])
+    later = _device_file(
+        attributes=[{"name": "name", "kind": "Text", "parameters": {"max_length": 10}}],
+        relationships=[{"name": "members", "peer": INTERFACE_KIND, "common_parent": "device"}],
     )
 
-    merged = earlier.merge(later)
+    merged = _read(earlier, later)
 
     assert merged.values_set == frozenset(
         {
@@ -452,27 +450,23 @@ def test_merge_joins_the_values_and_the_listed_elements_of_both_files() -> None:
     assert merged.listed_elements == frozenset({_attribute_path("name"), _relationship_path("members")})
 
 
-def test_merge_keeps_the_last_optional_key_that_a_file_states() -> None:
-    earlier = SchemaFieldClears.from_payload(
-        _device_file(
-            attributes=[
-                {"name": "name", "kind": "Text", "optional": True},
-                {"name": "serial", "kind": "Text", "optional": True},
-                {"name": "label", "kind": "Text"},
-            ]
-        )
+def test_read_of_two_files_keeps_the_last_optional_key_that_a_file_states() -> None:
+    earlier = _device_file(
+        attributes=[
+            {"name": "name", "kind": "Text", "optional": True},
+            {"name": "serial", "kind": "Text", "optional": True},
+            {"name": "label", "kind": "Text"},
+        ]
     )
-    later = SchemaFieldClears.from_payload(
-        _device_file(
-            attributes=[
-                {"name": "name", "kind": "Text", "optional": False},
-                {"name": "serial", "kind": "Text"},
-                {"name": "role", "kind": "Text"},
-            ]
-        )
+    later = _device_file(
+        attributes=[
+            {"name": "name", "kind": "Text", "optional": False},
+            {"name": "serial", "kind": "Text"},
+            {"name": "role", "kind": "Text"},
+        ]
     )
 
-    merged = earlier.merge(later)
+    merged = _read(earlier, later)
 
     assert merged.optional_keys == (
         (DEVICE_KIND, "name", False),

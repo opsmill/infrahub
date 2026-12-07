@@ -14,8 +14,9 @@ the branch schema with `HashableModel.update`, which skips every `None`, and
 `SchemaRoot` as the same thing. The field validators of `SchemaRoot` also turn `parameters: null` into
 an empty parameters object, the same value as `parameters: {}`.
 
-`SchemaLoadAPI.validate_write_contract` therefore builds `SchemaFieldClears.from_payload` from the raw
-dict after the write contract has accepted it, and keeps it as `SchemaLoadAPI.cleared_fields`.
+`SchemaLoadAPI.validate_write_contract` therefore keeps the raw dict as `SchemaLoadAPI.payload` after
+the write contract has accepted it. The load and check endpoints pass the payloads of the request to
+`SchemaFieldClearsReader.read`.
 
 ## Where an empty key is dropped
 
@@ -35,7 +36,7 @@ with `SchemaLoader`, so it refuses a change between the two forms.
 
 ## The payload walk
 
-`core/schema/cleared_fields.py::SchemaFieldClears.from_payload` reads the keys of each node, generic and
+`core/schema/cleared_fields.py::SchemaFieldClearsReader` reads the keys of each node, generic and
 node extension, of their attributes and relationships, and the keys directly inside `parameters`. A
 `null` deeper than that, such as `start: null` in a number pool range, is not recorded and keeps its
 meaning. It skips the read-only keys of the write contract (`READ_ONLY_FIELDS` in the SDK), which get
@@ -56,8 +57,8 @@ their own warning. It records:
 It skips an attribute or relationship with `state: absent`, because the load removes it and no stored
 value is left to keep or clear.
 
-The load and check endpoints combine the records of the files in request order with
-`SchemaFieldClears.merge`: a value in a later file drops an earlier file's `null` on the same path (a
+`SchemaFieldClearsReader.read` combines the records of the files in request order into one
+`SchemaFieldClears`: a value in a later file drops an earlier file's `null` on the same path (a
 later field inside `parameters` drops an earlier `parameters: null`), and the last file that has an
 `optional` key decides.
 
@@ -123,7 +124,7 @@ that already has the attribute as optional. The export writes no `null` in eithe
 
 `SchemaBranch.update` keeps the destination's value wherever the source holds `None`, so a candidate
 built from it loses a value cleared on the source branch.
-`MergeSchemaAnalyzer.get_candidate_schema(schemas_differ=...)` builds the candidate with
+`MergeSchemaAnalyzer.get_candidate_schema` builds the candidate with
 `SchemaBranch.update`, then, when the schemas differ, loads the common-ancestor schema (the
 destination's schema at the source branch's `branched_from`) and passes it to
 `core/merge/cleared_value_resolver.py::ClearedValueResolver`.
@@ -135,17 +136,19 @@ keeps the destination's whole `parameters`, and the data diff reports the confli
 `parameters` on a `NumberPool` attribute and does not resolve the deprecated top-level `regex`,
 `min_length` and `max_length`.
 
-Each caller decides whether the schemas differ:
+The analyzer runs the resolver when the hashes of the source and destination schemas differ and
+`MergeSchemaAnalyzer.has_schema_changes()` finds a schema change on the source branch, for the merge
+(`GraphMerger`), the rebase (`core/branch/tasks.py::rebase_branch`) and the proposed-change check
+(`run_proposed_change_schema_integrity_check`) alike. Only a branch that changed its schema can hold a
+cleared value. The hash comparison needs no query and skips the diff query when the schemas are equal.
+A branch that changed no schema does not load the common-ancestor schema, even when the destination's
+schema changed since the branch was created.
 
-| Caller | Condition |
-|--------|-----------|
-| Merge (`GraphMerger`) | `MergeSchemaAnalyzer.has_schema_changes()` |
-| Rebase (`core/branch/tasks.py::rebase_branch`) | `Branch.schema_differs_from_default_branch` |
-| Proposed change (`run_proposed_change_schema_integrity_check`) | The source and destination schema hashes differ |
-
-When the common-ancestor schema cannot be loaded, `get_candidate_schema` raises the error, so a
-merge or a rebase stops before it checks or writes anything. It does not continue without the
+When the source branch's schema changes or the common-ancestor schema cannot be read,
+`get_candidate_schema` raises the error, so a merge or a rebase stops before it checks or writes
+anything. It does not continue without the
 resolver after a transient error, which would drop the branch's clear. The proposed-change check
 calls `get_candidate_schema_for_check` instead: it catches `ValueError`, `ValidationError`,
 `SchemaNotFoundError`, `DatabaseError` and `QueryTimeoutError`, logs a warning naming the source
-branch, and continues with the destination's values, because a check changes nothing.
+branch and the destination branch, and continues with the destination's values, because a check
+changes nothing.

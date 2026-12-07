@@ -326,7 +326,7 @@ async def test_source_validations_hold_the_branch_changes_with_their_migration_v
     schema_analyzer = await _get_schema_analyzer(db=db, source_branch=branch2, destination_branch=default_branch)
 
     validations = await schema_analyzer.calculate_source_validations(
-        target_schema=await schema_analyzer.get_candidate_schema(schemas_differ=True)
+        target_schema=await schema_analyzer.get_candidate_schema()
     )
 
     assert sorted(

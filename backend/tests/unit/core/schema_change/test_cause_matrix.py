@@ -11,7 +11,7 @@ from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
 from infrahub.core.schema import GenericSchema, MainSchemaTypes, SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.attribute_parameters import TextAttributeParameters
 from infrahub.core.schema.attribute_schema import TextAttributeSchema
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.derivation import SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -249,7 +249,10 @@ def _build_matrix_run(base_build: CauseMatrixBaseSchemas, context: MatrixContext
     processor = RecordingSchemaProcessor()
 
     candidate = _build_candidate_builder(processor=processor).from_schema_root(
-        branch_schema=base_schema, schema_root=schema_root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
     return MatrixRun(
         candidate=candidate,
@@ -738,7 +741,10 @@ def test_an_item_derived_by_processing_has_no_cause_in_a_candidate_built_with_no
     make_attribute_unique(schema_file)
 
     candidate = _build_candidate_builder(processor=FixedDerivationsProcessor(derivations=[])).from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert find_items_without_cause(candidate) == [
@@ -1156,7 +1162,10 @@ def test_each_item_of_a_schema_change_has_its_exact_causes(
     test_case.change(schema_file)
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == test_case.expected_operations
@@ -1186,7 +1195,7 @@ def test_a_value_cleared_with_null_is_the_stated_cause_of_its_validation(
         branch_schema=base_schema,
         schema_root=schema_file.root,
         default_branch_schema=base_schema,
-        clears=SchemaFieldClears.from_payload(payload=payload),
+        clears=SchemaFieldClearsReader().read(payloads=[payload]),
     )
 
     assert _operation_targets(candidate) == [
@@ -1234,7 +1243,10 @@ def test_an_item_that_no_operation_of_the_load_explains_has_no_cause(
     schema_file.subject.label = DEVICE_LABEL
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=branch_schema, schema_root=schema_file.root, default_branch_schema=branch_schema
+        branch_schema=branch_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == [
@@ -1267,7 +1279,10 @@ def test_a_rename_that_one_uniqueness_constraint_names_is_no_cause_of_the_change
     subject.human_friendly_id = [f"{LABEL_ATTRIBUTE}__value"]
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=branch_schema, schema_root=schema_file.root, default_branch_schema=branch_schema
+        branch_schema=branch_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == [
@@ -1315,7 +1330,10 @@ def test_the_refusal_line_of_a_regex_stated_outside_parameters_names_the_change_
     schema_file.subject.get_attribute(name=LEGACY_CODE_ATTRIBUTE).regex = r"^[A-Z0-9]+$"
 
     candidate = build_schema_candidate_builder().from_schema_root(
-        branch_schema=base_schema, schema_root=schema_file.root, default_branch_schema=base_schema
+        branch_schema=base_schema,
+        schema_root=schema_file.root,
+        default_branch_schema=base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert _operation_targets(candidate) == [

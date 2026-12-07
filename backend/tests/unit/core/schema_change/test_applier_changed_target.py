@@ -1,5 +1,5 @@
 from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -38,6 +38,7 @@ def test_an_attribute_added_to_a_generic_reaches_a_kind_that_the_target_gained(
             branch_schema=equivalence_base_schema,
             schema_root=SchemaRoot(generics=[interface]),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
         .operations
     )
@@ -73,6 +74,7 @@ def test_a_label_change_keeps_a_change_that_the_target_made_to_the_same_kind(
             branch_schema=equivalence_base_schema,
             schema_root=SchemaRoot(nodes=[device]),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
         .operations
     )

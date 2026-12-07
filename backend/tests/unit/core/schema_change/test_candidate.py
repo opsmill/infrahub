@@ -25,7 +25,7 @@ from infrahub.core.schema import (
     SchemaWarningKind,
     SchemaWarningType,
 )
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -225,6 +225,7 @@ def test_a_schema_file_and_its_operations_give_the_same_candidate(
         branch_schema=equivalence_base_schema,
         schema_root=test_case.schema_file(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
     from_operations = builder.from_operations(
         branch_schema=equivalence_base_schema,
@@ -262,6 +263,7 @@ def test_a_file_that_changes_nothing_gives_an_empty_diff_and_applies_no_operatio
         branch_schema=equivalence_base_schema,
         schema_root=build_base_schema_root(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert applier.calls == []
@@ -280,6 +282,7 @@ def test_a_schema_file_gives_the_schema_that_its_operations_build(equivalence_ba
         branch_schema=equivalence_base_schema,
         schema_root=_relabel_attribute(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert applier.calls == [
@@ -390,6 +393,7 @@ def test_a_schema_file_whose_operations_do_not_rebuild_its_schema_is_refused(
             branch_schema=equivalence_base_schema,
             schema_root=test_case.schema_file(),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
 
     cause = exc_info.value.__cause__
@@ -435,7 +439,7 @@ def test_a_record_that_breaks_its_rules_is_raised_as_itself_and_not_as_a_fault_o
             branch_schema=equivalence_base_schema,
             default_branch_schema=equivalence_base_schema,
             schemas=[_relabel_attribute()],
-            clears=[],
+            clears=SchemaFieldClears(),
         )
 
 
@@ -625,6 +629,7 @@ def test_a_schema_file_that_frees_and_reuses_a_name_is_refused_before_any_operat
             branch_schema=equivalence_base_schema,
             schema_root=test_case.schema_file(equivalence_base_schema),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
 
     assert applier.calls == []
@@ -645,6 +650,7 @@ def test_a_schema_file_that_gives_an_existing_kind_an_unknown_id_is_refused_befo
             branch_schema=equivalence_base_schema,
             schema_root=SchemaRoot(nodes=[tag]),
             default_branch_schema=equivalence_base_schema,
+            clears=SchemaFieldClears(),
         )
 
     assert (exc_info.value.message, exc_info.value.identifier, exc_info.value.branch_name) == (
@@ -718,6 +724,7 @@ def test_each_item_of_a_candidate_holds_its_causes_from_the_operations_and_the_r
         branch_schema=equivalence_base_schema,
         schema_root=_remove_weight_and_relabel_manufacturer(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
     from_operations = builder.from_operations(
         branch_schema=equivalence_base_schema,
@@ -795,6 +802,7 @@ def test_an_id_that_a_file_gives_a_new_kind_or_attribute_is_left_out(
         branch_schema=equivalence_base_schema,
         schema_root=test_case.schema_file(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     kind = candidate.schema.get(name=test_case.kind, duplicate=False)
@@ -824,6 +832,7 @@ def test_unsupported_property_change_is_an_error_by_default(equivalence_base_sch
         branch_schema=equivalence_base_schema,
         schema_root=_make_manufacturer_branch_agnostic(),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert [(error.path, error.error) for error in candidate.validation.errors] == [
@@ -839,6 +848,7 @@ def test_unsupported_property_change_is_accepted_without_the_update_support_chec
         schema_root=_make_manufacturer_branch_agnostic(),
         default_branch_schema=equivalence_base_schema,
         enforce_update_support=False,
+        clears=SchemaFieldClears(),
     )
 
     assert candidate.validation.errors == []
@@ -858,6 +868,7 @@ def test_schema_files_merged_into_one_add_an_element_with_only_the_fields_its_fi
         branch_schema=equivalence_base_schema,
         schema_root=SchemaRoot(nodes=[device]).merge(schema=unchanged_tag),
         default_branch_schema=equivalence_base_schema,
+        clears=SchemaFieldClears(),
     )
 
     assert candidate.operations == [

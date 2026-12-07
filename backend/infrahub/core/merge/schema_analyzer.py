@@ -99,16 +99,17 @@ class MergeSchemaAnalyzer:
             return False
         return bool(diff_summary.num_added or diff_summary.num_removed or diff_summary.num_updated)
 
-    async def get_candidate_schema(self, *, schemas_differ: bool) -> SchemaBranch:
+    async def get_candidate_schema(self) -> SchemaBranch:
         """Return the destination schema updated with the source schema, with the values the source branch cleared.
 
         Raises:
-            ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError: When the schemas differ
-                and the schema at the creation of the source branch cannot be loaded.
+            ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError: When the source branch
+                changed its schema and the schema at the creation of the source branch cannot be loaded.
 
         """
         candidate_schema = self._get_overlaid_schema()
-        if not schemas_differ:
+        # Only a branch that changed its schema can hold a cleared value; the hashes skip the diff query when equal.
+        if self.source_schema.get_hash() == self.destination_schema.get_hash() or not await self.has_schema_changes():
             return candidate_schema
 
         common_ancestor_schema = await self.get_common_ancestor_schema()
@@ -120,17 +121,18 @@ class MergeSchemaAnalyzer:
         )
         return candidate_schema
 
-    async def get_candidate_schema_for_check(self, *, schemas_differ: bool) -> SchemaBranch:
-        """Return the candidate schema, keeping the destination's value of each cleared field when the past schema cannot be loaded.
+    async def get_candidate_schema_for_check(self) -> SchemaBranch:
+        """Return the candidate schema, keeping the destination's value of each cleared field when a read it needs fails.
 
         A check reports on the branch without changing it, so it continues without the cleared values instead of failing.
         """
         try:
-            return await self.get_candidate_schema(schemas_differ=schemas_differ)
+            return await self.get_candidate_schema()
         except (ValueError, ValidationError, SchemaNotFoundError, DatabaseError, QueryTimeoutError):
             log.warning(
-                f"Unable to load the schema of '{self.destination_branch.name}' at the creation of branch "
-                f"'{self.source_branch.name}', the candidate schema keeps the destination's value of each field the branch cleared",
+                f"Unable to read the schema changes of branch '{self.source_branch.name}' or the schema of "
+                f"'{self.destination_branch.name}' at its creation, the candidate schema keeps the destination's value "
+                "of each field the branch cleared",
                 branch=self.source_branch.name,
                 exc_info=True,
             )

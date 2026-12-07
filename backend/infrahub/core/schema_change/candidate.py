@@ -72,7 +72,7 @@ class SchemaCandidateBuilder:
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
         enforce_update_support: bool = True,
-        clears: SchemaFieldClears | None = None,
+        clears: SchemaFieldClears,
     ) -> SchemaCandidate:
         """Build the candidate of a schema file from the operations it makes; `branch_schema` is unchanged.
 

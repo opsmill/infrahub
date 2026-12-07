@@ -26,7 +26,7 @@ from infrahub.core.schema import (
     SchemaRoot,
 )
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters, TextAttributeParameters
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.computed_attribute import ComputedAttribute
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
@@ -264,7 +264,7 @@ def node_file_payload(
 
 def schema_file_with_nulls(payload: dict[str, Any]) -> tuple[SchemaRoot, SchemaFieldClears]:
     """Return a schema file parsed without its nulls, as the load API parses it, and the nulls that it records."""
-    return SchemaRoot.model_validate(_without_nulls(payload)), SchemaFieldClears.from_payload(payload=payload)
+    return SchemaRoot.model_validate(_without_nulls(payload)), SchemaFieldClearsReader().read(payloads=[payload])
 
 
 def schema_element_id(schema: SchemaBranch, kind: str, element_name: str | None = None) -> str:
@@ -945,7 +945,7 @@ class FixedOperationsBuilder(SchemaOperationBuilder):
         branch_schema: SchemaBranch,
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears | None = None,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         result = super().build(
             branch_schema=branch_schema,
@@ -971,7 +971,7 @@ class BrokenRecordOperationBuilder(SchemaOperationBuilder):
         branch_schema: SchemaBranch,
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears | None = None,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         result = super().build(
             branch_schema=branch_schema,

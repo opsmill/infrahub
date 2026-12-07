@@ -38,10 +38,9 @@ Frozen dataclass. Everything the payload walk records for one schema file.
 | `listed_elements` | `frozenset[SchemaPath]` | Each attribute and relationship that the file lists, with `path_type` `attribute` or `relationship`, the element name as `field_name`, and no `property_name` (FR-012) |
 | `optional_keys` | `tuple[tuple[str, str, bool \| None], ...]` | `(kind, attribute name, value of the optional key)` for each attribute in the file; `None` when the key is missing |
 
-Operations:
+`SchemaFieldClears` holds data only. The component `SchemaFieldClearsReader`, in the same module, builds it:
 
-- `from_payload(payload: dict) -> SchemaFieldClears`: walks the raw payload of one file (`nodes`, `generics`, `extensions.nodes`, their `attributes` and `relationships`).
-- `merge(later: SchemaFieldClears) -> SchemaFieldClears`: combines two files in load order (research Decision 4):
+- `read(payloads: Sequence[Mapping[str, Any]]) -> SchemaFieldClears`: walks the raw payload of each file (`nodes`, `generics`, `extensions.nodes`, their `attributes` and `relationships`), then combines the files in load order (research Decision 4):
   - a clear from the earlier file is dropped when the later file's `values_set` contains the same field, and a clear of `parameters` is dropped when it contains any field inside `parameters`;
   - `ignored` of both files is kept;
   - `values_set` and `listed_elements` are the union of both files;
@@ -78,8 +77,9 @@ Frozen dataclass in `backend/infrahub/core/schema/cleared_fields.py`. What `Sche
 
 The clears travel next to the files, not inside them (research Decision 2):
 
-- `api/schema.py::build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` take one `SchemaFieldClears` for each file, in the same order as the schemas, as a required parameter. `build_candidate_from_schemas` combines them with `merge` where it combines the schemas.
-- `SchemaCandidateBuilder.from_schema_root` and `SchemaOperationBuilder.build` take the combined clears as a keyword parameter that defaults to no clears.
+- `SchemaLoadAPI` keeps the raw payload of its file. The load and check endpoints pass the payloads of the request, in file order, to `SchemaFieldClearsReader.read`.
+- `api/schema.py::build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` take the combined `SchemaFieldClears` as a required parameter.
+- `SchemaCandidateBuilder.from_schema_root` and `SchemaOperationBuilder.build` take the combined clears as a required keyword parameter. A caller without a schema file payload, such as the core schema update, passes an empty `SchemaFieldClears()`.
 - `SchemaOperationBuilder.build` calls `apply` once, after `direct_load_schema.load_schema(schema=schema_root)` and before it keeps the unprocessed copy of each kind, with `before` set to `branch_schema`.
 - The builder counts a path as stated when the file states it or when it is in `cleared`, so it builds an operation that sets the field to `None` (research Decision 3).
 - `SchemaOperationBuildResult` and `SchemaCandidate` get a `warnings: list[SchemaWarning]` field. `from_schema_root` passes the clearer's warnings on both of its returns, including the early return when the diff is empty, and `from_operations` leaves the list empty.
@@ -96,7 +96,7 @@ Component in `backend/infrahub/core/merge/` used by `MergeSchemaAnalyzer.get_can
   - `parameters` is compared as one value.
   - Skips `parameters` on a `NumberPool` attribute (FR-001), as `SchemaFieldClearer` does.
 
-`get_candidate_schema` calls it only when its caller says the source and destination schemas differ (research Decision 7). The candidate it returns is also the target schema of `calculate_validations` and `calculate_source_validations`, so both the branch-view and the merge-view constraints read the cleared value.
+`get_candidate_schema` calls it only when the hashes of the source and destination schemas differ and `has_schema_changes()` finds a schema change on the source branch (research Decision 7). The candidate it returns is also the target schema of `calculate_validations` and `calculate_source_validations`, so both the branch-view and the merge-view constraints read the cleared value.
 
 ## Stored schema change of a load that clears a field
 

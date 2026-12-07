@@ -7,7 +7,7 @@ from infrahub.core.constants import HashableModelState, RelationshipDeleteBehavi
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot, internal_schema
 from infrahub.core.schema.attribute_parameters import NumberAttributeParameters
 from infrahub.core.schema.attribute_schema import NumberAttributeSchema
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -39,7 +39,10 @@ EXAMPLE_DEVICE_KIND = f"{EXAMPLE_NAMESPACE}Device"
 
 def _load_through_operations(*, branch_schema: SchemaBranch, schema_root: SchemaRoot) -> SchemaLoadResult:
     build_result = SchemaOperationBuilder(clearer=SchemaFieldClearer()).build(
-        branch_schema=branch_schema, schema_root=schema_root, default_branch_schema=branch_schema
+        branch_schema=branch_schema,
+        schema_root=schema_root,
+        default_branch_schema=branch_schema,
+        clears=SchemaFieldClears(),
     )
     applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=branch_schema, operations=build_result.operations, default_branch_schema=branch_schema

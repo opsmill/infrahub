@@ -116,7 +116,7 @@ class SchemaOperationBuilder:
         branch_schema: SchemaBranch,
         schema_root: SchemaRoot,
         default_branch_schema: SchemaBranch,
-        clears: SchemaFieldClears | None = None,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         """Lay the schema file over a copy of the branch schema, clear the fields it sets to null, and return the operations it makes.
 
@@ -125,11 +125,8 @@ class SchemaOperationBuilder:
         """
         direct_load_schema = branch_schema.duplicate()
         direct_load_schema.load_schema(schema=schema_root)
-        cleared: frozenset[SchemaPath] = frozenset()
-        warnings: list[SchemaWarning] = []
-        if clears is not None:
-            clear_result = self.clearer.apply(before=branch_schema, candidate=direct_load_schema, clears=clears)
-            cleared, warnings = clear_result.cleared, clear_result.warnings
+        clear_result = self.clearer.apply(before=branch_schema, candidate=direct_load_schema, clears=clears)
+        cleared, warnings = clear_result.cleared, clear_result.warnings
         stated_kinds = self._stated_kinds(schema_root=schema_root)
         unprocessed = {
             kind: direct_load_schema.get(name=kind) for kind in stated_kinds if direct_load_schema.has(name=kind)

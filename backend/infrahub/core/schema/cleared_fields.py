@@ -31,7 +31,7 @@ from infrahub.core.schema.attribute_parameters import NumberPoolParameters, get_
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from infrahub.core.schema import MainSchemaTypes, RelationshipSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -213,9 +213,21 @@ class SchemaFieldClears:
     stored_ids: tuple[tuple[SchemaPath, str], ...] = ()
     """The `id` that the files give a node, generic, attribute or relationship, keyed by its path without a property name."""
 
-    @classmethod
-    def from_payload(cls, payload: dict[str, Any]) -> SchemaFieldClears:
-        """Record what one schema file states, reading only its keys and not any stored schema."""
+
+class SchemaFieldClearsReader:
+    """Reads what the schema files of one load state, from their keys and not from any stored schema."""
+
+    def read(self, payloads: Sequence[Mapping[str, Any]]) -> SchemaFieldClears:
+        """Return the nulls, values, listed elements and `optional` keys of the files, given in load order.
+
+        A null that a later file overrides with a value is not a clear, and the last `optional` value that a file states wins.
+        """
+        combined = SchemaFieldClears()
+        for payload in payloads:
+            combined = self._combine(earlier=combined, later=self._read_file(payload=payload))
+        return combined
+
+    def _read_file(self, payload: Mapping[str, Any]) -> SchemaFieldClears:
         walk = _PayloadWalk()
         for node in payload.get("nodes") or []:
             if isinstance(node, dict):
@@ -238,26 +250,26 @@ class SchemaFieldClears:
                     )
         return walk.result()
 
-    def merge(self, later: SchemaFieldClears) -> SchemaFieldClears:
-        """Combine with the clears of a file that the load applies after this one."""
+    def _combine(self, earlier: SchemaFieldClears, later: SchemaFieldClears) -> SchemaFieldClears:
         optional_keys: dict[tuple[str, str], bool | None] = {
-            (kind, name): value for kind, name, value in self.optional_keys
+            (kind, name): value for kind, name, value in earlier.optional_keys
         }
         for kind, name, value in later.optional_keys:
             if value is not None or (kind, name) not in optional_keys:
                 optional_keys[kind, name] = value
         return SchemaFieldClears(
-            clears=(*(path for path in self.clears if not later.sets_value(path)), *later.clears),
-            ignored=(*self.ignored, *later.ignored),
-            values_set=self.values_set | later.values_set,
-            listed_elements=self.listed_elements | later.listed_elements,
+            clears=(*(path for path in earlier.clears if not self._sets_value(clears=later, path=path)), *later.clears),
+            ignored=(*earlier.ignored, *later.ignored),
+            values_set=earlier.values_set | later.values_set,
+            listed_elements=earlier.listed_elements | later.listed_elements,
             optional_keys=tuple((kind, name, value) for (kind, name), value in optional_keys.items()),
-            stored_ids=tuple({**dict(self.stored_ids), **dict(later.stored_ids)}.items()),
+            stored_ids=tuple({**dict(earlier.stored_ids), **dict(later.stored_ids)}.items()),
         )
 
-    def sets_value(self, path: SchemaPath) -> bool:
-        """Return whether the files set the field of the path, or any parameter when the path is `parameters`."""
-        if path in self.values_set:
+    @staticmethod
+    def _sets_value(clears: SchemaFieldClears, path: SchemaPath) -> bool:
+        """Return whether the file sets the field of the path, or any parameter when the path is `parameters`."""
+        if path in clears.values_set:
             return True
         if path.property_name != PARAMETERS_FIELD:
             return False
@@ -266,7 +278,7 @@ class SchemaFieldClears:
             and value.schema_kind == path.schema_kind
             and value.field_name == path.field_name
             and (value.property_name or "").startswith(PARAMETERS_PATH_PREFIX)
-            for value in self.values_set
+            for value in clears.values_set
         )
 
 

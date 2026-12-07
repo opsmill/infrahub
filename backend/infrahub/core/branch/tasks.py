@@ -331,9 +331,7 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             diff_branch_name=enriched_diff_metadata.diff_branch_name, diff_id=enriched_diff_metadata.uuid
         )
 
-        candidate_schema = await schema_analyzer.get_candidate_schema(
-            schemas_differ=user_branch.schema_differs_from_default_branch
-        )
+        candidate_schema = await schema_analyzer.get_candidate_schema()
         determiner = build_constraint_validator_determiner(db=db, branch=user_branch, at=rebase_at)
         data_diff_constraints = await determiner.get_constraints(
             schema_branch=candidate_schema, node_diffs=node_diff_field_summaries

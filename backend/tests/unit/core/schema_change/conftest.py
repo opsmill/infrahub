@@ -4,7 +4,7 @@ import pytest
 
 from infrahub import config
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -81,6 +81,7 @@ def combined_load(combined_base_schema: SchemaBranch) -> CombinedLoad:
         branch_schema=base,
         schema_root=merge_schema_files(case.schema_file(case.scope, base) for case in COMBINED_LOAD_CASES),
         default_branch_schema=base,
+        clears=SchemaFieldClears(),
     )
     applied = SchemaChangeApplier(processor=SchemaBranchProcessor()).apply(
         target_schema=base, operations=build_result.operations, default_branch_schema=base

@@ -17,7 +17,7 @@ from infrahub.core.schema import (
     internal_schema,
 )
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters, TextAttributeParameters
-from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears, SchemaFieldClearsReader
 from infrahub.core.schema.schema_branch import SchemaBranch
 from tests.constants import TestKind
 from tests.helpers.schema import DEVICE_SCHEMA
@@ -80,12 +80,20 @@ def before() -> SchemaBranch:
     return schema
 
 
+def _read(*payloads: dict[str, Any]) -> SchemaFieldClears:
+    return SchemaFieldClearsReader().read(payloads=list(payloads))
+
+
 def _file(nodes: list[dict[str, Any]]) -> SchemaFieldClears:
-    return SchemaFieldClears.from_payload({"version": "1.0", "nodes": nodes})
+    return _read({"version": "1.0", "nodes": nodes})
+
+
+def _device_payload(*attributes: dict[str, Any]) -> dict[str, Any]:
+    return {"version": "1.0", "nodes": [{"name": "Device", "namespace": "Testing", "attributes": list(attributes)}]}
 
 
 def _device_file(*attributes: dict[str, Any]) -> SchemaFieldClears:
-    return _file([{"name": "Device", "namespace": "Testing", "attributes": list(attributes)}])
+    return _read(_device_payload(*attributes))
 
 
 def _attribute_path(field_name: str, property_name: str, kind: str = TestKind.DEVICE) -> SchemaPath:
@@ -283,8 +291,9 @@ NUMBER_POOL_WARNING = SchemaWarning(
             _device_file({"name": "counter", "kind": "NumberPool", "parameters": {"ranges": None}}), id="ranges"
         ),
         pytest.param(
-            _device_file({"name": "counter", "kind": "NumberPool", "parameters": None}).merge(
-                _device_file({"name": "counter", "kind": "NumberPool", "parameters": {"ranges": None}})
+            _read(
+                _device_payload({"name": "counter", "kind": "NumberPool", "parameters": None}),
+                _device_payload({"name": "counter", "kind": "NumberPool", "parameters": {"ranges": None}}),
             ),
             id="parameters_and_ranges",
         ),
@@ -310,7 +319,7 @@ def test_parameters_of_a_number_pool_attribute_are_not_cleared(clears: SchemaFie
             id="node",
         ),
         pytest.param(
-            SchemaFieldClears.from_payload(
+            _read(
                 {
                     "version": "1.0",
                     "generics": [
