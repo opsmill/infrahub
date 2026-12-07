@@ -194,7 +194,7 @@ The Redis driver requires Redis 7.2 or later. Do not lower the minimum without h
 
 ## Drivers in CI
 
-In CI, the testcontainers stacks, which the e2e suite and `backend/tests/integration_docker` start, run the Redis driver on every branch. Set `INFRAHUB_TESTING_BROKER_DRIVER=redis` to start a local stack the way CI does; without it, the stack uses the default RabbitMQ driver. The backend test suites run the adapter tests of both drivers on every branch.
+In CI, the testcontainers stacks, which the e2e suite and `backend/tests/integration_docker` start, run the Redis driver on every branch. Set `INFRAHUB_TESTING_BROKER_DRIVER=redis` to start a local stack the way CI does; without it, the stack uses the default RabbitMQ driver. The RabbitMQ service of the compose files belongs to the `rabbitmq` Compose profile, which `infrahub-testcontainers` enables for every driver except `redis`, so a stack on the Redis driver does not start RabbitMQ. The backend test suites run the adapter tests of both drivers on every branch.
 
 ## Key Locations
 

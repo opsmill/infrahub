@@ -165,7 +165,7 @@ The following environment variables control the test stack:
 | `INFRAHUB_TESTING_WEB_CONCURRENCY` | `4` | Number of Gunicorn worker processes for the API server |
 | `INFRAHUB_TESTING_API_SERVER_COUNT` | `2` | Number of API server replicas |
 | `INFRAHUB_TESTING_TASK_WORKER_COUNT` | `2` | Number of task worker replicas |
-| `INFRAHUB_TESTING_BROKER_DRIVER` | `rabbitmq` | Message bus driver. Set to `redis` to run the experimental Redis driver on the stack's cache service; the Infrahub image must include the Redis driver |
+| `INFRAHUB_TESTING_BROKER_DRIVER` | `rabbitmq` | Message bus driver. Set to `redis` to run the experimental Redis driver on the stack's cache service without starting RabbitMQ; the Infrahub image must include the Redis driver |
 | `TESTCONTAINERS_RYUK_DISABLED` | `false` | Set to `true` to keep a stack running after pytest exits without stopping it |
 
 The full set of variables and their defaults is defined in `infrahub_testcontainers.container.PROJECT_ENV_VARIABLES`.
