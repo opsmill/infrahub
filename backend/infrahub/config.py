@@ -1488,6 +1488,7 @@ class SecuritySettings(BaseSettings):
         default=False,
         description="Indicates if a member of an account group also counts as a member of every account group "
         "above it, for roles and for owners. A member of a parent group gets nothing from its subgroups. "
+        "A group of another kind between two account groups stops the search. "
         "The search for parent groups stops after `database.max_depth_search_hierarchy` levels. "
         "Run `infrahub db account-group-tree-report` before you turn it on.",
     )

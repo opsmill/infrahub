@@ -84,14 +84,16 @@ def _account_groups_query(branch_filter: str, group_tree: bool) -> tuple[str, di
     if not group_tree:
         return query % {"branch_filter": branch_filter, "account_group_node": InfrahubKind.ACCOUNTGROUP}, {}
 
-    # A branch that removes a parent keeps the active edges of its origin branch, so a later deleted edge between the
-    # same two vertices closes the step of the path.
+    # The hierarchy spans every kind of group, and a user who can edit a standard group must not use it to link their
+    # account group under another one. A branch that removes a parent keeps the active edges of its origin branch, so
+    # a later deleted edge between the same two vertices closes the step of the path.
     query += """
         CALL (account_group) {
             RETURN account_group AS member_group
             UNION
             MATCH path = (account_group)-[:IS_RELATED*2..%(max_hops)s {hierarchy: $group_hierarchy}]->(member_group:%(account_group_node)s)
-            WHERE all(r IN relationships(path) WHERE r.status = "active" AND (%(branch_filter)s))
+            WHERE all(n IN nodes(path) WHERE n:Relationship OR n:%(account_group_node)s)
+                AND all(r IN relationships(path) WHERE r.status = "active" AND (%(branch_filter)s))
                 AND NOT EXISTS {
                     UNWIND relationships(path) AS edge
                     WITH edge, startNode(edge) AS edge_start, endNode(edge) AS edge_end

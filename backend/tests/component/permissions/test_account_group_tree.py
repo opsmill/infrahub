@@ -195,6 +195,20 @@ class TestAccountGroupTree:
         manager = await _load(db=db, tree=group_tree, session=group_tree.emea_member, branch=group_tree.branch)
         assert await manager.get_group_ids(db=db) == {group_tree.emea.id, group_tree.dc.id}
 
+    async def test_setting_on_gives_nothing_through_a_standard_group_in_the_chain(
+        self, db: InfrahubDatabase, group_tree: GroupTree, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _set_group_tree(monkeypatch, value=True)
+        session = await _create_session(db=db, name="bridged-member")
+        bridge = await add_node(db=db, kind=InfrahubKind.STANDARDGROUP, name="bridge", parent=group_tree.dc)
+        bridged = await add_node(
+            db=db, kind=InfrahubKind.ACCOUNTGROUP, name="bridged", parent=bridge, members=[session.account_id]
+        )
+
+        assert await _granted(db, group_tree, session) == []
+        manager = await _load(db=db, tree=group_tree, session=session, branch=group_tree.branch)
+        assert await manager.get_group_ids(db=db) == {bridged.id}
+
     async def test_setting_on_stops_at_the_depth_limit_of_a_hierarchy(
         self, db: InfrahubDatabase, group_tree: GroupTree, monkeypatch: pytest.MonkeyPatch
     ) -> None:
