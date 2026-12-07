@@ -17,13 +17,16 @@ from infrahub.core.diff.summary_serializer import DiffSummarySerializer
 from infrahub.core.regeneration.impact import FieldLevelImpactResolver
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
+    build_renamed_field_change_detector,
     build_schema_change_repository,
     build_schema_change_version_resolver,
     build_schema_replay_planner,
+    build_schema_replay_step_runner,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
@@ -50,7 +53,6 @@ from .regeneration_release import HeldDefinitionResolver, HeldRegenerationReleas
 from .repository_import_guard import RepositoryImportGuard
 from .repository_merge_dispatcher import RepositoryMergeDispatcher
 from .rollback_handler import MergeRollbackHandler
-from .schema_analyzer import MergeSchemaAnalyzer
 from .schema_gate import MergeSchemaGate
 from .schema_plan_builder import MergeSchemaPlanBuilder
 from .schema_step_applier import MergeSchemaStepApplier
@@ -148,11 +150,17 @@ async def build_branch_merge_orchestrator(
     db: InfrahubDatabase,
     source_branch: Branch,
     destination_branch: Branch,
+    conflict_gate: DataConflictGate,
     logger: Logger | LoggerAdapter[Logger] | None = None,
 ) -> BranchMergeOrchestrator:
     """Wire a fully-injected branch merge orchestrator for a single merge of the source branch.
 
     When invoked inside a Prefect flow, pass the flow-run logger so it is used through the whole merge.
+
+    Args:
+        conflict_gate: Refuses the merge for the conflicts of the diff that the entry point of the merge does not
+            accept.
+
     """
     component_registry = get_component_registry()
     workflow = get_workflow()
@@ -168,13 +176,6 @@ async def build_branch_merge_orchestrator(
     diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=source_branch)
     ipam_diff_parser = await component_registry.get_component(IpamDiffParser, db=db, branch=source_branch)
 
-    schema_analyzer = MergeSchemaAnalyzer(
-        db=db,
-        source_branch=source_branch,
-        destination_branch=destination_branch,
-        diff_repository=diff_repository,
-        schema_manager=registry.schema,
-    )
     constraint_validator = MergeConstraintValidator(
         branch=source_branch,
         diff_repository=diff_repository,
@@ -183,14 +184,20 @@ async def build_branch_merge_orchestrator(
         migration_validator=schema_validate_migrations,
     )
     graph_merger = GraphMerger(
-        db=db,
         source_branch=source_branch,
         destination_branch=destination_branch,
         diff_coordinator=diff_coordinator,
         diff_merger=diff_merger,
-        diff_repository=diff_repository,
         diff_locker=DiffLocker(),
-        schema_analyzer=schema_analyzer,
+        schema_gate=build_merge_schema_gate(
+            db=db,
+            plan_builder=build_merge_schema_plan_builder(db=db, diff_repository=diff_repository),
+            renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
+            conflict_gate=conflict_gate,
+            before_merge_check=build_unstored_before_merge_check(),
+            source_branch=source_branch,
+            destination_branch=destination_branch,
+        ),
         constraint_validator=constraint_validator,
         logger=logger,
     )
@@ -205,12 +212,25 @@ async def build_branch_merge_orchestrator(
         sleep=asyncio.sleep,
         logger=logger,
     )
-    schema_update_coordinator = SchemaUpdateCoordinator(
+    migration_runner = SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow)
+    schema_step_applier = build_merge_schema_step_applier(
         db=db,
+        step_runner=build_schema_replay_step_runner(
+            db=db,
+            executor=SchemaUpdateCoordinator(
+                db=db,
+                schema_manager=registry.schema,
+                rollbacker=GraphRollbacker(db=db),
+                migration_runner=migration_runner,
+                logger=logger,
+            ),
+            migration_runner=migration_runner,
+            schema_manager=registry.schema,
+        ),
+        lock_registry=lock.registry,
         schema_manager=registry.schema,
-        rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=workflow),
-        logger=logger,
+        source_branch=source_branch,
+        destination_branch=destination_branch,
     )
     rollback_handler = MergeRollbackHandler(
         db=db,
@@ -242,9 +262,9 @@ async def build_branch_merge_orchestrator(
         source_branch=source_branch,
         destination_branch=destination_branch,
         graph_merger=graph_merger,
-        schema_analyzer=schema_analyzer,
+        schema_step_applier=schema_step_applier,
+        merge_applications=build_merge_application_repository(db=db),
         schema_manager=registry.schema,
-        schema_update_coordinator=schema_update_coordinator,
         rollback_handler=rollback_handler,
         post_merge_dispatcher=post_merge_dispatcher,
         merge_write_blocker=merge_write_blocker,
@@ -257,7 +277,7 @@ async def build_branch_merge_orchestrator(
         diff_summary_cache=DiffSummaryCache(
             cache=cache, serializer=diff_summary_serializer, key_namespace="branch_merge"
         ),
-        changelog_collector_factory=build_diff_changelog_collector,
+        changelog_collector_factory=partial(build_diff_changelog_collector, excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS),
         logger=logger,
     )
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.models import SchemaUpdateValidationResult
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
@@ -79,18 +78,6 @@ class MergeSchemaAnalyzer:
         )
 
         return self._common_ancestor_schema
-
-    async def has_schema_changes(self) -> bool:
-        diff_summary = await self.diff_repository.summary(
-            base_branch_name=self.destination_branch.name,
-            diff_branch_names=[self.source_branch.name],
-            tracking_id=BranchTrackingId(name=self.source_branch.name),
-            # SchemaGeneric omitted: a generic's migration-relevant changes surface on Attribute/Relationships and inheriting SchemaNodes
-            filters={"kind": {"includes": ["SchemaNode", "SchemaAttribute", "SchemaRelationship"]}},
-        )
-        if not diff_summary:
-            return False
-        return bool(diff_summary.num_added or diff_summary.num_removed or diff_summary.num_updated)
 
     def get_candidate_schema(self) -> SchemaBranch:
         # For now, we retrieve the latest schema for each branch from the registry

@@ -50,12 +50,22 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
         return await client.branch.create(branch_name="duplicated_schema")
 
     @pytest.fixture(scope="class")
+    async def merged_branch(self, client: InfrahubClient) -> BranchData:
+        return await client.branch.create(branch_name="duplicated_schema_merged")
+
+    @pytest.fixture(scope="class")
     async def load_schema_on_branch(
-        self, client: InfrahubClient, load_schema: None, car_schema_updated: NodeSchema, branch: BranchData
+        self,
+        client: InfrahubClient,
+        load_schema: None,
+        car_schema_updated: NodeSchema,
+        branch: BranchData,
+        merged_branch: BranchData,
     ) -> None:
         schema_root = SchemaRoot(nodes=[car_schema_updated], version="1.0")
-        response = await client.schema.load(schemas=[schema_root.model_dump()], branch=branch.name)
-        assert len(response.errors) == 0, response.errors
+        for branch_name in (branch.name, merged_branch.name):
+            response = await client.schema.load(schemas=[schema_root.model_dump()], branch=branch_name)
+            assert len(response.errors) == 0, response.errors
 
     @pytest.fixture(scope="class")
     async def load_schema_on_main(
@@ -100,7 +110,7 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
             "car_2": car_2,
         }
 
-    async def test_merge_fails_with_duplicates(
+    async def test_rebase_fails_with_duplicates(
         self,
         client: InfrahubClient,
         default_branch: Branch,
@@ -119,25 +129,49 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
         car_relationships_by_name_branch = {rel.name: rel for rel in car_schema_branch.relationships}
         partner_car_rel_branch = car_relationships_by_name_branch["partner_car"]
 
-        for operation in [
-            client.branch.merge(branch_name=branch.name),
-            client.branch.rebase(branch_name=branch.name),
-        ]:
-            with pytest.raises(GraphQLError) as excinfo:
-                await operation
+        with pytest.raises(GraphQLError) as excinfo:
+            await client.branch.rebase(branch_name=branch.name)
 
-            expected_error_messages = [
-                f"(SchemaAttribute: {smell_attr_main.id}) is not compliant. The error relates to field name.value='smell'",
-                f"(SchemaAttribute: {smell_attr_branch.id}) is not compliant. The error relates to field name.value='smell'",
-                f"(SchemaAttribute: {smell_attr_main.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-                f"(SchemaAttribute: {smell_attr_branch.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-                f"(SchemaRelationship: {partner_car_rel_main.id}) is not compliant. The error relates to field name.value='partner_car'",
-                f"(SchemaRelationship: {partner_car_rel_branch.id}) is not compliant. The error relates to field name.value='partner_car'",
-                f"(SchemaRelationship: {partner_car_rel_main.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-                f"(SchemaRelationship: {partner_car_rel_branch.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
-            ]
-            for expected_err in expected_error_messages:
-                assert expected_err in excinfo.value.errors[0]["message"]
+        expected_error_messages = [
+            f"(SchemaAttribute: {smell_attr_main.id}) is not compliant. The error relates to field name.value='smell'",
+            f"(SchemaAttribute: {smell_attr_branch.id}) is not compliant. The error relates to field name.value='smell'",
+            f"(SchemaAttribute: {smell_attr_main.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
+            f"(SchemaAttribute: {smell_attr_branch.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
+            f"(SchemaRelationship: {partner_car_rel_main.id}) is not compliant. The error relates to field name.value='partner_car'",
+            f"(SchemaRelationship: {partner_car_rel_branch.id}) is not compliant. The error relates to field name.value='partner_car'",
+            f"(SchemaRelationship: {partner_car_rel_main.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
+            f"(SchemaRelationship: {partner_car_rel_branch.id}) is not compliant. The error relates to field node.id='{car_schema_main.id}'",
+        ]
+        for expected_err in expected_error_messages:
+            assert expected_err in excinfo.value.errors[0]["message"]
+
+    async def test_merge_succeeds_with_duplicates_that_have_the_definition_of_the_default_branch(
+        self,
+        client: InfrahubClient,
+        default_branch: Branch,
+        load_schema_on_branch: None,
+        load_schema_on_main: None,
+        merged_branch: BranchData,
+    ) -> None:
+        car_schema_before = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
+        field_ids_before = {
+            field.name: field.id
+            for field in [*car_schema_before.attributes, *car_schema_before.relationships]
+            if field.name in {"smell", "partner_car"}
+        }
+        assert len(field_ids_before) == 2
+
+        is_success = await client.branch.merge(branch_name=merged_branch.name)
+        assert is_success
+
+        car_schema_after = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
+        assert [attribute.name for attribute in car_schema_after.attributes].count("smell") == 1
+        assert [relationship.name for relationship in car_schema_after.relationships].count("partner_car") == 1
+        assert {
+            field.name: field.id
+            for field in [*car_schema_after.attributes, *car_schema_after.relationships]
+            if field.name in {"smell", "partner_car"}
+        } == field_ids_before
 
     async def test_merge_succeeds_after_schema_duplicates_are_deleted(
         self, client: InfrahubClient, default_branch: Branch, branch: BranchData, car_schema_updated: NodeSchema

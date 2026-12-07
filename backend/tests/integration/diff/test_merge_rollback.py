@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
     from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlan
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
@@ -62,11 +63,13 @@ class BrokenGraphMerger:
         self.real_merge_graph = self.real_merger.diff_merger.merge_graph
         self.real_merger.diff_merger.merge_graph = self.merge_graph
 
-    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
-        await self.real_merger.merge(at=at, user_id=user_id)
+    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> MergeSchemaGateResult:
+        return await self.real_merger.merge(at=at, user_id=user_id)
 
-    async def merge_graph(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
-        await self.real_merge_graph(at=at, user_id=user_id)
+    async def merge_graph(
+        self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
+    ) -> None:
+        await self.real_merge_graph(at=at, user_id=user_id, excluded_kinds=excluded_kinds)
         raise ValueError("This is broken on purpose")
 
 
@@ -77,8 +80,8 @@ class MidMergeFailureGraphMerger:
         self.real_merger = GraphMerger(*args, **kwargs)
         self.real_merger.diff_merger._bulk_merge_relationship_property_edges = self._fail_bulk_merge
 
-    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
-        await self.real_merger.merge(at=at, user_id=user_id)
+    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> MergeSchemaGateResult:
+        return await self.real_merger.merge(at=at, user_id=user_id)
 
     async def _fail_bulk_merge(self, at: Timestamp, plan: MergeExclusionPlan) -> Never:
         raise ValueError("This is broken on purpose")

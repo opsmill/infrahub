@@ -37,13 +37,14 @@ if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
     from infrahub.core.branch import Branch
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
     from tests.adapters.message_bus import BusSimulator
 
 
 class ErroringGraphMerger(GraphMerger):
-    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> None:
+    async def merge(self, at: Timestamp, user_id: str = SYSTEM_USER_ID) -> MergeSchemaGateResult:
         raise ValueError("This will always fail")
 
 

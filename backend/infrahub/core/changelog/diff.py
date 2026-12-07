@@ -52,11 +52,19 @@ class DiffChangelogCollector:
         db: InfrahubDatabase,
         hfid_resolver: ChangelogHfidResolver,
         migration_tracker: MigrationTracker | None = None,
+        excluded_kinds: Sequence[str] = (),
     ) -> None:
+        """Build the collector.
+
+        Args:
+            excluded_kinds: Kinds whose diff nodes get no changelog.
+
+        """
         self._diff = diff
         self._branch = branch
         self._db = db
         self._hfid_resolver = hfid_resolver
+        self._excluded_kinds = frozenset(excluded_kinds)
         self._diff_nodes: dict[str, NodeInDiff]
         self.migration = migration_tracker or MigrationTracker()
 
@@ -251,7 +259,11 @@ class DiffChangelogCollector:
         """
         with trace.get_tracer(__name__).start_as_current_span("changelog.collect_changelogs") as span:
             self._populate_diff_nodes()
-            changed_nodes = [node for node in self._diff.nodes if node.action != DiffAction.UNCHANGED]
+            changed_nodes = [
+                node
+                for node in self._diff.nodes
+                if node.action != DiffAction.UNCHANGED and node.kind not in self._excluded_kinds
+            ]
             span.set_attribute("changelog.diff_node_count", len(self._diff.nodes))
             span.set_attribute("changelog.changed_node_count", len(changed_nodes))
             # A node whose kind was dropped by a schema migration in the merge has no schema to resolve

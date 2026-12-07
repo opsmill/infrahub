@@ -3,15 +3,25 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
+from uuid import uuid4
 
+from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.diff.coordinator import DiffCoordinator
+from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.diff.merger.merger import DiffMerger
+from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRootMetadata
 from infrahub.core.merge.before_merge_check import BeforeMergeCheck
 from infrahub.core.merge.conflict_gate import DataConflictGate
+from infrahub.core.merge.constraints import MergeConstraintValidator
+from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
 from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
 from infrahub.core.schema_change.protocols import MergeApplicationStore, MergeSchemaPlanSource
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
+from infrahub.core.timestamp import Timestamp
+from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
 from tests.unit.core.schema_change.replay.helpers import (
     RecordingMigrationValidator,
     RecordingStepSchemaUpdateExecutor,
@@ -25,22 +35,25 @@ if TYPE_CHECKING:
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
+    from infrahub.core.diff.model.path import NodeDiffFieldSummary
+    from infrahub.core.merge.constraints import MergeConstraintValidationResult
+    from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
-    from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.models import SchemaDiff, SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
-    from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
+    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord, SchemaChangeCopy
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion
-    from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.models.validate_migration import (
         SchemaValidateMigrationData,
         SchemaValidatorPathResponseData,
     )
+    from infrahub.lock import InfrahubLockRegistry
     from tests.adapters.lock import LockTimeline
 
 BRANCHED_FROM = "2026-12-01T08:00:00.000000Z"
@@ -54,6 +67,8 @@ CLOSE_MERGE_APPLICATION = "close_merge_application"
 CREATE_FINAL_VALIDATION_RECORDS = "create_final_validation_records"
 COMPLETE_MERGE_APPLICATION = "complete_merge_application"
 GET_FAILED_MIGRATION = "get_failed_migration"
+GET_MERGE_APPLICATION = "get_merge_application"
+UNDO_MERGE_COMPLETION = "undo_merge_completion"
 COPY_PREVIOUS_METADATA = "copy_previous_metadata"
 VALIDATE_CONSTRAINTS = "validate_constraints"
 READ_HIGHEST_VERSION = "read_highest_version"
@@ -159,6 +174,15 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         self.completion_error: Exception | None = None
         """What `complete_merge_application` raises, after it kept the call."""
 
+        self.stored_application: MergeApplicationRecord | None = None
+        """What `get_merge_application` returns."""
+
+        self.read_error: Exception | None = None
+        """What `get_merge_application` raises, after it kept the call."""
+
+        self.close_error: Exception | None = None
+        """What `close_merge_application` raises, after it kept the call."""
+
         self.calls: list[MergeStoreCall] = []
 
     def _record(self, method: str, **arguments: object) -> None:
@@ -196,6 +220,8 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         self._record(
             CLOSE_MERGE_APPLICATION, application_id=application_id, status=status, error=error, user_id=user_id
         )
+        if self.close_error is not None:
+            raise self.close_error
         return True
 
     @override
@@ -236,6 +262,18 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         if self.failed_migration_error is not None:
             raise self.failed_migration_error
         return self.failed_migration
+
+    @override
+    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+        self._record(GET_MERGE_APPLICATION, source_branch=source_branch, merge_at=merge_at)
+        if self.read_error is not None:
+            raise self.read_error
+        return self.stored_application
+
+    @override
+    async def undo_merge_completion(self, *, application_id: str) -> bool:
+        self._record(UNDO_MERGE_COMPLETION, application_id=application_id)
+        return True
 
 
 class FixedMergeSchemaPlanSource(MergeSchemaPlanSource):
@@ -404,3 +442,137 @@ class CheckpointingVersionReader(AppliedVersionReader):
     @override
     async def get_highest_applied_version_at(self, *, branch: str, at: Timestamp) -> AppliedSchemaChangeVersion | None:
         return None
+
+
+@dataclass(frozen=True)
+class DataDiffConstraintRequest:
+    schema_branch: SchemaBranch
+    kinds: list[str]
+    """The kind of each field summary given, in their order."""
+
+
+class RecordingConstraintDeterminer(ConstraintValidatorDeterminer):
+    """Returns the constraints it was built with, and keeps the schema and the kinds of each request; it reads nothing."""
+
+    def __init__(self, constraints: Sequence[SchemaUpdateConstraintInfo] = ()) -> None:
+        self.constraints = list(constraints)
+        self.requests: list[DataDiffConstraintRequest] = []
+
+    @override
+    async def get_constraints(
+        self, schema_branch: SchemaBranch, node_diffs: list[NodeDiffFieldSummary], filter_invalid: bool = True
+    ) -> list[SchemaUpdateConstraintInfo]:
+        self.requests.append(
+            DataDiffConstraintRequest(schema_branch=schema_branch, kinds=[summary.kind for summary in node_diffs])
+        )
+        return list(self.constraints)
+
+
+UPDATE_BRANCH_DIFF = "update_branch_diff"
+CHECK_SCHEMA_CHANGES = "check_schema_changes"
+VALIDATE_DATA_DIFF = "validate_data_diff"
+MERGE_GRAPH = "merge_graph"
+
+
+class RecordingDiffCoordinator(DiffCoordinator):
+    """A diff coordinator that keeps the branches of each update and calculates nothing."""
+
+    def __init__(self, order: list[str]) -> None:
+        self.order = order
+        self.updates: list[tuple[Branch, Branch]] = []
+        """The base branch and the diff branch of each update."""
+
+    @override
+    async def update_branch_diff(
+        self, base_branch: Branch, diff_branch: Branch, proposed_change_id: str | None = None
+    ) -> EnrichedDiffRootMetadata:
+        self.order.append(UPDATE_BRANCH_DIFF)
+        self.updates.append((base_branch, diff_branch))
+        now = Timestamp()
+        return EnrichedDiffRootMetadata(
+            base_branch_name=base_branch.name,
+            diff_branch_name=diff_branch.name,
+            from_time=now,
+            to_time=now,
+            uuid=str(uuid4()),
+            tracking_id=BranchTrackingId(name=diff_branch.name),
+        )
+
+
+class RecordingDiffLocker(DiffLocker):
+    """A diff locker whose locks come from the registry it is given."""
+
+    def __init__(self, lock_registry: InfrahubLockRegistry) -> None:
+        self.lock_registry = lock_registry
+
+
+@dataclass(frozen=True)
+class SchemaGateCheck:
+    merge_at: Timestamp
+    user_id: str
+
+
+class FixedMergeSchemaGate(MergeSchemaGate):
+    """Returns the result it was built with, or raises `error`, and keeps each check; it reads and stores nothing."""
+
+    def __init__(
+        self, order: list[str], timeline: LockTimeline, result: MergeSchemaGateResult, error: Exception | None = None
+    ) -> None:
+        self.order = order
+        self.timeline = timeline
+        self.result = result
+        self.error = error
+        self.checks: list[SchemaGateCheck] = []
+
+    @override
+    async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
+        self.order.append(CHECK_SCHEMA_CHANGES)
+        self.timeline.checkpoint(CHECK_SCHEMA_CHANGES)
+        self.checks.append(SchemaGateCheck(merge_at=merge_at, user_id=user_id))
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+class FixedMergeConstraintValidator(MergeConstraintValidator):
+    """Returns the result it was built with, and keeps the schema of each validation; it reads nothing."""
+
+    def __init__(self, order: list[str], timeline: LockTimeline, result: MergeConstraintValidationResult) -> None:
+        self.order = order
+        self.timeline = timeline
+        self.result = result
+        self.candidate_schemas: list[SchemaBranch] = []
+
+    @override
+    async def validate(self, candidate_schema: SchemaBranch) -> MergeConstraintValidationResult:
+        self.order.append(VALIDATE_DATA_DIFF)
+        self.timeline.checkpoint(VALIDATE_DATA_DIFF)
+        self.candidate_schemas.append(candidate_schema)
+        return self.result
+
+
+@dataclass(frozen=True)
+class GraphMergeCall:
+    at: Timestamp
+    user_id: str
+    excluded_kinds: tuple[str, ...]
+
+
+class RecordingDiffMerger(DiffMerger):
+    """A diff merger that keeps each graph merge, then raises `error` when it has one; it writes nothing."""
+
+    def __init__(self, order: list[str], timeline: LockTimeline, error: Exception | None = None) -> None:
+        self.order = order
+        self.timeline = timeline
+        self.error = error
+        self.graph_merges: list[GraphMergeCall] = []
+
+    @override
+    async def merge_graph(
+        self, at: Timestamp, user_id: str = SYSTEM_USER_ID, excluded_kinds: Sequence[str] = ()
+    ) -> None:
+        self.order.append(MERGE_GRAPH)
+        self.timeline.checkpoint(MERGE_GRAPH)
+        self.graph_merges.append(GraphMergeCall(at=at, user_id=user_id, excluded_kinds=tuple(excluded_kinds)))
+        if self.error is not None:
+            raise self.error

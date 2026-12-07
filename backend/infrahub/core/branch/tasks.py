@@ -42,6 +42,7 @@ from infrahub.core.merge.builder import (
     build_default_branch_barrier,
     build_post_merge_regeneration_dispatcher,
 )
+from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate, RefuseUnresolvedConflictGate
 from infrahub.core.merge.constraints import without_constraints
 from infrahub.core.merge.merge_locker import MergeLocker
 from infrahub.core.merge.python_target_sources import (
@@ -113,6 +114,7 @@ if TYPE_CHECKING:
     from logging import Logger, LoggerAdapter
 
     from infrahub.core.changelog.models import NodeChangelog
+    from infrahub.core.merge.conflict_gate import DataConflictGate
     from infrahub.core.merge.recompute_coalescing import PythonTargetResolver
     from infrahub.core.models import SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -602,12 +604,20 @@ async def merge_branch(branch: str, context: InfrahubContext, proposed_change_id
                 return
 
             destination_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+            diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
+            # A merge with no proposed change cannot record the resolution of a conflict, so it accepts none.
+            conflict_gate: DataConflictGate = (
+                RefuseEveryConflictGate(diff_reader=diff_repository)
+                if proposed_change_id is None
+                else RefuseUnresolvedConflictGate(diff_reader=diff_repository)
+            )
             await _do_merge_branch(
                 db=db,
                 source_branch=source_branch,
                 destination_branch=destination_branch,
                 context=context,
                 proposed_change_id=proposed_change_id,
+                conflict_gate=conflict_gate,
                 log=log,
             )
 
@@ -638,11 +648,16 @@ async def _do_merge_branch(
     destination_branch: Branch,
     context: InfrahubContext,
     proposed_change_id: str | None,
+    conflict_gate: DataConflictGate,
     log: Logger | LoggerAdapter[Logger],
 ) -> None:
     """Run the merge body for an OPEN source branch."""
     orchestrator = await build_branch_merge_orchestrator(
-        db=db, source_branch=source_branch, destination_branch=destination_branch, logger=log
+        db=db,
+        source_branch=source_branch,
+        destination_branch=destination_branch,
+        conflict_gate=conflict_gate,
+        logger=log,
     )
     await orchestrator.merge(context=context, proposed_change_id=proposed_change_id)
 

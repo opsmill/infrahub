@@ -8,6 +8,7 @@ from infrahub import config, lock
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
     MergeFailedError,
@@ -36,14 +37,16 @@ if TYPE_CHECKING:
     from infrahub.core.ipam.model import IpamNodeDetails
     from infrahub.core.models import SchemaDiff
     from infrahub.core.schema.manager import SchemaManager
-    from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
+    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
+    from infrahub.core.schema_change.protocols import MergeApplicationStore
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
 
     from .graph_merger import GraphMerger
     from .post_merge import PostMergeDispatcher
     from .rollback_handler import MergeRollbackHandler
-    from .schema_analyzer import MergeSchemaAnalyzer
+    from .schema_gate import MergeSchemaGateResult
+    from .schema_step_applier import MergeSchemaStepApplier
     from .start_gate import MergeStartGate
     from .write_blocker import MergeProtection, MergeWriteBlocker
 
@@ -70,7 +73,13 @@ def refuse_merge_under_protection(protection: MergeProtection | None, source_bra
     raise MergeRefusedError("Cannot merge a branch while a merge is in progress.")
 
 
-def build_merge_failed_error(*, branch_name: str, error: Exception) -> MergeFailedError:
+REFUSED_AFTER_SCHEMA_CHECKS_ERROR = (
+    "The merge was refused before its first write, after the checks of its schema changes passed."
+)
+OPEN_APPLICATION_STATUSES = frozenset({SchemaChangeApplicationStatus.RUNNING, SchemaChangeApplicationStatus.APPLIED})
+
+
+def build_merge_failed_error(*, branch_name: str, error: BaseException) -> MergeFailedError:
     """Build the error of a merge that failed after its first write, with a reason only for a failed step or final check.
 
     The text of any other error is left out, because it can hold a value of a node or a message of the database.
@@ -94,7 +103,7 @@ class ChangelogCollectorFactory(Protocol):
 
 
 class BranchMergeOrchestrator:
-    """Drive a branch merge: pre-checks, graph merge, migrations, status transitions, follow-ups."""
+    """Drive a branch merge: pre-checks, graph merge, steps of the schema changes, status transitions, follow-ups."""
 
     def __init__(
         self,
@@ -102,9 +111,9 @@ class BranchMergeOrchestrator:
         source_branch: Branch,
         destination_branch: Branch,
         graph_merger: GraphMerger,
-        schema_analyzer: MergeSchemaAnalyzer,
+        schema_step_applier: MergeSchemaStepApplier,
+        merge_applications: MergeApplicationStore,
         schema_manager: SchemaManager,
-        schema_update_coordinator: SchemaUpdateCoordinator,
         rollback_handler: MergeRollbackHandler,
         post_merge_dispatcher: PostMergeDispatcher,
         merge_write_blocker: MergeWriteBlocker,
@@ -120,9 +129,9 @@ class BranchMergeOrchestrator:
         self.source_branch = source_branch
         self.destination_branch = destination_branch
         self.graph_merger = graph_merger
-        self.schema_analyzer = schema_analyzer
+        self.schema_step_applier = schema_step_applier
+        self.merge_applications = merge_applications
         self.schema_manager = schema_manager
-        self.schema_update_coordinator = schema_update_coordinator
         self.rollback_handler = rollback_handler
         self.post_merge_dispatcher = post_merge_dispatcher
         self.merge_write_blocker = merge_write_blocker
@@ -170,7 +179,7 @@ class BranchMergeOrchestrator:
 
         schema_diff: SchemaDiff | None = None
         schema_updated_hash: str | None = None
-        graph_merged = False
+        gate_result: MergeSchemaGateResult | None = None
 
         try:
             self.log.info("Acquiring global graph lock for merge")
@@ -178,8 +187,7 @@ class BranchMergeOrchestrator:
                 self.log.info("Global graph lock acquired for merge")
                 await self._record_merge_start(merge_at=merge_at, user_id=user_id)
                 with trace.get_tracer(__name__).start_as_current_span("merge.graph_merge"):
-                    await self.graph_merger.merge(at=merge_at, user_id=user_id)
-                graph_merged = True
+                    gate_result = await self.graph_merger.merge(at=merge_at, user_id=user_id)
 
             self.log.info("Loading enriched diff")
             with trace.get_tracer(__name__).start_as_current_span("merge.load_diff"):
@@ -188,30 +196,16 @@ class BranchMergeOrchestrator:
                     tracking_id=BranchTrackingId(name=self.source_branch.name),
                 )
 
-            if await self.schema_analyzer.has_schema_changes():
-                self.log.info("Applying schema migrations after merge")
-                # Schema nodes were already written by the graph merge; load that post-merge schema
-                # and apply only the migrations it implies. Rollback is deferred to the merge handler.
-                candidate_schema = await self.schema_manager.load_schema_from_db(
-                    db=self.db, branch=self.destination_branch
+            with trace.get_tracer(__name__).start_as_current_span("merge.schema_steps"):
+                applied_schema_diff = await self.schema_step_applier.apply(
+                    gate_result=gate_result, merge_at=merge_at, context=context, user_id=user_id
                 )
+            if applied_schema_diff is not None and applied_schema_diff.all:
                 # Scope for the post-merge derived-value refresh: what the merge changed on the destination.
-                schema_diff = pre_merge_state.destination_schema.diff(other=candidate_schema)
-                schema_updated_hash = candidate_schema.get_hash()
-                migrations = await self.schema_analyzer.calculate_migrations(target_schema=candidate_schema)
-                await self.schema_update_coordinator.execute(
-                    branch=self.destination_branch,
-                    origin_schema=pre_merge_state.destination_schema,
-                    rollback_schema=pre_merge_state.destination_schema,
-                    candidate_schema=candidate_schema,
-                    at=merge_at,
-                    context=context,
-                    migrations=migrations,
-                    update_db=False,
-                    user_id=user_id,
-                    manage_rollback=False,
-                    step_id=None,
-                )
+                schema_diff = applied_schema_diff
+                schema_updated_hash = self.schema_manager.get_schema_branch(
+                    name=self.destination_branch.name
+                ).get_hash()
 
             # Compute the IPAM reconciliation details while the diff is still live. Submission is
             # deferred until after the MERGED transition because recovery cannot completely roll back
@@ -224,7 +218,7 @@ class BranchMergeOrchestrator:
         except BaseException as exc:
             merge_failed_error = await self._roll_back(
                 error=exc,
-                graph_merged=graph_merged,
+                graph_merged=gate_result is not None,
                 merge_at=merge_at,
                 pre_merge_state=pre_merge_state,
                 user_id=user_id,
@@ -272,22 +266,95 @@ class BranchMergeOrchestrator:
 
         Kept as it is: an error raised before the graph merge ended, which is a refusal or the failure of the graph
         merge itself, and a cancellation.
+
+        The rollback covers the timestamp of each step that started. When the stored application of the merge cannot
+        be read, those timestamps are not known, so the merge is not rolled back and stays protected.
         """
         failure_after_graph_merge = error if graph_merged and isinstance(error, Exception) else None
+        merge_failed_error: MergeFailedError | None = None
         if failure_after_graph_merge is None:
             self.log.error("Merge failed, beginning rollback", extra={"error": str(error)})
         else:
             # The error that the user reads leaves this text out, so the log is the only place that keeps it.
             self.log.error("Merge failed after the graph merge, beginning rollback", exc_info=failure_after_graph_merge)
-        await self.rollback_handler.rollback(
+            merge_failed_error = build_merge_failed_error(
+                branch_name=self.source_branch.name, error=failure_after_graph_merge
+            )
+
+        try:
+            application = await self.merge_applications.get_merge_application(
+                source_branch=self.source_branch.name, merge_at=merge_at
+            )
+        # The read runs while the failure of the merge is handled, and must not replace it with an error of the database.
+        except Exception:
+            self.log.exception("Could not read the application of the merge; the merge is left for a recovery")
+            return merge_failed_error
+
+        rolled_back = await self.rollback_handler.rollback(
             merge_started_at=merge_at,
-            step_timestamps=(),
+            step_timestamps=self._started_step_timestamps(error=error, application=application),
             pre_merge_state=pre_merge_state,
             user_id=user_id,
         )
-        if failure_after_graph_merge is None:
-            return None
-        return build_merge_failed_error(branch_name=self.source_branch.name, error=failure_after_graph_merge)
+        if application is not None:
+            await self._close_application(
+                application=application,
+                error=error,
+                refused_before_first_write=(
+                    not graph_merged and isinstance(error, Exception) and not isinstance(error, MergeFailedError)
+                ),
+                rolled_back=rolled_back,
+                user_id=user_id,
+            )
+        return merge_failed_error
+
+    def _started_step_timestamps(
+        self, *, error: BaseException, application: MergeApplicationRecord | None
+    ) -> Sequence[Timestamp]:
+        """Return the timestamp of each step that started, from the error when it holds them, else from the stored steps."""
+        if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
+            return error.step_timestamps
+        if application is None:
+            return ()
+        return application.step_timestamps
+
+    async def _close_application(
+        self,
+        *,
+        application: MergeApplicationRecord,
+        error: BaseException,
+        refused_before_first_write: bool,
+        rolled_back: bool,
+        user_id: str,
+    ) -> None:
+        """Close the application of the merge that failed, unless the checks before the merge closed it; raises nothing but cancellation.
+
+        An application that the merge completed loses the schema changes that the completion wrote on the default
+        branch.
+        """
+        if application.application.status not in OPEN_APPLICATION_STATUSES:
+            return
+        if not rolled_back:
+            status = SchemaChangeApplicationStatus.FAILED
+        elif refused_before_first_write:
+            status = SchemaChangeApplicationStatus.REFUSED
+        else:
+            status = SchemaChangeApplicationStatus.ROLLED_BACK
+        text = (
+            REFUSED_AFTER_SCHEMA_CHECKS_ERROR
+            if refused_before_first_write
+            else build_merge_failed_error(branch_name=self.source_branch.name, error=error).message
+        )
+        application_id = application.application.uuid
+        try:
+            if application.application.status is SchemaChangeApplicationStatus.APPLIED:
+                await self.merge_applications.undo_merge_completion(application_id=application_id)
+            await self.merge_applications.close_merge_application(
+                application_id=application_id, status=status, error=text, user_id=user_id
+            )
+        # The records are closed while the failure of the merge is handled, and must not replace it with an error of the database.
+        except Exception:
+            self.log.exception("Could not close the application of the merge that failed")
 
     async def _run_post_merge(
         self,

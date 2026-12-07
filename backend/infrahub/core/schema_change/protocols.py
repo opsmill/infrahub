@@ -9,7 +9,11 @@ if TYPE_CHECKING:
     from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
-    from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication, SchemaChangeCopy
+    from infrahub.core.schema_change.merge_application_repository import (
+        CreatedMergeApplication,
+        MergeApplicationRecord,
+        SchemaChangeCopy,
+    )
     from infrahub.core.schema_change.models import SchemaChangeMigration
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -79,4 +83,12 @@ class MergeApplicationStore(Protocol):
 
     async def get_failed_migration(self, *, step_id: str) -> SchemaChangeMigration | None:
         """Return the first migration record of the step that failed or did not end, or none."""
+        ...
+
+    async def get_merge_application(self, *, source_branch: str, merge_at: Timestamp) -> MergeApplicationRecord | None:
+        """Return the application of the merge of a branch whose timestamp is `merge_at`, with its steps, or none."""
+        ...
+
+    async def undo_merge_completion(self, *, application_id: str) -> bool:
+        """Delete the schema changes that the completion wrote on the default branch, and return whether the application is stored."""
         ...

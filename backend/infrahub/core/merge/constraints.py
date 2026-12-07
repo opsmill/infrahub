@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.diff.model.diff import SchemaConflict
 from infrahub.core.diff.model.path import BranchTrackingId
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_NODE_ID, SchemaValidateMigrationData
 
@@ -12,9 +13,9 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from infrahub.core.branch import Branch
-    from infrahub.core.diff.repository.repository import DiffRepository
     from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.protocols import BranchDiffReader
     from infrahub.core.validators.constraint_merge import ConstraintInfoMerger
     from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
@@ -36,7 +37,7 @@ class ConflictedField:
     field_name: str
 
 
-async def gather_conflicted_fields(diff_repository: DiffRepository, branch_name: str) -> set[ConflictedField]:
+async def gather_conflicted_fields(diff_repository: BranchDiffReader, branch_name: str) -> set[ConflictedField]:
     """Return the fields that have a diff conflict on the branch.
 
     A field with a diff conflict is reconciled by the conflict resolution applied during the merge, so
@@ -116,18 +117,18 @@ def without_constraints(
 
 
 class MergeConstraintValidator:
-    """Validate that merging a branch will not violate any schema/data constraint on the destination.
+    """Validate that the data changes of a branch will not violate any constraint of the schema on the destination.
 
-    The constraints are derived from both the data diff (e.g. a new value that breaks a uniqueness
-    constraint) and the schema diff (e.g. a relationship becoming mandatory). A violation on a field
-    that has a diff conflict is ignored: that field is reconciled by the conflict resolution applied
-    during the merge, so its pre-resolution cross-branch state is not a real violation.
+    The constraints are derived from the data diff (e.g. a new value that breaks a uniqueness constraint). The diff
+    nodes of the kinds that store the schema give no constraint. A violation on a field that has a diff conflict is
+    ignored: that field is reconciled by the conflict resolution applied during the merge, so its pre-resolution
+    cross-branch state is not a real violation.
     """
 
     def __init__(
         self,
         branch: Branch,
-        diff_repository: DiffRepository,
+        diff_repository: BranchDiffReader,
         determiner: ConstraintValidatorDeterminer,
         constraint_info_merger: ConstraintInfoMerger,
         migration_validator: MigrationValidator,
@@ -138,53 +139,30 @@ class MergeConstraintValidator:
         self.constraint_info_merger = constraint_info_merger
         self.migration_validator = migration_validator
 
-    async def validate(
-        self,
-        candidate_schema: SchemaBranch,
-        schema_diff_constraints: list[SchemaUpdateConstraintInfo],
-        source_constraints: list[SchemaUpdateConstraintInfo],
-    ) -> MergeConstraintValidationResult:
-        """Check the source branch's schema changes against the destination's current data, and the rest as before.
+    async def validate(self, candidate_schema: SchemaBranch) -> MergeConstraintValidationResult:
+        """Check the constraints that the data diff of the branch raises against `candidate_schema`.
 
-        The other constraints keep reading the destination as it was when the branch was created or last rebased,
-        because the candidate schema can hold the source's older value for a change made only on the destination.
+        The constraints read the destination as it was when the branch was created or last rebased.
         """
-        node_field_summaries = await self.diff_repository.get_node_field_summaries(
-            diff_branch_name=self.branch.name, tracking_id=BranchTrackingId(name=self.branch.name)
+        node_field_summaries = [
+            summary
+            for summary in await self.diff_repository.get_node_field_summaries(
+                diff_branch_name=self.branch.name, tracking_id=BranchTrackingId(name=self.branch.name)
+            )
+            if summary.kind not in INTERNAL_SCHEMA_NODE_KINDS
+        ]
+        constraints = self.constraint_info_merger.merge(
+            candidate_schema,
+            await self.determiner.get_constraints(schema_branch=candidate_schema, node_diffs=node_field_summaries),
         )
-        data_diff_constraints = await self.determiner.get_constraints(
-            schema_branch=candidate_schema, node_diffs=node_field_summaries
-        )
-        current_data_constraints = self.constraint_info_merger.merge(candidate_schema, source_constraints)
-        constraints = without_constraints(
-            constraints=self.constraint_info_merger.merge(
-                candidate_schema, data_diff_constraints, schema_diff_constraints
-            ),
-            excluded=current_data_constraints,
-        )
-        if not constraints and not current_data_constraints:
+        if not constraints:
             return MergeConstraintValidationResult()
 
-        responses: list[SchemaValidatorPathResponseData] = []
-        if constraints:
-            responses.extend(
-                await self.migration_validator(
-                    SchemaValidateMigrationData(
-                        branch=self.branch, schema_branch=candidate_schema, constraints=constraints, is_isolated=True
-                    )
-                )
+        responses = await self.migration_validator(
+            SchemaValidateMigrationData(
+                branch=self.branch, schema_branch=candidate_schema, constraints=constraints, is_isolated=True
             )
-        if current_data_constraints:
-            responses.extend(
-                await self.migration_validator(
-                    SchemaValidateMigrationData(
-                        branch=self.branch,
-                        schema_branch=candidate_schema,
-                        constraints=current_data_constraints,
-                        is_isolated=False,
-                    )
-                )
-            )
+        )
         conflicted_fields = await gather_conflicted_fields(
             diff_repository=self.diff_repository, branch_name=self.branch.name
         )
