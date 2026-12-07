@@ -2,14 +2,12 @@ import React from "react";
 import { createPortal } from "react-dom";
 
 import { SCENARIOS } from "./data";
-import type { TabVariant } from "./relationship-table";
 import { TabPage } from "./tab-page";
+import type { TabReveal } from "./tabs";
 
-const VARIANTS: TabVariant[] = [
-  { name: "Info button + row menu", relationship: "info-button" },
-  { name: "Labeled button", relationship: "labeled-button" },
-  { name: "Info in the tab", relationship: "tab-button" },
-  { name: "Relationship name in toolbar", relationship: "toolbar-title" },
+const VARIANTS: Array<{ name: string; reveal: TabReveal }> = [
+  { name: "Unfold next to the label", reveal: "unfold" },
+  { name: "Count turns into info", reveal: "count-swap" },
 ];
 
 const PICKER_CSS = `
@@ -172,7 +170,6 @@ function RelationshipTabMetadataProto() {
   );
 
   const select = (i: number) => {
-    if (i < 0 || i >= VARIANTS.length) return;
     setCurrent(i);
     setParam("v", i);
   };
@@ -213,7 +210,7 @@ function RelationshipTabMetadataProto() {
 
   return (
     <>
-      <TabPage key={current} variant={variant} scenario={scenario} />
+      <TabPage reveal={variant.reveal} scenario={scenario} />
       <Picker
         items={SCENARIOS.map((item) => item.name)}
         current={scenarioIndex}

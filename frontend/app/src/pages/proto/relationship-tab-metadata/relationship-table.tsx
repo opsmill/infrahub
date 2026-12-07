@@ -31,20 +31,7 @@ import { useGetObjectPermissions } from "@/entities/permission/ui/queries/get-ob
 import type { ModelSchema } from "@/entities/schema/domain/model/schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import {
-  LinkMetadataContent,
-  RelationshipInfoButton,
-  RelationshipMetadataButton,
-  type RelationshipRef,
-  RelationshipTitle,
-  useScenario,
-} from "./metadata";
-
-export interface TabVariant {
-  name: string;
-  /** What opens the relationship metadata popover, and where it sits. */
-  relationship: "info-button" | "labeled-button" | "tab-button" | "toolbar-title";
-}
+import { LinkMetadataContent, useScenario } from "./metadata";
 
 const columnHelper = createColumnHelper<NodeObject>();
 
@@ -175,22 +162,18 @@ function getActionsColumn(
 }
 
 export interface ProtoRelationshipTableProps {
-  variant: TabVariant;
   parentKind: string;
   parentId: string;
   relationshipName: string;
-  relationship: RelationshipRef;
   relationshipSchema: ModelSchema;
   toolbarEndActions?: React.ReactNode;
 }
 
 /** Copy of the relationship tab table; only the metadata places change between directions. */
 export function ProtoRelationshipTable({
-  variant,
   parentKind,
   parentId,
   relationshipName,
-  relationship,
   relationshipSchema,
   toolbarEndActions,
 }: ProtoRelationshipTableProps) {
@@ -237,15 +220,6 @@ export function ProtoRelationshipTable({
   return (
     <Col className="gap-0">
       <Row className="items-center p-2">
-        {variant.relationship === "toolbar-title" && (
-          <RelationshipTitle relationship={relationship} />
-        )}
-        {variant.relationship === "info-button" && (
-          <RelationshipInfoButton relationship={relationship} />
-        )}
-        {variant.relationship === "labeled-button" && (
-          <RelationshipMetadataButton relationship={relationship} />
-        )}
         <ColumnsPicker schema={relationshipSchema} surface={RELATIONSHIP_COLUMN_SURFACE} />
         {toolbarEndActions && <Row className="ml-auto items-center">{toolbarEndActions}</Row>}
       </Row>
