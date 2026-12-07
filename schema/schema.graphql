@@ -9847,6 +9847,11 @@ type InfrahubFieldOwnership {
   ownership: InfrahubOwnership!
 }
 
+type InfrahubFieldPermission {
+  field: String!
+  update: BranchRelativePermissionDecision!
+}
+
 input InfrahubHFIDUpdateInput {
   id: String!
   kind: String!
@@ -9884,6 +9889,10 @@ type InfrahubNodeMetadata {
   created_by: CoreGenericAccount
   """Owners of the node, own or inherited"""
   ownership: InfrahubOwnership
+  """
+  What the user of the request can do to the node and to its attributes and relationships
+  """
+  permissions: InfrahubNodePermissions
   """Sources of the node. A deleted source has is_deleted: true"""
   sources: [InfrahubMetadataNode!]!
   """
@@ -9901,6 +9910,20 @@ input InfrahubNodeMetadataOrder {
   created_at: OrderDirection = null
   """Order by updated timestamp"""
   updated_at: OrderDirection = null
+}
+
+"""
+What the user of the request can do to a node and to its attributes and relationships.
+"""
+type InfrahubNodePermissions {
+  delete: BranchRelativePermissionDecision!
+  """
+  Without `fields`, all attributes and relationships of the node. A name in `fields` that the node does not have gives no entry
+  """
+  fields(fields: [String!]): [InfrahubFieldPermission!]!
+  """The action for changing owners"""
+  hand_over: BranchRelativePermissionDecision!
+  update: BranchRelativePermissionDecision!
 }
 
 """Owner state of a node or a field, and the owners that apply to it."""

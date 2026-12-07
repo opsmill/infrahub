@@ -49,6 +49,7 @@ from .resolvers.account_metadata import account_metadata_resolver
 from .resolvers.ipam import ipam_paginated_list_resolver
 from .resolvers.object_by_id import object_by_id_resolver
 from .resolvers.ownership import (
+    node_permissions_resolver,
     ownership_resolver,
     sources_resolver,
     target_field_ownership_resolver,
@@ -84,7 +85,13 @@ from .types.branch import InfrahubBranchEdge
 from .types.context import ContextInput
 from .types.event import EVENT_TYPES
 from .types.node import InfrahubObjectWithoutMeta
-from .types.ownership import InfrahubFieldOwnership, InfrahubMetadataNode, InfrahubOwnership, NodeMetadataInput
+from .types.ownership import (
+    InfrahubFieldOwnership,
+    InfrahubMetadataNode,
+    InfrahubNodePermissions,
+    InfrahubOwnership,
+    NodeMetadataInput,
+)
 from .types.repository_branch_status import InfrahubRepositoryBranchStatusEdge
 from .types.task import TASK_TYPES
 
@@ -840,6 +847,12 @@ class GraphQLSchemaManager:
                 required=True,
                 resolver=sources_resolver,
                 description="Sources of the node. A deleted source has is_deleted: true",
+            ),
+            "permissions": graphene.Field(
+                InfrahubNodePermissions,
+                required=False,
+                resolver=node_permissions_resolver,
+                description="What the user of the request can do to the node and to its attributes and relationships",
             ),
             "Meta": type("Meta", (object,), meta_attrs),
         }
