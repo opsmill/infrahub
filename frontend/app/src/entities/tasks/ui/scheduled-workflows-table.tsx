@@ -1,9 +1,11 @@
+import { Col } from "@/shared/components/container";
 import { DateDisplay } from "@/shared/components/display/date-display";
 import { Table } from "@/shared/components/table/table";
 import { Badge } from "@/shared/components/ui/badge";
 
 import type { ScheduledWorkflow } from "@/entities/tasks/domain/model/scheduled-workflow";
 import type { TaskState } from "@/entities/tasks/domain/model/task";
+import { describeCronSchedule } from "@/entities/tasks/domain/rules/describe-cron-schedule";
 import {
   getScheduledWorkflowRunsUrl,
   getTaskDetailsUrl,
@@ -14,7 +16,7 @@ function getColumns(windowHours: number | undefined) {
   const windowLabel = windowHours === undefined ? "" : ` (${windowHours}h)`;
 
   return [
-    { name: "name", label: "Flow" },
+    { name: "name", label: "Task" },
     { name: "schedule", label: "Schedule" },
     { name: "latest_state", label: "Latest run" },
     { name: "latest_time", label: "Latest run time" },
@@ -44,7 +46,11 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
           display: (
             <span className="flex items-center gap-2">
               {workflow.schedules.length > 0 ? (
-                <code>{workflow.schedules.join(", ")}</code>
+                <Col className="gap-0.5">
+                  {workflow.schedules.map((cron) => (
+                    <CronScheduleDisplay key={cron} cron={cron} />
+                  ))}
+                </Col>
               ) : (
                 <span>No active schedule</span>
               )}
@@ -78,6 +84,18 @@ export function ScheduledWorkflowsTable({ workflows, windowHours }: ScheduledWor
   });
 
   return <Table columns={getColumns(windowHours)} rows={rows} className="border-none" />;
+}
+
+function CronScheduleDisplay({ cron }: { cron: string }) {
+  const description = describeCronSchedule(cron);
+  if (!description) return <code>{cron}</code>;
+
+  return (
+    <span className="flex items-baseline gap-2 whitespace-nowrap">
+      <span>{description}</span>
+      <code className="text-foreground-muted text-xs">{cron}</code>
+    </span>
+  );
 }
 
 function LatestRunState({ state }: { state: TaskState | null }) {

@@ -11,7 +11,7 @@ import {
 const getFieldName = (filterName: string) => filterName.split("__").slice(0, -1).join("__");
 
 describe("getTaskFilterDefinitions", () => {
-  test("gives a tag to every filter of a scheduled flow's runs link", () => {
+  test("gives a tag to every filter of a scheduled task's runs link", () => {
     // GIVEN
     const url = new URL(
       getScheduledWorkflowRunsUrl(

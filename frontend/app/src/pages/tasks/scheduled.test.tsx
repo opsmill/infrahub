@@ -53,7 +53,7 @@ describe("ScheduledFlowsPage", () => {
     await expect.element(component.getByRole("table")).not.toBeInTheDocument();
   });
 
-  test("says the flows could not be loaded and offers to try again when no data was loaded", async () => {
+  test("says the scheduled tasks could not be loaded and offers to try again when no data was loaded", async () => {
     // GIVEN
     respondWith({ data: undefined, error: new Error("task manager unreachable") });
 
@@ -62,7 +62,7 @@ describe("ScheduledFlowsPage", () => {
 
     // THEN
     await expect
-      .element(component.getByText("The scheduled flows could not be loaded."))
+      .element(component.getByText("The scheduled tasks could not be loaded."))
       .toBeVisible();
     await expect.element(component.getByText("task manager unreachable")).toBeVisible();
     await expect.element(component.getByRole("alert")).toBeVisible();
@@ -82,7 +82,7 @@ describe("ScheduledFlowsPage", () => {
 
     // THEN
     await expect
-      .element(component.getByText("The scheduled flows could not be loaded."))
+      .element(component.getByText("The scheduled tasks could not be loaded."))
       .toBeVisible();
     await expect
       .element(component.getByRole("button", { name: "Try again" }))
@@ -99,15 +99,15 @@ describe("ScheduledFlowsPage", () => {
     // THEN
     await expect.element(component.getByText("clean-up-deadlocks")).toBeVisible();
     await expect
-      .element(component.getByText("The scheduled flows could not be refreshed."))
+      .element(component.getByText("The scheduled tasks could not be refreshed."))
       .toBeVisible();
     await expect.element(component.getByRole("button", { name: "Retry" })).toBeVisible();
     await expect
-      .element(component.getByText("The scheduled flows could not be loaded."))
+      .element(component.getByText("The scheduled tasks could not be loaded."))
       .not.toBeInTheDocument();
   });
 
-  test("says to restart the API server when the task manager has no scheduled flow", async () => {
+  test("says to restart the API server when the task manager has no scheduled task", async () => {
     // GIVEN
     respondWith({ data: [] });
 
@@ -115,7 +115,7 @@ describe("ScheduledFlowsPage", () => {
     const component = await render(<ScheduledFlowsPage />);
 
     // THEN
-    await expect.element(component.getByText("No scheduled flows")).toBeVisible();
+    await expect.element(component.getByText("No scheduled tasks")).toBeVisible();
     await expect
       .element(component.getByText(/restart the API server to create them/))
       .toBeVisible();

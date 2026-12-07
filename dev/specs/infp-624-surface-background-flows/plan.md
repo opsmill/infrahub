@@ -10,7 +10,7 @@ Operators cannot view Infrahub's internal and scheduled background flows, such a
 
 - **Workflow type filter**: `InfrahubTask` gets a `workflow_type` argument that filters on the `workflow-type` tag that every deployment already has. The default filter does not change.
 - **Scheduled-flow summary**: a new query, `InfrahubTaskScheduledWorkflows`, returns one item for each scheduled internal workflow in the catalogue. Each item has the schedule from its Prefect deployment, its latest due run, and its failed and cancelled counts for the last 24 hours.
-- **Frontend**: a "Type" filter in the task list, which uses the data table with infinite scroll and column filters, and a "Scheduled flows" tab at `/tasks/scheduled`. Each summary row links to the filtered run list.
+- **Frontend**: a "Type" filter in the task list, which uses the data table with infinite scroll and column filters, and a "Scheduled tasks" tab at `/tasks/scheduled`. Each summary row links to the filtered run list.
 
 Research is in [research.md](research.md). The decisions that change the design are R2 (the default list already shows 8 event-driven internal flows), R4 (schedules are read from the deployments, because two catalogue crons are random) and R5 (counts use the expected start time, because cancelled runs never start).
 
@@ -109,7 +109,7 @@ frontend/app/src/
     ├── ui/task-list-table/get-task-list-columns.tsx # NEW: data table columns with filter menus
     ├── ui/task-items.tsx                            # data table with infinite scroll, Filter picker and filter tags
     ├── ui/queries/get-scheduled-workflows.query.ts  # NEW
-    ├── ui/tasks-tabs.tsx                            # NEW: LinkTab tabs "Tasks" (with the task count) / "Scheduled flows"
+    ├── ui/tasks-tabs.tsx                            # NEW: LinkTab tabs "Tasks" (with the task count) / "Scheduled tasks"
     └── ui/scheduled-workflows-table.tsx             # NEW, failures shown with getStateBadge colors
 
 schema/schema.graphql                                # regenerated
@@ -125,7 +125,7 @@ changelog/<issue>.added.md                           # towncrier fragment
 1. **Backend filter**: `workflow_type` and `expected_start_after` on `InfrahubTask`, plus `workflow_type` on the task node. This delivers User Story 1 through the API and can be released alone.
 2. **Backend summary**: `InfrahubTaskScheduledWorkflows`.
 3. **Frontend filter**: the workflow type filter (User Story 1 in the UI).
-4. **Frontend tab**: the "Scheduled flows" tab and the drill-down link (User Story 2).
+4. **Frontend tab**: the "Scheduled tasks" tab and the drill-down link (User Story 2).
 5. **Docs and changelog.**
 
 User Story 3 (the default list is unchanged) is a regression test in steps 1 and 3, not a separate step.

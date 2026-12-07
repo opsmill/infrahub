@@ -4,7 +4,7 @@ import Content from "@/shared/components/layout/content";
 
 import { TasksTabs } from "@/entities/tasks/ui/tasks-tabs";
 
-const DESCRIPTION = "Workflow runs and scheduled flows, with their state and progress";
+const DESCRIPTION = "Workflow runs and scheduled tasks, with their state and progress";
 
 export function Component() {
   return (

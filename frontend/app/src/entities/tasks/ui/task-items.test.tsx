@@ -53,7 +53,7 @@ describe("TaskItems", () => {
     window.history.replaceState(null, "", window.location.pathname);
   });
 
-  test("shows every filter of a scheduled flow's runs as a tag", async () => {
+  test("shows every filter of a scheduled task's runs as a tag", async () => {
     // GIVEN
     setUrlFilters([workflowFilter, typeFilter, afterFilter, beforeFilter]);
     respondWith({ data: { pages: [[generateTaskListRow()]] } });
@@ -141,15 +141,22 @@ describe("TaskItems", () => {
       .toHaveAttribute("href", "/tasks/task-1");
   });
 
-  test("says that internal flow runs are hidden while no type is set", async () => {
+  test("says on hover of its icon that internal runs are hidden while no type is set", async () => {
     // GIVEN
     respondWith({ data: { pages: [[generateTaskListRow()]] } });
-
-    // WHEN
     const component = await render(<TaskItems />);
 
+    // WHEN
+    await component.getByRole("button", { name: "Most internal runs are hidden" }).hover();
+
     // THEN
-    await expect.element(component.getByText("Most internal runs are hidden")).toBeVisible();
+    await expect
+      .element(
+        component.getByText(
+          "The runs of scheduled tasks and of most other internal tasks are hidden. Set Type to Internal or All to view them."
+        )
+      )
+      .toBeVisible();
   });
 
   test("leaves out the hidden runs note once a type is set", async () => {
@@ -163,7 +170,41 @@ describe("TaskItems", () => {
     // THEN
     await expect.element(component.getByRole("link", { name: "Clean up deadlocks" })).toBeVisible();
     await expect
-      .element(component.getByText("Most internal runs are hidden"))
+      .element(component.getByRole("button", { name: "Most internal runs are hidden" }))
+      .not.toBeInTheDocument();
+  });
+
+  test("hides a column from the Columns picker", async () => {
+    // GIVEN
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
+    const component = await render(<TaskItems />);
+    await expect.element(component.getByRole("columnheader", { name: "Branch" })).toBeVisible();
+
+    // WHEN
+    await component.getByRole("button", { name: "Columns" }).click();
+    await component.getByRole("menuitem", { name: "Branch" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("columnheader", { name: "Branch" }))
+      .not.toBeInTheDocument();
+    await expect
+      .poll(() => new URL(window.location.href).searchParams.get(QSP.HIDE_COLUMNS))
+      .toBe("branch");
+  });
+
+  test("hides a column from the menu of its header", async () => {
+    // GIVEN
+    respondWith({ data: { pages: [[generateTaskListRow()]] } });
+    const component = await render(<TaskItems />);
+
+    // WHEN
+    await component.getByRole("button", { name: "State", exact: true }).click();
+    await component.getByRole("menuitem", { name: "Hide column" }).click();
+
+    // THEN
+    await expect
+      .element(component.getByRole("columnheader", { name: "State" }))
       .not.toBeInTheDocument();
   });
 

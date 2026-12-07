@@ -1,4 +1,4 @@
-import { Tooltip } from "@infrahub/ui";
+import { Button, Tooltip } from "@infrahub/ui";
 import { useAtomValue } from "jotai";
 import { InfoIcon } from "lucide-react";
 import { useLocation } from "react-router";
@@ -13,6 +13,12 @@ import { DataTable } from "@/shared/components/table/data-table";
 import { InfiniteScroll } from "@/shared/components/utils/infinite-scroll";
 
 import { branchesState } from "@/entities/branches/stores";
+import { ColumnsChecklist } from "@/entities/nodes/columns/ui/columns-editor";
+import { ColumnsPickerTrigger } from "@/entities/nodes/columns/ui/columns-picker";
+import {
+  type ColumnVisibility,
+  useCandidateColumnVisibility,
+} from "@/entities/nodes/columns/ui/hooks/use-column-visibility";
 import { ActiveFilterTags } from "@/entities/nodes/filters/ui/active-filter-tags";
 import { useFilters } from "@/entities/nodes/filters/ui/hooks/use-filters";
 import { FilterPicker } from "@/entities/nodes/object/ui/filters/filter-picker";
@@ -25,6 +31,7 @@ import {
   taskListGridTemplateColumns,
 } from "@/entities/tasks/ui/task-list-table/get-task-list-columns";
 import {
+  getTaskColumnCandidates,
   getTaskFieldSchemas,
   getTaskFilterDefinitions,
   TASK_FILTER_CONDITIONS,
@@ -34,7 +41,7 @@ import { useTaskListFilters } from "@/entities/tasks/ui/use-task-list-filters";
 const REFRESHED_QUERY_KEYS = [tasksQueryKeys.all];
 
 const HIDDEN_INTERNAL_RUNS_DETAILS =
-  "Scheduled flow runs and most other internal flow runs are hidden. Set Type to Internal to view them.";
+  "The runs of scheduled tasks and of most other internal tasks are hidden. Set Type to Internal or All to view them.";
 
 interface TaskItemsProps {
   relatedNodeId?: string;
@@ -48,6 +55,10 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
 
   const fields = getTaskFieldSchemas(branches.map((branch) => branch.name));
   const filterDefinitions = getTaskFilterDefinitions(fields);
+  const showRelatedNodes = !relatedNodeId;
+  const columns = useCandidateColumnVisibility(
+    getTaskColumnCandidates(fields, { showRelatedNodes })
+  );
 
   const getTaskUrl = (id: string) => {
     if (!relatedNodeId) {
@@ -67,6 +78,9 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
             queryKeys={REFRESHED_QUERY_KEYS}
           />
           <FilterSearchInput placeholder="Filter tasks..." />
+          <ColumnsPickerTrigger customizedColumnCount={columns.customizedColumnCount}>
+            <ColumnsChecklist columns={columns} />
+          </ColumnsPickerTrigger>
           <FilterPicker
             filterDefinitions={filterDefinitions.list}
             filterConditions={TASK_FILTER_CONDITIONS}
@@ -88,8 +102,10 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
         columns={getTaskListColumns({
           fields,
           getTaskUrl,
-          showRelatedNodes: !relatedNodeId,
+          showRelatedNodes,
+          hideColumn: columns.hideColumn,
         })}
+        columnVisibility={columns.columnVisibility}
         hasFilters={filters.length > 0}
       />
     </>
@@ -99,11 +115,17 @@ export function TaskItems({ relatedNodeId }: TaskItemsProps) {
 // With no type selected, the task request leaves out the runs that do not carry the Infrahub tag.
 function HiddenInternalRunsNote() {
   return (
-    <Tooltip message={HIDDEN_INTERNAL_RUNS_DETAILS} nonInteractiveTrigger>
-      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-foreground-muted text-sm">
-        <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
-        Most internal runs are hidden
-      </span>
+    <Tooltip message={HIDDEN_INTERNAL_RUNS_DETAILS}>
+      <Button
+        variant="ghost"
+        size="sm"
+        shape="square"
+        aria-label="Most internal runs are hidden"
+        isDisabledAndFocusable
+        className="shrink-0"
+      >
+        <InfoIcon />
+      </Button>
     </Tooltip>
   );
 }
@@ -111,10 +133,16 @@ function HiddenInternalRunsNote() {
 interface TaskListTableProps {
   requestFilters: ReturnType<typeof useTaskListFilters>["requestFilters"];
   columns: ReturnType<typeof getTaskListColumns>;
+  columnVisibility: ColumnVisibility["columnVisibility"];
   hasFilters: boolean;
 }
 
-function TaskListTable({ requestFilters, columns, hasFilters }: TaskListTableProps) {
+function TaskListTable({
+  requestFilters,
+  columns,
+  columnVisibility,
+  hasFilters,
+}: TaskListTableProps) {
   const {
     data,
     error,
@@ -155,6 +183,7 @@ function TaskListTable({ requestFilters, columns, hasFilters }: TaskListTablePro
     >
       <DataTable
         columns={columns}
+        columnVisibility={columnVisibility}
         data={tasks}
         getRowId={(task) => task.id}
         gridTemplateColumns={taskListGridTemplateColumns}

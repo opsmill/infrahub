@@ -38,8 +38,8 @@ cd frontend/app && pnpm test -- src/entities/tasks
 
 ## Scenario 3: scheduled-flow summary (User Story 2)
 
-1. Open the "Scheduled flows" tab (`/tasks/scheduled`).
-2. Expected: one row for each scheduled flow in the catalogue, each with a cron schedule, the latest run state and time, and failed and cancelled counts. The daily flows (`anonymous_telemetry_send`, `webhook-configure`) may show "No run yet" on a new stack.
+1. Open the "Scheduled tasks" tab (`/tasks/scheduled`).
+2. Expected: one row for each scheduled flow in the catalogue, each with its schedule in words next to its cron expression, the latest run state and time, and failed and cancelled counts. The daily flows (`anonymous_telemetry_send`, `webhook-configure`) may show "No run yet" on a new stack.
 3. Select the `clean-up-deadlocks` row. Expected: the run list is filtered to that flow and to the last 24 hours.
 
 ## Scenario 4: failed and cancelled runs are visible (edge case on cancelled runs)

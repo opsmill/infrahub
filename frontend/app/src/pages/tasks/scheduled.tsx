@@ -48,7 +48,7 @@ function ScheduledWorkflowsBody({
       <LoadFailedScreen
         message={
           <Col className="items-center gap-1 text-center">
-            <span>The scheduled flows could not be loaded.</span>
+            <span>The scheduled tasks could not be loaded.</span>
             <span>Try again. If the error stays, check that the task manager is running.</span>
             <span className="text-foreground-muted">{error?.message}</span>
           </Col>
@@ -62,15 +62,15 @@ function ScheduledWorkflowsBody({
     <>
       {data.length === 0 ? (
         <NoDataFound
-          title="No scheduled flows"
-          message="The task manager has no deployment for the scheduled flows. The API server creates the deployments when it starts, so restart the API server to create them."
+          title="No scheduled tasks"
+          message="The task manager has no schedule for the scheduled tasks. The API server creates the schedules when it starts, so restart the API server to create them."
         />
       ) : (
         <ScheduledWorkflowsTable workflows={data} windowHours={windowHours} />
       )}
       {isRefetchError && (
         <RetryNotice
-          message="The scheduled flows could not be refreshed."
+          message="The scheduled tasks could not be refreshed."
           isRetrying={isRefetching}
           onRetry={onRetry}
         />

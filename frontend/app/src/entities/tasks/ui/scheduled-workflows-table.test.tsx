@@ -42,7 +42,7 @@ describe("ScheduledWorkflowsTable", () => {
     await expect.element(component.getByText("No run yet")).toBeVisible();
   });
 
-  test("says a flow without an active schedule has no active schedule", async () => {
+  test("says a scheduled task without an active schedule has no active schedule", async () => {
     // GIVEN
     const workflow = generateWorkflow({ schedules: [] });
 
@@ -124,6 +124,19 @@ describe("ScheduledWorkflowsTable", () => {
     // THEN
     const latestRunLink = component.getByRole("link").nth(2);
     expect(latestRunLink.element().getAttribute("href")).toMatch(/\/tasks\/run-1$/);
+  });
+
+  test("says when a schedule runs, next to its cron expression", async () => {
+    // GIVEN
+    const workflow = generateWorkflow({ schedules: ["*/5 * * * *", "0 0 * * 1"] });
+
+    // WHEN
+    const component = await render(<ScheduledWorkflowsTable workflows={[workflow]} />);
+
+    // THEN
+    await expect.element(component.getByText("Every 5 minutes")).toBeVisible();
+    await expect.element(component.getByText("*/5 * * * *")).toBeVisible();
+    await expect.element(component.getByText("0 0 * * 1")).toBeVisible();
   });
 
   test("marks a paused schedule", async () => {

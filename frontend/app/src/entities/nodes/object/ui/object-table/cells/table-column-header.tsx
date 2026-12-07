@@ -62,6 +62,8 @@ export interface TableColumnHeaderProps {
   filterConditions?: FilterConditionSelectProps["filterConditions"];
   /** The request matches the whole value of an attribute, so its filter condition reads "is". */
   isExactMatch?: boolean;
+  /** For a table whose columns do not come from `schema`, which then cannot hide them itself. */
+  onHideColumn?: () => void;
 }
 
 export function TableColumnHeader({
@@ -72,6 +74,7 @@ export function TableColumnHeader({
   role,
   filterConditions,
   isExactMatch,
+  onHideColumn,
 }: TableColumnHeaderProps) {
   if (isDisabled) {
     return (
@@ -112,6 +115,7 @@ export function TableColumnHeader({
       role={role}
       filterConditions={filterConditions}
       isExactMatch={isExactMatch}
+      onHideColumn={onHideColumn}
     />
   );
 }
@@ -271,6 +275,7 @@ interface ColumnHeaderMenuProps {
   /** Narrows the conditions the filter entry offers, for a caller whose request cannot honour them all. */
   filterConditions?: FilterConditionSelectProps["filterConditions"];
   isExactMatch?: boolean;
+  onHideColumn?: () => void;
   activeSort?: Sort | null;
   sortItems?: React.ReactNode;
 }
@@ -282,6 +287,7 @@ function ColumnHeaderMenu({
   role,
   filterConditions,
   isExactMatch,
+  onHideColumn,
   activeSort = null,
   sortItems,
 }: ColumnHeaderMenuProps) {
@@ -355,6 +361,7 @@ function ColumnHeaderMenu({
               <span>Filter</span>
             </MenuItem>
             {schema ? <HideColumnMenuItem schema={schema} field={columnSchema.name} /> : null}
+            {!schema && onHideColumn ? <HideColumnMenuEntry onHide={onHideColumn} /> : null}
           </Menu>
         </Popover>
       </MenuTrigger>
@@ -405,10 +412,14 @@ function HideColumnMenuItem({ schema, field }: { schema: ModelSchema; field: str
 
   if (!supportsColumnVisibility) return null;
 
+  return <HideColumnMenuEntry onHide={() => hideColumn(field)} />;
+}
+
+function HideColumnMenuEntry({ onHide }: { onHide: () => void }) {
   return (
     <>
       <MenuSeparator />
-      <MenuItem textValue="Hide column" onAction={() => hideColumn(field)}>
+      <MenuItem textValue="Hide column" onAction={onHide}>
         <EyeOffIcon />
         <span>Hide column</span>
       </MenuItem>

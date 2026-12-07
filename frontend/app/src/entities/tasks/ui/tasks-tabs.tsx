@@ -14,7 +14,7 @@ export function TasksTabs() {
     <nav aria-label="Tabs">
       <Row className="gap-4 border-b px-4">
         <TaskListTab />
-        <LinkTab to={getScheduledWorkflowsUrl()}>Scheduled flows</LinkTab>
+        <LinkTab to={getScheduledWorkflowsUrl()}>Scheduled tasks</LinkTab>
       </Row>
     </nav>
   );

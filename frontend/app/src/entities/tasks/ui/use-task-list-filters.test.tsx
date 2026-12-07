@@ -48,6 +48,19 @@ describe("useTaskListFilters", () => {
     );
   });
 
+  test("requests every workflow type when the type is All", async () => {
+    // GIVEN
+    setUrlFilters([{ name: "workflow_type__value", value: "ALL" }]);
+
+    // WHEN
+    const component = await render(<Probe />);
+
+    // THEN
+    await expect
+      .element(component.getByTestId("request-filters"))
+      .toHaveTextContent(JSON.stringify({ workflowType: ["CORE", "USER", "INTERNAL"] }));
+  });
+
   test("leaves out a workflow type or a period limit that the api would reject", async () => {
     // GIVEN
     setUrlFilters([

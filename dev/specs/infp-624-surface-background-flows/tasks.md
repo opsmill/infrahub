@@ -105,7 +105,7 @@ description: "Task list for viewing internal and scheduled background flows in t
 
 ## Phase 4: User Story 2 - Review each scheduled flow in one summary (Priority: P1)
 
-**Goal**: A "Scheduled flows" tab shows one row for each scheduled flow, with its schedule, latest run, and failed and cancelled counts for the last 24 hours, and links to that flow's runs.
+**Goal**: A "Scheduled tasks" tab shows one row for each scheduled flow, with its schedule, latest run, and failed and cancelled counts for the last 24 hours, and links to that flow's runs.
 
 **Independent Test**: quickstart.md Scenarios 3 and 4. Open `/tasks/scheduled`, check one row for each scheduled flow, and select `clean-up-deadlocks` to view its runs from the last 24 hours.
 
@@ -138,7 +138,7 @@ description: "Task list for viewing internal and scheduled background flows in t
 - [X] T030 [US2] Create `frontend/app/src/entities/tasks/ui/scheduled-workflows-table.tsx`. It shows one row for each item, with name, schedule (cron text, plus "Paused" when `paused` is true), latest run state through `getStateBadge` and its time, failed count and cancelled count. Use the words "No run yet" when `latest_run` is null, and show `0`, not an empty cell, for zero counts. Make rows with `failed_count + cancelled_count > 0` visibly different, for example with the red badge style used for `FAILED`. Each row links, through `getTasksPageUrl` in `frontend/app/src/entities/tasks/ui/routing/task-urls.ts`, to the task list. The link sets three entries in the `filters` URL parameter: `workflow` = the name, `workflow_type` = `INTERNAL`, and `expected_start_after` = `window_start`. T016–T019 already read and send these filters.
 
   In `TaskItems` (`frontend/app/src/entities/tasks/ui/task-items.tsx`), when `workflow__value` or `expected_start_after__value` is set, show a line above the list. The line names the flow and the start of the period, for example "Runs of clean-up-deadlocks since 1 Dec 2026, 10:00". It has a "Clear" button that removes these two filters. Without it, the operator cannot see or remove these filters, because the filter form has no field for them.
-- [X] T031 [US2] Create the tabs layout `frontend/app/src/pages/tasks/layout.tsx`, with `LinkTab` tabs "Tasks" (`/tasks`) and "Scheduled flows" (`/tasks/scheduled`), following `frontend/app/src/pages/role-management/layout.tsx`. Create `frontend/app/src/pages/tasks/scheduled.tsx`, which renders `ScheduledWorkflowsTable` in a `Content.Card`, with loading, error and empty states
+- [X] T031 [US2] Create the tabs layout `frontend/app/src/pages/tasks/layout.tsx`, with `LinkTab` tabs "Tasks" (`/tasks`) and "Scheduled tasks" (`/tasks/scheduled`), following `frontend/app/src/pages/role-management/layout.tsx`. Create `frontend/app/src/pages/tasks/scheduled.tsx`, which renders `ScheduledWorkflowsTable` in a `Content.Card`, with loading, error and empty states
 - [X] T032 [US2] In `frontend/app/src/app/router.tsx`, put the `/tasks` index route and the new `scheduled` child route under the `pages/tasks/layout` layout. Keep `/tasks/:taskId` outside the layout and working as before, and check that `/tasks/scheduled` does not resolve to `:taskId`
 - [X] T033 [P] [US2] Add Vitest tests in `frontend/app/src/entities/tasks/ui/scheduled-workflows-table.test.tsx`:
   - "No run yet" is shown for a null `latest_run`;
@@ -168,12 +168,12 @@ description: "Task list for viewing internal and scheduled background flows in t
 ## Phase 6: Polish & Cross-Cutting Concerns
 
 - [X] T037 [P] Check the `parameters` of every internal flow in `backend/infrahub/workflows/catalogue.py` (the models they take) for secrets such as passwords or tokens, because the task list returns `parameters` (research R10). If one contains a secret, stop and report it before release
-- [X] T038 [P] Update `docs/docs/deploy-manage/run-observe/tasks.mdx`: the workflow type filter, the "Scheduled flows" tab, the 24-hour window, and the meaning of failed and cancelled counts (use the `opsmill-product:writing-infrahub-docs` skill), then run `uv run invoke docs.lint`
+- [X] T038 [P] Update `docs/docs/deploy-manage/run-observe/tasks.mdx`: the workflow type filter, the "Scheduled tasks" tab, the 24-hour window, and the meaning of failed and cancelled counts (use the `opsmill-product:writing-infrahub-docs` skill), then run `uv run invoke docs.lint`
 - [X] T039 [P] Update `dev/knowledge/backend/async-tasks.md`:
   - *INTERNAL Workflows*: internal runs can now be viewed with the workflow type filter;
   - *Tagging System*: the default task query still requires `infrahub.app`, and `add_tags` adds it at run time (research R2);
   - child flow runs have no workflow-type tag (research R12).
-- [X] T040 [P] Add the towncrier fragment `changelog/+background-flows-tasks-view.added.md` with the `creating-changelog-entries` skill. Describe the workflow type filter and the "Scheduled flows" tab in the Tasks view
+- [X] T040 [P] Add the towncrier fragment `changelog/+background-flows-tasks-view.added.md` with the `creating-changelog-entries` skill. Describe the workflow type filter and the "Scheduled tasks" tab in the Tasks view
 - [X] T041 Run `uv run invoke format`, `uv run invoke lint`, `cd frontend && pnpm biome:fix` and `uv run invoke docs.validate`, and fix any finding
 - [ ] T042 Run quickstart.md Scenarios 1 to 5 on a local stack (`uv run invoke dev.start`), and record the result of each scenario
 

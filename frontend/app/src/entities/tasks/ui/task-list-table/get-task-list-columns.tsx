@@ -27,20 +27,22 @@ type TaskListRow = Awaited<ReturnType<typeof getTaskList>>[number];
 
 const columnHelper = createColumnHelper<TaskListRow>();
 
-// The title gets the free width because it is the column a user reads to tell tasks apart.
+// Like the object lists, every column is capped and the last one takes the free width.
 export const taskListGridTemplateColumns = (columnCount: number) =>
-  `minmax(16rem, 1fr) repeat(${columnCount - 1}, fit-content(${COLUMN_MAX_WIDTH}))`;
+  columnCount <= 1 ? "1fr" : `repeat(${columnCount - 1}, fit-content(${COLUMN_MAX_WIDTH})) 1fr`;
 
 interface GetTaskListColumnsParams {
   fields: TaskFieldSchemas;
   getTaskUrl: (taskId: string) => string;
   showRelatedNodes: boolean;
+  hideColumn: (fieldName: string) => void;
 }
 
 export function getTaskListColumns({
   fields,
   getTaskUrl,
   showRelatedNodes,
+  hideColumn,
 }: GetTaskListColumnsParams): Array<ColumnDef<TaskListRow>> {
   return [
     columnHelper.display({
@@ -50,7 +52,7 @@ export function getTaskListColumns({
     }),
     columnHelper.display({
       id: "branch",
-      header: () => <TaskColumnHeader columnSchema={fields.branch} />,
+      header: () => <TaskColumnHeader columnSchema={fields.branch} hideColumn={hideColumn} />,
       cell: ({ row }) => (
         <TableCell role="cell">
           <span className="truncate">{row.original.branch}</span>
@@ -59,7 +61,7 @@ export function getTaskListColumns({
     }),
     columnHelper.display({
       id: "state",
-      header: () => <TaskColumnHeader columnSchema={fields.state} />,
+      header: () => <TaskColumnHeader columnSchema={fields.state} hideColumn={hideColumn} />,
       cell: ({ row }) => (
         <TableCell role="cell">
           {row.original.state ? getStateBadge[row.original.state] : null}
@@ -70,19 +72,27 @@ export function getTaskListColumns({
       ? [
           columnHelper.display({
             id: "related_nodes",
-            header: () => <TaskColumnHeader columnSchema={fields.related_nodes} isDisabled />,
+            header: () => (
+              <TaskColumnHeader
+                columnSchema={fields.related_nodes}
+                hideColumn={hideColumn}
+                isDisabled
+              />
+            ),
             cell: ({ row }) => <RelatedNodesCell task={row.original} />,
           }),
         ]
       : []),
     columnHelper.display({
       id: "progress",
-      header: () => <TaskColumnHeader columnSchema={fields.progress} isDisabled />,
+      header: () => (
+        <TaskColumnHeader columnSchema={fields.progress} hideColumn={hideColumn} isDisabled />
+      ),
       cell: ({ row }) => <TableCell role="cell">{row.original.progress}</TableCell>,
     }),
     columnHelper.display({
       id: "workflow",
-      header: () => <TaskColumnHeader columnSchema={fields.workflow} />,
+      header: () => <TaskColumnHeader columnSchema={fields.workflow} hideColumn={hideColumn} />,
       cell: ({ row }) => (
         <TableCell role="cell">
           <span className="truncate">{row.original.workflow}</span>
@@ -91,7 +101,9 @@ export function getTaskListColumns({
     }),
     columnHelper.display({
       id: "workflow_type",
-      header: () => <TaskColumnHeader columnSchema={fields.workflow_type} />,
+      header: () => (
+        <TaskColumnHeader columnSchema={fields.workflow_type} hideColumn={hideColumn} />
+      ),
       cell: ({ row }) => (
         <TableCell role="cell">
           {row.original.workflow_type ? WORKFLOW_TYPE_LABELS[row.original.workflow_type] : null}
@@ -100,7 +112,9 @@ export function getTaskListColumns({
     }),
     columnHelper.display({
       id: "updated_at",
-      header: () => <TaskColumnHeader columnSchema={fields.updated_at} isDisabled />,
+      header: () => (
+        <TaskColumnHeader columnSchema={fields.updated_at} hideColumn={hideColumn} isDisabled />
+      ),
       cell: ({ row }) => (
         <TableCell role="cell">
           <DateDisplay date={row.original.updated_at} />
@@ -139,17 +153,19 @@ function TaskTitleCell({ task, href }: { task: TaskListRow; href: string }) {
 
 interface TaskColumnHeaderProps {
   columnSchema: AttributeSchema;
+  hideColumn: (fieldName: string) => void;
   /** For a column the task request cannot filter on. */
   isDisabled?: boolean;
 }
 
-function TaskColumnHeader({ columnSchema, isDisabled }: TaskColumnHeaderProps) {
+function TaskColumnHeader({ columnSchema, hideColumn, isDisabled }: TaskColumnHeaderProps) {
   return (
     <TableColumnHeader
       columnSchema={columnSchema}
       filterConditions={TASK_FILTER_CONDITIONS}
       isExactMatch
       isDisabled={isDisabled}
+      onHideColumn={() => hideColumn(columnSchema.name)}
       role="columnheader"
     />
   );

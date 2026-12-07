@@ -7,7 +7,7 @@
 ## Scope
 
 Verify that an operator can find Infrahub's internal and scheduled background flows in the Tasks
-view: the **Type** filter of the task list, the **Scheduled flows** tab, the drill-down from a
+view: the **Type** filter of the task list, the **Scheduled tasks** tab, the drill-down from a
 scheduled flow to its runs of the last 24 hours, and the visible failed and cancelled runs. Also
 verify that the task list with no filter shows the same tasks as before, and that the new task
 list (infinite scroll, column filters, filter tags) works. Out of scope: changing a schedule or a
@@ -41,8 +41,9 @@ default task list has a "Create branch" task.
 **Steps**:
 
 - [ ] Open `/tasks` with no filter.
-- [ ] Observe: the "Create branch" task appears with the type "Core", and **Most internal runs
-  are hidden** appears next to **Filter**. Its tooltip says to set Type to Internal.
+- [ ] Observe: the "Create branch" task appears with the type "Core", and an info icon appears
+  next to **Filter**. Its tooltip says that most internal runs are hidden and to set Type to
+  Internal or All.
 - [ ] Confirm: no run of `git_repositories_sync`, `clean-up-deadlocks` or another scheduled flow
   appears, and the count on the **Tasks** tab matches the number of rows.
 
@@ -75,8 +76,9 @@ work, and the details and logs of an internal run open.
 
 **Steps**:
 
-- [ ] Open the **Scheduled flows** tab of the Tasks page.
-- [ ] Observe: one row for each scheduled flow, with **Schedule** (a cron expression),
+- [ ] Open the **Scheduled tasks** tab of the Tasks page.
+- [ ] Observe: one row for each scheduled task, with **Schedule** (in words, such as "Every 5
+  minutes", next to its cron expression),
   **Latest run**, **Latest run time**, **Failed (24h)** and **Cancelled (24h)**. Daily flows
   (`anonymous_telemetry_send`, `webhook-configure`) can show "No run yet" on a new stack.
 - [ ] Select the `clean-up-deadlocks` row.
@@ -99,7 +101,7 @@ runs of the last 24 hours, with tags that can be edited or removed one by one.
   (`dev/specs/infp-624-surface-background-flows/quickstart.md`) into the server container with
   `docker cp`, and run it with `docker exec <server container> python <script path>`. It creates
   3 cancelled runs and 1 failed run of `git_repositories_sync` in the last hour.
-- [ ] Open, or refresh, the **Scheduled flows** tab.
+- [ ] Open, or refresh, the **Scheduled tasks** tab.
 - [ ] Observe: the `git_repositories_sync` row shows **Failed (24h)** 1 and **Cancelled (24h)** 3
   in red badges. Its **Latest run** stays `COMPLETED`.
 - [ ] Select the row, then add the **State** filter **CANCELLED** from **Filter**.
