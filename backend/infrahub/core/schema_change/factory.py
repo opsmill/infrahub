@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
@@ -8,9 +9,12 @@ from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
+from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
+from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.schema_change.recorder import SchemaChangeRecorder
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
@@ -44,6 +48,26 @@ def build_schema_replay_planner() -> SchemaReplayPlanner:
 
 def build_schema_change_repository(db: InfrahubDatabase) -> SchemaChangeRepository:
     return SchemaChangeRepository(db=db, serializer=SchemaChangeRecordSerializer())
+
+
+def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_name: str) -> SchemaChangeVersionResolver:
+    return SchemaChangeVersionResolver(
+        repository=build_schema_change_repository(db=db), default_branch_name=default_branch_name
+    )
+
+
+def build_rebase_schema_change_updater(default_branch_name: str) -> RebaseSchemaChangeUpdater:
+    return RebaseSchemaChangeUpdater(
+        records_for_session=build_schema_change_repository,
+        version_resolver_for_session=partial(
+            build_schema_change_version_resolver, default_branch_name=default_branch_name
+        ),
+        name_mover=SchemaOperationNameMover(),
+        lineage_builder=SchemaNameLineageBuilder(),
+        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
+        default_branch_name=default_branch_name,
+        records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
+    )
 
 
 def build_schema_change_history_reader(db: InfrahubDatabase) -> SchemaChangeHistoryReader:

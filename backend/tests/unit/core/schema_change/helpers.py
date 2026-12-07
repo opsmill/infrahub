@@ -30,7 +30,9 @@ from infrahub.core.schema.derived_kinds import get_object_template_kind, get_pro
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
+from infrahub.core.schema_change.repository import AppliedSchemaChanges
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.database import InfrahubDatabase, InfrahubDatabaseMode
@@ -52,7 +54,12 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion, CreatedSchemaChange
+    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
+    from infrahub.core.schema_change.repository import (
+        AppliedSchemaChangeRange,
+        AppliedSchemaChangeVersion,
+        CreatedSchemaChange,
+    )
     from infrahub.core.timestamp import Timestamp
 
 TAG_STATUS_ATTRIBUTE = "status"
@@ -730,6 +737,113 @@ class FailingSchemaChangeRepository(RecordingSchemaChangeRepository):
     async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
         await super().mark_failed(schema_change_id=schema_change_id, step_id=step_id, error=error, user_id=user_id)
         raise DatabaseError(message=FAILING_STORE_ERROR)
+
+
+LIST_APPLIED_SCHEMA_CHANGES = "list_applied_schema_changes"
+MOVE_OPERATION_NAMES = "move_operation_names"
+REPLACE_WITH_UPGRADE_SCHEMA_CHANGE = "replace_with_upgrade_schema_change"
+
+
+class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
+    """A store of the records of a rebase that records each call and returns the applied schema changes it was given.
+
+    A branch that was given no schema change has none and no highest version. The highest version of a branch is
+    the one of its last schema change given, whatever the range read.
+    """
+
+    def __init__(self, applied: Mapping[str, Sequence[StoredSchemaChange]] | None = None) -> None:
+        self.applied = {branch: tuple(schema_changes) for branch, schema_changes in (applied or {}).items()}
+        self.calls: list[SchemaChangeRepositoryCall] = []
+
+    @override
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]:
+        self._record(LIST_APPLIED_SCHEMA_CHANGES, ranges=list(ranges))
+        return {
+            applied_range.branch: AppliedSchemaChanges(
+                schema_changes=self.applied.get(applied_range.branch, ()),
+                highest_version=max(
+                    (schema_change.version for schema_change in self.applied.get(applied_range.branch, ())),
+                    default=None,
+                ),
+            )
+            for applied_range in ranges
+        }
+
+    @override
+    async def move_operation_names(
+        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    ) -> None:
+        self._record(
+            MOVE_OPERATION_NAMES,
+            branch=branch,
+            operations_by_schema_change={
+                schema_change_id: list(operations)
+                for schema_change_id, operations in operations_by_schema_change.items()
+            },
+        )
+
+    @override
+    async def replace_with_upgrade_schema_change(
+        self,
+        *,
+        branch: str,
+        operation_groups: Sequence[Sequence[SchemaOperation]],
+        version: int,
+        parent_id: str | None,
+        at: Timestamp,
+    ) -> list[str]:
+        self._record(
+            REPLACE_WITH_UPGRADE_SCHEMA_CHANGE,
+            branch=branch,
+            operation_groups=[list(operations) for operations in operation_groups],
+            version=version,
+            parent_id=parent_id,
+            at=at,
+        )
+        return [f"upgrade-schema-change-{position}" for position, _ in enumerate(operation_groups)]
+
+    def _record(self, method: str, **arguments: object) -> None:
+        self.calls.append(SchemaChangeRepositoryCall(method=method, arguments=arguments))
+
+
+class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
+    """A store of the records of a rebase that records each call, and raises a database error from its two writes."""
+
+    @override
+    async def move_operation_names(
+        self, *, branch: str, operations_by_schema_change: Mapping[str, Sequence[SchemaOperation]]
+    ) -> None:
+        await super().move_operation_names(branch=branch, operations_by_schema_change=operations_by_schema_change)
+        raise DatabaseError(message=FAILING_STORE_ERROR)
+
+    @override
+    async def replace_with_upgrade_schema_change(
+        self,
+        *,
+        branch: str,
+        operation_groups: Sequence[Sequence[SchemaOperation]],
+        version: int,
+        parent_id: str | None,
+        at: Timestamp,
+    ) -> list[str]:
+        await super().replace_with_upgrade_schema_change(
+            branch=branch, operation_groups=operation_groups, version=version, parent_id=parent_id, at=at
+        )
+        raise DatabaseError(message=FAILING_STORE_ERROR)
+
+
+@dataclass
+class RecordingSchemaLoader:
+    """Returns one schema each time it is awaited, and counts the calls."""
+
+    schema: SchemaBranch
+    nbr_calls: int = 0
+
+    async def __call__(self) -> SchemaBranch:
+        self.nbr_calls += 1
+        return self.schema
 
 
 TRANSIENT_ERROR = "Deadlock detected while trying to acquire locks"

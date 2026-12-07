@@ -1,17 +1,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
+from infrahub.api.schema import build_candidate_from_submitted_schemas
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.registry import registry
+from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
+from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
+from infrahub.core.schema_change.enums import SchemaChangeSource
+from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.schema_change import SEEDED_SUMMARY
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
 
 SEEDED_RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
@@ -484,3 +493,33 @@ async def set_schema_change_status(*, db: InfrahubDatabase, schema_change_id: st
         name="test_schema_change_set_status",
     )
     assert len(results) == 1, f"The schema change {schema_change_id} is not stored"
+
+
+async def load_schema_file(*, db: InfrahubDatabase, branch: Branch, schema_file: dict[str, Any]) -> None:
+    """Load a schema file on a branch in this process as a schema load does: it saves the schema, runs the migrations and stores a schema change."""
+    branch_schema = registry.schema.get_schema_branch(name=branch.name)
+    submitted = await build_candidate_from_submitted_schemas(
+        db=db,
+        candidate_builder=build_schema_candidate_builder(),
+        branch_schema=branch_schema,
+        default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
+        schemas=[SchemaRoot(**schema_file)],
+    )
+    coordinator = SchemaUpdateCoordinator(
+        db=db,
+        schema_manager=registry.schema,
+        rollbacker=GraphRollbacker(db=db),
+        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+    )
+    runner = build_schema_change_application_runner(
+        db=db, executor=coordinator, default_branch_name=registry.default_branch
+    )
+    await runner.run(
+        branch=branch,
+        origin_schema=branch_schema.duplicate(),
+        candidate=submitted.candidate,
+        at=Timestamp(),
+        user_id=SYSTEM_USER_ID,
+        source=SchemaChangeSource.USER,
+        migrations_run=DirectMigrations(),
+    )

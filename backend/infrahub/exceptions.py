@@ -653,6 +653,10 @@ class ValidationError(Error):
         super().__init__(self.message)
 
 
+class RebaseSchemaChangeRecordsError(ValidationError):
+    """A rebase could not build the schema changes of its branch from the schema of the branch, or write its records."""
+
+
 class DiffError(Error):
     HTTP_CODE = 400
 
