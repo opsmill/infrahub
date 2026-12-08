@@ -280,17 +280,6 @@ class NodeCreateAllQuery(NodeQuery):
             "from_user_id": self.user_id,
         }
 
-        # A number pool's reservation record lives on the global branch.
-        global_branch = registry.get_global_branch()
-        self.params["pool_rel_prop"] = {
-            "branch": global_branch.name,
-            "branch_level": global_branch.hierarchy_level,
-            "status": RelationshipStatus.ACTIVE.value,
-            "from": at.to_string(),
-            "from_user_id": self.user_id,
-            "identifier": self.node.id,
-        }
-
         # set all the property strings that we reuse
         # include the create/updated_at/by metadata if on default or global branch
         attr_edge_prop_str = "{ branch: attr.branch, branch_level: attr.branch_level, status: attr.status, from: $at, from_user_id: $user_id }"
@@ -304,7 +293,24 @@ class NodeCreateAllQuery(NodeQuery):
             "{ branch: rel.branch, branch_level: rel.branch_level, "
             "status: rel.status, hierarchy: rel.hierarchical, from: $at, from_user_id: $user_id }"
         )
-        pool_reservation_subquery = """
+        has_pool_reservation = any(
+            attr.pool_prop for attr in attributes + attributes_indexed + attributes_iphost + attributes_ipnetwork
+        )
+        # The index hint of this step warns when the uuid index does not exist yet, as when a new database loads its
+        # first data, so a node without a pool reservation leaves the step out.
+        pool_reservation_subquery = ""
+        if has_pool_reservation:
+            # A number pool's reservation record lives on the global branch.
+            global_branch = registry.get_global_branch()
+            self.params["pool_rel_prop"] = {
+                "branch": global_branch.name,
+                "branch_level": global_branch.hierarchy_level,
+                "status": RelationshipStatus.ACTIVE.value,
+                "from": at.to_string(),
+                "from_user_id": self.user_id,
+                "identifier": self.node.id,
+            }
+            pool_reservation_subquery = """
             WITH *
             CALL (a, attr) {
                 UNWIND attr.pool_prop AS prop
