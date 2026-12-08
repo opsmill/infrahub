@@ -87,6 +87,7 @@ async def test_diff_and_merge_with_default_values_migrated_node_kind_and_migrate
         ]
     )
     registry.schema.register_schema(schema=root_with_another_generic, branch=default_branch.name)
+    # The test renames a kind by the ID of its stored schema and reloads the schema from the database itself, so the whole schema is stored.
     await store_default_branch_schema(db=db, default_branch=default_branch)
 
     # initial data

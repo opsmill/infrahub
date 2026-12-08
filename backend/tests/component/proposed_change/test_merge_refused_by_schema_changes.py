@@ -31,9 +31,9 @@ from tests.component.core.merge.helpers import (
     WIDGET_COLOR,
     WIDGET_KIND,
     WIDGET_NAME,
-    store_default_branch_schema,
     widget_file,
 )
+from tests.component.core.merge.memory_kinds_schema_reader import stored_schema_with_memory_kinds
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.component import build_worker_component
 from tests.helpers.db_query_failer import DatabaseErrorQueryInfrahubDatabase
@@ -156,7 +156,8 @@ async def _merge_proposed_change(
 ) -> MergeAttempt:
     """Run the merge of a proposed change with the components of a merge.
 
-    The workflows that the merge submits are held and none of them runs.
+    The workflows that the merge submits are held and none of them runs. The merge reads the stored schema with the
+    kinds that the test holds in memory only.
     """
     proposed_change = await NodeManager.get_one(
         db=db, id=proposed_change_id, kind=CoreProposedChange, raise_on_error=True
@@ -178,6 +179,7 @@ async def _merge_proposed_change(
         override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
         override_workflow(workflow, dependency_provider=dependency_provider),
         workflow.hold(),
+        stored_schema_with_memory_kinds(),
     ):
         state = await merge_proposed_change(
             proposed_change_id=proposed_change_id,
@@ -215,7 +217,6 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
         register_core_models_schema_scope_class: SchemaBranch,
     ) -> WidgetBranches:
         default_branch = default_branch_scope_class
-        await store_default_branch_schema(db=db, default_branch=default_branch)
         await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([WIDGET_NAME]))
         await _create_widget(db=db, branch=default_branch, name="sprocket")
 

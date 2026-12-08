@@ -107,6 +107,7 @@ async def test_source_branch_migration(
     car_driver_main = await create_car_with_driver(
         db=db, branch=default_branch, owner=person_john_main, driver=person_jane_main
     )
+    # The test renames a kind by the ID of its stored schema and reloads the schema from the database itself, so the whole schema is stored.
     await store_default_branch_schema(db=db, default_branch=default_branch)
     branch = await create_branch(db=db, branch_name="matrix-src-migration")
 
