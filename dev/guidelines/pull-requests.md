@@ -81,7 +81,8 @@ never writes it.
 ### Checklist
 
 Tick a box only when the item is done or does not apply. The checklist holds what the reviewer
-cannot check from the diff or from CI.
+cannot check from the diff or from CI. Only the human author ticks "I have reviewed AI generated
+content": an agent leaves it unticked.
 
 ## Diagrams
 

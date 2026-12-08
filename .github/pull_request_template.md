@@ -63,3 +63,4 @@ and the questions you could not settle yourself.
 - [ ] Changelog fragment added, or the change is not visible to users
 - [ ] External docs updated, or not needed
 - [ ] Internal docs (`dev/`, `AGENTS.md`, `.agents/`) updated, or not needed
+- [ ] I have reviewed AI generated content
