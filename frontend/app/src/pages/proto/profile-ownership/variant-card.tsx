@@ -98,11 +98,22 @@ export function ShadedArea({ isOpen, children }: { isOpen: boolean; children: Re
 }
 
 /** The rows under a field's input while its advanced settings are open. */
-export function AdvancedRows({ id, children }: { id: string; children: React.ReactNode }) {
+export function AdvancedRows({
+  id,
+  className,
+  children,
+}: {
+  id: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div
       id={id}
-      className="motion-safe:fade-in-0 mt-2 flex flex-col border-border border-t pt-1.5 motion-safe:animate-in motion-safe:duration-150"
+      className={classNames(
+        "motion-safe:fade-in-0 mt-2 flex flex-col border-border border-t pt-1.5 motion-safe:animate-in motion-safe:duration-150",
+        className
+      )}
     >
       {children}
     </div>
@@ -936,7 +947,16 @@ function KebabFieldCard({
       )}
 
       {isOpen && (
-        <AdvancedRows id={panelId}>
+        <AdvancedRows
+          id={panelId}
+          className={classNames(
+            // Rows span the field's full width, 8px in from the grey area; labels start where the input's text starts.
+            withUnderlay &&
+              (hasPool
+                ? "[&_button]:mx-0 [&_button]:pr-2.25 [&_button]:pl-5.5"
+                : "[&_button]:mx-0 [&_button]:px-2.25")
+          )}
+        >
           <QuietPicker field={field} kind="owners" />
           <QuietPicker field={field} kind="sources" />
         </AdvancedRows>

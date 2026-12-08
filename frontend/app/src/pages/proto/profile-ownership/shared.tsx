@@ -397,7 +397,7 @@ export function QuietRow({
         <LineagePicker kind={kind} value={value} onChange={onChange} stateOptions={stateOptions}>
           <AriaButton
             aria-label={ariaLabel}
-            className="-mx-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo"
+            className="-mx-1 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo"
           >
             <span className={classNames("shrink-0 text-foreground-muted", labelClassName)}>
               {label}
