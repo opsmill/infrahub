@@ -47,6 +47,18 @@ describe("NodeLabel", () => {
     expect(getNodeLabelFromApi).not.toHaveBeenCalled();
   });
 
+  test("shows the node id when the query returns no node", async () => {
+    // GIVEN
+    mockEmptyLabel();
+
+    // WHEN
+    const component = await render(<NodeLabel id={NODE_ID} kind="CoreAccount" />);
+
+    // THEN
+    await expect.element(component.getByText(NODE_ID)).toBeVisible();
+    expect(getNodeLabelFromApi).toHaveBeenCalledTimes(1);
+  });
+
   test("queries an existing branch as given", async () => {
     // GIVEN
     setBranchList(["main", EXISTING_BRANCH]);

@@ -23,9 +23,12 @@ export const NodeLabel = ({ id, kind = NODE_OBJECT, branch, className }: NodeLab
     return <div className="italic">No id provided</div>;
   }
 
-  if (error || !data) {
+  // The data is an empty object when the query returns no node, e.g. for a deleted account.
+  const label = error ? null : getNodeLabel(data);
+
+  if (!label) {
     return <div className={classNames("italic", className)}>{id}</div>;
   }
 
-  return <div className={classNames("contents", className)}>{getNodeLabel(data)}</div>;
+  return <div className={classNames("contents", className)}>{label}</div>;
 };
