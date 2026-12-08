@@ -1323,8 +1323,6 @@ class IPPrefixReconcileQuery(Query):
         self.params["namespace_id"] = self.namespace_id
         self.params["ip_prefix_kind"] = InfrahubKind.IPPREFIX
         self.params["ip_address_kind"] = InfrahubKind.IPADDRESS
-        self.params["ip_prefix_attribute_kind"] = PREFIX_ATTRIBUTE_LABEL
-        self.params["ip_address_attribute_kind"] = ADDRESS_ATTRIBUTE_LABEL
 
         if isinstance(self.ip_value, IPAddressType):
             is_address = True
