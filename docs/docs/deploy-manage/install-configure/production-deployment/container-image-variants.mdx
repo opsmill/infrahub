@@ -88,7 +88,7 @@ Each stable release publishes the full version, its major and minor version, and
 
 The package manager and the Python layout differ from the Debian image. Apply the following changes to a Dockerfile that extends the hardened image.
 
-### Install OS packages
+### Install system packages
 
 Use `apk`, and search with `apk search cmd:` when you know a command but not the package that provides it:
 
@@ -142,7 +142,7 @@ Configure a private CA through a bundle file, as described in [Trust a private C
 
 ### Python hashes
 
-The hardened image's Python cannot compute `ripemd160`, `sm3`, `md5-sha1`, or `sha512_224`. Infrahub and its dependencies do not use them, so this affects only custom generators or transforms that call those algorithms.
+The hardened image's Python cannot compute `ripemd160`, `sm3`, `md5-sha1`, or `sha512_224`. Infrahub and its dependencies do not use them, so this affects only custom Generators or Transformations that call those algorithms.
 
 ### Kernel
 
