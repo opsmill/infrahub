@@ -11,14 +11,18 @@ import { ObjectItemsHeader } from "@/entities/nodes/object/ui/object-items-heade
 import { ObjectsManager } from "@/entities/nodes/object/ui/objects-manager";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { PROFILE_KIND, type VariantProps } from "./shared";
+import { FormKindContext, PROFILE_KIND, TEMPLATE_KIND, type VariantProps } from "./shared";
 import { VariantDeviceMetadata } from "./variant-start";
 
 const VARIANTS: Array<{
   name: string;
+  kind: string;
   Component: (props: VariantProps) => React.ReactNode;
   width?: number;
-}> = [{ name: "Device metadata", Component: VariantDeviceMetadata }];
+}> = [
+  { name: "Profile", kind: PROFILE_KIND, Component: VariantDeviceMetadata },
+  { name: "Template", kind: TEMPLATE_KIND, Component: VariantDeviceMetadata },
+];
 
 const PICKER_CSS = `
 .proto-picker {
@@ -148,7 +152,6 @@ function Picker({ current, onChange }: { current: number; onChange: (i: number) 
 function ProfileOwnershipProto() {
   const [current, setCurrent] = React.useState(initialIndex);
   const [isOpen, setIsOpen] = React.useState(true);
-  const { schema } = useSchema(PROFILE_KIND, { throwIfNotFound: true });
 
   const select = (i: number) => {
     if (i < 0 || i >= VARIANTS.length) return;
@@ -181,6 +184,7 @@ function ProfileOwnershipProto() {
 
   const variant = VARIANTS[current] ?? VARIANTS[0]!;
   const Variant = variant.Component;
+  const { schema } = useSchema(variant.kind, { throwIfNotFound: true });
 
   return (
     <>
@@ -200,20 +204,22 @@ function ProfileOwnershipProto() {
           title={`Create ${schema.label}`}
           subtitle={schema.description}
         />
-        <Variant
-          key={current}
-          onCancel={() => setIsOpen(false)}
-          onSaved={() => {
-            setIsOpen(false);
-            toast(
-              <Alert
-                type={ALERT_TYPES.SUCCESS}
-                message="Prototype: nothing is sent to the server."
-              />,
-              { toastId: "proto-profile-ownership" }
-            );
-          }}
-        />
+        <FormKindContext value={variant.kind}>
+          <Variant
+            key={current}
+            onCancel={() => setIsOpen(false)}
+            onSaved={() => {
+              setIsOpen(false);
+              toast(
+                <Alert
+                  type={ALERT_TYPES.SUCCESS}
+                  message="Prototype: nothing is sent to the server."
+                />,
+                { toastId: "proto-profile-ownership" }
+              );
+            }}
+          />
+        </FormKindContext>
       </Sheet>
 
       {!isOpen && (
@@ -222,7 +228,7 @@ function ProfileOwnershipProto() {
           className="fixed right-6 bottom-6 rounded-md bg-foreground px-3 py-2 text-background text-sm"
           onClick={() => setIsOpen(true)}
         >
-          Open the profile form again
+          Open the form again
         </button>
       )}
 

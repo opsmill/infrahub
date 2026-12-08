@@ -1,7 +1,7 @@
 import { Autocomplete, Button, ListBox, ListBoxItem, Popover, PopoverTrigger } from "@infrahub/ui";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
-import type React from "react";
+import React from "react";
 import {
   Button as AriaButton,
   Header,
@@ -25,7 +25,12 @@ import { getSchema } from "@/entities/schema/domain/use-cases/get-schema";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 export const PROFILE_KIND = "ProfileInfraDevice";
-const PROFILE_SETTINGS = ["profile_name", "profile_priority"];
+export const TEMPLATE_KIND = "TemplateInfraDevice";
+/** The profile's or template's own settings; every other field is a value it gives to the devices. */
+const OWN_SETTINGS = ["profile_name", "profile_priority", "template_name"];
+
+/** The kind the form creates: the device profile or the device template. */
+export const FormKindContext = React.createContext(PROFILE_KIND);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Model
@@ -65,7 +70,7 @@ export const DEVICE_STATES: Record<LineageKind, StateOption[]> = {
 export const useProfileOwnershipForm = () => useForm<FieldValues>();
 
 export function useProfileFields() {
-  const { schema } = useSchema(PROFILE_KIND);
+  const { schema } = useSchema(React.use(FormKindContext));
   const auth = useAuth();
   const { currentBranch } = useCurrentBranch();
 
@@ -75,8 +80,8 @@ export function useProfileFields() {
 
   return {
     schema,
-    settings: fields.filter((field) => PROFILE_SETTINGS.includes(field.name)),
-    values: fields.filter((field) => !PROFILE_SETTINGS.includes(field.name)),
+    settings: fields.filter((field) => OWN_SETTINGS.includes(field.name)),
+    values: fields.filter((field) => !OWN_SETTINGS.includes(field.name)),
   };
 }
 
@@ -361,15 +366,19 @@ export function QuietPicker({
 
 /** Name and priority on one row, inputs aligned at the bottom whatever each label holds. */
 export function ProfileSettingsRow({ settings }: { settings: DynamicFieldProps[] }) {
-  const name = settings.find((field) => field.name === "profile_name");
+  const name = settings.find(
+    (field) => field.name === "profile_name" || field.name === "template_name"
+  );
   const priority = settings.find((field) => field.name === "profile_priority");
 
   return (
     <div className="flex items-end gap-3">
       <div className="min-w-0 flex-1">{name && <DynamicField {...name} />}</div>
-      <div className="w-28 shrink-0">
-        {priority && <DynamicField {...priority} label="Priority" />}
-      </div>
+      {priority && (
+        <div className="w-28 shrink-0">
+          <DynamicField {...priority} label="Priority" />
+        </div>
+      )}
     </div>
   );
 }
