@@ -34,13 +34,16 @@ from .shared import (
     load_kinds,
     merge_refusal,
     read_merge_application,
+    relationship_names,
     store_default_branch_schema,
     stored_attribute_names,
     stored_branch_status,
+    stored_relationship_identifiers,
     with_attribute,
     with_attribute_property,
     with_relationship,
     with_renamed_attribute,
+    with_renamed_relationship,
     without_attribute,
     without_relationship,
 )
@@ -1084,3 +1087,247 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert [peer.id for peer in renault.contacts.peers] == []
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+
+    async def test_two_relationships_that_each_branch_renamed_to_one_name_are_refused_before_any_write(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        service: InfrahubServices,
+        default_branch_dataset: DefaultBranchDataset,
+    ) -> None:
+        john_id = default_branch_dataset.person_ids["john"]
+        megane_id = default_branch_dataset.car_ids["megane"]
+        tag = with_relationship(
+            with_relationship(
+                kind_with("Tag"), name="cars", kind="Generic", optional=True, peer=CAR_KIND, cardinality="many"
+            ),
+            name="persons",
+            kind="Generic",
+            optional=True,
+            peer=PERSON_KIND,
+            cardinality="many",
+        )
+        tag_id = await create_node(client, TAG_KIND, label="shared", cars=[megane_id], persons=[john_id])
+        branch = await client.branch.create(branch_name="two-relationships-one-name")
+        await load_kinds(
+            client,
+            with_renamed_relationship(tag, branch_name=branch.name, name="cars", new_name="items"),
+            branch_name=branch.name,
+        )
+        await load_kinds(
+            client,
+            with_renamed_relationship(tag, branch_name=registry.default_branch, name="persons", new_name="items"),
+            branch_name=registry.default_branch,
+        )
+
+        messages = await merge_refusal(client, branch.name)
+
+        refusal = (
+            "Schema change 'testingtag_persons_update' (version 17): The branch renamed the relationship 'cars' of "
+            "TestingTag to 'items', and the default branch renamed the relationship 'persons' of TestingTag to "
+            "'items'. Make the branch's changes again on a new branch without the rename.\n"
+            "Schema change 'testingtag_cars_update' (version 17): The branch renamed the relationship 'cars' of "
+            "TestingTag to 'items', and the default branch renamed the relationship 'persons' of TestingTag to "
+            "'items'. Make the branch's changes again on a new branch without the rename."
+        )
+        assert messages == [refusal]
+        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
+            status="REFUSED",
+            steps=[
+                MergeStep(
+                    direction="DEFAULT_ON_BRANCH",
+                    status="NOT_REACHED",
+                    schema_change="main:00017_testingtag_persons_update",
+                    operations=["ELEMENT_PROPERTY TestingTag.persons.name"],
+                ),
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="NOT_REACHED",
+                    schema_change="two-relationships-one-name:00017_testingtag_cars_update",
+                    operations=["ELEMENT_PROPERTY TestingTag.cars.name"],
+                ),
+            ],
+            error=refusal,
+        )
+        assert relationship_names(TAG_KIND) == ["cars", "items", "member_of_groups", "profiles", "subscriber_of_groups"]
+        assert await stored_relationship_identifiers(db, TAG_KIND, "items") == ["testingperson__testingtag"]
+        await client.schema.get(kind=TAG_KIND, branch=registry.default_branch, refresh=True)
+        shared = await client.get(kind=TAG_KIND, id=tag_id, include=["cars", "items"])
+        assert [peer.id for peer in shared.items.peers] == [john_id]
+        assert [peer.id for peer in shared.cars.peers] == [megane_id]
+        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
+        assert await MergeWriteBlocker(cache=service.cache).get() is None
+        await verify_graph(db=db, kinds=[TAG_KIND, CAR_KIND, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+
+    async def test_relationship_that_both_branches_renamed_to_one_name_is_refused_before_any_write(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        service: InfrahubServices,
+        default_branch_dataset: DefaultBranchDataset,
+    ) -> None:
+        john_id = default_branch_dataset.person_ids["john"]
+        manufacturer = with_relationship(
+            kind_with("Manufacturer"),
+            name="customers",
+            kind="Generic",
+            optional=True,
+            peer=PERSON_KIND,
+            cardinality="many",
+            identifier="person__manufacturer",
+        )
+        dacia_id = await create_node(client, MANUFACTURER_KIND_01, name="dacia", customers=[john_id])
+        branch = await client.branch.create(branch_name="relationship-renamed-on-both")
+        await load_kinds(
+            client,
+            with_renamed_relationship(manufacturer, branch_name=branch.name, name="customers", new_name="clients"),
+            branch_name=branch.name,
+        )
+        await client.schema.get(kind=MANUFACTURER_KIND_01, branch=branch.name, refresh=True)
+        dacia = await client.get(kind=MANUFACTURER_KIND_01, id=dacia_id, branch=branch.name)
+        await dacia.clients.fetch()
+        dacia.clients.add(default_branch_dataset.person_ids["jane"])
+        await dacia.save()
+        await load_kinds(
+            client,
+            with_renamed_relationship(
+                manufacturer, branch_name=registry.default_branch, name="customers", new_name="clients"
+            ),
+            branch_name=registry.default_branch,
+        )
+
+        messages = await merge_refusal(client, branch.name)
+
+        # Each direction refuses its own schema change, and the two have the same summary and the same version.
+        refusal = (
+            "Schema change 'testingmanufacturer_customers_update' (version 18): Both branches renamed the "
+            "relationship 'customers' of TestingManufacturer to 'clients'. Make the branch's changes again on a new "
+            "branch without the rename.\n"
+            "Schema change 'testingmanufacturer_customers_update' (version 18): Both branches renamed the "
+            "relationship 'customers' of TestingManufacturer to 'clients'. Make the branch's changes again on a new "
+            "branch without the rename."
+        )
+        assert messages == [refusal]
+        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
+            status="REFUSED",
+            steps=[
+                MergeStep(
+                    direction="DEFAULT_ON_BRANCH",
+                    status="NOT_REACHED",
+                    schema_change="main:00018_testingmanufacturer_customers_update",
+                    operations=["ELEMENT_PROPERTY TestingManufacturer.customers.name"],
+                ),
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="NOT_REACHED",
+                    schema_change="relationship-renamed-on-both:00018_testingmanufacturer_customers_update",
+                    operations=["ELEMENT_PROPERTY TestingManufacturer.customers.name"],
+                ),
+            ],
+            error=refusal,
+        )
+        assert relationship_names(MANUFACTURER_KIND_01) == [
+            "cars",
+            "clients",
+            "contacts",
+            "member_of_groups",
+            "profiles",
+            "subscriber_of_groups",
+        ]
+        assert await stored_relationship_identifiers(db, MANUFACTURER_KIND_01, "clients") == ["person__manufacturer"]
+        await client.schema.get(kind=MANUFACTURER_KIND_01, branch=registry.default_branch, refresh=True)
+        dacia = await client.get(kind=MANUFACTURER_KIND_01, id=dacia_id, include=["clients"])
+        assert [peer.id for peer in dacia.clients.peers] == [john_id]
+        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
+        assert await MergeWriteBlocker(cache=service.cache).get() is None
+        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+
+    async def test_relationship_that_the_branch_adds_under_the_name_of_a_rename_of_the_default_branch_merges_once_the_branch_renames_it(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch_dataset: DefaultBranchDataset,
+    ) -> None:
+        john_id = default_branch_dataset.person_ids["john"]
+        megane_id = default_branch_dataset.car_ids["megane"]
+        with_cars = with_relationship(
+            kind_with("Interior"), name="cars", kind="Generic", optional=True, peer=CAR_KIND, cardinality="many"
+        )
+        with_links = with_relationship(
+            kind_with("Interior"), name="links", kind="Generic", optional=True, peer=PERSON_KIND, cardinality="many"
+        )
+        wool_id = await create_node(client, INTERIOR_KIND, material="wool", cars=[megane_id])
+        branch = await client.branch.create(branch_name="relationship-under-a-renamed-name")
+        await load_kinds(client, with_links, branch_name=branch.name)
+        await client.schema.get(kind=INTERIOR_KIND, branch=branch.name, refresh=True)
+        wool = await client.get(kind=INTERIOR_KIND, id=wool_id, branch=branch.name)
+        await wool.links.fetch()
+        wool.links.add(john_id)
+        await wool.save()
+        await load_kinds(
+            client,
+            with_renamed_relationship(with_cars, branch_name=registry.default_branch, name="cars", new_name="links"),
+            branch_name=registry.default_branch,
+        )
+
+        messages = await merge_refusal(client, branch.name)
+
+        assert messages == [
+            "Schema change 'testinginterior_cars_update' (version 19): The branch adds the relationship 'links' of "
+            "TestingInterior, and the default branch renamed the relationship 'cars' of TestingInterior to 'links'. "
+            "Remove 'links' on the branch, or rename it on the branch.\n"
+            "Schema change 'testinginterior_links_add' (version 19): The branch adds the relationship 'links' of "
+            "TestingInterior, and the default branch renamed the relationship 'cars' of TestingInterior to 'links'. "
+            "Remove 'links' on the branch, or rename it on the branch."
+        ]
+        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
+
+        await load_kinds(
+            client,
+            with_renamed_relationship(with_links, branch_name=branch.name, name="links", new_name="owners"),
+            branch_name=branch.name,
+        )
+        await client.branch.merge(branch_name=branch.name)
+
+        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
+            status="APPLIED",
+            steps=[
+                MergeStep(
+                    direction="DEFAULT_ON_BRANCH",
+                    status="APPLIED",
+                    schema_change="main:00019_testinginterior_cars_update",
+                    operations=["ELEMENT_PROPERTY TestingInterior.cars.name"],
+                ),
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="APPLIED",
+                    schema_change="main:00020_testinginterior_owners_add",
+                    operations=["ELEMENT_ADD TestingInterior.owners"],
+                ),
+                MergeStep(
+                    direction="BRANCH_ON_DEFAULT",
+                    status="SKIPPED",
+                    schema_change="relationship-under-a-renamed-name:00020_testinginterior_links_update",
+                    left_out=[("ELEMENT_PROPERTY TestingInterior.links.name", "INCLUDED_IN_ADDITION")],
+                ),
+            ],
+            final_validations=[
+                MergeValidation(constraint_name="node.relationship.add", path="schema/TestingInterior/owners"),
+                MergeValidation(constraint_name="relationship.name.update", path="schema/TestingInterior/links/name"),
+            ],
+        )
+        assert relationship_names(INTERIOR_KIND) == [
+            "links",
+            "member_of_groups",
+            "owners",
+            "profiles",
+            "subscriber_of_groups",
+        ]
+        assert await stored_relationship_identifiers(db, INTERIOR_KIND, "links") == ["testingcar__testinginterior"]
+        assert await stored_relationship_identifiers(db, INTERIOR_KIND, "owners") == ["testinginterior__testingperson"]
+        await client.schema.get(kind=INTERIOR_KIND, branch=registry.default_branch, refresh=True)
+        wool = await client.get(kind=INTERIOR_KIND, id=wool_id, include=["links", "owners"])
+        assert [peer.id for peer in wool.links.peers] == [megane_id]
+        assert [peer.id for peer in wool.owners.peers] == [john_id]
+        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
+        await verify_graph(db=db, kinds=[INTERIOR_KIND, CAR_KIND, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
