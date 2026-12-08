@@ -1,0 +1,1 @@
+When the merge of a Proposed Change is refused because an object does not comply with a schema change of its branch, Infrahub no longer records a failure on the **Schema Integrity** check; the merge task fails with a message that names the schema change, the validation and the number of objects that fail.
