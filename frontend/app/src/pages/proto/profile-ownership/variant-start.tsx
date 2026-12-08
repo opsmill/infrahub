@@ -1,12 +1,5 @@
-import { Menu, MenuItem, MenuTrigger, Popover, Tooltip } from "@infrahub/ui";
-import {
-  ChevronDownIcon,
-  EllipsisVerticalIcon,
-  type LucideIcon,
-  PlusIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react";
-import React from "react";
+import { Tooltip } from "@infrahub/ui";
+import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { Button as AriaButton } from "react-aria-components";
 import { useWatch } from "react-hook-form";
 
@@ -25,24 +18,7 @@ import {
   useProfileOwnershipForm,
   type VariantProps,
 } from "./shared";
-import {
-  AdvancedIconContext,
-  FieldCard,
-  FieldOverridesContext,
-  FieldOverridesScope,
-  GlobalAdvancedContext,
-  GlobalAdvancedScope,
-  LOCKED_HINT,
-  type ToggleStyle,
-  ToggleStyleContext,
-  useAdvancedDisclosure,
-} from "./variant-card";
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
-// Pieces of the form
-
-/** 12px under what is above it, 16px before the next field: the form's 24px gap, pulled in and cut down. */
-const ADVANCED_SPACING = "-mt-3 mb-4 flex flex-col";
+import { FieldCard, LOCKED_HINT, useAdvancedDisclosure } from "./variant-card";
 
 /** The profile's own definition, name and priority, in one card apart from what devices get. */
 function ProfileCard() {
@@ -54,19 +30,23 @@ function ProfileCard() {
   );
 }
 
-/** The small "Advanced settings" button: text-xs, a 28px row, muted until open or set. */
-function SmallToggle({
+function useHasDeviceLineage() {
+  const owners: LineageValue = useWatch({ name: "device_owners" }) ?? INHERIT;
+  const sources: LineageValue = useWatch({ name: "device_sources" }) ?? INHERIT;
+  return owners.state !== "inherit" || sources.state !== "inherit";
+}
+
+/** The small "Advanced settings" button: 12px text on a 28px row, muted until open. */
+function AdvancedSettingsButton({
   isOpen,
   isLocked,
   panelId,
   onToggle,
-  className,
 }: {
   isOpen: boolean;
   isLocked: boolean;
   panelId: string;
   onToggle: () => void;
-  className?: string;
 }) {
   return (
     <Tooltip message={isLocked ? LOCKED_HINT : null}>
@@ -76,12 +56,11 @@ function SmallToggle({
         aria-disabled={isLocked || undefined}
         onPress={onToggle}
         className={classNames(
-          "flex h-7 w-fit shrink-0 items-center gap-1.5 rounded-md px-1.5 font-medium text-xs outline-hidden transition-colors duration-150 ease-out data-focus-visible:ring-2 data-focus-visible:ring-ring-halo",
+          "-mr-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-medium text-xs outline-hidden transition-colors duration-150 ease-out data-focus-visible:ring-2 data-focus-visible:ring-ring-halo",
           isLocked
             ? "cursor-default"
             : "cursor-pointer data-hovered:bg-border data-hovered:text-foreground",
-          isOpen ? "bg-border text-foreground" : "text-foreground-muted",
-          className
+          isOpen ? "bg-border text-foreground" : "text-foreground-muted"
         )}
       >
         <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" />
@@ -98,12 +77,6 @@ function SmallToggle({
   );
 }
 
-function useDeviceValues() {
-  const owners: LineageValue = useWatch({ name: "device_owners" }) ?? INHERIT;
-  const sources: LineageValue = useWatch({ name: "device_sources" }) ?? INHERIT;
-  return { hasOwners: owners.state !== "inherit", hasSources: sources.state !== "inherit" };
-}
-
 function DeviceRow({ kind }: { kind: LineageKind }) {
   const label = kind === "owners" ? "Device owners" : "Device sources";
   return (
@@ -118,141 +91,50 @@ function DeviceRow({ kind }: { kind: LineageKind }) {
   );
 }
 
-/** The owners and sources every device gets, as the same small rows as a field's. */
-function DeviceRows({
-  isOpen,
-  panelId,
-  className,
-}: {
-  isOpen: boolean;
-  panelId: string;
-  className?: string;
-}) {
-  if (!isOpen) return null;
-
-  return (
-    <div
-      id={panelId}
-      className={classNames(
-        "motion-safe:fade-in-0 flex flex-col px-1.5 motion-safe:animate-in motion-safe:duration-150",
-        className
-      )}
-    >
-      <DeviceRow kind="owners" />
-      <DeviceRow kind="sources" />
-    </div>
-  );
-}
-
-function ProfileForm({
-  onCancel,
-  onSaved,
-  children,
-}: VariantProps & { children: React.ReactNode }) {
-  const form = useProfileOwnershipForm();
-  const { values } = useProfileFields();
-  const style = React.use(ToggleStyleContext);
-  const body = (
-    <>
-      <ProfileCard />
-      {children}
-      {values.map((field) => (
-        <FieldCard key={field.name} field={field} />
-      ))}
-      <FormButtons onCancel={onCancel} />
-    </>
-  );
-
-  return (
-    <Form form={form} onSubmit={onSaved}>
-      {style === "global" && <GlobalAdvancedScope>{body}</GlobalAdvancedScope>}
-      {style === "panel" && <FieldOverridesScope>{body}</FieldOverridesScope>}
-      {style !== "global" && style !== "panel" && body}
-    </Form>
-  );
-}
-
-/** A heading the size of the advanced settings button, so neither outweighs the fields. */
-function SmallHeading({ children }: { children: React.ReactNode }) {
-  return <h4 className="min-w-0 font-medium text-foreground-muted text-xs">{children}</h4>;
-}
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
-// The decided form
-
-/** A small "Device metadata" heading with the Advanced settings button on its line, above the fields. */
+/**
+ * A small "Device metadata" heading with the Advanced settings button on its line, then the device owners and sources.
+ * It sits 12px under the profile card and 16px above the first field: the form's 24px gap, pulled in and cut down.
+ */
 function DeviceMetadata() {
-  const { hasOwners, hasSources } = useDeviceValues();
-  const local = useAdvancedDisclosure(hasOwners || hasSources);
-  const { isOpen, isLocked, panelId, toggle } = React.use(GlobalAdvancedContext) ?? local;
+  const isSet = useHasDeviceLineage();
+  const { isOpen, isLocked, panelId, toggle } = useAdvancedDisclosure(isSet);
+
   return (
-    <div className={ADVANCED_SPACING}>
+    <div className="-mt-3 mb-4 flex flex-col">
       <div className="flex items-center justify-between gap-2">
-        <SmallHeading>Device metadata</SmallHeading>
-        <SmallToggle
+        <h4 className="font-medium text-foreground-muted text-xs">Device metadata</h4>
+        <AdvancedSettingsButton
           isOpen={isOpen}
           isLocked={isLocked}
           panelId={panelId}
           onToggle={toggle}
-          className="-mr-1.5"
         />
       </div>
-      <DeviceRows isOpen={isOpen} panelId={panelId} className="mt-1 -ml-1.5" />
-      {isOpen && React.use(ToggleStyleContext) === "panel" && <AddFieldMenu />}
+      {isOpen && (
+        <div
+          id={panelId}
+          className="motion-safe:fade-in-0 mt-1 flex flex-col motion-safe:animate-in motion-safe:duration-150"
+        >
+          <DeviceRow kind="owners" />
+          <DeviceRow kind="sources" />
+        </div>
+      )}
     </div>
   );
 }
 
-/** Lists the fields that have no owners or sources of their own yet; picking one shows its rows under its input. */
-function AddFieldMenu() {
-  const overrides = React.use(FieldOverridesContext);
+export function VariantDeviceMetadata({ onCancel, onSaved }: VariantProps) {
+  const form = useProfileOwnershipForm();
   const { values } = useProfileFields();
-  const available = values.filter((field) => !overrides?.added.includes(field.name));
-  if (!overrides || available.length === 0) return null;
 
   return (
-    <MenuTrigger>
-      <AriaButton className="mt-1 -ml-1.5 flex h-7 w-fit cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-foreground-muted text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring-halo">
-        <PlusIcon aria-hidden="true" className="size-3.5" />
-        Add a field
-      </AriaButton>
-      <Popover placement="bottom start">
-        <Menu
-          aria-label="Fields"
-          onAction={(key) => overrides.add(String(key))}
-          className="max-h-80"
-        >
-          {available.map((field) => (
-            <MenuItem key={field.name} id={field.name}>
-              {field.label ?? field.name}
-            </MenuItem>
-          ))}
-        </Menu>
-      </Popover>
-    </MenuTrigger>
-  );
-}
-
-export function VariantDeviceMetadata(props: VariantProps) {
-  return (
-    <ProfileForm {...props}>
+    <Form form={form} onSubmit={onSaved}>
+      <ProfileCard />
       <DeviceMetadata />
-    </ProfileForm>
+      {values.map((field) => (
+        <FieldCard key={field.name} field={field} />
+      ))}
+      <FormButtons onCancel={onCancel} />
+    </Form>
   );
 }
-
-function withToggleStyle(style: ToggleStyle, icon: LucideIcon = EllipsisVerticalIcon) {
-  return function FieldToggleVariant(props: VariantProps) {
-    return (
-      <ToggleStyleContext value={style}>
-        <AdvancedIconContext value={icon}>
-          <VariantDeviceMetadata {...props} />
-        </AdvancedIconContext>
-      </ToggleStyleContext>
-    );
-  };
-}
-
-export const FIELD_TOGGLE_VARIANTS = [
-  { name: "Vertical dots", Component: withToggleStyle("kebab-under", EllipsisVerticalIcon) },
-];

@@ -12,13 +12,13 @@ import { ObjectsManager } from "@/entities/nodes/object/ui/objects-manager";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { PROFILE_KIND, type VariantProps } from "./shared";
-import { FIELD_TOGGLE_VARIANTS } from "./variant-start";
+import { VariantDeviceMetadata } from "./variant-start";
 
 const VARIANTS: Array<{
   name: string;
   Component: (props: VariantProps) => React.ReactNode;
   width?: number;
-}> = FIELD_TOGGLE_VARIANTS;
+}> = [{ name: "Device metadata", Component: VariantDeviceMetadata }];
 
 const PICKER_CSS = `
 .proto-picker {

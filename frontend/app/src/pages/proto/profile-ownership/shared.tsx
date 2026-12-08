@@ -8,17 +8,15 @@ import {
   ListBoxSection,
   type Selection,
 } from "react-aria-components";
-import { type FieldValues, useForm, useWatch } from "react-hook-form";
+import { type FieldValues, useForm } from "react-hook-form";
 
 import { graphqlClient } from "@/shared/api/graphql/client";
 import { Row } from "@/shared/components/container";
 import { Icon } from "@/shared/components/display/icon";
 import { DynamicField } from "@/shared/components/form/dynamic-form";
-import { LabelFormField } from "@/shared/components/form/fields/common";
 import type { DynamicFieldProps } from "@/shared/components/form/type";
 import { getFormFieldsFromSchema } from "@/shared/components/form/utils/getFormFieldsFromSchema";
 import { FormField, FormSubmit } from "@/shared/components/ui/form";
-import { inputStyle } from "@/shared/components/ui/style";
 import { classNames } from "@/shared/utils/common";
 
 import { useAuth } from "@/entities/authentication/ui/auth-provider";
@@ -284,93 +282,6 @@ export function LineageController({
   );
 }
 
-/** The input-styled trigger, the same frame as the form's other inputs; it grows instead of cutting names. */
-export function LineageInputButton({
-  label,
-  value,
-  stateOptions,
-  placeholder,
-}: {
-  label: string;
-  value: LineageValue;
-  stateOptions: StateOption[];
-  placeholder: string;
-}) {
-  return (
-    <AriaButton
-      aria-label={label}
-      className={classNames(inputStyle, "cursor-pointer justify-between gap-2 px-3 text-left")}
-    >
-      <LineageValueText value={value} stateOptions={stateOptions} placeholder={placeholder} />
-      <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-foreground-muted" />
-    </AriaButton>
-  );
-}
-
-/** A picker with a label above it, laid out like the form's other fields. */
-export function LineageInputField({
-  name,
-  kind,
-  label,
-  description,
-  stateOptions,
-  placeholder,
-  defaultValue,
-}: {
-  name: string;
-  kind: LineageKind;
-  label: string;
-  description?: string;
-  stateOptions: StateOption[];
-  placeholder: string;
-  defaultValue?: LineageValue;
-}) {
-  return (
-    <LineageController name={name} defaultValue={defaultValue}>
-      {(value, onChange) => (
-        <div className="flex flex-col gap-2">
-          <LabelFormField label={label} description={description} />
-          <LineagePicker kind={kind} value={value} onChange={onChange} stateOptions={stateOptions}>
-            <LineageInputButton
-              label={label}
-              value={value}
-              stateOptions={stateOptions}
-              placeholder={placeholder}
-            />
-          </LineagePicker>
-        </div>
-      )}
-    </LineageController>
-  );
-}
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
-// The fields every variant shares
-
-/** What every device that uses the profile gets, before the field by field values. */
-export function DeviceLevelFields() {
-  return (
-    <>
-      <LineageInputField
-        name="device_owners"
-        kind="owners"
-        label="Device owners"
-        description="Every device that uses this profile gets these owners, unless the device has its own. Changing them changes every device that uses the profile."
-        stateOptions={DEVICE_STATES.owners}
-        placeholder="Same owner as object"
-      />
-      <LineageInputField
-        name="device_sources"
-        kind="sources"
-        label="Device sources"
-        description="Every device that uses this profile gets these sources, unless the device has its own."
-        stateOptions={DEVICE_STATES.sources}
-        placeholder="Same source as object"
-      />
-    </>
-  );
-}
-
 export const fieldMetaName = (fieldName: string, kind: LineageKind) => `meta.${fieldName}.${kind}`;
 
 const LABEL: Record<LineageKind, string> = { owners: "Owners", sources: "Sources" };
@@ -383,6 +294,7 @@ export function QuietRow({
   ariaLabel,
   stateOptions,
   labelClassName = "w-14",
+  spacing = "-mx-1 px-1",
 }: {
   name: string;
   kind: LineageKind;
@@ -390,6 +302,8 @@ export function QuietRow({
   ariaLabel: string;
   stateOptions: StateOption[];
   labelClassName?: string;
+  /** Margin and padding: by default the label lines up with the text above and the hover background sticks out 4px. */
+  spacing?: string;
 }) {
   return (
     <LineageController name={name}>
@@ -397,7 +311,10 @@ export function QuietRow({
         <LineagePicker kind={kind} value={value} onChange={onChange} stateOptions={stateOptions}>
           <AriaButton
             aria-label={ariaLabel}
-            className="-mx-1 flex cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo"
+            className={classNames(
+              "flex cursor-pointer items-start gap-2 rounded-md py-1 text-left text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo",
+              spacing
+            )}
           >
             <span className={classNames("shrink-0 text-foreground-muted", labelClassName)}>
               {label}
@@ -421,7 +338,15 @@ export function QuietRow({
 }
 
 /** The owners or sources a profile gives to one field of its devices. */
-export function QuietPicker({ field, kind }: { field: DynamicFieldProps; kind: LineageKind }) {
+export function QuietPicker({
+  field,
+  kind,
+  spacing,
+}: {
+  field: DynamicFieldProps;
+  kind: LineageKind;
+  spacing?: string;
+}) {
   return (
     <QuietRow
       name={fieldMetaName(field.name, kind)}
@@ -429,6 +354,7 @@ export function QuietPicker({ field, kind }: { field: DynamicFieldProps; kind: L
       label={LABEL[kind]}
       ariaLabel={`${field.label} ${kind}`}
       stateOptions={FIELD_STATES[kind]}
+      spacing={spacing}
     />
   );
 }
@@ -446,13 +372,6 @@ export function ProfileSettingsRow({ settings }: { settings: DynamicFieldProps[]
       </div>
     </div>
   );
-}
-
-/** True once the profile gives its devices owners or sources. */
-export function useHasDeviceLineage() {
-  const owners: LineageValue = useWatch({ name: "device_owners" }) ?? INHERIT;
-  const sources: LineageValue = useWatch({ name: "device_sources" }) ?? INHERIT;
-  return owners.state !== "inherit" || sources.state !== "inherit";
 }
 
 export function FormButtons({ onCancel }: { onCancel: () => void }) {
