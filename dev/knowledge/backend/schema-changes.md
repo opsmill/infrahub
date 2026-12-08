@@ -90,7 +90,7 @@ graph migration.
 - `SchemaChangeStep(uuid)`: the status writes of a step, and the pages of its records.
 - `SchemaChangeValidation(uuid)`: the read of the failing nodes of validation records.
 - `SchemaChangeImpact(branch)`: the deletion of a branch.
-- `SchemaChangeMigration(uuid)` and `SchemaChangeImpact(uuid)`: no query starts from them yet.
+- `SchemaChangeMigration(uuid)`: no query starts from it yet.
 
 Operations have no index, because every query reaches them through the edge from their schema
 change.

@@ -38,9 +38,3 @@ SCHEMA_VERTEX_METADATA_COPY_BATCH_SIZE = 500
 
 SCHEMA_CHANGE_RECORDS_GRAPH_VERSION = 85
 """The graph version below which the rebase of a branch replaces the stored schema changes of the branch."""
-
-SCHEMA_CHANGE_BEFORE_MERGE_REQUEST_LOCK_TTL_SECONDS = 60
-"""Ends the lock of a request for a calculation before a merge when its holder stops; the request only submits a run."""
-
-SCHEMA_CHANGE_BEFORE_MERGE_CALCULATION_LOCK_TTL_SECONDS = 30 * 60
-"""Ends the lock of a calculation before a merge when its holder stops; a longer calculation loses the lock."""
