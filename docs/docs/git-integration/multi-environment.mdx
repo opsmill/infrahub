@@ -85,7 +85,7 @@ A promotion merges the change into the next Git branch and into the next instanc
 
 Infrahub imports a schema change by adding to the schema. When a revert removes an attribute or a node from a schema file, Infrahub keeps it in the instance. To remove it from the instance, set `state: absent` on that attribute or node in the revert. `infrahubctl schema load` uses the same setting.
 
-A revert restores the files. It does not undo what the change created in the instance, such as objects that an object file or a Generator created. To return an instance to its earlier state, restore a [database backup](../deploy-manage/maintain-upgrade/database-backup/backup-and-restore.mdx).
+A revert restores the files, and Infrahub removes the objects that a reverted object file no longer declares. It does not undo what a Generator created in the instance. To return an instance to its earlier state, restore a [database backup](../deploy-manage/maintain-upgrade/database-backup/backup-and-restore.mdx).
 
 ## Known limitations
 
