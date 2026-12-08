@@ -62,8 +62,8 @@ Infrahub checks the branch before it writes anything, so a refused rebase change
 
 1. Infrahub refreshes the branch's diff against the default branch.
 2. If a conflict needs a resolution or a change to the data, Infrahub refuses the rebase. The error lists each conflict and what it needs. See [Resolve conflicts](./resolve-conflicts.mdx).
-3. Infrahub checks uniqueness and the other schema constraints against the data the branch would hold after the rebase, and refuses the rebase on a violation. When the branch changed the schema since it was created or last rebased, this includes each of those schema changes; see [Schema changes on the branch that the default branch's data breaks](./merge.mdx#schema-changes-on-the-branch-that-the-default-branchs-data-breaks).
-4. Under the global graph lock, in one database transaction, Infrahub moves `branched_from` to the end time of the diff from step 1 and sets the branch status to `OPEN`. Infrahub keeps the current values of the branch's own changes and drops their history from before the new `branched_from`.
+3. Infrahub checks uniqueness and the other schema constraints against the data the branch would hold after the rebase, and refuses the rebase on a violation. When the branch changed the schema since it was created or last rebased, this includes each of those schema changes; see [Objects that do not comply with a schema change of the branch](./merge.mdx#objects-that-do-not-comply-with-a-schema-change-of-the-branch) and the [limits of these checks](#limits-of-the-schema-checks-at-rebase).
+4. Under the global graph lock, in one database transaction, Infrahub moves `branched_from` to the end time of the diff from step 1 and sets the branch status to `OPEN`. Infrahub keeps the current values of the branch's own changes and drops their history from before the new `branched_from`. In the same transaction, Infrahub updates the schema changes stored for the branch: an operation that names a kind, an attribute or a relationship that the default branch renamed since the previous `branched_from` takes the new name, so that a later merge applies it to the renamed element. For a branch created on a version of Infrahub that did not store schema changes, the first rebase after the upgrade instead replaces the branch's schema changes with one or two schema changes built from the difference between the schema of the default branch and the schema of the branch: the first holds the renames, the second every other change.
 5. If the branch changed the schema, Infrahub then applies the schema migrations that follow from it.
 
 Rebases and merges both take the global graph lock, so they run one at a time.
@@ -109,8 +109,17 @@ Each refusal has its own fix. The message of a refused rebase names the conflict
 | Delete versus modify | One branch deleted an object that the other changed. Choosing a side does not clear it | Update the data so that both branches agree, for example by deleting the object on the branch as well |
 | Duplicate unique value | During the rebase, Infrahub checks uniqueness and the other constraints against the data the branch would hold after it | Change the value on one of the branches |
 | Schema change on the branch that objects on the default branch break | Infrahub checks each schema change made on the branch since it was created or last rebased against the data the branch would hold after the rebase, including objects created or changed on the default branch since then | Change or delete those objects on the default branch, or change the schema on the branch |
+| Attributes of a kind renamed so that one takes the name that another had, such as `a` to `b` and `b` to `a`, or a kind renamed to the name of another kind, on a branch created on a version of Infrahub that did not store schema changes | The first rebase after the upgrade builds the schema changes of the branch from its schema, and cannot state these renames as schema changes. The message names the kind and, for renamed attributes, the attributes. The branch stays `NEED_UPGRADE_REBASE`, which blocks its merge | Make the branch's changes again on a new branch |
 
 For each conflict type in more detail, see [Resolve conflicts](./resolve-conflicts.mdx).
+
+## Limits of the schema checks at rebase
+
+A rebase checks the schema changes against a schema that combines the schema of the branch with the schema of the default branch. A merge applies the schema changes one at a time instead, so these limits apply to a rebase only:
+
+- A dropdown choice removed on the branch is not checked against the objects created on the default branch after the branch was created or last rebased.
+- A schema change made on the default branch after the branch was created or last rebased is not always checked against the objects of the branch.
+- When the branch and the default branch both changed the same attribute after the branch was created or last rebased, the checks can refuse a rebase that would be valid. The checks use the branch's value for each property of that attribute, so a property that only the default branch changed is checked with its value from before that change.
 
 ## How to rebase
 
