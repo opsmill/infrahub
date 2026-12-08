@@ -1,49 +1,152 @@
-import { useParams } from "react-router";
+import { useQueryState } from "nuqs";
+import React from "react";
 
+import { Col } from "@/shared/components/container";
 import ErrorScreen from "@/shared/components/errors/error-screen";
 import NoDataFound from "@/shared/components/errors/no-data-found";
 import { LoadingIndicator } from "@/shared/components/loading/loading-indicator";
+import { ModalConfirm } from "@/shared/components/modals/modal-confirm";
+import { QSP } from "@/shared/config/qsp";
 
-import { ChecksSummary } from "@/entities/diff/ui/checks/checks-summary";
-import { Validator } from "@/entities/diff/ui/checks/validator";
-import { useGetValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
+import { useAuth } from "@/entities/authentication/ui/auth-provider";
+import { CATEGORIES } from "@/entities/diff/domain/model/check";
+import { categoryOf, failedCountOf, needsAttentionFirst } from "@/entities/diff/domain/rules/check";
+import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
+import { useGetLiveValidatorsQuery } from "@/entities/diff/ui/queries/get-validators.query";
 
-export const Checks = () => {
-  const { proposedChangeId } = useParams();
+import { ChecksCategory } from "./checks-category";
+import { ChecksPies, ChecksSummary } from "./checks-summary";
+import { nameOf } from "./checks-text";
+import { useCheckActions } from "./use-check-actions";
+import { ValidatorListItem } from "./validator";
+import { ValidatorDetails } from "./validator-details";
 
-  const {
-    isPending,
-    error,
-    data: validators,
-  } = useGetValidatorsQuery({
-    proposedChangeId: proposedChangeId!,
+const NO_VALIDATORS: ValidatorItem[] = [];
+
+export const Checks = ({
+  proposedChangeId,
+  isProposedChangeOpen,
+}: {
+  proposedChangeId: string;
+  isProposedChangeOpen: boolean;
+}) => {
+  const { isAuthenticated } = useAuth();
+  const [selectedId, setSelectedId] = useQueryState(QSP.VALIDATOR);
+  const [lastRequestAt, setLastRequestAt] = React.useState(0);
+  // Counts the runs started from outside a card, which make a page of checks kept after a card action out of date.
+  const [runCount, setRunCount] = React.useState(0);
+  const query = useGetLiveValidatorsQuery({ proposedChangeId }, lastRequestAt);
+  const validators = query.data ?? NO_VALIDATORS;
+  const actions = useCheckActions({
+    proposedChangeId,
+    validators,
+    isAuthenticated,
+    isProposedChangeOpen,
+    onRunRequested: (fromCard) => {
+      setLastRequestAt(Date.now());
+      if (!fromCard) setRunCount((count) => count + 1);
+    },
   });
 
-  if (error) {
-    return <ErrorScreen message="Something went wrong when fetching the checks list." />;
-  }
+  const groups = CATEGORIES.map((category) => ({
+    category,
+    validators: needsAttentionFirst(
+      validators.filter((v) => categoryOf(v.__typename) === category)
+    ),
+  })).filter((group) => group.category.alwaysShown || group.validators.length > 0);
+  const ordered = groups.flatMap((group) => group.validators);
+  const selected =
+    ordered.find((v) => v.id === selectedId) ??
+    ordered.find((v) => failedCountOf(v) > 0) ??
+    ordered[0];
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
+  // The first selection is written to the URL, so a retry that clears its failures does not move the detail.
+  React.useEffect(() => {
+    if (selected && selected.id !== selectedId) setSelectedId(selected.id);
+  }, [selected, selectedId, setSelectedId]);
 
-  if (!validators.length) {
+  if (query.isPending) return <LoadingIndicator />;
+  if (!query.data) {
     return (
-      <div className="grow bg-background text-sm">
-        <ChecksSummary isLoading={isPending} validators={validators} />
-        <NoDataFound message="No checks for this proposed change." />
-      </div>
+      <ErrorScreen message="The checks of this proposed change could not be loaded. Reload the page to try again." />
     );
   }
 
+  const confirmName = actions.confirm.validator ? nameOf(actions.confirm.validator) : "";
+
   return (
     <div className="grow bg-background text-sm">
-      <ChecksSummary isLoading={isPending} validators={validators} />
-      <div className="space-y-2 p-4 pt-0">
-        {validators.map((item) => (
-          <Validator key={item.id} validator={item} />
-        ))}
+      <div data-testid="checks-summary">
+        <ChecksPies validators={validators} />
+        <ChecksSummary validators={validators} actions={actions} />
       </div>
+
+      {/* Below 1024 px, or at a large zoom, the list sits above the detail so a card keeps room for its Retry. */}
+      <Col className="gap-3 p-4 pt-0 lg:flex-row lg:items-start">
+        <nav
+          aria-labelledby="checks-list-heading"
+          className="rounded-md bg-content p-2 lg:w-80 lg:shrink-0"
+        >
+          <Col className="gap-6">
+            <h2 id="checks-list-heading" className="sr-only">
+              Checks of this proposed change
+            </h2>
+            {groups.map(({ category, validators: inCategory }) => (
+              <ChecksCategory
+                key={category.id}
+                category={category}
+                validators={inCategory}
+                selectedId={selected?.id}
+                actions={actions.categoryActions(category, inCategory)}
+                renderItem={(v) => (
+                  <ValidatorListItem
+                    key={v.id}
+                    validator={v}
+                    isStarting={actions.isStarting(v)}
+                    selected={v.id === selected?.id}
+                    onSelect={() => setSelectedId(v.id)}
+                    actions={actions.validatorActions(v)}
+                  />
+                )}
+              />
+            ))}
+          </Col>
+        </nav>
+
+        {selected ? (
+          <ValidatorDetails
+            key={selected.id}
+            validator={selected}
+            runCount={runCount}
+            isStarting={actions.isStarting(selected)}
+            actions={actions.validatorActions(selected)}
+            checkAction={(check) => actions.checkAction(selected, check)}
+            runStateOf={(check) => actions.runStateOf(selected, check)}
+          />
+        ) : (
+          <section className="min-w-0 flex-1 rounded-md bg-content lg:self-start">
+            <NoDataFound
+              title="No results yet"
+              message="The results of each check show here once it runs."
+            />
+          </section>
+        )}
+      </Col>
+
+      <ModalConfirm
+        isOpen={!!actions.confirm.validator}
+        onOpenChange={(open) => !open && actions.confirm.close()}
+        isLoading={actions.confirm.isPending}
+        title="Render these artifacts again?"
+        description={
+          <span className="wrap-anywhere">
+            This renders again the artifacts of {confirmName} that this branch changes, including
+            those that passed, and replaces their check results. It can take several minutes.
+          </span>
+        }
+        confirmLabel="Render artifacts"
+        onConfirm={actions.confirm.run}
+      />
     </div>
   );
 };

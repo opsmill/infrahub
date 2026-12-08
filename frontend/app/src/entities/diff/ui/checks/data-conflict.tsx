@@ -25,6 +25,19 @@ type DataConflictProps = {
   changes: Array<Change>;
 };
 
+/** The conflicts are stored as JSON, so each one is checked before it is rendered. */
+export const isDataConflict = (value: unknown): value is DataConflictProps =>
+  typeof value === "object" &&
+  value !== null &&
+  "id" in value &&
+  typeof value.id === "string" &&
+  "kind" in value &&
+  typeof value.kind === "string" &&
+  "name" in value &&
+  typeof value.name === "string" &&
+  "changes" in value &&
+  Array.isArray(value.changes);
+
 export const DataConflict = ({ id, changes, kind, name }: DataConflictProps) => {
   const proposedChange = useProposedChange();
   const schemaLabels = useAtomValue(schemaKindLabelState);

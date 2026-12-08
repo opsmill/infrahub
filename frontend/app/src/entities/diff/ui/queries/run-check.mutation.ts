@@ -1,13 +1,21 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { runCheck } from "@/entities/diff/domain/use-cases/run-check";
+import {
+  proposedChangeValidatorsKeys,
+  validatorDetailsKeys,
+} from "@/entities/diff/ui/queries/diff.query-keys";
 
-// invalidation-at-callsite: callers pass an explicit `onSuccess` (see
-// checks-summary.tsx) that invalidates `proposedChangeValidatorsKeys` for the
-// proposed change being viewed. The query key needs runtime context that this
-// hook does not have.
 export function useRunCheckMutation() {
+  const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: runCheck,
+    onSuccess: (_, { proposedChangeId }) => {
+      queryClient.invalidateQueries({
+        queryKey: proposedChangeValidatorsKeys.allWithinProposedChange(proposedChangeId),
+      });
+      queryClient.invalidateQueries({ queryKey: validatorDetailsKeys.all });
+    },
   });
 }

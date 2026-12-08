@@ -14,7 +14,7 @@ export function ChecksTab({ proposedChangeId }: ChecksTabProps) {
   return (
     <ProposedChangeTab
       to={getProposedChangeDetailsUrl(proposedChangeId, "checks")}
-      label="Checks"
+      label="CI Pipeline"
       count={count}
       isCountLoading={isPending}
     />
