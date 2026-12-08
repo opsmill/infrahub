@@ -24,7 +24,11 @@ if TYPE_CHECKING:
 
     from infrahub.core.models import SchemaUpdateMigrationInfo
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.record_serializer import RecordProperties, SchemaChangeRecordSerializer
+    from infrahub.core.schema_change.record_serializer import (
+        MigrationCreateParameter,
+        RecordProperties,
+        SchemaChangeRecordSerializer,
+    )
     from infrahub.database import InfrahubDatabase
 
 
@@ -67,27 +71,40 @@ class SchemaChangeCreateQuery(Query):
 
 
 class SchemaChangeMigrationCreateQuery(Query):
-    """Create the migration records of an application."""
+    """Create the migration records of an application, and an edge from each stored operation that caused one.
+
+    A cause whose operation position the schema change of the application does not hold creates no edge, and the
+    record is created without it.
+    """
 
     name = "schema-change-migration-create"
     type = QueryType.WRITE
     insert_return = False
     raise_error_if_empty = True
 
-    def __init__(self, application_id: str, migration_properties: Sequence[RecordProperties], **kwargs: Any) -> None:
+    def __init__(self, application_id: str, migrations: Sequence[MigrationCreateParameter], **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params["application_id"] = application_id
-        self.params["migrations"] = list(migration_properties)
+        self.params["migrations"] = list(migrations)
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+        # A subquery that returns nothing keeps the outer row when a cause matches no operation, and the operations are
+        # collected once because `position` has no index.
         query = (
             """
         MATCH (application:%(application_label)s {uuid: $application_id})
-        CALL (application) {
+        OPTIONAL MATCH (application)<-[:%(has_application)s]-(:%(schema_change_label)s)
+            -[:%(has_operation)s]->(stored_operation:%(operation_label)s)
+        WITH application, collect(stored_operation) AS operations
+        CALL (application, operations) {
             UNWIND $migrations AS migration
             CREATE (record:%(migration_label)s)
-            SET record = migration
+            SET record = migration.properties
             CREATE (application)-[:%(has_migration)s]->(record)
+            WITH operations, record, migration
+            UNWIND migration.causes AS migration_cause
+            UNWIND [operation IN operations WHERE operation.position = migration_cause.operation_position] AS operation
+            CREATE (operation)-[:%(caused_migration)s {cause: migration_cause.cause}]->(record)
         }
         RETURN application.uuid AS application_id
         """
@@ -602,6 +619,9 @@ class SchemaChangeRepository:
     ) -> None:
         """Create one waiting record for each migration, with the index of the migration as its position.
 
+        The same statement links each record to the stored operation of each of its causes; a cause whose operation
+        position is not stored leaves the record without that link.
+
         Raises:
             QueryError: When the application is not stored.
 
@@ -628,7 +648,10 @@ class SchemaChangeRepository:
         query = await SchemaChangeMigrationCreateQuery.init(
             db=self.db,
             application_id=application_id,
-            migration_properties=[self.serializer.migration_to_properties(record=record) for record in records],
+            migrations=[
+                self.serializer.migration_to_create_parameter(record=record, causes=migration.causes)
+                for record, migration in zip(records, migrations, strict=True)
+            ],
         )
         await self._write(query=query)
 

@@ -74,6 +74,35 @@ infrahubctl schema check <path to schema file or a directory> [--branch <branch_
 
 The `check` command returns a summary of the changes that would be applied if the schema were loaded. No changes are made to the database.
 
+### Find the change that caused a failed validation
+
+When you check or load a schema file, Infrahub validates the nodes stored on the branch against the changes in the file. When some nodes do not comply, `infrahubctl schema check` and `infrahubctl schema load` print a refusal, and Infrahub changes neither the schema nor the data. The refusal contains one block for each failed validation: a line that names the validation and the change in your file that caused it, then the messages of the nodes that fail the validation.
+
+In this example, two `InfraDevice` nodes share the serial `SN1001`, and the schema file sets `unique: true` on the `serial` attribute. The check returns this refusal:
+
+```text
+attribute.unique.update on InfraDevice.serial failed. Cause: the change of 'unique' on the attribute 'serial' of InfraDevice.
+Attribute-level 'unique' constraint violation on schema 'InfraDevice'. Node (atl1-edge1) is not compliant. The error relates to field serial='SN1001'.,
+Attribute-level 'unique' constraint violation on schema 'InfraDevice'. Node (atl1-edge2) is not compliant. The error relates to field serial='SN1001'.
+node.uniqueness_constraints.update on InfraDevice failed. Cause: the change of 'unique' on the attribute 'serial' of InfraDevice (derived by schema processing).
+Node-level 'uniqueness_constraints' constraint violation on schema 'InfraDevice'. Node (atl1-edge1) is not compliant. The error relates to field serial.value='SN1001'.,
+Node-level 'uniqueness_constraints' constraint violation on schema 'InfraDevice'. Node (atl1-edge2) is not compliant. The error relates to field serial.value='SN1001'.
+```
+
+Each validation line has these parts:
+
+- The name of the validation, such as `attribute.unique.update`, followed by what it applies to: a kind, such as `InfraDevice`, or an attribute or a relationship of the kind, such as `InfraDevice.serial`.
+- `Cause:` followed by the change in your file, or `Causes:` followed by several changes separated by semicolons. The text of a change names the kind, the attribute or the relationship, and the property, such as `the change of 'unique' on the attribute 'serial' of InfraDevice`.
+- `(derived by schema processing)` after a change when your file did not set the validated value itself, and Infrahub derived that value from the change when it processed the schema. In the example, Infrahub adds the constraint `serial__value` to the `uniqueness_constraints` of `InfraDevice` because the file sets `unique: true` on `serial`, so Infrahub also validates the uniqueness constraints of the kind.
+
+`No cause is recorded for this validation.` at the end of a line means that Infrahub did not link the validation to a change in your file. For example, a schema that Infrahub processed before an upgrade can lack a value that Infrahub derives today. Infrahub then also validates that value, although your file does not set it. The messages under the line still name each node that fails the validation.
+
+When the file renames a kind, an attribute or a relationship, the line names it by its new name, as your file does, both after `on` and in the cause. The cause of the rename itself names the current name and the new name, such as `the rename of InfraDevice to InfraSwitch` or `the rename of the relationship 'site' of InfraDevice to 'location'`. The line names a kind, an attribute or a relationship that the file removes by its current name.
+
+When the file sets `regex`, `min_length` or `max_length` directly on an attribute, the cause names `parameters.regex`, `parameters.min_length` or `parameters.max_length` instead of the property that your file sets.
+
+To resolve a failed validation, update the values of the nodes listed under its line, or change the schema file, then run the check again. When a failed schema validation blocks a merge, a rebase or a Proposed Change, Infrahub reports the messages without these lines.
+
 ## Load a schema file
 
 Schema files can be loaded into Infrahub with the `infrahubctl` command or directly via the Git integration.

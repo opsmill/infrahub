@@ -7,9 +7,12 @@ reason for changing.
 
 ## Find and reuse the owner
 
-Search the owning domain for an existing constant, enum, or configuration setting before introducing
-a value. Reuse it wherever code implements the same rule, including equality checks, validation,
-defaults, and derived calculations. Copying its current value creates a second source of truth.
+Search the owning domain for an existing constant, enum, configuration setting, or parser before
+introducing a value or a pattern. Reuse it wherever code implements the same rule, including equality
+checks, validation, defaults, and derived calculations. Copying its current value creates a second
+source of truth, and so does a second regular expression for a format that already has a parser:
+in the backend, split a kind into namespace and name with
+`backend/infrahub/core/utils.py::parse_node_kind`, not with a new pattern.
 
 When no definition exists, create one beside the code that owns the rule. Keep a constant local to
 its module when only that module owns it; move it to the domain's shared constants module when

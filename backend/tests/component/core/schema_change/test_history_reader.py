@@ -4,22 +4,29 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from infrahub_sdk.uuidt import UUIDT
 
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
+    SchemaChangeEdgeType,
     SchemaChangeMigrationStatus,
+    SchemaChangeRecordLabel,
     SchemaChangeStatus,
 )
-from infrahub.core.schema_change.factory import build_schema_change_history_reader
+from infrahub.core.schema_change.factory import build_schema_change_history_reader, build_schema_change_repository
+from infrahub.core.schema_change.history_reader import SchemaOperationKey
 from tests.helpers.schema_change import (
     SEEDED_FAILURE_ERROR,
     BranchHistorySeed,
     MigrationSeed,
     SeededSchemaChangeHistory,
     attribute_migration,
+    derived_cause,
     seed_application,
     seed_schema_change_history,
     seeded_operation_value,
+    stated_cause,
 )
 
 if TYPE_CHECKING:
@@ -27,6 +34,7 @@ if TYPE_CHECKING:
         SchemaChangeApplicationPage,
         SchemaChangeHistoryPage,
         SchemaChangeMigrationPage,
+        SchemaOperationMigrationPage,
     )
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
@@ -36,11 +44,26 @@ BRANCH_WITH_CHANGES = "branch-with-changes"
 BRANCH_WITH_RUNNING_CHANGE = "branch-with-running-change"
 NBR_OPERATIONS = 7
 OPERATIONS_PAGE_SIZE = 3
+OPERATION_MIGRATIONS_PAGE_SIZE = 4
 MIGRATION_ERROR = "The migration found an attribute it cannot convert"
+UNKNOWN_SCHEMA_CHANGE_ID = "3f9c2b1e-6d4a-4c8f-9e7b-0a5d1c2e3f40"
 
 
 def _ids(page: SchemaChangeHistoryPage) -> list[str]:
     return [str(entry.schema_change.uuid) for entry in page.entries]
+
+
+def _describe_links(page: SchemaOperationMigrationPage) -> tuple[int, list[tuple[str | None, str, int, str, str]]]:
+    return page.count, [
+        (
+            link.migration.field_name,
+            link.migration.migration_name,
+            link.migration.position,
+            link.migration.status.value,
+            link.cause.value,
+        )
+        for link in page.links
+    ]
 
 
 @pytest.fixture(scope="class")
@@ -60,16 +83,22 @@ async def seeded_history(db: InfrahubDatabase, empty_database_scope_class: None)
                 nbr_operations=NBR_OPERATIONS,
                 migrations=[
                     MigrationSeed(
-                        migration=attribute_migration(),
+                        migration=attribute_migration(causes=[stated_cause(position=0)]),
                         status=SchemaChangeMigrationStatus.APPLIED,
                         nbr_migrations_executed=0,
                     ),
                     MigrationSeed(
-                        migration=attribute_migration(migration_name="attribute.kind.update", field_name="name"),
+                        migration=attribute_migration(
+                            migration_name="attribute.kind.update",
+                            field_name="name",
+                            causes=[derived_cause(position=0), stated_cause(position=2)],
+                        ),
                         status=SchemaChangeMigrationStatus.FAILED,
                         errors=(MIGRATION_ERROR,),
                     ),
-                    MigrationSeed(migration=attribute_migration(field_name="description")),
+                    MigrationSeed(
+                        migration=attribute_migration(field_name="description", causes=[stated_cause(position=0)])
+                    ),
                 ],
             )
         ],
@@ -122,6 +151,82 @@ async def later_applications(db: InfrahubDatabase, seeded_history: SeededSchemaC
         at=first_at,
     )
     return LaterApplications(first_id=first_id, first_at=first_at, second_id=second_id, second_at=second_at)
+
+
+@pytest.fixture(scope="class")
+async def applications_linked_to_the_first_operation(
+    db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+) -> None:
+    """Add three applications to the last schema change of main, each with migration records that its first operation caused.
+
+    Two of them share their `at`. Their IDs sort in neither the order of their `at` nor the order they are created in.
+    """
+    last_main_change = seeded_history.on_branch(MAIN)[-1]
+    lowest_id, middle_id, highest_id = sorted(str(UUIDT()) for _ in range(3))
+    repository = build_schema_change_repository(db=db)
+    applications = [
+        (
+            lowest_id,
+            last_main_change.at.add(minutes=2),
+            [attribute_migration(field_name="last", causes=[stated_cause(position=0)])],
+        ),
+        (
+            highest_id,
+            last_main_change.at.add(minutes=1),
+            [attribute_migration(field_name="tied_highest_id", causes=[derived_cause(position=0)])],
+        ),
+        (
+            middle_id,
+            last_main_change.at.add(minutes=1),
+            [
+                attribute_migration(field_name="tied_middle_id_first", causes=[stated_cause(position=0)]),
+                attribute_migration(field_name="tied_middle_id_second", causes=[derived_cause(position=0)]),
+            ],
+        ),
+    ]
+    for application_id, at, migrations in applications:
+        await seed_application(
+            db=db,
+            schema_change_id=last_main_change.id,
+            branch=BRANCH_WITH_CHANGES,
+            status=SchemaChangeApplicationStatus.APPLIED,
+            at=at,
+            uuid=application_id,
+        )
+        await repository.create_migration_records(application_id=application_id, migrations=migrations)
+
+
+@dataclass(frozen=True)
+class OperationMigrationPageCase:
+    name: str
+    offset: int
+    expected_links: list[tuple[str | None, str, int, str, str]]
+    """Each link on the page, as the field name, the migration name, the position and the status of its migration
+    record, and its cause."""
+
+
+OPERATION_MIGRATION_PAGE_CASES: list[OperationMigrationPageCase] = [
+    OperationMigrationPageCase(
+        name="first_page",
+        offset=0,
+        expected_links=[
+            ("color", "node.attribute.add", 0, "applied", "stated"),
+            ("name", "attribute.kind.update", 1, "failed", "derived"),
+            ("description", "node.attribute.add", 2, "waiting", "stated"),
+            ("tied_middle_id_first", "node.attribute.add", 0, "waiting", "stated"),
+        ],
+    ),
+    OperationMigrationPageCase(
+        name="second_page",
+        offset=OPERATION_MIGRATIONS_PAGE_SIZE,
+        expected_links=[
+            ("tied_middle_id_second", "node.attribute.add", 1, "waiting", "derived"),
+            ("tied_highest_id", "node.attribute.add", 0, "waiting", "derived"),
+            ("last", "node.attribute.add", 0, "waiting", "stated"),
+        ],
+    ),
+    OperationMigrationPageCase(name="page_past_the_end", offset=8, expected_links=[]),
+]
 
 
 class TestSchemaChangeHistoryReader:
@@ -343,4 +448,94 @@ class TestSchemaChangeHistoryReader:
             applied_1.application_id: (3, []),
             failed.application_id: (3, []),
             later_applications.first_id: (0, []),
+        }
+
+    @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in OPERATION_MIGRATION_PAGE_CASES])
+    async def test_migration_records_of_an_operation_come_in_pages_in_the_order_of_their_application_with_the_count(
+        self,
+        db: InfrahubDatabase,
+        seeded_history: SeededSchemaChangeHistory,
+        applications_linked_to_the_first_operation: None,
+        test_case: OperationMigrationPageCase,
+    ) -> None:
+        key = SchemaOperationKey(schema_change_id=seeded_history.on_branch(MAIN)[-1].id, position=0)
+
+        pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
+            operations=[key], limit=OPERATION_MIGRATIONS_PAGE_SIZE, offset=test_case.offset
+        )
+
+        assert {page_key: _describe_links(page) for page_key, page in pages.items()} == {
+            key: (7, test_case.expected_links)
+        }
+
+    async def test_migration_records_of_the_operations_of_several_schema_changes_come_from_one_call(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        applied_1, failed, *_ = seeded_history.on_branch(MAIN)
+        first_operation = SchemaOperationKey(schema_change_id=applied_1.id, position=0)
+        operation_without_link = SchemaOperationKey(schema_change_id=applied_1.id, position=1)
+        third_operation = SchemaOperationKey(schema_change_id=applied_1.id, position=2)
+        third_operation_of_failed = SchemaOperationKey(schema_change_id=failed.id, position=2)
+        operation_not_stored = SchemaOperationKey(schema_change_id=applied_1.id, position=NBR_OPERATIONS)
+        operation_of_an_unknown_schema_change = SchemaOperationKey(
+            schema_change_id=UNKNOWN_SCHEMA_CHANGE_ID, position=0
+        )
+
+        pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
+            operations=[
+                first_operation,
+                operation_without_link,
+                third_operation,
+                third_operation_of_failed,
+                operation_not_stored,
+                operation_of_an_unknown_schema_change,
+            ],
+            limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
+            offset=0,
+        )
+
+        assert {key: _describe_links(page) for key, page in pages.items()} == {
+            first_operation: (
+                3,
+                [
+                    ("color", "node.attribute.add", 0, "applied", "stated"),
+                    ("name", "attribute.kind.update", 1, "failed", "derived"),
+                    ("description", "node.attribute.add", 2, "waiting", "stated"),
+                ],
+            ),
+            operation_without_link: (0, []),
+            third_operation: (1, [("name", "attribute.kind.update", 1, "failed", "stated")]),
+            third_operation_of_failed: (1, [("name", "attribute.kind.update", 1, "failed", "stated")]),
+        }
+        assert pages[first_operation].links[1].migration.uuid == pages[third_operation].links[0].migration.uuid
+
+    async def test_a_migration_record_that_hangs_from_no_application_is_neither_listed_nor_counted(
+        self, db: InfrahubDatabase, seeded_history: SeededSchemaChangeHistory
+    ) -> None:
+        """Change the seeded data, so this test comes after every other test of the class."""
+        failed = seeded_history.on_branch(MAIN)[1]
+        key = SchemaOperationKey(schema_change_id=failed.id, position=0)
+        await db.execute_query(
+            query=f"""
+            MATCH (:{SchemaChangeRecordLabel.APPLICATION.value} {{uuid: $application_id}})
+                -[edge:{SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_MIGRATION.value}]->
+                (:{SchemaChangeRecordLabel.MIGRATION.value} {{position: 0}})
+            DELETE edge
+            """,
+            params={"application_id": failed.application_id},
+            name="test_detach_migration_record_from_application",
+        )
+
+        pages = await build_schema_change_history_reader(db=db).list_operation_migrations(
+            operations=[key], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
+        )
+
+        assert {page_key: _describe_links(page) for page_key, page in pages.items()} == {
+            key: (
+                2,
+                [
+                    ("name", "attribute.kind.update", 1, "failed", "derived"),
+                    ("description", "node.attribute.add", 2, "cancelled", "stated"),
+                ],
+            )
         }

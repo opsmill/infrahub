@@ -3,6 +3,7 @@ from __future__ import annotations
 from graphene import ID, DateTime, Enum, Field, Int, List, NonNull, ObjectType, String
 from graphene.types.generic import GenericScalar
 
+from infrahub.core.constants import SchemaOperationCause as SchemaOperationCauseEnum
 from infrahub.core.constants import SchemaPathType as SchemaPathTypeEnum
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_APPLICATIONS_DEFAULT_LIMIT,
@@ -22,6 +23,7 @@ from infrahub.core.schema_change.enums import SchemaOperationType as SchemaOpera
 from infrahub.graphql.resolvers.schema_change import (
     schema_change_applications_resolver,
     schema_change_migrations_resolver,
+    schema_change_operation_migrations_resolver,
     schema_change_operations_resolver,
 )
 
@@ -68,6 +70,27 @@ SchemaPathType = Enum.from_enum(
 )
 
 
+def _describe_migration_cause(value: SchemaOperationCauseEnum | None) -> str:
+    match value:
+        case None:
+            return "How an operation of a schema change caused a migration."
+        case SchemaOperationCauseEnum.STATED:
+            return (
+                "The operation changes the value that the migration acts on, including when schema processing also "
+                "calculated that value from a value that the operation changes."
+            )
+        case SchemaOperationCauseEnum.DERIVED:
+            return (
+                "Schema processing calculated the value that the migration acts on from the value that the operation "
+                "changes, and the operation does not change that value itself."
+            )
+
+
+SchemaChangeMigrationCause = Enum.from_enum(
+    SchemaOperationCauseEnum, name="SchemaChangeMigrationCause", description=_describe_migration_cause
+)
+
+
 class InfrahubSchemaChangeParent(ObjectType):
     """The applied schema change that a schema change follows."""
 
@@ -75,6 +98,36 @@ class InfrahubSchemaChangeParent(ObjectType):
     name = String(required=True)
     version = Int(required=True)
     branch = String(required=True)
+
+
+class InfrahubSchemaChangeMigration(ObjectType):
+    """One migration that an application of a schema change runs on the data of its branch."""
+
+    id = ID(required=True)
+    position = Int(required=True, description="Order in the list of migrations of the application, from 0.")
+    migration_name = String(required=True, description='For example "node.attribute.add".')
+    path = String(
+        required=True, description='Text form of the schema path, for example "schema/DcimCloudDevice/serial".'
+    )
+    path_type = Field(SchemaPathType, required=True)
+    schema_kind = String(required=True)
+    field_name = String(required=False)
+    property_name = String(required=False)
+    status = Field(SchemaChangeMigrationStatus, required=True)
+    errors = List(of_type=NonNull(String), required=True)
+    updated_at = DateTime(required=True, description="Time of the last status change.")
+
+
+class InfrahubSchemaChangeOperationMigrationEdge(ObjectType):
+    cause = Field(SchemaChangeMigrationCause, required=True, description="How the operation caused the migration.")
+    node = Field(InfrahubSchemaChangeMigration, required=True)
+
+
+class InfrahubSchemaChangeOperationMigrations(ObjectType):
+    """One page of the migrations that an operation of a schema change caused."""
+
+    count = Int(required=True, description="Number of migrations that the operation caused.")
+    edges = List(of_type=NonNull(InfrahubSchemaChangeOperationMigrationEdge), required=True)
 
 
 class InfrahubSchemaChangeOperation(ObjectType):
@@ -105,6 +158,19 @@ class InfrahubSchemaChangeOperation(ObjectType):
     previous_value = GenericScalar(
         required=False, description="Value before the change. Set for the two PROPERTY types."
     )
+    migrations = Field(
+        InfrahubSchemaChangeOperationMigrations,
+        required=True,
+        description="Migrations that the operation caused, in every application of the schema change.",
+        limit=Int(
+            description=(
+                f"Number of migrations to return. Default {SCHEMA_CHANGE_MIGRATIONS_DEFAULT_LIMIT}, "
+                f"maximum {SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT}, minimum 1."
+            )
+        ),
+        offset=Int(description="Number of migrations to skip. Minimum 0."),
+        resolver=schema_change_operation_migrations_resolver,
+    )
 
 
 class InfrahubSchemaChangeOperationEdge(ObjectType):
@@ -116,24 +182,6 @@ class InfrahubSchemaChangeOperations(ObjectType):
 
     count = Int(required=True, description="Number of operations of the schema change.")
     edges = List(of_type=NonNull(InfrahubSchemaChangeOperationEdge), required=True)
-
-
-class InfrahubSchemaChangeMigration(ObjectType):
-    """One migration that an application of a schema change runs on the data of its branch."""
-
-    id = ID(required=True)
-    position = Int(required=True, description="Order in the list of migrations of the application, from 0.")
-    migration_name = String(required=True, description='For example "node.attribute.add".')
-    path = String(
-        required=True, description='Text form of the schema path, for example "schema/DcimCloudDevice/serial".'
-    )
-    path_type = Field(SchemaPathType, required=True)
-    schema_kind = String(required=True)
-    field_name = String(required=False)
-    property_name = String(required=False)
-    status = Field(SchemaChangeMigrationStatus, required=True)
-    errors = List(of_type=NonNull(String), required=True)
-    updated_at = DateTime(required=True, description="Time of the last status change.")
 
 
 class InfrahubSchemaChangeMigrationEdge(ObjectType):

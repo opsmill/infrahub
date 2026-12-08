@@ -26,6 +26,7 @@ Before beginning your production deployment, ensure you have:
 - Access to your organization's identity provider (for SSO configuration)
 - A backup strategy and storage location
 - Redis 6.0 or later, or a Redis-compatible service that supports the `HELLO` command. Infrahub opens each Redis connection with `HELLO`, which Redis 5.0 and earlier reject.
+- Redis 7.2 or later if you set `INFRAHUB_BROKER_DRIVER=redis` to use the experimental Redis message bus driver, which does not work correctly on earlier Redis versions.
 
 ## Step 1: Create a hardened configuration file
 
