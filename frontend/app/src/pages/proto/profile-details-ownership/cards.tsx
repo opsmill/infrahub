@@ -283,7 +283,7 @@ function StatePair({ style, ...props }: PairProps & { style: StateStyle }) {
   }
 }
 
-/** "Owners 5", "Owner none" or "Owner unchanged": the same name-then-value order for every state. */
+/** "Owners 5", "No owner" or "Owner unchanged". */
 function NoneUnchangedPair({ value, kind }: PairProps) {
   const count = value.nodes.length;
   switch (value.state) {
@@ -296,10 +296,7 @@ function NoneUnchangedPair({ value, kind }: PairProps) {
       );
     case "none":
       return (
-        <span className="whitespace-nowrap">
-          <span className="text-foreground-muted">{capitalize(NOUN[kind].one)}</span>{" "}
-          <span className="font-medium text-foreground">none</span>
-        </span>
+        <span className="whitespace-nowrap font-medium text-foreground">No {NOUN[kind].one}</span>
       );
     case "inherit":
       return (
