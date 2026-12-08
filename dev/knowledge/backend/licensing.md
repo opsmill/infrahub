@@ -46,8 +46,9 @@ with the same constructor. The UI follows `banner`, not `status`.
 
 `may_start` is separate from `on_startup` because `infrahub upgrade` has to report whether the start is
 allowed without writing to the database. `on_startup` is where a replacing service records what it
-needs and logs its own status; Community logs nothing there. No `infrahub` command runs `on_startup` or
-stops because of licensing.
+needs and logs its own status; Community logs nothing there. Only the API server, including
+`infrahub server start`, and the task worker run `on_startup` and stop when the start is refused; no
+other `infrahub` command, such as `infrahub upgrade` or `infrahub db`, does.
 
 ### Call the service only through the containment helpers
 
@@ -68,9 +69,16 @@ stand-in serves the rest of the process: it allows every start, does nothing at 
 ### How an edition replaces the service
 
 Override `build_license_service` through the `dependency_provider` in every process that reads the
-license: the API server, the task worker and the command line. The overriding builder must cache its
-instance, because the service is resolved on every request and `/api/info` asks for the status on every
-call.
+license: the API server, the task worker and the command line. The overriding builder:
+
+- must be a plain function, not `async def`: the service is resolved without awaiting, because the start
+  check runs before the process waits on anything, so an `async` builder fails and the stand-in takes
+  over;
+- must cache its instance, because the service is resolved on every request and `/api/info` asks for
+  the status on every call.
+
+✅ `def build_edition_license_service() -> LicenseService:`
+❌ `async def build_edition_license_service() -> LicenseService:`
 
 A replacing service that keeps data on the Root node writes and reads it with its own queries. A save of
 the Root node merges properties (`SET n += $node_prop`), so a save such as the one `infrahub upgrade`
@@ -102,7 +110,7 @@ because Compose forwards only declared variables.
 | Surface | What it shows |
 |---------|---------------|
 | `GET /api/info` | `license`: `status`, `kind`, `label`, `starts_at`, `ends_at` and `banner` (`audience`, `message`, `link`) |
-| `infrahub upgrade` | Whether the start is refused for the settings of the command; otherwise the label (or the status when there is none) and the dates; nothing for `not_required` |
+| `infrahub upgrade` | Whether the start is refused for the settings of the command; otherwise the label (or the status when there is none) and the dates; a line saying the status could not be determined for `unknown`; nothing for `not_required` |
 | Telemetry | The `license` block of the daily snapshot (`status`, `kind`, `starts_at`, `ends_at`), absent for `not_required`; see [Telemetry](telemetry.md#license-block) |
 
 `/api/info` returns the same license object to every caller, including a caller who is not signed in

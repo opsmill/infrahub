@@ -149,3 +149,25 @@ async def test_stand_in_for_a_service_that_cannot_be_built_allows_start_and_repo
     assert await read_license_status(service=service, db=unconnected_db) == LicenseStatus(
         status=LicenseValidity.UNKNOWN
     )
+
+
+def test_get_license_service_stands_in_for_an_async_builder(
+    empty_singletons: None, dependency_provider: Provider, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The service is resolved without awaiting, so an override must be a plain function."""
+
+    async def build_asynchronously() -> LicenseService:
+        return LicenseServiceCommunity()
+
+    with (
+        override_dependency(
+            original=build_license_service, override=build_asynchronously, dependency_provider=dependency_provider
+        ),
+        caplog.at_level("INFO", logger="infrahub"),
+    ):
+        service = get_license_service()
+
+    assert isinstance(service, LicenseServiceUnavailable)
+    assert [(payload["level"], payload["event"], payload["exc_info"]) for payload in infrahub_log_payloads(caplog)] == [
+        ("error", BUILD_FAILURE_EVENT, True)
+    ]
