@@ -21,6 +21,10 @@ profile:
     - uv sync --all-groups
     - cd frontend/app && pnpm install --frozen-lockfile
     - cd frontend/app && pnpm exec playwright install chromium
+    - >-
+      mkdir -p "$HOME/.local/bin" &&
+      curl -sSL https://github.com/errata-ai/vale/releases/download/v3.12.0/vale_3.12.0_Linux_64-bit.tar.gz
+      | tar -xz -C "$HOME/.local/bin" vale
   runners:
     - suite: backend-unit
       framework: pytest
@@ -36,6 +40,9 @@ profile:
     - cd frontend && pnpm exec biome check --write .
   lint:
     - uv run invoke lint
+    - uv run invoke backend.validate-component-shards
+    - uv run invoke backend.validate-generated
+    - '"$HOME/.local/bin/vale" --config=.vale.ini changelog'
     - cd frontend && pnpm exec biome ci .
     - cd frontend/app && pnpm knip
     - cd frontend/app && pnpm exec betterer ci
