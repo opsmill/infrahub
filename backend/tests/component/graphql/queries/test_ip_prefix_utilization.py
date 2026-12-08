@@ -293,6 +293,17 @@ mutation($address: String!, $namespace: String!) {
 }
 """
 
+CREATE_TWO_ADDRESSES_MUTATION = """
+mutation($first: String!, $second: String!, $namespace: String!) {
+    first: IpamIPAddressCreate(data: { address: { value: $first }, ip_namespace: { id: $namespace } }) {
+        object { ip_prefix { node { utilization { value } } } }
+    }
+    second: IpamIPAddressCreate(data: { address: { value: $second }, ip_namespace: { id: $namespace } }) {
+        object { ip_prefix { node { utilization { value } } } }
+    }
+}
+"""
+
 CREATE_PREFIX_MUTATION = """
 mutation($prefix: String!, $namespace: String!) {
     IpamIPPrefixCreate(
@@ -460,6 +471,28 @@ class TestIPPrefixFieldsOfManyPrefixes:
             "prefix": {"value": "10.0.0.16/30"},
             "utilization": {"value": 100},
         }
+
+    async def test_each_mutation_of_a_request_reads_utilization_after_its_change(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        namespace = await parent_prefix.get_relationship(name="ip_namespace").get_peer(
+            db=db, peer_type=Node, raise_on_error=True
+        )
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=CREATE_TWO_ADDRESSES_MUTATION,
+            context_value=gql_params.context,
+            variable_values={"first": "10.0.0.4/29", "second": "10.0.0.5/29", "namespace": namespace.id},
+        )
+
+        assert result.errors is None
+        assert result.data
+        # 10.0.0.0/29 has 6 usable addresses: 4 are used after the first mutation and 5 after the second.
+        assert [
+            result.data[field_name]["object"]["ip_prefix"]["node"]["utilization"] for field_name in ("first", "second")
+        ] == [{"value": 66}, {"value": 83}]
 
     async def test_mutation_response_of_a_prefix_reads_its_utilization(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
