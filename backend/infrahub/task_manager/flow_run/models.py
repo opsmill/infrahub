@@ -10,8 +10,6 @@ from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from infrahub.exceptions import ValidationError
 from infrahub.workflows.constants import WorkflowType
 
-from .constants import PREFECT_MAX_FLOW_RUNS_PER_CALL
-
 
 class RelatedNodeInfo(BaseModel):
     id: str
@@ -90,19 +88,6 @@ class FlowRunQueryCriteria(BaseModel):
         """
         if value is not None and value.tzinfo is None:
             raise ValidationError(input_value=f"{info.field_name} must include a timezone")
-        return value
-
-    @field_validator("limit")
-    @classmethod
-    def _cap_limit(cls, value: int | None) -> int | None:
-        """Reject a limit that Prefect would refuse.
-
-        Raises:
-            ValidationError: When the limit is greater than the number of flow runs Prefect returns in one call.
-
-        """
-        if value is not None and value > PREFECT_MAX_FLOW_RUNS_PER_CALL:
-            raise ValidationError(input_value=f"limit cannot be greater than {PREFECT_MAX_FLOW_RUNS_PER_CALL}")
         return value
 
 

@@ -1246,7 +1246,7 @@ class TestTaskQueryWorkflowType:
         assert [edge["node"]["title"] for edge in result.data["InfrahubTask"]["edges"]] == ["internal-opened-by-id"]
         assert result.data["InfrahubTask"]["count"] == 1
 
-    async def test_limit_above_the_prefect_maximum_is_rejected(
+    async def test_limit_above_the_prefect_maximum_is_rejected_when_runs_are_read(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -1256,12 +1256,31 @@ class TestTaskQueryWorkflowType:
         result = await run_query(
             db=db,
             branch=default_branch,
-            query="query { InfrahubTask(limit: 201) { count } }",
+            query="query { InfrahubTask(limit: 201) { count edges { node { id } } } }",
             variables={},
         )
 
         assert result.errors is not None
         assert [error.message for error in result.errors] == ["limit cannot be greater than 200"]
+
+    async def test_limit_above_the_prefect_maximum_is_accepted_by_a_count(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+    ) -> None:
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query="query { InfrahubTask(limit: 201) { count } }",
+            variables={},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert result.data["InfrahubTask"]["count"] == 2
 
     async def test_period_start_without_a_timezone_is_rejected(
         self,
