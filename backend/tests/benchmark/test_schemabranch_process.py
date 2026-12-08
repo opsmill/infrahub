@@ -1,4 +1,4 @@
-from pytest_benchmark.fixture import BenchmarkFixture
+from pytest_codspeed import BenchmarkFixture
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
