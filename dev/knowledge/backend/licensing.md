@@ -24,7 +24,7 @@ without a Community change:
 
 A status the API cannot show raises `ValueError` while the service builds it, so it reads `unknown`:
 
-- an unknown status or audience, or a field of the wrong type;
+- a status or audience value that is not one of those listed above, or a field of the wrong type;
 - a date without a time zone, or an `ends_at` that is not after `starts_at` (both dates are stored in UTC);
 - a banner whose audience is not `none` and that has no message, or a link without a label or an address;
 - a message that contains `{ends_at}` when the status has no `ends_at`. The UI replaces `{ends_at}` with
