@@ -65,6 +65,8 @@ Also see `dev/knowledge/backend/query-pattern.md` for the Query class pattern us
 
 When a query selects vertices or edges by a property (a value, a name, a time window on `from` or `to`), check that an index on that property exists and add it in the same change: `dev/knowledge/backend/database-indexes.md`.
 
+When the result of a read query depends on row order (`head(collect())` after an `ORDER BY`, a `LIMIT` that keeps the first rows), put the `ORDER BY` directly before the clause that uses the order, and run its tests on the parallel runtime locally before you push. Never commit a test or a fixture that sets the parallel runtime: `dev/knowledge/backend/cypher-runtimes.md`.
+
 ## Testing
 
 See `dev/knowledge/backend/testing.md` for the test infrastructure; read it before writing a
@@ -124,6 +126,7 @@ Each entry says *when* to load it — open the doc before working in that area.
 - `dev/knowledge/backend/query-shape-from-data.md` - Where a lookup that decides the text of a query runs (a builder or planner, never the query), which Cypher helpers not to call, and how to choose the start of a filtered read; read before a query runs another query, before building Cypher from a schema class, or before changing where a list read starts
 - `dev/knowledge/backend/database-schema.md` - Neo4j temporal graph (vertices, edges, branch/time metadata); read before writing Cypher
 - `dev/knowledge/backend/database-indexes.md` - Which indexes exist, how to add one (no migration needed) or drop one (migration needed), and the read shape that uses it; read before writing a query that selects vertices or edges by a property
+- `dev/knowledge/backend/cypher-runtimes.md` - Which Cypher runtime a query runs on, which query shapes the parallel runtime reorders, and how to run its tests on the parallel runtime locally without committing it; read before writing or changing a read query that uses `ORDER BY`, `head(collect())` or `LIMIT`, or its test
 - `dev/knowledge/backend/schema-definitions.md` - Defining nodes/relationships (cardinality, `on_delete`, constraints); read before changing the core schema
 - `dev/knowledge/backend/graphql-execution.md` - How graphql-core resolves fields and why each query resolver opens its own database session; read before adding a GraphQL query resolver or middleware
 - `dev/knowledge/backend/mutations.md` - GraphQL mutation flow, upsert and HFID derivation; read before adding or overriding a mutation
