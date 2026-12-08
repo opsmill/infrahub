@@ -160,10 +160,10 @@ class TestLoadOnBranchAndMain(TestInfrahubApp):
 
         # Each direction refuses its own schema change, and the two have the same summary and the same version.
         assert messages == [
-            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches add the attribute 'smell' of "
-            "TestingCar. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches add the attribute 'smell' of "
-            "TestingCar. Remove it on the branch, or rename it on the branch."
+            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
+            "'TestingCar'. Remove it on the branch, or rename it on the branch.\n"
+            "Schema change 'testingcar_smell_add_and_1_more' (version 2): Both branches added the attribute 'smell' of "
+            "'TestingCar'. Remove it on the branch, or rename it on the branch."
         ]
         car_schema_after = await client.schema.get(kind="TestingCar", branch=default_branch.name, refresh=True)
         assert [attribute.name for attribute in car_schema_after.attributes].count("smell") == 1

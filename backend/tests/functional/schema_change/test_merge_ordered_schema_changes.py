@@ -510,9 +510,11 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         # Each direction refuses its own schema change, and the two have the same summary and the same version.
         refusal = (
             "Schema change 'testingtag_name_update' (version 8): Both branches renamed the attribute 'name' of "
-            "TestingTag: the branch to 'title', the default branch to 'label'.\n"
+            "'TestingTag': the branch to 'title', the default branch to 'label'. Make the branch's changes again on a "
+            "new branch without the rename.\n"
             "Schema change 'testingtag_name_update' (version 8): Both branches renamed the attribute 'name' of "
-            "TestingTag: the branch to 'title', the default branch to 'label'."
+            "'TestingTag': the branch to 'title', the default branch to 'label'. Make the branch's changes again on a "
+            "new branch without the rename."
         )
         assert messages == [refusal]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -546,9 +548,9 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         refusal = (
             "Schema change 'testingtag_name_update' (version 8): Both branches renamed the attribute 'name' of "
-            "TestingTag to 'label'. Make the branch's changes again on a new branch without the rename.\n"
+            "'TestingTag' to 'label'. Make the branch's changes again on a new branch without the rename.\n"
             "Schema change 'testingtag_name_update' (version 8): Both branches renamed the attribute 'name' of "
-            "TestingTag to 'label'. Make the branch's changes again on a new branch without the rename."
+            "'TestingTag' to 'label'. Make the branch's changes again on a new branch without the rename."
         )
         assert messages == [refusal]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -607,7 +609,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         refusal = (
             "Schema change 'testingperson_description_update' (version 9): The branch removed the attribute "
-            "'description' of TestingPerson, which the default branch changes. Remove it on the default branch as "
+            "'description' of 'TestingPerson', which the default branch changed. Remove it on the default branch as "
             "well, or make the branch's changes again on a new branch without the removal."
         )
         assert messages == [refusal]
@@ -689,10 +691,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         # Each direction refuses its own schema change, and the two have the same summary and the same version.
         refusal = (
-            "Schema change 'testinginterior_asset_tag_add' (version 11): Both branches add the attribute "
-            "'asset_tag' of TestingInterior. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testinginterior_asset_tag_add' (version 11): Both branches add the attribute "
-            "'asset_tag' of TestingInterior. Remove it on the branch, or rename it on the branch."
+            "Schema change 'testinginterior_asset_tag_add' (version 11): Both branches added the attribute "
+            "'asset_tag' of 'TestingInterior'. Remove it on the branch, or rename it on the branch.\n"
+            "Schema change 'testinginterior_asset_tag_add' (version 11): Both branches added the attribute "
+            "'asset_tag' of 'TestingInterior'. Remove it on the branch, or rename it on the branch."
         )
         assert messages == [refusal]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -792,10 +794,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         messages = await merge_refusal(client, branch.name)
 
         assert messages == [
-            "Schema change 'testingmanufacturer_asset_tag_add' (version 12): Both branches add the attribute "
-            "'asset_tag' of TestingManufacturer. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testingmanufacturer_asset_tag_add' (version 12): Both branches add the attribute "
-            "'asset_tag' of TestingManufacturer. Remove it on the branch, or rename it on the branch."
+            "Schema change 'testingmanufacturer_asset_tag_add' (version 12): Both branches added the attribute "
+            "'asset_tag' of 'TestingManufacturer'. Remove it on the branch, or rename it on the branch.\n"
+            "Schema change 'testingmanufacturer_asset_tag_add' (version 12): Both branches added the attribute "
+            "'asset_tag' of 'TestingManufacturer'. Remove it on the branch, or rename it on the branch."
         ]
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
 
@@ -870,10 +872,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         messages = await merge_refusal(client, branch.name)
 
         assert messages == [
-            "Schema change 'testingperson_asset_tag_add' (version 13): Both branches add the attribute "
-            "'asset_tag' of TestingPerson. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testingperson_asset_tag_add' (version 13): Both branches add the attribute "
-            "'asset_tag' of TestingPerson. Remove it on the branch, or rename it on the branch."
+            "Schema change 'testingperson_asset_tag_add' (version 13): Both branches added the attribute "
+            "'asset_tag' of 'TestingPerson'. Remove it on the branch, or rename it on the branch.\n"
+            "Schema change 'testingperson_asset_tag_add' (version 13): Both branches added the attribute "
+            "'asset_tag' of 'TestingPerson'. Remove it on the branch, or rename it on the branch."
         ]
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
 
@@ -956,10 +958,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         # Each direction refuses its own schema change, and the two have the same summary and the same version.
         refusal = (
-            "Schema change 'testingcar_serial_add' (version 15): Both branches add the attribute 'serial' of "
-            "TestingCar. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testingcar_serial_add' (version 15): Both branches add the attribute 'serial' of "
-            "TestingCar. Remove it on the branch, or rename it on the branch."
+            "Schema change 'testingcar_serial_add' (version 15): Both branches added the attribute 'serial' of "
+            "'TestingCar'. Remove it on the branch, or rename it on the branch.\n"
+            "Schema change 'testingcar_serial_add' (version 15): Both branches added the attribute 'serial' of "
+            "'TestingCar'. Remove it on the branch, or rename it on the branch."
         )
         assert messages == [refusal]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -1023,10 +1025,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         # Each direction refuses its own schema change, and the two have the same summary and the same version.
         refusal = (
-            "Schema change 'testingmanufacturer_contacts_add' (version 16): Both branches add the relationship "
-            "'contacts' of TestingManufacturer. Remove it on the branch.\n"
-            "Schema change 'testingmanufacturer_contacts_add' (version 16): Both branches add the relationship "
-            "'contacts' of TestingManufacturer. Remove it on the branch."
+            "Schema change 'testingmanufacturer_contacts_add' (version 16): Both branches added the relationship "
+            "'contacts' of 'TestingManufacturer'. Remove it on the branch.\n"
+            "Schema change 'testingmanufacturer_contacts_add' (version 16): Both branches added the relationship "
+            "'contacts' of 'TestingManufacturer'. Remove it on the branch."
         )
         assert messages == [refusal]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -1124,10 +1126,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         refusal = (
             "Schema change 'testingtag_persons_update' (version 17): The branch renamed the relationship 'cars' of "
-            "TestingTag to 'items', and the default branch renamed the relationship 'persons' of TestingTag to "
+            "'TestingTag' to 'items', and the default branch renamed the relationship 'persons' of 'TestingTag' to "
             "'items'. Make the branch's changes again on a new branch without the rename.\n"
             "Schema change 'testingtag_cars_update' (version 17): The branch renamed the relationship 'cars' of "
-            "TestingTag to 'items', and the default branch renamed the relationship 'persons' of TestingTag to "
+            "'TestingTag' to 'items', and the default branch renamed the relationship 'persons' of 'TestingTag' to "
             "'items'. Make the branch's changes again on a new branch without the rename."
         )
         assert messages == [refusal]
@@ -1201,10 +1203,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         # Each direction refuses its own schema change, and the two have the same summary and the same version.
         refusal = (
             "Schema change 'testingmanufacturer_customers_update' (version 18): Both branches renamed the "
-            "relationship 'customers' of TestingManufacturer to 'clients'. Make the branch's changes again on a new "
+            "relationship 'customers' of 'TestingManufacturer' to 'clients'. Make the branch's changes again on a new "
             "branch without the rename.\n"
             "Schema change 'testingmanufacturer_customers_update' (version 18): Both branches renamed the "
-            "relationship 'customers' of TestingManufacturer to 'clients'. Make the branch's changes again on a new "
+            "relationship 'customers' of 'TestingManufacturer' to 'clients'. Make the branch's changes again on a new "
             "branch without the rename."
         )
         assert messages == [refusal]
@@ -1273,11 +1275,11 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         messages = await merge_refusal(client, branch.name)
 
         assert messages == [
-            "Schema change 'testinginterior_cars_update' (version 19): The branch adds the relationship 'links' of "
-            "TestingInterior, and the default branch renamed the relationship 'cars' of TestingInterior to 'links'. "
+            "Schema change 'testinginterior_cars_update' (version 19): The branch added the relationship 'links' of "
+            "'TestingInterior', and the default branch renamed the relationship 'cars' of 'TestingInterior' to 'links'. "
             "Remove 'links' on the branch, or rename it on the branch.\n"
-            "Schema change 'testinginterior_links_add' (version 19): The branch adds the relationship 'links' of "
-            "TestingInterior, and the default branch renamed the relationship 'cars' of TestingInterior to 'links'. "
+            "Schema change 'testinginterior_links_add' (version 19): The branch added the relationship 'links' of "
+            "'TestingInterior', and the default branch renamed the relationship 'cars' of 'TestingInterior' to 'links'. "
             "Remove 'links' on the branch, or rename it on the branch."
         ]
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN

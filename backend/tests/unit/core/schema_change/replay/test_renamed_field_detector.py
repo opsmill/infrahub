@@ -114,7 +114,7 @@ async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_
             node_ids=(ATLANTA_ID, BOSTON_ID),
             nodes_total=2,
             message=(
-                "The default branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the branch "
+                "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
                 "changed its value on 2 nodes (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d, "
                 "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the name "
                 "'vendor'."
@@ -172,7 +172,7 @@ async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the
     assert refusal.node_ids == (BOSTON_ID,)
     assert refusal.nodes_total == 1
     assert refusal.message == (
-        "The default branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the branch "
+        "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
         "changed its value on 1 node (18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
         "again under the name 'vendor'."
     )
@@ -218,9 +218,10 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
             node_ids=(ATLANTA_ID,),
             nodes_total=1,
             message=(
-                "The branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the default branch "
-                "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value to keep under the "
-                "name 'vendor' on the branch."
+                "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch "
+                "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Set the value of 'manufacturer' "
+                "on the default branch back to its value when the branch was created, then set it under the name "
+                "'vendor' on the branch."
             ),
         )
     ]
@@ -250,7 +251,7 @@ async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_th
         "18a2cd60-0010-4a6b-9c3d-2e4f6a8b0c1d",
     )
     assert refusal.message == (
-        "The default branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the branch "
+        "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
         "changed its value on 11 nodes (the first 10: 18a2cd60-0001-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0002-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0003-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0004-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0005-4a6b-9c3d-2e4f6a8b0c1d, "
@@ -343,7 +344,7 @@ async def test_field_that_the_default_branch_renamed_twice_is_refused_with_its_l
     assert refusal.new_name == "vendor"
     assert refusal.schema_change is plan.default_on_branch[2].schema_change
     assert refusal.message == (
-        "The default branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the branch "
+        "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch "
         "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
         "again under the name 'vendor'."
     )
@@ -369,7 +370,7 @@ async def test_relationship_that_the_default_branch_renamed_and_the_branch_chang
     assert refusal.field == relationship_key(DEVICE, "spare_sfps")
     assert refusal.node_ids == (ATLANTA_ID,)
     assert refusal.message == (
-        "The default branch renamed the relationship 'spare_sfps' of TestingDevice to 'spares', and the branch "
+        "The default branch renamed the relationship 'spare_sfps' of 'TestingDevice' to 'spares', and the branch "
         "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
         "again under the name 'spares'."
     )

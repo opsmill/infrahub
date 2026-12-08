@@ -89,12 +89,14 @@ PART_NUMBER_HAS_DUPLICATES = ValidationOutcome(
 )
 RENAMED_ON_BOTH_BRANCHES_REFUSAL = (
     "Schema change 'schema_change_1' (version 1): Both branches renamed the attribute 'manufacturer' of "
-    "TestingDevice: the branch to 'maker', the default branch to 'vendor'.\n"
+    "'TestingDevice': the branch to 'maker', the default branch to 'vendor'. Make the branch's changes again on a new "
+    "branch without the rename.\n"
     "Schema change 'schema_change_101' (version 101): Both branches renamed the attribute 'manufacturer' of "
-    "TestingDevice: the branch to 'maker', the default branch to 'vendor'."
+    "'TestingDevice': the branch to 'maker', the default branch to 'vendor'. Make the branch's changes again on a new "
+    "branch without the rename."
 )
 RENAMED_FIELD_REFUSAL = (
-    "The default branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the branch changed its "
+    "The default branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the branch changed its "
     "value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the "
     "name 'vendor'."
 )

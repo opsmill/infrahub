@@ -36,14 +36,14 @@ class SchemaElementKey:
 
     @property
     def description(self) -> str:
-        """The key as a phrase of a text that a user reads, such as "the attribute 'serial' of InfraDevice"."""
+        """The key as a phrase of a text that a user reads, such as "the attribute 'serial' of 'InfraDevice'"."""
         match self.section:
             case None:
-                return f"the kind {self.kind}"
+                return f"the kind '{self.kind}'"
             case SchemaOperationSection.ATTRIBUTES:
-                return f"the attribute '{self.name}' of {self.kind}"
+                return f"the attribute '{self.name}' of '{self.kind}'"
             case SchemaOperationSection.RELATIONSHIPS:
-                return f"the relationship '{self.name}' of {self.kind}"
+                return f"the relationship '{self.name}' of '{self.kind}'"
 
 
 class _Element(NamedTuple):

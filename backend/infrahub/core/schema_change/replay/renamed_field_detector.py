@@ -198,7 +198,9 @@ class RenamedFieldChangeDetector:
             case ConflictSide.BRANCH:
                 message = (
                     f"The branch renamed {rename.field.description} to '{new_name}', and the default branch changed "
-                    f"its value on {nodes}. Set the value to keep under the name '{new_name}' on the branch."
+                    f"its value on {nodes}. Set the value of '{self._name(key=rename.field)}' on the default branch "
+                    f"back to its value when the branch was created, then set it under the name '{new_name}' on the "
+                    "branch."
                 )
         return RenamedFieldRefusal(
             field=rename.field,

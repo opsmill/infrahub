@@ -220,7 +220,7 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "The default branch renamed the attribute 'description' of TestingTag to 'summary', and the branch "
+            "The default branch renamed the attribute 'description' of 'TestingTag' to 'summary', and the branch "
             f"changed its value on 1 node ({tag_id}). Rebase the branch, then set the value again under the name "
             "'summary'."
         )
@@ -251,8 +251,9 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "The branch renamed the attribute 'name' of TestingCard to 'title', and the default branch changed its "
-            f"value on 1 node ({card_id}). Set the value to keep under the name 'title' on the branch."
+            "The branch renamed the attribute 'name' of 'TestingCard' to 'title', and the default branch changed its "
+            f"value on 1 node ({card_id}). Set the value of 'name' on the default branch back to its value when the "
+            "branch was created, then set it under the name 'title' on the branch."
         )
         assert [error["message"] for error in refusal.value.errors] == [expected]
         card_after = await NodeManager.get_one(db=db, id=card_id, branch=registry.default_branch)
@@ -308,8 +309,8 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "Schema change 'testingrack_rename' (version 4): The relationship 'rack' of TestingCard refers to the "
-            "kind TestingRack, which the default branch renamed to TestingCabinet; rebase the branch."
+            "Schema change 'testingrack_rename' (version 4): The relationship 'rack' of 'TestingCard' refers to the "
+            "kind 'TestingRack', which the default branch renamed to 'TestingCabinet'. Rebase the branch."
         )
         assert [error["message"] for error in refusal.value.errors] == [expected]
         default_branch_card = registry.schema.get_node_schema(
@@ -339,8 +340,9 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "Schema change 'testingpowerslot_rename' (version 5): The relationship 'power_slot' of TestingTag "
-            "refers to the kind TestingPowerSlot, which the branch renamed to TestingBladeSlot."
+            "Schema change 'testingpowerslot_rename' (version 5): The relationship 'power_slot' of 'TestingTag' "
+            "refers to the kind 'TestingPowerSlot', which the branch renamed to 'TestingBladeSlot'. Make the branch's "
+            "changes again on a new branch without the rename."
         )
         assert [error["message"] for error in refusal.value.errors] == [expected]
         slots_after = await NodeManager.get_many(

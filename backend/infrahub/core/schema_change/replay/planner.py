@@ -80,6 +80,10 @@ DIRECTION_SIDES: dict[SchemaChangeStepDirection, tuple[ConflictSide, ConflictSid
 SIDE_TEXTS = {ConflictSide.BRANCH: "the branch", ConflictSide.DEFAULT_BRANCH: "the default branch"}
 
 WITHOUT_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch without the rename."
+REBASE_ADVICE = "Rebase the branch."
+UNRESOLVED_CONFLICT_ADVICE = (
+    "Select the branch to keep for this conflict in a proposed change, and merge the proposed change."
+)
 
 ALREADY_REMOVED_REASONS = {
     ConflictSide.BRANCH: SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH,
@@ -778,7 +782,7 @@ class SchemaReplayPlanner:
 
     def _naming_text(self, *, renamed: SchemaElementKey | None, element: SchemaElementKey) -> str:
         if renamed is None:
-            return f"adds {element.description}"
+            return f"added {element.description}"
         return f"renamed {renamed.description} to '{element.name}'"
 
     def _element_on_both_sides_refusal(self, *, element: SchemaElementKey) -> str:
@@ -791,7 +795,7 @@ class SchemaReplayPlanner:
         if element.section == SchemaOperationSection.RELATIONSHIPS:
             # A renamed relationship keeps its identifier, which a kind cannot hold twice for one direction.
             ways_out = "Remove it on the branch."
-        return f"Both branches add {element.description}. {ways_out}"
+        return f"Both branches added {element.description}. {ways_out}"
 
     def _kind_addition_refusal(
         self,
@@ -831,7 +835,10 @@ class SchemaReplayPlanner:
         )
         if not differing_properties:
             return None
-        return f"Both branches add {target.description} with different values of: {', '.join(differing_properties)}."
+        return (
+            f"Both branches added {target.description} with different values of: {', '.join(differing_properties)}. "
+            "Set the same values on the branch, or rename the kind on the branch."
+        )
 
     def _definition(self, *, schema: SchemaBranch, key: SchemaElementKey) -> dict[str, JsonValue]:
         """Return the processed definition of a kind or an element, empty when the schema does not hold it.
@@ -911,12 +918,12 @@ class SchemaReplayPlanner:
         match replay.target_side:
             case ConflictSide.DEFAULT_BRANCH:
                 return (
-                    f"The default branch removed {description}, which the branch changes. "
+                    f"The default branch removed {description}, which the branch changed. "
                     "Remove it on the branch as well."
                 )
             case ConflictSide.BRANCH:
                 return (
-                    f"The branch removed {description}, which the default branch changes. Remove it on the default "
+                    f"The branch removed {description}, which the default branch changed. Remove it on the default "
                     "branch as well, or make the branch's changes again on a new branch without the removal."
                 )
 
@@ -947,7 +954,8 @@ class SchemaReplayPlanner:
                 refusals.setdefault(
                     operations[0].change_index,
                     f"Both branches renamed {subject.description}: the branch to "
-                    f"'{names[ConflictSide.BRANCH]}', the default branch to '{names[ConflictSide.DEFAULT_BRANCH]}'.",
+                    f"'{names[ConflictSide.BRANCH]}', the default branch to '{names[ConflictSide.DEFAULT_BRANCH]}'. "
+                    f"{WITHOUT_THE_RENAME_ADVICE}",
                 )
             elif subject.section is None:
                 for operation in operations:
@@ -1017,7 +1025,7 @@ class SchemaReplayPlanner:
                 refusals.setdefault(
                     operation.change_index,
                     f"The conflict on the property '{resolution.property_name}' of "
-                    f"{resolution.element.description} is not resolved.",
+                    f"{resolution.element.description} is not resolved. {UNRESOLVED_CONFLICT_ADVICE}",
                 )
             elif resolution.selected == replay.target_side:
                 left_out[operation.place] = CONFLICT_RESOLVED_REASONS[replay.target_side]
@@ -1064,9 +1072,9 @@ class SchemaReplayPlanner:
             if operation.kind in renamed_on_target:
                 refusals.setdefault(
                     operation.change_index,
-                    f"{source_text} adds the NumberPool attribute '{attribute_name}' to the kind "
-                    f"{operation.kind.kind}, which {SIDE_TEXTS[replay.target_side]} renamed to "
-                    f"{renamed_on_target[operation.kind].kind}; rebase the branch.",
+                    f"{source_text} added the NumberPool attribute '{attribute_name}' to "
+                    f"{operation.kind.description}, which {SIDE_TEXTS[replay.target_side]} renamed to "
+                    f"'{renamed_on_target[operation.kind].kind}'. {REBASE_ADVICE}",
                 )
                 continue
             inheriting = self._renamed_kind_inheriting(replay=replay, generic=operation.kind)
@@ -1074,9 +1082,9 @@ class SchemaReplayPlanner:
                 origin, renamed = inheriting
                 refusals.setdefault(
                     operation.change_index,
-                    f"{source_text} adds the NumberPool attribute '{attribute_name}' to the generic "
-                    f"{operation.kind.kind}, and {SIDE_TEXTS[replay.target_side]} renamed the kind {origin.kind}, "
-                    f"which inherits from it, to {renamed.kind}; rebase the branch.",
+                    f"{source_text} added the NumberPool attribute '{attribute_name}' to the generic "
+                    f"'{operation.kind.kind}', and {SIDE_TEXTS[replay.target_side]} renamed {origin.description}, "
+                    f"which inherits from it, to '{renamed.kind}'. {REBASE_ADVICE}",
                 )
         return _Decisions(refusals=refusals)
 
@@ -1136,11 +1144,11 @@ class SchemaReplayPlanner:
                 continue
             reference = references[operation.kind]
             description = reference.holder.description
-            advice = "; rebase the branch." if replay.source_side == ConflictSide.DEFAULT_BRANCH else "."
+            advice = REBASE_ADVICE if replay.source_side == ConflictSide.DEFAULT_BRANCH else WITHOUT_THE_RENAME_ADVICE
             refusals.setdefault(
                 operation.change_index,
-                f"{description[0].upper()}{description[1:]} refers to the kind {reference.kind}, which "
-                f"{SIDE_TEXTS[replay.source_side]} renamed to {renamed_kinds[operation.kind].kind}{advice}",
+                f"{description[0].upper()}{description[1:]} refers to the kind '{reference.kind}', which "
+                f"{SIDE_TEXTS[replay.source_side]} renamed to '{renamed_kinds[operation.kind].kind}'. {advice}",
             )
         return _Decisions(refusals=refusals)
 

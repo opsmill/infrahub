@@ -162,7 +162,7 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
 
         refusal = (
             "Schema change 'testingrack_height_update' (version 3): The default branch removed the attribute "
-            "'height' of TestingRack, which the branch changes. Remove it on the branch as well."
+            "'height' of 'TestingRack', which the branch changed. Remove it on the branch as well."
         )
         assert messages == [refusal]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(

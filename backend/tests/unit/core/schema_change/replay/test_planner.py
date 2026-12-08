@@ -176,16 +176,16 @@ LABEL_TAG_DESCRIPTION = set_element_property(
 )
 
 WEIGHT_REMOVED_ON_DEFAULT_BRANCH_REFUSAL = (
-    "The default branch removed the attribute 'weight' of TestingDevice, which the branch changes. "
+    "The default branch removed the attribute 'weight' of 'TestingDevice', which the branch changed. "
     "Remove it on the branch as well."
 )
 WEIGHT_REMOVED_ON_BRANCH_REFUSAL = (
-    "The branch removed the attribute 'weight' of TestingDevice, which the default branch changes. "
+    "The branch removed the attribute 'weight' of 'TestingDevice', which the default branch changed. "
     "Remove it on the default branch as well, or make the branch's changes again on a new branch without the "
     "removal."
 )
 TAG_REMOVED_ON_DEFAULT_BRANCH_REFUSAL = (
-    "The default branch removed the kind TestingTag, which the branch changes. Remove it on the branch as well."
+    "The default branch removed the kind 'TestingTag', which the branch changed. Remove it on the branch as well."
 )
 
 REMOVAL_CASES: list[PlanCase] = [
@@ -292,7 +292,7 @@ TAG_SUMMARY_NUMBER = add_element(
     kind=TAG, section=ATTRIBUTES, definition={"name": "summary", "kind": "Number", "optional": True}
 )
 TAG_REMOVED_ON_BRANCH_REFUSAL = (
-    "The branch removed the kind TestingTag, which the default branch changes. Remove it on the default branch as "
+    "The branch removed the kind 'TestingTag', which the default branch changed. Remove it on the default branch as "
     "well, or make the branch's changes again on a new branch without the removal."
 )
 
@@ -349,25 +349,28 @@ DEVICE_LABELS = add_element(
 REMOVE_DEVICE_LABELS = remove_element(kind=DEVICE, section=RELATIONSHIPS, name="labels")
 
 ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL = (
-    "Both branches add the attribute 'asset_tag' of TestingDevice. Remove it on the branch, or rename it on the branch."
+    "Both branches added the attribute 'asset_tag' of 'TestingDevice'. Remove it on the branch, or rename it on the "
+    "branch."
 )
 TAG_ADDED_ON_BOTH_SIDES_REFUSAL = (
-    "Both branches add the attribute 'tag' of TestingDevice. Remove it on the branch, or rename it on the branch."
+    "Both branches added the attribute 'tag' of 'TestingDevice'. Remove it on the branch, or rename it on the branch."
 )
 WEIGHT_ADDED_ON_BOTH_SIDES_REFUSAL = (
-    "Both branches add the attribute 'weight' of TestingDevice. Remove it on the branch, or rename it on the branch."
+    "Both branches added the attribute 'weight' of 'TestingDevice'. Remove it on the branch, or rename it on the "
+    "branch."
 )
 LABELS_ADDED_ON_BOTH_SIDES_REFUSAL = (
-    "Both branches add the relationship 'labels' of TestingDevice. Remove it on the branch."
+    "Both branches added the relationship 'labels' of 'TestingDevice'. Remove it on the branch."
 )
 RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_REFUSAL = (
-    "Both branches add the kind TestingRack with different values of: attributes, label."
+    "Both branches added the kind 'TestingRack' with different values of: attributes, label. Set the same values on "
+    "the branch, or rename the kind on the branch."
 )
 REMOVE_VENDOR = remove_device_attribute("vendor")
 RENAME_PART_NUMBER_TO_VENDOR = rename_device_attribute("part_number", "vendor")
 REMOVE_PART_NUMBER = remove_device_attribute("part_number")
 PART_NUMBER_REMOVED_ON_BRANCH_REFUSAL = (
-    "The branch removed the attribute 'part_number' of TestingDevice, which the default branch changes. Remove it "
+    "The branch removed the attribute 'part_number' of 'TestingDevice', which the default branch changed. Remove it "
     "on the default branch as well, or make the branch's changes again on a new branch without the removal."
 )
 RENAME_VENDOR_TO_SUPPLIER = rename_device_attribute("vendor", "supplier")
@@ -380,20 +383,20 @@ DEVICE_MARKS = add_element(
     definition={"name": "marks", "peer": TAG, "kind": "Generic", "optional": True, "cardinality": "many"},
 )
 VENDOR_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL = (
-    "The branch adds the attribute 'vendor' of TestingDevice, and the default branch renamed the attribute "
-    "'manufacturer' of TestingDevice to 'vendor'. Remove 'vendor' on the branch, or rename it on the branch."
+    "The branch added the attribute 'vendor' of 'TestingDevice', and the default branch renamed the attribute "
+    "'manufacturer' of 'TestingDevice' to 'vendor'. Remove 'vendor' on the branch, or rename it on the branch."
 )
 VENDOR_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL = (
-    "The branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the default branch adds the "
-    "attribute 'vendor' of TestingDevice. Make the branch's changes again on a new branch without the rename."
+    "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch added the "
+    "attribute 'vendor' of 'TestingDevice'. Make the branch's changes again on a new branch without the rename."
 )
 LABELS_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL = (
-    "The branch adds the relationship 'labels' of TestingDevice, and the default branch renamed the relationship "
-    "'spare_sfps' of TestingDevice to 'labels'. Remove 'labels' on the branch, or rename it on the branch."
+    "The branch added the relationship 'labels' of 'TestingDevice', and the default branch renamed the relationship "
+    "'spare_sfps' of 'TestingDevice' to 'labels'. Remove 'labels' on the branch, or rename it on the branch."
 )
 LABELS_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL = (
-    "The branch renamed the relationship 'spare_sfps' of TestingDevice to 'labels', and the default branch adds the "
-    "relationship 'labels' of TestingDevice. Make the branch's changes again on a new branch without the rename."
+    "The branch renamed the relationship 'spare_sfps' of 'TestingDevice' to 'labels', and the default branch added the "
+    "relationship 'labels' of 'TestingDevice'. Make the branch's changes again on a new branch without the rename."
 )
 
 ADDITION_CASES: list[PlanCase] = [
@@ -796,26 +799,27 @@ RENAME_TAG_TO_LABEL = rename_kind(kind=TAG, namespace="Testing", name="Label")
 RENAME_LABEL_TO_MARKER = rename_kind(kind=LABEL, namespace="Testing", name="Marker")
 
 MANUFACTURER_RENAMED_ON_BOTH_SIDES_REFUSAL = (
-    "Both branches renamed the attribute 'manufacturer' of TestingDevice: the branch to 'maker', the default "
-    "branch to 'vendor'."
+    "Both branches renamed the attribute 'manufacturer' of 'TestingDevice': the branch to 'maker', the default "
+    "branch to 'vendor'. Make the branch's changes again on a new branch without the rename."
 )
 TAG_RENAMED_ON_BOTH_SIDES_REFUSAL = (
-    "Both branches renamed the kind TestingTag: the branch to 'TestingLabel', the default branch to 'TestingMarker'."
+    "Both branches renamed the kind 'TestingTag': the branch to 'TestingLabel', the default branch to "
+    "'TestingMarker'. Make the branch's changes again on a new branch without the rename."
 )
 MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL = (
-    "Both branches renamed the attribute 'manufacturer' of TestingDevice to 'vendor'. Make the branch's changes "
+    "Both branches renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor'. Make the branch's changes "
     "again on a new branch without the rename."
 )
 RENAME_VENDOR_TO_VENDOR = rename_device_attribute("vendor", "vendor")
 RENAME_SPARE_SFPS_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="spares")
 RENAME_SPARES_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spares", new_name="spares")
 SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL = (
-    "Both branches renamed the relationship 'spare_sfps' of TestingDevice to 'spares'. Make the branch's changes "
+    "Both branches renamed the relationship 'spare_sfps' of 'TestingDevice' to 'spares'. Make the branch's changes "
     "again on a new branch without the rename."
 )
 MANUFACTURER_AND_PART_NUMBER_RENAMED_TO_ONE_NAME_REFUSAL = (
-    "The branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the default branch renamed "
-    "the attribute 'part_number' of TestingDevice to 'vendor'. Make the branch's changes again on a new branch "
+    "The branch renamed the attribute 'manufacturer' of 'TestingDevice' to 'vendor', and the default branch renamed "
+    "the attribute 'part_number' of 'TestingDevice' to 'vendor'. Make the branch's changes again on a new branch "
     "without the rename."
 )
 
@@ -1058,7 +1062,8 @@ MOVED_NAME_CASES: list[PlanCase] = [
 DEFAULT_BRANCH_LABEL = set_device_attribute("manufacturer", "label", "Vendor")
 BRANCH_LABEL = set_device_attribute("manufacturer", "label", "Maker")
 MANUFACTURER_LABEL_CONFLICT_REFUSAL = (
-    "The conflict on the property 'label' of the attribute 'manufacturer' of TestingDevice is not resolved."
+    "The conflict on the property 'label' of the attribute 'manufacturer' of 'TestingDevice' is not resolved. "
+    "Select the branch to keep for this conflict in a proposed change, and merge the proposed change."
 )
 
 
@@ -1162,8 +1167,8 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 operations=[COUNTER.model_copy(update={"kind": MARKER})],
                 operation_positions=[0],
                 refusal=(
-                    "The branch adds the NumberPool attribute 'counter' to the kind TestingTag, which the default "
-                    "branch renamed to TestingMarker; rebase the branch."
+                    "The branch added the NumberPool attribute 'counter' to the kind 'TestingTag', which the default "
+                    "branch renamed to 'TestingMarker'. Rebase the branch."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1179,8 +1184,8 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 operations=[COUNTER.model_copy(update={"kind": LABEL})],
                 operation_positions=[0],
                 refusal=(
-                    "The default branch adds the NumberPool attribute 'counter' to the kind TestingTag, which the "
-                    "branch renamed to TestingLabel; rebase the branch."
+                    "The default branch added the NumberPool attribute 'counter' to the kind 'TestingTag', which the "
+                    "branch renamed to 'TestingLabel'. Rebase the branch."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1212,9 +1217,9 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 operations=[INTERFACE_COUNTER],
                 operation_positions=[0],
                 refusal=(
-                    "The branch adds the NumberPool attribute 'counter' to the generic TestingInterface, and the "
-                    "default branch renamed the kind TestingPhysicalInterface, which inherits from it, to "
-                    "TestingPhysicalPort; rebase the branch."
+                    "The branch added the NumberPool attribute 'counter' to the generic 'TestingInterface', and the "
+                    "default branch renamed the kind 'TestingPhysicalInterface', which inherits from it, to "
+                    "'TestingPhysicalPort'. Rebase the branch."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1230,9 +1235,9 @@ NUMBER_POOL_CASES: list[PlanCase] = [
                 operations=[INTERFACE_COUNTER],
                 operation_positions=[0],
                 refusal=(
-                    "The default branch adds the NumberPool attribute 'counter' to the generic TestingInterface, and "
-                    "the branch renamed the kind TestingPhysicalInterface, which inherits from it, to "
-                    "TestingPhysicalPort; rebase the branch."
+                    "The default branch added the NumberPool attribute 'counter' to the generic 'TestingInterface', and "
+                    "the branch renamed the kind 'TestingPhysicalInterface', which inherits from it, to "
+                    "'TestingPhysicalPort'. Rebase the branch."
                 ),
             ),
             StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
@@ -1295,25 +1300,28 @@ ADD_PLUGGABLE = add_kind(
 )
 
 DEVICE_TAGS_NAME_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
-    "The relationship 'tags' of TestingDevice refers to the kind TestingTag, which the default branch renamed to "
-    "TestingMarker; rebase the branch."
+    "The relationship 'tags' of 'TestingDevice' refers to the kind 'TestingTag', which the default branch renamed to "
+    "'TestingMarker'. Rebase the branch."
 )
 DEVICE_TAGS_NAME_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
-    "The relationship 'tags' of TestingDevice refers to the kind TestingTag, which the branch renamed to TestingLabel."
+    "The relationship 'tags' of 'TestingDevice' refers to the kind 'TestingTag', which the branch renamed to "
+    "'TestingLabel'. Make the branch's changes again on a new branch without the rename."
 )
 SHELF_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
-    "The kind TestingShelf refers to the kind TestingInterfaceHolder, which the default branch renamed to "
-    "TestingChassis; rebase the branch."
+    "The kind 'TestingShelf' refers to the kind 'TestingInterfaceHolder', which the default branch renamed to "
+    "'TestingChassis'. Rebase the branch."
 )
 SHELF_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
-    "The kind TestingShelf refers to the kind TestingInterfaceHolder, which the branch renamed to TestingChassis."
+    "The kind 'TestingShelf' refers to the kind 'TestingInterfaceHolder', which the branch renamed to "
+    "'TestingChassis'. Make the branch's changes again on a new branch without the rename."
 )
 TAG_NAMES_A_KIND_THAT_THE_DEFAULT_BRANCH_RENAMED_REFUSAL = (
-    "The kind TestingTag refers to the kind TestingInterfaceHolder, which the default branch renamed to "
-    "TestingChassis; rebase the branch."
+    "The kind 'TestingTag' refers to the kind 'TestingInterfaceHolder', which the default branch renamed to "
+    "'TestingChassis'. Rebase the branch."
 )
 TAG_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL = (
-    "The kind TestingTag refers to the kind TestingInterfaceHolder, which the branch renamed to TestingChassis."
+    "The kind 'TestingTag' refers to the kind 'TestingInterfaceHolder', which the branch renamed to "
+    "'TestingChassis'. Make the branch's changes again on a new branch without the rename."
 )
 
 KIND_REFERENCE_CASES: list[PlanCase] = [
@@ -1537,8 +1545,8 @@ HIERARCHY_REFERENCE_CASES: list[PlanCase] = [
                 operations=RENAME_COUNTRY_TO_NATION,
                 operation_positions=[0, 1, 2],
                 refusal=(
-                    "The kind TestingCity refers to the kind TestingCountry, which the default branch renamed to "
-                    "TestingNation; rebase the branch."
+                    "The kind 'TestingCity' refers to the kind 'TestingCountry', which the default branch renamed to "
+                    "'TestingNation'. Rebase the branch."
                 ),
             )
         ],
@@ -1553,7 +1561,10 @@ HIERARCHY_REFERENCE_CASES: list[PlanCase] = [
             StepSummary(
                 operations=RENAME_COUNTRY_TO_NATION,
                 operation_positions=[0, 1, 2],
-                refusal="The kind TestingCity refers to the kind TestingCountry, which the branch renamed to TestingNation.",
+                refusal=(
+                    "The kind 'TestingCity' refers to the kind 'TestingCountry', which the branch renamed to "
+                    "'TestingNation'. Make the branch's changes again on a new branch without the rename."
+                ),
             )
         ],
     ),
@@ -1600,13 +1611,13 @@ def device_tags_base_schema(equivalence_base_schema: SchemaBranch) -> SchemaBran
 RENAME_SPARE_SFPS_TO_ITEMS = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="items")
 RENAME_TAGS_TO_ITEMS = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="tags", new_name="items")
 SPARE_SFPS_AND_TAGS_RENAMED_TO_ONE_NAME_REFUSAL = (
-    "The branch renamed the relationship 'spare_sfps' of TestingDevice to 'items', and the default branch renamed "
-    "the relationship 'tags' of TestingDevice to 'items'. Make the branch's changes again on a new branch without "
+    "The branch renamed the relationship 'spare_sfps' of 'TestingDevice' to 'items', and the default branch renamed "
+    "the relationship 'tags' of 'TestingDevice' to 'items'. Make the branch's changes again on a new branch without "
     "the rename."
 )
 TAGS_AND_SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL = (
-    "The branch renamed the relationship 'tags' of TestingDevice to 'items', and the default branch renamed the "
-    "relationship 'spare_sfps' of TestingDevice to 'items'. Make the branch's changes again on a new branch "
+    "The branch renamed the relationship 'tags' of 'TestingDevice' to 'items', and the default branch renamed the "
+    "relationship 'spare_sfps' of 'TestingDevice' to 'items'. Make the branch's changes again on a new branch "
     "without the rename."
 )
 
@@ -2003,7 +2014,7 @@ def test_number_pool_attribute_added_on_both_sides_that_differs_only_by_its_numb
         operations=[COUNTER],
         operation_positions=[0],
         refusal=(
-            "Both branches add the attribute 'counter' of TestingTag. Remove it on the branch, or rename it on the "
+            "Both branches added the attribute 'counter' of 'TestingTag'. Remove it on the branch, or rename it on the "
             "branch."
         ),
     )
