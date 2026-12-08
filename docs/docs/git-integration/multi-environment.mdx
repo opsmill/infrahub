@@ -68,7 +68,7 @@ For every setting on each instance, follow the [promotion guide](./promote-betwe
 Infrahub does not enforce the rules below. Each rule names the failure that it prevents.
 
 - **Protect the long-lived Git branches on your Git host.** Block deletion and force-push of `develop`, `integration` and `production`. With branch deletion turned on, Infrahub deletes the Git branch with the same name when you merge an Infrahub branch that syncs with Git. Infrahub does not check that name against the long-lived branches. When an Infrahub branch named `integration` merges, Infrahub deletes the Git branch `integration`.
-- **Turn on branch deletion after a merge.** Set `INFRAHUB_DELETE_BRANCH_AFTER_MERGE` and `INFRAHUB_GIT_DELETE_GIT_BRANCH_AFTER_MERGE` to `true` on every instance. Infrahub then deletes the feature or promotion branch in Infrahub, and deletes the Git branch after it pushes the merge. While a push waits in the [push queue](./branch-synchronization.mdx#the-source-branch-is-kept-until-its-merge-is-pushed), Infrahub keeps the Git branch. Infrahub does not start when the Git setting is on and the Infrahub setting is off.
+- **Turn on branch deletion after a merge.** Set `INFRAHUB_DELETE_BRANCH_AFTER_MERGE` and `INFRAHUB_GIT_DELETE_GIT_BRANCH_AFTER_MERGE` to `true` on every instance. Infrahub then deletes the feature or promotion branch in Infrahub, and deletes the Git branch after it pushes the merge. While a push waits in the [push queue](./branch-synchronization.mdx#the-source-branch-is-kept-until-its-merge-is-pushed), Infrahub keeps the Git branch. With these settings, deleting an Infrahub branch that syncs with Git also deletes its Git branch, even when the branch did not merge. Infrahub does not start when the Git setting is on and the Infrahub setting is off.
 - **Turn on explicit merge commits.** Set `INFRAHUB_GIT_USE_EXPLICIT_MERGE_COMMIT` to `true` on every instance. Infrahub then creates one merge commit in Git for each merge. You need that commit to [undo a change](#undo-a-promoted-change) with one revert. Without it, Git fast-forwards the branch when it can and records no merge commit.
 - **Set an import filter on every instance.** Without a filter, an instance imports the branches of the other environments.
 - **Use a new name for every promotion branch.** Do not reuse a name. If you delete an Infrahub branch and create it again under the same name, Infrahub keeps its old Git commit. Merging its Proposed Change can then promote the old content.
@@ -84,6 +84,8 @@ A promotion merges the change into the next Git branch and into the next instanc
 3. Merge the branch on the development instance, then promote it to the next environments.
 
 Infrahub imports a schema change by adding to the schema. When a revert removes an attribute or a node from a schema file, Infrahub keeps it in the instance. To remove it from the instance, set `state: absent` on that attribute or node in the revert. `infrahubctl schema load` uses the same setting.
+
+A revert restores the files. It does not undo what the change created in the instance, such as objects that an object file or a Generator created. To return an instance to its earlier state, restore a [database backup](../deploy-manage/maintain-upgrade/database-backup/backup-and-restore.mdx).
 
 ## Known limitations
 

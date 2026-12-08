@@ -21,7 +21,7 @@ The example uses three instances: development imports the Git branch `develop`, 
 - Infrahub 1.12 or later on every instance.
 - One Git repository with one long-lived branch per environment: `develop`, `integration` and `production`.
 - A Git credential for each instance that can push to the branches of the repository.
-- Branch protection on your Git host that blocks deletion and force-push of the long-lived branches.
+- Branch protection on your Git host for the long-lived branches. It blocks deletion and force-push, lets the credential of each instance push to its branch without a merge request, and blocks direct pushes by everyone else.
 
 ### Set up each instance
 
@@ -189,6 +189,8 @@ Infrahub runs the conversion only on the `main` branch. Follow these steps on ea
 5. [Rebase](../branches/rebase.mdx) each Infrahub branch that is still open.
 
 When the synchronization completes, the **Sync Status** of the repository is **In Sync**, and its **Commit** is the latest commit of the Git branch in `default_branch`.
+
+The conversion does not check that the credential can push to Git. Run **Check connectivity** on the converted repository before the first merge. For a read-write repository, it also checks push access.
 
 ### Develop a change on the development instance
 

@@ -65,7 +65,7 @@ You can also create the branch on the instance, with **Sync with Git** turned on
 
 Infrahub checks Git for new branches and commits once a minute. It imports `feature/add-tag-color` as an Infrahub branch with the same name, and imports each commit that you push to it.
 
-On the Infrahub branch, check that the schema of Tag has the `color` attribute. To change the schema, push another commit and wait for the import.
+On the Infrahub branch, check that the schema of Tag has the `color` attribute. To change the schema, push another commit and wait for the import. Infrahub imports a schema by adding to it: an attribute or a node that you rename or remove in a later commit stays on the Infrahub branch and merges into `main`. Set `state: absent` on it, or merge from a new branch that imports only the final commit.
 
 Objects that you create on the Infrahub branch also merge into `main` with the Proposed Change. Delete test objects before you merge.
 
