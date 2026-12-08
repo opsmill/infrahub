@@ -22,6 +22,8 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
   is flipped to the durable `MERGE_FAILED` status and the write protection is held. The application of
   that merge, found by the branch and its `merge_started_at`, is set to `failed` with the error
   `The worker that ran the merge stopped before the merge ended.` when it is `running` or `applied`.
+  An error of that read or write is logged and does not stop the scan, so the application stays open
+  until the recovery closes it.
   Runs from a recurring cron (`tasks/merge_watcher.py`) and once at API-server startup (`server.py`).
 - **Recovery** (`core/merge/failure_recoverer.py`, `MergeFailureRecoverer`, driven by the
   `infrahub recover merge` CLI in `cli/recover.py`): read the application of the merge and the

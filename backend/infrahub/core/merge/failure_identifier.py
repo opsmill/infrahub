@@ -118,7 +118,11 @@ class MergeFailureIdentifier:
                 merge_started_at=branch.merge_started_at,
                 worker_id=worker_id,
             )
-            await self._fail_application(branch=branch)
+            try:
+                await self._fail_application(branch=branch)
+            # The branch no longer reads as merging, so an error of the records must not stop the reconciliation of the key.
+            except Exception:
+                log.exception("merge.failure.application_not_closed", branch=branch.name)
             return branch.name
 
         return None

@@ -12,7 +12,10 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
+from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeApplicationType
 from infrahub.core.schema_change.factory import build_merge_application_repository
+from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord
+from infrahub.core.schema_change.models import SchemaChangeApplication
 from infrahub.core.timestamp import Timestamp
 from infrahub.services.component import InfrahubComponent
 from infrahub.worker import WORKER_IDENTITY
@@ -26,6 +29,12 @@ from tests.component.core.schema_change.helpers import (
     seed_application_with_steps,
 )
 from tests.helpers.log import find_logged_event
+from tests.unit.core.merge.helpers import (
+    APPLICATION_ID,
+    CLOSE_MERGE_APPLICATION,
+    GET_MERGE_APPLICATION,
+    RecordingMergeApplicationStore,
+)
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
@@ -306,3 +315,102 @@ class TestApplicationOfADeadMerge:
             uuid: records_before[uuid] for uuid in earlier_merge.record_ids
         }
         assert (await Branch.get_by_name(db=db, name=branch.name)).status == BranchStatus.MERGE_FAILED
+
+
+DATABASE_MESSAGE = "Neo.TransientError.General.DatabaseUnavailable: the database is not available"
+
+
+@dataclass(frozen=True)
+class UnclosedApplicationCase:
+    name: str
+    read_fails: bool
+    expected_calls: list[str]
+    """The methods of the store that the detection calls, in order."""
+
+
+UNCLOSED_APPLICATION_CASES = [
+    UnclosedApplicationCase(
+        name="read_of_the_application_fails", read_fails=True, expected_calls=[GET_MERGE_APPLICATION]
+    ),
+    UnclosedApplicationCase(
+        name="close_of_the_application_fails",
+        read_fails=False,
+        expected_calls=[GET_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION],
+    ),
+]
+
+
+class TestApplicationOfADeadMergeThatCannotBeClosed:
+    """Detection that cannot close the application of the merge it flags still flags the merge and protects the default branch."""
+
+    @pytest.fixture
+    async def cache(self) -> MemoryCache:
+        return MemoryCache()
+
+    @pytest.fixture
+    async def component(self, db: InfrahubDatabase, cache: MemoryCache, default_branch: Branch) -> InfrahubComponent:
+        component = InfrahubComponent(
+            cache=cache, db=db, message_bus=BusRecorder(), component_type=ComponentType.API_SERVER
+        )
+        await component.refresh_heartbeat()
+        return component
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNCLOSED_APPLICATION_CASES])
+    async def test_scan_flags_the_merge_and_logs_the_error_of_the_application(
+        self,
+        db: InfrahubDatabase,
+        cache: MemoryCache,
+        component: InfrahubComponent,
+        default_branch: Branch,
+        caplog: pytest.LogCaptureFixture,
+        case: UnclosedApplicationCase,
+    ) -> None:
+        branch = Branch(
+            name="dead-merge-unclosed",
+            status=BranchStatus.MERGING,
+            branched_from=Timestamp().to_string(),
+            merge_started_at=Timestamp().add(seconds=-600).to_string(),
+        )
+        await branch.save(db=db)
+        assert branch.merge_started_at is not None
+        merge_applications = RecordingMergeApplicationStore(order=[])
+        merge_applications.stored_application = MergeApplicationRecord(
+            application=SchemaChangeApplication(
+                uuid=APPLICATION_ID,
+                branch=default_branch.name,
+                application_type=SchemaChangeApplicationType.MERGE,
+                status=SchemaChangeApplicationStatus.RUNNING,
+                at=branch.merge_started_at,
+                created_at=branch.merge_started_at,
+                created_by="account-1",
+                updated_at=branch.merge_started_at,
+                updated_by="account-1",
+                source_branch=branch.name,
+            ),
+            steps=(),
+        )
+        if case.read_fails:
+            merge_applications.read_error = RuntimeError(DATABASE_MESSAGE)
+        else:
+            merge_applications.close_error = RuntimeError(DATABASE_MESSAGE)
+        await cache.set(MERGE_LOCK_KEY, _lock_token(DEAD_WORKER))
+        identifier = MergeFailureIdentifier(
+            db=db,
+            cache=cache,
+            component=component,
+            merge_write_blocker=MergeWriteBlocker(cache=cache),
+            default_branch=default_branch,
+            grace_period_seconds=GRACE_PERIOD_SECONDS,
+            merge_applications=merge_applications,
+        )
+
+        with caplog.at_level("ERROR", logger="infrahub"):
+            flagged = await identifier.scan()
+
+        assert flagged == branch.name
+        assert merge_applications.order == case.expected_calls
+        assert (await Branch.get_by_name(db=db, name=branch.name)).status == BranchStatus.MERGE_FAILED
+        assert await MergeWriteBlocker(cache=cache).get() == MergeProtection(
+            branch=branch.name, state=MergeProtectionState.MERGE_FAILED
+        )
+        assert find_logged_event(caplog, event="merge.failure.application_not_closed", branch=branch.name) is not None
