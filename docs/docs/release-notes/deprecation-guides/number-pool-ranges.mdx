@@ -1,5 +1,15 @@
 # How to migrate number pools to `ranges`
 
+:::info Affected versions
+
+- Status: deprecated. `start_range` and `end_range` still work on a pool that holds one range.
+- Deprecated in: Infrahub 1.12.0
+- Removal planned in: not announced yet
+- Applies when you upgrade: from 1.11 or earlier to 1.12 or later
+- Announced in: [Infrahub 1.12.0 release notes](../infrahub/release-1_12_0.mdx#deprecations)
+
+:::
+
 Before Infrahub 1.12, a number pool held one range, set with `start_range` and `end_range`. From Infrahub 1.12, a number pool holds a list of ranges, set with `ranges`. `start_range` and `end_range` are deprecated.
 
 ## What the deprecation means for you

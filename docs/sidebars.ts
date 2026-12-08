@@ -708,16 +708,13 @@ const sidebars: SidebarsConfig = {
             {
               type: 'category',
               label: 'Deprecation Guides',
-              link: {
-                type: 'generated-index',
-                slug: 'release-notes/deprecation-guides',
-              },
+              link: { type: 'doc', id: 'release-notes/deprecation-guides/index' },
               items: [
-                'release-notes/deprecation-guides/display_labels',
-                'release-notes/deprecation-guides/number-pool-ranges',
                 'release-notes/deprecation-guides/restricted-namespace-extensions',
+                'release-notes/deprecation-guides/number-pool-ranges',
                 'release-notes/deprecation-guides/schema-load-write-contract',
                 'release-notes/deprecation-guides/sso-account-name-fallback',
+                'release-notes/deprecation-guides/display_labels',
               ],
             },
           ],
