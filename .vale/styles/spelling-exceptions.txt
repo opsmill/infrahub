@@ -166,7 +166,6 @@ modeline
 modularization
 namespace
 namespaces
-nats
 netmask
 Nautobot
 Neo4j
@@ -200,6 +199,7 @@ performant
 plaintext
 pluggable
 pnpm
+Podman
 post-mortem
 pre
 prebuilt
@@ -237,6 +237,7 @@ reusability
 ROADM
 ROADMs
 rollout
+Ryuk
 Schema
 schema_mapping
 stdin

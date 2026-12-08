@@ -76,7 +76,7 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
 
 4. **Only the graph merge and schema migrations write to the default branch during the window.** Both
    run at the merge `$at`. IPAM reconciliation is deliberately submitted *after* the `MERGED`
-   transition (`core/branch/tasks.py`), so it never runs for a merge that failed before `MERGED` and
+   transition (`core/merge/post_merge.py`), so it never runs for a merge that failed before `MERGED` and
    never leaves partial IPAM state for recovery to reverse. Repository (git) merges are also deferred
    past `MERGED`.
 
@@ -96,6 +96,36 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
 
 6. **Repository (git) merges are out of scope.** They are not graph edges on the target branch, so the
    range rollback does not reverse them. Recovery restores the graph and node metadata only.
+
+## Destination schema metadata
+
+The schema hash and `schema_changed_at` are plain properties of the destination `Branch` vertex, so
+the range rollback does not revert them. A process returns its cached branch without reading the
+stored hash; its registry refresh (`tasks/registry.py::refresh_branches`, run on a schedule and on a
+refresh message) reloads the schema when the cached hash differs from the stored one. So the stored
+hash must always describe the stored schema.
+
+- **Capture.** Once it holds the graph lock, which includes the schema lock, the merge captures the
+  destination from the database (`_capture_pre_merge_state`), reloading the schema when the stored
+  hash differs from the cached one, then stamps its start. A schema load that holds the schema lock
+  while the merge waits for it commits before the capture, so it is part of the captured state and
+  outside the rollback range. A merge that fails before the capture only lifts the write protection.
+- **Realignment.** Both recovery paths call `DestinationSchemaRealigner.realign`. It recomputes the
+  hash from the stored schema and, when the stored hash differs, saves it with the captured
+  `schema_changed_at`, since the range rollback has restored the captured schema.
+- **In-process rollback.** `MergeRollbackHandler` reverts and realigns under the global schema lock,
+  only when the graph merge began writing, then sets the registry from the realigned schema.
+- **Out-of-process recovery.** `MergeFailureRecoverer` realigns with the `schema_changed_at`
+  persisted on the source branch and refreshes the cached destination branch, but does not set the
+  schema registry.
+- **Registry refresh.** A refresh applies the schema diff to the cached schema in place and never
+  writes the stored hash, so a stored hash that does not describe the stored schema can leave a
+  process with a partial schema until a restart.
+
+**Known gap in invariant 2.** A schema load that passed the write-block check before the merge set
+its key, but gets the schema lock only once the merge releases the graph lock, writes during the
+merge's migrations, after the merge start. A failed merge then reverts that load, which has to be
+run again. Closing this needs the schema lock held until the end of the merge.
 
 ## Re-evaluate recovery if any of these change
 
@@ -127,7 +157,8 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
 | `core/rollback.py` | `GraphRollbacker` — orchestrates the per-phase range revert + metadata restore |
 | `core/query/rollback.py` | per-phase rollback queries, `RollbackScope` |
 | `core/diff/query/merge.py` | `DiffMergeMetadataQuery` — co-writes `previous_*` for the merge diff |
-| `core/branch/tasks.py` | `_do_merge_branch` — sets `merge_started_at`/protection at `MERGING`, defers IPAM/repository past `MERGED` |
+| `core/merge/orchestrator.py` | `BranchMergeOrchestrator` — publishes the write protection, sets `merge_started_at` at `MERGING`, lifts the protection at `MERGED` |
+| `core/merge/post_merge.py` | `PostMergeDispatcher` — submits the repository merges and the IPAM reconciliation after `MERGED` |
 | `tasks/merge_watcher.py` | The recurring detection cron |
 | `cli/recover.py` | The `infrahub recover merge` operator command |
 

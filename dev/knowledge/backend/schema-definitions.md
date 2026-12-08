@@ -13,6 +13,8 @@ Infrahub's schema is defined in Python using Pydantic models in `backend/infrahu
 | `AttributeSchema` | Attribute on a node (scalar value) | `name`, `url`, `active` |
 | `RelationshipSchema` | Relationship between nodes | `headers`, `transformation` |
 
+`SchemaBranch.get_node()` raises `ValueError` for a generic, and `get_generic()` raises it for a node. When the kind can be a node or a generic — the target of a profile, the peer of a relationship — call `get_node_or_generic_schema()`.
+
 ## Defining a Node
 
 Schemas live in `backend/infrahub/core/schema/definitions/core/`. Each file typically exports one or more `GenericSchema` / `NodeSchema` instances.
@@ -54,7 +56,7 @@ core_standard_webhook = NodeSchema(
 | `on_delete` | `RelationshipDeleteBehavior \| None` | `None` | `None` (no-action) or `cascade` |
 | `allow_override` | `AllowOverrideType` | `ANY` | Whether inheriting nodes can override this relationship |
 | `read_only` | `bool` | `False` | Prevents user modification |
-| `deprecation` | `str \| None` | `None` | Deprecation message shown to users; name the version after which the field is removed (applies to GraphQL `deprecation_reason` too) |
+| `deprecation` | `str \| None` | `None` | Deprecation message shown to users; name the version after which the field is removed (applies to GraphQL `deprecation_reason` too). A deprecated field is always made optional; the server logs a warning each time it processes the schema, except for kinds in the restricted namespaces |
 | `common_parent` | `str \| None` | `None` | Constrains peer's parent to match this object's parent |
 | `common_relatives` | `list[str] \| None` | `None` | Peer relationships that must share the same set of peers |
 
@@ -99,6 +101,8 @@ When `branch=None`, the branch support is resolved from both peers' settings. If
 ## Attribute Requirements
 
 All `AttributeSchema` entries must include a `description` field. This is enforced by `backend/tests/component/core/schema/test_schema_documentation.py`. Omitting `description` will cause a test failure.
+
+The value of an attribute of kind `Any` or `JSON` can be a list or a dict, and the value of an attribute of kind `List` is a list, so code that handles attribute values of every kind must not hash them: no set, no dict key. Compare with `value is None or value == NULL_VALUE`, not `value in {None, NULL_VALUE}`.
 
 ## Read-only Attributes
 

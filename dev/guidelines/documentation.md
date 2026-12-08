@@ -49,14 +49,17 @@ agents with a job to finish.
 - **Plain words**: say what happens — "the transaction commits", not "the exit hook takes the success
   path". Name a symbol only when the reader has to go find it
 - **Show instead of qualifying**: a ✅/❌ pair replaces a paragraph of caveats
-- **No provenance**: where a rule came from — a review thread, a ticket, a PR, a spec, a line number —
-  belongs in the commit message, not the doc. See the last two entries under
-  [Don't](#dont) for what that rules out
+- **No provenance or tracking links**: cite no review thread, ticket, issue, PR, spec or line number,
+  whether as the source of a rule or as where an open question is tracked ("whether this should change
+  is discussed in #N"). State the current behavior; the reference goes in the commit message. See
+  [Don't](#dont) for why these rot
 - **No padding**: cut "note that", "it's important to", "keep in mind", bolded whole sentences, and any
   sentence that restates the one before it
 - **Say it once**: if the rule is already written elsewhere, link to it instead of restating it
 - **Budget**: a new rule is a few lines plus one example. If it needs more than that, it's an
-  explanation for `dev/knowledge/`, not a guideline
+  explanation for `dev/knowledge/`, not a guideline. A knowledge section written with a code change
+  states the constraint and its reason for a later reader of that area; the account of the change
+  itself (what was wired where) stays in the PR description
 - **Relative numbers, not absolute ones**: a measurement is only meaningful as a comparison, since the
   absolute figure depends on the environment it was taken in. Write "cuts merge wall time by roughly
   4x", not "runs in 10s". A count of code artifacts goes stale the same way — put the command that
@@ -98,9 +101,9 @@ agents with a job to finish.
 - Link to topic/explanation docs for background information (in guides)
 - Link to guides for task instructions (in topics)
 - Define technical terms on first use
-- Before citing a concrete name — a test function, a flow or automation's registered name, a config key, a file path — grep for it and copy it verbatim: a near-miss name sends the reader (and every grep) to nothing. Label not-yet-written coverage as planned/unverified instead of naming a test that isn't there
+- Before citing a concrete name — a test function, a flow or automation's registered name, a config key, a file path from the repository root — grep for it and copy it verbatim: a near-miss name sends the reader (and every grep) to nothing. Label not-yet-written coverage as planned/unverified instead of naming a test that isn't there
 - Run every command a doc tells the reader to run, as written and from the stated starting point. The recurring failures are a missing required subcommand, a service name the compose file doesn't define, `cd`s that compound when a block is pasted as one, and an env var that expands on the host when the value only exists inside the container (wrap it in `docker compose exec <svc> sh -c '...'`)
-- Before restating a claim inherited from working notes, a spec, or a code comment, re-verify the behavior against the current code: a source recording the claim does not confirm the claim is still true
+- Before restating a claim inherited from working notes, a spec, or a code comment, re-verify the behavior against the current code, including when resources are acquired and released: a source recording the claim does not confirm the claim is still true
 
 ### Don't
 
@@ -116,10 +119,12 @@ agents with a job to finish.
 - Use marketing language or hype (in topics)
 - Skip definitions of technical terms
 - Focus on "how to" instead of "how it works" (in topics)
-- Reference Jira tickets, GitHub issues, PR numbers, or spec files as the reason for a rule — describe the underlying behavior or constraint instead. These rot once the item closes and the spec is forgotten, and a reader can't verify a closed reference the way a reviewer could at review time. Work-item IDs belong in commit messages, PR descriptions, and changelog fragments; track a significant architectural decision in `dev/adr/` (see `dev/adr/README.md`) instead, written as a self-contained Context/Decision/Consequences record independent of the spec that prompted it
+- Reference a Jira ticket, GitHub issue, PR number or spec file, whether as the reason for a rule, as where an open question is discussed, or beside a known limitation — describe the current behavior or constraint instead. The reference rots once the item closes, and a reader can't verify a closed reference the way a reviewer could at review time. Work-item IDs belong in commit messages, PR descriptions, changelog fragments and the release notes built from them; record a significant architectural decision in `dev/adr/` (see `dev/adr/README.md`) as a self-contained Context/Decision/Consequences record
 - Cite a `file.py:123` or `file.py:100-140` line location — reference the module path and symbol only (`some/module.py::SomeClass`). A symbol reference survives the code moving within a file or being renamed at the call site; a line number does not, and a spec's own line-numbered citations routinely rot before the feature it describes even merges
 - Reference another step by its number ("see step 4") — numbering shifts when a step is added or removed; name the action instead ("after restarting the workers")
 - Enumerate the events that cause a behavior when you can state its condition ("the window moves when new commits reach the worker's copy", not a list of the operations that fetch) — a trigger list is wrong the moment a caller is added or removed
+- State a conditional behavior as an absolute — keep prerequisites and fallbacks consistent in recommendations, examples, and summaries. List conditions in the order the code checks them, and state the scope of each fallback. Repeat in a summary bullet the exception that its detail paragraph states. When a precondition holds at one entry point but not at another entry point that runs the same code, state it at the other entry point as a requirement ("stop the servers and task workers before you run this command"), not as a fact about the code
+- Explain where code lives by a defect that exists today (an import cycle, an unfixed bug) — state the location and what depends on it; the sentence turns false when the defect is fixed
 - Bake a temporary feature switch's per-state semantics into durable docs — instead state what it gates and how to run each leg; per-state semantics leave the docs when the switch does
 - Write a shipped counterexample into a rule as a carve-out — the rule states the target; existing code that violates it is debt the rule deliberately flags, and it gets fixed in its own change rather than excused in the guideline
 - Edit the body of a dated review record (a `dev/specs/*/critiques/` file, an implement report) after the fact — it is a point-in-time record of a review that happened; append an erratum footer carrying the correction instead

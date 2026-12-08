@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import operator
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Callable, Generator, Iterator, TypeVar
+from typing import TYPE_CHECKING, Any, TypedDict, TypeVar
 
 import ujson
 from neo4j.graph import Node as Neo4jNode
@@ -23,8 +23,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
 
 if TYPE_CHECKING:
-    from neo4j import Record
-    from typing_extensions import Self
+    from typing import Self
 
     from infrahub.core.branch import Branch
     from infrahub.database import InfrahubDatabase
@@ -392,6 +391,18 @@ class QueryStat:
         return cls(**data)
 
 
+class QueryInitKwargs(TypedDict, total=False):
+    """Keyword arguments every query constructor accepts and forwards to its base."""
+
+    branch: Branch | None
+    at: Timestamp | str | None
+    limit: int | None
+    offset: int | None
+    order_by: list[str] | None
+    branch_agnostic: bool
+    user_id: str
+
+
 PAGINATION_LIMIT_PARAM = "query_limit"
 PAGINATION_OFFSET_PARAM = "query_offset"
 
@@ -539,8 +550,7 @@ class Query:
             tmp_query_lines.append("ORDER BY " + ",".join(self.order_by))
 
         # Bound as parameters rather than literals, a zero offset included, so every page of a
-        # paginated query shares one text, and with it one cached plan. A zero limit is no bound,
-        # the same reading `execute()` gives it when choosing how to run.
+        # paginated query shares one text, and with it one cached plan. A zero limit is no bound.
         if offset is not None and self.insert_limit:
             params[PAGINATION_OFFSET_PARAM] = offset
             tmp_query_lines.append(f"SKIP ${PAGINATION_OFFSET_PARAM}")
@@ -640,17 +650,14 @@ class Query:
         rendered = self.render()
 
         if self.type == QueryType.READ:
-            if self.limit or self.offset:
-                results = await db.execute_query(
-                    query=rendered.text,
-                    params=rendered.params,
-                    name=self.name,
-                    context=self.get_context(),
-                    type=self.type,
-                    timeout_seconds=timeout_seconds,
-                )
-            else:
-                results = await self.query_with_size_limit(db=db, timeout_seconds=timeout_seconds)
+            results = await db.execute_query(
+                query=rendered.text,
+                params=rendered.params,
+                name=self.name,
+                context=self.get_context(),
+                type=self.type,
+                timeout_seconds=timeout_seconds,
+            )
 
         elif self.type == QueryType.WRITE:
             results, metadata = await db.execute_query_with_metadata(
@@ -675,32 +682,7 @@ class Query:
 
         return self
 
-    async def query_with_size_limit(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> list[Record]:
-        query_limit = config.SETTINGS.database.query_size_limit
-        offset = 0
-        results: list[Record] = []
-        remaining = True
-        while remaining:
-            rendered = self.render(limit=query_limit, offset=offset)
-            offset_results, metadata = await db.execute_query_with_metadata(
-                query=rendered.text,
-                params=rendered.params,
-                name=self.name,
-                context=self.get_context(),
-                type=self.type,
-                timeout_seconds=timeout_seconds,
-            )
-            if "stats" in metadata:
-                self.stats.add(metadata.get("stats"))
-            results.extend(offset_results)
-            offset += query_limit
-
-            if len(offset_results) < query_limit:
-                remaining = False
-
-        return results
-
-    async def count(self, db: InfrahubDatabase) -> int:
+    async def count(self, db: InfrahubDatabase, timeout_seconds: float | None = None) -> int:
         """Count the number of results matching a READ query.
 
         OFFSET and LIMIT are automatically excluded when counting.
@@ -717,7 +699,11 @@ class Query:
             raise ValueError(f"unknown value for {self.type}")
 
         results = await db.execute_query(
-            query=self.get_count_query(), params=self.params, name=f"{self.name}_count", type=QueryType.READ
+            query=self.get_count_query(),
+            params=self.params,
+            name=f"{self.name}_count",
+            type=QueryType.READ,
+            timeout_seconds=timeout_seconds,
         )
 
         if not results and self.raise_error_if_empty:

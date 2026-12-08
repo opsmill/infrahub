@@ -11,7 +11,6 @@ from structlog.testing import capture_logs
 from infrahub.config import (
     SETTINGS,
     ApiSettings,
-    CacheDriver,
     CacheSettings,
     DatabaseSettings,
     GitSettings,
@@ -21,12 +20,15 @@ from infrahub.config import (
     SecurityOIDCProvider1,
     SecurityOIDCProvider2,
     SecurityOIDCSettings,
+    SecuritySettings,
     Settings,
     StorageSettings,
     UserInfoMethod,
     default_cors_allow_headers,
     load,
 )
+from infrahub.constants.database import DatabaseType
+from infrahub.workflows.constants import WorkflowPriority
 from tests.conftest import TestHelper
 
 
@@ -188,6 +190,48 @@ def test_database_uri_with_policy() -> None:
     assert settings.database_uri == "bolt://member1:7687?policy=europe"
 
 
+def test_database_writer_read_priorities_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INFRAHUB_DB_PROTOCOL", "neo4j")
+    monkeypatch.setenv("INFRAHUB_DB_WRITER_READ_PRIORITIES", " High , medium")
+
+    settings = DatabaseSettings()
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.MEDIUM]
+
+
+def test_database_writer_read_priorities_from_a_configuration_file() -> None:
+    settings = DatabaseSettings.model_validate({"protocol": "neo4j", "writer_read_priorities": ["High", "low"]})
+
+    assert settings.writer_read_priorities == [WorkflowPriority.HIGH, WorkflowPriority.LOW]
+
+
+@dataclass
+class WriterReadTransportCase:
+    name: str
+    db_type: DatabaseType
+    protocol: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(case, id=case.name)
+        for case in [
+            WriterReadTransportCase(name="bolt_protocol", db_type=DatabaseType.NEO4J, protocol="bolt"),
+            WriterReadTransportCase(name="memgraph", db_type=DatabaseType.MEMGRAPH, protocol="neo4j"),
+        ]
+    ],
+)
+def test_database_writer_read_priorities_require_neo4j_routing(case: WriterReadTransportCase) -> None:
+    with pytest.raises(
+        ValidationError,
+        match=re.escape(
+            "The writer_read_priorities setting requires the 'neo4j' database type and the 'neo4j' protocol"
+        ),
+    ):
+        DatabaseSettings(db_type=case.db_type, protocol=case.protocol, writer_read_priorities="high")
+
+
 def test_database_pool_timeout_defaults() -> None:
     # Both unset by default: the driver's own defaults apply (3600s lifetime, no liveness check).
     settings = DatabaseSettings()
@@ -228,6 +272,42 @@ def test_oidc_default_signature_verification_is_silent(caplog: pytest.LogCapture
 
     assert provider.id_token_verify_signature is True
     assert not [record for record in caplog.records if "OIDC id_token verification is disabled" in record.message]
+
+
+SSO_ACCOUNT_NAME_FALLBACK_WARNING = (
+    "INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK (security.sso_account_name_fallback) is enabled: "
+    "a first SSO login can claim an existing "
+    "unlinked account whose name matches the display name sent by the identity provider. "
+    "This setting is deprecated and will be removed in Infrahub 1.13."
+)
+
+
+def test_sso_account_name_fallback_enabled_warns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", raising=False)
+    with capture_logs() as records:
+        SecuritySettings(sso_account_name_fallback=True)
+
+    assert records == [{"event": SSO_ACCOUNT_NAME_FALLBACK_WARNING, "log_level": "warning"}]
+
+
+def test_sso_account_name_fallback_default_is_silent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", raising=False)
+    with capture_logs() as records:
+        SecuritySettings()
+
+    assert records == []
+
+
+def test_sso_account_name_fallback_enabled_in_env_warns_when_settings_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INFRAHUB_SECURITY_SSO_ACCOUNT_NAME_FALLBACK", "true")
+    with capture_logs() as records:
+        settings = load(config_data={"main": {}})
+
+    assert settings.security.sso_account_name_fallback is True
+    # pydantic-settings validates the factory-built default again, which reruns the after-validator.
+    assert {(record["event"], record["log_level"]) for record in records} == {
+        (SSO_ACCOUNT_NAME_FALLBACK_WARNING, "warning")
+    }
 
 
 def _build_oauth2_provider(groups_claim: str = "groups") -> SecurityOAuth2Provider1:
@@ -418,6 +498,7 @@ def test_cache_url_loads_under_the_compose_environment(monkeypatch: pytest.Monke
         "INFRAHUB_CACHE_USERNAME": "",
         "INFRAHUB_CACHE_TLS_ENABLED": "false",
         "INFRAHUB_CACHE_TLS_INSECURE": "false",
+        "INFRAHUB_CACHE_MAX_CONNECTIONS": "1000",
     }
     for name, value in compose_env.items():
         monkeypatch.setenv(name, value)
@@ -430,6 +511,42 @@ def test_cache_url_loads_under_the_compose_environment(monkeypatch: pytest.Monke
     assert records == [
         {"event": SUPERSEDED_WARNING, "log_level": "warning", "superseded_settings": ["INFRAHUB_CACHE_ADDRESS"]}
     ]
+
+
+@dataclass
+class PoolSizeOverrideCase:
+    name: str
+    url: str
+    superseded: bool
+
+
+POOL_SIZE_SUPERSEDED = {
+    "event": SUPERSEDED_WARNING,
+    "log_level": "warning",
+    "superseded_settings": ["INFRAHUB_CACHE_MAX_CONNECTIONS"],
+}
+
+POOL_SIZE_OVERRIDE_CASES = [
+    PoolSizeOverrideCase(name="url_size", url="redis://cache:6379/0?max_connections=7", superseded=True),
+    PoolSizeOverrideCase(
+        name="sentinel_url_size", url="redis+sentinel://s1:26379/mymaster?max_connections=7", superseded=True
+    ),
+    # redis-py reads 0 as its own default of 100 connections, so the setting is not applied either.
+    PoolSizeOverrideCase(name="zero", url="redis://cache:6379/0?max_connections=0", superseded=True),
+    # redis-py drops a blank option, so the setting still sizes the pool.
+    PoolSizeOverrideCase(name="blank", url="redis://cache:6379/0?max_connections=", superseded=False),
+    PoolSizeOverrideCase(name="no_size", url="redis://cache:6379/0?socket_timeout=3", superseded=False),
+]
+
+
+@pytest.mark.usefixtures("without_cache_environment")
+@pytest.mark.parametrize("case", POOL_SIZE_OVERRIDE_CASES, ids=lambda case: case.name)
+def test_cache_url_pool_size_supersedes_the_setting_only_when_it_applies(case: PoolSizeOverrideCase) -> None:
+    """The override is reported when the pool that the URL builds does not get the configured size."""
+    with capture_logs() as records:
+        CacheSettings(url=SecretStr(case.url), max_connections=250)
+
+    assert records == ([POOL_SIZE_SUPERSEDED] if case.superseded else [])
 
 
 @pytest.mark.usefixtures("without_cache_environment")
@@ -452,21 +569,6 @@ def test_blank_cache_url_is_unset(monkeypatch: pytest.MonkeyPatch, blank: str) -
     monkeypatch.setenv("INFRAHUB_CACHE_URL", blank)
 
     assert CacheSettings().url is None
-
-
-@pytest.mark.usefixtures("without_cache_environment")
-def test_cache_url_coexists_with_redis_driver() -> None:
-    settings = CacheSettings(url=SecretStr("redis://cache:6379/0"), driver=CacheDriver.Redis)
-    assert settings.driver is CacheDriver.Redis
-    assert settings.url is not None
-
-
-@pytest.mark.usefixtures("without_cache_environment")
-def test_cache_url_ignored_for_non_redis_driver() -> None:
-    # A URL whose scheme is not a Redis scheme must not fail the load, since only the Redis driver reads it.
-    settings = CacheSettings(url=SecretStr("nats://nats:4222"), address="nats", driver=CacheDriver.NATS)
-    assert settings.driver is CacheDriver.NATS
-    assert settings.url is not None
 
 
 @pytest.mark.usefixtures("without_cache_environment")
