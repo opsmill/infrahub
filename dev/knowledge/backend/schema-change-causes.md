@@ -1,6 +1,6 @@
 # Schema Change Causes
 
-> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md)
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [schema-change-merge.md](schema-change-merge.md)
 
 Each migration and each validation of a schema candidate holds its causes: the operations of the
 load that caused it, each `stated` or `derived`
@@ -11,9 +11,10 @@ Setting `unique: true` on `serial` states `attribute.unique.update` on `serial` 
 `node.uniqueness_constraints.update` on the kind, because processing adds `serial__value` to the
 uniqueness constraints.
 
-Three readers use the causes: the stored edge from an operation to the migration records it caused
+Four readers use the causes: the stored edge from an operation to the migration records it caused
 (see [Schema Changes](schema-changes.md#the-records-and-their-edges)), the refusal text of a schema
-load and check, and a warning for a migration without a cause.
+load and check, the refusal text of a merge by the validations of its schema changes, and a warning
+for a migration without a cause.
 
 The GraphQL enum `SchemaChangeMigrationCause` holds the values of `SchemaOperationCause` under another
 name: the GraphQL query returns the causes of migrations only, while the Python enum also holds the
@@ -133,9 +134,14 @@ records of the second run only.
 `core/schema_change/candidate.py::SchemaCandidateBuilder._validate` calls
 `SchemaCauseLinker.link` with the operations, the validation result of the diff and the derivation
 records of the applied schema, and keeps the copy it returns. A schema load, a schema check, the
-core schema update and a dropdown or enum mutation all build their candidate there. A merge, a
-rebase and a proposed change build their migrations and validations elsewhere, with no cause. The
+core schema update, a dropdown or enum mutation and each step of a merge build their candidate there.
+A rebase and a proposed change build their migrations and validations elsewhere, with no cause. The
 linker reads no schema and no database, and does not change which migrations and validations exist.
+
+A step of a merge applies only the operations that it does not leave out, so the position of an
+operation in the step is not its stored position. `from_operations` takes `operation_positions`, the
+stored position of each operation it applies, and maps each cause of the candidate to it, so every
+cause of a step names the stored operation of its schema change.
 
 For each migration and each validation:
 
@@ -225,8 +231,9 @@ of a step, and only the calls that the phases make themselves.
 `api/schema.py::SchemaMigrationValidator.validate` passes the responses of the validation workflow,
 the validations of the candidate and its operations to `ValidationRefusalRenderer.render`, and raises
 `SchemaNotValidError` with the text it returns. The load and check endpoints build the validator
-with the workflow adapter and the renderer. `render` returns `None` when no response has failed: a
-response fails when it holds a violation, or an error because a checker raised. The phrases of the
+with the workflow adapter and the renderer. `render` selects the responses whose `has_failed` is true:
+a response holds a violation, or an error because a checker raised. It returns `None` when none
+has failed. The phrases of the
 causes are in `core/schema_change/validation_phrases.py::OperationPhraser`. The refusal of a merge
 by the validations of its schema changes (`MergeSchemaChangesRefusedError`) uses them too, through
 `ValidationOutcome.describe`, with each kind name in quotes: `Cause: the change of 'optional' on the
@@ -265,10 +272,21 @@ copies the legacy field into `parameters` before it builds the operations.
 
 - The `causes` of each migration (`SchemaUpdateMigrationInfo`) travel in the payload of the
   migration flow, and `SchemaChangeRepository.create_migration_records` writes one edge for each
-  cause whose operation is stored, in the statement that creates the records.
+  cause whose operation is stored, in the statement that creates the records. For a step of a merge,
+  the operations are those of the schema change that the step read.
+- When a merge writes its copies on the default branch, each edge to a migration record of a step
+  moves from the operation of the branch's schema change to the operation of the copy that copies
+  it; the copy numbers its operations from 0. When a failed merge deletes its copies, the edges move
+  back to the stored positions.
 - The payload of the validation workflow leaves `causes` out of each validation
-  (`SchemaValidateMigrationData.serialize_model`): the renderer reads them from the candidate on the
-  API server.
+  (`SchemaValidateMigrationData.serialize_model`): the renderer of a load reads them from the
+  candidate on the API server, and the validation runner of a merge
+  (`StepValidationRunner`) from the validations it was given.
+- `MergeApplicationRepository.create_validation_records` writes one
+  `SCHEMA_OPERATION_CAUSED_VALIDATION` edge for each cause of a validation record of a step, in the
+  statement that creates the records; no code calls it yet. The validation records of the final
+  check of a merge belong to no schema change and have no edge. No code writes a `planned`
+  migration record.
 - After `SchemaChangeRecorder.start` returns, `SchemaChangeApplicationRunner.run` logs
   `A migration of the schema change has no recorded cause` for each migration with no cause, with the
   branch, the ID of the schema change, the migration name and the schema path. A load that stores no
@@ -282,7 +300,7 @@ What each way of changing the schema stores:
 | Core schema update | yes | yes | yes |
 | Schema load whose candidate has a diff and no operation | none | none | none |
 | Dropdown or enum mutation | one | none | none |
-| Merge, rebase | none | none | none |
+| Merge | one copy on the default branch for each step that applied a schema change of the branch | yes, under each step that ran | yes, from the operations of the copy, or of the default branch's schema change for a step that applied it to the branch |
+| Rebase | the names in the branch's operations, or one or two `upgrade` schema changes | none | none |
 
-A merge and a rebase run their migrations with no application, so they create no migration record
-and no edge.
+A rebase runs its migrations with no step, so it creates no migration record and no edge.

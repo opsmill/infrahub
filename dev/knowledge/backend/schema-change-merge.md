@@ -1,0 +1,221 @@
+# Schema Changes at Merge
+
+> Part of: `dev/knowledge/backend/` | Related: [schema-changes.md](schema-changes.md), [merge-schema-checks.md](merge-schema-checks.md), [merge-failure-recovery.md](merge-failure-recovery.md), [branch-status.md](branch-status.md), [schema-change-causes.md](schema-change-causes.md)
+
+A merge applies the stored schema changes of both branches one at a time, in version order, after a
+graph merge that leaves out the vertices that store the schema. It records each merge as an
+application of type `merge` on the default branch, with one step for each schema change, and gives the
+default branch a copy of each schema change of the branch that it applied. The records, their edges
+and their reads are in [Schema Changes](schema-changes.md).
+
+The code is in `core/merge/` (`schema_gate.py`, `schema_plan_builder.py`, `before_merge_check.py`,
+`schema_step_applier.py`, `schema_vertex_metadata.py`), in `core/schema_change/replay/` (the planner,
+its deciders, the step runner and the validation runner) and in
+`core/schema_change/merge_application_repository.py::MergeApplicationRepository`, which writes and reads
+the application of a merge, its steps, its validation records and its copies.
+
+## The order of a merge
+
+`core/merge/orchestrator.py::BranchMergeOrchestrator.merge` runs:
+
+1. `MergeStartGate.block_writes` sets the write protection. The value of the `merge:protected` key says
+   whether the merge applies schema changes: `MergeSchemaPlanBuilder.applies_schema_changes` is true when
+   the branch, or the default branch after the branch's `branched_from`, holds an applied schema change.
+   Branch creation reads it (see [Branch Status](branch-status.md)).
+2. Under the global graph lock, the merge captures the state that a rollback restores, sets the branch
+   to `MERGING` with `merge_started_at`, and calls `GraphMerger.merge` with the merge timestamp.
+3. `GraphMerger.merge` updates the diff and, under the diff lock, runs `MergeSchemaGate.check`, then the
+   constraints of the data diff against the schema that the plan ends with, then
+   `DiffMerger.merge_graph` with `excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS`: the diff nodes of
+   `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and `SchemaRelationship` get no edge and no metadata.
+4. `MergeSchemaStepApplier.apply` runs the steps, the final check and the completion.
+5. The merge reads the IPAM details, sets the branch to `MERGED` and lifts the write protection.
+
+Any error after the capture of step 2 goes to the rollback of the merge (see
+[When a merge fails](#when-a-merge-fails)).
+
+## The plan
+
+`MergeSchemaPlanBuilder.build` reads, in one query, the applied schema changes of the branch and those
+that the default branch applied after the branch's `branched_from`. When neither side holds one, the
+plan has no step, no schema is read from the database, and the plan ends with the registry schema of
+the default branch. Otherwise it reads the schema of the default branch at `branched_from` from the
+database, reads the conflicts of the branch's diff on schema vertices with their selected branch
+(`SchemaConflictResolutionReader`), and calls `SchemaReplayPlanner.plan`. No schema it receives is
+changed.
+
+The planner plans two directions, each in version order:
+
+- `default_on_branch`: the schema changes of the default branch, applied to the schema of the branch.
+  These steps run their migrations only, on the nodes that came from the branch.
+- `branch_on_default`: the schema changes of the branch, applied to the schema of the default branch.
+  These steps save the schema and run their migrations.
+
+For each direction, the deciders run in the order that `factory.py` gives them (`AdditionDecider`,
+`RemovalDecider`, `RenameDecider`, `TakenNameDecider`, `ConflictDecider`, `NumberPoolDecider`,
+`KindReferenceDecider`, `RenamedKindFieldDecider`), and a decision of an earlier decider wins on the
+same operation. A decider leaves out an operation with a reason (`SchemaChangeLeftOutReason`, for
+example `already_removed_on_default_branch`) or refuses a schema change with a text. The step applies
+the other operations, moved to the names of the target side, and keeps the stored position of each
+one (`operation_positions`).
+
+`SchemaReplayStepBuilder` builds the candidate of each step with
+`SchemaCandidateBuilder.from_operations`, so its migrations and validations get causes at the stored
+positions (see [Schema Change Causes](schema-change-causes.md)). An error of the applier or of
+processing becomes the refusal text of the step. The steps after a refused step are not checked, and
+the plan then has no final schema.
+
+The refusals each end with what the user does. Examples from the deciders:
+
+- `Both branches renamed <element>: the branch to '<name>', the default branch to '<name>'. Make the
+  branch's changes again on a new branch without the rename.`
+- `Both branches added <element>. Remove it on the branch, or rename it on the branch.` (for a
+  relationship: `Remove it on the branch.`)
+- `The default branch removed <element>, which the branch changed. Remove it on the branch as well.`
+- `The conflict on the property '<property>' of <element> is not resolved. Select the branch to keep
+  for this conflict in a proposed change, and merge the proposed change.`
+- A rename of an attribute or a relationship of a kind that the other side renamed, or of a generic
+  that such a kind inherits, ends with `Make the branch's changes again on a new branch without the
+  rename.`
+
+## The checks before the first write
+
+`MergeSchemaGate.check` runs in this order and raises at the first refusal:
+
+1. It deletes the applications of earlier merges of the branch that are not `applied`, in batches of
+   `SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE`.
+2. It builds the plan. A refused step refuses the merge.
+3. `RenamedFieldChangeDetector.detect` refuses the merge when one side renamed an attribute or a
+   relationship and the other side changed its value, from the stored diff of the branch and with no
+   query on the nodes. The text lists the first `SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES`
+   node IDs and the total.
+4. The data conflict gate of the entry point refuses the merge for a conflict of the diff:
+   `RefuseEveryConflictGate` for a merge without a proposed change, `RefuseUnresolvedConflictGate` for
+   the merge of a proposed change.
+5. When the plan has no step, the gate returns and stores nothing.
+6. `UnstoredBeforeMergeCheck` runs the validations of each `branch_on_default` step and stores
+   nothing. A validation that failed or raised refuses the merge.
+7. The gate creates the application (`running`) with one step for each planned step: `skipped` for a
+   step that applies no operation, `waiting` for the others.
+
+A refusal of items 2, 3 and 6 raises `MergeSchemaChangesRefusedError`, a `MergeRefusedError`, and
+stores the application as `refused` with the text of the error, its steps `not_reached` and a
+`skipped` step kept `skipped`. Each line of the text names its schema change as
+`Schema change '<summary>' (version <n>):` and a space, except a refusal of item 3, which belongs to no step. A
+failed validation is a sentence with its constraint, the element it checks, its total of failing
+nodes and its causes, and the text then ends with
+`Fix the nodes that the merge application lists, and merge again.`. The text holds no value of a node
+and no error of a validation. A refusal of item 4 raises the error of the gate as it is and stores no
+application.
+
+Which constraints the gate runs, and in which view, is in
+[Schema Checks at Merge and Rebase](merge-schema-checks.md).
+
+## The steps
+
+`MergeSchemaStepApplier.apply` runs the `default_on_branch` steps first, then the `branch_on_default`
+steps, and skips a step with no operation. Each step:
+
+- takes a timestamp of its own, later than the merge timestamp and than the step before it (the
+  current time, or one microsecond after the earlier one when the clock does not read later);
+- runs its migrations with `operation_ats` set to the merge timestamp and the timestamps of the
+  earlier steps; the schema save does not read them;
+- runs its migrations on a node scope: a `default_on_branch` step on the nodes that the branch's diff
+  lists as changed (`BranchDiffNodesScope`), a `branch_on_default` step on the nodes created on the
+  default branch or the global branch after `branched_from` and before the merge timestamp
+  (`CreatedNodesScope`). A migration of branch-local data runs on every node when the scope is a window
+  of created nodes (`MigrationScopeSelector`).
+
+Before the first step that saves the schema, `SchemaVertexMetadataRepository.copy_previous_metadata`
+copies `updated_at` and `updated_by` into `previous_updated_at` and `previous_updated_by` on every
+schema vertex and on its attribute and relationship vertices, because a schema save stamps a schema
+vertex without keeping its previous value (see
+[Merge Failure Recovery](merge-failure-recovery.md#the-invariants-recovery-depends-on)).
+
+`SchemaReplayStepRunner.run` sets the step to `running` with its timestamp before any graph write,
+then:
+
+- a step that saves the schema builds its candidate again from the registry schema of the default
+  branch, which holds the IDs that the step before it saved, and calls the schema update with
+  `manage_rollback=False`;
+- a step that only migrates runs the migrations of its planned candidate from its planned origin
+  schema.
+
+The migrations report to the step: one migration record for each migration, linked to the
+operations of the step's schema change at the stored positions of its causes. The runner then sets
+the step to `applied`. It validates no constraint and never rolls back.
+
+A failed step raises `MergeSchemaStepFailedError`, which names the schema change and the part that
+failed: the save of the schema, the write of its status, its migrations, or `the migration <name>` on
+its schema path when a migration record of the step is `failed` or `running`. The text of the error
+that the step raised is not in it. The error holds the timestamp of each step that started.
+
+## The final check
+
+After the last step, the applier validates the difference between the schema of the default branch at
+`branched_from` and its schema after the last step, which holds the schema changes of both sides, on
+every node of the default branch, with `enforce_update_support=False`. It stores one validation
+record for each outcome under the application, with no edge from an operation, then raises
+`MergeFinalCheckFailedError` when a validation did not pass.
+
+## The copies
+
+`complete_merge_application` runs under the global schema lock, with the next version of the default
+branch, in one statement:
+
+- one applied schema change on the default branch for each `branch_on_default` step that ran, with the
+  operations that the step applied, numbered from 0, and a summary built from them. Its `created_at`
+  and `applied_at` are the timestamp of the step, so the history lists the copies in version order;
+  its `source` is the source of the schema change that the step read. The first copy follows the last
+  schema change of the default branch, and each next copy follows the one before it;
+- each such step moves from the branch's schema change to its copy, and each edge to a migration record
+  of the step moves from the branch's operation to the operation of the copy;
+- the application becomes `applied`.
+
+A `default_on_branch` step, and a step with no operation, stays linked to the schema change that it
+read. `left_out_operations` of a step keeps the operations it did not apply, in the form its schema
+change stores them.
+
+## Statuses of a merge application and its steps
+
+| Moment | Application | Steps |
+| --- | --- | --- |
+| The gate passes | `running` | `waiting`, or `skipped` |
+| The gate refuses | `refused`, with the refusal text | `not_reached`; `skipped` stays |
+| A step starts and ends | | `running` with `at`, then `applied` |
+| The completion writes the copies | `applied` | |
+| The data diff constraints refuse the merge after the gate | `refused`, with a fixed text | `not_reached` |
+| A failure after the first write, rollback complete | `rolled_back` | `running` becomes `failed`, `waiting` becomes `not_reached`, `applied` becomes `rolled_back` |
+| A failure after the first write, rollback incomplete | `failed` | as above, but `applied` stays `applied` |
+
+The migration records of a closed step follow the same rule: `waiting` becomes `cancelled`, `running`
+becomes `failed` with the error added, and `applied` becomes `rolled_back` only with `rolled_back`.
+The application creation and the step status writes are required: when one fails, the merge fails.
+The migration records are best effort, as for a load.
+
+## When a merge fails
+
+`BranchMergeOrchestrator._roll_back` reads the application of the merge by the source branch and the
+merge timestamp. When the read fails, the merge is not rolled back and stays protected for a recovery.
+Otherwise the rollback covers the merge timestamp and the timestamp of each step that started, taken
+from the error when it holds them, else from the stored steps. It then closes an application that is
+still `running` or `applied`: after a completion, `undo_merge_completion` first deletes the copies and
+moves the steps and the links of their migration records back to the branch's schema changes.
+
+The user reads `MergeFailedError`, for a failure after the first write:
+`Failed to merge branch '<name>'[: <reason>]. <advice>`. The reason is given only for a failed step
+or final check, from `MergeSchemaStepFailedError` or `MergeFinalCheckFailedError`; the text of any
+other error is left out, because it can hold a value of a node or a message of the database. The
+advice is `The merge was rolled back and the default branch is unchanged. Fix the cause and merge
+again.`, or, when the rollback did not complete,
+``The merge could not be rolled back. An administrator runs `infrahub recover merge`.``
+
+An error raised before `GraphMerger.merge` returns, other than the failure of the graph merge itself,
+and a cancellation keep their own text: a refusal reaches the user as it is.
+
+## The before-merge result
+
+The record `SchemaChangeImpact`, its steps (`SCHEMA_IMPACT_HAS_STEP`) and the step statuses `passes`,
+`would_fail`, `conflict` and `not_checked` exist, and the deletion of a branch deletes the impacts of
+the branch with their steps and records. No code writes an impact yet: the check before a merge
+stores nothing.
