@@ -187,6 +187,38 @@ async def test_oidc_token_exchange_records_no_personal_data(
     _assert_log_names_account_id(caplog, account_id=await _signed_in_account_id(db=db))
 
 
+async def test_oidc_token_exchange_without_email_claim_signs_in(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    oidc_provider: None,
+) -> None:
+    """Entra ID omits the `email` claim for accounts without a `mail` attribute; sign-in must not crash on that."""
+    user_info_without_email = {
+        "sub": "sub-telemetry-002",
+        "name": "Ada Lovelace",
+        "groups": ["operators"],
+    }
+    memory_http = MemoryHTTP()
+    memory_http.add_get_response(url=OIDC_PROVIDER.discovery_url, response=_json_response(OIDC_DISCOVERY))
+    memory_http.add_post_response(url=OIDC_DISCOVERY["token_endpoint"], response=_json_response(TOKEN_RESPONSE))
+    memory_http.add_get_response(
+        url=OIDC_DISCOVERY["userinfo_endpoint"], response=_json_response(user_info_without_email)
+    )
+    service = await _service_with_state(memory_http=memory_http, protocol="oidc")
+
+    result = await oidc.token(
+        request=_token_request(service=service, protocol="oidc"),
+        response=Response(),
+        provider_name=PROVIDER_NAME,
+        state=STATE,
+        code=AUTHORIZATION_CODE,
+        db=db,
+    )
+
+    assert result.access_token
+
+
 async def test_oauth2_token_exchange_records_no_personal_data(
     db: InfrahubDatabase,
     default_branch: Branch,
