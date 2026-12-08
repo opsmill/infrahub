@@ -2122,14 +2122,18 @@ WITH %(tracked_vars)s,
             }
             self.add_to_query(topquery)
         else:
+            # Without the hint Neo4j can seek the IS_PART_OF index on `from`, which reads the edge of every
+            # node in the database before it checks the kind.
             topquery = """
             MATCH (root:Root)<-[r:IS_PART_OF]-(n:%(node_labels)s)
+            %(scan_hint)s
             WHERE %(where)s
             WITH n, r as rb
             WHERE rb.status = "active"
             """ % {
                 "where": f"{node_ids_where} AND ({branch_filter})" if node_ids_where else branch_filter,
                 "node_labels": node_labels,
+                "scan_hint": "" if node_ids_where else f"USING SCAN n:{self.schema.kind}",
             }
             self.add_to_query(topquery)
 
