@@ -1,1 +1,0 @@
-Added the `InfrahubSchemaChangeMergeApplication` GraphQL query, which returns the latest merge of a branch that applied schema changes: its status, the reason of a refusal or a failure, one step for each schema change with the operations that the merge did not apply, and the objects that fail the check after the last schema change.
