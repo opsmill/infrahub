@@ -196,8 +196,11 @@ The migration records are best effort, as for a load.
 ## When a merge fails
 
 `BranchMergeOrchestrator._roll_back` reads the application of the merge by the source branch and the
-merge timestamp. When the read fails, the merge is not rolled back and stays protected for a recovery.
-Otherwise the rollback covers the merge timestamp and the timestamp of each step that started, taken
+merge timestamp. When the read fails after a step may have started, which is when the gate stored an
+application and `GraphMerger.merge` returned, the merge is not rolled back and stays protected for a
+recovery. When the read fails before any step can have started, the merge is rolled back at the merge
+timestamp alone, and the application, if the gate stored one, stays `running` until the next merge of
+the branch deletes it. Otherwise the rollback covers the merge timestamp and the timestamp of each step that started, taken
 from the error when it holds them, else from the stored steps. It then closes an application that is
 still `running` or `applied`: after a completion, `undo_merge_completion` first deletes the copies and
 moves the steps and the links of their migration records back to the branch's schema changes.

@@ -220,6 +220,7 @@ class BranchMergeOrchestrator:
             merge_failed_error = await self._roll_back(
                 error=exc,
                 graph_merged=gate_result is not None,
+                steps_may_have_started=gate_result is not None and gate_result.application_id is not None,
                 pre_merge_state=pre_merge_state,
                 user_id=user_id,
             )
@@ -258,6 +259,7 @@ class BranchMergeOrchestrator:
         *,
         error: BaseException,
         graph_merged: bool,
+        steps_may_have_started: bool,
         pre_merge_state: PreMergeState,
         user_id: str,
     ) -> MergeFailedError | None:
@@ -267,7 +269,9 @@ class BranchMergeOrchestrator:
         includes the failure of the graph merge itself, is replaced by an error whose advice depends on the rollback.
 
         The rollback covers the timestamp of each step that started. When the stored application of the merge cannot
-        be read, those timestamps are not known, so the merge is not rolled back and stays protected.
+        be read after a step may have started, those timestamps are not known, so the merge is not rolled back and
+        stays protected. When no step can have started, the merge is rolled back without the application, which stays
+        open until the next merge of the branch deletes it.
         """
         failure_after_first_write = (
             error if isinstance(error, Exception) and (graph_merged or isinstance(error, MergeFailedError)) else None
@@ -284,8 +288,13 @@ class BranchMergeOrchestrator:
             )
         # The read runs while the failure of the merge is handled, and must not replace it with an error of the database.
         except Exception:
-            self.log.exception("Could not read the application of the merge; the merge is left for a recovery")
-            return self._merge_failed_error(failure=failure_after_first_write, rolled_back=False)
+            if steps_may_have_started:
+                self.log.exception("Could not read the application of the merge; the merge is left for a recovery")
+                return self._merge_failed_error(failure=failure_after_first_write, rolled_back=False)
+            self.log.exception(
+                "Could not read the application of the merge; no step started, so the merge is rolled back"
+            )
+            application = None
 
         rolled_back = await self.rollback_handler.rollback(
             step_timestamps=self._started_step_timestamps(error=error, application=application),

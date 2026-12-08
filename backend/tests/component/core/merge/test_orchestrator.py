@@ -19,6 +19,7 @@ from infrahub.core.changelog.models import NodeChangelog
 from infrahub.core.constants import DiffAction, SchemaPathType
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
+from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffRoot
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.diff.summary_cache import DiffSummaryCache
@@ -32,7 +33,9 @@ from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.post_merge import PostMergeDispatcher
 from infrahub.core.merge.repository_import_guard import RepositoryImportGuard
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.start_gate import MergeStartGate
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.node import Node
@@ -87,6 +90,7 @@ from .helpers import (
     NoRepositoryStatusReader,
     SchemaStepApplication,
     gate_result_without_a_step,
+    orchestrator_with,
 )
 
 if TYPE_CHECKING:
@@ -816,6 +820,10 @@ STEP_FAILED_NOT_ROLLED_BACK_TEXT = (
     "migration node.attribute.add on schema/TestCar/color. The merge could not be rolled back. An administrator "
     "runs `infrahub recover merge`."
 )
+MERGE_FAILED_NOT_ROLLED_BACK_TEXT = (
+    "Failed to merge branch 'feature'. The merge could not be rolled back. An administrator runs "
+    "`infrahub recover merge`."
+)
 CONSTRAINT_REFUSAL_TEXT = (
     f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'."
 )
@@ -992,6 +1000,53 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
 ]
 
 
+@dataclass(frozen=True)
+class UnreadApplicationCase:
+    name: str
+    expected_message: str
+    """The text of the error that the merge raises."""
+
+    application_id: str | None = APPLICATION_ID
+    """The application that the checks before the graph merge stored."""
+
+    graph_merge_error: Callable[[], BaseException] | None = None
+    step_error: Callable[[], BaseException] | None = None
+    ipam_error: Callable[[], BaseException] | None = None
+
+
+UNREAD_APPLICATION_AFTER_A_STEP_MAY_HAVE_STARTED_CASES: list[UnreadApplicationCase] = [
+    UnreadApplicationCase(
+        name="failed_step_with_its_timestamps",
+        expected_message=STEP_FAILED_NOT_ROLLED_BACK_TEXT,
+        step_error=_step_failure,
+    ),
+    UnreadApplicationCase(
+        name="failure_after_the_steps_with_no_step_timestamp",
+        expected_message=MERGE_FAILED_NOT_ROLLED_BACK_TEXT,
+        ipam_error=lambda: RuntimeError(DATABASE_MESSAGE),
+    ),
+]
+
+UNREAD_APPLICATION_BEFORE_ANY_STEP_CASES: list[UnreadApplicationCase] = [
+    UnreadApplicationCase(
+        name="refusal_of_the_constraints_after_the_checks_stored_the_application",
+        expected_message=CONSTRAINT_REFUSAL_TEXT,
+        graph_merge_error=_constraint_refusal,
+    ),
+    UnreadApplicationCase(
+        name="failed_graph_merge",
+        expected_message=MERGE_FAILED_TEXT,
+        graph_merge_error=lambda: MergeFailedError(branch_name="feature"),
+    ),
+    UnreadApplicationCase(
+        name="failure_after_the_graph_merge_of_a_merge_with_no_step",
+        expected_message=MERGE_FAILED_TEXT,
+        application_id=None,
+        ipam_error=lambda: RuntimeError(DATABASE_MESSAGE),
+    ),
+]
+
+
 class TestRecordsOfAFailedMerge:
     """What the rollback of a merge receives, and what the merge writes to its application, when the merge fails."""
 
@@ -1005,6 +1060,7 @@ class TestRecordsOfAFailedMerge:
         step_error: BaseException | None = None,
         ipam_error: BaseException | None = None,
         rolled_back: bool = True,
+        application_id: str | None = APPLICATION_ID,
     ) -> _Harness:
         cache = MemoryCache()
         merge_write_blocker = MergeWriteBlocker(cache=cache)
@@ -1019,7 +1075,7 @@ class TestRecordsOfAFailedMerge:
             steps=steps,
             graph_merger=_RaisingGraphMerger(error=graph_merge_error) if graph_merge_error is not None else None,
             ipam_diff_parser=_RaisingIpamDiffParser(error=ipam_error) if ipam_error is not None else None,
-            application_id=APPLICATION_ID,
+            application_id=application_id,
             schema_step_applier=FixedMergeSchemaStepApplier(error=step_error),
             merge_applications=merge_applications,
             rolled_back=rolled_back,
@@ -1079,35 +1135,92 @@ class TestRecordsOfAFailedMerge:
         for write in case.expected_record_writes:
             assert NODE_VALUE not in str(write.arguments.get("error", ""))
 
-    async def test_merge_whose_application_cannot_be_read_is_not_rolled_back(
+    @pytest.mark.parametrize(
+        "case", [pytest.param(case, id=case.name) for case in UNREAD_APPLICATION_AFTER_A_STEP_MAY_HAVE_STARTED_CASES]
+    )
+    async def test_merge_whose_application_cannot_be_read_after_a_step_may_have_started_stays_protected(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
         car_person_schema: SchemaBranch,
         full_regeneration_after_merge: None,
+        case: UnreadApplicationCase,
     ) -> None:
         source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications = RecordingMergeApplicationStore(order=[])
         merge_applications.read_error = RuntimeError(DATABASE_MESSAGE)
-        step_error = _step_failure()
+        step_error = case.step_error() if case.step_error is not None else None
+        ipam_error = case.ipam_error() if case.ipam_error is not None else None
         harness = self._harness(
             db=db,
             source_branch=source_branch,
             default_branch=default_branch,
             merge_applications=merge_applications,
             step_error=step_error,
+            ipam_error=ipam_error,
+            application_id=case.application_id,
         )
 
-        with pytest.raises(MergeFailedError, match=f"^{re.escape(STEP_FAILED_NOT_ROLLED_BACK_TEXT)}$") as raised:
+        with pytest.raises(MergeFailedError, match=f"^{re.escape(case.expected_message)}$") as raised:
             await harness.orchestrator.merge(context=_context(default_branch))
 
-        assert raised.value.__cause__ is step_error
+        assert raised.value.__cause__ is (step_error or ipam_error)
         assert harness.rollback_handler.calls == 0
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
         assert source_branch.status == BranchStatus.MERGING
         assert await harness.merge_write_blocker.get() == MergeProtection(
             branch=source_branch.name, state=MergeProtectionState.MERGING, applies_schema_changes=False
         )
+
+    @pytest.mark.parametrize(
+        "case", [pytest.param(case, id=case.name) for case in UNREAD_APPLICATION_BEFORE_ANY_STEP_CASES]
+    )
+    async def test_merge_whose_application_cannot_be_read_before_any_step_is_rolled_back_to_open(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        car_person_schema: SchemaBranch,
+        full_regeneration_after_merge: None,
+        case: UnreadApplicationCase,
+    ) -> None:
+        source_branch = await create_branch(branch_name="feature", db=db)
+        merge_applications = RecordingMergeApplicationStore(order=[])
+        merge_applications.read_error = RuntimeError(DATABASE_MESSAGE)
+        graph_merge_error = case.graph_merge_error() if case.graph_merge_error is not None else None
+        harness = self._harness(
+            db=db,
+            source_branch=source_branch,
+            default_branch=default_branch,
+            merge_applications=merge_applications,
+            graph_merge_error=graph_merge_error,
+            ipam_error=case.ipam_error() if case.ipam_error is not None else None,
+            application_id=case.application_id,
+        )
+        orchestrator = orchestrator_with(
+            harness.orchestrator,
+            rollback_handler=MergeRollbackHandler(
+                db=db,
+                source_branch=source_branch,
+                destination_branch=default_branch,
+                diff_merger=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
+                merge_write_blocker=harness.merge_write_blocker,
+                schema_manager=registry.schema,
+                schema_realigner=DestinationSchemaRealigner(
+                    db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+                ),
+            ),
+        )
+
+        with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
+            await orchestrator.merge(context=_context(default_branch))
+
+        if isinstance(graph_merge_error, MergeConstraintsViolatedError):
+            assert raised.value is graph_merge_error
+        else:
+            assert isinstance(raised.value, MergeFailedError)
+        assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
+        assert (await Branch.get_by_name(db=db, name=source_branch.name)).status == BranchStatus.OPEN
+        assert await harness.merge_write_blocker.get() is None
 
     async def test_failure_to_close_the_application_keeps_the_error_of_the_merge(
         self,
