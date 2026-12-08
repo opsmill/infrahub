@@ -277,6 +277,14 @@ query {
 }
 """
 
+AVAILABLE_PREFIXES_QUERY = """
+query($parent: ID!) {
+    BuiltinIPPrefix(parent__ids: [$parent], include_available: true) {
+        edges { node { __typename display_label utilization { value } } }
+    }
+}
+"""
+
 CREATE_ADDRESS_MUTATION = """
 mutation($address: String!, $namespace: String!) {
     IpamIPAddressCreate(data: { address: { value: $address }, ip_namespace: { id: $namespace } }) {
@@ -399,6 +407,36 @@ class TestIPPrefixFieldsOfManyPrefixes:
         assert utilization_by_address == {
             address: utilization for _, addresses, utilization in CHILD_PREFIXES for address in addresses
         }
+        assert counting_db.count_for("ipprefix_utilization_prefix") == 1
+
+    async def test_available_prefixes_keep_an_empty_utilization(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        counting_db = CountingInfrahubDatabase.from_db(db=db)
+        gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch_scope_class)
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=AVAILABLE_PREFIXES_QUERY,
+            context_value=gql_params.context,
+            variable_values={"parent": parent_prefix.id},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert [
+            (edge["node"]["__typename"], edge["node"]["display_label"], edge["node"]["utilization"])
+            for edge in result.data["BuiltinIPPrefix"]["edges"]
+        ] == [
+            ("IpamIPPrefix", "10.0.0.0/29", {"value": 50}),
+            ("IpamIPPrefix", "10.0.0.8/29", {"value": 100}),
+            ("IpamIPPrefix", "10.0.0.16/30", {"value": 50}),
+            ("InternalIPPrefixAvailable", "10.0.0.20/30", {"value": None}),
+            ("InternalIPPrefixAvailable", "10.0.0.24/29", {"value": None}),
+            ("InternalIPPrefixAvailable", "10.0.0.32/27", {"value": None}),
+            ("InternalIPPrefixAvailable", "10.0.0.64/26", {"value": None}),
+            ("InternalIPPrefixAvailable", "10.0.0.128/25", {"value": None}),
+        ]
         assert counting_db.count_for("ipprefix_utilization_prefix") == 1
 
     async def test_mutation_response_reads_utilization_after_the_change(

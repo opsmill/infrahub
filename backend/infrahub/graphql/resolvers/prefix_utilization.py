@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import InfrahubKind
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError
+from infrahub.graphql.constants import KIND_GRAPHQL_FIELD_NAME
 from infrahub.graphql.loaders.prefix_utilization import PrefixUtilizationDataLoader
 
 if TYPE_CHECKING:
@@ -27,13 +28,17 @@ class PrefixUtilizationResolver:
         self.reader = reader
         self._data_loader_instances: dict[tuple[str, str | None], PrefixUtilizationDataLoader] = {}
 
-    async def resolve(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, int]:
+    async def resolve(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
         """Return the utilization of the prefix in `parent`, computed together with the other prefixes of the pass.
 
         Raises:
             NodeNotFoundError: When the prefix does not exist on the branch at the time of the request.
 
         """
+        if parent.get(KIND_GRAPHQL_FIELD_NAME) == InfrahubKind.IPPREFIXAVAILABLE:
+            # An available prefix is built for the response and never stored, so it keeps its rendered value.
+            return parent.get("utilization")
+
         graphql_context: GraphqlContext = info.context
         branch = graphql_context.branch
         at = graphql_context.at
@@ -49,6 +54,6 @@ class PrefixUtilizationResolver:
 
 
 @retry_db_transaction(name="prefix_utilization_resolver")
-async def prefix_utilization_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, int]:
+async def prefix_utilization_resolver(parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
     graphql_context: GraphqlContext = info.context
     return await graphql_context.prefix_utilization_resolver.resolve(parent=parent, info=info)
