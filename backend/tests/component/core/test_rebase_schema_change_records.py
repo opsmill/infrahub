@@ -190,12 +190,12 @@ REFUSED_RENAMES_CASES: list[RefusedRenamesCase] = [
     RefusedRenamesCase(
         name="swap_of_two_attribute_names",
         renames=[("color", "shade"), ("finish", "color"), ("shade", "finish")],
-        expected_attributes="color, finish",
+        expected_attributes="'color', 'finish'",
     ),
     RefusedRenamesCase(
         name="chain_of_two_renames",
         renames=[("finish", "coating"), ("color", "finish")],
-        expected_attributes="coating, color, finish",
+        expected_attributes="'coating', 'color', 'finish'",
     ),
 ]
 
@@ -341,9 +341,9 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             RebaseSchemaChangeRecordsError,
             match=(
                 rf"^The schema changes of the branch {branch.name} could not be built from its schema during its "
-                rf"rebase: The attributes {test_case.expected_attributes} of the kind TestingWidget were renamed so "
-                r"that one of them takes the name that another one had, which Infrahub cannot apply as one schema "
-                r"change\.$"
+                rf"rebase: The branch renamed the attributes {test_case.expected_attributes} of 'TestingWidget' so "
+                r"that one of them took the name that another one had\. Make the branch's changes again on a new "
+                r"branch, without renames that reuse a name\.$"
             ),
         ):
             await _rebase(

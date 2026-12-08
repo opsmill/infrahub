@@ -131,9 +131,10 @@ class SchemaDifferenceOperationBuilder:
             for section in SchemaOperationSection:
                 self._find_element_renames(renames=renames, section=section, start_node=start_node, end_node=end_node)
 
-        for old_kind, new_name in sorted(renames.kinds.items()):
-            if new_name.kind in renames.kinds:
-                raise SchemaNameReusedError(kind=old_kind)
+        if reused_kinds := sorted(
+            new_name.kind for new_name in renames.kinds.values() if new_name.kind in renames.kinds
+        ):
+            raise SchemaNameReusedError(kind=reused_kinds[0])
         return renames
 
     def _find_element_renames(

@@ -29,6 +29,7 @@ from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
+from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
@@ -806,6 +807,18 @@ class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
 
     def _record(self, method: str, **arguments: object) -> None:
         self.calls.append(SchemaChangeRepositoryCall(method=method, arguments=arguments))
+
+
+class FailingDifferenceBuilder(SchemaDifferenceOperationBuilder):
+    """A builder of the difference of two schemas that raises its error from every build."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__(operation_builder=SchemaOperationBuilder())
+        self.error = error
+
+    @override
+    def build(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> list[list[SchemaOperation]]:
+        raise self.error
 
 
 class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):

@@ -364,8 +364,11 @@ together. A failure raises `RebaseSchemaChangeRecordsError`, and the transaction
   The first takes `resolve_first` as its version and parent, the second the next version with the
   first as its parent; both are created and applied at the rebase time by the system user. An
   attribute that takes the name that another attribute of its kind had, as in a swap or a chain, or a
-  kind that takes the name of another kind, refuses the rebase before any write of the records. The
-  deletion runs without batches, because `IN TRANSACTIONS` needs an auto-commit transaction.
+  kind that takes the name of another kind, refuses the rebase before any write of the records, with a
+  text that advises making the branch's changes again on a new branch without renames that reuse a
+  name (`REUSED_NAME_REBASE_ADVICE`), because a merge cannot order the schema updates and the data
+  changes of such renames. The deletion runs without batches, because `IN TRANSACTIONS` needs an
+  auto-commit transaction.
 
 ## Deleting a branch
 

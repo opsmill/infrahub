@@ -5,7 +5,11 @@ from typing import TYPE_CHECKING, Protocol
 from infrahub.core.schema_change.difference_builder import SCHEMA_DIFFERENCE_ERRORS
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
-from infrahub.exceptions import RebaseSchemaChangeRecordsError
+from infrahub.exceptions import (
+    RebaseSchemaChangeRecordsError,
+    SchemaAttributeRenameChainError,
+    SchemaNameReusedError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -20,6 +24,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
+
+# A merge cannot order the schema updates and the data changes of renames that reuse a name, so the advice does not
+# lead the user to make them again.
+REUSED_NAME_REBASE_ADVICE = "Make the branch's changes again on a new branch, without renames that reuse a name."
 
 
 class RebaseSchemaChangeStore(Protocol):
@@ -140,7 +148,7 @@ class RebaseSchemaChangeUpdater:
         except SCHEMA_DIFFERENCE_ERRORS as exc:
             raise RebaseSchemaChangeRecordsError(
                 f"The schema changes of the branch {branch.name} could not be built from its schema during its "
-                f"rebase: {exc}"
+                f"rebase: {self._difference_error_text(error=exc)}"
             ) from exc
 
         version = await self.version_resolver_for_session(db).resolve_first(branch=branch)
@@ -194,6 +202,26 @@ class RebaseSchemaChangeUpdater:
             await store.move_operation_names(branch=branch.name, operations_by_schema_change=moved_operations)
         except RECORD_WRITE_ERRORS as exc:
             raise self._write_error(branch=branch, error=exc) from exc
+
+    def _difference_error_text(self, *, error: Exception) -> str:
+        """Return the text of an error that building the difference raised, with the advice when the branch reused a name."""
+        if isinstance(error, SchemaAttributeRenameChainError):
+            attributes = ", ".join(f"'{name}'" for name in error.attributes)
+            renames = (
+                f"The branch renamed the attributes {attributes} of '{error.kind}' so that one of them took the name "
+                "that another one had."
+            )
+        elif isinstance(error, SchemaNameReusedError) and error.section is not None and error.name is not None:
+            field_type = error.section.value.removesuffix("s")
+            renames = (
+                f"The branch freed the {field_type} name '{error.name}' of '{error.kind}' and gave it to another "
+                f"{field_type}."
+            )
+        elif isinstance(error, SchemaNameReusedError):
+            renames = f"The branch freed the kind name '{error.kind}' and gave it to another kind."
+        else:
+            return str(error)
+        return f"{renames} {REUSED_NAME_REBASE_ADVICE}"
 
     def _write_error(self, *, branch: Branch, error: Exception) -> RebaseSchemaChangeRecordsError:
         return RebaseSchemaChangeRecordsError(

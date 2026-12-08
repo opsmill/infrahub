@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -16,14 +17,21 @@ from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMov
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange, AppliedSchemaChangeVersion
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import DatabaseError, RebaseSchemaChangeRecordsError, SchemaAttributeRenameChainError
+from infrahub.exceptions import (
+    DatabaseError,
+    RebaseSchemaChangeRecordsError,
+    SchemaAttributeRenameChainError,
+    SchemaNameReusedError,
+)
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import (
+    DEVICE_SPARE_SFPS_RELATIONSHIP,
     FAILING_STORE_ERROR,
     GET_HIGHEST_APPLIED_VERSION_AT,
     LIST_APPLIED_SCHEMA_CHANGES,
     MOVE_OPERATION_NAMES,
     REPLACE_WITH_UPGRADE_SCHEMA_CHANGE,
+    FailingDifferenceBuilder,
     FailingRebaseSchemaChangeStore,
     RecordingRebaseSchemaChangeStore,
     RecordingSchemaChangeRepository,
@@ -33,7 +41,9 @@ from tests.unit.core.schema_change.helpers import (
 )
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
+    RELATIONSHIPS,
     rename_element,
+    rename_kind,
     schema_after,
     set_element_property,
     side_schema_changes,
@@ -104,7 +114,11 @@ class UpdaterSetup:
     sessions: list[InfrahubDatabase] = field(default_factory=list)
 
 
-def _build_updater(*, store: RecordingRebaseSchemaChangeStore) -> UpdaterSetup:
+def _build_updater(
+    *,
+    store: RecordingRebaseSchemaChangeStore,
+    difference_builder: SchemaDifferenceOperationBuilder | None = None,
+) -> UpdaterSetup:
     versions = RecordingSchemaChangeRepository(
         highest_versions={FEATURE: AppliedSchemaChangeVersion(schema_change_id=FEATURE_SCHEMA_CHANGE_ID, version=9)},
         highest_versions_at={MAIN: AppliedSchemaChangeVersion(schema_change_id=MAIN_SCHEMA_CHANGE_ID, version=2)},
@@ -122,7 +136,8 @@ def _build_updater(*, store: RecordingRebaseSchemaChangeStore) -> UpdaterSetup:
         ),
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
-        difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
+        difference_builder=difference_builder
+        or SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
         default_branch_name=MAIN,
         records_graph_version=RECORDS_GRAPH_VERSION,
     )
@@ -344,28 +359,105 @@ async def test_update_raises_the_error_of_a_record_write_as_a_rebase_error_chain
     assert setup.store.calls[-1].method == failed_write
 
 
-async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error_before_any_write(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    setup = _build_updater(store=RecordingRebaseSchemaChangeStore())
-    swapped_schema = schema_after(
-        schema=equivalence_base_schema,
-        schema_changes=side_schema_changes(
-            [
-                [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="vendor")],
-                [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="manufacturer")],
-                [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="vendor", new_name="part_number")],
-            ],
-            first_version=1,
+REUSED_NAME_ADVICE = "Make the branch's changes again on a new branch, without renames that reuse a name."
+
+
+@dataclass(frozen=True)
+class RefusedDifferenceCase:
+    name: str
+    schema_changes: list[list[SchemaOperation]]
+    """The schema changes that the branch applied, one after the other."""
+
+    expected_text: str
+    """The text of the refusal after its prefix that names the branch."""
+
+    expected_cause: type[Exception]
+    difference_error: Exception | None = None
+    """The error that the difference builder raises; `None` builds the difference from the schemas."""
+
+
+REFUSED_DIFFERENCE_CASES: list[RefusedDifferenceCase] = [
+    RefusedDifferenceCase(
+        name="swap_of_two_attribute_names",
+        schema_changes=[
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="vendor")],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="manufacturer")],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="vendor", new_name="part_number")],
+        ],
+        expected_text=(
+            "The branch renamed the attributes 'manufacturer', 'part_number' of 'TestingDevice' so that one of them "
+            f"took the name that another one had. {REUSED_NAME_ADVICE}"
         ),
+        expected_cause=SchemaAttributeRenameChainError,
+    ),
+    RefusedDifferenceCase(
+        name="chain_of_two_attribute_renames",
+        schema_changes=[
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="reference")],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="part_number")],
+        ],
+        expected_text=(
+            "The branch renamed the attributes 'manufacturer', 'part_number', 'reference' of 'TestingDevice' so that "
+            f"one of them took the name that another one had. {REUSED_NAME_ADVICE}"
+        ),
+        expected_cause=SchemaAttributeRenameChainError,
+    ),
+    RefusedDifferenceCase(
+        name="kind_renamed_to_the_name_of_a_renamed_kind",
+        schema_changes=[
+            [rename_kind(kind=TestKind.TAG, namespace="Testing", name="Label")],
+            [
+                rename_kind(kind=TestKind.SFP, namespace="Testing", name="Tag"),
+                set_element_property(
+                    kind=TestKind.DEVICE,
+                    section=RELATIONSHIPS,
+                    name=DEVICE_SPARE_SFPS_RELATIONSHIP,
+                    property_name="peer",
+                    value=TestKind.TAG,
+                ),
+                set_element_property(
+                    kind=TestKind.PHYSICAL_INTERFACE,
+                    section=RELATIONSHIPS,
+                    name="sfp",
+                    property_name="peer",
+                    value=TestKind.TAG,
+                ),
+            ],
+        ],
+        expected_text=f"The branch freed the kind name 'TestingTag' and gave it to another kind. {REUSED_NAME_ADVICE}",
+        expected_cause=SchemaNameReusedError,
+    ),
+    RefusedDifferenceCase(
+        name="reused_attribute_name",
+        schema_changes=[],
+        expected_text=(
+            "The branch freed the attribute name 'serial' of 'TestingDevice' and gave it to another attribute. "
+            f"{REUSED_NAME_ADVICE}"
+        ),
+        expected_cause=SchemaNameReusedError,
+        difference_error=SchemaNameReusedError(kind=TestKind.DEVICE, section=ATTRIBUTES, name="serial"),
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSED_DIFFERENCE_CASES])
+async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error_before_any_write(
+    equivalence_base_schema: SchemaBranch, test_case: RefusedDifferenceCase
+) -> None:
+    difference_builder = (
+        FailingDifferenceBuilder(error=test_case.difference_error) if test_case.difference_error is not None else None
+    )
+    setup = _build_updater(store=RecordingRebaseSchemaChangeStore(), difference_builder=difference_builder)
+    rebased_schema = schema_after(
+        schema=equivalence_base_schema,
+        schema_changes=side_schema_changes(test_case.schema_changes, first_version=1),
     )
 
     with pytest.raises(
         RebaseSchemaChangeRecordsError,
         match=(
             r"^The schema changes of the branch feature could not be built from its schema during its rebase: "
-            r"The attributes manufacturer, part_number of the kind TestingDevice were renamed so that one of them "
-            r"takes the name that another one had, which Infrahub cannot apply as one schema change\.$"
+            rf"{re.escape(test_case.expected_text)}$"
         ),
     ) as exc_info:
         await setup.updater.update(
@@ -375,8 +467,8 @@ async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error
             rebase_at=REBASE_AT,
             default_branch_schema=equivalence_base_schema,
             load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-            load_rebased_schema=RecordingSchemaLoader(schema=swapped_schema),
+            load_rebased_schema=RecordingSchemaLoader(schema=rebased_schema),
         )
 
-    assert isinstance(exc_info.value.__cause__, SchemaAttributeRenameChainError)
+    assert isinstance(exc_info.value.__cause__, test_case.expected_cause)
     assert setup.store.calls == []
