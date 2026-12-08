@@ -33,8 +33,8 @@ class BranchDiffReader(Protocol):
         self, *, diff_branch_name: str, tracking_id: TrackingId
     ) -> list[NodeDiffFieldSummary]: ...
 
-    async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
-        """Return the UUIDs of the nodes that the branch created: the diff holds them with the action added only."""
+    async def get_added_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
+        """Return the UUIDs of the nodes whose vertex the branch added, by creating the node or changing its kind."""
         ...
 
 

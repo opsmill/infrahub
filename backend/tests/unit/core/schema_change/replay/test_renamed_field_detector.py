@@ -22,6 +22,7 @@ from tests.unit.core.schema_change.replay.helpers import (
     plan_schema_changes,
     relationship_key,
     rename_element,
+    rename_kind,
     set_element_property,
     side_schema_changes,
 )
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
 
 BRANCH_NAME = "branch-1"
 DEVICE = "TestingDevice"
+APPLIANCE = "TestingAppliance"
 INTERFACE = "TestingInterface"
 PHYSICAL_INTERFACE = "TestingPhysicalInterface"
 SFP = "TestingSfp"
@@ -120,7 +122,7 @@ async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_
         )
     ]
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
-    assert diff_reader.created_node_requests == [BRANCH_REQUEST]
+    assert diff_reader.added_node_requests == [BRANCH_REQUEST]
     assert diff_reader.conflict_requests == []
 
 
@@ -129,13 +131,31 @@ async def test_node_that_the_branch_created_is_not_refused_for_a_field_that_the_
 ) -> None:
     plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
     diff_reader = FakeBranchDiffReader(
-        field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID])], created_node_uuids=[ATLANTA_ID]
+        field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID])], added_node_uuids=[ATLANTA_ID]
     )
 
     refusals = await detect(plan, diff_reader)
 
     assert refusals == []
-    assert diff_reader.created_node_requests == [BRANCH_REQUEST]
+    assert diff_reader.added_node_requests == [BRANCH_REQUEST]
+
+
+async def test_node_whose_kind_the_branch_renamed_is_not_refused_for_a_field_that_the_default_branch_renamed(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[rename_kind(kind=DEVICE, namespace="Testing", name="Appliance")]],
+    )
+    diff_reader = FakeBranchDiffReader(
+        field_summaries=[changed_attribute(APPLIANCE, "manufacturer", [ATLANTA_ID])], added_node_uuids=[ATLANTA_ID]
+    )
+
+    refusals = await detect(plan, diff_reader)
+
+    assert refusals == []
+    assert diff_reader.added_node_requests == [BRANCH_REQUEST]
 
 
 async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the_node_that_the_branch_created(
@@ -144,7 +164,7 @@ async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the
     plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
     diff_reader = FakeBranchDiffReader(
         field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID, BOSTON_ID])],
-        created_node_uuids=[ATLANTA_ID],
+        added_node_uuids=[ATLANTA_ID],
     )
 
     (refusal,) = await detect(plan, diff_reader)
@@ -158,19 +178,19 @@ async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the
     )
 
 
-async def test_created_nodes_are_not_read_when_the_branch_changed_no_field_that_the_default_branch_renamed(
+async def test_added_nodes_are_not_read_when_the_branch_changed_no_field_that_the_default_branch_renamed(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
     diff_reader = FakeBranchDiffReader(
-        field_summaries=[changed_attribute(DEVICE, "height", [ATLANTA_ID])], created_node_uuids=[ATLANTA_ID]
+        field_summaries=[changed_attribute(DEVICE, "height", [ATLANTA_ID])], added_node_uuids=[ATLANTA_ID]
     )
 
     refusals = await detect(plan, diff_reader)
 
     assert refusals == []
     assert diff_reader.field_summary_requests == [BRANCH_REQUEST]
-    assert diff_reader.created_node_requests == []
+    assert diff_reader.added_node_requests == []
 
 
 async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_renamed_is_refused(

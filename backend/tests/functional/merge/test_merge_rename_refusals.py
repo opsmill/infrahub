@@ -354,3 +354,38 @@ class TestMergeRefusals(TestInfrahubApp):
         assert not default_branch_schema.has(name="TestingBladeSlot")
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
         await verify_graph(db=db, kinds=[POWER_SLOT_KIND, TAG_KIND, *SCHEMA_VERTEX_KINDS])
+
+    async def test_node_whose_kind_the_branch_renamed_holds_its_value_under_the_name_that_the_default_branch_gave_the_attribute(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        default_branch_dataset: DefaultBranchDataset,
+    ) -> None:
+        branch = await client.branch.create(branch_name="tag-kind-renamed")
+        tag_definition = TAG.duplicate()
+        tag_definition.get_attribute(name="description").name = "summary"
+        await _rename_kind(client, branch_name=branch.name, definition=tag_definition.duplicate(), new_name="Label")
+        await _rename_attribute(
+            client,
+            branch_name=registry.default_branch,
+            definition=tag_definition.duplicate(),
+            name="summary",
+            new_name="note",
+        )
+
+        await client.branch.merge(branch_name=branch.name)
+
+        async with db.start_session() as session:
+            saved_branch = await Branch.get_by_name(db=session, name=branch.name)
+        assert saved_branch.status == BranchStatus.MERGED
+        tag_after = await NodeManager.get_one(db=db, id=default_branch_dataset.tag_id, branch=registry.default_branch)
+        assert tag_after is not None
+        assert tag_after.get_kind() == "TestingLabel"
+        assert tag_after.get_attribute("note").value == TAG_DESCRIPTION
+        default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
+        assert not default_branch_schema.has(name=TAG_KIND)
+        assert sorted(default_branch_schema.get_node(name="TestingLabel", duplicate=False).attribute_names) == [
+            "name",
+            "note",
+        ]
+        await verify_graph(db=db, kinds=["TestingLabel", TAG_KIND, *SCHEMA_VERTEX_KINDS])

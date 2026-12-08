@@ -366,16 +366,16 @@ class TestMergeWithoutSchemaVertices:
         assert await _count_vertices(db=db, uuid=merged.manufacturer_id) == 2
         assert uuids == [merged.manufacturer_id]
 
-    async def test_the_created_nodes_are_the_car_and_the_schema_attribute_that_the_branch_added(
+    async def test_the_added_nodes_are_the_car_and_the_schema_attribute_that_the_branch_created_and_the_renamed_kind_node(
         self, diff_repository: DiffRepository, merged: MergedBranch
     ) -> None:
-        uuids = await diff_repository.get_created_node_uuids(
+        uuids = await diff_repository.get_added_node_uuids(
             diff_branch_name=merged.branch.name, tracking_id=BranchTrackingId(name=merged.branch.name)
         )
 
-        assert uuids == sorted([merged.added_car_id, merged.nbr_doors_attribute_id])
+        assert uuids == sorted([merged.added_car_id, merged.nbr_doors_attribute_id, merged.manufacturer_id])
 
-    async def test_a_node_whose_kind_a_migration_changed_is_added_and_removed_in_the_diff_and_is_not_a_created_node(
+    async def test_a_node_whose_kind_a_migration_changed_is_added_and_removed_in_the_diff_and_is_an_added_node(
         self, diff_repository: DiffRepository, merged: MergedBranch
     ) -> None:
         tracking_id = BranchTrackingId(name=merged.branch.name)
@@ -386,13 +386,13 @@ class TestMergeWithoutSchemaVertices:
             diff_branch_name=merged.branch.name, tracking_id=tracking_id, include_actions=[DiffAction.REMOVED]
         )
 
-        created_uuids = await diff_repository.get_created_node_uuids(
+        added_node_uuids = await diff_repository.get_added_node_uuids(
             diff_branch_name=merged.branch.name, tracking_id=tracking_id
         )
 
         assert merged.manufacturer_id in added_uuids
         assert merged.manufacturer_id in removed_uuids
-        assert merged.manufacturer_id not in created_uuids
+        assert merged.manufacturer_id in added_node_uuids
 
     async def test_no_kind_gives_no_uuid(self, diff_repository: DiffRepository, merged: MergedBranch) -> None:
         uuids = await diff_repository.get_node_uuids_by_kind(

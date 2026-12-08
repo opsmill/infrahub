@@ -220,21 +220,21 @@ class DiffRequest:
 
 
 class FakeBranchDiffReader(BranchDiffReader):
-    """Returns the conflicts, the field summaries and the created nodes it was built with, and keeps each request."""
+    """Returns the conflicts, the field summaries and the added nodes it was built with, and keeps each request."""
 
     def __init__(
         self,
         *,
         conflicts: Sequence[tuple[str, EnrichedDiffConflict]] = (),
         field_summaries: Sequence[NodeDiffFieldSummary] = (),
-        created_node_uuids: Sequence[str] = (),
+        added_node_uuids: Sequence[str] = (),
     ) -> None:
         self.conflicts = list(conflicts)
         self.field_summaries = list(field_summaries)
-        self.created_node_uuids = list(created_node_uuids)
+        self.added_node_uuids = list(added_node_uuids)
         self.conflict_requests: list[DiffRequest] = []
         self.field_summary_requests: list[DiffRequest] = []
-        self.created_node_requests: list[DiffRequest] = []
+        self.added_node_requests: list[DiffRequest] = []
 
     async def get_all_conflicts_for_diff(
         self, *, diff_branch_name: str, tracking_id: TrackingId
@@ -249,9 +249,9 @@ class FakeBranchDiffReader(BranchDiffReader):
         self.field_summary_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
         return list(self.field_summaries)
 
-    async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
-        self.created_node_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
-        return list(self.created_node_uuids)
+    async def get_added_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
+        self.added_node_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
+        return list(self.added_node_uuids)
 
 
 class RecordingMigrationValidator(MigrationValidator):

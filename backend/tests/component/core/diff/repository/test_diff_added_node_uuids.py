@@ -1,4 +1,4 @@
-"""The nodes that a branch created are read from the actions that the stored diff of the branch holds."""
+"""The nodes whose vertex a branch added are read from the actions that the stored diff of the branch holds."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 from infrahub.core.constants import DiffAction
 from infrahub.core.diff.model.path import BranchTrackingId, EnrichedDiffs, NameTrackingId, NodeIdentifier
 from infrahub.core.diff.parent_node_adder import DiffParentNodeAdder
-from infrahub.core.diff.query.created_node_uuids import DiffCreatedNodeUuidsQuery
+from infrahub.core.diff.query.added_node_uuids import DiffAddedNodeUuidsQuery
 from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.timestamp import Timestamp
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 BASE_BRANCH_NAME = "main"
-BRANCH_NAME = "created-nodes"
+BRANCH_NAME = "added-nodes"
 OTHER_BRANCH_NAME = "other-branch"
 DEVICE_KIND = "TestingDevice"
 RENAMED_DEVICE_KIND = "TestingAppliance"
@@ -106,7 +106,7 @@ async def _save_diff(
     )
 
 
-class TestDiffCreatedNodeUuids(DiffRepositoryTestBase):
+class TestDiffAddedNodeUuids(DiffRepositoryTestBase):
     @pytest.fixture(scope="class")
     def diff_repository(self, db: InfrahubDatabase) -> DiffRepository:
         return DiffRepository(
@@ -155,29 +155,29 @@ class TestDiffCreatedNodeUuids(DiffRepositoryTestBase):
             default_branch_nodes=[],
         )
 
-    async def test_created_nodes_are_the_nodes_that_the_diff_of_the_branch_holds_with_the_action_added_only(
+    async def test_added_nodes_are_the_created_nodes_and_the_nodes_whose_kind_the_branch_changed(
         self, diff_repository: DiffRepository, stored_diffs: None
     ) -> None:
-        uuids = await diff_repository.get_created_node_uuids(
+        uuids = await diff_repository.get_added_node_uuids(
             diff_branch_name=BRANCH_NAME, tracking_id=BranchTrackingId(name=BRANCH_NAME)
         )
 
-        assert uuids == [CREATED_ATLANTA_ID, CREATED_BOSTON_ID]
+        assert uuids == [CREATED_ATLANTA_ID, CREATED_BOSTON_ID, KIND_CHANGED_ID]
 
-    async def test_branch_without_a_stored_diff_has_no_created_node(
+    async def test_branch_without_a_stored_diff_has_no_added_node(
         self, diff_repository: DiffRepository, stored_diffs: None
     ) -> None:
-        uuids = await diff_repository.get_created_node_uuids(
+        uuids = await diff_repository.get_added_node_uuids(
             diff_branch_name="never-compared", tracking_id=BranchTrackingId(name="never-compared")
         )
 
         assert uuids == []
 
-    async def test_read_of_the_created_nodes_starts_from_the_diff_of_the_branch(
+    async def test_read_of_the_added_nodes_starts_from_the_diff_of_the_branch(
         self, db: InfrahubDatabase, stored_diffs: None
     ) -> None:
         await refresh_planner_statistics(db=db)
-        query = DiffCreatedNodeUuidsQuery(
+        query = DiffAddedNodeUuidsQuery(
             diff_branch_name=BRANCH_NAME, tracking_id=BranchTrackingId(name=BRANCH_NAME).serialize()
         )
 

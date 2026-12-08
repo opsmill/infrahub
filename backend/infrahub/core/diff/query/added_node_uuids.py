@@ -11,18 +11,18 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class DiffCreatedNodeUuidsQueryResult:
+class DiffAddedNodeUuidsQueryResult:
     uuid: str
 
 
-class DiffCreatedNodeUuidsQuery(Query):
-    """Get the UUID of each node that the unmerged diff holds with the action added and with no other action.
+class DiffAddedNodeUuidsQuery(Query):
+    """Get the UUID of each node whose vertex the unmerged diff holds with the action added.
 
-    A node whose kind a migration changed on the diff branch has two diff nodes with one UUID, one removed and one
-    added, and is left out because it existed before the diff branch.
+    A node that the diff branch created has one diff node, added. A node whose kind a migration changed on the diff
+    branch has two diff nodes with one UUID, one removed and one added. A node with any other action is left out.
     """
 
-    name = "diff-created-node-uuids"
+    name = "diff-added-node-uuids"
     type = QueryType.READ
     insert_return = False
 
@@ -32,6 +32,7 @@ class DiffCreatedNodeUuidsQuery(Query):
             "diff_branch_name": diff_branch_name,
             "tracking_id": tracking_id,
             "added_action": DiffAction.ADDED.value,
+            "removed_action": DiffAction.REMOVED.value,
         }
         query = """
 MATCH (diff_root:DiffRoot)
@@ -40,13 +41,14 @@ AND diff_root.tracking_id = $tracking_id
 AND (diff_root.is_merged IS NULL OR diff_root.is_merged <> TRUE)
 MATCH (diff_root)-[:DIFF_HAS_NODE]->(diff_node:DiffNode)
 WITH diff_node.uuid AS uuid, collect(DISTINCT diff_node.action) AS actions
-WHERE actions = [$added_action]
+WHERE $added_action IN actions
+AND all(action IN actions WHERE action IN [$added_action, $removed_action])
 RETURN uuid
 ORDER BY uuid
         """
         self.add_to_query(query=query)
         self.return_labels = ["uuid"]
 
-    def get_data(self) -> Generator[DiffCreatedNodeUuidsQueryResult]:
+    def get_data(self) -> Generator[DiffAddedNodeUuidsQueryResult]:
         for result in self.get_results():
-            yield DiffCreatedNodeUuidsQueryResult(uuid=result.get_as_type("uuid", str))
+            yield DiffAddedNodeUuidsQueryResult(uuid=result.get_as_type("uuid", str))
