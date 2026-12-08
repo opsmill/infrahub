@@ -953,12 +953,16 @@ async def check_core_schema_diff(db: InfrahubDatabase) -> bool:
 
 async def get_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
     """Return branches that need rebase without modifying their status."""
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
     return [b for b in branches if b.graph_version != GRAPH_VERSION]
 
 
 async def mark_branches_needing_rebase(db: InfrahubDatabase) -> list[Branch]:
-    branches = await Branch.get_list(db=db, exclude_global=True, exclude_default=True, exclude_terminal=True)
+    branches = await Branch.get_list(
+        db=db, limit=None, exclude_global=True, exclude_default=True, exclude_terminal=True
+    )
 
     branches_needing_rebase: list[Branch] = []
     for branch in branches:
@@ -1066,6 +1070,7 @@ async def update_core_schema(db: InfrahubDatabase, initialize: bool = True, debu
         branch=default_branch,
         schema_branch=candidate_schema,
         constraints=result.constraints,
+        is_isolated=True,
     )
     responses = await schema_validate_migrations(message=validate_migration_data)
     error_messages = [violation.message for response in responses for violation in response.violations]

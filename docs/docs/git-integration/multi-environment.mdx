@@ -55,7 +55,7 @@ Each instance has a read-write repository for the same Git repository, with two 
 - **`default_branch`** names the Git branch that Infrahub imports into its default branch, `main`. Infrahub pushes every merge into `main` to this Git branch.
 - **The import filter** is a list of regular expressions. Infrahub creates an Infrahub branch for a new Git branch only when the whole name matches one of them. Infrahub always imports the Git branch named in `default_branch`, even when its name does not match the filter.
 
-The names `feature/`, `promote/integration/` and `promote/production/` are examples. You can name the branches in any way, as long as the import filter of each instance matches the names of its branches. If you change the naming, change the filters too. A promotion branch needs a unique name, but the part after the prefix does not have to be a number. For example, `promote/integration/add-tag-color` works too.
+The names `feature/`, `promote/integration/` and `promote/production/` are examples. You can name the branches in any way, as long as the import filter of each instance matches the names of its branches. If you change the naming, change the filters too. A promotion branch needs a unique name, but the part after the prefix does not have to be a number. For example, `promote/integration/add-label` works too.
 
 Without an import filter, an instance imports every Git branch. That includes the long-lived branches and the promotion branches of the other environments. Set a filter on every instance, including development. For the full filter syntax, read [branch synchronization](./branch-synchronization.mdx).
 

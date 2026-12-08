@@ -127,10 +127,11 @@ The HTTP settings control how Infrahub interacts with external HTTP servers. Thi
 | `INFRAHUB_DB_PORT` | None | integer | 7687 |
 | `INFRAHUB_DB_DATABASE` | Name of the database | string | None |
 | `INFRAHUB_DB_POLICY` | Routing policy for database connections | string | None |
+| `INFRAHUB_DB_WRITER_READ_PRIORITIES` | Comma-separated list of priorities (high, medium, low) whose read sessions run on the writer of the database, the cluster leader. The read sessions of the other priorities, and all read sessions when the list is empty (the default), run on a server that Neo4j lists as a reader and the routing policy allows: with Neo4j's default settings, a follower or a secondary, and the leader only when no other member is present. Write sessions run on the leader for every priority. API requests that send no priority are medium. While the cluster has no leader, the reads of the listed priorities run on a reader instead. Requires the 'neo4j' database type and the 'neo4j' protocol. | array[string] | [] |
 | `INFRAHUB_DB_TLS_ENABLED` | Indicates if TLS is enabled for the connection | boolean | False |
 | `INFRAHUB_DB_TLS_INSECURE` | Indicates if TLS certificates are verified | boolean | False |
 | `INFRAHUB_DB_TLS_CA_FILE` | File path to a CA cert or bundle in PEM format, or the PEM text itself. | string | None |
-| `INFRAHUB_DB_QUERY_SIZE_LIMIT` | The max number of records to fetch in a single query before performing internal pagination. | integer | 5000 |
+| `INFRAHUB_DB_QUERY_SIZE_LIMIT` | Batch size of the operations that read or write records in batches: diff calculation and storage, deletion of branch data, changelog enrichment and some migrations. | integer | 5000 |
 | `INFRAHUB_DB_MAX_DEPTH_SEARCH_HIERARCHY` | Maximum number of level to search in a hierarchy. | integer | 5 |
 | `INFRAHUB_DB_RETRY_LIMIT` | Maximum number of times a transient issue in a transaction should be retried. | integer | 3 |
 | `INFRAHUB_DB_RETRY_BASE_DELAY` | Base delay in seconds for exponential backoff on transaction retries. | number | 0.1 |
@@ -438,6 +439,15 @@ LDAP authentication configuration.
 | `SHUTDOWN_DRAIN_TIMEOUT` | Seconds to wait for queue drain on graceful shutdown. | integer | 10 |
 | `FORWARD_APPLICATION_LOGS` | Forward application log messages to this destination. | boolean | False |
 | `MIN_LOG_SEVERITY` | Minimum Python log severity to forward when application log forwarding is enabled. | string (CRITICAL, ERROR, WARNING, INFO, DEBUG) | WARNING |
+
+## Instance
+
+Default instance label and color, used when no value is saved in the global preferences.
+
+| Name | Description | Type | Default |
+|------|-------------|------|---------|
+| `INFRAHUB_INSTANCE_LABEL` | Default instance label, shown when no label is saved in the global preferences. | string | None |
+| `INFRAHUB_INSTANCE_COLOR` | Default instance color, used when no color is saved in the global preferences. | string (RED, AMBER, GREEN, BLUE, INDIGO, PURPLE, GRAY) | None |
 
 ## Logging
 

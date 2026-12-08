@@ -9,7 +9,7 @@ The steps depend on the type of the repository:
 - With a [read-write repository](#with-a-read-write-repository), the recommended type from Infrahub 1.12, the instance imports your Git branch by itself. When a reviewer merges the Proposed Change, Infrahub merges the Git branch and pushes it.
 - With a [read-only repository](#with-a-read-only-repository), you point an Infrahub branch at your Git branch through the `ref` of the repository, and you merge the Git branch on your Git host.
 
-The example on this page adds a `color` attribute to the built-in Tag. To promote the change to other instances afterwards, follow [promote changes between environments](./promote-between-environments.mdx).
+The example on this page adds a `Label` node with a `color` attribute to the schema. To promote the change to other instances afterwards, follow [promote changes between environments](./promote-between-environments.mdx).
 
 ## With a read-write repository
 
@@ -23,22 +23,27 @@ Step 1 on this page is step 1 of the [read-write diagram](./multi-environment.md
 
 ### Step 1: Create the change in a Git branch
 
-Create a feature branch from the default branch, and add a schema file that adds a `color` attribute to Tag:
+Create a feature branch from the default branch, and add a schema file that defines a `Label` node with a `color` attribute:
 
 ```bash
 git fetch origin
-git switch -c feature/add-tag-color origin/develop
+git switch -c feature/add-label origin/develop
 mkdir -p schemas
-cat > schemas/tags.yml <<'EOF'
+cat > schemas/labels.yml <<'EOF'
 ---
 version: '1.0'
-extensions:
-  nodes:
-    - kind: BuiltinTag
-      attributes:
-        - name: color
-          kind: Text
-          optional: true
+nodes:
+  - name: Label
+    namespace: Organization
+    human_friendly_id: [name__value]
+    display_label: name__value
+    attributes:
+      - name: name
+        kind: Text
+        unique: true
+      - name: color
+        kind: Text
+        optional: true
 EOF
 ```
 
@@ -48,30 +53,30 @@ Add the file to the `schemas` list in `.infrahub.yml`, so that Infrahub imports 
 # .infrahub.yml
 ---
 schemas:
-  - schemas/tags.yml
+  - schemas/labels.yml
 ```
 
 Commit both files and push the branch:
 
 ```bash
-git add schemas/tags.yml .infrahub.yml
-git commit -m "Add color attribute to Tag"
-git push -u origin feature/add-tag-color
+git add schemas/labels.yml .infrahub.yml
+git commit -m "Add Label node"
+git push -u origin feature/add-label
 ```
 
 You can also create the branch on the instance, with **Sync with Git** turned on. Infrahub then creates the Git branch, and you push your commits to it.
 
 ### Step 2: Test the change on the Infrahub branch
 
-Infrahub checks Git for new branches and commits once a minute. It imports `feature/add-tag-color` as an Infrahub branch with the same name, and imports each commit that you push to it.
+Infrahub checks Git for new branches and commits once a minute. It imports `feature/add-label` as an Infrahub branch with the same name, and imports each commit that you push to it.
 
-On the Infrahub branch, check that the schema of Tag has the `color` attribute. To change the schema, push another commit and wait for the import. Infrahub imports a schema by adding to it: an attribute or a node that you rename or remove in a later commit stays on the Infrahub branch and merges into `main`. Set `state: absent` on it, or merge from a new branch that imports only the final commit.
+On the Infrahub branch, check that the schema has the `Label` node. To change the schema, push another commit and wait for the import. Infrahub imports a schema by adding to it: an attribute or a node that you rename or remove in a later commit stays on the Infrahub branch and merges into `main`. Set `state: absent` on it, or merge from a new branch that imports only the final commit.
 
 Objects that you create on the Infrahub branch also merge into `main` with the Proposed Change. Delete test objects before you merge.
 
 ### Step 3: Merge the change into `main`
 
-1. Open a Proposed Change from `feature/add-tag-color` to `main` and review it.
+1. Open a Proposed Change from `feature/add-label` to `main` and review it.
 2. Merge the Proposed Change. Infrahub merges the Git branch into `develop` and pushes `develop`.
 
 With `INFRAHUB_DELETE_BRANCH_AFTER_MERGE` and `INFRAHUB_GIT_DELETE_GIT_BRANCH_AFTER_MERGE` set to `true`, Infrahub also deletes the branch in Infrahub and in Git.
@@ -93,27 +98,27 @@ Create the feature branch and the schema file as in [step 1 of the read-write wo
 
 ### Step 2: Import the Git branch onto an Infrahub branch
 
-1. On the instance, create an Infrahub branch, for example `add-tag-color`.
-2. On that Infrahub branch, set the `ref` of the repository to `feature/add-tag-color`. Changing the `ref` starts the import.
+1. On the instance, create an Infrahub branch, for example `add-label`.
+2. On that Infrahub branch, set the `ref` of the repository to `feature/add-label`. Changing the `ref` starts the import.
 
    ```graphql
-   # against the Infrahub branch: https://<host>/graphql/add-tag-color
+   # against the Infrahub branch: https://<host>/graphql/add-label
    mutation {
      CoreReadOnlyRepositoryUpdate(data: {
        id: "<repository-id>"
-       ref: { value: "feature/add-tag-color" }
+       ref: { value: "feature/add-label" }
      }) { ok }
    }
    ```
 
-3. Test the change on `add-tag-color`. To change the schema, push another commit to `feature/add-tag-color` and run **Import latest commit** on the Infrahub branch.
+3. Test the change on `add-label`. To change the schema, push another commit to `feature/add-label` and run **Import latest commit** on the Infrahub branch.
 
 :::tip Load the schema with infrahubctl while you iterate
 
 To skip the commit and the import while you develop, load the schema file onto the Infrahub branch with [`infrahubctl`]($(base_url)infrahubctl/infrahubctl):
 
 ```shell
-infrahubctl schema load schemas/tags.yml --branch add-tag-color
+infrahubctl schema load schemas/labels.yml --branch add-label
 ```
 
 Commit the final version to Git, because only the Git import makes the change promotable to other instances.
@@ -122,23 +127,23 @@ Commit the final version to Git, because only the Git import makes the change pr
 
 ### Step 3: Merge the Git branch
 
-On your Git host, merge the merge request from `feature/add-tag-color` into `develop`.
+On your Git host, merge the merge request from `feature/add-label` into `develop`.
 
 ### Step 4: Point the `ref` back to the tracked branch
 
-On `add-tag-color`, set the `ref` back to `develop`, which now holds the change. Changing the `ref` starts the import.
+On `add-label`, set the `ref` back to `develop`, which now holds the change. Changing the `ref` starts the import.
 
-When you merge an Infrahub branch, Infrahub also applies its `ref` to `main`. If you skip this step, `main` tracks `feature/add-tag-color` from then on.
+When you merge an Infrahub branch, Infrahub also applies its `ref` to `main`. If you skip this step, `main` tracks `feature/add-label` from then on.
 
 ### Step 5: Merge the change into `main`
 
-Open a Proposed Change from `add-tag-color` to `main`, review it, and merge it. The instance's `main` now has the `color` attribute, and its `ref` is still `develop`.
+Open a Proposed Change from `add-label` to `main`, review it, and merge it. The instance's `main` now has the `Label` node, and its `ref` is still `develop`.
 
-Objects that you created on the Infrahub branch while you tested, such as a test Tag, also merge into `main`. If you created test objects, use a new Infrahub branch for steps 4 and 5 instead.
+Objects that you created on the Infrahub branch while you tested, such as a test label, also merge into `main`. If you created test objects, use a new Infrahub branch for steps 4 and 5 instead.
 
 ## Related
 
 - [Promote changes between environments](./promote-between-environments.mdx): move the change to the next instance.
 - [Multiple environments from a single repository](./multi-environment.mdx): the two workflows compared, and the rules for the team.
 - [Branch synchronization](./branch-synchronization.mdx): how a read-write repository imports and pushes branches.
-- [Schema extensions](../schema/extensions.mdx): extending existing nodes such as Tag.
+- [Schema extensions](../schema/extensions.mdx): adding attributes and relationships to nodes that your schema already defines.

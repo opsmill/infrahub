@@ -5,9 +5,12 @@ from typing import TYPE_CHECKING, Self
 from graphene import Boolean, Field, InputObjectType, Mutation, String
 
 from infrahub import lock
+from infrahub.branch.status_checker import BranchStatusChecker
 from infrahub.core import registry
+from infrahub.core.branch import Branch
 from infrahub.core.constants import RESTRICTED_NAMESPACES, GlobalPermissions
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.schema import DropdownChoice, GenericSchema, NodeSchema
 from infrahub.database import InfrahubDatabase, retry_db_transaction
 from infrahub.events import EventMeta
@@ -25,7 +28,6 @@ if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
     from infrahub.context import InfrahubContext
-    from infrahub.core.branch import Branch
     from infrahub.services import InfrahubServices
 
     from ..initialization import GraphqlContext
@@ -315,6 +317,12 @@ async def update_registry(
     context: InfrahubContext,
 ) -> None:
     async with lock.registry.global_schema_lock():
+        # The branch may have changed while this mutation waited for the lock, so it is read again and used from here on.
+        stored_branch = await Branch.get_by_name(db=db, name=branch.name)
+        await BranchStatusChecker(db=db, merge_write_blocker=MergeWriteBlocker(cache=service.cache)).check(
+            branch=stored_branch
+        )
+
         branch_schema = registry.schema.get_schema_branch(name=branch.name)
 
         # We create a copy of the existing branch schema to do some validation before loading it.
@@ -331,9 +339,10 @@ async def update_registry(
                 await registry.schema.update_schema_branch(
                     schema=tmp_schema, db=dbt, branch=branch.name, limit=diff.all, update_db=True, user_id=account_id
                 )
-                branch.update_schema_hash()
-                log.info("Schema has been updated", branch=branch.name, hash=branch.active_schema_hash.main)
-                await branch.save(db=dbt, user_id=account_id)
+                stored_branch.update_schema_hash()
+                log.info("Schema has been updated", branch=branch.name, hash=stored_branch.active_schema_hash.main)
+                await stored_branch.save(db=dbt, user_id=account_id)
+            registry.refresh_cached_branch(stored_branch)
 
             await service.component.refresh_schema_hash(branches=[branch.name])
 
@@ -341,13 +350,13 @@ async def update_registry(
             request_id = log_data.get("request_id", "")
             event = SchemaUpdatedEvent(
                 branch_name=branch.name,
-                schema_hash=branch.active_schema_hash.main,
+                schema_hash=stored_branch.active_schema_hash.main,
                 changed_elements=build_changed_elements_payload(diff),
                 meta=EventMeta(
                     initiator_id=WORKER_IDENTITY,
                     request_id=request_id,
                     account_id=account_id,
-                    branch=branch,
+                    branch=stored_branch,
                     context=context.to_event_context(),
                 ),
             )

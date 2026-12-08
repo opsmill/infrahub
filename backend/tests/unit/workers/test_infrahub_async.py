@@ -1,10 +1,20 @@
+import ast
+import inspect
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from prefect import flow
+from prefect.workers.server import build_healthcheck_server
 
 from infrahub.services import InfrahubServices
-from infrahub.workers.infrahub_async import inject_service_parameter
+from infrahub.workers import infrahub_async
+from infrahub.workers.infrahub_async import (
+    PREFECT_WORKER_HEALTHCHECK_PATH,
+    InfrahubWorkerAsync,
+    inject_service_parameter,
+)
 
 
 @flow
@@ -40,3 +50,33 @@ async def test_inject_service_parameter_leaves_a_flow_without_the_slot_alone() -
     inject_service_parameter(func=flow_without_service, parameters=parameters, service=await InfrahubServices.new())
 
     assert parameters == {"name": "repo-a"}
+
+
+def test_prefect_health_check_server_answers_on_the_path_excluded_from_tracing() -> None:
+    server = build_healthcheck_server(
+        worker=InfrahubWorkerAsync(work_pool_name="infrahub-worker"), query_interval_seconds=30
+    )
+    health_check_app = server.config.app
+    assert isinstance(health_check_app, FastAPI)
+
+    response = TestClient(health_check_app).get(PREFECT_WORKER_HEALTHCHECK_PATH)
+
+    assert response.status_code == 200
+    assert response.json() == {"message": "OK"}
+
+
+def test_worker_excludes_the_health_check_path_when_it_configures_tracing() -> None:
+    tree = ast.parse(inspect.getsource(infrahub_async))
+    (configure_trace_call,) = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "configure_trace"
+    ]
+    (excluded_server_paths,) = [
+        keyword.value for keyword in configure_trace_call.keywords if keyword.arg == "excluded_server_paths"
+    ]
+
+    assert {node.id for node in ast.walk(excluded_server_paths) if isinstance(node, ast.Name)} == {
+        "frozenset",
+        "PREFECT_WORKER_HEALTHCHECK_PATH",
+    }

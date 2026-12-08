@@ -66,7 +66,7 @@ All `.field.tsx` files in `shared/components/form/fields/` wrap a primitive in t
 | `peer.field.tsx` | Single relationship |
 | `node-kind.field.tsx` | Schema kind selector |
 | `relationships/relationship.field.tsx` | Dispatcher — picks generic or regular relationship field |
-| `relationships/generic-relationship.field.tsx` | Relationship to a generic kind |
+| `relationships/generic-relationship.field.tsx` | Relationship to a generic kind: the user picks a kind, then one node, or several nodes of that kind when the relationship is cardinality many. `DynamicForm` sends cardinality many to `relationship-many.field.tsx`, so render this field directly to get the kind picker for several nodes |
 | `relationships/regular-relationship.field.tsx` | Relationship to a concrete node kind |
 | `relationships/relationship-many.field.tsx` | Many-cardinality relationship |
 | `relationships/relationship-hierarchical.field.tsx` | Hierarchical relationship |
@@ -148,7 +148,7 @@ More primitives (`Sheet`, `Tree`, `Menu`, `Select`, `ListBox`, `Autocomplete`, `
 | Copy to clipboard | `useCopyToClipboard` | `shared/hooks/useCopyToClipboard.ts` |
 | Copy to clipboard outside a component, or once for many rows | `copyTextToClipboard` (resolves to whether the copy worked) | `shared/utils/clipboard.ts` |
 | Announce a copy to screen readers | `CopiedAnnouncement` | `shared/components/a11y/copied-announcement.tsx` |
-| Page title | `useTitle` | `shared/hooks/useTitle.ts` |
+| Page title | `useTitle` (registers the page title; a single `DocumentTitle` owner in `entities/preferences/ui/document-title.tsx` writes `document.title` as `<instance label> · <page title>` when a label is set, otherwise `<page title>`; with no page title registered, `Infrahub` stands in for the page title) | `shared/hooks/useTitle.ts` |
 | Branch context | `useCurrentBranch` | (entity hook) |
 | Date context | `useAtomValue(datetimeAtom)` | `shared/stores/` |
 
