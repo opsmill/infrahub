@@ -604,7 +604,6 @@ jobs:
       - validate-dev-guideline-links
       - validate-documentation-style
       - validate-release-notes-style
-      - bug-pipeline-review
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -1550,7 +1549,7 @@ jobs:
       github.event_name == 'pull_request' &&
       startsWith(github.head_ref, 'ai-bug-pipeline-') &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: [backend-tests-unit, frontend-tests]
+    needs: [backend-tests-unit, backend-tests-component, frontend-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

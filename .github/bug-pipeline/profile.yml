@@ -10,9 +10,11 @@ version: 1
 profile:
   base_branch: stable
   test_layout:
-    backend: pytest suites (backend/tests/unit, backend/tests/component, backend/tests/functional,
-      backend/tests/integration_docker); mirror backend/infrahub/core/foo.py ->
-      backend/tests/unit/core/test_foo.py; see dev/knowledge/backend/testing.md for the level to pick
+    backend: pytest suites backend/tests/unit and backend/tests/component (the reviewer reads
+      the backend-tests-unit and backend-tests-component checks; the functional and
+      integration_docker suites run in other jobs it does not read); mirror
+      backend/infrahub/core/foo.py -> backend/tests/unit/core/test_foo.py; see
+      dev/knowledge/backend/testing.md for the level to pick
     frontend: vitest unit tests as *.test.ts and component tests as *.test.tsx, colocated with
       source under frontend/app; the workspace packages under frontend/packages/* (graph, ui)
       hold their own colocated vitest tests;
@@ -42,6 +44,7 @@ profile:
     - cd frontend/app && pnpm exec betterer ci
   authoritative_checks:
     - backend-tests-unit
+    - backend-tests-component
     - frontend-tests
   docs_pointers:
     - AGENTS.md
