@@ -18,11 +18,24 @@ from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeUpdater
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.schema_change.recorder import SchemaChangeRecorder
+from infrahub.core.schema_change.replay.deciders.addition import AdditionDecider
+from infrahub.core.schema_change.replay.deciders.conflict import ConflictDecider
+from infrahub.core.schema_change.replay.deciders.kind_reference import KindReferenceDecider
+from infrahub.core.schema_change.replay.deciders.number_pool import NumberPoolDecider
+from infrahub.core.schema_change.replay.deciders.removal import RemovalDecider
+from infrahub.core.schema_change.replay.deciders.rename import RenameDecider
+from infrahub.core.schema_change.replay.deciders.renamed_kind_field import RenamedKindFieldDecider
+from infrahub.core.schema_change.replay.deciders.taken_name import TakenNameDecider
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
+from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
+from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
+from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
+from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
+from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 from infrahub.core.schema_change.repository import SchemaChangeRepository
 from infrahub.core.schema_change.schema_processor import SchemaBranchProcessor
 from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
@@ -46,10 +59,31 @@ def build_schema_candidate_builder() -> SchemaCandidateBuilder:
 
 
 def build_schema_replay_planner() -> SchemaReplayPlanner:
+    candidate_builder = build_schema_candidate_builder()
+    target_namer = SchemaReplayTargetNamer(name_mover=SchemaOperationNameMover())
+    schema_reader = ReplaySchemaReader()
+    refusal_writer = ReplayRefusalWriter()
     return SchemaReplayPlanner(
-        candidate_builder=build_schema_candidate_builder(),
-        name_mover=SchemaOperationNameMover(),
-        lineage_builder=SchemaNameLineageBuilder(),
+        side_reader=SchemaReplaySideReader(lineage_builder=SchemaNameLineageBuilder(), schema_reader=schema_reader),
+        # An earlier decider wins where two decide the same operation or schema change.
+        deciders=[
+            AdditionDecider(
+                candidate_builder=candidate_builder,
+                target_namer=target_namer,
+                schema_reader=schema_reader,
+                refusal_writer=refusal_writer,
+            ),
+            RemovalDecider(),
+            RenameDecider(),
+            TakenNameDecider(schema_reader=schema_reader, refusal_writer=refusal_writer),
+            ConflictDecider(),
+            NumberPoolDecider(),
+            KindReferenceDecider(schema_reader=schema_reader),
+            RenamedKindFieldDecider(),
+        ],
+        step_builder=SchemaReplayStepBuilder(
+            candidate_builder=candidate_builder, target_namer=target_namer, refusal_writer=refusal_writer
+        ),
     )
 
 
