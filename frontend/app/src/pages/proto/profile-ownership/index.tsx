@@ -12,20 +12,13 @@ import { ObjectsManager } from "@/entities/nodes/object/ui/objects-manager";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import { PROFILE_KIND, type VariantProps } from "./shared";
-import { VariantCard } from "./variant-card";
-import { VariantEndSummary, VariantStart } from "./variant-end";
-import { VariantSections } from "./variant-sections";
+import { VariantDeviceMetadata } from "./variant-start";
 
 const VARIANTS: Array<{
   name: string;
   Component: (props: VariantProps) => React.ReactNode;
   width?: number;
-}> = [
-  { name: "Current", Component: VariantCard },
-  { name: "End, with summary", Component: VariantEndSummary },
-  { name: "Start of form", Component: VariantStart },
-  { name: "Sections", Component: VariantSections },
-];
+}> = [{ name: "Device metadata", Component: VariantDeviceMetadata }];
 
 const PICKER_CSS = `
 .proto-picker {

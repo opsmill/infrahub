@@ -6,20 +6,9 @@ import { useWatch } from "react-hook-form";
 
 import { DynamicField } from "@/shared/components/form/dynamic-form";
 import type { DynamicFieldProps } from "@/shared/components/form/type";
-import { Form } from "@/shared/components/ui/form";
 import { classNames } from "@/shared/utils/common";
 
-import {
-  DeviceLevelFields,
-  FormButtons,
-  fieldMetaName,
-  INHERIT,
-  type LineageValue,
-  QuietPicker,
-  useProfileFields,
-  useProfileOwnershipForm,
-  type VariantProps,
-} from "./shared";
+import { fieldMetaName, INHERIT, type LineageValue, QuietPicker } from "./shared";
 
 function useFieldLineage(field: DynamicFieldProps) {
   const owners: LineageValue = useWatch({ name: fieldMetaName(field.name, "owners") }) ?? INHERIT;
@@ -27,34 +16,54 @@ function useFieldLineage(field: DynamicFieldProps) {
   return { hasOwners: owners.state !== "inherit", hasSources: sources.state !== "inherit" };
 }
 
+export const LOCKED_HINT = "Can't close while values are set";
+
+/** Open while anything is set: setting a value opens it, and it closes only once every value is back to the default. */
+export function useAdvancedDisclosure(isSet: boolean) {
+  const [isOpen, setIsOpen] = React.useState(isSet);
+  if (isSet && !isOpen) setIsOpen(true);
+  const panelId = React.useId();
+
+  return {
+    isOpen,
+    isLocked: isSet,
+    panelId,
+    toggle: () => {
+      if (!isSet) setIsOpen(!isOpen);
+    },
+  };
+}
+
 /** The quiet sliders button that opens a field's advanced settings. */
 export function AdvancedToggle({
   label,
   isOpen,
-  isSet,
+  isLocked,
   controls,
   onToggle,
   className,
 }: {
   label: string;
   isOpen: boolean;
-  isSet: boolean;
+  isLocked: boolean;
   controls: string;
   onToggle: () => void;
   className?: string;
 }) {
   return (
-    <Tooltip message="Advanced settings">
+    <Tooltip message={isLocked ? LOCKED_HINT : "Advanced settings"}>
       <AriaButton
         aria-label={`Advanced settings for ${label}`}
         aria-expanded={isOpen}
         aria-controls={controls}
+        aria-disabled={isLocked || undefined}
         onPress={onToggle}
         className={classNames(
-          "flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-hidden",
-          "transition-colors duration-150 ease-out data-hovered:bg-border data-focus-visible:ring-2 data-focus-visible:ring-ring-halo",
+          "flex size-10 shrink-0 items-center justify-center rounded-lg outline-hidden",
+          "transition-colors duration-150 ease-out data-focus-visible:ring-2 data-focus-visible:ring-ring-halo",
+          isLocked ? "cursor-default" : "cursor-pointer data-hovered:bg-border",
           isOpen && "bg-border",
-          isOpen || isSet ? "text-foreground" : "text-subtle-muted",
+          isOpen ? "text-foreground" : "text-subtle-muted",
           className
         )}
       >
@@ -94,23 +103,24 @@ export function AdvancedRows({ id, children }: { id: string; children: React.Rea
   );
 }
 
-/** A field that opens onto a slightly darker area holding the field, then its owners and sources; set ones stay visible when closed. */
+/** A field that opens onto a slightly darker area holding the field, then its owners and sources; it stays open while any is set. */
 export function FieldCard({ field }: { field: DynamicFieldProps }) {
   const { hasOwners, hasSources } = useFieldLineage(field);
-  const hasOwnLineage = hasOwners || hasSources;
-  const [isOpen, setIsOpen] = React.useState(false);
-  const showOwners = isOpen || hasOwners;
-  const showSources = isOpen || hasSources;
-  const sectionId = React.useId();
+  const {
+    isOpen,
+    isLocked,
+    panelId: sectionId,
+    toggle: onToggle,
+  } = useAdvancedDisclosure(hasOwners || hasSources);
   const hasPool = "pool" in field && !!field.pool;
 
   const toggle = (
     <AdvancedToggle
       label={field.label ?? field.name}
       isOpen={isOpen}
-      isSet={hasOwnLineage}
+      isLocked={isLocked}
       controls={sectionId}
-      onToggle={() => setIsOpen(!isOpen)}
+      onToggle={onToggle}
       // Inside the pool tabs' frame, on the input's row, in both tabs.
       className={hasPool ? "absolute right-3.25 bottom-3.25" : undefined}
     />
@@ -132,33 +142,12 @@ export function FieldCard({ field }: { field: DynamicFieldProps }) {
         </div>
       )}
 
-      {(showOwners || showSources) && (
+      {isOpen && (
         <AdvancedRows id={sectionId}>
-          {showOwners && <QuietPicker field={field} kind="owners" />}
-          {showSources && <QuietPicker field={field} kind="sources" />}
+          <QuietPicker field={field} kind="owners" />
+          <QuietPicker field={field} kind="sources" />
         </AdvancedRows>
       )}
     </ShadedArea>
-  );
-}
-
-/** The current form: every profile setting on its own full row. */
-export function VariantCard({ onCancel, onSaved }: VariantProps) {
-  const form = useProfileOwnershipForm();
-  const { settings, values } = useProfileFields();
-
-  return (
-    <Form form={form} onSubmit={onSaved}>
-      {settings.map((field) => (
-        <DynamicField key={field.name} {...field} />
-      ))}
-      <DeviceLevelFields />
-
-      {values.map((field) => (
-        <FieldCard key={field.name} field={field} />
-      ))}
-
-      <FormButtons onCancel={onCancel} />
-    </Form>
   );
 }
