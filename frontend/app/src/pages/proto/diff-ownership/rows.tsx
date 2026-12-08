@@ -32,7 +32,17 @@ function subRowTitle(property: DiffProperty, holder: Holder | null, words: { tar
   return "owners";
 }
 
-function AttributeRows({ attribute, node }: { attribute: DiffAttribute; node: DiffNode }) {
+const GIVEN_SUFFIX = "__target_owners";
+
+function AttributeRows({
+  attribute,
+  given,
+  node,
+}: {
+  attribute: DiffAttribute;
+  given: DiffProperty[];
+  node: DiffNode;
+}) {
   const words = useNodeWords(node.kind);
   const holder = holderOf(attribute.name);
   const lists = listPropertiesOf(attribute);
@@ -63,7 +73,7 @@ function AttributeRows({ attribute, node }: { attribute: DiffAttribute; node: Di
       left={value ? getPreviousValue(value) : null}
       right={value ? getNewValue(value) : null}
     >
-      {lists.length > 0 && (
+      {lists.length + given.length > 0 && (
         <div className="divide-y border-t">
           {value && <DiffNodeProperty property={value} status={node.status} />}
           {lists.map((property) => (
@@ -76,6 +86,16 @@ function AttributeRows({ attribute, node }: { attribute: DiffAttribute; node: Di
               title={subRowTitle(property, holder, words)}
             />
           ))}
+          {given.map((property) => (
+            <ListPropertyRow
+              key={`given-${property.property_type}`}
+              nested
+              property={property}
+              status={node.status}
+              listType="given_owners"
+              title={`owners given to ${words.target}`}
+            />
+          ))}
         </div>
       )}
     </DiffRow>
@@ -84,15 +104,27 @@ function AttributeRows({ attribute, node }: { attribute: DiffAttribute; node: Di
 
 /** A node's rows: values, owners and sources as separate rows, and owners named with where they come from. */
 export function NodeRows({ node }: { node: DiffNode }) {
+  const byName = new Map(node.attributes.map((attribute) => [attribute.name, attribute]));
   return (
     <>
       {node.attributes.map((attribute) => {
+        const holder = holderOf(attribute.name);
+        // The owners a field gives sit in the row of that field when the diff has one.
+        if (
+          holder?.scope === "field" &&
+          holder.kind === "target_owners" &&
+          byName.has(holder.field)
+        )
+          return null;
         const properties = changedPropertiesOf(attribute);
-        if (!properties.length) return null;
+        const givenAttribute = byName.get(`${attribute.name}${GIVEN_SUFFIX}`);
+        const given = givenAttribute ? changedPropertiesOf(givenAttribute) : [];
+        if (!properties.length && !given.length) return null;
         return (
           <AttributeRows
             key={attribute.name}
             attribute={{ ...attribute, properties }}
+            given={given}
             node={node}
           />
         );
