@@ -1,0 +1,25 @@
+.github/bug-pipeline/profile.yml
+  s_58a683b5b44995::t_0e7a60e29e8329 4-5
+.github/workflows/bug-pipeline-relay.yml
+  s_58a683b5b44995::t_4c3586cc13fb01 3,5-6,20,63,123-124
+.github/workflows/ci.yml
+  s_58a683b5b44995::t_2ac624368e5bca 1540
+CONTRIBUTING.md
+  s_58a683b5b44995::t_3d7fff7f586ddc 13,29,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0860d3efed9c727bcfbc4b2ceb408f84973c4b5d",
+  "prompts": {},
+  "sessions": {
+    "s_58a683b5b44995": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ca0f0-9132-4ad7-96f3-84fb0fdc9a4d",
+        "model": "unknown"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
