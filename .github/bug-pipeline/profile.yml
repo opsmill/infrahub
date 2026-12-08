@@ -37,6 +37,9 @@ profile:
     - cd frontend && pnpm exec biome check --write .
   lint:
     - uv run invoke lint
+    - cd frontend && pnpm exec biome ci .
+    - cd frontend/app && pnpm knip
+    - cd frontend/app && pnpm exec betterer ci
   authoritative_checks:
     - backend-tests-unit
     - frontend-tests
