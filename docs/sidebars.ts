@@ -406,6 +406,7 @@ const sidebars: SidebarsConfig = {
                 { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/high-availability', label: 'High availability' },
                 { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/private-ca', label: 'Private CA' },
                 { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/non-root', label: 'Non-root user' },
+                { type: 'doc', id: 'deploy-manage/install-configure/production-deployment/container-image-variants', label: 'Container image variants' },
               ],
             },
             // Configure Infrahub (PR 4)
