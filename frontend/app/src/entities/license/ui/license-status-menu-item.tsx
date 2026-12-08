@@ -16,13 +16,13 @@ interface LicenseStatusMenuItemProps {
 
 /** The account menu entry that opens the license dialog, in a group of its own. */
 export function LicenseStatusMenuItem({ onAction }: LicenseStatusMenuItemProps) {
-  const { license } = useLicense();
+  const { license, timezone } = useLicense();
 
   if (license === null || !showsLicenseStatus(license)) {
     return null;
   }
 
-  const badge = licenseStatusBadge(license, new Date());
+  const badge = licenseStatusBadge(license, { now: new Date(), timezone });
 
   return (
     <>

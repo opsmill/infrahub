@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { formatWithPattern } from "@/shared/utils/date";
+
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 import {
@@ -8,28 +10,34 @@ import {
   generateLicensed,
   generateLicenseInfo,
 } from "../../../../../tests/fake/license";
-import { licenseStatusBadge, licenseStatusRows, showsLicenseStatus } from "./license-status";
+import {
+  licenseStatusBadge,
+  licenseStatusRows,
+  showsLicenseStatus,
+  type ViewerClock,
+} from "./license-status";
 
-const formatDay = (date: string) => date.slice(0, 10);
+// The fakes end the evaluation at this instant: 31 December, in every time zone used below.
+const ENDS_AT = "2026-12-31T09:30:00Z";
 
-// The fakes end the evaluation at this instant.
-const ENDS_AT = Date.parse("2026-12-31T09:30:00Z");
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-function at(offsetMs: number) {
-  return new Date(ENDS_AT + offsetMs);
+function formatDayIn(timezone: string | null) {
+  return (date: string) => formatWithPattern(date, { pattern: "yyyy-MM-dd", timezone });
 }
 
-function rowsOf(license: LicenseInfo, now = at(-27 * ONE_DAY_MS)) {
+function clockAt(now: string, timezone: string | null = "UTC"): ViewerClock {
+  return { now: new Date(now), timezone };
+}
+
+function rowsOf(license: LicenseInfo, clock = clockAt("2026-12-04T09:30:00Z")) {
   return licenseStatusRows(
     { license, edition: "Enterprise", deploymentId: "deployment-1" },
-    formatDay,
-    now
+    formatDayIn(clock.timezone),
+    clock
   );
 }
 
-function rowOf(license: LicenseInfo, label: string, now?: Date) {
-  return rowsOf(license, now).find((row) => row.label === label)?.value;
+function endRowOf(license: LicenseInfo, clock: ViewerClock) {
+  return rowsOf(license, clock).find((row) => row.label === "End date")?.value;
 }
 
 describe("showsLicenseStatus", () => {
@@ -46,52 +54,52 @@ describe("showsLicenseStatus", () => {
 });
 
 describe("licenseStatusBadge", () => {
-  test("gives the days left while the license is valid, counted from the viewer's clock", () => {
-    expect(licenseStatusBadge(generateEvaluation(), at(-27 * ONE_DAY_MS))).toEqual({
+  test("gives the days left while the license is valid, counted in calendar days", () => {
+    expect(licenseStatusBadge(generateEvaluation(), clockAt("2026-12-04T09:30:00Z"))).toEqual({
       label: "27 days left",
       tone: "neutral",
     });
   });
 
   test.each([
-    { before: "1 millisecond", offsetMs: -1, label: "1 day left" },
-    { before: "exactly 1 day", offsetMs: -ONE_DAY_MS, label: "1 day left" },
-    { before: "1 day and 1 millisecond", offsetMs: -ONE_DAY_MS - 1, label: "2 days left" },
-  ])("rounds the days left up $before before the end", ({ offsetMs, label }) => {
-    expect(licenseStatusBadge(generateEvaluation(), at(offsetMs))?.label).toBe(label);
+    { now: "2026-12-30T23:59:59Z", label: "1 day left" },
+    { now: "2026-12-31T00:00:01Z", label: "Ends today" },
+    { now: "2026-12-31T09:29:59Z", label: "Ends today" },
+  ])("gives $label at $now in UTC", ({ now, label }) => {
+    expect(licenseStatusBadge(generateEvaluation(), clockAt(now))?.label).toBe(label);
   });
 
-  test("gives no badge once the viewer's clock passes the end of a valid license", () => {
-    expect(licenseStatusBadge(generateEvaluation(), at(0))).toBeNull();
+  test("gives no badge once the viewer's clock reaches the end of a valid license", () => {
+    expect(licenseStatusBadge(generateEvaluation(), clockAt(ENDS_AT))).toBeNull();
   });
 
   test("gives no badge for a valid license without an end date", () => {
-    expect(licenseStatusBadge(generateLicensed(), at(0))).toBeNull();
+    expect(licenseStatusBadge(generateLicensed(), clockAt(ENDS_AT))).toBeNull();
   });
 
   test("gives a warning badge with the label of the situation when the license is not valid", () => {
-    expect(licenseStatusBadge(generateEndedEvaluation(), at(4 * ONE_DAY_MS))).toEqual({
+    expect(licenseStatusBadge(generateEndedEvaluation(), clockAt("2027-01-04T09:30:00Z"))).toEqual({
       label: "Evaluation ended",
       tone: "warning",
     });
   });
 
   test("gives a warning badge with a generic text when the API returns no label", () => {
-    expect(licenseStatusBadge(generateEndedEvaluation({ label: null }), at(0))?.label).toBe(
-      "Not valid"
-    );
+    expect(
+      licenseStatusBadge(generateEndedEvaluation({ label: null }), clockAt(ENDS_AT))?.label
+    ).toBe("Not valid");
   });
 
   test.each(["not_required", "unknown"] as const)("gives no badge for the status %s", (status) => {
-    const license = generateLicenseInfo({ status, ends_at: "2026-12-31T09:30:00Z" });
+    const license = generateLicenseInfo({ status, ends_at: ENDS_AT });
 
-    expect(licenseStatusBadge(license, at(-ONE_DAY_MS))).toBeNull();
+    expect(licenseStatusBadge(license, clockAt("2026-12-30T09:30:00Z"))).toBeNull();
   });
 });
 
 describe("licenseStatusRows", () => {
   test("lists the dates, with the days left on the end date, while the end is ahead", () => {
-    expect(rowsOf(generateEvaluation(), at(-27 * ONE_DAY_MS))).toEqual([
+    expect(rowsOf(generateEvaluation(), clockAt("2026-12-04T09:30:00Z"))).toEqual([
       { label: "Edition", value: "Enterprise" },
       { label: "Status", value: "Evaluation" },
       { label: "Start date", value: "2026-12-01" },
@@ -101,7 +109,7 @@ describe("licenseStatusRows", () => {
   });
 
   test("lists the dates, with the days since the end, once the end has passed", () => {
-    expect(rowsOf(generateEndedEvaluation(), at(ONE_DAY_MS))).toEqual([
+    expect(rowsOf(generateEndedEvaluation(), clockAt("2027-01-01T09:00:00Z"))).toEqual([
       { label: "Edition", value: "Enterprise" },
       { label: "Status", value: "Evaluation ended" },
       { label: "Start date", value: "2026-12-01" },
@@ -110,18 +118,70 @@ describe("licenseStatusRows", () => {
     ]);
   });
 
+  // 09:30 UTC on 31 December is 22:30 that day in Auckland (UTC+13) and 01:30 in Los Angeles (UTC-8).
   test.each([
-    { after: "at the end itself", offsetMs: 0, timing: "ended today" },
-    { after: "1 millisecond short of a day", offsetMs: ONE_DAY_MS - 1, timing: "ended today" },
-    {
-      after: "2 days and 23 hours",
-      offsetMs: 3 * ONE_DAY_MS - 60 * 60 * 1000,
-      timing: "ended 2 days ago",
-    },
-  ])("rounds the days since the end down $after", ({ offsetMs, timing }) => {
-    expect(rowOf(generateEndedEvaluation(), "End date", at(offsetMs))).toBe(
-      `2026-12-31 (${timing})`
+    { timezone: "UTC", now: "2026-12-30T23:59:59Z", timing: "1 day left" },
+    { timezone: "UTC", now: "2026-12-31T00:00:01Z", timing: "ends today" },
+    { timezone: "UTC", now: "2026-12-31T09:30:00Z", timing: "ended today" },
+    { timezone: "UTC", now: "2026-12-31T23:59:59Z", timing: "ended today" },
+    { timezone: "UTC", now: "2027-01-01T00:00:01Z", timing: "ended 1 day ago" },
+    { timezone: "Pacific/Auckland", now: "2026-12-30T10:59:59Z", timing: "1 day left" },
+    { timezone: "Pacific/Auckland", now: "2026-12-30T11:00:01Z", timing: "ends today" },
+    { timezone: "Pacific/Auckland", now: "2026-12-31T10:59:59Z", timing: "ended today" },
+    { timezone: "Pacific/Auckland", now: "2026-12-31T11:00:01Z", timing: "ended 1 day ago" },
+    { timezone: "America/Los_Angeles", now: "2026-12-31T07:59:59Z", timing: "1 day left" },
+    { timezone: "America/Los_Angeles", now: "2026-12-31T08:00:01Z", timing: "ends today" },
+    { timezone: "America/Los_Angeles", now: "2027-01-01T07:59:59Z", timing: "ended today" },
+    { timezone: "America/Los_Angeles", now: "2027-01-01T08:00:01Z", timing: "ended 1 day ago" },
+  ])("shows $timing at $now in $timezone", ({ timezone, now, timing }) => {
+    expect(endRowOf(generateEvaluation(), clockAt(now, timezone))).toBe(`2026-12-31 (${timing})`);
+  });
+
+  test("counts the calendar days, not the 24-hour periods, since the end", () => {
+    // 23 hours and 30 minutes after the end, but on the next calendar day in UTC.
+    expect(endRowOf(generateEndedEvaluation(), clockAt("2027-01-01T09:00:00Z"))).toBe(
+      "2026-12-31 (ended 1 day ago)"
     );
+  });
+
+  test("says ended today when the viewer's time zone puts the end and now on the same day", () => {
+    // Pacific/Marquesas is UTC-9:30, so the end is at 00:00 and now at 23:30, both on 31 December.
+    expect(
+      endRowOf(generateEndedEvaluation(), clockAt("2027-01-01T09:00:00Z", "Pacific/Marquesas"))
+    ).toBe("2026-12-31 (ended today)");
+  });
+
+  // New York moves its clocks forward an hour at 02:00 on 8 March 2026, so that day has 23 hours.
+  test.each([
+    {
+      case: "1 second before midnight on the day before the change",
+      endsAt: "2026-03-09T04:00:00Z",
+      now: "2026-03-08T04:59:59Z",
+      timing: "2 days left",
+    },
+    {
+      case: "at midnight on the day of the change",
+      endsAt: "2026-03-09T04:00:00Z",
+      now: "2026-03-08T05:00:00Z",
+      timing: "1 day left",
+    },
+    {
+      case: "1 second before midnight after the change",
+      endsAt: "2026-03-08T05:00:00Z",
+      now: "2026-03-09T03:59:59Z",
+      timing: "ended today",
+    },
+    {
+      case: "1 second after midnight after the change, 23 hours after the end",
+      endsAt: "2026-03-08T05:00:00Z",
+      now: "2026-03-09T04:00:01Z",
+      timing: "ended 1 day ago",
+    },
+  ])("counts across a daylight saving change $case", ({ endsAt, now, timing }) => {
+    const license = generateEvaluation({ ends_at: endsAt });
+    const clock = clockAt(now, "America/New_York");
+
+    expect(endRowOf(license, clock)).toBe(`${formatDayIn(clock.timezone)(endsAt)} (${timing})`);
   });
 
   test("lists no date row when the API returns none", () => {
@@ -139,7 +199,11 @@ describe("licenseStatusRows", () => {
   ] as const)(
     "shows $text for the status $status when the API returns no label",
     ({ status, text }) => {
-      expect(rowOf(generateLicenseInfo({ status, label: null }), "Status")).toBe(text);
+      const statusRow = rowsOf(generateLicenseInfo({ status, label: null })).find(
+        (row) => row.label === "Status"
+      );
+
+      expect(statusRow?.value).toBe(text);
     }
   );
 });

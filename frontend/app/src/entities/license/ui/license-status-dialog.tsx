@@ -24,7 +24,7 @@ interface LicenseStatusDialogProps {
 }
 
 export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialogProps) {
-  const { license, deploymentId, formatDay } = useLicense();
+  const { license, deploymentId, formatDay, timezone } = useLicense();
 
   return (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange} className="w-120">
@@ -45,7 +45,12 @@ export function LicenseStatusDialog({ isOpen, onOpenChange }: LicenseStatusDialo
       </Row>
 
       {license && deploymentId !== null && (
-        <LicenseStatusContent license={license} deploymentId={deploymentId} formatDay={formatDay} />
+        <LicenseStatusContent
+          license={license}
+          deploymentId={deploymentId}
+          formatDay={formatDay}
+          timezone={timezone}
+        />
       )}
     </Modal>
   );
@@ -55,9 +60,15 @@ interface LicenseStatusContentProps {
   license: LicenseInfo;
   deploymentId: string;
   formatDay: (date: string) => string;
+  timezone: string | null;
 }
 
-function LicenseStatusContent({ license, deploymentId, formatDay }: LicenseStatusContentProps) {
+function LicenseStatusContent({
+  license,
+  deploymentId,
+  formatDay,
+  timezone,
+}: LicenseStatusContentProps) {
   const config = useConfig();
 
   const notice = licenseNotice(license, formatDay);
@@ -68,7 +79,7 @@ function LicenseStatusContent({ license, deploymentId, formatDay }: LicenseStatu
       deploymentId,
     },
     formatDay,
-    new Date()
+    { now: new Date(), timezone }
   );
 
   return (

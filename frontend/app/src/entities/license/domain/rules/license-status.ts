@@ -1,3 +1,8 @@
+import { tz } from "@date-fns/tz";
+import { differenceInCalendarDays } from "date-fns";
+
+import { supportedTimezone } from "@/shared/utils/date";
+
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 // The texts wait for a product review, so every label of the license status entry and dialog lives here.
@@ -19,9 +24,13 @@ const STATUS_TEXT: Record<LicenseInfo["status"], string> = {
   unknown: "Could not be determined",
 };
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
 type FormatDay = (date: string) => string;
+
+/** The viewer's clock and time zone, which decide the calendar day of today and of the end date. */
+export interface ViewerClock {
+  now: Date;
+  timezone: string | null;
+}
 
 interface LicenseStatusBadge {
   label: string;
@@ -46,11 +55,20 @@ export function showsLicenseStatus(license: LicenseInfo): boolean {
 }
 
 /** Returns the badge next to the license status entry, or `null` when nothing needs attention. */
-export function licenseStatusBadge(license: LicenseInfo, now: Date): LicenseStatusBadge | null {
+export function licenseStatusBadge(
+  license: LicenseInfo,
+  clock: ViewerClock
+): LicenseStatusBadge | null {
   switch (license.status) {
     case "valid": {
-      const daysLeft = license.ends_at === null ? null : daysUntil(license.ends_at, now);
-      return daysLeft === null ? null : { label: `${dayCount(daysLeft)} left`, tone: "neutral" };
+      const daysLeft = license.ends_at === null ? null : daysUntil(license.ends_at, clock);
+      if (daysLeft === null) {
+        return null;
+      }
+      return {
+        label: daysLeft === 0 ? "Ends today" : `${dayCount(daysLeft)} left`,
+        tone: "neutral",
+      };
     }
     case "invalid":
       return { label: statusText(license), tone: "warning" };
@@ -61,12 +79,12 @@ export function licenseStatusBadge(license: LicenseInfo, now: Date): LicenseStat
 
 /**
  * Returns the rows of the license dialog, with a date row only when the API returns that date.
- * The days left or since the end are counted from `now`, the viewer's clock.
+ * The days left or since the end are calendar days in the viewer's time zone, the one `formatDay` uses.
  */
 export function licenseStatusRows(
   { license, edition, deploymentId }: LicenseStatusSource,
   formatDay: FormatDay,
-  now: Date
+  clock: ViewerClock
 ): LicenseStatusRow[] {
   const rows: LicenseStatusRow[] = [
     { label: LICENSE_STATUS_TEXT.edition, value: edition },
@@ -79,7 +97,7 @@ export function licenseStatusRows(
   if (license.ends_at !== null) {
     rows.push({
       label: LICENSE_STATUS_TEXT.endDate,
-      value: endValue(license.ends_at, formatDay, now),
+      value: endValue(license.ends_at, formatDay, clock),
     });
   }
 
@@ -91,27 +109,35 @@ function statusText({ label, status }: LicenseInfo): string {
   return label ?? STATUS_TEXT[status];
 }
 
-function endValue(endsAt: string, formatDay: FormatDay, now: Date): string {
-  const daysLeft = daysUntil(endsAt, now);
+function endValue(endsAt: string, formatDay: FormatDay, clock: ViewerClock): string {
+  return `${formatDay(endsAt)} (${endTiming(endsAt, clock)})`;
+}
+
+function endTiming(endsAt: string, clock: ViewerClock): string {
+  const daysLeft = daysUntil(endsAt, clock);
   if (daysLeft !== null) {
-    return `${formatDay(endsAt)} (${dayCount(daysLeft)} left)`;
+    return daysLeft === 0 ? "ends today" : `${dayCount(daysLeft)} left`;
   }
 
-  const daysAgo = daysSince(endsAt, now);
-  const timing = daysAgo === 0 ? "ended today" : `ended ${dayCount(daysAgo)} ago`;
-  return `${formatDay(endsAt)} (${timing})`;
+  const daysAgo = calendarDaysBetween(endsAt, clock.now, clock.timezone);
+  return daysAgo === 0 ? "ended today" : `ended ${dayCount(daysAgo)} ago`;
 }
 
-/** Whole days until `endsAt`, rounded up, or `null` once `endsAt` has passed. */
-function daysUntil(endsAt: string, now: Date): number | null {
-  const remainingMs = new Date(endsAt).getTime() - now.getTime();
-  return remainingMs > 0 ? Math.ceil(remainingMs / ONE_DAY_MS) : null;
+/** Calendar days from today to the end date, 0 on the end date itself, or `null` once `endsAt` has passed. */
+function daysUntil(endsAt: string, { now, timezone }: ViewerClock): number | null {
+  return new Date(endsAt).getTime() > now.getTime()
+    ? calendarDaysBetween(now, endsAt, timezone)
+    : null;
 }
 
-/** Whole days since `endsAt`, rounded down. */
-function daysSince(endsAt: string, now: Date): number {
-  const elapsedMs = now.getTime() - new Date(endsAt).getTime();
-  return Math.floor(elapsedMs / ONE_DAY_MS);
+// A time zone the browser does not know falls back to the local one, as the date formatting does.
+function calendarDaysBetween(
+  from: Date | string,
+  to: Date | string,
+  timezone: string | null
+): number {
+  const zone = supportedTimezone(timezone);
+  return differenceInCalendarDays(to, from, zone ? { in: tz(zone) } : undefined);
 }
 
 function dayCount(days: number): string {
