@@ -523,19 +523,29 @@ class TestTaskRetry:
     async def artifact_checks(
         self, db: InfrahubDatabase, register_core_models_schema_scope_class: SchemaBranch
     ) -> ArtifactChecks:
-        source_branch = await create_branch(db=db, branch_name="task-retry-artifacts")
+        return await self.create_artifact_checks(db=db, prefix="task-retry")
+
+    @pytest.fixture(scope="class")
+    async def second_artifact_checks(
+        self, db: InfrahubDatabase, register_core_models_schema_scope_class: SchemaBranch
+    ) -> ArtifactChecks:
+        """Artifact checks that share no node with `artifact_checks`."""
+        return await self.create_artifact_checks(db=db, prefix="task-retry-second")
+
+    async def create_artifact_checks(self, db: InfrahubDatabase, prefix: str) -> ArtifactChecks:
+        source_branch = await create_branch(db=db, branch_name=f"{prefix}-artifacts")
         repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
-        await repository.new(db=db, name="task-retry-repository", location="https://git.example.com/artifacts.git")
+        await repository.new(db=db, name=f"{prefix}-repository", location=f"https://git.example.com/{prefix}.git")
         await repository.save(db=db)
         group = await Node.init(db=db, schema=InfrahubKind.STANDARDGROUP)
-        await group.new(db=db, name="task-retry-targets")
+        await group.new(db=db, name=f"{prefix}-targets")
         await group.save(db=db)
         query = await Node.init(db=db, schema=InfrahubKind.GRAPHQLQUERY)
-        await query.new(db=db, name="TaskRetryQuery", query="query { CoreRepository { edges { node { id } } } }")
+        await query.new(db=db, name=f"{prefix}-query", query="query { CoreRepository { edges { node { id } } } }")
         await query.save(db=db)
         transformation = await Node.init(db=db, schema=InfrahubKind.TRANSFORMJINJA2)
         await transformation.new(
-            db=db, name="task-retry-transform", query=query, repository=repository, template_path="template.j2"
+            db=db, name=f"{prefix}-transform", query=query, repository=repository, template_path="template.j2"
         )
         await transformation.save(db=db)
 
@@ -594,8 +604,8 @@ class TestTaskRetry:
             await check.save(db=db)
             return check
 
-        proposed_change = await create_proposed_change(name="task-retry-open", state=ProposedChangeState.OPEN)
-        definition = await create_definition(name="retry-definition")
+        proposed_change = await create_proposed_change(name=f"{prefix}-open", state=ProposedChangeState.OPEN)
+        definition = await create_definition(name=f"{prefix}-failed-definition")
         validator = await create_validator(
             proposed_change=proposed_change, definition=definition, conclusion=ValidatorConclusion.FAILURE
         )
@@ -615,7 +625,7 @@ class TestTaskRetry:
             artifact_id=PASSED_ARTIFACT_ID,
         )
 
-        passed_definition = await create_definition(name="passed-definition")
+        passed_definition = await create_definition(name=f"{prefix}-passed-definition")
         passed_validator = await create_validator(
             proposed_change=proposed_change, definition=passed_definition, conclusion=ValidatorConclusion.SUCCESS
         )
@@ -626,7 +636,7 @@ class TestTaskRetry:
             validator=passed_validator, target_name="device-leftover", conclusion=ValidatorConclusion.FAILURE
         )
 
-        resolved_definition = await create_definition(name="resolved-definition")
+        resolved_definition = await create_definition(name=f"{prefix}-resolved-definition")
         resolved_validator = await create_validator(
             proposed_change=proposed_change, definition=resolved_definition, conclusion=ValidatorConclusion.FAILURE
         )
@@ -634,7 +644,7 @@ class TestTaskRetry:
             validator=resolved_validator, target_name="device-passed", conclusion=ValidatorConclusion.SUCCESS
         )
 
-        running_definition = await create_definition(name="running-definition")
+        running_definition = await create_definition(name=f"{prefix}-running-definition")
         running_validator = await create_validator(
             proposed_change=proposed_change,
             definition=running_definition,
@@ -645,9 +655,7 @@ class TestTaskRetry:
             validator=running_validator, target_name="device-failed", conclusion=ValidatorConclusion.FAILURE
         )
 
-        closed_proposed_change = await create_proposed_change(
-            name="task-retry-closed", state=ProposedChangeState.CLOSED
-        )
+        closed_proposed_change = await create_proposed_change(name=f"{prefix}-closed", state=ProposedChangeState.CLOSED)
         closed_validator = await create_validator(
             proposed_change=closed_proposed_change, definition=definition, conclusion=ValidatorConclusion.FAILURE
         )
@@ -910,10 +918,11 @@ class TestTaskRetry:
         db: InfrahubDatabase,
         prefect_client: PrefectClient,
         artifact_checks: ArtifactChecks,
+        second_artifact_checks: ArtifactChecks,
     ) -> None:
-        """A page that holds every case twice makes the same database queries as a page that holds it once."""
+        """A page whose tasks name twice as many validators and checks makes the same database queries."""
         first_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
-        second_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=artifact_checks)
+        second_tasks = await self.create_run_of_each_case(prefect_client=prefect_client, checks=second_artifact_checks)
         counting_db = CountingInfrahubDatabase.from_db(db=db)
 
         await self.count_task_queries(counting_db=counting_db, query=TASK_ACTIONS, task_ids=first_tasks)
