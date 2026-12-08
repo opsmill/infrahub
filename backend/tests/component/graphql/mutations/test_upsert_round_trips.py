@@ -175,9 +175,12 @@ async def test_upsert_of_an_existing_node_reads_its_new_peer_once(
         "node_list_get_attribute",
         "node_list_get_info",
         "node_list_get_attribute",
-        # The stored peers of both relationships, then the new peer once.
+        # The stored peers of both relationships.
         "relationship_get_peer",
         "relationship_get_peer",
+        # The stored parent as of the read of the node, then the new peer as of the payload that names it.
+        "node_list_get_info",
+        "node_list_get_attribute",
         "node_list_get_info",
         "node_list_get_attribute",
         # The profiles of the node.
