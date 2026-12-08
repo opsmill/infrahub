@@ -73,6 +73,11 @@ export const router = createBrowserRouter([
                 path: "/proto/profile-ownership",
                 lazy: () => import("@/pages/proto/profile-ownership"),
               },
+              // PROTO profile-details-ownership: remove with src/pages/proto/profile-details-ownership
+              {
+                path: "/proto/profile-details-ownership",
+                lazy: () => import("@/pages/proto/profile-details-ownership"),
+              },
               // PROTO lineage-filters: remove with src/pages/proto/lineage-filters
               {
                 path: "/proto/lineage-filters",
