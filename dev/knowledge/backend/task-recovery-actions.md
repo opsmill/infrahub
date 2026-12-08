@@ -35,7 +35,10 @@ a task type retryable, add its availability rule to `TaskActionGenerator` and it
 The frontend shows one Retry button for every task type and words its confirmation from the workflow
 of the task (`frontend/app/src/entities/tasks/ui/task-actions.tsx`). Its default wording says that
 the retry creates a new task with the same settings. Give a task type its own wording there when its
-retry does something else, as the artifact check retry does.
+retry does something else, as the artifact check retry does. The three task details pages render
+the button: the page of the task history renders `TaskActions` in its title, and the pages under an
+object and under a proposed change render it through `TaskDetailsHeader`
+(`frontend/app/src/entities/tasks/ui/task-details-header.tsx`).
 
 The frontend hides an action that is unavailable, with one exception. The run of an artifact check
 task does not show whether a check failed, so the Retry button of such a task stays visible when the
