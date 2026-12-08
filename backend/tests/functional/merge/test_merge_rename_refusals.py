@@ -395,3 +395,39 @@ class TestMergeRefusals(TestInfrahubApp):
         assert tag_after.get_attribute("note").value == TAG_DESCRIPTION
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
         await verify_graph(db=db, kinds=[TAG_KIND, *SCHEMA_VERTEX_KINDS])
+
+    async def test_peer_added_on_the_default_branch_to_a_node_of_a_kind_that_the_branch_renamed_refuses_the_merge(
+        self,
+        db: InfrahubDatabase,
+        client: InfrahubClient,
+        service: InfrahubServices,
+        default_branch_dataset: DefaultBranchDataset,
+    ) -> None:
+        branch = await client.branch.create(branch_name="tag-kind-renamed-to-marker")
+        tag_id = default_branch_dataset.tag_id
+        tag_definition = TAG.duplicate()
+        tag_definition.get_attribute(name="description").name = "note"
+        await _rename_kind(client, branch_name=branch.name, definition=tag_definition, new_name="Marker")
+        await client.schema.all(branch=registry.default_branch, refresh=True)
+        tag_on_default_branch = await client.get(kind=TAG_KIND, id=tag_id)
+        tag_on_default_branch.power_slot = default_branch_dataset.slot_ids[0]
+        await tag_on_default_branch.save()
+
+        with pytest.raises(GraphQLError) as refusal:
+            await client.branch.merge(branch_name=branch.name)
+
+        expected = (
+            "The branch renamed the kind 'TestingTag' to 'TestingMarker', and the default branch deleted, added an "
+            "attribute to, removed an attribute from or changed the peers of 1 node of that kind "
+            f"({tag_id}). Make the branch's changes again on a new branch without the rename."
+        )
+        assert [error["message"] for error in refusal.value.errors] == [expected]
+        tag_after = await NodeManager.get_one(db=db, id=tag_id, branch=registry.default_branch)
+        assert tag_after is not None
+        assert tag_after.get_kind() == TAG_KIND
+        assert (await tag_after.get_relationship("power_slot").get_peers(db=db)).keys() == {
+            default_branch_dataset.slot_ids[0]
+        }
+        assert not registry.schema.get_schema_branch(name=registry.default_branch).has(name="TestingMarker")
+        await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
+        await verify_graph(db=db, kinds=[TAG_KIND, POWER_SLOT_KIND, *SCHEMA_VERTEX_KINDS])

@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.protocols import MergeApplicationStore, MergeSchemaPlanSource
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
+    from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
 
@@ -41,6 +42,7 @@ class MergeSchemaGate:
         self,
         plan_builder: MergeSchemaPlanSource,
         renamed_field_detector: RenamedFieldChangeDetector,
+        renamed_kind_detector: RenamedKindNodeChangeDetector,
         conflict_gate: DataConflictGate,
         before_merge_check: BeforeMergeCheck,
         records: MergeApplicationStore,
@@ -49,6 +51,7 @@ class MergeSchemaGate:
     ) -> None:
         self.plan_builder = plan_builder
         self.renamed_field_detector = renamed_field_detector
+        self.renamed_kind_detector = renamed_kind_detector
         self.conflict_gate = conflict_gate
         self.before_merge_check = before_merge_check
         self.records = records
@@ -58,16 +61,17 @@ class MergeSchemaGate:
     async def check(self, *, merge_at: Timestamp, user_id: str) -> MergeSchemaGateResult:
         """Refuse the merge for its schema changes or its data conflicts, or store its application and return its plan.
 
-        The checks run in this order: the plan of the steps, a value changed on a field that the other side renamed,
-        the data conflicts, then the validations of each schema change of the branch. The application of the previous
+        The checks run in this order: the plan of the steps, a value changed on a field that the other side renamed
+        together with a node changed whose kind the other side renamed, the data conflicts, then the validations of
+        each schema change of the branch. The application of the previous
         merge of the branch is deleted first, unless it is applied. A plan with no step stores nothing.
 
         Args:
             merge_at: The timestamp of the merge, which the application takes.
 
         Raises:
-            MergeSchemaChangesRefusedError: When a step is refused, a value changed on a renamed field, or a validation
-                did not pass; the application is stored as refused with the text of the error.
+            MergeSchemaChangesRefusedError: When a step is refused, a value changed on a renamed field, a node of a
+                renamed kind changed, or a validation did not pass; the application is stored as refused with the text of the error.
             Exception: The refusal of the data conflict gate, as it is; no application is stored.
 
         """
@@ -82,10 +86,14 @@ class MergeSchemaGate:
         if plan.plan.refusals:
             await self._refuse(steps=steps, refusals=[], validations={}, merge_at=merge_at, user_id=user_id)
         renamed_field_refusals = await self.renamed_field_detector.detect(plan=plan.plan, branch=self.source_branch)
-        if renamed_field_refusals:
+        renamed_kind_refusals = await self.renamed_kind_detector.detect(plan=plan.plan, branch=self.source_branch)
+        if renamed_field_refusals or renamed_kind_refusals:
             await self._refuse(
                 steps=steps,
-                refusals=[refusal.message for refusal in renamed_field_refusals],
+                refusals=[
+                    *(refusal.message for refusal in renamed_field_refusals),
+                    *(refusal.message for refusal in renamed_kind_refusals),
+                ],
                 validations={},
                 merge_at=merge_at,
                 user_id=user_id,

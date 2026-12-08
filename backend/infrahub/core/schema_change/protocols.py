@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
+    from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.merge_application_repository import (
         CreatedMergeApplication,
         MergeApplicationRecord,
@@ -36,6 +37,26 @@ class BranchDiffReader(Protocol):
 
     async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
         """Return the UUIDs of the nodes that the branch created: the diff holds them with the action added only."""
+        ...
+
+
+class RenamedKindNodeChangeReader(Protocol):
+    """Reads the nodes of the kinds that one side of a merge renamed, which the other side changed after `branched_from`.
+
+    Only nodes that were on the default branch at `branched_from` count; each read returns one entry for each kind that
+    has such a node, with the first `max_listed` nodes in the order of their IDs and their total.
+    """
+
+    async def get_nodes_changed_on_default_branch(
+        self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        """Return the nodes that the default branch deleted, or whose attributes or peers it added or removed."""
+        ...
+
+    async def get_nodes_given_an_attribute_on_branch(
+        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        """Return the nodes to which the branch added an attribute."""
         ...
 
 

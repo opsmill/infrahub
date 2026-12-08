@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from infrahub.core.constants import RelationshipStatus
+from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.query import Query, QueryType
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
+
+    from infrahub.core.timestamp import Timestamp
+    from infrahub.database import InfrahubDatabase
+
+_NODE_EDGE_TYPES = (DatabaseEdgeType.IS_PART_OF, DatabaseEdgeType.HAS_ATTRIBUTE, DatabaseEdgeType.IS_RELATED)
+"""The edges of a node vertex; a new value of an attribute changes the attribute's vertex, not the node's."""
+
+
+@dataclass(frozen=True)
+class KindNodeChanges:
+    """The nodes of one kind that one branch changed."""
+
+    kind: str
+    node_ids: tuple[str, ...]
+    """The first nodes, in the order of their IDs."""
+
+    total: int
+
+
+class KindNodeChangesQuery(Query):
+    """Return, by kind, the nodes that were on the default branch at `branched_from` and that one branch then changed.
+
+    A node counts when its vertex of that kind has an edge of `edge_types` and `statuses` that `changed_on` wrote,
+    after `changed_after` when it is given.
+    """
+
+    name = "schema-change-kind-node-changes"
+    type = QueryType.READ
+    insert_return = False
+    insert_limit = False
+
+    def __init__(
+        self,
+        *,
+        kinds: Sequence[str],
+        default_branch: str,
+        branched_from: Timestamp,
+        changed_on: str,
+        changed_after: Timestamp | None,
+        edge_types: Sequence[DatabaseEdgeType],
+        statuses: Sequence[RelationshipStatus],
+        max_listed: int,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.params = {
+            "kinds": list(kinds),
+            "default_branch": default_branch,
+            "branched_from": branched_from.to_string(),
+            "changed_on": changed_on,
+            "changed_after": changed_after.to_string() if changed_after is not None else None,
+            "edge_types": [edge_type.value for edge_type in edge_types],
+            "statuses": [status.value for status in statuses],
+            "active": RelationshipStatus.ACTIVE.value,
+            "max_listed": max_listed,
+        }
+        query = """
+        MATCH (n:Node)
+        WHERE n.kind IN $kinds
+        AND EXISTS {
+            MATCH (n)-[e:IS_PART_OF]->(:Root)
+            WHERE e.branch = $default_branch AND e.status = $active AND e.from <= $branched_from
+            AND (e.to IS NULL OR e.to > $branched_from)
+        }
+        AND EXISTS {
+            MATCH (n)-[e:IS_PART_OF|HAS_ATTRIBUTE|IS_RELATED]-()
+            WHERE e.branch = $changed_on AND type(e) IN $edge_types AND e.status IN $statuses
+            AND ($changed_after IS NULL OR e.from > $changed_after)
+        }
+        WITH DISTINCT n.kind AS kind, n.uuid AS node_id
+        ORDER BY kind, node_id
+        WITH kind, collect(node_id) AS node_ids
+        RETURN kind, node_ids[..$max_listed] AS listed_ids, size(node_ids) AS total
+        """
+        self.add_to_query(query)
+        self.return_labels = ["kind", "listed_ids", "total"]
+
+    def get_data(self) -> Generator[KindNodeChanges]:
+        for result in self.get_results():
+            yield KindNodeChanges(
+                kind=result.get_as_type(label="kind", return_type=str),
+                node_ids=tuple(result.get_as_list_of_type(label="listed_ids", return_type=str)),
+                total=result.get_as_type(label="total", return_type=int),
+            )
+
+
+class KindNodeChangeRepository:
+    """Reads the nodes of some kinds that one side of a merge changed after the branch was created."""
+
+    def __init__(self, db: InfrahubDatabase, default_branch: str) -> None:
+        self.db = db
+        self.default_branch = default_branch
+
+    async def get_nodes_changed_on_default_branch(
+        self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        """Return the nodes that the default branch deleted, or whose attributes or peers it added or removed, after `branched_from`."""
+        return await self._read(
+            kinds=kinds,
+            branched_from=branched_from,
+            changed_on=self.default_branch,
+            changed_after=branched_from,
+            edge_types=_NODE_EDGE_TYPES,
+            statuses=(RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
+            max_listed=max_listed,
+        )
+
+    async def get_nodes_given_an_attribute_on_branch(
+        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        """Return the nodes from before `branched_from` to which the branch added an attribute."""
+        return await self._read(
+            kinds=kinds,
+            branched_from=branched_from,
+            changed_on=branch,
+            changed_after=None,
+            edge_types=(DatabaseEdgeType.HAS_ATTRIBUTE,),
+            statuses=(RelationshipStatus.ACTIVE,),
+            max_listed=max_listed,
+        )
+
+    async def _read(
+        self,
+        *,
+        kinds: Sequence[str],
+        branched_from: Timestamp,
+        changed_on: str,
+        changed_after: Timestamp | None,
+        edge_types: Sequence[DatabaseEdgeType],
+        statuses: Sequence[RelationshipStatus],
+        max_listed: int,
+    ) -> list[KindNodeChanges]:
+        if not kinds:
+            return []
+        query = KindNodeChangesQuery(
+            kinds=kinds,
+            default_branch=self.default_branch,
+            branched_from=branched_from,
+            changed_on=changed_on,
+            changed_after=changed_after,
+            edge_types=edge_types,
+            statuses=statuses,
+            max_listed=max_listed,
+        )
+        await query.execute(db=self.db)
+        return list(query.get_data())

@@ -12,7 +12,7 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.protocols import BranchDiffReader
+from infrahub.core.schema_change.protocols import BranchDiffReader, RenamedKindNodeChangeReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.planner import StoredSchemaChange
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason
+    from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage
     from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
     from infrahub.core.timestamp import Timestamp
@@ -252,6 +253,50 @@ class FakeBranchDiffReader(BranchDiffReader):
     async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
         self.created_node_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
         return list(self.created_node_uuids)
+
+
+@dataclass(frozen=True)
+class KindNodeChangeRequest:
+    changed_on: str
+    """`default` for the default branch, or the name of the branch."""
+
+    kinds: tuple[str, ...]
+    branched_from: Timestamp
+    max_listed: int
+
+
+class FakeRenamedKindNodeChangeReader(RenamedKindNodeChangeReader):
+    """Returns the node changes of each side that it was built with, for the kinds asked for, and keeps each request."""
+
+    def __init__(
+        self,
+        *,
+        default_branch_changes: Sequence[KindNodeChanges] = (),
+        branch_changes: Sequence[KindNodeChanges] = (),
+    ) -> None:
+        self.default_branch_changes = list(default_branch_changes)
+        self.branch_changes = list(branch_changes)
+        self.requests: list[KindNodeChangeRequest] = []
+
+    async def get_nodes_changed_on_default_branch(
+        self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        self.requests.append(
+            KindNodeChangeRequest(
+                changed_on="default", kinds=tuple(kinds), branched_from=branched_from, max_listed=max_listed
+            )
+        )
+        return [change for change in self.default_branch_changes if change.kind in kinds]
+
+    async def get_nodes_given_an_attribute_on_branch(
+        self, *, kinds: Sequence[str], branch: str, branched_from: Timestamp, max_listed: int
+    ) -> list[KindNodeChanges]:
+        self.requests.append(
+            KindNodeChangeRequest(
+                changed_on=branch, kinds=tuple(kinds), branched_from=branched_from, max_listed=max_listed
+            )
+        )
+        return [change for change in self.branch_changes if change.kind in kinds]
 
 
 class RecordingMigrationValidator(MigrationValidator):

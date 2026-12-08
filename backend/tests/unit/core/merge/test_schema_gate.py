@@ -12,15 +12,19 @@ from infrahub.core.diff.model.path import NodeDiffFieldSummary
 from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeValidationResult
+from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
+from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import MergeConflictsUnresolvedError, MergeSchemaChangesRefusedError
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     FakeBranchDiffReader,
+    FakeRenamedKindNodeChangeReader,
     rename_element,
+    rename_kind,
     set_element_property,
 )
 
@@ -50,6 +54,7 @@ if TYPE_CHECKING:
 DEFAULT_BRANCH_NAME = "main"
 BRANCH_NAME = "branch-1"
 DEVICE = "TestingDevice"
+TAG = "TestingTag"
 USER_ID = "4d0c7e2a-6b19-4f3e-8a52-c1d9e7f30b64"
 MERGE_AT = "2026-12-07T10:00:00.000000Z"
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
@@ -64,6 +69,7 @@ LABEL_HEIGHT = set_element_property(
 )
 RENAME_MANUFACTURER_TO_VENDOR = rename_element(kind=DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="vendor")
 RENAME_MANUFACTURER_TO_MAKER = rename_element(kind=DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="maker")
+RENAME_TAG_TO_LABEL = rename_kind(kind=TAG, namespace="Testing", name="Label")
 PART_NUMBER_UNIQUE_PATH = SchemaPath(
     path_type=SchemaPathType.ATTRIBUTE, schema_kind=DEVICE, field_name="part_number", property_name="unique"
 )
@@ -100,6 +106,11 @@ RENAMED_FIELD_REFUSAL = (
     "value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value again under the "
     "name 'vendor'."
 )
+RENAMED_KIND_NODE_REFUSAL = (
+    "The branch renamed the kind 'TestingTag' to 'TestingLabel', and the default branch deleted, added an attribute "
+    "to, removed an attribute from or changed the peers of 1 node of that kind "
+    "(18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Make the branch's changes again on a new branch without the rename."
+)
 FAILED_VALIDATION_REFUSAL = (
     "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
     "'part_number' of 'TestingDevice' failed for 2 nodes.\n"
@@ -120,6 +131,7 @@ class GateHarness:
     store: RecordingMergeApplicationStore
     plan_source: FixedMergeSchemaPlanSource
     diff_reader: FakeBranchDiffReader
+    node_change_reader: FakeRenamedKindNodeChangeReader
     conflict_gate: RecordingDataConflictGate
     before_merge_check: FixedBeforeMergeCheck
     source_branch: Branch
@@ -133,6 +145,7 @@ def build_harness(
     plan: MergeSchemaPlan,
     *,
     field_summaries: Sequence[NodeDiffFieldSummary] = (),
+    default_branch_node_changes: Sequence[KindNodeChanges] = (),
     conflict_error: Exception | None = None,
     outcomes: Mapping[str, Sequence[ValidationOutcome]] | None = None,
 ) -> GateHarness:
@@ -140,6 +153,8 @@ def build_harness(
 
     Args:
         field_summaries: The fields that the diff of the branch lists as changed.
+        default_branch_node_changes: The nodes of each kind that the default branch changed after the branch was
+            created.
         conflict_error: What the data conflict gate raises.
         outcomes: The outcomes of the validations of each schema change of the branch, by its ID.
 
@@ -148,6 +163,7 @@ def build_harness(
     store = RecordingMergeApplicationStore(order=order)
     plan_source = FixedMergeSchemaPlanSource(plan=plan, order=order)
     diff_reader = FakeBranchDiffReader(field_summaries=field_summaries)
+    node_change_reader = FakeRenamedKindNodeChangeReader(default_branch_changes=default_branch_node_changes)
     conflict_gate = RecordingDataConflictGate(order=order, error=conflict_error)
     before_merge_check = FixedBeforeMergeCheck(order=order, outcomes=outcomes or {})
     source_branch = Branch(name=BRANCH_NAME)
@@ -157,6 +173,9 @@ def build_harness(
             plan_builder=plan_source,
             renamed_field_detector=RenamedFieldChangeDetector(
                 diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder()
+            ),
+            renamed_kind_detector=RenamedKindNodeChangeDetector(
+                node_change_reader=node_change_reader, lineage_builder=SchemaNameLineageBuilder()
             ),
             conflict_gate=conflict_gate,
             before_merge_check=before_merge_check,
@@ -168,6 +187,7 @@ def build_harness(
         store=store,
         plan_source=plan_source,
         diff_reader=diff_reader,
+        node_change_reader=node_change_reader,
         conflict_gate=conflict_gate,
         before_merge_check=before_merge_check,
         source_branch=source_branch,
@@ -195,6 +215,12 @@ def refused_by_a_renamed_field(base_schema: SchemaBranch) -> GateHarness:
     return build_harness(
         plan, field_summaries=[NodeDiffFieldSummary(kind=DEVICE, attribute_node_uuids={"manufacturer": {ATLANTA_ID}})]
     )
+
+
+def refused_by_a_changed_node_of_a_renamed_kind(base_schema: SchemaBranch) -> GateHarness:
+    """Build the gate of a merge whose default branch changed a node of a kind that the branch renamed."""
+    plan = build_merge_plan(base_schema=base_schema, branch_changes=[[RENAME_TAG_TO_LABEL]])
+    return build_harness(plan, default_branch_node_changes=[KindNodeChanges(kind=TAG, node_ids=(ATLANTA_ID,), total=1)])
 
 
 def refused_by_a_validation(base_schema: SchemaBranch) -> GateHarness:
@@ -296,6 +322,21 @@ async def test_check_stores_a_refused_application_and_raises_for_a_value_changed
     assert harness.before_merge_check.requests == []
 
 
+async def test_check_stores_a_refused_application_and_raises_for_a_changed_node_of_a_renamed_kind(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    harness = refused_by_a_changed_node_of_a_renamed_kind(equivalence_base_schema)
+
+    with pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+        await harness.check()
+
+    assert exc_info.value.message == RENAMED_KIND_NODE_REFUSAL
+    assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=RENAMED_KIND_NODE_REFUSAL)
+    assert len(harness.node_change_reader.requests) == 1
+    assert harness.conflict_gate.checked == []
+    assert harness.before_merge_check.requests == []
+
+
 async def test_refusal_of_the_conflict_gate_runs_no_validation_and_stores_no_application(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
@@ -384,7 +425,12 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
 
 @pytest.mark.parametrize(
     "refused",
-    [refused_by_the_plan, refused_by_a_renamed_field, refused_by_a_validation],
+    [
+        refused_by_the_plan,
+        refused_by_a_renamed_field,
+        refused_by_a_changed_node_of_a_renamed_kind,
+        refused_by_a_validation,
+    ],
     ids=lambda case: case.__name__,
 )
 async def test_refusal_logs_no_traceback(

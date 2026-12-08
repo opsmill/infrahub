@@ -12,6 +12,7 @@ from infrahub.core.schema_change.cause_linker import SchemaCauseLinker
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RECORDS_GRAPH_VERSION
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.history_reader import SchemaChangeHistoryReader
+from infrahub.core.schema_change.kind_node_change_repository import KindNodeChangeRepository
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.migration_recorder import MigrationRecorder, NoRecordMigrationRecorder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -31,6 +32,7 @@ from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMov
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
 from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
+from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
 from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
 from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
 from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
@@ -89,6 +91,15 @@ def build_schema_replay_planner() -> SchemaReplayPlanner:
 
 def build_renamed_field_change_detector(diff_reader: BranchDiffReader) -> RenamedFieldChangeDetector:
     return RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
+
+
+def build_renamed_kind_node_change_detector(
+    db: InfrahubDatabase, default_branch_name: str
+) -> RenamedKindNodeChangeDetector:
+    return RenamedKindNodeChangeDetector(
+        node_change_reader=KindNodeChangeRepository(db=db, default_branch=default_branch_name),
+        lineage_builder=SchemaNameLineageBuilder(),
+    )
 
 
 def build_schema_replay_step_runner(

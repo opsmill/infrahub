@@ -23,6 +23,7 @@ from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
     build_renamed_field_change_detector,
+    build_renamed_kind_node_change_detector,
     build_schema_change_repository,
     build_schema_change_version_resolver,
     build_schema_replay_planner,
@@ -120,6 +121,9 @@ def build_merge_schema_gate(
     return MergeSchemaGate(
         plan_builder=plan_builder,
         renamed_field_detector=renamed_field_detector,
+        renamed_kind_detector=build_renamed_kind_node_change_detector(
+            db=db, default_branch_name=destination_branch.name
+        ),
         conflict_gate=conflict_gate,
         before_merge_check=before_merge_check,
         records=build_merge_application_repository(db=db),
