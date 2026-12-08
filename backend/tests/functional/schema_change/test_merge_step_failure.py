@@ -20,6 +20,8 @@ from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema.tag import TAG
 from tests.helpers.test_app import TestInfrahubApp
 
+from .shared import store_default_branch_schema
+
 if TYPE_CHECKING:
     from fast_depends import Provider
     from infrahub_sdk import InfrahubClient
@@ -54,8 +56,9 @@ class TestMergeStepFailure(TestInfrahubApp):
 
     @pytest.fixture(scope="class")
     async def branch_with_a_new_attribute(
-        self, initialize_registry: None, client: InfrahubClient
+        self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient
     ) -> BranchWithANewAttribute:
+        await store_default_branch_schema(db=db)
         response = await client.schema.load(schemas=[_schema_file(SchemaRoot(nodes=[TAG.duplicate()]))])
         assert response.errors == {}
         branch = await client.branch.create(branch_name=BRANCH_NAME)
