@@ -29,8 +29,6 @@ Upgrading Infrahub involves pulling the latest container images, running databas
 
 The command logs a header for each step, per-migration timing inside Step 1/6, and a final `Upgrade complete SUCCESS` line. Use `--check` to see what the upgrade would do without writing anything.
 
-In an edition of Infrahub that requires accepting the license agreement, a license section follows. It says whether the agreement is accepted in the settings of the command. When it is, the section names the license, or gives its status when the edition sets no name, followed by its start and end times when the edition sets them. Infrahub Community prints no license section, and the section never changes the exit code.
-
 ### What you will see during an upgrade
 
 Each step prints a header, and migrations inside Step 1/6 print per-migration progress. Long, data-rewriting migrations — recomputing HFID and display-label values, normalizing MAC addresses, unifying IP pool resource identifiers — also print their own progress messages so you can confirm which data they are touching. Example excerpt:
