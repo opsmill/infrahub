@@ -626,7 +626,10 @@ FAILURE_AFTER_GRAPH_MERGE_CASES: list[FailureAfterGraphMergeCase] = [
     FailureAfterGraphMergeCase(
         name="error_whose_text_holds_a_node_value_and_a_database_message",
         error=RuntimeError(f"Unable to convert the value '{NODE_VALUE}': {DATABASE_MESSAGE}"),
-        expected="Failed to merge branch 'feature'",
+        expected=(
+            "Failed to merge branch 'feature'. The merge was rolled back and the default branch is unchanged. Fix the "
+            "cause and merge again."
+        ),
     ),
     FailureAfterGraphMergeCase(
         name="failed_step",
@@ -639,7 +642,8 @@ FAILURE_AFTER_GRAPH_MERGE_CASES: list[FailureAfterGraphMergeCase] = [
         ),
         expected=(
             "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
-            "migration node.attribute.add on schema/TestCar/color"
+            "migration node.attribute.add on schema/TestCar/color. The merge was rolled back and the default branch "
+            "is unchanged. Fix the cause and merge again."
         ),
     ),
     FailureAfterGraphMergeCase(
@@ -665,8 +669,9 @@ FAILURE_AFTER_GRAPH_MERGE_CASES: list[FailureAfterGraphMergeCase] = [
             step_timestamps=[STEP_AT],
         ),
         expected=(
-            "Failed to merge branch 'feature': the final check failed: attribute.unique.update on "
-            "schema/TestCar/color/unique failed for 2 nodes"
+            "Failed to merge branch 'feature': the final check failed. The validation attribute.unique.update of the "
+            "attribute 'color' of 'TestCar' failed for 2 nodes. The merge was rolled back and the default "
+            "branch is unchanged. Fix the cause and merge again."
         ),
     ),
 ]
@@ -747,7 +752,7 @@ class TestMergeFailure:
         assert harness.rollback_handler.calls == 1
         assert harness.steps == []
 
-    async def test_failure_of_the_graph_merge_keeps_its_error_and_its_cause(
+    async def test_failure_of_the_graph_merge_raises_an_error_with_advice_chained_to_the_error_of_the_graph_merge(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -765,11 +770,11 @@ class TestMergeFailure:
             graph_merger=_RaisingGraphMerger(error=graph_merge_error),
         )
 
-        with pytest.raises(MergeFailedError, match=r"^Failed to merge branch 'feature'$") as raised:
+        with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_TEXT)}$") as raised:
             await harness.orchestrator.merge(context=_context(default_branch))
 
-        assert raised.value is graph_merge_error
-        assert raised.value.__cause__ is cause
+        assert raised.value.__cause__ is graph_merge_error
+        assert graph_merge_error.__cause__ is cause
         assert harness.rollback_handler.calls == 1
 
     async def test_cancellation_after_the_graph_merge_stays_a_cancellation(
@@ -797,10 +802,19 @@ class TestMergeFailure:
 FIRST_STEP_AT = "2026-12-07T10:00:00.000001Z"
 SECOND_STEP_AT = "2026-12-07T10:00:00.000002Z"
 RECORD_AT = "2026-12-07T10:00:00.000000Z"
-MERGE_FAILED_TEXT = "Failed to merge branch 'feature'"
+MERGE_FAILED_TEXT = (
+    "Failed to merge branch 'feature'. The merge was rolled back and the default branch is unchanged. Fix the cause "
+    "and merge again."
+)
 STEP_FAILED_TEXT = (
     "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
-    "migration node.attribute.add on schema/TestCar/color"
+    "migration node.attribute.add on schema/TestCar/color. The merge was rolled back and the default branch is "
+    "unchanged. Fix the cause and merge again."
+)
+STEP_FAILED_NOT_ROLLED_BACK_TEXT = (
+    "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
+    "migration node.attribute.add on schema/TestCar/color. The merge could not be rolled back. An administrator "
+    "runs `infrahub recover merge`."
 )
 CONSTRAINT_REFUSAL_TEXT = (
     f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'."
@@ -955,13 +969,13 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="rollback_that_did_not_complete_leaves_the_application_failed",
-        expected_message=STEP_FAILED_TEXT,
+        expected_message=STEP_FAILED_NOT_ROLLED_BACK_TEXT,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(FIRST_STEP_AT, SECOND_STEP_AT),
         step_error=_step_failure,
         rolled_back=False,
         expected_step_timestamps=[FIRST_STEP_AT, SECOND_STEP_AT],
-        expected_record_writes=[_close(SchemaChangeApplicationStatus.FAILED, STEP_FAILED_TEXT)],
+        expected_record_writes=[_close(SchemaChangeApplicationStatus.FAILED, STEP_FAILED_NOT_ROLLED_BACK_TEXT)],
     ),
     FailedMergeRecordsCase(
         name="failure_after_the_completion_removes_the_schema_changes_written_on_the_default_branch",
@@ -1045,7 +1059,9 @@ class TestRecordsOfAFailedMerge:
         with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
             await harness.orchestrator.merge(context=context)
 
-        if errors[0] is not None or not isinstance(raised_error, Exception):
+        if (errors[0] is not None and not isinstance(raised_error, MergeFailedError)) or not isinstance(
+            raised_error, Exception
+        ):
             assert raised.value is raised_error
         else:
             assert isinstance(raised.value, MergeFailedError)
@@ -1082,7 +1098,7 @@ class TestRecordsOfAFailedMerge:
             step_error=step_error,
         )
 
-        with pytest.raises(MergeFailedError, match=f"^{re.escape(STEP_FAILED_TEXT)}$") as raised:
+        with pytest.raises(MergeFailedError, match=f"^{re.escape(STEP_FAILED_NOT_ROLLED_BACK_TEXT)}$") as raised:
             await harness.orchestrator.merge(context=_context(default_branch))
 
         assert raised.value.__cause__ is step_error

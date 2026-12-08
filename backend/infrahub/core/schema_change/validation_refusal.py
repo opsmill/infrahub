@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple, assert_never
+from typing import TYPE_CHECKING, NamedTuple
 
-from infrahub.core.constants import SchemaOperationCause, SchemaPathType
-from infrahub.core.constants.schema import SCHEMA_ELEMENT_NAME_PROPERTY
-from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
+from infrahub.core.constants import SchemaPathType
 from infrahub.core.schema_change.operation_names import operation_names_after_load
+from infrahub.core.schema_change.validation_phrases import OperationPhraser
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -103,7 +102,7 @@ class ValidationRefusalRenderer:
     ) -> str:
         line = (
             f"{response.constraint_name} on {self._target(path=response.schema_path)} failed. "
-            f"{self._causes(causes=causes, operations=operations)}"
+            f"{OperationPhraser(quote_kinds=False).causes(causes=causes, operations=operations)}"
         )
         return f"{line}\n{MESSAGE_SEPARATOR.join(response.get_messages())}"
 
@@ -111,68 +110,3 @@ class ValidationRefusalRenderer:
         if path.path_type == SchemaPathType.NODE:
             return path.schema_kind
         return f"{path.schema_kind}.{path.field_name}"
-
-    def _causes(self, causes: Sequence[SchemaItemCause], operations: Sequence[OperationNames]) -> str:
-        phrases = [self._cause(cause=cause, names=operations[cause.operation_position]) for cause in causes]
-        if not phrases:
-            return "No cause is recorded for this validation."
-        if len(phrases) == 1:
-            return f"Cause: {phrases[0]}."
-        return f"Causes: {'; '.join(phrases)}."
-
-    def _cause(self, cause: SchemaItemCause, names: OperationNames) -> str:
-        phrase = self._phrase(names=names)
-        if cause.cause == SchemaOperationCause.DERIVED:
-            return f"{phrase} (derived by schema processing)"
-        return phrase
-
-    def _phrase(self, names: OperationNames) -> str:
-        operation = names.operation
-        match operation.operation_type:
-            case SchemaOperationType.NODE_ADD:
-                phrase = f"the added {self._node_type(operation=operation)} {names.kind}"
-            case SchemaOperationType.NODE_REMOVE:
-                phrase = f"the removal of {names.kind}"
-            case SchemaOperationType.NODE_RENAME:
-                phrase = f"the rename of {operation.kind} to {names.kind}"
-            case SchemaOperationType.NODE_PROPERTY:
-                phrase = f"the change of '{operation.property_name}' on {names.kind}"
-            case SchemaOperationType.ELEMENT_ADD:
-                phrase = f"the added {self._element(names=names)}"
-            case SchemaOperationType.ELEMENT_REMOVE:
-                phrase = f"the removed {self._element(names=names)}"
-            case SchemaOperationType.ELEMENT_PROPERTY if operation.property_name == SCHEMA_ELEMENT_NAME_PROPERTY:
-                phrase = (
-                    f"the rename of the {self._element_type(operation=operation)} '{operation.element_name}' "
-                    f"of {names.kind} to '{names.element_name}'"
-                )
-            case SchemaOperationType.ELEMENT_PROPERTY:
-                phrase = f"the change of '{operation.property_name}' on the {self._element(names=names)}"
-            case _ as unreachable:
-                assert_never(unreachable)
-        return phrase
-
-    def _element(self, names: OperationNames) -> str:
-        return f"{self._element_type(operation=names.operation)} '{names.element_name}' of {names.kind}"
-
-    def _node_type(self, operation: SchemaOperation) -> str:
-        match operation.node_type:
-            case SchemaOperationNodeType.NODE:
-                return "node"
-            case SchemaOperationNodeType.GENERIC:
-                return "generic"
-            case None:
-                raise ValueError(f"Operation {operation.operation_type.value} requires 'node_type'")
-            case _ as unreachable:
-                assert_never(unreachable)
-
-    def _element_type(self, operation: SchemaOperation) -> str:
-        match operation.section:
-            case SchemaOperationSection.ATTRIBUTES:
-                return "attribute"
-            case SchemaOperationSection.RELATIONSHIPS:
-                return "relationship"
-            case None:
-                raise ValueError(f"Operation {operation.operation_type.value} requires 'section'")
-            case _ as unreachable:
-                assert_never(unreachable)

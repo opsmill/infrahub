@@ -101,8 +101,9 @@ RENAMED_FIELD_REFUSAL = (
     "name 'vendor'."
 )
 FAILED_VALIDATION_REFUSAL = (
-    "Schema change 'schema_change_101' (version 101): attribute.unique.update on "
-    "schema/TestingDevice/part_number/unique failed for 2 nodes"
+    "Schema change 'schema_change_101' (version 101): The validation attribute.unique.update of the attribute "
+    "'part_number' of 'TestingDevice' failed for 2 nodes.\n"
+    "Fix the nodes that the merge application lists, and merge again."
 )
 CONFLICT_REFUSAL = (
     "Unable to merge the branch 'branch-1', conflict resolution missing: "

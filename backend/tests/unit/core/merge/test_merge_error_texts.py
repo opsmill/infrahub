@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.merge.orchestrator import build_merge_failed_error
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import (
     SchemaChangeSource,
@@ -22,6 +24,10 @@ from infrahub.exceptions import (
     MergeSchemaChangesRefusedError,
     MergeSchemaStepFailedError,
 )
+from tests.unit.core.schema_change.replay.helpers import ATTRIBUTES, add_element, set_element_property
+
+if TYPE_CHECKING:
+    from infrahub.core.schema_change.operations import SchemaOperation
 
 BRANCH_NAME = "branch-1"
 NODE_VALUE = "SN-48213"
@@ -43,7 +49,9 @@ FIRST_STEP_AT = Timestamp("2026-12-07T10:00:00.000001Z")
 SECOND_STEP_AT = Timestamp("2026-12-07T10:00:00.000002Z")
 
 
-def failed_outcome(*, constraint_name: str, path: SchemaPath, total: int) -> ValidationOutcome:
+def failed_outcome(
+    *, constraint_name: str, path: SchemaPath, total: int, causes: tuple[SchemaItemCause, ...] = ()
+) -> ValidationOutcome:
     return ValidationOutcome(
         constraint_name=constraint_name,
         schema_path=path,
@@ -52,7 +60,7 @@ def failed_outcome(*, constraint_name: str, path: SchemaPath, total: int) -> Val
         failing_nodes_total=total,
         failing_node_ids=tuple(f"node-{index}" for index in range(total)),
         failing_node_details=tuple(f"serial='{NODE_VALUE}'" for _ in range(total)),
-        causes=(),
+        causes=causes,
     )
 
 
@@ -82,7 +90,14 @@ def passed_outcome(*, constraint_name: str, path: SchemaPath) -> ValidationOutco
     )
 
 
-def planned_step(*, schema_change_id: str, version: int, summary: str, refusal: str | None = None) -> PlannedStep:
+def planned_step(
+    *,
+    schema_change_id: str,
+    version: int,
+    summary: str,
+    refusal: str | None = None,
+    operations: tuple[SchemaOperation, ...] = (),
+) -> PlannedStep:
     return PlannedStep(
         direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
         schema_change=StoredSchemaChange(
@@ -90,7 +105,7 @@ def planned_step(*, schema_change_id: str, version: int, summary: str, refusal: 
             version=version,
             summary=summary,
             source=SchemaChangeSource.USER,
-            operations=(),
+            operations=operations,
         ),
         operations=(),
         operation_positions=(),
@@ -123,6 +138,12 @@ def test_a_failed_merge_appends_its_reason() -> None:
     assert str(error) == "Failed to merge branch 'branch-1': the final check failed"
 
 
+def test_a_failed_merge_ends_with_its_advice_as_a_sentence() -> None:
+    error = MergeFailedError(branch_name=BRANCH_NAME, reason="the final check failed", advice="Merge again.")
+
+    assert error.message == "Failed to merge branch 'branch-1': the final check failed. Merge again."
+
+
 @dataclass(frozen=True)
 class StepFailureCase:
     name: str
@@ -142,7 +163,8 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
         ),
         expected=(
             "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in "
-            "the migration node.attribute.add on schema/InfraDevice/asset_tag"
+            "the migration node.attribute.add on schema/InfraDevice/asset_tag. The merge was rolled back and the "
+            "default branch is unchanged. Fix the cause and merge again."
         ),
     ),
     StepFailureCase(
@@ -156,7 +178,8 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
         ),
         expected=(
             "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in "
-            "its migrations"
+            "its migrations. The merge was rolled back and the default branch is unchanged. Fix the cause and merge "
+            "again."
         ),
     ),
     StepFailureCase(
@@ -170,7 +193,8 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
         ),
         expected=(
             "Failed to merge branch 'branch-1': the schema change 'infradevice_serial_update_and_2_more' "
-            "(version 12) failed in the save of the schema"
+            "(version 12) failed in the save of the schema. The merge was rolled back and the default branch is "
+            "unchanged. Fix the cause and merge again."
         ),
     ),
     StepFailureCase(
@@ -184,7 +208,8 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
         ),
         expected=(
             "Failed to merge branch 'branch-1': the schema change 'infradevice_serial_update' (version 1) failed in "
-            "the write of its status"
+            "the write of its status. The merge was rolled back and the default branch is unchanged. Fix the cause "
+            "and merge again."
         ),
     ),
     StepFailureCase(
@@ -196,7 +221,10 @@ STEP_FAILURE_CASES: list[StepFailureCase] = [
             schema_path=None,
             step_timestamps=[FIRST_STEP_AT, SECOND_STEP_AT],
         ),
-        expected=("Failed to merge branch 'branch-1': the write of the schema changes of the default branch failed"),
+        expected=(
+            "Failed to merge branch 'branch-1': the write of the schema changes of the default branch failed. The "
+            "merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
+        ),
     ),
 ]
 
@@ -207,9 +235,28 @@ def test_a_failed_step_gives_a_reason_that_names_its_schema_change_and_the_part_
 ) -> None:
     cause = RuntimeError(f"Unable to convert the value '{NODE_VALUE}': {DATABASE_MESSAGE}")
 
-    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=raised_from(error=case.error, cause=cause))
+    error = build_merge_failed_error(
+        branch_name=BRANCH_NAME, error=raised_from(error=case.error, cause=cause), rolled_back=True
+    )
 
     assert error.message == case.expected
+
+
+def test_a_failure_that_was_not_rolled_back_tells_an_administrator_to_recover_the_merge() -> None:
+    step_error = MergeSchemaStepFailedError(
+        schema_change_summary="infradevice_asset_tag_add",
+        version=3,
+        failed_part="the save of the schema",
+        schema_path=None,
+        step_timestamps=[FIRST_STEP_AT],
+    )
+
+    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=step_error, rolled_back=False)
+
+    assert error.message == (
+        "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in the "
+        "save of the schema. The merge could not be rolled back. An administrator runs `infrahub recover merge`."
+    )
 
 
 def test_a_failed_step_keeps_the_timestamps_of_the_steps_that_started() -> None:
@@ -225,7 +272,7 @@ def test_a_failed_step_keeps_the_timestamps_of_the_steps_that_started() -> None:
     assert not isinstance(error, MergeFailedError)
 
 
-def test_a_failed_final_check_gives_a_reason_that_lists_each_failed_constraint_with_its_path_and_total() -> None:
+def test_a_failed_final_check_gives_a_reason_that_describes_each_failed_validation_with_its_total() -> None:
     final_check_error = MergeFinalCheckFailedError(
         outcomes=[
             failed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH, total=2),
@@ -235,13 +282,14 @@ def test_a_failed_final_check_gives_a_reason_that_lists_each_failed_constraint_w
         step_timestamps=[FIRST_STEP_AT],
     )
 
-    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=final_check_error)
+    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=final_check_error, rolled_back=True)
 
     assert error.message == (
-        "Failed to merge branch 'branch-1': the final check failed: "
-        "attribute.unique.update on schema/InfraDevice/serial/unique failed for 2 nodes; "
-        "attribute.optional.update on schema/InfraDevice/serial/optional failed for 1 node; "
-        "node.uniqueness_constraints.update on schema/InfraDevice/uniqueness_constraints could not run"
+        "Failed to merge branch 'branch-1': the final check failed. "
+        "The validation attribute.unique.update of the attribute 'serial' of 'InfraDevice' failed for 2 nodes. "
+        "The validation attribute.optional.update of the attribute 'serial' of 'InfraDevice' failed for 1 node. "
+        "The validation node.uniqueness_constraints.update of the kind 'InfraDevice' could not run. "
+        "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
     )
     assert final_check_error.step_timestamps == (FIRST_STEP_AT,)
     assert [outcome.constraint_name for outcome in final_check_error.outcomes] == [
@@ -261,9 +309,12 @@ def test_a_failed_final_check_gives_a_reason_that_lists_each_failed_constraint_w
     ],
 )
 def test_any_other_failure_gives_no_reason(cause: Exception) -> None:
-    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=cause)
+    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=cause, rolled_back=True)
 
-    assert error.message == "Failed to merge branch 'branch-1'"
+    assert error.message == (
+        "Failed to merge branch 'branch-1'. The merge was rolled back and the default branch is unchanged. Fix the "
+        "cause and merge again."
+    )
 
 
 def test_a_refusal_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_whole() -> None:
@@ -275,8 +326,8 @@ def test_a_refusal_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_w
                 version=5,
                 summary="infradevice_asset_tag_add",
                 refusal=(
-                    "Both branches add the attribute 'asset_tag' of InfraDevice. Remove it on the branch, or rename "
-                    "it on the branch."
+                    "Both branches added the attribute 'asset_tag' of 'InfraDevice'. Remove it on the branch, or "
+                    "rename it on the branch."
                 ),
             ),
             planned_step(
@@ -284,26 +335,26 @@ def test_a_refusal_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_w
                 version=6,
                 summary="infradevice_rack_remove",
                 refusal=(
-                    "The default branch removed the attribute 'rack' of InfraDevice, which the branch changes. "
+                    "The default branch removed the attribute 'rack' of 'InfraDevice', which the branch changed. "
                     "Remove it on the branch as well."
                 ),
             ),
         ],
-        refusals=["The default branch renamed the attribute 'model' of InfraDevice, whose value the branch changed."],
+        refusals=["The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."],
         validations={},
     )
 
     assert error.message == (
-        "Schema change 'infradevice_asset_tag_add' (version 5): Both branches add the attribute 'asset_tag' of "
-        "InfraDevice. Remove it on the branch, or rename it on the branch.\n"
+        "Schema change 'infradevice_asset_tag_add' (version 5): Both branches added the attribute 'asset_tag' of "
+        "'InfraDevice'. Remove it on the branch, or rename it on the branch.\n"
         "Schema change 'infradevice_rack_remove' (version 6): The default branch removed the attribute 'rack' of "
-        "InfraDevice, which the branch changes. Remove it on the branch as well.\n"
-        "The default branch renamed the attribute 'model' of InfraDevice, whose value the branch changed."
+        "'InfraDevice', which the branch changed. Remove it on the branch as well.\n"
+        "The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."
     )
     assert isinstance(error, MergeRefusedError)
 
 
-def test_a_refusal_lists_each_validation_that_did_not_pass_with_its_schema_change_path_and_total() -> None:
+def test_a_refusal_describes_each_validation_that_did_not_pass_then_tells_the_user_to_fix_the_nodes() -> None:
     error = MergeSchemaChangesRefusedError(
         steps=[
             planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update"),
@@ -324,11 +375,53 @@ def test_a_refusal_lists_each_validation_that_did_not_pass_with_its_schema_chang
     )
 
     assert error.message == (
-        "Schema change 'infradevice_serial_update' (version 4): attribute.optional.update on "
-        "schema/InfraDevice/serial/optional failed for 12 nodes\n"
-        "Schema change 'infradevice_rack_remove' (version 6): node.uniqueness_constraints.update on "
-        "schema/InfraDevice/uniqueness_constraints could not run"
+        "Schema change 'infradevice_serial_update' (version 4): The validation attribute.optional.update of the "
+        "attribute 'serial' of 'InfraDevice' failed for 12 nodes.\n"
+        "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
+        "the kind 'InfraDevice' could not run.\n"
+        "Fix the nodes that the merge application lists, and merge again."
     )
+
+
+def test_a_refusal_names_the_causes_of_a_validation_by_the_operations_of_its_schema_change() -> None:
+    error = MergeSchemaChangesRefusedError(
+        steps=[
+            planned_step(
+                schema_change_id="schema-change-1",
+                version=4,
+                summary="infradevice_serial_update_and_1_more",
+                operations=(
+                    add_element(
+                        kind="InfraDevice",
+                        section=ATTRIBUTES,
+                        definition={"name": "asset_tag", "kind": "Text", "optional": True},
+                    ),
+                    set_element_property(
+                        kind="InfraDevice", section=ATTRIBUTES, name="serial", property_name="optional", value=False
+                    ),
+                ),
+            )
+        ],
+        refusals=[],
+        validations={
+            "schema-change-1": [
+                failed_outcome(
+                    constraint_name="attribute.optional.update",
+                    path=SERIAL_OPTIONAL_PATH,
+                    total=1,
+                    causes=(SchemaItemCause(operation_position=1, cause=SchemaOperationCause.STATED),),
+                )
+            ]
+        },
+    )
+
+    assert error.message == (
+        "Schema change 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
+        "of the attribute 'serial' of 'InfraDevice' failed for 1 node. Cause: the change of 'optional' on the "
+        "attribute 'serial' of 'InfraDevice'.\n"
+        "Fix the nodes that the merge application lists, and merge again."
+    )
+    assert NODE_VALUE not in error.message
 
 
 def test_a_refusal_with_nothing_to_list_cannot_be_built() -> None:

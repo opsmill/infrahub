@@ -77,17 +77,24 @@ REFUSED_AFTER_SCHEMA_CHECKS_ERROR = (
     "The merge was refused before its first write, after the checks of its schema changes passed."
 )
 OPEN_APPLICATION_STATUSES = frozenset({SchemaChangeApplicationStatus.RUNNING, SchemaChangeApplicationStatus.APPLIED})
+ROLLED_BACK_ADVICE = "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
+NOT_ROLLED_BACK_ADVICE = "The merge could not be rolled back. An administrator runs `infrahub recover merge`."
 
 
-def build_merge_failed_error(*, branch_name: str, error: BaseException) -> MergeFailedError:
+def build_merge_failed_error(*, branch_name: str, error: BaseException, rolled_back: bool) -> MergeFailedError:
     """Build the error of a merge that failed after its first write, with a reason only for a failed step or final check.
 
-    The text of any other error is left out, because it can hold a value of a node or a message of the database.
+    The text of any other error is left out, because it can hold a value of a node or a message of the database. The
+    text ends with what the user does next, which depends on whether the rollback succeeded.
     """
     reason: str | None = None
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         reason = error.message
-    return MergeFailedError(branch_name=branch_name, reason=reason)
+    return MergeFailedError(
+        branch_name=branch_name,
+        reason=reason,
+        advice=ROLLED_BACK_ADVICE if rolled_back else NOT_ROLLED_BACK_ADVICE,
+    )
 
 
 class ChangelogCollector(Protocol):
@@ -256,22 +263,20 @@ class BranchMergeOrchestrator:
     ) -> MergeFailedError | None:
         """Roll the merge back, and return the error to raise in place of `error`, or none to raise `error` as it is.
 
-        Kept as it is: an error raised before the graph merge ended, which is a refusal or the failure of the graph
-        merge itself, and a cancellation.
+        Kept as it is: a refusal raised before the graph merge ended, and a cancellation. Any other error, which
+        includes the failure of the graph merge itself, is replaced by an error whose advice depends on the rollback.
 
         The rollback covers the timestamp of each step that started. When the stored application of the merge cannot
         be read, those timestamps are not known, so the merge is not rolled back and stays protected.
         """
-        failure_after_graph_merge = error if graph_merged and isinstance(error, Exception) else None
-        merge_failed_error: MergeFailedError | None = None
-        if failure_after_graph_merge is None:
-            self.log.error("Merge failed, beginning rollback", extra={"error": str(error)})
-        else:
+        failure_after_first_write = (
+            error if isinstance(error, Exception) and (graph_merged or isinstance(error, MergeFailedError)) else None
+        )
+        if graph_merged and failure_after_first_write is not None:
             # The error that the user reads leaves this text out, so the log is the only place that keeps it.
-            self.log.error("Merge failed after the graph merge, beginning rollback", exc_info=failure_after_graph_merge)
-            merge_failed_error = build_merge_failed_error(
-                branch_name=self.source_branch.name, error=failure_after_graph_merge
-            )
+            self.log.error("Merge failed after the graph merge, beginning rollback", exc_info=failure_after_first_write)
+        else:
+            self.log.error("Merge failed, beginning rollback", extra={"error": str(error)})
 
         try:
             application = await self.merge_applications.get_merge_application(
@@ -280,7 +285,7 @@ class BranchMergeOrchestrator:
         # The read runs while the failure of the merge is handled, and must not replace it with an error of the database.
         except Exception:
             self.log.exception("Could not read the application of the merge; the merge is left for a recovery")
-            return merge_failed_error
+            return self._merge_failed_error(failure=failure_after_first_write, rolled_back=False)
 
         rolled_back = await self.rollback_handler.rollback(
             step_timestamps=self._started_step_timestamps(error=error, application=application),
@@ -297,7 +302,12 @@ class BranchMergeOrchestrator:
                 rolled_back=rolled_back,
                 user_id=user_id,
             )
-        return merge_failed_error
+        return self._merge_failed_error(failure=failure_after_first_write, rolled_back=rolled_back)
+
+    def _merge_failed_error(self, *, failure: Exception | None, rolled_back: bool) -> MergeFailedError | None:
+        if failure is None:
+            return None
+        return build_merge_failed_error(branch_name=self.source_branch.name, error=failure, rolled_back=rolled_back)
 
     def _started_step_timestamps(
         self, *, error: BaseException, application: MergeApplicationRecord | None
@@ -334,7 +344,9 @@ class BranchMergeOrchestrator:
         text = (
             REFUSED_AFTER_SCHEMA_CHECKS_ERROR
             if refused_before_first_write
-            else build_merge_failed_error(branch_name=self.source_branch.name, error=error).message
+            else build_merge_failed_error(
+                branch_name=self.source_branch.name, error=error, rolled_back=rolled_back
+            ).message
         )
         application_id = application.application.uuid
         try:

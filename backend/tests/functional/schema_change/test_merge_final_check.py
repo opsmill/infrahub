@@ -136,8 +136,9 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         messages = await merge_refusal(client, branch.name)
 
         error = (
-            "Failed to merge branch 'asset-tag-unique': the final check failed: node.uniqueness_constraints.update "
-            "on schema/TestingDevice/uniqueness_constraints failed for 3 nodes"
+            "Failed to merge branch 'asset-tag-unique': the final check failed. The validation "
+            "node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 3 nodes. The merge was rolled "
+            "back and the default branch is unchanged. Fix the cause and merge again."
         )
         assert messages == [error]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -269,9 +270,10 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         messages = await merge_refusal(client, branch.name)
 
         error = (
-            "Failed to merge branch 'serial-unique-renamed': the final check failed: attribute.unique.update on "
-            "schema/TestingDevice/serial_number/unique failed for 2 nodes; node.uniqueness_constraints.update on "
-            "schema/TestingDevice/uniqueness_constraints failed for 2 nodes"
+            "Failed to merge branch 'serial-unique-renamed': the final check failed. The validation "
+            "attribute.unique.update of the attribute 'serial_number' of 'TestingDevice' failed for 2 nodes. The "
+            "validation node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 2 nodes. The merge "
+            "was rolled back and the default branch is unchanged. Fix the cause and merge again."
         )
         assert messages == [error]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
@@ -364,8 +366,9 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         messages = await merge_refusal(client, branch.name)
 
         error = (
-            "Failed to merge branch 'modules-created': the final check failed: node.uniqueness_constraints.update "
-            "on schema/TestingModule/uniqueness_constraints failed for 2 nodes"
+            "Failed to merge branch 'modules-created': the final check failed. The validation "
+            "node.uniqueness_constraints.update of the kind 'TestingModule' failed for 2 nodes. The merge was rolled "
+            "back and the default branch is unchanged. Fix the cause and merge again."
         )
         assert messages == [error]
         assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(

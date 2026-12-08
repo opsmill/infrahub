@@ -616,7 +616,8 @@ async def test_failed_final_check_raises_its_failed_outcomes_and_writes_no_copy(
     assert not isinstance(error, MergeFailedError)
     assert error.outcomes == (duplicates,)
     assert error.message == (
-        "the final check failed: attribute.unique.update on schema/TestingDevice/part_number/unique failed for 2 nodes"
+        "the final check failed. The validation attribute.unique.update of the attribute 'part_number' of "
+        "'TestingDevice' failed for 2 nodes."
     )
     assert len(harness.step_timestamps) == 2
     assert list(error.step_timestamps) == harness.step_timestamps

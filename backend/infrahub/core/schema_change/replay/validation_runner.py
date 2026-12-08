@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
+from infrahub.core.schema_change.validation_phrases import describe_validation_outcome
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
 from infrahub.core.validators.tasks import schema_validate_migrations
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaItemCause, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.validators.model import SchemaViolation
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 
@@ -42,6 +44,16 @@ class ValidationOutcome:
 
     causes: tuple[SchemaItemCause, ...]
     """The operations that caused the validation, as the validation result gives them; empty when it gives none."""
+
+    def describe(self, *, operations: Sequence[SchemaOperation]) -> str:
+        """Return a sentence that a user reads, without the value of a node and without the error of the validation.
+
+        Args:
+            operations: The stored operations of the schema change that the validation checks, which name the causes;
+                empty to name no cause.
+
+        """
+        return describe_validation_outcome(outcome=self, operations=operations)
 
 
 class MigrationValidator(Protocol):

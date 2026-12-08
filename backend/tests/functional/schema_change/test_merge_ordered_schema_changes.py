@@ -262,7 +262,8 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
 
         error = (
             "Failed to merge branch 'three-schema-changes': the schema change 'testingcar_color_update' (version 3) "
-            "failed in the migration attribute.name.update on schema/TestingCar/paint/name"
+            "failed in the migration attribute.name.update on schema/TestingCar/paint/name. The merge was rolled back "
+            "and the default branch is unchanged. Fix the cause and merge again."
         )
         assert messages == [error]
         assert await read_merge_application(client=client, db=db, source_branch=branch_name) == MergeApplication(

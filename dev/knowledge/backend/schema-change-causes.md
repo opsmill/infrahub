@@ -226,9 +226,12 @@ of a step, and only the calls that the phases make themselves.
 the validations of the candidate and its operations to `ValidationRefusalRenderer.render`, and raises
 `SchemaNotValidError` with the text it returns. The load and check endpoints build the validator
 with the workflow adapter and the renderer. `render` returns `None` when no response has failed: a
-response fails when it holds a violation, or an error because a checker raised. No other refusal
-uses it, so the refusal of a merge, a rebase, a proposed change and the core schema update has no
-such line.
+response fails when it holds a violation, or an error because a checker raised. The phrases of the
+causes are in `core/schema_change/validation_phrases.py::OperationPhraser`. The refusal of a merge
+by the validations of its schema changes (`MergeSchemaChangesRefusedError`) uses them too, through
+`ValidationOutcome.describe`, with each kind name in quotes: `Cause: the change of 'optional' on the
+attribute 'serial' of 'InfraDevice'.`. The refusals of a rebase and of the core schema update have
+no such line.
 
 - A response matches the validation with the same name, path type, kind, field name and property
   name; the schema ID of the path is not compared. A failed response that matches no validation gets

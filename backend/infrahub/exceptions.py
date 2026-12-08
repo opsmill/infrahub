@@ -809,17 +809,24 @@ class MergeFailedError(Error):
 
     HTTP_CODE: int = 500
 
-    def __init__(self, branch_name: str, reason: str | None = None) -> None:
+    def __init__(self, branch_name: str, reason: str | None = None, advice: str | None = None) -> None:
         """Build the error.
 
         Args:
             reason: What failed, which the text appends; it must hold no value of a node and no message of the database.
+            advice: What the user does next, which ends the text.
 
         """
         self.message = f"Failed to merge branch '{branch_name}'"
         if reason is not None:
             self.message += f": {reason}"
+        if advice is not None:
+            self.message = f"{_with_full_stop(self.message)} {advice}"
         super().__init__(self.message)
+
+
+def _with_full_stop(text: str) -> str:
+    return text if text.endswith(".") else f"{text}."
 
 
 def _describe_schema_change(summary: str, version: int | None) -> str:
@@ -828,13 +835,7 @@ def _describe_schema_change(summary: str, version: int | None) -> str:
     return f"'{summary}' (version {version})"
 
 
-def _describe_validation_that_did_not_pass(outcome: ValidationOutcome) -> str:
-    """Name a validation by its constraint and its schema path, without the nodes it reported and without its error."""
-    target = f"{outcome.constraint_name} on {outcome.schema_path.get_path()}"
-    if outcome.error is not None:
-        return f"{target} could not run"
-    nodes = "node" if outcome.failing_nodes_total == 1 else "nodes"
-    return f"{target} failed for {outcome.failing_nodes_total} {nodes}"
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that the merge application lists, and merge again."
 
 
 @suppress_traceback_in_logs
@@ -849,8 +850,9 @@ class MergeSchemaChangesRefusedError(MergeRefusedError):
     ) -> None:
         """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
 
-        The text names each schema change, constraint, schema path and total of failing nodes, and holds no value of
-        a node and no error of a validation.
+        Each line names its schema change. A validation is described by what the schema change did, the total of
+        failing nodes and the causes, and a last line tells the user to fix the nodes. The text holds no value of a
+        node and no error of a validation.
 
         Args:
             steps: The planned steps in their order; a step is listed when it holds a refusal.
@@ -867,12 +869,15 @@ class MergeSchemaChangesRefusedError(MergeRefusedError):
             if step.refusal is not None
         ]
         lines.extend(refusals)
-        for step in steps:
-            lines.extend(
-                f"Schema change {self._describe_step(step=step)}: {_describe_validation_that_did_not_pass(outcome)}"
-                for outcome in validations.get(step.schema_change.schema_change_id, ())
-                if outcome.error is not None or outcome.failing_nodes_total > 0
-            )
+        validation_lines = [
+            f"Schema change {self._describe_step(step=step)}: "
+            f"{outcome.describe(operations=step.schema_change.operations)}"
+            for step in steps
+            for outcome in validations.get(step.schema_change.schema_change_id, ())
+            if outcome.error is not None or outcome.failing_nodes_total > 0
+        ]
+        if validation_lines:
+            lines.extend([*validation_lines, MERGE_REFUSED_BY_VALIDATIONS_ADVICE])
         super().__init__("\n".join(lines))
 
     def _describe_step(self, step: PlannedStep) -> str:
@@ -938,8 +943,8 @@ class MergeFinalCheckFailedError(Error):
         """
         self.outcomes = tuple(outcomes)
         self.step_timestamps = tuple(step_timestamps)
-        self.message = "the final check failed: " + "; ".join(
-            _describe_validation_that_did_not_pass(outcome) for outcome in self.outcomes
+        self.message = "the final check failed. " + " ".join(
+            outcome.describe(operations=()) for outcome in self.outcomes
         )
         super().__init__(self.message)
 

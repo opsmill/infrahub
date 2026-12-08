@@ -97,7 +97,8 @@ class TestMergeStepFailure(TestInfrahubApp):
         messages = [error["message"] for error in failure.value.errors]
         assert messages == [
             "Failed to merge branch 'tag-color': the schema change 'testingtag_color_add' (version 2) failed in "
-            "the migration node.attribute.add on schema/TestingTag/color"
+            "the migration node.attribute.add on schema/TestingTag/color. The merge was rolled back and the default "
+            "branch is unchanged. Fix the cause and merge again."
         ]
         assert "Neo." not in messages[0]
         assert TAG_VALUE not in messages[0]

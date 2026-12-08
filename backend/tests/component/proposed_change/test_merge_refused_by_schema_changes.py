@@ -293,9 +293,10 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
 
         assert attempt.state.is_failed()
         assert attempt.state.message == (
-            "Schema change 'testingwidget_name_update_and_1_more' (version 2): "
-            "attribute.parameters.max_length.update on schema/TestingWidget/name/parameters.max_length "
-            "failed for 1 node"
+            "Schema change 'testingwidget_name_update_and_1_more' (version 2): The validation "
+            "attribute.parameters.max_length.update of the attribute 'name' of 'TestingWidget' failed for 1 node. "
+            "Cause: the change of 'parameters.max_length' on the attribute 'name' of 'TestingWidget'.\n"
+            "Fix the nodes that the merge application lists, and merge again."
         )
         assert NAME_LONGER_THAN_THE_BRANCH_ALLOWS not in attempt.state.message
         assert attempt.proposed_change_state_before == "merging"
@@ -393,7 +394,8 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
         assert attempt.state.is_failed()
         assert attempt.state.message == (
             "Failed to merge branch 'widget-color': the schema change 'testingwidget_color_add' (version 2) failed "
-            "in the migration node.attribute.add on schema/TestingWidget/color"
+            "in the migration node.attribute.add on schema/TestingWidget/color. The merge was rolled back and the "
+            "default branch is unchanged. Fix the cause and merge again."
         )
         assert "Neo." not in attempt.state.message
         assert NAME_LONGER_THAN_THE_BRANCH_ALLOWS not in attempt.state.message

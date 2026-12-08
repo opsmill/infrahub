@@ -58,7 +58,10 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
     FailedMergeCase(
         name="graph_merge",
         fail_at=fail_in_the_graph_merge,
-        expected_message="Failed to merge branch 'widget-finish'",
+        expected_message=(
+            "Failed to merge branch 'widget-finish'. The merge was rolled back and the default branch is unchanged. "
+            "Fix the cause and merge again."
+        ),
         schema_saved_before_the_failure=False,
         expected_step_statuses=[SchemaChangeStepStatus.NOT_REACHED, SchemaChangeStepStatus.NOT_REACHED],
     ),
@@ -67,7 +70,8 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
         fail_at=fail_after_the_save_of_a_step(failing_step=1),
         expected_message=(
             "Failed to merge branch 'widget-finish': the schema change "
-            "'testingwidget_description_update_and_1_more' (version 2) failed in the save of the schema"
+            "'testingwidget_description_update_and_1_more' (version 2) failed in the save of the schema. The merge "
+            "was rolled back and the default branch is unchanged. Fix the cause and merge again."
         ),
         schema_saved_before_the_failure=True,
         expected_step_statuses=[SchemaChangeStepStatus.FAILED, SchemaChangeStepStatus.NOT_REACHED],
@@ -77,7 +81,8 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
         fail_at=fail_after_the_save_of_a_step(failing_step=2),
         expected_message=(
             "Failed to merge branch 'widget-finish': the schema change "
-            "'testingwidget_description_update_and_1_more' (version 3) failed in the save of the schema"
+            "'testingwidget_description_update_and_1_more' (version 3) failed in the save of the schema. The merge "
+            "was rolled back and the default branch is unchanged. Fix the cause and merge again."
         ),
         schema_saved_before_the_failure=True,
         expected_step_statuses=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.FAILED],
@@ -85,7 +90,10 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
     FailedMergeCase(
         name="final_check",
         fail_at=fail_at_the_final_check,
-        expected_message="Failed to merge branch 'widget-finish': the final check failed",
+        expected_message=(
+            "Failed to merge branch 'widget-finish': the final check failed. The merge was rolled back and the default "
+            "branch is unchanged. Fix the cause and merge again."
+        ),
         schema_saved_before_the_failure=True,
         expected_step_statuses=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.ROLLED_BACK],
     ),
@@ -93,7 +101,8 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
         name="write_of_the_copies",
         fail_at=fail_at_the_write_of_the_copies,
         expected_message=(
-            "Failed to merge branch 'widget-finish': the write of the schema changes of the default branch failed"
+            "Failed to merge branch 'widget-finish': the write of the schema changes of the default branch failed. "
+            "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
         ),
         schema_saved_before_the_failure=True,
         expected_step_statuses=[SchemaChangeStepStatus.ROLLED_BACK, SchemaChangeStepStatus.ROLLED_BACK],
