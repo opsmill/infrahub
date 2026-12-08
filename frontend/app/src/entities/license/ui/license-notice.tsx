@@ -1,4 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react";
+import type { Ref } from "react";
 
 import { Link } from "@/shared/components/ui/link";
 import { classNames } from "@/shared/utils/common";
@@ -8,13 +9,15 @@ import type { LicenseNotice as LicenseNoticeContent } from "@/entities/license/d
 interface LicenseNoticeProps {
   notice: LicenseNoticeContent;
   className?: string;
+  ref?: Ref<HTMLElement>;
 }
 
-export function LicenseNotice({ notice, className }: LicenseNoticeProps) {
+export function LicenseNotice({ notice, className, ref }: LicenseNoticeProps) {
   const { message, link } = notice;
 
   return (
     <section
+      ref={ref}
       aria-label="License notice"
       className={classNames(
         "flex items-start gap-2 border border-warning-border bg-warning-surface px-3 py-2 text-foreground text-sm",
