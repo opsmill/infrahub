@@ -15,6 +15,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.constants import KIND_GRAPHQL_FIELD_NAME
 from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
 from ..loaders.node import GetManyParams, NodeDataLoader
@@ -28,7 +29,8 @@ if TYPE_CHECKING:
 
 
 class SingleRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, field_prefetcher: AggregatedFieldPrefetcher) -> None:
+        self.field_prefetcher = field_prefetcher
         self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
 
     def _build_id_only_node(
@@ -277,7 +279,7 @@ class SingleRelationshipResolver:
         if query_params in self._data_loader_instances:
             loader = self._data_loader_instances[query_params]
         else:
-            loader = NodeDataLoader(db=db, query_params=query_params)
+            loader = NodeDataLoader(db=db, query_params=query_params, field_prefetcher=self.field_prefetcher)
             self._data_loader_instances[query_params] = loader
         node = await loader.load(key=peer_id)
         if not node:

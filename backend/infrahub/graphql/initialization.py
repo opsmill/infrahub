@@ -8,8 +8,12 @@ from starlette.background import BackgroundTasks
 from infrahub.context import InfrahubContext
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.ipam.utilization_reader import PrefixUtilizationReader
+from infrahub.core.manager import NodeManager
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError
+from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
+from infrahub.graphql.field_prefetch.ip_prefix_utilization import IPPrefixUtilizationPrefetcher
 from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
@@ -45,6 +49,7 @@ class GraphqlContext:
     hierarchy_resolver: HierarchyResolver
     account_metadata_resolver: AccountMetadataResolver
     object_by_id_resolver: ObjectByIdResolver
+    field_prefetcher: AggregatedFieldPrefetcher
     service: InfrahubServices | None = None
     at: Timestamp | None = None
     related_node_ids: set | None = None
@@ -134,16 +139,21 @@ async def prepare_graphql_params(
                 db=database, branch=branch, default_branch_name=registry.default_branch, account_session=account_session
             )
 
+    field_prefetcher = AggregatedFieldPrefetcher(
+        prefetchers=[IPPrefixUtilizationPrefetcher(reader=PrefixUtilizationReader(db=db, node_manager=NodeManager))]
+    )
+
     return GraphqlParams(
         schema=gql_schema,
         context=GraphqlContext(
             db=db,
             branch=branch,
-            single_relationship_resolver=SingleRelationshipResolver(),
-            many_relationship_resolver=ManyRelationshipResolver(),
-            hierarchy_resolver=HierarchyResolver(),
+            single_relationship_resolver=SingleRelationshipResolver(field_prefetcher=field_prefetcher),
+            many_relationship_resolver=ManyRelationshipResolver(field_prefetcher=field_prefetcher),
+            hierarchy_resolver=HierarchyResolver(field_prefetcher=field_prefetcher),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(field_prefetcher=field_prefetcher),
+            field_prefetcher=field_prefetcher,
             at=Timestamp(at),
             types=gqlm.get_graphql_types(),
             related_node_ids=set(),

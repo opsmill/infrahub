@@ -22,9 +22,8 @@ async def test_hierarchical_location_ancestors_of_every_listed_node_are_read_wit
     }
     """
     default_branch.update_schema_hash()
-    gql_params = await prepare_graphql_params(db=db, branch=default_branch)
     counting_db = CountingInfrahubDatabase.from_db(db=db)
-    gql_params.context.db = counting_db
+    gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch)
     result = await graphql(
         schema=gql_params.schema,
         source=query,

@@ -14,6 +14,7 @@ from infrahub.exceptions import PermissionDeniedError
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.auth.query_permission_checker.interface import CheckerResolution
 from infrahub.graphql.auth.query_permission_checker.merge_operation_checker import MergeBranchPermissionChecker
+from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
 from infrahub.graphql.initialization import GraphqlContext, GraphqlParams
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.hierarchy import HierarchyResolver
@@ -150,9 +151,10 @@ class TestMergeBranchPermission:
             types=MagicMock(),
             single_relationship_resolver=MagicMock(),
             many_relationship_resolver=MagicMock(),
-            hierarchy_resolver=HierarchyResolver(),
+            hierarchy_resolver=HierarchyResolver(field_prefetcher=AggregatedFieldPrefetcher(prefetchers=[])),
             account_metadata_resolver=AccountMetadataResolver(),
-            object_by_id_resolver=ObjectByIdResolver(),
+            object_by_id_resolver=ObjectByIdResolver(field_prefetcher=AggregatedFieldPrefetcher(prefetchers=[])),
+            field_prefetcher=AggregatedFieldPrefetcher(prefetchers=[]),
             account_session=session,
             permissions=permission_manager,
         )

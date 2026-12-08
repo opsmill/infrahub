@@ -13,7 +13,7 @@ from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.ipam.constants import PrefixMemberType
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.node import Node, prefetch_graphql_fields
+from infrahub.core.node import Node
 from infrahub.core.protocols import BuiltinIPNamespace, BuiltinIPPrefix
 from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.database import retry_db_transaction
@@ -455,7 +455,9 @@ async def ipam_paginated_list_resolver(  # noqa: PLR0915
         )
 
         if result:
-            await prefetch_graphql_fields(db=db, nodes=result, fields=node_fields)
+            await graphql_context.field_prefetcher.prefetch(
+                nodes=result, fields=node_fields, branch=graphql_context.branch, at=graphql_context.at
+            )
             objects = []
             for obj in result:
                 obj_data = await obj.to_graphql(

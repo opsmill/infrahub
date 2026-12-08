@@ -9,7 +9,6 @@ from infrahub.core.constants import (
 )
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.node import prefetch_graphql_fields
 from infrahub.core.order import OrderModel
 from infrahub.core.query.node import NodeGetHierarchyQuery
 from infrahub.core.relationship import Relationship
@@ -18,6 +17,7 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.field_extractor import extract_graphql_fields
+from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
 from ..loaders.peers import PeerRelationshipsDataLoader, QueryPeerParams
@@ -32,7 +32,8 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, field_prefetcher: AggregatedFieldPrefetcher) -> None:
+        self.field_prefetcher = field_prefetcher
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
 
     async def get_descendant_ids(
@@ -220,6 +221,8 @@ class ManyRelationshipResolver:
                 metadata_fields=metadata_fields,
                 edges=edges,
                 related_node_ids=graphql_context.related_node_ids,
+                branch=graphql_context.branch,
+                at=graphql_context.at,
             )
         return response
 
@@ -231,9 +234,11 @@ class ManyRelationshipResolver:
         metadata_fields: dict[str, Any],
         edges: dict[str, Any],
         related_node_ids: set | None,
+        branch: Branch,
+        at: Timestamp | None,
     ) -> list[dict[str, Any]]:
         peers = [await rel.get_peer(db=db) for rel in relationships]
-        await prefetch_graphql_fields(db=db, nodes=peers, fields=node_fields)
+        await self.field_prefetcher.prefetch(nodes=peers, fields=node_fields, branch=branch, at=at)
         entries = []
         for rel in relationships:
             node = await rel.to_graphql(db=db, fields=node_fields, related_node_ids=related_node_ids)
