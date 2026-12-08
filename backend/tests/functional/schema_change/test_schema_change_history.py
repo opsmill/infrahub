@@ -115,37 +115,27 @@ query {
             }
           }
         }
-        applications {
+        steps {
           count
           edges {
             node {
-              type
+              position
+              direction
               status
-              branch
-              error
-              steps {
+              application { type status branch error }
+              migrations {
                 count
                 edges {
                   node {
                     position
-                    direction
+                    migration_name
+                    path
+                    path_type
+                    schema_kind
+                    field_name
+                    property_name
                     status
-                    migrations {
-                      count
-                      edges {
-                        node {
-                          position
-                          migration_name
-                          path
-                          path_type
-                          schema_kind
-                          field_name
-                          property_name
-                          status
-                          errors
-                        }
-                      }
-                    }
+                    errors
                   }
                 }
               }
@@ -186,21 +176,14 @@ query {
             }
           }
         }
-        applications {
+        steps {
           count
           edges {
             node {
-              status
-              steps {
+              application { status }
+              migrations {
                 count
-                edges {
-                  node {
-                    migrations {
-                      count
-                      edges { node { migration_name path status } }
-                    }
-                  }
-                }
+                edges { node { migration_name path status } }
               }
             }
           }
@@ -570,12 +553,7 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
             }
 
         edges = result["InfrahubSchemaChange"]["edges"]
-        migration_pages = [
-            step["node"].pop("migrations")
-            for edge in edges
-            for application in edge["node"]["applications"]["edges"]
-            for step in application["node"]["steps"]["edges"]
-        ]
+        migration_pages = [step["node"].pop("migrations") for edge in edges for step in edge["node"]["steps"]["edges"]]
         assert [page["count"] for page in migration_pages] == [2]
         records = [migration["node"] for page in migration_pages for migration in page["edges"]]
         assert records == [migration(position=0, kind="TestingPowerSlot"), migration(position=1, kind="TestingSlot")]
@@ -601,20 +579,19 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                             }
                         ],
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
-                                    "type": "LOAD",
+                                    "position": 0,
+                                    "direction": "DIRECT",
                                     "status": "APPLIED",
-                                    "branch": schema_change_dataset.branch_name,
-                                    "error": None,
-                                    "steps": {
-                                        "count": 1,
-                                        "edges": [
-                                            {"node": {"position": 0, "direction": "DIRECT", "status": "APPLIED"}}
-                                        ],
+                                    "application": {
+                                        "type": "LOAD",
+                                        "status": "APPLIED",
+                                        "branch": schema_change_dataset.branch_name,
+                                        "error": None,
                                     },
                                 }
                             }
@@ -896,27 +873,15 @@ class TestSchemaChangeHistory(TestSchemaChangeBase):
                             }
                         ],
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
-                                    "status": "APPLIED",
-                                    "steps": {
-                                        "count": 1,
-                                        "edges": [
-                                            {
-                                                "node": {
-                                                    "migrations": {
-                                                        "count": 2,
-                                                        "edges": [
-                                                            {"node": unique_update},
-                                                            {"node": uniqueness_constraints_update},
-                                                        ],
-                                                    }
-                                                }
-                                            }
-                                        ],
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {
+                                        "count": 2,
+                                        "edges": [{"node": unique_update}, {"node": uniqueness_constraints_update}],
                                     },
                                 }
                             }

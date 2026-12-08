@@ -85,8 +85,8 @@ BRANCH_SUMMARY = "testcar_color_update"
 DELETED_SCHEMA_CHANGE_ID = "18a2cd5b-9c1e-4f7a-8b2d-5e6f7a8b9c0d"
 LEFT_OUT_OPERATIONS = (
     '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
-    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\"", '
-    '"previous_value": "null"}, "reason": "already_exists_on_default_branch"}, '
+    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "Color 0", '
+    '"previous_value": null}, "reason": "already_exists_on_default_branch"}, '
     '{"position": 2, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
     '"section": "attributes", "element_name": "color"}, "reason": "already_removed_on_default_branch"}]'
 )
@@ -145,13 +145,13 @@ query($operations_limit: Int, $operations_offset: Int) {
 }
 """
 
-APPLICATIONS_QUERY = """
+STEPS_QUERY = """
 query(
   $limit: Int
-  $applications_limit: Int
-  $applications_offset: Int
   $steps_limit: Int
   $steps_offset: Int
+  $application_steps_limit: Int
+  $application_steps_offset: Int
   $migrations_limit: Int
   $migrations_offset: Int
 ) {
@@ -159,49 +159,48 @@ query(
     edges {
       node {
         id
-        applications(limit: $applications_limit, offset: $applications_offset) {
+        steps(limit: $steps_limit, offset: $steps_offset) {
           count
           edges {
             node {
               id
-              type
+              position
+              direction
               status
-              branch
-              source_branch
-              branched_from
               at
-              error
-              created_at
-              updated_at
-              steps(limit: $steps_limit, offset: $steps_offset) {
+              summary
+              schema_change { id name version branch status }
+              application {
+                id
+                type
+                status
+                branch
+                source_branch
+                branched_from
+                at
+                error
+                created_at
+                updated_at
+                steps(limit: $application_steps_limit, offset: $application_steps_offset) {
+                  count
+                  edges { node { id position status } }
+                }
+              }
+              migrations(limit: $migrations_limit, offset: $migrations_offset) {
                 count
                 edges {
                   node {
                     id
                     position
-                    direction
+                    migration_name
+                    path
+                    path_type
+                    schema_kind
+                    field_name
+                    property_name
                     status
-                    at
-                    summary
-                    schema_change { id name version branch status }
-                    migrations(limit: $migrations_limit, offset: $migrations_offset) {
-                      count
-                      edges {
-                        node {
-                          id
-                          position
-                          migration_name
-                          path
-                          path_type
-                          schema_kind
-                          field_name
-                          property_name
-                          status
-                          errors
-                          updated_at
-                        }
-                      }
-                    }
+                    errors
+                    updated_at
                   }
                 }
               }
@@ -219,29 +218,30 @@ query {
   InfrahubSchemaChange {
     edges {
       node {
-        applications {
+        steps {
           edges {
             node {
-              id
-              steps {
-                edges {
-                  node {
-                    position
-                    source_schema_change_id
-                    error
-                    left_out_operations {
-                      reason
-                      operation {
-                        position
-                        operation_type
-                        kind
-                        node_type
-                        section
-                        element_name
-                        property_name
-                        value
-                        previous_value
-                        migrations { count edges { cause node { id } } }
+              application {
+                id
+                steps {
+                  edges {
+                    node {
+                      position
+                      error
+                      left_out_operations {
+                        reason
+                        operation {
+                          position
+                          operation_type
+                          kind
+                          node_type
+                          section
+                          element_name
+                          property_name
+                          value
+                          previous_value
+                          migrations { count edges { cause node { id } } }
+                        }
                       }
                     }
                   }
@@ -259,7 +259,7 @@ query {
 APPLICATION_MIGRATIONS_QUERY = """
 query {
   InfrahubSchemaChange(limit: 1) {
-    edges { node { applications { edges { node { migrations { count } } } } } }
+    edges { node { steps { edges { node { application { migrations { count } } } } } } }
   }
 }
 """
@@ -338,15 +338,13 @@ query($limit: Int) {
         name
         parent { name }
         operations(limit: 2) { count edges { node { position value } } }
-        applications(limit: 2) {
+        steps(limit: 2) {
           count
           edges {
             node {
               status
-              steps(limit: 1) {
-                count
-                edges { node { status migrations(limit: 1) { count edges { node { status errors } } } } }
-              }
+              application { status steps(limit: 1) { count edges { node { status } } } }
+              migrations(limit: 1) { count edges { node { status errors } } }
             }
           }
         }
@@ -400,57 +398,57 @@ REFUSED_PAGE_CASES: list[RefusedPageCase] = [
         expected_error="offset must be >= 0",
     ),
     RefusedPageCase(
-        name="applications_limit_below_1",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 0},
-        expected_error="limit must be >= 1",
-    ),
-    RefusedPageCase(
-        name="applications_limit_above_maximum",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 51},
-        expected_error="limit must be <= 50",
-    ),
-    RefusedPageCase(
-        name="applications_offset_below_0",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_offset": -1},
-        expected_error="offset must be >= 0",
-    ),
-    RefusedPageCase(
         name="steps_limit_below_1",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 1, "steps_limit": 0},
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 0},
         expected_error="limit must be >= 1",
     ),
     RefusedPageCase(
         name="steps_limit_above_maximum",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 1, "steps_limit": 51},
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 51},
         expected_error="limit must be <= 50",
     ),
     RefusedPageCase(
         name="steps_offset_below_0",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 1, "steps_offset": -1},
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_offset": -1},
+        expected_error="offset must be >= 0",
+    ),
+    RefusedPageCase(
+        name="application_steps_limit_below_1",
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 1, "application_steps_limit": 0},
+        expected_error="limit must be >= 1",
+    ),
+    RefusedPageCase(
+        name="application_steps_limit_above_maximum",
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 1, "application_steps_limit": 51},
+        expected_error="limit must be <= 50",
+    ),
+    RefusedPageCase(
+        name="application_steps_offset_below_0",
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 1, "application_steps_offset": -1},
         expected_error="offset must be >= 0",
     ),
     RefusedPageCase(
         name="migrations_limit_below_1",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 1, "migrations_limit": 0},
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 1, "migrations_limit": 0},
         expected_error="limit must be >= 1",
     ),
     RefusedPageCase(
         name="migrations_limit_above_maximum",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 1, "migrations_limit": 501},
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 1, "migrations_limit": 501},
         expected_error="limit must be <= 500",
     ),
     RefusedPageCase(
         name="migrations_offset_below_0",
-        query=APPLICATIONS_QUERY,
-        variables={"limit": 1, "applications_limit": 1, "migrations_offset": -1},
+        query=STEPS_QUERY,
+        variables={"limit": 1, "steps_limit": 1, "migrations_offset": -1},
         expected_error="offset must be >= 0",
     ),
     RefusedPageCase(
@@ -504,24 +502,24 @@ class NestedPageCase:
     name: str
     variables: dict[str, Any]
     expected: dict[str, tuple[int, list[tuple[str, int, list[int]]]]]
-    """For each schema change of main, its number of applications and, for each application on the page, its
-    name, its number of migration records and the positions of the migration records on the page."""
+    """For each schema change of main, its number of steps and, for each step on the page, the name of its
+    application, its number of migration records and the positions of the migration records on the page."""
 
 
 NESTED_PAGE_CASES: list[NestedPageCase] = [
     NestedPageCase(
-        name="second_application_of_each_schema_change",
-        variables={"applications_limit": 1, "applications_offset": 1},
+        name="second_step_of_each_schema_change",
+        variables={"steps_limit": 1, "steps_offset": 1},
         expected={"applied_1": (3, [("later_1", 0, [])]), "failed": (1, []), "applied_2": (1, [])},
     ),
     NestedPageCase(
-        name="applications_past_the_end",
-        variables={"applications_offset": 3},
+        name="steps_past_the_end",
+        variables={"steps_offset": 3},
         expected={"applied_1": (3, []), "failed": (1, []), "applied_2": (1, [])},
     ),
     NestedPageCase(
-        name="second_migration_record_of_each_first_application",
-        variables={"applications_limit": 1, "migrations_limit": 1, "migrations_offset": 1},
+        name="second_migration_record_of_each_first_step",
+        variables={"steps_limit": 1, "migrations_limit": 1, "migrations_offset": 1},
         expected={
             "applied_1": (3, [("applied_1", 2, [1])]),
             "failed": (1, [("failed", 2, [1])]),
@@ -530,7 +528,7 @@ NESTED_PAGE_CASES: list[NestedPageCase] = [
     ),
     NestedPageCase(
         name="migration_records_past_the_end",
-        variables={"applications_limit": 2, "migrations_offset": 2},
+        variables={"steps_limit": 2, "migrations_offset": 2},
         expected={
             "applied_1": (3, [("applied_1", 2, []), ("later_1", 0, [])]),
             "failed": (1, [("failed", 2, [])]),
@@ -553,7 +551,7 @@ class SeededQueryHistory:
     branches: dict[str, Branch]
     history: SeededSchemaChangeHistory
     later_applications: list[LaterApplication]
-    """Two more applications of the first schema change of main, in the order of their `at`.
+    """Two more applications that hold a step of the first schema change of main, in the order of their `at`.
 
     The first is the merge of the branch with changes, whose second step is skipped and has no schema change. The
     second is a rebase of the branch without change that is running, whose only step is waiting.
@@ -925,7 +923,7 @@ class TestSchemaChangeHistoryQuery:
             for position in (1, 2)
         ]
 
-    async def test_applications_their_steps_and_their_migration_records_have_the_values_of_the_contract(
+    async def test_steps_of_a_schema_change_their_application_and_their_migration_records_have_the_values_of_the_contract(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -939,30 +937,13 @@ class TestSchemaChangeHistoryQuery:
             db=db,
             branch=default_branch_scope_class,
             account_session=session_admin_scope_class,
-            query=APPLICATIONS_QUERY,
+            query=STEPS_QUERY,
         )
 
         def timestamp(value: str | None) -> Timestamp | None:
             return Timestamp(value) if value is not None else None
 
-        def describe_step(step: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "position": step["position"],
-                "direction": step["direction"],
-                "status": step["status"],
-                "at": timestamp(step["at"]),
-                "summary": step["summary"],
-                "schema_change": step["schema_change"],
-                "migrations": {
-                    "count": step["migrations"]["count"],
-                    "edges": [
-                        {key: value for key, value in edge["node"].items() if key not in {"id", "updated_at"}}
-                        for edge in step["migrations"]["edges"]
-                    ],
-                },
-            }
-
-        def describe(application: dict[str, Any]) -> dict[str, Any]:
+        def describe_application(application: dict[str, Any]) -> dict[str, Any]:
             return {
                 "id": application["id"],
                 "type": application["type"],
@@ -974,12 +955,51 @@ class TestSchemaChangeHistoryQuery:
                 "error": application["error"],
                 "steps": {
                     "count": application["steps"]["count"],
-                    "edges": [describe_step(edge["node"]) for edge in application["steps"]["edges"]],
+                    "edges": [
+                        (edge["node"]["position"], edge["node"]["status"]) for edge in application["steps"]["edges"]
+                    ],
                 },
             }
 
+        def describe(step: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "position": step["position"],
+                "direction": step["direction"],
+                "status": step["status"],
+                "at": timestamp(step["at"]),
+                "summary": step["summary"],
+                "schema_change": step["schema_change"],
+                "application": describe_application(step["application"]),
+                "migrations": {
+                    "count": step["migrations"]["count"],
+                    "edges": [
+                        {key: value for key, value in edge["node"].items() if key not in {"id", "updated_at"}}
+                        for edge in step["migrations"]["edges"]
+                    ],
+                },
+            }
+
+        def migration(position: int, status: str) -> dict[str, Any]:
+            first = position == 0
+            return {
+                "position": position,
+                "migration_name": "node.attribute.add" if first else "attribute.kind.update",
+                "path": "schema/TestCar/color" if first else "schema/TestCar/name",
+                "path_type": "ATTRIBUTE",
+                "schema_kind": "TestCar",
+                "field_name": "color" if first else "name",
+                "property_name": None,
+                "status": status,
+                "errors": [] if first else [MIGRATION_ERROR],
+            }
+
         def load_step(
-            schema_change: dict[str, Any], status: str, at: Timestamp, migrations: list[str]
+            schema_change: dict[str, Any],
+            application_id: str,
+            status: str,
+            at: Timestamp,
+            error: str | None,
+            migrations: list[str],
         ) -> dict[str, Any]:
             return {
                 "position": 0,
@@ -988,6 +1008,17 @@ class TestSchemaChangeHistoryQuery:
                 "at": at,
                 "summary": MAIN_SUMMARY,
                 "schema_change": schema_change,
+                "application": {
+                    "id": application_id,
+                    "type": "LOAD",
+                    "status": status,
+                    "branch": "main",
+                    "source_branch": None,
+                    "branched_from": None,
+                    "at": at,
+                    "error": error,
+                    "steps": {"count": 1, "edges": [(0, status)]},
+                },
                 "migrations": {
                     "count": len(migrations),
                     "edges": [
@@ -1005,172 +1036,102 @@ class TestSchemaChangeHistoryQuery:
             "status": "APPLIED",
         }
 
-        def migration(position: int, status: str) -> dict[str, Any]:
-            first = position == 0
-            return {
-                "position": position,
-                "migration_name": "node.attribute.add" if first else "attribute.kind.update",
-                "path": "schema/TestCar/color" if first else "schema/TestCar/name",
-                "path_type": "ATTRIBUTE",
-                "schema_kind": "TestCar",
-                "field_name": "color" if first else "name",
-                "property_name": None,
-                "status": status,
-                "errors": [] if first else [MIGRATION_ERROR],
-            }
-
         assert {
             edge["node"]["id"]: {
-                "count": edge["node"]["applications"]["count"],
-                "edges": [describe(application["node"]) for application in edge["node"]["applications"]["edges"]],
+                "count": edge["node"]["steps"]["count"],
+                "edges": [describe(step["node"]) for step in edge["node"]["steps"]["edges"]],
             }
             for edge in data["edges"]
         } == {
             applied_1.id: {
                 "count": 3,
                 "edges": [
+                    load_step(
+                        schema_change=first_schema_change,
+                        application_id=applied_1.application_id,
+                        status="APPLIED",
+                        at=applied_1.at,
+                        error=None,
+                        migrations=["APPLIED", "FAILED"],
+                    ),
                     {
-                        "id": applied_1.application_id,
-                        "type": "LOAD",
+                        "position": 0,
+                        "direction": "DEFAULT_ON_BRANCH",
                         "status": "APPLIED",
-                        "branch": "main",
-                        "source_branch": None,
-                        "branched_from": None,
-                        "at": applied_1.at,
-                        "error": None,
-                        "steps": {
-                            "count": 1,
-                            "edges": [
-                                load_step(
-                                    schema_change=first_schema_change,
-                                    status="APPLIED",
-                                    at=applied_1.at,
-                                    migrations=["APPLIED", "FAILED"],
-                                )
-                            ],
-                        },
-                    },
-                    {
-                        "id": later_1.id,
-                        "type": "MERGE",
-                        "status": "APPLIED",
-                        "branch": "main",
-                        "source_branch": BRANCH_WITH_CHANGES,
-                        "branched_from": None,
                         "at": later_1.at,
-                        "error": None,
-                        "steps": {
-                            "count": 2,
-                            "edges": [
-                                {
-                                    "position": 0,
-                                    "direction": "DEFAULT_ON_BRANCH",
-                                    "status": "APPLIED",
-                                    "at": later_1.at,
-                                    "summary": MAIN_SUMMARY,
-                                    "schema_change": first_schema_change,
-                                    "migrations": {"count": 0, "edges": []},
-                                },
-                                {
-                                    "position": 1,
-                                    "direction": "BRANCH_ON_DEFAULT",
-                                    "status": "SKIPPED",
-                                    "at": None,
-                                    "summary": BRANCH_SUMMARY,
-                                    "schema_change": None,
-                                    "migrations": {"count": 0, "edges": []},
-                                },
-                            ],
+                        "summary": MAIN_SUMMARY,
+                        "schema_change": first_schema_change,
+                        "application": {
+                            "id": later_1.id,
+                            "type": "MERGE",
+                            "status": "APPLIED",
+                            "branch": "main",
+                            "source_branch": BRANCH_WITH_CHANGES,
+                            "branched_from": None,
+                            "at": later_1.at,
+                            "error": None,
+                            "steps": {"count": 2, "edges": [(0, "APPLIED"), (1, "SKIPPED")]},
                         },
+                        "migrations": {"count": 0, "edges": []},
                     },
                     {
-                        "id": later_2.id,
-                        "type": "REBASE",
-                        "status": "RUNNING",
-                        "branch": BRANCH_WITHOUT_CHANGE,
-                        "source_branch": None,
-                        "branched_from": applied_1.at,
-                        "at": later_2.at,
-                        "error": None,
-                        "steps": {
-                            "count": 1,
-                            "edges": [
-                                {
-                                    "position": 0,
-                                    "direction": "DEFAULT_ON_BRANCH",
-                                    "status": "WAITING",
-                                    "at": None,
-                                    "summary": MAIN_SUMMARY,
-                                    "schema_change": first_schema_change,
-                                    "migrations": {"count": 0, "edges": []},
-                                }
-                            ],
+                        "position": 0,
+                        "direction": "DEFAULT_ON_BRANCH",
+                        "status": "WAITING",
+                        "at": None,
+                        "summary": MAIN_SUMMARY,
+                        "schema_change": first_schema_change,
+                        "application": {
+                            "id": later_2.id,
+                            "type": "REBASE",
+                            "status": "RUNNING",
+                            "branch": BRANCH_WITHOUT_CHANGE,
+                            "source_branch": None,
+                            "branched_from": applied_1.at,
+                            "at": later_2.at,
+                            "error": None,
+                            "steps": {"count": 1, "edges": [(0, "WAITING")]},
                         },
+                        "migrations": {"count": 0, "edges": []},
                     },
                 ],
             },
             failed.id: {
                 "count": 1,
                 "edges": [
-                    {
-                        "id": failed.application_id,
-                        "type": "LOAD",
-                        "status": "FAILED",
-                        "branch": "main",
-                        "source_branch": None,
-                        "branched_from": None,
-                        "at": failed.at,
-                        "error": SEEDED_FAILURE_ERROR,
-                        "steps": {
-                            "count": 1,
-                            "edges": [
-                                load_step(
-                                    schema_change={
-                                        "id": failed.id,
-                                        "name": MAIN_SUMMARY,
-                                        "version": None,
-                                        "branch": "main",
-                                        "status": "FAILED",
-                                    },
-                                    status="FAILED",
-                                    at=failed.at,
-                                    migrations=["ROLLED_BACK", "FAILED"],
-                                )
-                            ],
+                    load_step(
+                        schema_change={
+                            "id": failed.id,
+                            "name": MAIN_SUMMARY,
+                            "version": None,
+                            "branch": "main",
+                            "status": "FAILED",
                         },
-                    }
+                        application_id=failed.application_id,
+                        status="FAILED",
+                        at=failed.at,
+                        error=SEEDED_FAILURE_ERROR,
+                        migrations=["ROLLED_BACK", "FAILED"],
+                    )
                 ],
             },
             applied_2.id: {
                 "count": 1,
                 "edges": [
-                    {
-                        "id": applied_2.application_id,
-                        "type": "LOAD",
-                        "status": "APPLIED",
-                        "branch": "main",
-                        "source_branch": None,
-                        "branched_from": None,
-                        "at": applied_2.at,
-                        "error": None,
-                        "steps": {
-                            "count": 1,
-                            "edges": [
-                                load_step(
-                                    schema_change={
-                                        "id": applied_2.id,
-                                        "name": f"00002_{MAIN_SUMMARY}",
-                                        "version": 2,
-                                        "branch": "main",
-                                        "status": "APPLIED",
-                                    },
-                                    status="APPLIED",
-                                    at=applied_2.at,
-                                    migrations=["APPLIED", "FAILED"],
-                                )
-                            ],
+                    load_step(
+                        schema_change={
+                            "id": applied_2.id,
+                            "name": f"00002_{MAIN_SUMMARY}",
+                            "version": 2,
+                            "branch": "main",
+                            "status": "APPLIED",
                         },
-                    }
+                        application_id=applied_2.application_id,
+                        status="APPLIED",
+                        at=applied_2.at,
+                        error=None,
+                        migrations=["APPLIED", "FAILED"],
+                    )
                 ],
             },
         }
@@ -1189,24 +1150,27 @@ class TestSchemaChangeHistoryQuery:
             db=db,
             branch=default_branch_scope_class,
             account_session=session_admin_scope_class,
-            query=APPLICATIONS_QUERY,
-            variables={"steps_limit": 1, "steps_offset": 1},
+            query=STEPS_QUERY,
+            variables={"application_steps_limit": 1, "application_steps_offset": 1},
         )
 
-        applications = {edge["node"]["id"]: edge["node"]["applications"]["edges"] for edge in data["edges"]}
+        steps = {edge["node"]["id"]: edge["node"]["steps"]["edges"] for edge in data["edges"]}
         assert {
-            application["node"]["id"]: (
-                application["node"]["steps"]["count"],
-                [(step["node"]["id"], step["node"]["position"]) for step in application["node"]["steps"]["edges"]],
+            step["node"]["application"]["id"]: (
+                step["node"]["application"]["steps"]["count"],
+                [
+                    (application_step["node"]["id"], application_step["node"]["position"])
+                    for application_step in step["node"]["application"]["steps"]["edges"]
+                ],
             )
-            for application in applications[applied_1.id]
+            for step in steps[applied_1.id]
         } == {
             applied_1.application_id: (1, []),
             merge.id: (2, [(merge.step_ids[1], 1)]),
             rebase.id: (1, []),
         }
 
-    async def test_steps_return_the_schema_change_they_read_their_error_and_their_left_out_operations(
+    async def test_steps_of_an_application_return_their_error_and_their_left_out_operations(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -1238,22 +1202,20 @@ class TestSchemaChangeHistoryQuery:
             }
 
         assert {
-            (application["node"]["id"], step["node"]["position"]): (
-                step["node"]["source_schema_change_id"],
+            (schema_change_step["node"]["application"]["id"], step["node"]["position"]): (
                 step["node"]["error"],
                 step["node"]["left_out_operations"],
             )
             for edge in data["edges"]
-            for application in edge["node"]["applications"]["edges"]
-            for step in application["node"]["steps"]["edges"]
+            for schema_change_step in edge["node"]["steps"]["edges"]
+            for step in schema_change_step["node"]["application"]["steps"]["edges"]
         } == {
-            (applied_1.application_id, 0): (applied_1.id, None, []),
-            (merge.id, 0): (applied_1.id, None, []),
+            (applied_1.application_id, 0): (None, []),
+            (merge.id, 0): (None, []),
             (
                 merge.id,
                 1,
             ): (
-                DELETED_SCHEMA_CHANGE_ID,
                 None,
                 [
                     {
@@ -1270,9 +1232,9 @@ class TestSchemaChangeHistoryQuery:
                     },
                 ],
             ),
-            (rebase.id, 0): (applied_1.id, None, []),
-            (failed.application_id, 0): (failed.id, SEEDED_FAILURE_ERROR, []),
-            (applied_2.application_id, 0): (applied_2.id, None, []),
+            (rebase.id, 0): (None, []),
+            (failed.application_id, 0): (SEEDED_FAILURE_ERROR, []),
+            (applied_2.application_id, 0): (None, []),
         }
 
     async def test_migrations_are_not_a_field_of_an_application(
@@ -1295,7 +1257,7 @@ class TestSchemaChangeHistoryQuery:
         ]
 
     @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in NESTED_PAGE_CASES])
-    async def test_applications_and_migration_records_come_in_pages_with_their_count(
+    async def test_steps_of_a_schema_change_and_migration_records_come_in_pages_with_their_count(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
@@ -1318,24 +1280,20 @@ class TestSchemaChangeHistoryQuery:
             db=db,
             branch=default_branch_scope_class,
             account_session=session_admin_scope_class,
-            query=APPLICATIONS_QUERY,
+            query=STEPS_QUERY,
             variables=test_case.variables,
         )
 
         assert {
             edge["node"]["id"]: (
-                edge["node"]["applications"]["count"],
+                edge["node"]["steps"]["count"],
                 [
                     (
-                        names[application["node"]["id"]],
-                        sum(step["node"]["migrations"]["count"] for step in application["node"]["steps"]["edges"]),
-                        [
-                            migration["node"]["position"]
-                            for step in application["node"]["steps"]["edges"]
-                            for migration in step["node"]["migrations"]["edges"]
-                        ],
+                        names[step["node"]["application"]["id"]],
+                        step["node"]["migrations"]["count"],
+                        [migration["node"]["position"] for migration in step["node"]["migrations"]["edges"]],
                     )
-                    for application in edge["node"]["applications"]["edges"]
+                    for step in edge["node"]["steps"]["edges"]
                 ],
             )
             for edge in data["edges"]

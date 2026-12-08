@@ -18757,19 +18757,6 @@ export type InfrahubSchemaChangeApplicationStepsArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
-export type InfrahubSchemaChangeApplicationEdge = {
-  __typename: 'InfrahubSchemaChangeApplicationEdge';
-  node: InfrahubSchemaChangeApplication;
-};
-
-/** One page of the applications that hold a step of a schema change, in the order of `at`. */
-export type InfrahubSchemaChangeApplications = {
-  __typename: 'InfrahubSchemaChangeApplications';
-  /** Number of applications of the schema change. */
-  count: Scalars['Int']['output'];
-  edges: Array<InfrahubSchemaChangeApplicationEdge>;
-};
-
 export type InfrahubSchemaChangeEdge = {
   __typename: 'InfrahubSchemaChangeEdge';
   node: InfrahubSchemaChangeNode;
@@ -18848,7 +18835,6 @@ export type InfrahubSchemaChangeMigrations = {
 /** One change to the schema of a branch, made of one or more operations. */
 export type InfrahubSchemaChangeNode = {
   __typename: 'InfrahubSchemaChangeNode';
-  applications: InfrahubSchemaChangeApplications;
   /** Timestamp at which the schema was written to the branch. Null unless the status is APPLIED. */
   applied_at: Maybe<Scalars['DateTime']['output']>;
   branch: Scalars['String']['output'];
@@ -18861,6 +18847,8 @@ export type InfrahubSchemaChangeNode = {
   parent: Maybe<InfrahubSchemaChangeParent>;
   source: SchemaChangeSource;
   status: SchemaChangeStatus;
+  /** The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`. */
+  steps: InfrahubSchemaChangeSteps;
   summary: Scalars['String']['output'];
   /** Time of the last change of the record. */
   updated_at: Scalars['DateTime']['output'];
@@ -18870,14 +18858,14 @@ export type InfrahubSchemaChangeNode = {
 
 
 /** One change to the schema of a branch, made of one or more operations. */
-export type InfrahubSchemaChangeNodeApplicationsArgs = {
+export type InfrahubSchemaChangeNodeOperationsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
 /** One change to the schema of a branch, made of one or more operations. */
-export type InfrahubSchemaChangeNodeOperationsArgs = {
+export type InfrahubSchemaChangeNodeStepsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -18952,6 +18940,8 @@ export type InfrahubSchemaChangeParent = {
 /** One schema change inside an application or an impact. */
 export type InfrahubSchemaChangeStep = {
   __typename: 'InfrahubSchemaChangeStep';
+  /** The load, merge or rebase that holds the step. */
+  application: InfrahubSchemaChangeApplication;
   /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
   at: Maybe<Scalars['DateTime']['output']>;
   direction: SchemaChangeStepDirection;
@@ -18965,8 +18955,6 @@ export type InfrahubSchemaChangeStep = {
   position: Scalars['Int']['output'];
   /** The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted. */
   schema_change: Maybe<InfrahubSchemaChangeStepSchemaChange>;
-  /** ID of the schema change whose operations the step read. */
-  source_schema_change_id: Scalars['ID']['output'];
   status: SchemaChangeStepStatus;
   /** Summary of the schema change. Kept when the schema change is deleted. */
   summary: Scalars['String']['output'];
@@ -19003,7 +18991,7 @@ export type InfrahubSchemaChangeStepSchemaChange = {
   version: Maybe<Scalars['Int']['output']>;
 };
 
-/** One page of the steps of an application or of an impact, in the order of `position`. */
+/** One page of the steps of an application or of an impact, in the order of `position`, or of a schema change. */
 export type InfrahubSchemaChangeSteps = {
   __typename: 'InfrahubSchemaChangeSteps';
   /** Number of steps, on all pages. */
@@ -40672,25 +40660,18 @@ export const SchemaChangeStepDirection = {
 } as const;
 
 export type SchemaChangeStepDirection = typeof SchemaChangeStepDirection[keyof typeof SchemaChangeStepDirection];
-/** Status of a step. A step of an application is WAITING, RUNNING, APPLIED, FAILED, ROLLED_BACK, SKIPPED or NOT_REACHED. A step of an impact is PASSES, WOULD_FAIL, CONFLICT, NOT_CHECKED or SKIPPED. */
+/** Status of a step of an application. */
 export const SchemaChangeStepStatus = {
   APPLIED: 'APPLIED',
-  /** The schema change cannot be applied to the schema of its target branch. */
-  CONFLICT: 'CONFLICT',
   FAILED: 'FAILED',
-  /** A step before this one has the status CONFLICT. */
-  NOT_CHECKED: 'NOT_CHECKED',
   /** The merge was refused, or failed before this step started. */
   NOT_REACHED: 'NOT_REACHED',
-  PASSES: 'PASSES',
   /** The step was applied, and a later step of the same merge failed. */
   ROLLED_BACK: 'ROLLED_BACK',
   RUNNING: 'RUNNING',
   /** Every operation of the step was left out. */
   SKIPPED: 'SKIPPED',
-  WAITING: 'WAITING',
-  /** At least one validation failed or could not run. */
-  WOULD_FAIL: 'WOULD_FAIL'
+  WAITING: 'WAITING'
 } as const;
 
 export type SchemaChangeStepStatus = typeof SchemaChangeStepStatus[keyof typeof SchemaChangeStepStatus];

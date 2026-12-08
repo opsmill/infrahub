@@ -9739,19 +9739,6 @@ type InfrahubSchemaChangeApplication {
   updated_at: DateTime!
 }
 
-type InfrahubSchemaChangeApplicationEdge {
-  node: InfrahubSchemaChangeApplication!
-}
-
-"""
-One page of the applications that hold a step of a schema change, in the order of `at`.
-"""
-type InfrahubSchemaChangeApplications {
-  """Number of applications of the schema change."""
-  count: Int!
-  edges: [InfrahubSchemaChangeApplicationEdge!]!
-}
-
 type InfrahubSchemaChangeEdge {
   node: InfrahubSchemaChangeNode!
 }
@@ -9837,12 +9824,6 @@ type InfrahubSchemaChangeMigrations {
 
 """One change to the schema of a branch, made of one or more operations."""
 type InfrahubSchemaChangeNode {
-  applications(
-    """Number of applications to return. Default 10, maximum 50, minimum 1."""
-    limit: Int
-    """Number of applications to skip. Minimum 0."""
-    offset: Int
-  ): InfrahubSchemaChangeApplications!
   """
   Timestamp at which the schema was written to the branch. Null unless the status is APPLIED.
   """
@@ -9866,6 +9847,15 @@ type InfrahubSchemaChangeNode {
   parent: InfrahubSchemaChangeParent
   source: SchemaChangeSource!
   status: SchemaChangeStatus!
+  """
+  The steps of the schema change, one for each load, merge or rebase that holds it, in the order of the `at` of their applications. Each step names its application in `application`.
+  """
+  steps(
+    """Number of steps to return. Default 10, maximum 50, minimum 1."""
+    limit: Int
+    """Number of steps to skip. Minimum 0."""
+    offset: Int
+  ): InfrahubSchemaChangeSteps!
   summary: String!
   """Time of the last change of the record."""
   updated_at: DateTime!
@@ -9946,6 +9936,8 @@ type InfrahubSchemaChangeParent {
 
 """One schema change inside an application or an impact."""
 type InfrahubSchemaChangeStep {
+  """The load, merge or rebase that holds the step."""
+  application: InfrahubSchemaChangeApplication!
   """
   Timestamp of the graph writes of the step. Null until the step starts, and in an impact.
   """
@@ -9972,8 +9964,6 @@ type InfrahubSchemaChangeStep {
   The schema change of the step. After a successful merge, a step with the direction BRANCH_ON_DEFAULT returns the default branch's copy. Null for a skipped step whose branch was deleted.
   """
   schema_change: InfrahubSchemaChangeStepSchemaChange
-  """ID of the schema change whose operations the step read."""
-  source_schema_change_id: ID!
   status: SchemaChangeStepStatus!
   """Summary of the schema change. Kept when the schema change is deleted."""
   summary: String!
@@ -10006,7 +9996,7 @@ type InfrahubSchemaChangeStepSchemaChange {
 }
 
 """
-One page of the steps of an application or of an impact, in the order of `position`.
+One page of the steps of an application or of an impact, in the order of `position`, or of a schema change.
 """
 type InfrahubSchemaChangeSteps {
   """Number of steps, on all pages."""
@@ -29075,29 +29065,18 @@ enum SchemaChangeStepDirection {
   DIRECT
 }
 
-"""
-Status of a step. A step of an application is WAITING, RUNNING, APPLIED, FAILED, ROLLED_BACK, SKIPPED or NOT_REACHED. A step of an impact is PASSES, WOULD_FAIL, CONFLICT, NOT_CHECKED or SKIPPED.
-"""
+"""Status of a step of an application."""
 enum SchemaChangeStepStatus {
   APPLIED
-  """
-  The schema change cannot be applied to the schema of its target branch.
-  """
-  CONFLICT
   FAILED
-  """A step before this one has the status CONFLICT."""
-  NOT_CHECKED
   """The merge was refused, or failed before this step started."""
   NOT_REACHED
-  PASSES
   """The step was applied, and a later step of the same merge failed."""
   ROLLED_BACK
   RUNNING
   """Every operation of the step was left out."""
   SKIPPED
   WAITING
-  """At least one validation failed or could not run."""
-  WOULD_FAIL
 }
 
 """Result of one constraint validation on one schema path."""

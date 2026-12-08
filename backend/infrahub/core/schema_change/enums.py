@@ -50,6 +50,18 @@ class SchemaChangeStepStatus(InfrahubStringEnum):
     NOT_CHECKED = "not_checked"
 
 
+APPLICATION_STEP_STATUSES = (
+    SchemaChangeStepStatus.WAITING,
+    SchemaChangeStepStatus.RUNNING,
+    SchemaChangeStepStatus.APPLIED,
+    SchemaChangeStepStatus.FAILED,
+    SchemaChangeStepStatus.ROLLED_BACK,
+    SchemaChangeStepStatus.SKIPPED,
+    SchemaChangeStepStatus.NOT_REACHED,
+)
+"""The statuses that a step of an application can have."""
+
+
 class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ALREADY_REMOVED_ON_DEFAULT_BRANCH = "already_removed_on_default_branch"
     ALREADY_REMOVED_ON_BRANCH = "already_removed_on_branch"

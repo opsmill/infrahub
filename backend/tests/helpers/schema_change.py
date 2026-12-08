@@ -7,7 +7,6 @@ from infrahub.core.constants import SYSTEM_USER_ID, SchemaOperationCause, Schema
 from infrahub.core.models import SchemaItemCause, SchemaUpdateMigrationInfo
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_STEPS_MAX_LIMIT,
 )
@@ -251,12 +250,14 @@ async def read_applications_with_migrations(
 ) -> dict[str, list[ApplicationWithMigrations]]:
     """Return every application of each schema change with its steps and their migration records, read in the largest pages."""
     reader = build_schema_change_history_reader(db=db)
-    application_pages = await reader.list_applications(
-        schema_change_ids=schema_change_ids, limit=SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT, offset=0
+    own_step_pages = await reader.list_schema_change_steps(
+        schema_change_ids=schema_change_ids, limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT, offset=0
     )
-    application_ids = sorted(
-        {application.uuid for page in application_pages.values() for application in page.applications}
-    )
+    applications = {
+        schema_change_id: list({entry.application.uuid: entry.application for entry in page.steps}.values())
+        for schema_change_id, page in own_step_pages.items()
+    }
+    application_ids = sorted({application.uuid for listed in applications.values() for application in listed})
     step_pages = await reader.list_steps(parent_ids=application_ids, limit=SCHEMA_CHANGE_STEPS_MAX_LIMIT, offset=0)
     step_ids = [step.uuid for page in step_pages.values() for step in page.steps]
     migration_pages = await reader.list_migrations(
@@ -273,9 +274,9 @@ async def read_applications_with_migrations(
                     for migration in migration_pages[step.uuid].migrations
                 ],
             )
-            for application in page.applications
+            for application in listed
         ]
-        for schema_change_id, page in application_pages.items()
+        for schema_change_id, listed in applications.items()
     }
 
 

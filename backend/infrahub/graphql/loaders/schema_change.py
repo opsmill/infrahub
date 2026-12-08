@@ -1,4 +1,4 @@
-"""DataLoaders for the operations, the applications, the steps and the migration and validation records of the schema changes of one request."""
+"""DataLoaders for the operations, the steps and the migration and validation records of the schema changes of one request."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from aiodataloader import DataLoader
 
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
 from infrahub.core.schema_change.history_reader import (
-    SchemaChangeApplicationPage,
     SchemaChangeMigrationPage,
     SchemaChangeStepPage,
+    SchemaChangeStepWithApplicationPage,
     SchemaChangeValidationPage,
     SchemaOperationKey,
     SchemaOperationMigrationPage,
@@ -68,20 +68,20 @@ class SchemaChangeOperationsDataLoader(DataLoader[str, SchemaOperationPage]):
         return [pages.get(key, SchemaOperationPage(count=0, operations=[])) for key in keys]
 
 
-class SchemaChangeApplicationsDataLoader(DataLoader[str, SchemaChangeApplicationPage]):
-    """Load one page of the applications of each schema change ID, with one query for all the IDs of a batch."""
+class SchemaChangeStepsWithApplicationDataLoader(DataLoader[str, SchemaChangeStepWithApplicationPage]):
+    """Load one page of the steps of each schema change ID with their applications, with one query for all the IDs of a batch."""
 
     def __init__(self, open_session: DatabaseSessionOpener, params: PageParams, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.open_session = open_session
         self.params = params
 
-    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeApplicationPage]:
+    async def batch_load_fn(self, keys: list[str]) -> list[SchemaChangeStepWithApplicationPage]:
         async with self.open_session(read_only=True) as db:
-            pages = await build_schema_change_history_reader(db=db).list_applications(
+            pages = await build_schema_change_history_reader(db=db).list_schema_change_steps(
                 schema_change_ids=keys, limit=self.params.limit, offset=self.params.offset
             )
-        return [pages.get(key, SchemaChangeApplicationPage(count=0, applications=[])) for key in keys]
+        return [pages.get(key, SchemaChangeStepWithApplicationPage(count=0, steps=[])) for key in keys]
 
 
 class SchemaChangeStepsDataLoader(DataLoader[str, SchemaChangeStepPage]):
@@ -219,7 +219,7 @@ class SchemaChangeLoaders:
     def __init__(self, open_session: DatabaseSessionOpener) -> None:
         self.open_session = open_session
         self._operations: dict[PageParams, SchemaChangeOperationsDataLoader] = {}
-        self._applications: dict[PageParams, SchemaChangeApplicationsDataLoader] = {}
+        self._schema_change_steps: dict[PageParams, SchemaChangeStepsWithApplicationDataLoader] = {}
         self._steps: dict[PageParams, SchemaChangeStepsDataLoader] = {}
         self._step_schema_changes = SchemaChangeStepSchemaChangesDataLoader(open_session=open_session)
         self._migrations: dict[PageParams, SchemaChangeMigrationsDataLoader] = {}
@@ -234,13 +234,13 @@ class SchemaChangeLoaders:
             self._operations[params] = SchemaChangeOperationsDataLoader(open_session=self.open_session, params=params)
         return self._operations[params]
 
-    def applications(self, *, limit: int, offset: int) -> SchemaChangeApplicationsDataLoader:
+    def schema_change_steps(self, *, limit: int, offset: int) -> SchemaChangeStepsWithApplicationDataLoader:
         params = PageParams(limit=limit, offset=offset)
-        if params not in self._applications:
-            self._applications[params] = SchemaChangeApplicationsDataLoader(
+        if params not in self._schema_change_steps:
+            self._schema_change_steps[params] = SchemaChangeStepsWithApplicationDataLoader(
                 open_session=self.open_session, params=params
             )
-        return self._applications[params]
+        return self._schema_change_steps[params]
 
     def steps(self, *, limit: int, offset: int) -> SchemaChangeStepsDataLoader:
         params = PageParams(limit=limit, offset=offset)

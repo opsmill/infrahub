@@ -33,20 +33,13 @@ query {
             }
           }
         }
-        applications {
+        steps {
           count
           edges {
             node {
               status
-              steps {
-                count
-                edges {
-                  node {
-                    status
-                    migrations { count edges { node { migration_name schema_kind status } } }
-                  }
-                }
-              }
+              application { status }
+              migrations { count edges { node { migration_name schema_kind status } } }
             }
           }
         }
@@ -161,30 +154,21 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                             }
                         ]
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
                                     "status": "APPLIED",
-                                    "steps": {
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {
                                         "count": 1,
                                         "edges": [
                                             {
                                                 "node": {
+                                                    "migration_name": "node.remove",
+                                                    "schema_kind": "NetworkInterface",
                                                     "status": "APPLIED",
-                                                    "migrations": {
-                                                        "count": 1,
-                                                        "edges": [
-                                                            {
-                                                                "node": {
-                                                                    "migration_name": "node.remove",
-                                                                    "schema_kind": "NetworkInterface",
-                                                                    "status": "APPLIED",
-                                                                }
-                                                            }
-                                                        ],
-                                                    },
                                                 }
                                             }
                                         ],
@@ -219,18 +203,14 @@ class TestSchemaMigrations(TestInfrahubDockerClient, SchemaCarPerson):
                             },
                         ]
                     },
-                    "applications": {
+                    "steps": {
                         "count": 1,
                         "edges": [
                             {
                                 "node": {
                                     "status": "APPLIED",
-                                    "steps": {
-                                        "count": 1,
-                                        "edges": [
-                                            {"node": {"status": "APPLIED", "migrations": {"count": 0, "edges": []}}}
-                                        ],
-                                    },
+                                    "application": {"status": "APPLIED"},
+                                    "migrations": {"count": 0, "edges": []},
                                 }
                             }
                         ],

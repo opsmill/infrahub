@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -12,7 +13,6 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, SchemaRoot
 from infrahub.core.schema_change.constants import (
-    SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_HISTORY_MAX_LIMIT,
     SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
@@ -260,38 +260,33 @@ query {{
         operations(limit: {SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT}) {{
           edges {{ node {{ position operation_type kind element_name property_name }} }}
         }}
-        applications(limit: {SCHEMA_CHANGE_APPLICATIONS_MAX_LIMIT}) {{
+        steps(limit: {SCHEMA_CHANGE_STEPS_MAX_LIMIT}) {{
           edges {{
             node {{
               id
-              type
+              position
+              direction
               status
-              branch
-              source_branch
-              error
-              steps(limit: {SCHEMA_CHANGE_STEPS_MAX_LIMIT}) {{
-                edges {{
-                  node {{
-                    id
-                    position
-                    direction
-                    status
-                    summary
-                    source_schema_change_id
-                    schema_change {{ id name branch }}
-                    left_out_operations {{
-                      reason
-                      operation {{ position operation_type kind element_name property_name }}
-                    }}
-                    migrations(limit: {SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT}) {{
-                      edges {{ node {{ id migration_name path status }} }}
-                    }}
-                    validations {{ count }}
-                  }}
-                }}
+              summary
+              schema_change {{ id name branch }}
+              left_out_operations {{
+                reason
+                operation {{ position operation_type kind element_name property_name }}
               }}
-              final_validations(limit: {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}) {{
-                edges {{ node {{ constraint_name path result failing_nodes {{ total }} }} }}
+              migrations(limit: {SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT}) {{
+                edges {{ node {{ id migration_name path status }} }}
+              }}
+              validations {{ count }}
+              application {{
+                id
+                type
+                status
+                branch
+                source_branch
+                error
+                final_validations(limit: {SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT}) {{
+                  edges {{ node {{ constraint_name path result failing_nodes {{ total }} }} }}
+                }}
               }}
             }}
           }}
@@ -357,15 +352,15 @@ def _describe_operation(operation: dict[str, Any]) -> str:
 async def read_merge_application(
     *, client: InfrahubClient, db: InfrahubDatabase, source_branch: str
 ) -> MergeApplication:
-    """Return the one application of the merges of a branch, as the schema changes of both branches list it.
+    """Return the one application of the merges of a branch, as the steps of the schema changes of both branches list it.
 
-    The application is read through the `InfrahubSchemaChange` query on the default branch and on the merged branch,
+    The steps are read through the `InfrahubSchemaChange` query on the default branch and on the merged branch,
     because a step is listed under the schema change that it applied. The number of nodes of each migration is read
     from its stored record, which the query does not return.
 
     Raises:
-        AssertionError: When the schema changes do not list exactly one merge of the branch, or list it with
-            different content.
+        AssertionError: When the steps do not list exactly one merge of the branch, list it with different content,
+            or do not hold every position of it once.
 
     """
     schema_changes: dict[str, dict[str, Any]] = {}
@@ -375,17 +370,19 @@ async def read_merge_application(
             schema_changes[edge["node"]["id"]] = edge["node"]
 
     applications: dict[str, dict[str, Any]] = {}
+    steps_by_id: dict[str, dict[str, Any]] = {}
     for schema_change in schema_changes.values():
-        for edge in schema_change["applications"]["edges"]:
-            application = edge["node"]
+        for edge in schema_change["steps"]["edges"]:
+            application = edge["node"]["application"]
             if application["type"] != "MERGE" or application["source_branch"] != source_branch:
                 continue
             assert applications.setdefault(application["id"], application) == application
+            assert steps_by_id.setdefault(edge["node"]["id"], edge["node"]) == edge["node"]
     assert len(applications) == 1, f"{len(applications)} merge applications of the branch {source_branch} are listed"
     [application] = applications.values()
     assert application["branch"] == registry.default_branch
 
-    step_nodes = [edge["node"] for edge in application["steps"]["edges"]]
+    step_nodes = sorted(steps_by_id.values(), key=itemgetter("position"))
     assert [step["position"] for step in step_nodes] == list(range(len(step_nodes)))
     migration_pages = await build_schema_change_history_reader(db=db).list_migrations(
         step_ids=[step["id"] for step in step_nodes], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
@@ -404,7 +401,10 @@ async def read_merge_application(
         stored_operations = [
             edge["node"] for edge in schema_changes[applied_schema_change["id"]]["operations"]["edges"]
         ]
-        if applied_schema_change["id"] == step["source_schema_change_id"]:
+        is_copy_on_default_branch = (
+            step["direction"] == "BRANCH_ON_DEFAULT" and applied_schema_change["branch"] == application["branch"]
+        )
+        if not is_copy_on_default_branch:
             stored_operations = [
                 operation for operation in stored_operations if operation["position"] not in left_out_positions
             ]

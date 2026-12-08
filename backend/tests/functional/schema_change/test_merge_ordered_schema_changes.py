@@ -69,8 +69,8 @@ query {
         operations {
           edges { node { operation_type element_name migrations { edges { node { id } } } } }
         }
-        applications {
-          edges { node { type steps { edges { node { migrations { edges { node { id } } } } } } } }
+        steps {
+          edges { node { application { type } migrations { edges { node { id } } } } }
         }
       }
     }
@@ -114,20 +114,18 @@ async def _branches_with_attribute(db: InfrahubDatabase, node_id: str, name: str
 async def _migrations_of_operation(
     client: InfrahubClient, *, branch_name: str, schema_change: str, element_name: str
 ) -> dict[str, list[str]]:
-    """Return the migrations that the one operation on an element of a schema change lists, and those of each application of the schema change.
+    """Return the migrations that the one operation on an element of a schema change lists, and those of each step of the schema change.
 
-    The result holds the IDs of the migrations under `operation`, and under the type of each application.
+    The result holds the IDs of the migrations under `operation`, and under the type of the application of each step.
     """
     result = await client.execute_graphql(query=OPERATION_MIGRATIONS_QUERY, branch_name=branch_name)
     [node] = [edge["node"] for edge in result["InfrahubSchemaChange"]["edges"] if edge["node"]["name"] == schema_change]
     [operation] = [edge["node"] for edge in node["operations"]["edges"] if edge["node"]["element_name"] == element_name]
     migrations = {"operation": [edge["node"]["id"] for edge in operation["migrations"]["edges"]]}
-    for application in node["applications"]["edges"]:
-        migrations[application["node"]["type"]] = [
-            migration["node"]["id"]
-            for step in application["node"]["steps"]["edges"]
-            for migration in step["node"]["migrations"]["edges"]
-        ]
+    for step in node["steps"]["edges"]:
+        migrations.setdefault(step["node"]["application"]["type"], []).extend(
+            migration["node"]["id"] for migration in step["node"]["migrations"]["edges"]
+        )
     return migrations
 
 

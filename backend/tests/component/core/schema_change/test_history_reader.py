@@ -35,10 +35,10 @@ from tests.helpers.schema_change import (
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.history_reader import (
-        SchemaChangeApplicationPage,
         SchemaChangeHistoryPage,
         SchemaChangeMigrationPage,
         SchemaChangeStepPage,
+        SchemaChangeStepWithApplicationPage,
         SchemaChangeValidationPage,
         SchemaOperationMigrationPage,
     )
@@ -61,7 +61,7 @@ FIRST_FAILING_NODE = ("18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d", "The value red is 
 SECOND_FAILING_NODE = ("18a2cd60-3333-4a6b-9c3d-2e4f6a8b0c1d", "")
 LEFT_OUT_OPERATIONS = (
     '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
-    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\""}, '
+    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "Color 0"}, '
     '"reason": "already_exists_on_default_branch"}]'
 )
 
@@ -149,6 +149,7 @@ class LaterApplications:
 
     second_id: str
     second_at: Timestamp
+    second_step_id: str
 
 
 @pytest.fixture(scope="class")
@@ -181,6 +182,7 @@ async def later_applications(db: InfrahubDatabase, seeded_history: SeededSchemaC
         first_step_ids=[step.id for step in first.steps],
         second_id=second.id,
         second_at=second_at,
+        second_step_id=second.steps[0].id,
     )
 
 
@@ -469,7 +471,7 @@ class TestSchemaChangeHistoryReader:
                 (stored.position, stored.operation.value) for stored in last_pages[schema_change_id].operations
             ] == [(6, seeded_operation_value(6))]
 
-    async def test_applications_come_in_pages_in_the_order_of_at_with_the_count_of_each_schema_change(
+    async def test_steps_of_a_schema_change_come_in_pages_by_application_then_position_with_their_application(
         self,
         db: InfrahubDatabase,
         seeded_history: SeededSchemaChangeHistory,
@@ -479,67 +481,95 @@ class TestSchemaChangeHistoryReader:
         schema_change_ids = [applied_1.id, failed.id]
         reader = build_schema_change_history_reader(db=db)
 
-        first_pages = await reader.list_applications(schema_change_ids=schema_change_ids, limit=2, offset=0)
-        second_pages = await reader.list_applications(schema_change_ids=schema_change_ids, limit=2, offset=2)
-        pages_past_the_end = await reader.list_applications(schema_change_ids=schema_change_ids, limit=2, offset=3)
+        first_pages = await reader.list_schema_change_steps(schema_change_ids=schema_change_ids, limit=2, offset=0)
+        second_pages = await reader.list_schema_change_steps(schema_change_ids=schema_change_ids, limit=2, offset=2)
+        pages_past_the_end = await reader.list_schema_change_steps(
+            schema_change_ids=schema_change_ids, limit=2, offset=4
+        )
 
-        def describe(page: SchemaChangeApplicationPage) -> tuple[int, list[tuple[str, str, str, str, str | None]]]:
+        def describe(
+            page: SchemaChangeStepWithApplicationPage,
+        ) -> tuple[int, list[tuple[str, int, str, str, str, str, str | None]]]:
             return page.count, [
                 (
-                    application.uuid,
-                    application.status.value,
-                    application.branch,
-                    application.at,
-                    application.error,
+                    entry.step.uuid,
+                    entry.step.position,
+                    entry.application.uuid,
+                    entry.application.status.value,
+                    entry.application.branch,
+                    entry.application.at,
+                    entry.application.error,
                 )
-                for application in page.applications
+                for entry in page.steps
             ]
 
+        first_at = later_applications.first_at.to_string()
+        first_step_id, second_step_id = later_applications.first_step_ids
         assert {key: describe(page) for key, page in first_pages.items()} == {
             applied_1.id: (
-                3,
+                4,
                 [
-                    (applied_1.application_id, "applied", MAIN, applied_1.at.to_string(), None),
                     (
-                        later_applications.first_id,
+                        await read_load_step_id(db=db, application_id=applied_1.application_id),
+                        0,
+                        applied_1.application_id,
                         "applied",
-                        BRANCH_WITH_CHANGES,
-                        later_applications.first_at.to_string(),
+                        MAIN,
+                        applied_1.at.to_string(),
                         None,
                     ),
+                    (first_step_id, 0, later_applications.first_id, "applied", BRANCH_WITH_CHANGES, first_at, None),
                 ],
             ),
-            failed.id: (1, [(failed.application_id, "failed", MAIN, failed.at.to_string(), SEEDED_FAILURE_ERROR)]),
+            failed.id: (
+                1,
+                [
+                    (
+                        await read_load_step_id(db=db, application_id=failed.application_id),
+                        0,
+                        failed.application_id,
+                        "failed",
+                        MAIN,
+                        failed.at.to_string(),
+                        SEEDED_FAILURE_ERROR,
+                    )
+                ],
+            ),
         }
         assert {key: describe(page) for key, page in second_pages.items()} == {
             applied_1.id: (
-                3,
+                4,
                 [
+                    (second_step_id, 1, later_applications.first_id, "applied", BRANCH_WITH_CHANGES, first_at, None),
                     (
+                        later_applications.second_step_id,
+                        0,
                         later_applications.second_id,
                         "running",
                         BRANCH_WITH_RUNNING_CHANGE,
                         later_applications.second_at.to_string(),
                         None,
-                    )
+                    ),
                 ],
             ),
             failed.id: (1, []),
         }
         assert {key: describe(page) for key, page in pages_past_the_end.items()} == {
-            applied_1.id: (3, []),
+            applied_1.id: (4, []),
             failed.id: (1, []),
         }
 
-    async def test_applications_are_read_through_their_steps_and_an_impact_is_not_an_application(
+    async def test_steps_of_a_schema_change_are_those_of_its_applications_and_not_those_of_an_impact(
         self,
         db: InfrahubDatabase,
         seeded_history: SeededSchemaChangeHistory,
         branch_merge_and_impact: BranchMergeAndImpact,
     ) -> None:
         _, applied_4, applied_5 = seeded_history.on_branch(BRANCH_WITH_CHANGES)
-        merge = (
-            branch_merge_and_impact.merge.id,
+        merge = branch_merge_and_impact.merge
+        merge_step_ids = {step.position: step.id for step in merge.steps}
+        merge_application = (
+            merge.id,
             "merge",
             "rolled_back",
             MAIN,
@@ -547,7 +577,7 @@ class TestSchemaChangeHistoryReader:
             branch_merge_and_impact.merge_at.to_string(),
         )
 
-        pages = await build_schema_change_history_reader(db=db).list_applications(
+        pages = await build_schema_change_history_reader(db=db).list_schema_change_steps(
             schema_change_ids=[applied_4.id, applied_5.id], limit=10, offset=0
         )
 
@@ -556,14 +586,18 @@ class TestSchemaChangeHistoryReader:
                 page.count,
                 [
                     (
-                        application.uuid,
-                        application.application_type.value,
-                        application.status.value,
-                        application.branch,
-                        application.source_branch,
-                        application.at,
+                        entry.step.uuid,
+                        entry.step.status.value,
+                        (
+                            entry.application.uuid,
+                            entry.application.application_type.value,
+                            entry.application.status.value,
+                            entry.application.branch,
+                            entry.application.source_branch,
+                            entry.application.at,
+                        ),
                     )
-                    for application in page.applications
+                    for entry in page.steps
                 ],
             )
             for key, page in pages.items()
@@ -572,28 +606,36 @@ class TestSchemaChangeHistoryReader:
                 2,
                 [
                     (
-                        applied_4.application_id,
-                        "load",
+                        await read_load_step_id(db=db, application_id=applied_4.application_id),
                         "applied",
-                        BRANCH_WITH_CHANGES,
-                        None,
-                        applied_4.at.to_string(),
+                        (
+                            applied_4.application_id,
+                            "load",
+                            "applied",
+                            BRANCH_WITH_CHANGES,
+                            None,
+                            applied_4.at.to_string(),
+                        ),
                     ),
-                    merge,
+                    (merge_step_ids[1], "failed", merge_application),
                 ],
             ),
             applied_5.id: (
                 2,
                 [
                     (
-                        applied_5.application_id,
-                        "load",
+                        await read_load_step_id(db=db, application_id=applied_5.application_id),
                         "applied",
-                        BRANCH_WITH_CHANGES,
-                        None,
-                        applied_5.at.to_string(),
+                        (
+                            applied_5.application_id,
+                            "load",
+                            "applied",
+                            BRANCH_WITH_CHANGES,
+                            None,
+                            applied_5.at.to_string(),
+                        ),
                     ),
-                    merge,
+                    (merge_step_ids[2], "skipped", merge_application),
                 ],
             ),
         }

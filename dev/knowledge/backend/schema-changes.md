@@ -152,8 +152,9 @@ again, because a failed statement aborts the transaction and only its owner can 
 
 `history_reader.py::SchemaChangeHistoryReader` holds the paged reads of the history query, with
 `SchemaChangeListQuery`, `SchemaChangeCountQuery`, the subclasses of `RecordPageQuery` (one for the
-operations, the applications, the steps, the migration records, the validation records of a step and
-those of an application), `SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`, and
+operations, the steps of a schema change with their applications, the steps of an application, the
+migration records, the validation records of a step and those of an application),
+`SchemaChangeFailingNodesQuery`, `SchemaChangeStepSchemaChangeQuery`, and
 `SchemaOperationMigrationPageQuery`, which `list_operation_migrations` runs for the migration records
 that operations caused. An operation has no ID of its own in these reads: `SchemaOperationKey` is the
 ID of its schema change and its position. `core/schema_change/factory.py` builds the repositories and
@@ -428,11 +429,14 @@ runs the count query alone. The nested fields are paged the same way, with a `co
 records:
 
 - `operations` of a schema change, by position: default 50, maximum 500;
-- `applications` of a schema change, the applications that hold a step of it, by `at`, then `uuid`:
-  default 10, maximum 50;
-- `steps` of an application, by position: default 10, maximum 50. A step gives its `schema_change`
-  (after a merge, the copy for a `branch_on_default` step; none for a skipped step whose branch was
-  deleted) and its `left_out_operations` with their reasons;
+- `steps` of a schema change, its steps inside an application, by the `at` of the application, then
+  its `uuid`, then the position of the step: default 10, maximum 50. A merge of several schema
+  changes gives each schema change its own step only. The steps of an impact are left out;
+- `steps` of an application, by position: default 10, maximum 50;
+- a step gives its `application`, its `schema_change` (after a merge, the copy for a
+  `branch_on_default` step; none for a skipped step whose branch was deleted) and its
+  `left_out_operations` with their reasons. Its `status` is one of the statuses of a step of an
+  application; the GraphQL enumeration does not hold the statuses of a step of an impact;
 - `migrations` of a step, and `validations` of a step or `final_validations` of an application, by
   position: default 50, maximum 500. A page of validation records leaves out their failing nodes;
 - `failing_nodes` of a validation record: default 10, maximum 100;
@@ -456,8 +460,9 @@ field and page of a request, so the records of every parent on the page that ask
 come from one query. The migrations of the operations of every schema change on the page therefore
 come from one `SchemaOperationMigrationPageQuery`, which starts from the `uuid` of each schema change.
 Each loader opens a read-only session of its own, because graphql-core resolves the nested fields
-concurrently. The GraphQL types do not expose `format_version` of a schema change or
-`nbr_migrations_executed` of a migration record, which the database holds.
+concurrently. The GraphQL types do not expose `format_version` of a schema change,
+`source_schema_change_id` of a step or `nbr_migrations_executed` of a migration record, which the
+database holds.
 
 Both queries are in `graphql/schema.py::QUERIES_REQUIRING_AUTHENTICATION`: they need a logged-in
 account and no other permission, and are refused to an anonymous user even when anonymous read access

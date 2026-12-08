@@ -189,30 +189,32 @@ class SchemaChangeOperationPageQuery(RecordPageQuery):
         """
 
 
-class SchemaChangeApplicationPageQuery(RecordPageQuery):
-    """Return one page of the applications of each schema change of a set, in the order of `at`, then `uuid`.
+class SchemaChangeStepWithApplicationPageQuery(RecordPageQuery):
+    """Return one page of the steps of each schema change of a set, each with the application that holds it.
 
-    An application is one that holds a step of the schema change, and it is returned and counted once however many
-    of its steps the schema change has.
+    The page and the count read only the steps of an application, so they leave out the steps of an impact. A page
+    is in the order of the `at` of the application of each step, then the `uuid` of the application, then the
+    position of the step. Each record holds the properties of the step under `step` and those of its application
+    under `application`.
     """
 
-    name = "schema-change-application-page"
+    name = "schema-change-step-with-application-page"
     cypher = """
         MATCH (schema_change:%(schema_change_label)s)
         WHERE schema_change.uuid IN $parent_ids
         CALL (schema_change) {
-            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
-                <-[:%(application_has_step)s]-(counted:%(application_label)s)
-            RETURN count(DISTINCT counted) AS count
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(counted:%(step_label)s)
+                <-[:%(application_has_step)s]-(:%(application_label)s)
+            RETURN count(counted) AS count
         }
         CALL (schema_change) {
-            MATCH (schema_change)-[:%(schema_change_has_step)s]->(:%(step_label)s)
+            MATCH (schema_change)-[:%(schema_change_has_step)s]->(step:%(step_label)s)
                 <-[:%(application_has_step)s]-(application:%(application_label)s)
-            WITH DISTINCT application
-            ORDER BY application.at, application.uuid
+            WITH step, application
+            ORDER BY application.at, application.uuid, step.position
             SKIP $page_offset
             LIMIT $page_limit
-            RETURN collect(application {.*}) AS records
+            RETURN collect({step: step {.*}, application: application {.*}}) AS records
         }
         RETURN schema_change.uuid AS parent_id, count, records
         """
@@ -516,11 +518,17 @@ class SchemaOperationPage:
 
 
 @dataclass(frozen=True)
-class SchemaChangeApplicationPage:
-    count: int
-    """The number of applications of the schema change, on all pages."""
+class SchemaChangeStepWithApplication:
+    step: SchemaChangeStep
+    application: SchemaChangeApplication
 
-    applications: list[SchemaChangeApplication]
+
+@dataclass(frozen=True)
+class SchemaChangeStepWithApplicationPage:
+    count: int
+    """The number of steps of the schema change in an application, on all pages."""
+
+    steps: list[SchemaChangeStepWithApplication]
 
 
 @dataclass(frozen=True)
@@ -639,19 +647,30 @@ class SchemaChangeHistoryReader:
             )
         return pages
 
-    async def list_applications(
+    async def list_schema_change_steps(
         self, *, schema_change_ids: Sequence[str], limit: int, offset: int
-    ) -> dict[str, SchemaChangeApplicationPage]:
-        """Return one page of the applications that hold a step of each schema change, in the order of `at`, then `uuid`."""
-        query = await SchemaChangeApplicationPageQuery.init(
+    ) -> dict[str, SchemaChangeStepWithApplicationPage]:
+        """Return one page of the steps of each schema change in an application, each with its application.
+
+        A page is in the order of the `at` of the application, then its `uuid`, then the position of the step.
+        """
+        query = await SchemaChangeStepWithApplicationPageQuery.init(
             db=self.db, parent_ids=schema_change_ids, limit=limit, offset=offset
         )
         await query.execute(db=self.db)
         return {
-            row.parent_id: SchemaChangeApplicationPage(
+            row.parent_id: SchemaChangeStepWithApplicationPage(
                 count=row.count,
-                applications=[
-                    self.serializer.application_from_properties(properties=properties) for properties in row.records
+                steps=[
+                    SchemaChangeStepWithApplication(
+                        step=self.serializer.step_from_properties(
+                            properties=_properties(value=record.get("step"), label="records")
+                        ),
+                        application=self.serializer.application_from_properties(
+                            properties=_properties(value=record.get("application"), label="records")
+                        ),
+                    )
+                    for record in row.records
                 ],
             )
             for row in query.get_data()
