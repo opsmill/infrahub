@@ -1537,7 +1537,7 @@ jobs:
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"
 
   # --- Bug pipeline: dispatch the reviewer once the authoritative checks conclude.
-  # Copied from opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
+  # Template: opsmill/opsmill-cicd-workflows consumer-relay/bug-pipeline-ci-job.yml;
   # `needs:` lists the checks named in .github/bug-pipeline/profile.yml.
   bug-pipeline-review:
     # `!cancelled()`: run after the needed jobs whatever their result (a red check

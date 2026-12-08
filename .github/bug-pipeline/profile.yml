@@ -1,11 +1,8 @@
 ---
 # Composed by `.github/bug-pipeline/compose.py` of opsmill/opsmill-cicd-workflows
 # from the fragments `.github/bug-pipeline/{base,overlay-*}.yml` of that repository.
-# Edit the command values for this repo and keep the composed structure. You MUST
-# set profile.base_branch and profile.authoritative_checks to match this repo's
-# real CI.
-# Composed with `compose.py base python-uv node-pnpm`, then the commands were
-# set to this repo's invoke and pnpm tasks (frontend lives in frontend/app).
+# Overlays: base python-uv node-pnpm (re-compose with
+# `compose.py base python-uv node-pnpm`).
 version: 1
 profile:
   base_branch: stable

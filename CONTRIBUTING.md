@@ -10,7 +10,7 @@ We maintain a [list of issues that are appropriate to newcomers](https://github.
 
 ## Bug pipeline slash commands
 
-Infrahub uses OpsMill's AI-assisted bug-fixing pipeline, built on [GitHub Agentic Workflows](https://github.github.com/gh-aw/) and maintained in OpsMill's `opsmill-cicd-workflows` repository. The four agents under `.github/workflows/bug-agent-*.md` are installed copies of that catalog (`gh aw add`), refreshed by `gh aw update`; the relay `.github/workflows/bug-pipeline-relay.yml` reads the slash commands, and `.github/bug-pipeline/profile.yml` holds this repo's test commands and authoritative CI checks. Contributors and maintainers drive it from GitHub by posting slash commands on issues and pull requests. Each command triggers one agent; agents pass state to each other through markers (`AGENT_ANALYSIS_COMPLETE`, `AGENT_TEST_COMPLETE`, `AGENT_FIX_COMPLETE`, `AGENT_REVIEW_VERDICT: …`) embedded in issue comments and PR bodies. The reviewer is **not** invoked via a slash command — the `bug-pipeline-review` job of `ci.yml` dispatches it once `backend-tests-unit`, `backend-tests-component` and `frontend-tests` conclude on a pipeline PR.
+Infrahub uses OpsMill's AI-assisted bug-fixing pipeline, built on [GitHub Agentic Workflows](https://github.github.com/gh-aw/) and maintained in OpsMill's `opsmill-cicd-workflows` repository. The four agents under `.github/workflows/bug-agent-*.md` are installed copies of that catalog (`gh aw add`), refreshed by `gh aw update`; the relay `.github/workflows/bug-pipeline-relay.yml` reads the slash commands, and `.github/bug-pipeline/profile.yml` holds this repo's test commands and authoritative CI checks. Contributors and maintainers drive it from GitHub by posting slash commands on issues and pull requests. Each command triggers one agent; agents pass state to each other through markers (`AGENT_ANALYSIS_COMPLETE`, `AGENT_TEST_COMPLETE`, `AGENT_FIX_COMPLETE`, `AGENT_REVIEW_VERDICT: …`) embedded in issue comments and PR bodies. The reviewer has no slash command: the `bug-pipeline-review` job of `ci.yml` dispatches it.
 
 Pipeline flow:
 
@@ -26,7 +26,7 @@ The pipeline uses a single PR throughout: `/bug-tdd` opens it, `/bug-fix` adds t
 
 ### The approval label
 
-Every bug issue and pipeline PR must carry the `state/ai-pipeline-ready` label before the relay dispatches a command. For issues from outside contributors, an OpsMill maintainer applies it after reviewing the report; once labeled, a maintainer can post `/bug-analyze`. The label must stay on for the duration of the pipeline; the pipeline PR is created with it, which `/bug-fix` requires. The relay accepts commands from owners, members and collaborators only.
+Every bug issue and pipeline PR must carry the `state/ai-pipeline-ready` label before the relay dispatches a command. For issues from outside contributors, an OpsMill maintainer applies it after reviewing the report; once labeled, a maintainer can post `/bug-analyze`. The label must stay on for the duration of the pipeline; the pipeline PR is created with it. The relay accepts commands from owners, members and collaborators only.
 
 ### `/bug-analyze`
 
@@ -43,7 +43,7 @@ Every bug issue and pipeline PR must carry the `state/ai-pipeline-ready` label b
 - **What it does:** writes a single failing test that reproduces the bug, verifies it fails for the right reason, opens (or updates) a draft PR against `stable` from a branch named `ai-bug-pipeline-<issue_number>-<slug>`, and stamps `AGENT_TEST_COMPLETE` in the PR body. The branch prefix is what the reviewer keys off — do not rename the branch. Production code is never modified.
 - **Preconditions:**
   - Initial mode: a comment from the bug pipeline bot on the issue containing `AGENT_ANALYSIS_COMPLETE`.
-  - The bug is reproducible with a backend pytest test or a frontend vitest test. The pipeline does not write Playwright E2E tests: they need a locally built Infrahub image, which the worker sandbox cannot build.
+  - The bug is reproducible with a backend pytest test or a frontend vitest test. The pipeline does not write Playwright E2E tests (the worker sandbox cannot build the Infrahub image they need).
   - Revision mode: PR body contains `AGENT_TEST_COMPLETE`, does **not** contain `AGENT_FIX_COMPLETE`, and a prior reviewer comment with `AGENT_REVIEW_VERDICT: TEST_CHANGES_REQUESTED` exists.
 - **Owning workflow:** [`.github/workflows/bug-agent-test.md`](./.github/workflows/bug-agent-test.md), installed from `workflows/bug-agent-test.md` of `opsmill-cicd-workflows`
 

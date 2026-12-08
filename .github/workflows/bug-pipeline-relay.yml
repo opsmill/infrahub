@@ -1,11 +1,9 @@
 # Bug-pipeline relay — the small dispatcher a consumer repo commits.
 #
-# Generic and identical across every consumer: it carries NO agent logic, no
+# Generic and identical across every consumer: it carries no agent logic, no
 # prompts, no ANTHROPIC_API_KEY, and no App token. It listens for the bug-pipeline
-# slash commands, enforces the human approval gate LOCALLY, then dispatches the
-# matching worker — all installed IN THIS repo via `gh aw add` and run on this
-# repo's own runners. Dispatch uses this repo's own GITHUB_TOKEN; the shared App
-# key lives only inside the workers' isolated safe-output jobs, never in the relay.
+# slash commands, enforces the human approval gate, then dispatches the matching
+# worker, installed in this repo via `gh aw add` and run on this repo's runners.
 #
 # The reviewer is not dispatched from here: the consumer's own CI dispatches it
 # once the authoritative checks conclude, from the job in
@@ -19,7 +17,7 @@
 #       gh aw add opsmill/opsmill-cicd-workflows/bug-agent-review
 #       gh aw add opsmill/opsmill-cicd-workflows/bug-agent-fix
 #   - Org secrets BUG_PIPELINE_APP_ID / BUG_PIPELINE_APP_PRIVATE_KEY and
-#     ANTHROPIC_API_KEY available here (used BY THE WORKERS, not the relay).
+#     ANTHROPIC_API_KEY available here (used by the workers).
 #   - A composed test profile at .github/bug-pipeline/profile.yml.
 #   - The label `state/ai-pipeline-ready` (the approval gate) created here.
 #   - The Actions variable GH_AW_GITHUB_APPROVAL_LABELS=state/ai-pipeline-ready set
@@ -62,7 +60,7 @@ jobs:
       - name: Gate + resolve dispatch parameters
         id: gate
         # All externally-influenced values are bound through env first, never
-        # interpolated into the script body (hardening posture).
+        # interpolated into the script body.
         env:
           COMMENT_BODY: ${{ github.event.comment.body }}
           AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
@@ -122,8 +120,8 @@ jobs:
           fi
 
           # The fixer writes comments and labels to the linked bug issue. Resolve
-          # that number from the pipeline branch instead of granting wildcard
-          # safe-output targets. The worker prompt uses this same branch contract.
+          # that number from the pipeline branch; the worker prompt uses this same
+          # branch contract.
           if [ "$kind" = "bug-fix" ]; then
             if [ "$IS_PR" != "true" ]; then
               echo "::error::/bug-fix must be run on the pipeline pull request, not on an issue."
