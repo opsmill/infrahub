@@ -304,7 +304,7 @@ src/entities/schema/utils/is-generic-schema.test.ts
 
 ### Do
 
-- Write descriptive test names that explain what is being tested
+- Name the test for the behavior, and assert every outcome the name states: a test named "sorts and removes duplicates" asserts the order and the removal
 - Use factories for test data if reusable
 - Keep tests independent - each test should run in isolation
 - Test behavior, not implementation details
@@ -383,7 +383,7 @@ Before submitting your unit tests:
 
 - [ ] Tests use GIVEN/WHEN/THEN structure with separate comments
 - [ ] Tests use factories from `tests/fake/` instead of hardcoded data
-- [ ] Test names clearly describe what is being tested
+- [ ] Test names state the behavior, and the assertions cover every outcome the name states
 - [ ] Tests cover happy path and relevant edge cases
 - [ ] Error paths are tested when applicable
 - [ ] Tests are independent and can run in any order
