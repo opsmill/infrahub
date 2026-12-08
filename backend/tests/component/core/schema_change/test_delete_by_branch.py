@@ -241,7 +241,7 @@ STEP_BATCH_SIZE = 2
 
 LEFT_OUT_OPERATIONS = (
     '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
-    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"Color 0\\""}, '
+    '"section": "attributes", "element_name": "color", "property_name": "label", "value": "Color 0"}, '
     '"reason": "already_exists_on_default_branch"}]'
 )
 

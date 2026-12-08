@@ -53,6 +53,10 @@ change, its application, its step or its impact.
   graph write of the step, set when it starts), the summary and the ID of the schema change it read
   (`source_schema_change_id`), the operations it left out as JSON text (`left_out_operations`, `[]`
   when none), and the error. The summary and the ID stay when the edge from the schema change goes.
+  Each entry of `left_out_operations` holds the `position` of the operation in its schema change,
+  the `operation` and the `reason`. Inside an entry, `value` and `previous_value` are JSON values,
+  not JSON text, and an operation that was given no `value` or `previous_value` has no such key, so
+  the JSON value `null` stays apart from a field that is not set.
 - `SchemaChangeMigration`: one migration of a step, identified by its `position` in the list of
   migrations, because two migrations of one load can have the same name and schema path. The schema
   path is stored as its parts, without the schema ID.

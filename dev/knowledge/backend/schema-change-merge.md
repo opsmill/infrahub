@@ -185,8 +185,9 @@ branch, in one statement:
 - the application becomes `applied`.
 
 A `default_on_branch` step, and a step with no operation, stays linked to the schema change that it
-read. `left_out_operations` of a step keeps the operations it did not apply, in the form its schema
-change stores them.
+read. `left_out_operations` of a step keeps the operations it did not apply, as its schema change
+holds them. The step stores them as one JSON text, in which the `value` and `previous_value` of each
+operation are JSON values.
 
 ## Statuses of a merge application and its steps
 

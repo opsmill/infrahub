@@ -515,13 +515,13 @@ LEFT_OUT_OPERATIONS_CASES = [
         ),
     ),
     LeftOutOperationsCase(
-        name="operations_whose_values_are_json_text_in_the_stored_order",
+        name="operations_with_a_text_a_null_and_a_definition_as_values_in_the_stored_order",
         text=(
             '[{"position": 3, "operation": {"operation_type": "element_property", "kind": "TestCar", '
-            '"section": "attributes", "element_name": "color", "property_name": "label", "value": "\\"NULL\\"", '
-            '"previous_value": "null"}, "reason": "conflict_resolved_for_branch"}, '
+            '"section": "attributes", "element_name": "color", "property_name": "label", "value": "NULL", '
+            '"previous_value": null}, "reason": "conflict_resolved_for_branch"}, '
             '{"position": 0, "operation": {"operation_type": "node_add", "kind": "TestBoat", "node_type": "node", '
-            '"value": "{\\"name\\": \\"Boat\\", \\"namespace\\": \\"Test\\"}"}, '
+            '"value": {"name": "Boat", "namespace": "Test"}}, '
             '"reason": "already_exists_on_branch"}]'
         ),
         expected=(
@@ -597,12 +597,12 @@ INVALID_LEFT_OUT_OPERATIONS_CASES = [
         error=r"^The reason of a left-out operation of a SchemaChangeStep is not a text$",
     ),
     InvalidLeftOutOperationsCase(
-        name="operation_whose_value_is_not_json_text",
+        name="operation_without_the_field_that_its_type_requires",
         text=(
-            '[{"position": 0, "operation": {"operation_type": "node_property", "kind": "TestCar", '
-            '"property_name": "label", "value": true}, "reason": "removed_on_branch"}]'
+            '[{"position": 0, "operation": {"operation_type": "node_property", "kind": "TestCar"}, '
+            '"reason": "removed_on_branch"}]'
         ),
-        error=r"^The value of a left-out operation of a SchemaChangeStep is not a JSON text$",
+        error=r"Operation node_property requires 'property_name'",
     ),
     InvalidLeftOutOperationsCase(
         name="reason_that_is_not_a_left_out_reason",

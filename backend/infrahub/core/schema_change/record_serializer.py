@@ -74,10 +74,6 @@ class StoredLeftOutOperation:
     reason: SchemaChangeLeftOutReason
 
 
-STORED_OPERATION_TEXT_FIELDS = ("operation_type", "kind", "node_type", "section", "element_name", "property_name")
-STORED_OPERATION_JSON_FIELDS = ("value", "previous_value")
-
-
 class SchemaChangeRecordSerializer:
     """Turn a schema change record into the properties a query writes, and the properties a query returns into a record.
 
@@ -288,8 +284,6 @@ class SchemaChangeRecordSerializer:
     def left_out_operations_from_text(self, text: str) -> tuple[StoredLeftOutOperation, ...]:
         """Build the operations that a step did not apply from the JSON text that the step stores.
 
-        Each operation is read in the format of a stored operation, where `value` and `previous_value` are JSON text.
-
         Raises:
             ValueError: When the text is not a JSON list of entries that each hold a position, an operation and a reason.
 
@@ -302,22 +296,19 @@ class SchemaChangeRecordSerializer:
     def left_out_operations_to_text(self, left_out: Sequence[StoredLeftOutOperation]) -> str:
         """Build the JSON text that a step stores for the operations that it did not apply, in the order given.
 
-        Each operation is written in the format of a stored operation, where `value` and `previous_value` are JSON text.
+        An operation holds `value` or `previous_value` only when it was given one, so that a value given as `None`
+        is read back as given.
         """
-        entries: list[dict[str, int | str | RecordProperties]] = []
-        for entry in left_out:
-            properties = self.operation_to_properties(
-                record=self.operation_to_record(
-                    uuid="", position=entry.position, operation=entry.operation, created_at="", created_by=""
-                )
-            )
-            stored_operation: RecordProperties = {
-                key: properties[key]
-                for key in (*STORED_OPERATION_TEXT_FIELDS, *STORED_OPERATION_JSON_FIELDS)
-                if key in properties
-            }
-            entries.append({"position": entry.position, "operation": stored_operation, "reason": entry.reason.value})
-        return json.dumps(entries)
+        return json.dumps(
+            [
+                {
+                    "position": entry.position,
+                    "operation": entry.operation.model_dump(mode="json", exclude_unset=True),
+                    "reason": entry.reason.value,
+                }
+                for entry in left_out
+            ]
+        )
 
     def migration_to_properties(self, record: SchemaChangeMigration) -> RecordProperties:
         return _without_unset(
@@ -496,20 +487,9 @@ def _read_left_out_operation(entry: JsonValue) -> StoredLeftOutOperation:
         raise ValueError("The operation of a left-out operation of a SchemaChangeStep is not a mapping")
     if not isinstance(reason, str):
         raise ValueError("The reason of a left-out operation of a SchemaChangeStep is not a text")
-
-    fields: dict[str, JsonValue] = {
-        key: stored_operation[key] for key in STORED_OPERATION_TEXT_FIELDS if stored_operation.get(key) is not None
-    }
-    for key in STORED_OPERATION_JSON_FIELDS:
-        json_text = stored_operation.get(key)
-        if json_text is None:
-            continue
-        if not isinstance(json_text, str):
-            raise ValueError(f"The {key} of a left-out operation of a SchemaChangeStep is not a JSON text")
-        fields[key] = json.loads(json_text)
     return StoredLeftOutOperation(
         position=position,
-        operation=SchemaOperation.model_validate(fields),
+        operation=SchemaOperation.model_validate(stored_operation),
         reason=SchemaChangeLeftOutReason(reason),
     )
 
