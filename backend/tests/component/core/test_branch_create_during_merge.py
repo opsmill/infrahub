@@ -26,14 +26,19 @@ from infrahub.core.merge.start_gate import MergeStartGate
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
-from infrahub.exceptions import BranchNotFoundError, MergeInProgressError, MergeRecoveryRequiredError
+from infrahub.exceptions import (
+    BranchNotFoundError,
+    LockWaitTimeoutError,
+    MergeInProgressError,
+    MergeRecoveryRequiredError,
+)
 from infrahub.graphql.mutations.models import BranchCreateModel
 from infrahub.services.component import InfrahubComponent
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from infrahub.workflows.catalogue import BRANCH_CREATE
 from tests.adapters.cache import MemoryCache, UnreachableCache
 from tests.adapters.event import MemoryInfrahubEvent
-from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.adapters.lock import LockAction, LockTimeline, RecordingLockRegistry
 from tests.adapters.message_bus import BusRecorder
 from tests.adapters.workflow import HoldingWorkflowExecution, WorkflowRecorder
 from tests.component.core.merge.helpers import NoRepositoryStatusReader
@@ -52,7 +57,10 @@ if TYPE_CHECKING:
 
 MERGING_BRANCH = "branch-being-merged"
 NEW_BRANCH = "branch-created-during-a-merge"
-MERGE_LOCK = "global.merge_branch_create"
+MERGE_LOCK = "merge_branch_create"
+CREATION_SHARE = f"{MERGE_LOCK}:shared"
+MERGE_EXCLUSIVE = f"{MERGE_LOCK}:exclusive"
+OTHER_NEW_BRANCH = "other-branch-created-during-a-merge"
 NEW_BRANCH_LOCK = f"global.branch_create.{NEW_BRANCH}"
 MERGE_IN_PROGRESS_TEXT = "A merge is currently in progress; writes are temporarily blocked. Please retry shortly."
 MERGE_RECOVERY_REQUIRED_TEXT = (
@@ -187,7 +195,10 @@ class TestBranchCreationDuringAMerge:
         created = await Branch.get_by_name(db=db, name=NEW_BRANCH)
         assert created.status is BranchStatus.OPEN
         assert [event.branch_name for event in harness.event_service.events] == [NEW_BRANCH]
-        assert harness.timeline.acquire_sequence(prefix="global.") == [MERGE_LOCK, NEW_BRANCH_LOCK]
+        assert [name for name in harness.timeline.acquire_sequence() if name in {CREATION_SHARE, NEW_BRANCH_LOCK}] == [
+            CREATION_SHARE,
+            NEW_BRANCH_LOCK,
+        ]
 
     async def test_creation_is_refused_when_the_write_protection_cannot_be_read_and_a_branch_is_being_merged(
         self, db: InfrahubDatabase, context: InfrahubContext, branch_model: BranchCreateModel
@@ -215,8 +226,127 @@ class TestBranchCreationDuringAMerge:
 
         assert (await Branch.get_by_name(db=db, name=NEW_BRANCH)).status is BranchStatus.OPEN
 
-    async def test_merge_sets_its_write_protection_only_once_a_creation_in_progress_wrote_its_branch(
+    async def test_two_creations_hold_the_branch_creation_lock_at_once(
         self, db: InfrahubDatabase, context: InfrahubContext, branch_model: BranchCreateModel
+    ) -> None:
+        cache = MemoryCache()
+        harness = _creation_harness(db=db, cache=cache)
+        first_share_taken = harness.lock_registry.gate(CREATION_SHARE)
+
+        async with db.start_session() as first_db, db.start_session() as second_db:
+            first_creation = asyncio.create_task(
+                _creation_harness_with(harness=harness, db=first_db, cache=cache).creator.create(
+                    model=branch_model, context=context
+                )
+            )
+            await first_share_taken.wait_reached()
+            try:
+                await asyncio.wait_for(
+                    _creation_harness_with(harness=harness, db=second_db, cache=cache).creator.create(
+                        model=BranchCreateModel(name=OTHER_NEW_BRANCH, sync_with_git=False, origin_branch="main"),
+                        context=context,
+                    ),
+                    timeout=WAIT_TIMEOUT_SECONDS,
+                )
+
+                assert (await Branch.get_by_name(db=db, name=OTHER_NEW_BRANCH)).status is BranchStatus.OPEN
+                await _assert_branch_was_not_created(db=db)
+            finally:
+                first_share_taken.release()
+                await asyncio.wait_for(first_creation, timeout=WAIT_TIMEOUT_SECONDS)
+
+        assert (await Branch.get_by_name(db=db, name=NEW_BRANCH)).status is BranchStatus.OPEN
+        assert [event.action for event in harness.timeline.events if event.name == CREATION_SHARE] == [
+            LockAction.WAIT,
+            LockAction.ACQUIRE,
+            LockAction.WAIT,
+            LockAction.ACQUIRE,
+            LockAction.RELEASE,
+            LockAction.RELEASE,
+        ]
+
+    async def test_creation_that_starts_while_a_merge_sets_its_write_protection_waits_and_is_refused(
+        self, db: InfrahubDatabase, context: InfrahubContext, branch_model: BranchCreateModel
+    ) -> None:
+        cache = MemoryCache()
+        harness = _creation_harness(db=db, cache=cache)
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        gate = MergeStartGate(
+            merge_write_blocker=merge_write_blocker,
+            repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
+            schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=True),
+            lock_registry=harness.lock_registry,
+            destination_branch=context.branch,
+        )
+        merge_lock_taken = harness.lock_registry.gate(MERGE_EXCLUSIVE)
+
+        merge_start = asyncio.create_task(gate.block_writes(branch=Branch(name=MERGING_BRANCH, uuid=uuid4())))
+        await merge_lock_taken.wait_reached()
+        creation = asyncio.create_task(harness.creator.create(model=branch_model, context=context))
+        try:
+            await wait_until_waiting(timeline=harness.timeline, name=CREATION_SHARE)
+
+            assert await merge_write_blocker.get() is None
+            await _assert_branch_was_not_created(db=db)
+        finally:
+            merge_lock_taken.release()
+            await asyncio.wait_for(merge_start, timeout=WAIT_TIMEOUT_SECONDS)
+
+        with pytest.raises(MergeInProgressError, match=f"^{re.escape(MERGE_IN_PROGRESS_TEXT)}$"):
+            await asyncio.wait_for(creation, timeout=WAIT_TIMEOUT_SECONDS)
+        await _assert_branch_was_not_created(db=db, harness=harness)
+        assert harness.timeline.acquire_sequence(prefix=f"{MERGE_LOCK}:") == [MERGE_EXCLUSIVE, CREATION_SHARE]
+
+    async def test_merge_start_fails_and_sets_no_write_protection_when_a_creation_keeps_its_share_past_the_wait_limit(
+        self,
+        db: InfrahubDatabase,
+        context: InfrahubContext,
+        branch_model: BranchCreateModel,
+        short_exclusive_lock_wait: None,
+    ) -> None:
+        cache = MemoryCache()
+        harness = _creation_harness(db=db, cache=cache)
+        merge_write_blocker = MergeWriteBlocker(cache=cache)
+        gate = MergeStartGate(
+            merge_write_blocker=merge_write_blocker,
+            repository_import_guard=RepositoryImportGuard(status_reader=NoRepositoryStatusReader()),
+            schema_changes=FixedMergeSchemaChangeReader(applies_schema_changes=True),
+            lock_registry=harness.lock_registry,
+            destination_branch=context.branch,
+        )
+        share_taken = harness.lock_registry.gate(CREATION_SHARE)
+
+        async with db.start_session() as creation_db:
+            creation = asyncio.create_task(
+                _creation_harness_with(harness=harness, db=creation_db, cache=cache).creator.create(
+                    model=branch_model, context=context
+                )
+            )
+            await share_taken.wait_reached()
+            try:
+                with pytest.raises(
+                    LockWaitTimeoutError,
+                    match=(
+                        r"^The lock merge_branch_create was still held in shared mode after 1 seconds; "
+                        r"INFRAHUB_CACHE_EXCLUSIVE_LOCK_WAIT_SECS sets this wait limit$"
+                    ),
+                ):
+                    await gate.block_writes(branch=Branch(name=MERGING_BRANCH, uuid=uuid4()))
+
+                assert await merge_write_blocker.get() is None
+            finally:
+                share_taken.release()
+                await asyncio.wait_for(creation, timeout=WAIT_TIMEOUT_SECONDS)
+
+        assert (await Branch.get_by_name(db=db, name=NEW_BRANCH)).status is BranchStatus.OPEN
+        assert harness.timeline.currently_held() == set()
+
+    async def test_merge_sets_its_write_protection_only_once_a_creation_in_progress_wrote_its_branch(
+        self,
+        db: InfrahubDatabase,
+        context: InfrahubContext,
+        branch_model: BranchCreateModel,
+        exclusive_lock_wait: None,
     ) -> None:
         cache = MemoryCache()
         harness = _creation_harness(db=db, cache=cache)
@@ -239,7 +369,7 @@ class TestBranchCreationDuringAMerge:
             await branch_written.wait_reached()
             merge_start = asyncio.create_task(gate.block_writes(branch=Branch(name=MERGING_BRANCH, uuid=uuid4())))
             try:
-                await wait_until_waiting(timeline=harness.timeline, name=MERGE_LOCK)
+                await wait_until_waiting(timeline=harness.timeline, name=MERGE_EXCLUSIVE)
 
                 assert await merge_write_blocker.get() is None
                 assert (await Branch.get_by_name(db=db, name=NEW_BRANCH)).status is BranchStatus.OPEN
@@ -250,8 +380,8 @@ class TestBranchCreationDuringAMerge:
         assert await merge_write_blocker.get() == MergeProtection(
             branch=MERGING_BRANCH, state=MergeProtectionState.MERGING, applies_schema_changes=True
         )
-        harness.timeline.assert_never_overlap([MERGE_LOCK])
-        assert harness.timeline.acquire_sequence(prefix=MERGE_LOCK) == [MERGE_LOCK, MERGE_LOCK]
+        harness.timeline.assert_never_overlap([CREATION_SHARE, MERGE_EXCLUSIVE])
+        assert harness.timeline.acquire_sequence(prefix=f"{MERGE_LOCK}:") == [CREATION_SHARE, MERGE_EXCLUSIVE]
 
 
 def _creation_harness_with(harness: CreationHarness, db: InfrahubDatabase, cache: InfrahubCache) -> CreationHarness:
@@ -397,5 +527,5 @@ class TestWriteProtectionOfAMergeStart:
             state=MergeProtectionState.MERGING,
             applies_schema_changes=case.applies_schema_changes,
         )
-        assert timeline.acquire_sequence() == [MERGE_LOCK]
+        assert timeline.acquire_sequence() == [MERGE_LOCK, MERGE_EXCLUSIVE]
         assert timeline.currently_held() == set()

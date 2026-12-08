@@ -65,8 +65,9 @@ class BranchCreator:
             error_msgs = [f"invalid field {error['loc'][0]}: {error['msg']}" for error in exc.errors()]
             raise ValidationError("\n".join(error_msgs)) from exc
 
-        # A merge takes this lock to set its write block, so none starts between the check and the write of the branch.
-        async with self.lock_registry.get(name=MERGE_BRANCH_CREATE_LOCK_NAME, local=False):
+        # A merge takes this lock exclusively to set its write block, so none starts between the check and the write
+        # of the branch, while creations share it.
+        async with self.lock_registry.get_shared(name=MERGE_BRANCH_CREATE_LOCK_NAME).shared():
             await self.branch_status_checker.check_branch_creation(branch_name=model.name)
 
             # distributed lock to prevent creating multiple branches with the same name

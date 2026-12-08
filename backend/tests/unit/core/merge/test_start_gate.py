@@ -16,7 +16,8 @@ from tests.unit.core.merge.helpers import FixedMergeSchemaChangeReader, LockObse
 
 BRANCH_NAME = "feature"
 MERGING = f"{BRANCH_NAME}::MERGING::no_schema_change"
-MERGE_LOCK = "global.merge_branch_create"
+MERGE_LOCK = "merge_branch_create"
+MERGE_LOCK_EXCLUSIVE = f"{MERGE_LOCK}:exclusive"
 
 
 class SequencedStatusReader(RepositoryBranchSyncStatusReader):
@@ -125,5 +126,5 @@ async def test_write_block_says_whether_the_merge_applies_schema_changes_and_is_
 
     assert cache.storage == {MERGE_PROTECTED_CACHE_KEY: expected}
     assert schema_changes.reads == [(BRANCH_NAME, "main")]
-    assert cache.locks_held_at_each_write == [{MERGE_LOCK}]
+    assert cache.locks_held_at_each_write == [{MERGE_LOCK, MERGE_LOCK_EXCLUSIVE}]
     assert timeline.currently_held() == set()

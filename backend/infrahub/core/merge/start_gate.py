@@ -43,13 +43,15 @@ class MergeStartGate:
 
         Raises:
             MergeRepositoryImportError: When an import on `branch` blocks the merge; the write block is not left set.
+            LockWaitTimeoutError: When a branch creation still holds the branch creation lock after the wait limit;
+                the write block is not set.
 
         """
         # Refusing before the block is set keeps a refused merge from rejecting the import it waits for.
         await self.repository_import_guard.verify(branch=branch)
 
-        # A branch creation holds this lock from its check of the block to its write of the branch.
-        async with self.lock_registry.get(name=MERGE_BRANCH_CREATE_LOCK_NAME, local=False):
+        # Each branch creation holds a share of this lock from its check of the block to its write of the branch.
+        async with self.lock_registry.get_shared(name=MERGE_BRANCH_CREATE_LOCK_NAME).exclusive():
             await self.merge_write_blocker.set(
                 branch=branch.name,
                 state=MergeProtectionState.MERGING,
