@@ -12,8 +12,10 @@ import {
   INHERIT,
   type LineageKind,
   type LineageValue,
+  OBJECT_STATES,
   ProfileSettingsRow,
   QuietRow,
+  useIsObjectForm,
   useProfileFields,
   useProfileOwnershipForm,
   type VariantProps,
@@ -78,6 +80,7 @@ function AdvancedSettingsButton({
 }
 
 function DeviceRow({ kind }: { kind: LineageKind }) {
+  const isObjectForm = useIsObjectForm();
   const label = kind === "owners" ? "Device owners" : "Device sources";
   return (
     <QuietRow
@@ -85,7 +88,7 @@ function DeviceRow({ kind }: { kind: LineageKind }) {
       kind={kind}
       label={label}
       ariaLabel={label}
-      stateOptions={DEVICE_STATES[kind]}
+      stateOptions={isObjectForm ? OBJECT_STATES[kind] : DEVICE_STATES[kind]}
       labelClassName="w-24"
     />
   );
@@ -93,14 +96,14 @@ function DeviceRow({ kind }: { kind: LineageKind }) {
 
 /**
  * A small "Device metadata" heading with the Advanced settings button on its line, then the device owners and sources.
- * It sits 12px under the profile card and 16px above the first field: the form's 24px gap, pulled in and cut down.
+ * Under the profile card it sits 12px below it; in both cases 16px above the first field.
  */
-function DeviceMetadata() {
+function DeviceMetadata({ isFirst }: { isFirst: boolean }) {
   const isSet = useHasDeviceLineage();
   const { isOpen, isLocked, panelId, toggle } = useAdvancedDisclosure(isSet);
 
   return (
-    <div className="-mt-3 mb-4 flex flex-col">
+    <div className={classNames("mb-4 flex flex-col", !isFirst && "-mt-3")}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="font-medium text-foreground-muted text-xs">Device metadata</h4>
         <AdvancedSettingsButton
@@ -126,11 +129,12 @@ function DeviceMetadata() {
 export function VariantDeviceMetadata({ onCancel, onSaved }: VariantProps) {
   const form = useProfileOwnershipForm();
   const { values } = useProfileFields();
+  const isObjectForm = useIsObjectForm();
 
   return (
     <Form form={form} onSubmit={onSaved}>
-      <ProfileCard />
-      <DeviceMetadata />
+      {!isObjectForm && <ProfileCard />}
+      <DeviceMetadata isFirst={isObjectForm} />
       {values.map((field) => (
         <FieldCard key={field.name} field={field} />
       ))}

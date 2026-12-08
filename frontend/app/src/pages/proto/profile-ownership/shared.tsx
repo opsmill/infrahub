@@ -29,8 +29,14 @@ export const TEMPLATE_KIND = "TemplateInfraDevice";
 /** The profile's or template's own settings; every other field is a value it gives to the devices. */
 const OWN_SETTINGS = ["profile_name", "profile_priority", "template_name"];
 
-/** The kind the form creates: the device profile or the device template. */
+/** The kind the form creates: the device profile, the device template or a plain device. */
 export const FormKindContext = React.createContext(PROFILE_KIND);
+
+/** True when the form creates the object itself rather than a profile or template that gives values to objects. */
+export const useIsObjectForm = () => {
+  const kind = React.use(FormKindContext);
+  return kind !== PROFILE_KIND && kind !== TEMPLATE_KIND;
+};
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Model
@@ -64,6 +70,12 @@ export const DEVICE_STATES: Record<LineageKind, StateOption[]> = {
     { id: "inherit", label: "Same source as object" },
     { id: "none", label: "No source" },
   ],
+};
+
+/** A plain object has nothing above it to take owners or sources from, so leaving them empty means none. */
+export const OBJECT_STATES: Record<LineageKind, StateOption[]> = {
+  owners: [{ id: "inherit", label: "No owner" }],
+  sources: [{ id: "inherit", label: "No source" }],
 };
 
 /** The form starts empty: the person creating the profile sets every value. */

@@ -22,6 +22,7 @@ const VARIANTS: Array<{
 }> = [
   { name: "Profile", kind: PROFILE_KIND, Component: VariantDeviceMetadata },
   { name: "Template", kind: TEMPLATE_KIND, Component: VariantDeviceMetadata },
+  { name: "Device", kind: "InfraDevice", Component: VariantDeviceMetadata },
 ];
 
 const PICKER_CSS = `
