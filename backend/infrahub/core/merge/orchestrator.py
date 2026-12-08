@@ -12,6 +12,8 @@ from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
+    MergeConflictsUnresolvedError,
+    MergeConstraintsViolatedError,
     MergeFailedError,
     MergeFinalCheckFailedError,
     MergeRecoveryRequiredError,
@@ -76,6 +78,7 @@ def refuse_merge_under_protection(protection: MergeProtection | None, source_bra
 REFUSED_AFTER_SCHEMA_CHECKS_ERROR = (
     "The merge was refused before its first write, after the checks of its schema changes passed."
 )
+MERGE_REFUSAL_ERRORS = (MergeRefusedError, MergeConflictsUnresolvedError, MergeConstraintsViolatedError)
 OPEN_APPLICATION_STATUSES = frozenset({SchemaChangeApplicationStatus.RUNNING, SchemaChangeApplicationStatus.APPLIED})
 ROLLED_BACK_ADVICE = "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
 NOT_ROLLED_BACK_ADVICE = "The merge could not be rolled back. An administrator runs `infrahub recover merge`."
@@ -267,8 +270,8 @@ class BranchMergeOrchestrator:
     ) -> MergeFailedError | None:
         """Roll the merge back, and return the error to raise in place of `error`, or none to raise `error` as it is.
 
-        Kept as it is: a refusal raised before the graph merge ended, and a cancellation. Any other error, which
-        includes the failure of the graph merge itself, is replaced by an error whose advice depends on the rollback.
+        Kept as it is: an error raised before the graph merge ended, other than the failure of the graph merge itself,
+        and a cancellation. Any other error is replaced by an error whose advice depends on the rollback.
 
         The rollback covers the timestamp of each step that started. When the stored application of the merge cannot
         be read after a step may have started, those timestamps are not known, so the merge is not rolled back and
@@ -307,9 +310,7 @@ class BranchMergeOrchestrator:
             await self._close_application(
                 application=application,
                 error=error,
-                refused_before_first_write=(
-                    not graph_merged and isinstance(error, Exception) and not isinstance(error, MergeFailedError)
-                ),
+                refused_before_first_write=not graph_merged and isinstance(error, MERGE_REFUSAL_ERRORS),
                 rolled_back=rolled_back,
                 user_id=user_id,
             )

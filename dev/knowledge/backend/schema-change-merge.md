@@ -185,6 +185,7 @@ change stores them.
 | A step starts and ends | | `running` with `at`, then `applied` |
 | The completion writes the copies | `applied` | |
 | The data diff constraints refuse the merge after the gate | `refused`, with a fixed text | `not_reached` |
+| Another error after the gate and before the first write | `rolled_back`, or `failed` when the rollback did not complete, with the text of `MergeFailedError` | `not_reached` |
 | A failure after the first write, rollback complete | `rolled_back` | `running` becomes `failed`, `waiting` becomes `not_reached`, `applied` becomes `rolled_back` |
 | A failure after the first write, rollback incomplete | `failed` | as above, but `applied` stays `applied` |
 
