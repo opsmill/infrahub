@@ -22,7 +22,6 @@ from tests.unit.core.schema_change.replay.helpers import (
     plan_schema_changes,
     relationship_key,
     rename_element,
-    rename_kind,
     set_element_property,
     side_schema_changes,
 )
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
 
 BRANCH_NAME = "branch-1"
 DEVICE = "TestingDevice"
-APPLIANCE = "TestingAppliance"
 INTERFACE = "TestingInterface"
 PHYSICAL_INTERFACE = "TestingPhysicalInterface"
 SFP = "TestingSfp"
@@ -137,30 +135,6 @@ async def test_node_that_the_branch_created_is_not_refused_for_a_field_that_the_
     refusals = await detect(plan, diff_reader)
 
     assert refusals == []
-    assert diff_reader.created_node_requests == [BRANCH_REQUEST]
-
-
-async def test_value_that_the_branch_changed_on_a_node_whose_kind_it_renamed_is_refused_for_a_field_that_the_default_branch_renamed(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    plan = build_plan(
-        base_schema=equivalence_base_schema,
-        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
-        branch_changes=[[rename_kind(kind=DEVICE, namespace="Testing", name="Appliance")]],
-    )
-    diff_reader = FakeBranchDiffReader(field_summaries=[changed_attribute(APPLIANCE, "manufacturer", [ATLANTA_ID])])
-
-    refusals = await detect(plan, diff_reader)
-
-    assert [(refusal.renamed_by, refusal.node_ids, refusal.message) for refusal in refusals] == [
-        (
-            ConflictSide.DEFAULT_BRANCH,
-            (ATLANTA_ID,),
-            "The default branch renamed the attribute 'manufacturer' of 'TestingAppliance' to 'vendor', and the branch "
-            "changed its value on 1 node (18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Rebase the branch, then set the value "
-            "again under the name 'vendor'.",
-        )
-    ]
     assert diff_reader.created_node_requests == [BRANCH_REQUEST]
 
 

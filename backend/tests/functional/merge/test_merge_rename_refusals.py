@@ -357,16 +357,21 @@ class TestMergeRefusals(TestInfrahubApp):
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
         await verify_graph(db=db, kinds=[POWER_SLOT_KIND, TAG_KIND, *SCHEMA_VERTEX_KINDS])
 
-    async def test_node_whose_kind_the_branch_renamed_holds_its_value_under_the_name_that_the_default_branch_gave_the_attribute(
+    async def test_attribute_renamed_on_the_default_branch_on_a_kind_that_the_branch_renamed_refuses_the_merge(
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
+        service: InfrahubServices,
         default_branch_dataset: DefaultBranchDataset,
     ) -> None:
         branch = await client.branch.create(branch_name="tag-kind-renamed")
+        tag_id = default_branch_dataset.tag_id
         tag_definition = TAG.duplicate()
         tag_definition.get_attribute(name="description").name = "summary"
         await _rename_kind(client, branch_name=branch.name, definition=tag_definition.duplicate(), new_name="Label")
+        label_on_branch = await client.get(kind="TestingLabel", id=tag_id, branch=branch.name)
+        label_on_branch.summary.value = "green"
+        await label_on_branch.save()
         await _rename_attribute(
             client,
             branch_name=registry.default_branch,
@@ -375,19 +380,18 @@ class TestMergeRefusals(TestInfrahubApp):
             new_name="note",
         )
 
-        await client.branch.merge(branch_name=branch.name)
+        with pytest.raises(GraphQLError) as refusal:
+            await client.branch.merge(branch_name=branch.name)
 
-        async with db.start_session() as session:
-            saved_branch = await Branch.get_by_name(db=session, name=branch.name)
-        assert saved_branch.status == BranchStatus.MERGED
-        tag_after = await NodeManager.get_one(db=db, id=default_branch_dataset.tag_id, branch=registry.default_branch)
+        expected = (
+            "Schema change 'testingtag_summary_update' (version 6): The default branch renamed the attribute 'summary' "
+            "of 'TestingTag' to 'note', and the branch renamed the kind 'TestingTag' to 'TestingLabel'. Make the "
+            "branch's changes again on a new branch without the rename."
+        )
+        assert [error["message"] for error in refusal.value.errors] == [expected]
+        tag_after = await NodeManager.get_one(db=db, id=tag_id, branch=registry.default_branch)
         assert tag_after is not None
-        assert tag_after.get_kind() == "TestingLabel"
+        assert tag_after.get_kind() == TAG_KIND
         assert tag_after.get_attribute("note").value == TAG_DESCRIPTION
-        default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
-        assert not default_branch_schema.has(name=TAG_KIND)
-        assert sorted(default_branch_schema.get_node(name="TestingLabel", duplicate=False).attribute_names) == [
-            "name",
-            "note",
-        ]
-        await verify_graph(db=db, kinds=["TestingLabel", TAG_KIND, *SCHEMA_VERTEX_KINDS])
+        await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
+        await verify_graph(db=db, kinds=[TAG_KIND, *SCHEMA_VERTEX_KINDS])

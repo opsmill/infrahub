@@ -408,6 +408,7 @@ class SchemaReplayPlanner:
             self._conflict_decisions,
             self._number_pool_decisions,
             self._kind_reference_decisions,
+            self._field_of_renamed_kind_decisions,
         ):
             decisions = decisions.followed_by(later=rule(replay=replay, decided=decisions))
         steps = self._build_steps(replay=replay, decisions=decisions, saves_schema=saves_schema)
@@ -1150,6 +1151,48 @@ class SchemaReplayPlanner:
                 f"{description[0].upper()}{description[1:]} refers to the kind '{reference.kind}', which "
                 f"{SIDE_TEXTS[replay.source_side]} renamed to '{renamed_kinds[operation.kind].kind}'. {advice}",
             )
+        return _Decisions(refusals=refusals)
+
+    def _field_of_renamed_kind_decisions(self, *, replay: _Replay, decided: _Decisions) -> _Decisions:
+        """Refuse the rename of a field of a kind that the target side renamed, or of a generic that such a kind inherits.
+
+        The merge applies the kind migration and the rename of the field to different vertices of each node, so a read
+        of such a node can return the value from before the branch.
+        """
+        renamed_on_target = replay.target_lineage.renamed()
+        refusals: dict[int, str] = {}
+        for operation in self._undecided(replay=replay, decided=decided):
+            new_name = operation.operation.value
+            if (
+                operation.operation.operation_type != SchemaOperationType.ELEMENT_PROPERTY
+                or operation.operation.property_name != SCHEMA_ELEMENT_NAME_PROPERTY
+                or operation.operation.section is None
+                or not isinstance(new_name, str)
+                or not isinstance(operation.kind, SchemaElementKey)
+            ):
+                continue
+            field = SchemaElementKey(
+                kind=operation.operation.kind,
+                section=operation.operation.section,
+                name=operation.operation.element_name,
+            )
+            renaming = f"{SIDE_TEXTS[replay.source_side].capitalize()} renamed {field.description} to '{new_name}'"
+            target_text = SIDE_TEXTS[replay.target_side]
+            if operation.kind in renamed_on_target:
+                refusals.setdefault(
+                    operation.change_index,
+                    f"{renaming}, and {target_text} renamed {operation.kind.description} to "
+                    f"'{renamed_on_target[operation.kind].kind}'. {WITHOUT_THE_RENAME_ADVICE}",
+                )
+                continue
+            inheriting = self._renamed_kind_inheriting(replay=replay, generic=operation.kind)
+            if inheriting is not None:
+                origin, renamed = inheriting
+                refusals.setdefault(
+                    operation.change_index,
+                    f"{renaming}, and {target_text} renamed {origin.description}, which inherits from "
+                    f"'{operation.kind.kind}', to '{renamed.kind}'. {WITHOUT_THE_RENAME_ADVICE}",
+                )
         return _Decisions(refusals=refusals)
 
     def _kind_references(self, *, schema: SchemaBranch) -> list[_KindReference]:

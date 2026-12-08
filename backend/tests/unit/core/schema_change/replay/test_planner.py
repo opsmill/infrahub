@@ -1012,7 +1012,7 @@ MOVED_NAME_CASES: list[PlanCase] = [
         branch_on_default=[applied(RENAME_MANUFACTURER_TO_VENDOR)],
     ),
     PlanCase(
-        name="attribute_that_the_default_branch_renamed_on_a_kind_that_the_branch_renamed",
+        name="attribute_that_the_default_branch_renamed_on_a_kind_that_the_branch_renamed_is_refused",
         default_branch_changes=[[RENAME_TAG_DESCRIPTION_TO_SUMMARY]],
         branch_changes=[
             [RENAME_TAG_TO_LABEL],
@@ -1023,7 +1023,15 @@ MOVED_NAME_CASES: list[PlanCase] = [
             ],
         ],
         default_on_branch=[
-            applied(rename_element(kind=LABEL, section=ATTRIBUTES, name="description", new_name="summary"))
+            StepSummary(
+                operations=[rename_element(kind=LABEL, section=ATTRIBUTES, name="description", new_name="summary")],
+                operation_positions=[0],
+                refusal=(
+                    "The default branch renamed the attribute 'description' of 'TestingTag' to 'summary', and the "
+                    "branch renamed the kind 'TestingTag' to 'TestingLabel'. Make the branch's changes again on a new "
+                    "branch without the rename."
+                ),
+            )
         ],
         branch_on_default=[
             applied(RENAME_TAG_TO_LABEL),
@@ -1035,7 +1043,7 @@ MOVED_NAME_CASES: list[PlanCase] = [
         ],
     ),
     PlanCase(
-        name="attribute_that_the_branch_renamed_on_a_kind_that_the_default_branch_renamed",
+        name="attribute_that_the_branch_renamed_on_a_kind_that_the_default_branch_renamed_is_refused",
         default_branch_changes=[
             [RENAME_TAG_TO_LABEL],
             [
@@ -1054,7 +1062,15 @@ MOVED_NAME_CASES: list[PlanCase] = [
             ),
         ],
         branch_on_default=[
-            applied(rename_element(kind=LABEL, section=ATTRIBUTES, name="description", new_name="summary"))
+            StepSummary(
+                operations=[rename_element(kind=LABEL, section=ATTRIBUTES, name="description", new_name="summary")],
+                operation_positions=[0],
+                refusal=(
+                    "The branch renamed the attribute 'description' of 'TestingTag' to 'summary', and the default "
+                    "branch renamed the kind 'TestingTag' to 'TestingLabel'. Make the branch's changes again on a new "
+                    "branch without the rename."
+                ),
+            )
         ],
     ),
 ]
@@ -1250,6 +1266,54 @@ NUMBER_POOL_CASES: list[PlanCase] = [
         branch_changes=[[INTERFACE_HOLDER_COUNTER]],
         default_on_branch=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
         branch_on_default=[applied(INTERFACE_HOLDER_COUNTER)],
+    ),
+]
+
+RENAME_SFP_TO_OPTIC = rename_element(kind=PHYSICAL_INTERFACE, section=RELATIONSHIPS, name="sfp", new_name="optic")
+RENAME_INTERFACE_ENABLED_TO_ACTIVE = rename_element(
+    kind=INTERFACE, section=ATTRIBUTES, name="enabled", new_name="active"
+)
+FIELD_OF_RENAMED_KIND_CASES: list[PlanCase] = [
+    PlanCase(
+        name="relationship_that_the_default_branch_renamed_on_a_kind_that_the_branch_renamed_is_refused",
+        default_branch_changes=[[RENAME_SFP_TO_OPTIC]],
+        branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        default_on_branch=[
+            StepSummary(
+                operations=[rename_element(kind=PHYSICAL_PORT, section=RELATIONSHIPS, name="sfp", new_name="optic")],
+                operation_positions=[0],
+                refusal=(
+                    "The default branch renamed the relationship 'sfp' of 'TestingPhysicalInterface' to 'optic', and "
+                    "the branch renamed the kind 'TestingPhysicalInterface' to 'TestingPhysicalPort'. Make the "
+                    "branch's changes again on a new branch without the rename."
+                ),
+            )
+        ],
+        branch_on_default=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+    ),
+    PlanCase(
+        name="attribute_that_the_branch_renamed_on_a_generic_whose_inheriting_kind_the_default_branch_renamed_is_refused",
+        default_branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        branch_changes=[[RENAME_INTERFACE_ENABLED_TO_ACTIVE]],
+        default_on_branch=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_INTERFACE_ENABLED_TO_ACTIVE],
+                operation_positions=[0],
+                refusal=(
+                    "The branch renamed the attribute 'enabled' of 'TestingInterface' to 'active', and the default "
+                    "branch renamed the kind 'TestingPhysicalInterface', which inherits from 'TestingInterface', to "
+                    "'TestingPhysicalPort'. Make the branch's changes again on a new branch without the rename."
+                ),
+            )
+        ],
+    ),
+    PlanCase(
+        name="attribute_that_the_branch_renamed_on_a_kind_that_no_side_renamed_beside_a_kind_that_the_default_branch_renamed",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        default_on_branch=[applied(RENAME_TAG_TO_MARKER)],
+        branch_on_default=[applied(RENAME_MANUFACTURER_TO_VENDOR)],
     ),
 ]
 
@@ -1484,6 +1548,7 @@ PLAN_CASES: list[PlanCase] = [
     *CONFLICT_CASES,
     *NUMBER_POOL_CASES,
     *KIND_REFERENCE_CASES,
+    *FIELD_OF_RENAMED_KIND_CASES,
 ]
 
 
