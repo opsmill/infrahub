@@ -25,9 +25,12 @@ if TYPE_CHECKING:
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
-# A merge cannot order the schema updates and the data changes of renames that reuse a name, so the advice does not
-# lead the user to make them again.
-REUSED_NAME_REBASE_ADVICE = "Make the branch's changes again on a new branch, without renames that reuse a name."
+# A rebase cannot state renames that reuse a name as schema changes, but a new branch stores each schema load in order
+# and a merge applies such renames when each one has a load of its own.
+REUSED_NAME_REBASE_ADVICE = (
+    "Make the branch's changes again on a new branch, and make each rename that reuses a name in a separate "
+    "schema load."
+)
 
 
 class RebaseSchemaChangeStore(Protocol):

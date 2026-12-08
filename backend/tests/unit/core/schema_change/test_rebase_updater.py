@@ -359,7 +359,10 @@ async def test_update_raises_the_error_of_a_record_write_as_a_rebase_error_chain
     assert setup.store.calls[-1].method == failed_write
 
 
-REUSED_NAME_ADVICE = "Make the branch's changes again on a new branch, without renames that reuse a name."
+REUSED_NAME_ADVICE = (
+    "Make the branch's changes again on a new branch, and make each rename that reuses a name in a separate "
+    "schema load."
+)
 
 
 @dataclass(frozen=True)
