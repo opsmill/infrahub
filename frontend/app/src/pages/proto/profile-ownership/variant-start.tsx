@@ -1,6 +1,12 @@
-import { Tooltip } from "@infrahub/ui";
-import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
-import type React from "react";
+import { Menu, MenuItem, MenuTrigger, Popover, Tooltip } from "@infrahub/ui";
+import {
+  ChevronDownIcon,
+  EllipsisVerticalIcon,
+  type LucideIcon,
+  PlusIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
+import React from "react";
 import { Button as AriaButton } from "react-aria-components";
 import { useWatch } from "react-hook-form";
 
@@ -19,7 +25,18 @@ import {
   useProfileOwnershipForm,
   type VariantProps,
 } from "./shared";
-import { FieldCard, LOCKED_HINT, useAdvancedDisclosure } from "./variant-card";
+import {
+  AdvancedIconContext,
+  FieldCard,
+  FieldOverridesContext,
+  FieldOverridesScope,
+  GlobalAdvancedContext,
+  GlobalAdvancedScope,
+  LOCKED_HINT,
+  type ToggleStyle,
+  ToggleStyleContext,
+  useAdvancedDisclosure,
+} from "./variant-card";
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Pieces of the form
@@ -134,15 +151,23 @@ function ProfileForm({
 }: VariantProps & { children: React.ReactNode }) {
   const form = useProfileOwnershipForm();
   const { values } = useProfileFields();
-
-  return (
-    <Form form={form} onSubmit={onSaved}>
+  const style = React.use(ToggleStyleContext);
+  const body = (
+    <>
       <ProfileCard />
       {children}
       {values.map((field) => (
         <FieldCard key={field.name} field={field} />
       ))}
       <FormButtons onCancel={onCancel} />
+    </>
+  );
+
+  return (
+    <Form form={form} onSubmit={onSaved}>
+      {style === "global" && <GlobalAdvancedScope>{body}</GlobalAdvancedScope>}
+      {style === "panel" && <FieldOverridesScope>{body}</FieldOverridesScope>}
+      {style !== "global" && style !== "panel" && body}
     </Form>
   );
 }
@@ -158,7 +183,8 @@ function SmallHeading({ children }: { children: React.ReactNode }) {
 /** A small "Device metadata" heading with the Advanced settings button on its line, above the fields. */
 function DeviceMetadata() {
   const { hasOwners, hasSources } = useDeviceValues();
-  const { isOpen, isLocked, panelId, toggle } = useAdvancedDisclosure(hasOwners || hasSources);
+  const local = useAdvancedDisclosure(hasOwners || hasSources);
+  const { isOpen, isLocked, panelId, toggle } = React.use(GlobalAdvancedContext) ?? local;
   return (
     <div className={ADVANCED_SPACING}>
       <div className="flex items-center justify-between gap-2">
@@ -172,7 +198,38 @@ function DeviceMetadata() {
         />
       </div>
       <DeviceRows isOpen={isOpen} panelId={panelId} className="mt-1 -ml-1.5" />
+      {isOpen && React.use(ToggleStyleContext) === "panel" && <AddFieldMenu />}
     </div>
+  );
+}
+
+/** Lists the fields that have no owners or sources of their own yet; picking one shows its rows under its input. */
+function AddFieldMenu() {
+  const overrides = React.use(FieldOverridesContext);
+  const { values } = useProfileFields();
+  const available = values.filter((field) => !overrides?.added.includes(field.name));
+  if (!overrides || available.length === 0) return null;
+
+  return (
+    <MenuTrigger>
+      <AriaButton className="mt-1 -ml-1.5 flex h-7 w-fit cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-foreground-muted text-xs outline-hidden transition-colors duration-150 ease-out data-hovered:bg-border data-hovered:text-foreground data-focus-visible:ring-2 data-focus-visible:ring-ring-halo">
+        <PlusIcon aria-hidden="true" className="size-3.5" />
+        Add a field
+      </AriaButton>
+      <Popover placement="bottom start">
+        <Menu
+          aria-label="Fields"
+          onAction={(key) => overrides.add(String(key))}
+          className="max-h-80"
+        >
+          {available.map((field) => (
+            <MenuItem key={field.name} id={field.name}>
+              {field.label ?? field.name}
+            </MenuItem>
+          ))}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   );
 }
 
@@ -183,3 +240,19 @@ export function VariantDeviceMetadata(props: VariantProps) {
     </ProfileForm>
   );
 }
+
+function withToggleStyle(style: ToggleStyle, icon: LucideIcon = EllipsisVerticalIcon) {
+  return function FieldToggleVariant(props: VariantProps) {
+    return (
+      <ToggleStyleContext value={style}>
+        <AdvancedIconContext value={icon}>
+          <VariantDeviceMetadata {...props} />
+        </AdvancedIconContext>
+      </ToggleStyleContext>
+    );
+  };
+}
+
+export const FIELD_TOGGLE_VARIANTS = [
+  { name: "Vertical dots", Component: withToggleStyle("kebab-under", EllipsisVerticalIcon) },
+];
