@@ -134,53 +134,23 @@ relationship.
   `deleted` `IS_PART_OF` edge as a write of owners.
 - The lock is on the node vertex because Neo4j does not order two writes by the edges that they create. The create
   of an edge does not wait for a `SET` on either end vertex. Only a `SET` on the same vertex or on the same edge
-  makes another transaction wait. A write of owners locks the node vertex before it writes, so `Node.delete` locks it
-  first too.
+  makes another transaction wait.
 - An application lock (`InfrahubMultiLock`) in the mutation cannot replace the lock in the owner queries. Some
   writers do not run through a mutation and cannot lock each node before their first write: the IPAM reconciler
   writes inside the transaction of a create, after the create, and the migrations and the merge write with Cypher
   over many nodes.
-- `Node._update` reads the update time after it takes the lock only when the caller gives no time. A write of
-  owners reads the current edges at its time and closes only those. A write with a time from before the lock does
-  not see the edges of a write that committed while it waited, so it fails instead (see the check below). An update
-  or a delete that waits behind a delete of the node raises `NodeNotFoundError`: `NodeLockQuery` reads, after the
-  lock, whether the node is still active on its branch.
-- All branches share the node vertex, and `NodeLockQuery` matches it by UUID only. So two writes of one node on
-  two different branches also run one after the other, for example a profile refresh on one branch and an update
-  on another.
-- Lock order: a writer of a node locks the node vertex first, and then an attribute vertex or a set vertex. A
-  write of owners, `Node._update` and `Node.delete` take the lock on the node vertex (`NodeLockQuery`, or the same
-  `SET` in the query) before they write a field, on every branch. When one transaction locks a field first, it
-  fails against a transaction that locks the node first:
-  - On the default branch, the two transactions deadlock, and Neo4j stops one of them with
-    `Neo.TransientError.Transaction.DeadlockDetected`. For example, the value write of an attribute locks the
-    attribute vertex, and the write of `updated_at` on the node vertex comes later.
-  - On another branch, the delete does not wait for the write, and an active value edge or owner edge stays on a
-    deleted attribute.
-- Two writers still lock a field before the node, so they can still deadlock against a delete of the node:
-  - `Attribute.save` from a caller other than `Node._update` locks the attribute vertex before the owner write locks
-    the node vertex. Only the migration `m064` calls it, and a migration runs alone.
-  - On the default branch, `RelationshipDeleteQuery` sets `updated_at` on the `Relationship` vertex before the
-    source and the peer node vertices, in one statement. `Relationship.delete` in the GraphQL `RelationshipRemove`
-    mutation and `RelationshipManager.save` in the profile applier run it before any node lock.
-- Order of the nodes: a transaction that writes several nodes locks each node vertex in turn. Two transactions
-  that lock the same two nodes in the reverse order deadlock, on every branch, and Neo4j stops one of them with
-  `DeadlockDetected`. The update, upsert and delete mutations retry this error (`retry_db_transaction`), so a user
-  sees a delay.
-  - The cascade of `NodeManager.delete`, the profile refresh, the IPAM reconciler and the bulk recompute writer
-    (`core/recompute/bulk_write.py`) lock their nodes in the order of the node IDs, so two of these writers lock
-    their shared nodes in one order. A node delete also locks its
-    peer nodes in no fixed order, so these writers can still deadlock through the peers of a deleted node. The
-    cascade locks all its nodes first and then deletes them in its own order, because a delete leaves out of its
-    changelog the links that an earlier delete closed. The IPAM reconciler also locks all its nodes first, in a
-    transaction of its own when its caller gives none, because a save locks its node and, on the default branch, a
-    link write locks both of its nodes. A node that is no longer active after its lock stops the reconcile with
-    `NodeNotFoundError`.
-  - A caller that saves several nodes in one transaction in another order can still deadlock against one of
-    these writers or against another caller, for example two scripts that each call `node.save()` on the same two
-    nodes in the reverse order.
-- When the caller gives no time, `Node.delete` reads its time after the lock, so it also closes the owner edges
-  that a write commits while the delete waits for the lock.
+- All branches share the node vertex, and the owner queries match it by UUID only. So two writes of owners of one
+  node on two different branches also run one after the other.
+- Only the owner queries and the attribute rename migration take this lock. `Node._update` and `Node.delete` take no
+  lock of their own, and a value write or a delete locks an attribute vertex before an owner query locks the node
+  vertex. This gives these known risks:
+  - An owner update and a delete of one node at the same time can deadlock. Neo4j stops one of them with
+    `DeadlockDetected`, and the update, upsert and delete mutations retry it (`retry_db_transaction`). The delete
+    can also leave an open `HAS_OWNER` edge on a deleted node, which `verify_graph` reports.
+  - A save reads its time before an owner query waits for the lock. So when two owner updates of one node run at
+    the same time, the check below can refuse the update that waits, with `QueryError`.
+  - An update that waits behind a delete of the node can write an active `HAS_VALUE` edge on a deleted attribute.
+  - An update or a delete of a node that is already deleted raises no `NodeNotFoundError`.
 - The check that the node is active comes after the lock, so it reads a delete of the node that another
   transaction commits while the query waits for the lock. The query then writes nothing, for every kind of holder.
   It raises `QueryError`, unless the caller sets `skip_inactive`. Only the owner resolution of a merge sets it: the
@@ -389,8 +359,9 @@ The reserved names of the holders that are not attributes are in `core/ownership
   attribute on the default branch (`BulkMergeNodeExistenceQuery`). An attribute that a kind migration of the branch
   moved to another `Node` vertex keeps its owners.
 - The object conversion (`convert_object_type`) reads the owner states of the node in the transaction of the
-  conversion, before the delete, and writes them on the new node. It takes the lock on the node (`NodeLockQuery`)
-  before the read, so it also reads an owner write that commits while the conversion waits for the lock. The owners of an attribute or of a relationship go
+  conversion, before the delete, and writes them on the new node. The read takes no lock. So when an owner write of
+  the node commits after the read, the delete closes those owners and the new node gets the owners from before the
+  write, with no error. The owners of an attribute or of a relationship go
   to each field of the new kind that the mapping fills from it. A field that the mapping fills with a value or with
   the default gets no owner state. The owners of a relationship that fills no field of the new kind are not copied.
   The sources of an attribute or of a relationship follow the same mapping, also when the relationship has sources and no

@@ -142,6 +142,8 @@ uv run pytest backend/tests/query_benchmark/ownership/test_no_owner_overhead.py 
 
 ## Update and upsert with the lock of the node (2026-11-20)
 
+Decision of 2026-12-08: `Node._update` no longer takes this lock ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-08"). So this section measures code that is no longer in the pull request.
+
 `Node._update` locks the node vertex at its start, so each update runs one more query. This section compares one update and one upsert that changes nothing with `develop`.
 
 ### Run

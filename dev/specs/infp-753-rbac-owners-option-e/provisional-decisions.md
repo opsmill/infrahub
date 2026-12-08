@@ -94,7 +94,7 @@ Not checked: no experiment ran at the full size of 10,000 devices. The files of 
 
 ## Decision of 2026-11-20: the lock of two writes at the same time
 
-The maintainer made this decision on 2026-11-20. It replaces PD-2 for this build. The rows above keep the values of 2026-11-12 and 2026-11-16.
+The maintainer made this decision on 2026-11-20. It replaces PD-2 for this build. The rows above keep the values of 2026-11-12 and 2026-11-16. Partly reversed on 2026-12-08: `NodeLockQuery` and the order of the node IDs are removed ("Decision of 2026-12-08: no node lock in updates and deletes").
 
 - Two writes of the same node at the same time run one after the other because of a write lock in the database on the node vertex (`SET n.uuid = n.uuid`). The lock lasts until the commit.
   - `Node._update` and `Node.delete` take it at their start (`NodeLockQuery`).
@@ -117,7 +117,7 @@ Reasons. The evidence is in the scratch files of the review of 2026-11-20 (`revi
   - The merge deletes nodes with Cypher.
 - A Redis lock waits with no limit. `RedisLock.acquire` loops until it gets the key (`backend/infrahub/lock.py:188-209` on `origin/develop`), and a lock that is not an init lock gets no time to live (`lock.py:612-627` on `origin/develop`). The lock modes of pull request 11410 do not change this. Two writers that take two node locks in the reverse order wait without end. Neo4j finds a deadlock of database locks, and the mutation retries it (`retry_db_transaction`).
 
-Update time, changed after the review of 2026-11-23: `Node._update` reads the update time after the lock when the caller gives no time. With the time read before the lock, an owner update that waited behind another owner update wrote at an earlier time, did not see the owners of the other update, and left both lists active. A value update that waits behind a delete wrote an active `HAS_VALUE` edge on a deleted attribute: the same probe saw it in 7 of 160 pairs with the lock and in 28 of 80 pairs on `develop`. With the update time read after the lock, it saw 0 of 80, and the update fails. `NodeLockQuery` now also reads, after the lock, whether the node is active, so such an update raises `NodeNotFoundError`. A write of owners with a time from before the lock fails when the holder has an owner edge with a later time. `develop` has the `HAS_VALUE` bug without this change.
+Update time, changed after the review of 2026-11-23, and reversed on 2026-12-08 with `NodeLockQuery`: `Node._update` reads the update time after the lock when the caller gives no time. With the time read before the lock, an owner update that waited behind another owner update wrote at an earlier time, did not see the owners of the other update, and left both lists active. A value update that waits behind a delete wrote an active `HAS_VALUE` edge on a deleted attribute: the same probe saw it in 7 of 160 pairs with the lock and in 28 of 80 pairs on `develop`. With the update time read after the lock, it saw 0 of 80, and the update fails. `NodeLockQuery` now also reads, after the lock, whether the node is active, so such an update raises `NodeNotFoundError`. A write of owners with a time from before the lock fails when the holder has an owner edge with a later time. `develop` has the `HAS_VALUE` bug without this change.
 
 ## Decisions of 2026-11-26
 
@@ -223,6 +223,47 @@ The maintainer made these decisions on 2026-12-02. spec.md ("Session 2026-12-02"
 - The object file loader of the SDK sends a name as `{kind, hfid: [name]}` ([contracts/object-file.md](contracts/object-file.md), "What the Python SDK sends").
 - In an object file, the typed form of an owner or a source is `{kind, hfid}`, like a reference to a node in another relationship of an object file. This replaces the typed form `{kind, name}` of contracts/object-file.md. A plain name stays an account group.
   - Reason: the same as for `MetadataNodeInput`. The maintainer chose the same forms as the other references to a node.
+
+## Decision of 2026-12-08: no node lock in updates and deletes
+
+The maintainer made this decision on 2026-12-08, in the review meeting of pull request 11620. It reverses a part of "Decision of 2026-11-20: the lock of two writes at the same time". Line numbers are at commit `d6afc9b17f`.
+
+- Reversed:
+  - `Node._update` and `Node.delete` take no node lock. `NodeLockQuery` is removed.
+  - The object conversion takes no node lock before it reads the owners. It still reads them before the delete.
+  - The cascade of `NodeManager.delete`, the profile refresh, the IPAM reconciler and the bulk recompute writer no longer lock or save their nodes in the order of the node IDs. The IPAM reconciler no longer opens a transaction of its own.
+  - `Node.save` reads the update time before the update, as on `develop`. The paragraph "Update time, changed after the review of 2026-11-23" no longer applies.
+- Kept:
+  - The owner queries lock the node vertex (`SET n.uuid = n.uuid`) before they check the node and write: `OwnerStateWriteQuery` and its subclasses `NodeSourcesWriteQuery` and `NodeOwnerEdgesCloseQuery`.
+  - The attribute rename migration (`LineageSetKeyMigrationQuery`) takes the same lock.
+  - The check of a later edge in the owner queries.
+  - These locks run only when owners or sources are written. They keep one `LineageSet` for each key (PD-5): `test_two_first_writes_in_open_transactions_create_one_set` still passes.
+- No mutation takes `InfrahubMultiLock` for owners. This part of the decision of 2026-11-20 stays.
+
+Reasons:
+
+- The node lock changes every update and every delete, not only the owner paths. So it needs a review of its own.
+- No separate pull request for the lock merges first.
+- The maintainer accepts the risk below and will look at the lock again later.
+
+Risk. The probe of 2026-11-20, at commit `7d2ce2969a`, measured this state: the lock in the owner queries and no `NodeLockQuery` (see "Decision of 2026-11-20").
+
+- 160 pairs of an owner update and a delete of one node: 9 `DeadlockDetected` retries, and 1 open `HAS_OWNER` edge on a deleted node, which `verify_graph` reports.
+- 36 runs that pause one transaction: 7 runs with bad owner data and 3 deadlocks.
+- When two owner updates of one node run at the same time, the update that waits can fail. It takes its time before the wait, and the check of a later edge then refuses the write. `OwnershipRepository.write` sets `raise_error_if_empty` (`backend/infrahub/core/ownership/repository.py:142`), so the query raises `QueryError` (`backend/infrahub/core/query/__init__.py:741-742`).
+  - So the state of the first write stays, not the state of the last write that PD-2 names. FR-032 still holds: the state is the complete state of one write.
+  - Run of 2026-12-08, on the code of this decision: `test_owner_update_that_waits_for_the_node_lock_replaces_the_owner_written_meanwhile`, with an owner write of `height` in the other transaction to hold the lock, in place of `NodeLockQuery`. The update failed with `QueryError`, raised from `OwnershipRepository.write` that `Attribute._replace_list` calls. The test is removed.
+- An update that waits behind a delete can write an active `HAS_VALUE` edge on a deleted attribute. `develop` has this bug too: the probe of the paragraph "Update time" saw it in 28 of 80 pairs on `develop`.
+- An update or a delete of a node that is already deleted no longer raises `NodeNotFoundError`. `develop` behaves the same way.
+- Found on 2026-12-08: an object conversion can lose an owner write of the node. The conversion reads the owners without a lock. When an owner write commits after this read, the delete of the old node closes those owners, and the new node gets the owners from before the write. No error is raised. `test_convert_object_type_gives_the_owners_of_a_write_that_commits_while_the_conversion_waits` showed it, and is removed. The maintainer chose to keep this risk.
+
+Tests removed with the lock, because each one tests the node lock or the order of the node IDs:
+
+- `backend/tests/component/core/ownership/test_lineage_sets.py`: the two deadlock tests of an owner write or an update with a node delete, the test of two updates of two nodes in the reverse order, the test of an owner update that waits for the node lock, and the test of a write that waits behind a node delete.
+- `backend/tests/component/core/ipam/test_ipam_reconciler.py`: the three tests of the lock and of the save order of the reconcile.
+- `backend/tests/component/profiles/test_refresh.py`: the two tests of refreshes and deletes in the reverse order.
+- `backend/tests/component/merge_recompute_coalescing/test_bulk_recompute_writer.py`: the test of two bulk writes in the reverse order.
+- `backend/tests/component/graphql/mutations/test_object_conversion.py`: the test of an owner write that commits while the conversion waits.
 
 ## Decisions of 2026-12-10: sources from profiles and object templates
 

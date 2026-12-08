@@ -214,3 +214,8 @@ Runs after the last code change of this round, each package in its own pytest se
 ## Erratum, 2026-11-20
 
 - Section 6, "Lock of the mutation": the `node_ownership` lock (T021) does not go into pull request 2. The maintainer closed T021 on 2026-11-20: the write lock in the database on the node vertex gives FR-032, and no mutation takes `InfrahubMultiLock` for owners ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-11-20").
+
+## Erratum, 2026-12-08
+
+- Section 5, finding 5, says: "A later round made the node delete, the node update and every other writer lock the node on every branch, before any field." The maintainer reversed this on 2026-12-08. `Node._update`, `Node.delete` and the object conversion take no node lock. The cascade of `NodeManager.delete`, the profile refresh, the IPAM reconciler and the bulk recompute writer no longer lock or save their nodes in the order of the node IDs. The owner queries and the attribute rename migration still take the lock ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-08").
+- The erratum of 2026-11-20 says that the write lock in the database on the node vertex gives FR-032. Since 2026-12-08, only the writes of owners and sources take this lock. One owner state stays, but an owner update that waits for the lock can fail.

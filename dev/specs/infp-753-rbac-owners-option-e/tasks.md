@@ -468,7 +468,7 @@ The lock (T021) and its test (T031) are in pull request 2, because the mutation 
 
 Check of 2026-11-20: T021 is not needed for FR-032.
 
-- Each write of owners or sources, `Node._update` and `Node.delete` lock the node vertex in the database until the commit, on every branch. So two writes of owners on one node run one after the other, and the second write reuses the set of the first.
+- Each write of owners or sources locks the node vertex in the database until the commit, on every branch. So two writes of owners on one node run one after the other, and the second write reuses the set of the first. Decision of 2026-12-08: `Node._update` and `Node.delete` no longer take this lock ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-08").
 - `test_two_first_writes_in_open_transactions_create_one_set` and `test_two_writes_of_one_owner_in_open_transactions_create_one_edge` in `backend/tests/component/core/ownership/test_lineage_sets.py` cover the case of T031.
 - An owner input replaces the whole list (D-5). So a mutation does not read the owners before the save.
 - Pull request 2 needs T021 only if a mutation reads the owners before the save and writes a list that it makes from them.

@@ -1,8 +1,6 @@
 import asyncio
-from typing import Any
 
 import pytest
-from neo4j.exceptions import TransientError
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -15,12 +13,11 @@ from infrahub.core.ownership.fields import NODE_OWNERS_FIELD, owner_list_value
 from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, HolderKind, StoredOwnerState, field_holder
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
-from infrahub.core.query.node import NodeLockQuery
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import GraphCheck, collect_graph_violations, verify_graph
-from infrahub.exceptions import NodeNotFoundError, QueryError
+from infrahub.exceptions import QueryError
 from tests.helpers.ownership import SECONDS_TO_WAIT, USER_ID, read_owners, wait_for_the_other_write
 
 
@@ -426,182 +423,6 @@ async def test_owner_write_on_a_branch_ignores_a_later_node_delete_on_the_defaul
     await _write(db=db, branch=branch, node_id=person.id, holder=NODE_HOLDER, owner_ids=group_ids[:1], at=write_at)
 
     assert await read_owners(db=db, branch=branch, node_id=person.id, holder=NODE_HOLDER) == tuple(group_ids[:1])
-
-
-@pytest.mark.parametrize("on_branch", [False, True], ids=["default-branch", "branch"])
-async def test_owner_writes_of_two_attributes_and_node_delete_in_open_transactions_do_not_deadlock(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, group_ids: list[str], on_branch: bool
-) -> None:
-    branch = await create_branch(db=db, branch_name="two-writes-and-delete") if on_branch else default_branch
-    first_is_written = asyncio.Event()
-
-    async def write_owners() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            for field_name in ("height", "name"):
-                await _write(
-                    db=dbt,
-                    branch=branch,
-                    node_id=person.id,
-                    holder=_holder(default_branch=default_branch, field_name=field_name),
-                    owner_ids=group_ids[:1],
-                )
-                first_is_written.set()
-                # The delete starts while this transaction holds the node and has not written the next attribute.
-                await wait_for_the_other_write(db=db, other=deletion)
-
-    async def delete_node() -> None:
-        await asyncio.wait_for(first_is_written.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=branch, id=person.id, raise_on_error=True)
-            await node.delete(db=dbt)
-
-    # Both writes run to their end, so a failed one leaves no open transaction for the next test.
-    deletion = asyncio.ensure_future(delete_node())
-    results = await asyncio.gather(write_owners(), deletion, return_exceptions=True)
-
-    assert results == [None, None]
-    await verify_graph(db=db, kinds=["TestPerson"])
-
-
-@pytest.mark.parametrize("on_branch", [False, True], ids=["default-branch", "branch"])
-async def test_updates_of_two_nodes_in_reverse_order_in_open_transactions_deadlock(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, on_branch: bool
-) -> None:
-    other = await Node.init(db=db, schema="TestPerson")
-    await other.new(db=db, name="Jane")
-    await other.save(db=db)
-    branch = await create_branch(db=db, branch_name="reverse-order") if on_branch else default_branch
-    first_is_written = asyncio.Event()
-    second_is_written = asyncio.Event()
-
-    async def update(
-        node_ids: tuple[str, str], name: str, is_written: asyncio.Event, other_is_written: asyncio.Event
-    ) -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            first = await NodeManager.get_one(db=dbt, branch=branch, id=node_ids[0], raise_on_error=True)
-            first.name.value = name
-            await first.save(db=dbt)
-            is_written.set()
-            await asyncio.wait_for(other_is_written.wait(), timeout=SECONDS_TO_WAIT)
-            second = await NodeManager.get_one(db=dbt, branch=branch, id=node_ids[1], raise_on_error=True)
-            second.height.value = 180
-            await second.save(db=dbt)
-
-    # Both writes run to their end, so a failed one leaves no open transaction for the next test.
-    results = await asyncio.gather(
-        update((person.id, other.id), "John Doe", first_is_written, second_is_written),
-        update((other.id, person.id), "Jane Doe", second_is_written, first_is_written),
-        return_exceptions=True,
-    )
-
-    errors = [result for result in results if result is not None]
-    assert len(errors) == 1
-    assert isinstance(errors[0], TransientError)
-    assert errors[0].code == "Neo.TransientError.Transaction.DeadlockDetected"
-    await verify_graph(db=db, kinds=["TestPerson"])
-
-
-@pytest.mark.parametrize("on_branch", [False, True], ids=["default-branch", "branch"])
-async def test_node_update_and_node_delete_in_open_transactions_do_not_deadlock(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, on_branch: bool, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    branch = await create_branch(db=db, branch_name="update-and-delete") if on_branch else default_branch
-    attribute_is_written = asyncio.Event()
-
-    async def pause_after_the_attributes(*args: Any, **kwargs: Any) -> None:
-        attribute_is_written.set()
-        # The delete starts while this transaction holds the attribute and has not written the node.
-        await wait_for_the_other_write(db=db, other=deletion)
-
-    monkeypatch.setattr(Node, "_recompute_local_jinja2", pause_after_the_attributes)
-
-    async def update_node() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=branch, id=person.id, raise_on_error=True)
-            node.name.value = "Jane"
-            await node.save(db=dbt)
-
-    async def delete_node() -> None:
-        await asyncio.wait_for(attribute_is_written.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=branch, id=person.id, raise_on_error=True)
-            await node.delete(db=dbt)
-
-    # Both writes run to their end, so a failed one leaves no open transaction for the next test.
-    deletion = asyncio.ensure_future(delete_node())
-    results = await asyncio.gather(update_node(), deletion, return_exceptions=True)
-
-    assert results == [None, None]
-    await verify_graph(db=db, kinds=["TestPerson"])
-
-
-async def test_owner_update_that_waits_for_the_node_lock_replaces_the_owner_written_meanwhile(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, group_ids: list[str]
-) -> None:
-    holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
-    node_is_locked = asyncio.Event()
-
-    async def write_while_the_update_waits() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            lock_query = await NodeLockQuery.init(db=dbt, node=person)
-            await lock_query.execute(db=dbt)
-            node_is_locked.set()
-            await wait_for_the_other_write(db=db, other=update)
-            await _write(db=dbt, branch=default_branch, node_id=person.id, holder=holder, owner_ids=group_ids[:1])
-
-    async def update_owner() -> None:
-        await asyncio.wait_for(node_is_locked.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=default_branch, id=person.id, raise_on_error=True)
-            node.name.owner = group_ids[1]
-            await node.save(db=dbt)
-
-    update = asyncio.ensure_future(update_owner())
-    await asyncio.gather(write_while_the_update_waits(), update)
-
-    assert await read_owners(db=db, branch=default_branch, node_id=person.id, holder=holder) == tuple(group_ids[1:])
-
-
-@pytest.mark.parametrize("change", ["value", "relationship", "delete"])
-async def test_write_that_waits_behind_a_node_delete_fails_and_leaves_a_valid_graph(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, change: str
-) -> None:
-    other_person = await Node.init(db=db, schema="TestPerson")
-    await other_person.new(db=db, name="Jane")
-    await other_person.save(db=db)
-    car = await Node.init(db=db, schema="TestCar")
-    await car.new(db=db, name="volt", owner=other_person)
-    await car.save(db=db)
-    node_is_locked = asyncio.Event()
-
-    async def delete_while_the_update_waits() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            lock_query = await NodeLockQuery.init(db=dbt, node=person)
-            await lock_query.execute(db=dbt)
-            node = await NodeManager.get_one(db=dbt, branch=default_branch, id=person.id, raise_on_error=True)
-            node_is_locked.set()
-            await wait_for_the_other_write(db=db, other=update)
-            await node.delete(db=dbt)
-
-    async def update_node() -> None:
-        await asyncio.wait_for(node_is_locked.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=default_branch, id=person.id, raise_on_error=True)
-            if change == "delete":
-                await node.delete(db=dbt)
-                return
-            if change == "value":
-                node.name.value = "John Doe"
-            else:
-                await node.cars_driven.update(db=dbt, data=[car])
-            await node.save(db=dbt)
-
-    update = asyncio.ensure_future(update_node())
-    results = await asyncio.gather(delete_while_the_update_waits(), update, return_exceptions=True)
-
-    assert results[0] is None
-    assert isinstance(results[1], NodeNotFoundError)
-    await verify_graph(db=db, kinds=["TestPerson", "TestCar"])
 
 
 async def test_attribute_rename_gives_no_set_to_a_node_whose_delete_commits_while_the_rename_waits(
