@@ -47,7 +47,7 @@ if TYPE_CHECKING:
         SchemaChangeApplication,
         SchemaChangeMigration,
         SchemaChangeStep,
-        SchemaChangeValidation,
+        SchemaChangeValidationSummary,
     )
     from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
@@ -301,7 +301,7 @@ class SchemaChangeValidationNodeValue:
 
 
 def _validation_to_graphql(
-    validation: SchemaChangeValidation, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
+    validation: SchemaChangeValidationSummary, failing_node_scope: FailingNodeScope, loaders: SchemaChangeLoaders
 ) -> SchemaChangeValidationNodeValue:
     path = SchemaPath(
         path_type=validation.path_type,

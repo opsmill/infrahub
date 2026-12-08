@@ -29,6 +29,7 @@ from infrahub.core.schema_change.models import (
     SchemaChangeOperation,
     SchemaChangeStep,
     SchemaChangeValidation,
+    SchemaChangeValidationSummary,
     SchemaOperationMigrationLink,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -378,23 +379,17 @@ class SchemaChangeRecordSerializer:
             }
         )
 
-    def validation_from_properties(self, properties: Mapping[str, CypherValue]) -> SchemaChangeValidation:
-        """Build a validation record from the properties of its vertex.
+    def validation_summary_from_properties(
+        self, properties: Mapping[str, CypherValue]
+    ) -> SchemaChangeValidationSummary:
+        """Build a validation record without its failing nodes from the properties of its vertex.
 
         Raises:
-            ValueError: When a property is missing or holds a value of another type, or when the two lists of
-                failing nodes do not have the same length.
+            ValueError: When a property is missing or holds a value of another type.
 
         """
         reader = _PropertyReader(record=SchemaChangeValidation.__name__, properties=properties)
-        failing_node_ids = reader.texts("failing_node_ids")
-        failing_node_details = reader.texts("failing_node_details")
-        if len(failing_node_ids) != len(failing_node_details):
-            raise ValueError(
-                f"The properties failing_node_ids and failing_node_details of a {SchemaChangeValidation.__name__} "
-                "do not have the same length"
-            )
-        return SchemaChangeValidation(
+        return SchemaChangeValidationSummary(
             uuid=reader.text("uuid"),
             position=reader.integer("position"),
             constraint_name=reader.text("constraint_name"),
@@ -405,8 +400,6 @@ class SchemaChangeRecordSerializer:
             result=SchemaChangeValidationResult(reader.text("result")),
             error=reader.optional_text("error"),
             failing_nodes_total=reader.integer("failing_nodes_total"),
-            failing_node_ids=failing_node_ids,
-            failing_node_details=failing_node_details,
             created_at=reader.text("created_at"),
         )
 

@@ -29,6 +29,7 @@ from infrahub.core.schema_change.models import (
     SchemaChangeOperation,
     SchemaChangeStep,
     SchemaChangeValidation,
+    SchemaChangeValidationSummary,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer, StoredLeftOutOperation
@@ -622,6 +623,7 @@ class ValidationCase:
     name: str
     record: SchemaChangeValidation
     properties: dict[str, CypherValue]
+    summary: SchemaChangeValidationSummary
 
 
 VALIDATION_PROPERTIES: dict[str, CypherValue] = {
@@ -634,6 +636,7 @@ VALIDATION_PROPERTIES: dict[str, CypherValue] = {
     "property_name": "optional",
     "created_at": CREATED_AT,
 }
+FAILING_NODE_PROPERTIES = ("failing_node_ids", "failing_node_details")
 
 VALIDATION_CASES = [
     ValidationCase(
@@ -659,6 +662,18 @@ VALIDATION_CASES = [
             "failing_node_ids": [],
             "failing_node_details": [],
         },
+        summary=SchemaChangeValidationSummary(
+            uuid=UUID,
+            position=2,
+            constraint_name="attribute.optional.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="TestCar",
+            field_name="color",
+            property_name="optional",
+            result=SchemaChangeValidationResult.PASSED,
+            failing_nodes_total=0,
+            created_at=CREATED_AT,
+        ),
     ),
     ValidationCase(
         name="failed_validation_with_more_failing_nodes_than_stored_and_an_empty_detail",
@@ -683,6 +698,18 @@ VALIDATION_CASES = [
             "failing_node_ids": [FIRST_FAILING_NODE_ID, SECOND_FAILING_NODE_ID],
             "failing_node_details": ["The attribute color has no value", ""],
         },
+        summary=SchemaChangeValidationSummary(
+            uuid=UUID,
+            position=2,
+            constraint_name="attribute.optional.update",
+            path_type=SchemaPathType.ATTRIBUTE,
+            schema_kind="TestCar",
+            field_name="color",
+            property_name="optional",
+            result=SchemaChangeValidationResult.FAILED,
+            failing_nodes_total=3,
+            created_at=CREATED_AT,
+        ),
     ),
     ValidationCase(
         name="validation_that_could_not_run_with_the_text_null_as_error",
@@ -712,35 +739,42 @@ VALIDATION_CASES = [
             "failing_node_details": [],
             "created_at": CREATED_AT,
         },
+        summary=SchemaChangeValidationSummary(
+            uuid=UUID,
+            position=0,
+            constraint_name="node.uniqueness_constraints.update",
+            path_type=SchemaPathType.NODE,
+            schema_kind="TestCar",
+            result=SchemaChangeValidationResult.ERROR,
+            error="NULL",
+            failing_nodes_total=0,
+            created_at=CREATED_AT,
+        ),
     ),
 ]
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in VALIDATION_CASES])
-def test_validation_round_trips_through_its_properties(test_case: ValidationCase) -> None:
+def test_validation_is_stored_as_its_properties(test_case: ValidationCase) -> None:
     serializer = SchemaChangeRecordSerializer()
 
     assert serializer.validation_to_properties(record=test_case.record) == test_case.properties
-    assert serializer.validation_from_properties(properties=test_case.properties) == test_case.record
 
 
-def test_validation_whose_failing_node_lists_differ_in_length_raises() -> None:
-    properties: dict[str, CypherValue] = {
-        **VALIDATION_PROPERTIES,
-        "result": "failed",
-        "failing_nodes_total": 2,
-        "failing_node_ids": [FIRST_FAILING_NODE_ID, SECOND_FAILING_NODE_ID],
-        "failing_node_details": ["The attribute color has no value"],
-    }
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in VALIDATION_CASES])
+def test_validation_summary_is_read_from_the_properties_without_the_failing_nodes(test_case: ValidationCase) -> None:
+    properties = {key: value for key, value in test_case.properties.items() if key not in FAILING_NODE_PROPERTIES}
 
-    with pytest.raises(
-        ValueError,
-        match=(
-            r"^The properties failing_node_ids and failing_node_details of a SchemaChangeValidation "
-            r"do not have the same length$"
-        ),
-    ):
-        SchemaChangeRecordSerializer().validation_from_properties(properties=properties)
+    summary = SchemaChangeRecordSerializer().validation_summary_from_properties(properties=properties)
+
+    assert summary == test_case.summary
+
+
+def test_validation_summary_without_its_total_of_failing_nodes_raises() -> None:
+    properties: dict[str, CypherValue] = {**VALIDATION_PROPERTIES, "result": "failed"}
+
+    with pytest.raises(ValueError, match=r"^The property failing_nodes_total of a SchemaChangeValidation is not set$"):
+        SchemaChangeRecordSerializer().validation_summary_from_properties(properties=properties)
 
 
 @dataclass(frozen=True)

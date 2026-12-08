@@ -990,7 +990,7 @@ async def merges_with_validations(db: InfrahubDatabase, empty_database_scope_cla
 
 def _describe_validations(
     page: SchemaChangeValidationPage,
-) -> tuple[int, list[tuple[int, str | None, str, str | None, int, tuple[str, ...], tuple[str, ...]]]]:
+) -> tuple[int, list[tuple[int, str | None, str, str | None, int]]]:
     return page.count, [
         (
             validation.position,
@@ -998,8 +998,6 @@ def _describe_validations(
             validation.result.value,
             validation.error,
             validation.failing_nodes_total,
-            validation.failing_node_ids,
-            validation.failing_node_details,
         )
         for validation in page.validations
     ]
@@ -1018,11 +1016,11 @@ class TestSchemaChangeValidationReader:
         pages_past_the_end = await reader.list_validations(step_ids=step_ids, limit=2, offset=3)
 
         assert {key: _describe_validations(page) for key, page in first_pages.items()} == {
-            first_step.id: (3, [(0, "color", "failed", None, 5, (), ()), (1, "name", "passed", None, 0, (), ())]),
+            first_step.id: (3, [(0, "color", "failed", None, 5), (1, "name", "passed", None, 0)]),
             second_step.id: (0, []),
         }
         assert {key: _describe_validations(page) for key, page in second_pages.items()} == {
-            first_step.id: (3, [(2, "height", "error", VALIDATION_ERROR, 0, (), ())]),
+            first_step.id: (3, [(2, "height", "error", VALIDATION_ERROR, 0)]),
             second_step.id: (0, []),
         }
         assert {key: _describe_validations(page) for key, page in pages_past_the_end.items()} == {
@@ -1053,15 +1051,15 @@ class TestSchemaChangeValidationReader:
             merge.id: (
                 4,
                 [
-                    (0, "final_0", "passed", None, 0, (), ()),
-                    (1, "final_1", "failed", None, 1, (), ()),
-                    (2, "final_2", "error", VALIDATION_ERROR, 0, (), ()),
+                    (0, "final_0", "passed", None, 0),
+                    (1, "final_1", "failed", None, 1),
+                    (2, "final_2", "error", VALIDATION_ERROR, 0),
                 ],
             ),
-            other_merge.id: (1, [(0, "other_final_0", "failed", None, 1, (), ())]),
+            other_merge.id: (1, [(0, "other_final_0", "failed", None, 1)]),
         }
         assert {key: _describe_validations(page) for key, page in second_pages.items()} == {
-            merge.id: (4, [(3, "final_3", "passed", None, 0, (), ())]),
+            merge.id: (4, [(3, "final_3", "passed", None, 0)]),
             other_merge.id: (1, []),
         }
         assert [validation.uuid for validation in first_pages[merge.id].validations] == merge.final_validation_ids[:3]

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
         SchemaChangeApplication,
         SchemaChangeMigration,
         SchemaChangeStep,
-        SchemaChangeValidation,
+        SchemaChangeValidationSummary,
         SchemaOperationMigrationLink,
     )
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -267,8 +267,8 @@ class SchemaChangeMigrationPageQuery(RecordPageQuery):
 class SchemaChangeStepValidationPageQuery(RecordPageQuery):
     """Return one page of the validation records of each step of a set, in the order of position.
 
-    The records are returned with their total of failing nodes and without their failing nodes, so that a page
-    does not read the stored IDs and details of every record.
+    The records are returned with their total of failing nodes and without the properties that store their failing
+    nodes, so that a page does not read the stored IDs and details of every record.
     """
 
     name = "schema-change-step-validation-page"
@@ -285,7 +285,10 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
             ORDER BY record.position, record.uuid
             SKIP $page_offset
             LIMIT $page_limit
-            RETURN collect(record {.*, failing_node_ids: [], failing_node_details: []}) AS records
+            RETURN collect(record {
+                .uuid, .position, .constraint_name, .path_type, .schema_kind, .field_name, .property_name, .result,
+                .error, .failing_nodes_total, .created_at
+            }) AS records
         }
         RETURN step.uuid AS parent_id, count, records
         """
@@ -294,8 +297,8 @@ class SchemaChangeStepValidationPageQuery(RecordPageQuery):
 class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
     """Return one page of the validation records that hang from each application of a set, in the order of position.
 
-    The records are returned with their total of failing nodes and without their failing nodes, so that a page
-    does not read the stored IDs and details of every record.
+    The records are returned with their total of failing nodes and without the properties that store their failing
+    nodes, so that a page does not read the stored IDs and details of every record.
     """
 
     name = "schema-change-application-validation-page"
@@ -312,7 +315,10 @@ class SchemaChangeApplicationValidationPageQuery(RecordPageQuery):
             ORDER BY record.position, record.uuid
             SKIP $page_offset
             LIMIT $page_limit
-            RETURN collect(record {.*, failing_node_ids: [], failing_node_details: []}) AS records
+            RETURN collect(record {
+                .uuid, .position, .constraint_name, .path_type, .schema_kind, .field_name, .property_name, .result,
+                .error, .failing_nodes_total, .created_at
+            }) AS records
         }
         RETURN application.uuid AS parent_id, count, records
         """
@@ -538,8 +544,8 @@ class SchemaChangeValidationPage:
     count: int
     """The number of validation records of the step or of the application, on all pages."""
 
-    validations: list[SchemaChangeValidation]
-    """Each record holds its total of failing nodes and no failing node; the failing nodes are read apart."""
+    validations: list[SchemaChangeValidationSummary]
+    """The failing nodes of each record are read apart."""
 
 
 @dataclass(frozen=True)
@@ -719,7 +725,8 @@ class SchemaChangeHistoryReader:
             row.parent_id: SchemaChangeValidationPage(
                 count=row.count,
                 validations=[
-                    self.serializer.validation_from_properties(properties=properties) for properties in row.records
+                    self.serializer.validation_summary_from_properties(properties=properties)
+                    for properties in row.records
                 ],
             )
             for row in query.get_data()

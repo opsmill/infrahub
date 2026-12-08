@@ -157,6 +157,26 @@ class SchemaChangeValidation:
 
 
 @dataclass(frozen=True)
+class SchemaChangeValidationSummary:
+    """A validation record without its failing nodes, as a page of validation records returns it."""
+
+    uuid: str
+    position: int
+    constraint_name: str
+    path_type: SchemaPathType
+    schema_kind: str
+    result: SchemaChangeValidationResult
+    failing_nodes_total: int
+    """The number of distinct failing nodes, which can be higher than the number of stored IDs."""
+
+    created_at: str
+    field_name: str | None = None
+    property_name: str | None = None
+    error: str | None = None
+    """Set when the validation could not run."""
+
+
+@dataclass(frozen=True)
 class SchemaChangeImpact:
     """What one or more schema changes would run on a branch, calculated without applying them."""
 
