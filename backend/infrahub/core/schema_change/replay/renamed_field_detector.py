@@ -72,8 +72,8 @@ class RenamedFieldChangeDetector:
         """Return one refusal for each renamed field whose value the other side changed.
 
         The fields that the default branch renamed come first, then those that the branch renamed, each in the order of
-        their kind and name. A node whose vertex the branch added, because it created the node or changed its kind, is
-        not counted for a field that the default branch renamed. The diff is not read when no side renamed a field.
+        their kind and name. A node that the branch created is not counted for a field that the default branch
+        renamed. The diff is not read when no side renamed a field.
         """
         renamed_on_default_branch = self._renames(steps=plan.default_on_branch, as_applied=True)
         renamed_on_branch = self._renames(steps=plan.branch_on_default, as_applied=False)
@@ -95,16 +95,16 @@ class RenamedFieldChangeDetector:
             )
             for rename in renamed_on_default_branch
         ]
-        # The default branch's step renames the field on each vertex that the branch added, after the graph merge.
-        added_nodes: set[str] = set()
+        # The diff lists every field of a node that the branch created as changed, and the merge loses no value of it.
+        created_nodes: set[str] = set()
         if any(changed_nodes):
-            added_nodes = set(
-                await self.diff_reader.get_added_node_uuids(diff_branch_name=branch.name, tracking_id=tracking_id)
+            created_nodes = set(
+                await self.diff_reader.get_created_node_uuids(diff_branch_name=branch.name, tracking_id=tracking_id)
             )
         refusals = [
-            self._refusal(rename=rename, renamed_by=ConflictSide.DEFAULT_BRANCH, node_ids=node_ids - added_nodes)
+            self._refusal(rename=rename, renamed_by=ConflictSide.DEFAULT_BRANCH, node_ids=node_ids - created_nodes)
             for rename, node_ids in zip(renamed_on_default_branch, changed_nodes, strict=True)
-            if node_ids - added_nodes
+            if node_ids - created_nodes
         ]
         if not renamed_on_branch:
             return refusals
