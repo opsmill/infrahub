@@ -12,11 +12,13 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 |-------|---------|-------------------|
 | `OPEN` | Active, writable | All |
 | `NEED_REBASE` | Behind main; must rebase before changes | `BranchRebase`, `BranchDelete`, `BranchCreate`, `ProposedChangeCreate` |
-| `NEED_UPGRADE_REBASE` | Schema version behind | `BranchDelete` |
+| `NEED_UPGRADE_REBASE` | Graph version older than `GRAPH_VERSION`, set by an upgrade | All, except `BranchMerge` and the merge of a proposed change |
 | `DELETING` | Deletion in progress (internal) | None |
-| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
-| `MERGE_FAILED` | A merge died (worker killed mid-merge); branch and default branch stay write-blocked until recovery | `BranchCreate`, `BranchDelete` (of uninvolved branches) |
+| `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate` (unless the merge applies schema changes), `BranchDelete` (of uninvolved branches) |
+| `MERGE_FAILED` | A merge died (worker killed mid-merge); branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches) |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
+
+`NEED_UPGRADE_REBASE` is not checked by `BranchStatusChecker` or the middleware, so writes are allowed. The `BranchMerge` mutation refuses it (`Cannot merge branch '<name>' with status 'NEED_UPGRADE_REBASE'`), the update of a proposed change to `MERGED` refuses it (`The branch must be upgraded and rebased prior to merging the proposed change`), and the merge flow skips a branch that is not `OPEN`.
 
 `MERGED` is terminal — there is no transition back to `OPEN`. `MERGING` is transient: it becomes `MERGED` on success, reverts to `OPEN` if the merge rolls back, or is flipped to `MERGE_FAILED` if the merge worker dies. `MERGE_FAILED` is cleared only by recovery (it returns the branch to `OPEN`).
 
@@ -46,16 +48,25 @@ await checker.check(branch)               # runs all three checks
 
 Call `check()` when all statuses must be blocked (e.g., REST endpoints). Call individual methods when one status needs a carve-out (e.g., ProposedChangeCreate is allowed on NEED_REBASE but not MERGED).
 
+`check_branch_creation(branch_name)` is the check of a branch creation, described under [Branch creation during a merge](#branch-creation-during-a-merge).
+
 ## Write protection during merge
 
 `backend/infrahub/core/merge/write_blocker.py`
 
 While a merge runs, writes are blocked on two branches: the **source branch** (it is heading to `MERGED`) and the **default branch** (the merge target — the block is transient and lifts when the merge completes). Other branches stay writable.
 
-The gate is driven by `MergeWriteBlocker`, which manages the shared `merge:protected` cache key with value `"{branch}::{state}"` (`MergeProtectionState.MERGING` or `MERGE_FAILED`). The merge flow in `backend/infrahub/core/branch/tasks.py` sets the key before any graph write and deletes it when the merge completes or rolls back. Every worker sees the same state with a single cache lookup per top-level mutation.
+The gate is driven by `MergeWriteBlocker`, which manages the shared `merge:protected` cache key with value `"{branch}::{state}"` (`MergeProtectionState.MERGING` or `MERGE_FAILED`). The merge sets the key before any graph write (`MergeStartGate.block_writes`) and deletes it when the merge completes or rolls back. Every worker sees the same state with a single cache lookup per top-level mutation.
+
+The value is `"{branch}::{state}"` or `"{branch}::{state}::{flag}"`, where the flag is `schema_changes` or `no_schema_change`: `MergeStartGate` sets it from `MergeSchemaPlanBuilder.applies_schema_changes`, which is true when the branch, or the default branch after the branch's `branched_from`, holds an applied schema change. The failure detection and the reconciliation of the key write it without a flag.
 
 `check_merging_status()` reads the key and raises when the write target is the merging branch or the default branch. The key's state decides which error: a `MERGING` key raises the transient, retryable `MergeInProgressError` (code `MERGE_IN_PROGRESS`), while a `MERGE_FAILED` key raises the durable `MergeRecoveryRequiredError` (code `MERGE_RECOVERY_REQUIRED`, HTTP 423) whose message directs an administrator to run `infrahub recover`. `MergeRecoveryRequiredError` is a sibling of `MergeInProgressError`, not a subclass, so the error-catalogue resolver cannot collapse it onto the retryable code. If the cache is unreachable, it falls back to the durable branch status in the database (`_check_merging_status_from_db`), so a cache outage only blocks writes when a merge is genuinely in progress or failed.
 
+## Branch creation during a merge
+
+`BranchCreate` is in the middleware's allowlist during a merge, but `BranchStatusChecker.check_branch_creation` refuses it while the merge protection is set, unless its flag says that the merge applies no schema change. A `MERGE_FAILED` key, and a key without a flag, refuse it, because they do not say whether the merge applies schema changes. The refusal is `MergeInProgressError` for a merge in progress and `MergeRecoveryRequiredError` for a failed merge. When the cache lookup fails, it reads the durable statuses and refuses while a branch is `MERGING` or `MERGE_FAILED`.
+
+The mutation checks before it submits the workflow, and `BranchCreator.create` checks again under the distributed shared lock `merge_branch_create` (`MERGE_BRANCH_CREATE_LOCK_NAME`), which it holds in shared mode until the branch is written. `MergeStartGate` takes that lock in exclusive mode while it sets the protection, so no merge sets its protection between the check of a creation and its write of the branch, and creations do not wait for each other.
 
 ## Enforcement Points
 
@@ -79,7 +90,8 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 
 | File | Mutation | Check |
 |------|----------|-------|
-| `graphql/mutations/branch.py` | `BranchMerge` | Rejects `MERGED` source; rejects new merges/rebases while any merge is in progress |
+| `graphql/mutations/branch.py` | `BranchMerge` | Rejects a `NEED_UPGRADE_REBASE`, `MERGED` or `MERGING` source; rejects new merges/rebases while any merge is in progress |
+| `graphql/mutations/branch.py` | `BranchCreate` | `check_branch_creation`, before the workflow is submitted |
 | `graphql/mutations/branch.py` | `BranchDelete` | Rejects deleting a `MERGE_FAILED` branch until recovery, enforced against the branch's durable status in the database so it holds regardless of which branch the request targets and even after the volatile write-protection cache key has been dropped; also rejects deleting the branch currently being merged |
 | `graphql/mutations/proposed_change.py` | `ProposedChangeCreate` | Rejects `MERGED` source branch |
 
@@ -93,15 +105,23 @@ Some mutations need explicit status checks beyond the middleware for richer erro
 
 Exception: Branch delete is handled by the middleware allowlist, not by the permission system, so the permission report does not auto-deny delete on Branch objects.
 
-## Status Transition in merge_branch()
+## Status Transition in the merge
 
-`backend/infrahub/core/branch/tasks.py`
+`backend/infrahub/core/merge/orchestrator.py`
 
-Setting `MERGED` is the point of no return of the merge flow. It comes only after the graph merge, schema updates and migrations succeed. If any of them fails, the merge rolls back and the branch remains `OPEN`. Diff finalization runs next and only logs a failure, so the branch still becomes `MERGED`. The repository merge runs after `MERGED`, as a follow-up, so a Git merge that fails leaves the branch merged in Infrahub and not in Git: see [Git Integration](git-integration.md#two-checks-keep-a-merge-on-the-commits-the-graph-imported).
+Setting `MERGED` is the point of no return of the merge flow. It comes only after the graph merge, the steps of the schema changes, their final check and the copies of the schema changes on the default branch succeed ([Schema Changes at Merge](schema-change-merge.md)). If any of them fails, the merge rolls back and, when the rollback completes, the branch returns to `OPEN`. Diff finalization runs next and only logs a failure, so the branch still becomes `MERGED`. The repository merge runs after `MERGED`, as a follow-up, so a Git merge that fails leaves the branch merged in Infrahub and not in Git: see [Git Integration](git-integration.md#two-checks-keep-a-merge-on-the-commits-the-graph-imported).
 
 After setting `MERGED`, the flow triggers `BRANCH_CANCEL_PROPOSED_CHANGES` to cancel any open proposed changes that reference the merged branch as their source.
 
-A merge that cannot go ahead for a reason the user can clear raises a `ValidationError` subclass registered with `@suppress_traceback_in_logs` (`backend/infrahub/log.py`): `MergeRefusedError`, `MergeRepositoryImportError`, `RepositoryNotSynchronizedError`, `RepositoryCredentialsRefusedError`, `MergeConflictsUnresolvedError` and `MergeConstraintsViolatedError`. The task log then shows the refusal message in the `Finished in state Failed(...)` line, with no traceback. The first four are raised before the merge start is recorded, so the branch stays `OPEN`. The conflict and constraint refusals come from the graph merge, after the branch is set to `MERGING`; the rollback returns it to `OPEN`. The filter matches the exact type, so a new refusal needs a registered type of its own, or raises `MergeRefusedError`; a plain `ValidationError` keeps its traceback. A merge refused because the merge of another branch failed and needs recovery raises `MergeRecoveryRequiredError`, which is not registered, so its traceback stays in the log. The proposed change merge returns the message of each refusal as its failed state, except a constraint refusal, which it records as a failed Schema Integrity check.
+A merge that cannot go ahead for a reason the user can clear raises a `ValidationError` subclass registered with `@suppress_traceback_in_logs` (`backend/infrahub/log.py`): `MergeRefusedError`, `MergeSchemaChangesRefusedError`, `MergeRepositoryImportError`, `RepositoryNotSynchronizedError`, `RepositoryCredentialsRefusedError`, `MergeConflictsUnresolvedError` and `MergeConstraintsViolatedError`. The task log then shows the refusal message in the `Finished in state Failed(...)` line, with no traceback.
+
+- Raised before the merge start is recorded, so the branch stays `OPEN`: the repository refusals, and the `MergeRefusedError` of a merge started while another merge holds the write protection.
+- Raised by the checks of the graph merge, after the branch is set to `MERGING`; the rollback returns it to `OPEN`:
+  - `MergeSchemaChangesRefusedError`, a `MergeRefusedError` subclass, when the schema changes of the branch refuse the merge;
+  - the conflict refusal of the diff: for a merge without a proposed change, `MergeRefusedError` (`Branch <name> contains conflicts with the default branch. ...`) for any conflict, resolved or not; for the merge of a proposed change, `MergeConflictsUnresolvedError` for a conflict without a selected branch or that cannot be resolved. It runs after the plan of the schema changes, so a refused plan gives its own error first;
+  - `MergeConstraintsViolatedError`.
+
+The filter matches the exact type, so a new refusal needs a registered type of its own, or raises `MergeRefusedError`; a plain `ValidationError` keeps its traceback. A merge refused because the merge of another branch failed and needs recovery raises `MergeRecoveryRequiredError`, which is not registered, so its traceback stays in the log. The proposed change merge returns the message of each refusal as its failed state, except a constraint refusal, which it records as a failed Schema Integrity check.
 
 ## Adding a New Status Check
 
