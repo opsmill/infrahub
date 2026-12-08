@@ -108,7 +108,7 @@ RENAMED_FIELD_REFUSAL = (
 )
 RENAMED_KIND_NODE_REFUSAL = (
     "The branch renamed the kind 'TestingTag' to 'TestingLabel', and the default branch deleted, added an attribute "
-    "to, removed an attribute from or changed the peers of 1 node of that kind "
+    "to or changed the peers of 1 node of that kind "
     "(18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d). Make the branch's changes again on a new branch without the rename."
 )
 FAILED_VALIDATION_REFUSAL = (

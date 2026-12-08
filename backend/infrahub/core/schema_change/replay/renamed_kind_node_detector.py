@@ -39,8 +39,10 @@ class RenamedKindNodeChangeDetector:
 
     The merge moves a node of a renamed kind to a new vertex of the node, and the changes that the other side made to
     the node's old vertex stay there. A new value of an attribute changes only the attribute, which both vertices
-    share, so it is not counted. When the default branch renamed the kind, only an attribute that the branch added is
-    counted, because the merge carries the branch's other changes of the node to its new vertex.
+    share, so it is not counted, nor is an attribute that the default branch removed, because only a schema change
+    removes one and the merge replays it on the new vertex. When the default branch renamed the kind, only an attribute
+    that the branch added is counted, because the merge carries the branch's other changes of the node to its new
+    vertex.
     """
 
     def __init__(
@@ -126,8 +128,7 @@ class RenamedKindNodeChangeDetector:
             case ConflictSide.BRANCH:
                 message = (
                     f"The branch renamed the kind '{kind}' to '{new_name}', and the default branch deleted, added an "
-                    f"attribute to, removed an attribute from or changed the peers of {nodes}. "
-                    f"{WITHOUT_THE_RENAME_ADVICE}"
+                    f"attribute to or changed the peers of {nodes}. {WITHOUT_THE_RENAME_ADVICE}"
                 )
         return RenamedKindNodeRefusal(
             kind=kind,

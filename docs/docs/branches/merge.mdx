@@ -71,10 +71,10 @@ The message names the attribute or relationship, the number of objects, and the 
 
 When one branch renamed a kind, the merge moves each object of that kind to the new kind. Some changes that the other branch made after the branch was created, to an object that existed when the branch was created, would then be lost or wrong. Infrahub refuses the merge before it writes, in two cases:
 
-- The branch renamed the kind, and the default branch deleted the object, added an attribute to it, removed an attribute from it, or added or removed one of its peers. The message tells you to make the branch's changes again on a new branch without the rename.
+- The branch renamed the kind, and the default branch deleted the object, added an attribute to it, or added or removed one of its peers. The message tells you to make the branch's changes again on a new branch without the rename.
 - The default branch renamed the kind, and the branch added an attribute to the object, for example by adding an attribute to the kind. The message tells you to make the branch's changes again on a new branch created after the rename.
 
-A new value of an attribute that the kind had when the branch was created does not refuse the merge, whichever branch set it. The message names the kind, its new name, the number of objects, and the IDs of the first 10 of them.
+A new value of an attribute that the kind had when the branch was created does not refuse the merge, whichever branch set it. Nor does an attribute that the default branch removed from the kind: the merge removes it from the objects of the new kind too. The message names the kind, its new name, the number of objects, and the IDs of the first 10 of them.
 
 ### Objects that do not comply with a schema change of the branch
 

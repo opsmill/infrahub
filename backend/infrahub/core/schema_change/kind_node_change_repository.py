@@ -8,13 +8,22 @@ from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
-_NODE_EDGE_TYPES = (DatabaseEdgeType.IS_PART_OF, DatabaseEdgeType.HAS_ATTRIBUTE, DatabaseEdgeType.IS_RELATED)
-"""The edges of a node vertex; a new value of an attribute changes the attribute's vertex, not the node's."""
+_CHANGED_NODE_EDGES: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]] = {
+    DatabaseEdgeType.IS_PART_OF: (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
+    DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,),
+    DatabaseEdgeType.IS_RELATED: (RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
+}
+"""The edges of a node vertex that count, with their statuses; a removed attribute does not count, because only a schema
+change removes one and the merge replays that change on the node's new vertex."""
+
+_ADDED_ATTRIBUTE_EDGES: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]] = {
+    DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,),
+}
 
 
 @dataclass(frozen=True)
@@ -31,8 +40,8 @@ class KindNodeChanges:
 class KindNodeChangesQuery(Query):
     """Return, by kind, the nodes that were on the default branch at `branched_from` and that one branch then changed.
 
-    A node counts when its vertex of that kind has an edge of `edge_types` and `statuses` that `changed_on` wrote,
-    after `changed_after` when it is given.
+    A node counts when its vertex of that kind has an edge that `changed_on` wrote, after `changed_after` when it is
+    given, whose type is a key of `edge_statuses` and whose status is one of that key's statuses.
     """
 
     name = "schema-change-kind-node-changes"
@@ -48,8 +57,7 @@ class KindNodeChangesQuery(Query):
         branched_from: Timestamp,
         changed_on: str,
         changed_after: Timestamp | None,
-        edge_types: Sequence[DatabaseEdgeType],
-        statuses: Sequence[RelationshipStatus],
+        edge_statuses: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]],
         max_listed: int,
         **kwargs: Any,
     ) -> None:
@@ -60,8 +68,9 @@ class KindNodeChangesQuery(Query):
             "branched_from": branched_from.to_string(),
             "changed_on": changed_on,
             "changed_after": changed_after.to_string() if changed_after is not None else None,
-            "edge_types": [edge_type.value for edge_type in edge_types],
-            "statuses": [status.value for status in statuses],
+            "edge_statuses": {
+                edge_type.value: [status.value for status in statuses] for edge_type, statuses in edge_statuses.items()
+            },
             "active": RelationshipStatus.ACTIVE.value,
             "max_listed": max_listed,
         }
@@ -75,7 +84,7 @@ class KindNodeChangesQuery(Query):
         }
         AND EXISTS {
             MATCH (n)-[e:IS_PART_OF|HAS_ATTRIBUTE|IS_RELATED]-()
-            WHERE e.branch = $changed_on AND type(e) IN $edge_types AND e.status IN $statuses
+            WHERE e.branch = $changed_on AND e.status IN $edge_statuses[type(e)]
             AND ($changed_after IS NULL OR e.from > $changed_after)
         }
         WITH DISTINCT n.kind AS kind, n.uuid AS node_id
@@ -105,14 +114,13 @@ class KindNodeChangeRepository:
     async def get_nodes_changed_on_default_branch(
         self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
     ) -> list[KindNodeChanges]:
-        """Return the nodes that the default branch deleted, or whose attributes or peers it added or removed, after `branched_from`."""
+        """Return the nodes that the default branch deleted, gave an attribute, or whose peers it added or removed, after `branched_from`."""
         return await self._read(
             kinds=kinds,
             branched_from=branched_from,
             changed_on=self.default_branch,
             changed_after=branched_from,
-            edge_types=_NODE_EDGE_TYPES,
-            statuses=(RelationshipStatus.ACTIVE, RelationshipStatus.DELETED),
+            edge_statuses=_CHANGED_NODE_EDGES,
             max_listed=max_listed,
         )
 
@@ -125,8 +133,7 @@ class KindNodeChangeRepository:
             branched_from=branched_from,
             changed_on=branch,
             changed_after=None,
-            edge_types=(DatabaseEdgeType.HAS_ATTRIBUTE,),
-            statuses=(RelationshipStatus.ACTIVE,),
+            edge_statuses=_ADDED_ATTRIBUTE_EDGES,
             max_listed=max_listed,
         )
 
@@ -137,8 +144,7 @@ class KindNodeChangeRepository:
         branched_from: Timestamp,
         changed_on: str,
         changed_after: Timestamp | None,
-        edge_types: Sequence[DatabaseEdgeType],
-        statuses: Sequence[RelationshipStatus],
+        edge_statuses: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]],
         max_listed: int,
     ) -> list[KindNodeChanges]:
         if not kinds:
@@ -149,8 +155,7 @@ class KindNodeChangeRepository:
             branched_from=branched_from,
             changed_on=changed_on,
             changed_after=changed_after,
-            edge_types=edge_types,
-            statuses=statuses,
+            edge_statuses=edge_statuses,
             max_listed=max_listed,
         )
         await query.execute(db=self.db)

@@ -16,6 +16,7 @@ from infrahub.core.schema_change.factory import build_merge_application_reposito
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeSchemaChangesRefusedError
 from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.db_validation import active_value_labels
 from tests.node_creation import create_and_save
 
 from .helpers import SCHEMA_VERTEX_KINDS, merge_with_the_components_of_a_merge, store_default_branch_schema
@@ -150,6 +151,10 @@ async def _add_parts(db: InfrahubDatabase, branch: Branch, data: TagData) -> Non
     await tag.save(db=db)
 
 
+async def _remove_color(db: InfrahubDatabase, branch: Branch, data: TagData) -> None:
+    await load_schema_file(db=db, branch=branch, schema_file=_tag_file([NAME, {**COLOR, "state": "absent"}], [OWNERS]))
+
+
 async def _delete_tag(db: InfrahubDatabase, branch: Branch, data: TagData) -> None:
     tag = await NodeManager.get_one(db=db, branch=branch, id=data.tag_id, raise_on_error=True)
     await tag.delete(db=db)
@@ -165,7 +170,7 @@ type Change = Callable[[InfrahubDatabase, Branch, TagData], Awaitable[None]]
 
 BRANCH_RENAMED_TEXT = (
     "The branch renamed the kind 'TestingTag' to 'TestingLabel', and the default branch deleted, added an attribute "
-    "to, removed an attribute from or changed the peers of 1 node of that kind ({tag_id}). Make the branch's changes "
+    "to or changed the peers of 1 node of that kind ({tag_id}). Make the branch's changes "
     "again on a new branch without the rename."
 )
 DEFAULT_BRANCH_RENAMED_TEXT = (
@@ -246,15 +251,27 @@ MERGED_CASES = [
 
 
 async def _prepare(
-    db: InfrahubDatabase, default_branch: Branch, *, default_branch_renames: bool, change: Change
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    *,
+    default_branch_renames: bool,
+    change: Change,
+    tag_color: str | None = None,
 ) -> tuple[Branch, TagData]:
-    """Create the tag and the branch, then rename the kind on one side and make the change on the other side."""
+    """Create the tag and the branch, then rename the kind on one side and make the change on the other side.
+
+    Args:
+        tag_color: When given, the tag kind has the attribute `color` and the tag has this value before the branch.
+
+    """
     await store_default_branch_schema(db=db, default_branch=default_branch)
-    await load_schema_file(db=db, branch=default_branch, schema_file=_tag_file([NAME], [OWNERS]))
+    attributes = [NAME] if tag_color is None else [NAME, COLOR]
+    await load_schema_file(db=db, branch=default_branch, schema_file=_tag_file(attributes, [OWNERS]))
     owner_one = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="owner-one")
     owner_two = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="owner-two")
     part = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="part-one")
-    tag = await create_and_save(db=db, branch=default_branch, schema=TAG, name="tag-one", owners=[owner_one])
+    color = {} if tag_color is None else {"color": tag_color}
+    tag = await create_and_save(db=db, branch=default_branch, schema=TAG, name="tag-one", owners=[owner_one], **color)
     data = TagData(tag_id=tag.id, owner_one_id=owner_one.id, owner_two_id=owner_two.id, part_id=part.id)
     branch = await create_branch(branch_name=BRANCH_NAME, db=db)
     renaming, changing = (default_branch, branch) if default_branch_renames else (branch, default_branch)
@@ -318,4 +335,33 @@ async def test_merge_keeps_the_change(
         name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     )
     assert await _read_tag(db=db, branch=default_branch, tag_id=data.tag_id) == case.expected_tag(data)
+    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *SCHEMA_VERTEX_KINDS])
+
+
+async def test_merge_keeps_an_attribute_that_the_default_branch_removed_off_the_nodes_of_the_kind_that_the_branch_renamed(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    branch, data = await _prepare(
+        db=db, default_branch=default_branch, default_branch_renames=False, change=_remove_color, tag_color="blue"
+    )
+
+    await merge_with_the_components_of_a_merge(
+        db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider, user_id=USER_ID
+    )
+
+    registry.schema.set_schema_branch(
+        name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+    )
+    assert await _read_tag(db=db, branch=default_branch, tag_id=data.tag_id) == {
+        "kind": LABEL,
+        "name": "tag-one",
+        "owners": [data.owner_one_id],
+    }
+    assert (
+        await active_value_labels(db=db, node_id=data.tag_id, attribute_name="color", branch_name=default_branch.name)
+        == []
+    )
     await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *SCHEMA_VERTEX_KINDS])

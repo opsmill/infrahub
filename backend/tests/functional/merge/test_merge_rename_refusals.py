@@ -418,7 +418,7 @@ class TestMergeRefusals(TestInfrahubApp):
 
         expected = (
             "The branch renamed the kind 'TestingTag' to 'TestingMarker', and the default branch deleted, added an "
-            "attribute to, removed an attribute from or changed the peers of 1 node of that kind "
+            "attribute to or changed the peers of 1 node of that kind "
             f"({tag_id}). Make the branch's changes again on a new branch without the rename."
         )
         assert [error["message"] for error in refusal.value.errors] == [expected]

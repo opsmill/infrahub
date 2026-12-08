@@ -106,7 +106,7 @@ async def test_nodes_that_the_default_branch_changed_of_a_kind_that_the_branch_r
 
     assert [refusal.message for refusal in refusals] == [
         "The branch renamed the kind 'TestingTag' to 'TestingLabel', and the default branch deleted, added an attribute "
-        "to, removed an attribute from or changed the peers of 11 nodes of that kind (the first 10: "
+        "to or changed the peers of 11 nodes of that kind (the first 10: "
         "18a2cd60-0001-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0002-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0003-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0004-4a6b-9c3d-2e4f6a8b0c1d, "
         "18a2cd60-0005-4a6b-9c3d-2e4f6a8b0c1d, 18a2cd60-0006-4a6b-9c3d-2e4f6a8b0c1d, "

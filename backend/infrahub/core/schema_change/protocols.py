@@ -50,7 +50,7 @@ class RenamedKindNodeChangeReader(Protocol):
     async def get_nodes_changed_on_default_branch(
         self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
     ) -> list[KindNodeChanges]:
-        """Return the nodes that the default branch deleted, or whose attributes or peers it added or removed."""
+        """Return the nodes that the default branch deleted or gave an attribute, or whose peers it added or removed."""
         ...
 
     async def get_nodes_given_an_attribute_on_branch(
