@@ -2,11 +2,12 @@
 
 :::info Affected versions
 
-- Status: deprecated, removal scheduled. From Infrahub 1.12.0, the fallback is disabled by default.
-- Deprecated in: Infrahub 1.8.7 and 1.9.7, where the `sso_account_name_fallback` setting was added
+- Status: deprecated. From Infrahub 1.12.0, the fallback is disabled by default.
+- Deprecated in: Infrahub 1.8.7 and 1.9.7, which added the `sso_account_name_fallback` setting
+- Changed in: Infrahub 1.12.0, which disables the fallback by default
 - Removal planned in: Infrahub 1.13
-- Applies when: you use SSO and have local accounts that are not linked to an SSO identity yet. Complete the migration before you upgrade to 1.13.
-- Announced in: [Infrahub 1.9.7 release notes](../infrahub/release-1_9_7.mdx) and [Infrahub 1.12.0 release notes](../infrahub/release-1_12_0.mdx#deprecations)
+- Applies when: you use SSO and have local accounts that are not linked to an SSO identity yet. Finish linking, or set `sso_account_name_fallback = true`, before you upgrade to 1.12. Finish the migration before you upgrade to 1.13.
+- Announced in: [Infrahub 1.9.7 release notes](../infrahub/release-1_9_7.mdx#security), [Infrahub 1.10.0 release notes](../infrahub/release-1_10_0.mdx#reworked-sso-account-identity) and [Infrahub 1.12.0 release notes](../infrahub/release-1_12_0.mdx#authentication)
 
 :::
 
@@ -231,4 +232,4 @@ takeover.
 ## Related resources
 
 - [PR #8774](https://github.com/opsmill/infrahub/pull/8774)
-- [Release notes for Infrahub](https://github.com/opsmill/infrahub/releases)
+- [Release notes for Infrahub 1.12.0](../infrahub/release-1_12_0.mdx#authentication)

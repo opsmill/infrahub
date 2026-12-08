@@ -2,11 +2,11 @@
 
 :::info Affected versions
 
-- Status: changed. Infrahub rejects invalid schema payloads since 1.11.0.
-- Changed in: Infrahub 1.11.0
-- Removal planned in: not applicable, because the earlier behavior stopped in 1.11.0
-- Applies when you upgrade: from 1.10 or earlier to 1.11 or later
-- Announced in: [Infrahub 1.11.0 release notes](../infrahub/release-1_11_0.mdx#write-schemas-against-a-published-contract)
+- Status: changed. From Infrahub 1.11.0, Infrahub rejects invalid values in fields you can set, and attribute `parameters` that belong to a different attribute `kind`. From Infrahub 1.11.3, a rejected schema returns one `422` entry for each field that has an error.
+- Changed in: Infrahub 1.11.0 and 1.11.3
+- Removal planned in: not applicable, because Infrahub stopped accepting these payloads in 1.11.0
+- Applies when: you upgrade from 1.10 or earlier to 1.11 or later, or you read the `422` response of `POST /api/schema/load` or `POST /api/schema/check` and upgrade from 1.11.2 or earlier
+- Announced in: [Infrahub 1.11.0 release notes](../infrahub/release-1_11_0.mdx#write-schemas-against-a-published-contract) and [Infrahub 1.11.3 release notes](../infrahub/release-1_11_3.mdx#changed)
 
 :::
 
