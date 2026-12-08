@@ -5,6 +5,7 @@ from graphql import (
     FieldNode,
     FragmentDefinitionNode,
     FragmentSpreadNode,
+    GraphQLResolveInfo,
     InlineFragmentNode,
     SelectionSetNode,
 )
@@ -78,3 +79,28 @@ class GraphQLFieldExtractor:
 def extract_graphql_fields(info: GraphQLFieldExtractionInfo) -> dict[str, Any]:
     graphql_extractor = GraphQLFieldExtractor(info=info)
     return graphql_extractor.get_fields()
+
+
+def extract_graphql_fields_for_request(info: GraphQLResolveInfo) -> dict[str, Any]:
+    """Return the fields requested below the field being resolved, extracted once per field of the query.
+
+    A resolver of a relationship runs once for each node it resolves, but the fields it reads only depend on the
+    field nodes of the query and on the fragments of the document. The result is kept on the GraphQL context of the
+    request, by field nodes, and the same dict is returned to every call: callers must not change it, and must copy
+    it to add fields.
+    """
+    cache: dict[tuple[int, ...], tuple[tuple[FieldNode, ...], dict[str, Any], dict[str, Any]]] | None = getattr(
+        info.context, "extracted_fields", None
+    )
+    if cache is None:
+        return extract_graphql_fields(info=info)
+    # Under an interface or union, the same first field node comes with more nodes for the types a fragment selects.
+    field_nodes = tuple(info.field_nodes)
+    key = tuple(id(field_node) for field_node in field_nodes)
+    entry = cache.get(key)
+    # The entry holds the field nodes, so their ids cannot be reused by other nodes while the entry exists.
+    if entry is not None and entry[1] is info.fragments:
+        return entry[2]
+    fields = extract_graphql_fields(info=info)
+    cache[key] = (field_nodes, info.fragments, fields)
+    return fields
