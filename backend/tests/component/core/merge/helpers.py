@@ -620,6 +620,7 @@ class BranchWithTwoSchemaChanges:
 async def build_branch_with_two_schema_changes(
     *, db: InfrahubDatabase, default_branch: Branch, branch_name: str
 ) -> BranchWithTwoSchemaChanges:
+    # A failed merge is checked by comparing the hash of the whole stored schema with its hash before the merge, so the whole schema is stored.
     await store_default_branch_schema(db=db, default_branch=default_branch)
     await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([WIDGET_NAME], description="A part"))
     widget_created_before_the_branch = await Node.init(db=db, schema=WIDGET_KIND, branch=default_branch)
