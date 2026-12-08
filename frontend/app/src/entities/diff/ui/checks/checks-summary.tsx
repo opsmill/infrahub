@@ -110,7 +110,6 @@ export function ChecksSummary({
   actions: ReturnType<typeof useCheckActions>;
 }) {
   const { summary, tracker, blocked } = actions;
-  const totalFailed = sumBy(validators, failedCountOf);
   const retryingCount = sumBy(tracker.started, (run) => run.checkCount);
   const failedByCategory = CATEGORIES.map((category) => ({
     label: category.label,
@@ -125,7 +124,7 @@ export function ChecksSummary({
     failedByCategory,
     failedToRunCount: validators.filter(hasFailedToRun).length,
     retryingCount,
-    waitingCount: totalFailed - summary.retryableCount,
+    waitingCount: summary.failedArtifactCount - summary.retryableCount,
     isStarting: tracker.hasUnstarted,
     isRunning: validators.some(isValidatorRunning),
     blocked,
@@ -143,16 +142,17 @@ export function ChecksSummary({
           )}
         </Col>
       </Row>
-      {(totalFailed > 0 || retryingCount > 0) && (
+      {(summary.failedArtifactCount > 0 || retryingCount > 0) && (
         <GuardedButton
           variant="outline"
           size="sm"
           className="min-w-40"
           reason={summary.retryReason}
+          tooltip={summary.retryDescription}
           isPending={summary.isRetryPending}
           aria-label={
             summary.retryableCount > 0
-              ? `Retry ${plural(summary.retryableCount, "failed check", "failed checks")}`
+              ? `Retry ${plural(summary.retryableCount, "failed artifact", "failed artifacts")}`
               : undefined
           }
           onPress={summary.retry}

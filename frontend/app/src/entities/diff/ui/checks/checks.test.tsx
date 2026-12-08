@@ -8,6 +8,7 @@ import type { CheckItem } from "@/entities/diff/domain/use-cases/get-validator-d
 import type { ValidatorItem } from "@/entities/diff/domain/use-cases/get-validators";
 
 import { render } from "../../../../../tests/components/render";
+import { initPointerTracking } from "../../../../../tests/components/utils";
 import {
   generateArtifactCheck,
   generateArtifactValidator,
@@ -132,7 +133,7 @@ describe("CI Pipeline tab", () => {
     await expect.element(component.getByText("Artifacts: 2, Generators: 3")).toBeVisible();
   });
 
-  test("retries the failed artifacts of each definition and runs the other check types that failed", async () => {
+  test("retries only the failed artifacts from the summary, not the other check types that failed", async () => {
     // GIVEN
     givenValidators([
       generateArtifactValidator({ id: "artifact-1", failed_checks: { count: 2 } }),
@@ -145,7 +146,7 @@ describe("CI Pipeline tab", () => {
     const component = await renderChecks();
 
     // WHEN
-    await component.getByRole("button", { name: "Retry 5 failed checks" }).click();
+    await component.getByRole("button", { name: "Retry 2 failed artifacts" }).click();
 
     // THEN
     await expect.poll(sentRequests).toEqual([
@@ -155,20 +156,60 @@ describe("CI Pipeline tab", () => {
         validatorId: "artifact-1",
         retryFailedOnly: true,
       },
-      { proposedChangeId: PROPOSED_CHANGE_ID, checkType: "GENERATOR" },
     ]);
   });
 
-  test("runs user-defined checks once when they and the repository checks failed, since one runs the other", async () => {
+  test("says in the tooltip of the summary Retry that it retries only the failed artifacts", async () => {
+    // GIVEN
+    givenValidators([generateArtifactValidator({ failed_checks: { count: 2 } })]);
+    const component = await renderChecks();
+
+    // WHEN
+    await initPointerTracking(component.locator);
+    await component.getByRole("button", { name: "Retry 2 failed artifacts" }).hover();
+
+    // THEN
+    await expect
+      .element(
+        component.getByRole("tooltip", {
+          name: "Renders only the failed artifacts again. To run other checks again, use Run all.",
+        })
+      )
+      .toBeVisible();
+  });
+
+  test("offers only Run all for a failed check type other than artifacts", async () => {
+    // GIVEN
+    givenValidators([
+      generateOtherValidator("CoreGeneratorValidator", {
+        id: "generator-1",
+        display_label: "Generator: dc_fabric",
+        conclusion: { value: "failure" },
+        failed_checks: { count: 3 },
+      }),
+    ]);
+    const component = await renderChecks();
+
+    // WHEN
+    await component.getByRole("button", { name: "Actions for Generators" }).click();
+
+    // THEN
+    await expect.element(component.getByRole("menuitem", { name: /^Run all/ })).toBeVisible();
+    expect(component.getByRole("menuitem", { name: /^Retry/ }).query()).toBeNull();
+    expect(
+      component
+        .getByTestId("checks-summary")
+        .getByRole("button", { name: /^Retry/ })
+        .query()
+    ).toBeNull();
+  });
+
+  test("offers only Run all in the menu of a failed validator other than an artifact definition", async () => {
     // GIVEN
     givenValidators([
       generateOtherValidator("CoreUserValidator", {
         id: "user-1",
-        conclusion: { value: "failure" },
-        failed_checks: { count: 1 },
-      }),
-      generateOtherValidator("CoreRepositoryValidator", {
-        id: "repository-1",
+        display_label: "Check: naming",
         conclusion: { value: "failure" },
         failed_checks: { count: 1 },
       }),
@@ -176,12 +217,11 @@ describe("CI Pipeline tab", () => {
     const component = await renderChecks();
 
     // WHEN
-    await component.getByRole("button", { name: "Retry 2 failed checks" }).click();
+    await component.getByRole("button", { name: "Actions for naming" }).first().click();
 
     // THEN
-    await expect
-      .poll(sentRequests)
-      .toEqual([{ proposedChangeId: PROPOSED_CHANGE_ID, checkType: "USER" }]);
+    await expect.element(component.getByRole("menuitem", { name: /^Run all/ })).toBeVisible();
+    expect(component.getByRole("menuitem", { name: /^Retry/ }).query()).toBeNull();
   });
 
   test("runs every check type of System checks from the category menu", async () => {
@@ -375,19 +415,19 @@ describe("CI Pipeline tab", () => {
       .toHaveAttribute("aria-disabled", "true");
   });
 
-  test("asks to wait, not that nothing failed, while a failed data check runs again", async () => {
+  test("asks to wait, not that nothing failed, while the failed artifacts of a definition render again", async () => {
     // GIVEN
     givenValidators([
-      generateOtherValidator("CoreDataValidator", {
+      generateArtifactValidator({
         state: { value: "in_progress" },
-        conclusion: { value: "failure" },
         failed_checks: { count: 2 },
+        unknown_checks: { count: 2 },
       }),
     ]);
     const component = await renderChecks();
 
     // WHEN
-    await component.getByRole("button", { name: "Actions for System checks" }).click();
+    await component.getByRole("button", { name: "Actions for Artifacts" }).click();
 
     // THEN
     await expect
@@ -525,18 +565,13 @@ describe("CI Pipeline tab", () => {
     expect(component.getByText("Queued").query()).toBeNull();
   });
 
-  test("disables the summary Retry once a failed data check is requested again, until it runs", async () => {
+  test("disables the summary Retry once the failed artifacts are requested again, until they render", async () => {
     // GIVEN
-    givenValidators([
-      generateOtherValidator("CoreDataValidator", {
-        conclusion: { value: "failure" },
-        failed_checks: { count: 2 },
-      }),
-    ]);
+    givenValidators([generateArtifactValidator({ failed_checks: { count: 2 } })]);
     const component = await renderChecks();
 
     // WHEN
-    await component.getByRole("button", { name: "Retry 2 failed checks" }).click();
+    await component.getByRole("button", { name: "Retry 2 failed artifacts" }).click();
 
     // THEN
     await expect.poll(sentRequests).toHaveLength(1);
@@ -625,24 +660,22 @@ describe("CI Pipeline tab", () => {
           .getByText("This page cannot run this check type on its own")
       )
       .toBeVisible();
-    await expect
-      .element(component.getByRole("button", { name: "Retry 1 failed" }))
-      .toHaveAttribute("aria-disabled", "true");
+    expect(
+      component
+        .getByTestId("checks-summary")
+        .getByRole("button", { name: /^Retry/ })
+        .query()
+    ).toBeNull();
     expect(sentRequests()).toEqual([]);
   });
 
-  test("points to Run all when the only problem of a category is a check that failed to run", async () => {
+  test("points to Run all when the only problem of Artifacts is a definition that failed to run", async () => {
     // GIVEN
-    givenValidators([
-      generateOtherValidator("CoreDataValidator", {
-        conclusion: { value: "failure" },
-        failed_checks: { count: 0 },
-      }),
-    ]);
+    givenValidators([generateArtifactValidator({ failed_checks: { count: 0 } })]);
     const component = await renderChecks();
 
     // WHEN
-    await component.getByRole("button", { name: "Actions for System checks" }).click();
+    await component.getByRole("button", { name: "Actions for Artifacts" }).click();
 
     // THEN
     await expect

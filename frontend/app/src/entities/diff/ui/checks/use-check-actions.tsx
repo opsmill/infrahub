@@ -38,6 +38,7 @@ const NO_FAILED_CHECK = "It recorded no failed check to retry; use Run all";
 const UNSUPPORTED = "This page cannot run this check type on its own";
 const SENDING = "Sending the request…";
 const RENDERS_FAILED = "Renders only the failed artifacts again";
+const RETRIES_ARTIFACTS_ONLY = `${RENDERS_FAILED}. To run other checks again, use Run all.`;
 const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
   artifacts: RUN_KIND_DESCRIPTIONS.CoreArtifactValidator,
   user: RUN_KIND_DESCRIPTIONS.CoreUserValidator,
@@ -47,9 +48,9 @@ const CATEGORY_RUN_DESCRIPTIONS: Record<string, string> = {
 /** One mutation and the run it requests. */
 type RunEntry = { request: Omit<RunCheckParams, "proposedChangeId">; scope: RunScope };
 
-const runOfType = (checkType: CheckType, checkCount = 0): RunEntry => ({
+const runOfType = (checkType: CheckType): RunEntry => ({
   request: { checkType },
-  scope: { checkTypes: checkTypesRunBy(checkType), checkCount, failedOnly: false },
+  scope: { checkTypes: checkTypesRunBy(checkType), checkCount: 0, failedOnly: false },
 });
 
 function toastStarted(message: string, proposedChangeId: string) {
@@ -120,37 +121,21 @@ export function useCheckActions({
 
   const isBusy = (v: ValidatorItem) => isValidatorRunning(v) || tracker.isAwaited(v);
   const canRetryNow = (v: ValidatorItem) =>
-    isKnownKind(v.__typename) && canRetry(v) && !tracker.isAwaited(v);
+    isArtifactValidator(v) && canRetry(v) && !tracker.isAwaited(v);
   const retryableCountOf = (scope: ValidatorItem[]) =>
     sumBy(scope.filter(canRetryNow), (v) => v.failed_checks.count);
 
   /**
-   * An artifact definition retries only its failed artifacts, one request per definition, so a definition that is
-   * still running is left out; any other check type can only run as a whole, once per type.
+   * The backend retries only the failed checks of an artifact definition, one request per definition, so a definition
+   * that is still running is left out.
    */
-  const retry = (scope: ValidatorItem[], key: string, what: string) => {
-    const ready = scope.filter(canRetryNow);
-    const others = ready.filter((v) => !isArtifactValidator(v));
-    const failedOfTypes = (types: CheckType[]) =>
-      sumBy(
-        others.filter((v) => types.includes(CHECK_TYPES[v.__typename])),
-        (v) => v.failed_checks.count
-      );
-    return send({
+  const retry = (scope: ValidatorItem[], key: string, what: string) =>
+    send({
       key,
-      entries: [
-        ...ready.filter(isArtifactValidator).map((v) => ({
-          request: {
-            checkType: CHECK_TYPES[v.__typename],
-            validatorId: v.id,
-            retryFailedOnly: true,
-          },
-          scope: { validatorId: v.id, checkCount: v.failed_checks.count, failedOnly: true },
-        })),
-        ...checkTypesToRun(others.map((v) => v.__typename)).map((checkType) =>
-          runOfType(checkType, failedOfTypes(checkTypesRunBy(checkType)))
-        ),
-      ],
+      entries: scope.filter(canRetryNow).map((v) => ({
+        request: { checkType: "ARTIFACT", validatorId: v.id, retryFailedOnly: true },
+        scope: { validatorId: v.id, checkCount: v.failed_checks.count, failedOnly: true },
+      })),
       message: (accepted) =>
         `Retrying ${plural(
           sumBy(accepted, (entry) => entry.scope.checkCount),
@@ -158,13 +143,12 @@ export function useCheckActions({
           "failed checks"
         )} ${what}.`,
     });
-  };
 
-  const nothingToRetryReason = (scope: ValidatorItem[], failed: number) => {
-    if (scope.some(isBusy)) return;
-    // With no run in progress, a failure that cannot retry is of a type this page cannot run.
-    if (failed > 0) return UNSUPPORTED;
-    return scope.some(hasFailedToRun) ? NO_FAILED_CHECK : NOTHING_FAILED;
+  /** The reason a retry of these artifact definitions is unavailable, if it is. */
+  const retryReasonOf = (definitions: ValidatorItem[]) => {
+    if (definitions.some(canRetryNow)) return;
+    if (definitions.some(isBusy)) return WAIT_FOR_RUN;
+    return definitions.some(hasFailedToRun) ? NO_FAILED_CHECK : NOTHING_FAILED;
   };
 
   /** A request of user-defined or repository checks runs both types, so either running makes the other busy. */
@@ -175,20 +159,22 @@ export function useCheckActions({
 
   const retryLabel = (failed: number) =>
     failed > 0 ? `Retry ${formatNumberDisplay(failed)} failed` : "Retry failed";
+  // The retry leaves out the failures of a definition that still runs, so the label does when any can retry.
+  const retryLabelOf = (definitions: ValidatorItem[]) =>
+    retryLabel(retryableCountOf(definitions) || sumBy(definitions, failedCountOf));
 
+  const definitions = validators.filter(isArtifactValidator);
+  const failedArtifactCount = sumBy(definitions, failedCountOf);
   const summary = {
-    retryableCount: retryableCountOf(validators),
-    retryLabel: retryLabel(retryableCountOf(validators) || sumBy(validators, failedCountOf)),
-    retryReason: reasonFor(
-      "summary:retry",
-      validators.some(canRetryNow)
-        ? undefined
-        : (nothingToRetryReason(validators, sumBy(validators, failedCountOf)) ?? WAIT_FOR_RUN)
-    ),
+    failedArtifactCount,
+    retryableCount: retryableCountOf(definitions),
+    retryLabel: retryLabelOf(definitions),
+    retryDescription: RETRIES_ARTIFACTS_ONLY,
+    retryReason: reasonFor("summary:retry", retryReasonOf(definitions)),
     runAllReason: reasonFor("summary:run"),
     isRetryPending: pendingKeys.includes("summary:retry"),
     isRunAllPending: pendingKeys.includes("summary:run"),
-    retry: () => retry(validators, "summary:retry", "of this proposed change"),
+    retry: () => retry(definitions, "summary:retry", "of this proposed change"),
     runAll: () =>
       send({
         key: "summary:run",
@@ -207,29 +193,36 @@ export function useCheckActions({
     const unavailable = unavailableReasonOf(v);
     const runKey = `validator:${v.id}:run`;
     const retryKey = `validator:${v.id}:retry`;
-    const artifact = isArtifactValidator(v);
-    const description = RUN_KIND_DESCRIPTIONS[v.__typename];
+    // The backend has no request that retries only the failed checks of another check type.
+    if (!isArtifactValidator(v)) {
+      return [
+        {
+          key: "run",
+          label: "Run all",
+          description: isKnownKind(v.__typename) ? RUN_KIND_DESCRIPTIONS[v.__typename] : undefined,
+          reason: reasonFor(runKey, unavailable),
+          onPress: () =>
+            send({
+              key: runKey,
+              entries: checkTypesToRun([v.__typename]).map((checkType) => runOfType(checkType)),
+              message: () => `Running all ${nameOf(v)} checks again.`,
+            }),
+        },
+      ];
+    }
     return [
       {
         key: "run",
         label: "Run all",
-        description: artifact
-          ? "Renders again the artifacts of this definition that this branch changes, including those that passed"
-          : description,
+        description:
+          "Renders again the artifacts of this definition that this branch changes, including those that passed",
         reason: reasonFor(runKey, unavailable),
-        onPress: artifact
-          ? () => setConfirmRunAll(v)
-          : () =>
-              send({
-                key: runKey,
-                entries: checkTypesToRun([v.__typename]).map((checkType) => runOfType(checkType)),
-                message: () => `Running all ${nameOf(v)} checks again.`,
-              }),
+        onPress: () => setConfirmRunAll(v),
       },
       {
         key: "retry",
         label: retryLabel(failed),
-        description: artifact ? RENDERS_FAILED : description,
+        description: RENDERS_FAILED,
         reason: reasonFor(
           retryKey,
           unavailable ??
@@ -241,44 +234,34 @@ export function useCheckActions({
   };
 
   const categoryActions = (category: Category, scope: ValidatorItem[]): ScopeAction[] => {
-    const failed = sumBy(scope, failedCountOf);
     const runKey = `category:${category.id}:run`;
     const retryKey = `category:${category.id}:retry`;
     const label = category.label.toLowerCase();
-    const isArtifacts = category.id === "artifacts";
+    const run: ScopeAction = {
+      key: "run",
+      label: "Run all",
+      description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
+      reason: reasonFor(
+        runKey,
+        validators.some(isRunBy(category.kinds)) ? WAIT_FOR_RUN : undefined
+      ),
+      onPress: () =>
+        send({
+          key: runKey,
+          entries: checkTypesToRun(category.kinds).map((checkType) => runOfType(checkType)),
+          message: () => `Running all ${label} again.`,
+        }),
+    };
+    const definitions = scope.filter(isArtifactValidator);
+    if (definitions.length === 0) return [run];
     return [
-      {
-        key: "run",
-        label: "Run all",
-        description: CATEGORY_RUN_DESCRIPTIONS[category.id] ?? `Runs all ${label} again`,
-        reason: reasonFor(
-          runKey,
-          validators.some(isRunBy(category.kinds)) ? WAIT_FOR_RUN : undefined
-        ),
-        onPress: () =>
-          send({
-            key: runKey,
-            entries: checkTypesToRun(category.kinds).map((checkType) => runOfType(checkType)),
-            message: () => `Running all ${label} again.`,
-          }),
-      },
+      run,
       {
         key: "retry",
-        // The retry leaves out the failures of a definition that still runs, so the label does when any can retry.
-        label: retryLabel(retryableCountOf(scope) || failed),
-        description:
-          failed === 0
-            ? undefined
-            : isArtifacts
-              ? RENDERS_FAILED
-              : "Runs again each check type that has a failure; user-defined and repository checks run together",
-        reason: reasonFor(
-          retryKey,
-          scope.some(canRetryNow)
-            ? undefined
-            : (nothingToRetryReason(scope, failed) ?? WAIT_FOR_RUN)
-        ),
-        onPress: () => retry(scope, retryKey, `in ${label}`),
+        label: retryLabelOf(definitions),
+        description: RENDERS_FAILED,
+        reason: reasonFor(retryKey, retryReasonOf(definitions)),
+        onPress: () => retry(definitions, retryKey, `in ${label}`),
       },
     ];
   };
