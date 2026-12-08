@@ -379,7 +379,7 @@ def test_a_refusal_describes_each_validation_that_did_not_pass_then_tells_the_us
         "attribute 'serial' of 'InfraDevice' failed for 12 nodes.\n"
         "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
         "the kind 'InfraDevice' could not run.\n"
-        "Fix the nodes that the merge application lists, and merge again."
+        "Fix the nodes that fail these validations, and merge again."
     )
 
 
@@ -419,7 +419,7 @@ def test_a_refusal_names_the_causes_of_a_validation_by_the_operations_of_its_sch
         "Schema change 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
         "of the attribute 'serial' of 'InfraDevice' failed for 1 node. Cause: the change of 'optional' on the "
         "attribute 'serial' of 'InfraDevice'.\n"
-        "Fix the nodes that the merge application lists, and merge again."
+        "Fix the nodes that fail these validations, and merge again."
     )
     assert NODE_VALUE not in error.message
 

@@ -835,7 +835,7 @@ def _describe_schema_change(summary: str, version: int | None) -> str:
     return f"'{summary}' (version {version})"
 
 
-MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that the merge application lists, and merge again."
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
 
 
 @suppress_traceback_in_logs

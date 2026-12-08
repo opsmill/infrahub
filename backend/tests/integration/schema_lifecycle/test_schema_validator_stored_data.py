@@ -360,7 +360,7 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
             "Schema change 'testinggadget_count_update' (version 1): The validation "
             f"attribute.parameters.max_value.update of the attribute 'count' of '{GADGET_KIND}' failed for 1 node. "
             f"Cause: the change of 'parameters.max_value' on the attribute 'count' of '{GADGET_KIND}'.\n"
-            "Fix the nodes that the merge application lists, and merge again."
+            "Fix the nodes that fail these validations, and merge again."
         ]
 
         assert _number_parameters(_registry_attribute(GADGET_KIND, "count", default_branch.name)).max_value == 10
@@ -429,7 +429,7 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
                 f" of '{CHIP_KIND}'.",
                 f"{schema_change}: The validation attribute.enum.update of the attribute 'level' of '{SWITCH_KIND}'"
                 f" failed for 1 node. Cause: the change of 'enum' on the attribute 'level' of '{SWITCH_KIND}'.",
-                "Fix the nodes that the merge application lists, and merge again.",
+                "Fix the nodes that fail these validations, and merge again.",
             ]
         )
         await _assert_branch_open(db=db, branch=branch)

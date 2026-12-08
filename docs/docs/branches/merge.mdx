@@ -84,7 +84,7 @@ The message has one line for each validation that fails. The line names the sche
 
 ```text
 Schema change 'infrainterface_speed_update' (version 3): The validation attribute.enum.update of the attribute 'speed' of 'InfraInterface' failed for 2 nodes. Cause: the change of 'enum' on the attribute 'speed' of 'InfraInterface'.
-Fix the nodes that the merge application lists, and merge again.
+Fix the nodes that fail these validations, and merge again.
 ```
 
 The message does not list the objects or their values, and the merge application of a refused merge stores this message without the objects. Change or delete the objects on the default branch that do not comply, or change the schema on the branch, then merge again.

@@ -104,7 +104,7 @@ stores the application as `refused` with the text of the error, its steps `not_r
 `Schema change '<summary>' (version <n>):` and a space, except a refusal of item 3, which belongs to no step. A
 failed validation is a sentence with its constraint, the element it checks, its total of failing
 nodes and its causes, and the text then ends with
-`Fix the nodes that the merge application lists, and merge again.`. The text holds no value of a node
+`Fix the nodes that fail these validations, and merge again.`. The text holds no value of a node
 and no error of a validation. A refusal of item 4 raises the error of the gate as it is and stores no
 application.
 
