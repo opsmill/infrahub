@@ -28,7 +28,8 @@ export function describeCronSchedule(cron: string): string | null {
     const step = MINUTE_STEP.exec(minute)?.[1];
     if (step !== undefined) {
       const minutes = Number(step);
-      if (minutes === 0) return null;
+      // A step restarts at minute 0 every hour, so the runs are evenly spaced only when it divides the hour.
+      if (minutes === 0 || MINUTES_PER_HOUR % minutes !== 0) return null;
       return minutes === 1 ? "Every minute" : `Every ${minutes} minutes`;
     }
 

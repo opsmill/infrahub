@@ -206,6 +206,9 @@ describe("TaskItems", () => {
     await expect
       .element(component.getByRole("columnheader", { name: "State" }))
       .not.toBeInTheDocument();
+    await expect
+      .poll(() => new URL(window.location.href).searchParams.get(QSP.HIDE_COLUMNS))
+      .toBe("state");
   });
 
   test("says that no task matches when the filters leave none", async () => {
