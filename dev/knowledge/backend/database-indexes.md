@@ -12,7 +12,7 @@ An index belongs to one label or one edge type. An index on `HAS_ATTRIBUTE(from)
 
 ## Add a missing index
 
-1. Declare the index in `node_indexes` or `rel_indexes`. Do not add a graph migration: when the API server starts, it sends `CREATE ... INDEX ... IF NOT EXISTS` for every declared index, so the first start after an upgrade creates the new index in an existing database.
+1. Declare the index in `node_indexes` or `rel_indexes`. Do not add a graph migration: when the API server starts, it sends `CREATE ... INDEX ... IF NOT EXISTS` for every declared index, so the first start after an upgrade creates the new index in an existing database. Do not copy the index step of the migrations in `backend/infrahub/core/migrations/graph/` that create one, because each creates it as part of a larger change: `m037_index_attr_vals.py` drops an index while it relabels the attribute values and then creates it again, `m079_range_diff_indexes.py` replaces two TEXT indexes with RANGE indexes and creates two new ones in the same step, and `m084_index_attribute_value_keys.py` computes the property that its index covers before it creates the index.
 2. Ask the maintainers before you add it: new database indexes are listed under "Ask First" in `backend/AGENTS.md`. Every write to that label or edge type updates the index, so an index is worth its cost only for a read that runs often.
 
 Neo4j builds a new index in the background and the API server does not wait for it. Until the index is online, a query that needs it returns the same result without it, and reads every vertex of the label or every edge of the type. `infrahub upgrade` does not create indexes. `infrahub db index add` creates the declared indexes without starting the API server.
@@ -57,6 +57,7 @@ RETURN sum(num_edges) AS num_edges
 ## Check that the index is used
 
 - Run the query with `EXPLAIN` or `PROFILE` on a graph much larger than what the query returns. Each read shows an index seek, and none starts from `AllNodesScan` or from a scan of a whole label or relationship type.
+- A test that states a query uses an index reads the plan with `explain_plan_operators` (`backend/tests/helpers/query_plan.py`) and asserts two things separately: the seeks name the index, and no operator is a full scan. Look for `AllNodesScan` and `AllRelationshipsScan` by operator name: their details name no label or edge type, so a check for scans of the label misses them. The planner chooses from statistics, so the test loads enough data and calls `refresh_planner_statistics` (`backend/tests/helpers/planner_statistics.py`) first.
 - Check that the required indexes exist and are online, then inspect the execution plan. A passing result test does not prove that an index was used: Neo4j can ignore an unfulfillable index hint and emit a warning, or fail the query when `dbms.cypher.hints_error` is enabled.
 - A range that covers most of the graph costs more through the index than one scan of the edges. Use this shape for reads whose range is small against the graph.
 

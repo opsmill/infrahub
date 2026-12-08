@@ -413,11 +413,9 @@ class RelationshipUpdatePropertyQuery(RelationshipQuery):
             """
         self.add_to_query(rel_query)
 
-        self.params["property_types_to_update"] = sorted(
-            [flag.upper() for flag in self.flag_properties_to_update.keys()]
-        )
+        self.params["property_types_to_update"] = sorted([flag.upper() for flag in self.flag_properties_to_update])
         self.params["property_types_to_update"] += sorted(
-            [f"HAS_{prop.upper()}" for prop in self.node_properties_to_update.keys()]
+            [f"HAS_{prop.upper()}" for prop in self.node_properties_to_update]
         )
         set_to_time_on_current_property_query = """
 OPTIONAL MATCH (rl)-[r]->()
@@ -850,6 +848,24 @@ RETURN updated_at, updated_by
         if self.requested_order and self.requested_order.disable:
             return
 
+        if self.requested_order and self.requested_order.priority:
+            priority = self.requested_order.priority
+            subquery, subquery_params, subquery_result_name = await build_subquery_order(
+                db=db,
+                field=peer_schema.get_attribute(priority.attribute),
+                name=priority.attribute,
+                order_by="value",
+                branch_filter=branch_filter,
+                branch=self.branch,
+                node_alias="peer",
+                result_prefix="priority_order",
+            )
+            self.params.update(subquery_params)
+            self.params["priority_value"] = priority.value
+            self.add_subquery(subquery=subquery, node_alias="peer")
+            self.order_by.append(f"CASE WHEN {subquery_result_name} = $priority_value THEN 0 ELSE 1 END ASC")
+            return
+
         if self.requested_order and self.requested_order.by:
             await self._emit_peer_order_entries(
                 db=db,
@@ -1052,7 +1068,7 @@ RETURN updated_at, updated_by
         """Return a list of UUID of nodes associated with this relationship."""
         return [str(peer.peer_id) for peer in self.get_peers()]
 
-    def get_peers(self) -> Generator[RelationshipPeerData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeerData]:
         for result in self.get_results_group_by(("peer", "uuid"), ("source_node", "uuid")):
             rels = result.get_rel_collection("rels")
             source_node = result.get_node("source_node")
@@ -1179,7 +1195,7 @@ class RelationshipGetByIdentifierQuery(Query):
         self.add_to_query(query)
         self.return_labels = ["src", "dst", "rl"]
 
-    def get_peers(self) -> Generator[RelationshipPeersData, None, None]:
+    def get_peers(self) -> Generator[RelationshipPeersData]:
         for result in self.get_results():
             yield RelationshipPeersData(
                 id=result.get_node("rl").get("uuid"),

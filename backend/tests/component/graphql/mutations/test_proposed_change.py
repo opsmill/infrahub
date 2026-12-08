@@ -727,7 +727,6 @@ class TestTriggerProposedChange(TestInfrahubApp):
         self,
         db: InfrahubDatabase,
         create_test_admin: Node,
-        service: InfrahubServices,
     ) -> None:
         source_branch = await create_branch(db=db, branch_name="trigger-failed-artifact-retry")
         proposed_change = await Node.init(db=db, schema=InfrahubKind.PROPOSEDCHANGE)
@@ -735,30 +734,30 @@ class TestTriggerProposedChange(TestInfrahubApp):
             db=db, name="failed-artifact-retry", destination_branch="main", source_branch=source_branch.name
         )
         await proposed_change.save(db=db)
+        recorder = WorkflowRecorder()
+        service = await InfrahubServices.new(database=db, workflow=recorder)
         account_session = AccountSession(
             authenticated=True, account_id=create_test_admin.id, session_id=None, auth_type=AuthType.API
         )
 
-        with patch(
-            "infrahub.services.adapters.workflow.local.WorkflowLocalExecution.submit_workflow"
-        ) as submit_workflow:
-            result = await graphql_mutation(
-                query=RUN_CHECK_FAILED_ONLY,
-                db=db,
-                variables={
-                    "proposed_change": proposed_change.id,
-                    "check_type": "ARTIFACT",
-                    "retry_failed_only": True,
-                },
-                service=service,
-                account_session=account_session,
-            )
+        result = await graphql_mutation(
+            query=RUN_CHECK_FAILED_ONLY,
+            db=db,
+            variables={
+                "proposed_change": proposed_change.id,
+                "check_type": "ARTIFACT",
+                "retry_failed_only": True,
+            },
+            service=service,
+            account_session=account_session,
+        )
 
         assert not result.errors
         assert result.data == {"CoreProposedChangeRunCheck": {"ok": True}}
-        submit_workflow.assert_called_once()
-        request = submit_workflow.call_args.kwargs["parameters"]["model"]
-        assert submit_workflow.call_args.kwargs["workflow"] == REQUEST_PROPOSED_CHANGE_PIPELINE
+        assert len(recorder.submit_calls) == 1
+        submitted = recorder.submit_calls[0]
+        request = submitted["parameters"]["model"]
+        assert submitted["workflow"] == REQUEST_PROPOSED_CHANGE_PIPELINE
         assert request == RequestProposedChangePipeline(
             pipeline_id=request.pipeline_id,
             proposed_change=proposed_change.id,

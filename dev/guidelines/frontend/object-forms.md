@@ -1,8 +1,8 @@
 # Form Guidelines
 
-> Part of: `dev/guidelines/frontend/`
+> Part of: `dev/guidelines/frontend/` | Related: [Building forms](../../knowledge/frontend/forms.md)
 
-Prescriptive rules for form handling with react-hook-form.
+Prescriptive rules for form handling with react-hook-form. Which component a form starts from, the side panel, what happens on submit, and the button bar are in [Building forms](../../knowledge/frontend/forms.md).
 
 ## Value Structure
 
@@ -271,23 +271,7 @@ Examples: Network device configurations, user account templates, infrastructure 
 
 ### Integration with ObjectForm
 
-The `ObjectForm` router automatically selects the appropriate form:
-
-```tsx
-// In object-form.tsx
-import { NodeWithProfileForm } from "@/shared/components/form/node-with-profile-form";
-import { FileWithProfileForm } from "@/shared/components/form/file-with-profile-form";
-
-// For FILE_OBJECT_KIND
-if (isOfKind(schema, FILE_OBJECT_KIND)) {
-  return <FileWithProfileForm schema={schema} profiles={currentProfiles} {...props} />;
-}
-
-// For standard nodes with profiles
-if (isNode && !isGeneric) {
-  return <NodeWithProfileForm schema={schema} profiles={currentProfiles} {...props} />;
-}
-```
+`ObjectForm` picks `FileWithProfileForm`, `NodeWithProfileForm`, or another form for each kind, in the order listed in [Building forms](../../knowledge/frontend/forms.md#objectform-picks-a-form-from-the-kind).
 
 ### Best Practices
 

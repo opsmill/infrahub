@@ -63,7 +63,7 @@ class DefaultValueRowRepairer:
         # sorted for deterministic chunk composition and reproducible logs
         multiple_batches = len(rows.node_uuids) > self.batch_size
         created = 0
-        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size):
+        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size, strict=False):
             query = await AttributeAddQuery.init(
                 db=self.db,
                 branch=rows.branch,
@@ -133,7 +133,7 @@ class PoolBackedRowRepairer:
         # sorted for deterministic chunk composition, allocation order, and reproducible logs
         multiple_batches = len(rows.node_uuids) > self.batch_size
         repaired = 0
-        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size):
+        for uuid_batch in batched(sorted(rows.node_uuids), self.batch_size, strict=False):
             async with self.db.start_transaction() as dbt:
                 query = await AttributeAddQuery.init(
                     db=dbt,
