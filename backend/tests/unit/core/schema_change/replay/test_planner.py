@@ -1143,6 +1143,13 @@ COUNTER = add_element(
     },
 )
 
+INTERFACE_COUNTER = COUNTER.model_copy(update={"kind": INTERFACE})
+INTERFACE_HOLDER_COUNTER = COUNTER.model_copy(update={"kind": INTERFACE_HOLDER})
+RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT = [
+    rename_kind(kind=PHYSICAL_INTERFACE, namespace="Testing", name="PhysicalPort"),
+    set_element_property(kind=SFP, section=RELATIONSHIPS, name="interface", property_name="peer", value=PHYSICAL_PORT),
+]
+
 NUMBER_POOL_CASES: list[PlanCase] = [
     PlanCase(
         name="number_pool_attribute_added_on_the_branch_to_a_kind_that_the_default_branch_renamed",
@@ -1194,6 +1201,51 @@ NUMBER_POOL_CASES: list[PlanCase] = [
         default_on_branch=[applied(COUNTER)],
         branch_on_default=[applied(LABEL_TAG_DESCRIPTION)],
     ),
+    PlanCase(
+        name="number_pool_attribute_added_on_the_branch_to_a_generic_whose_inheriting_kind_the_default_branch_renamed",
+        default_branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        branch_changes=[[LABEL_HEIGHT], [INTERFACE_COUNTER], [LABEL_WEIGHT]],
+        default_on_branch=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+        branch_on_default=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[INTERFACE_COUNTER],
+                operation_positions=[0],
+                refusal=(
+                    "The branch adds the NumberPool attribute 'counter' to the generic TestingInterface, and the "
+                    "default branch renamed the kind TestingPhysicalInterface, which inherits from it, to "
+                    "TestingPhysicalPort; rebase the branch."
+                ),
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="number_pool_attribute_added_on_the_default_branch_to_a_generic_whose_inheriting_kind_the_branch_renamed",
+        default_branch_changes=[[LABEL_HEIGHT], [INTERFACE_COUNTER], [LABEL_WEIGHT]],
+        branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        default_on_branch=[
+            applied(LABEL_HEIGHT),
+            StepSummary(
+                operations=[INTERFACE_COUNTER],
+                operation_positions=[0],
+                refusal=(
+                    "The default branch adds the NumberPool attribute 'counter' to the generic TestingInterface, and "
+                    "the branch renamed the kind TestingPhysicalInterface, which inherits from it, to "
+                    "TestingPhysicalPort; rebase the branch."
+                ),
+            ),
+            StepSummary(operations=[LABEL_WEIGHT], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+    ),
+    PlanCase(
+        name="number_pool_attribute_added_on_the_branch_to_a_generic_that_no_renamed_kind_inherits",
+        default_branch_changes=[RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT],
+        branch_changes=[[INTERFACE_HOLDER_COUNTER]],
+        default_on_branch=[applied(*RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT)],
+        branch_on_default=[applied(INTERFACE_HOLDER_COUNTER)],
+    ),
 ]
 
 
@@ -1228,10 +1280,6 @@ RENAME_INTERFACE_HOLDER_TO_CHASSIS = [
     rename_kind(kind=INTERFACE_HOLDER, namespace="Testing", name="Chassis"),
     set_kind_property(kind=DEVICE, property_name="inherit_from", value=[CHASSIS]),
     set_element_property(kind=INTERFACE, section=RELATIONSHIPS, name="device", property_name="peer", value=CHASSIS),
-]
-RENAME_PHYSICAL_INTERFACE_TO_PHYSICAL_PORT = [
-    rename_kind(kind=PHYSICAL_INTERFACE, namespace="Testing", name="PhysicalPort"),
-    set_element_property(kind=SFP, section=RELATIONSHIPS, name="interface", property_name="peer", value=PHYSICAL_PORT),
 ]
 ADD_LAG_INTERFACE = add_kind(
     kind=LAG_INTERFACE, definition={"name": "LagInterface", "namespace": "Testing", "inherit_from": [INTERFACE]}

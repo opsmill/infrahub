@@ -1042,7 +1042,7 @@ class SchemaReplayPlanner:
         return None
 
     def _number_pool_decisions(self, *, replay: _Replay, decided: _Decisions) -> _Decisions:
-        """Refuse a NumberPool attribute added to a kind that the target side renamed.
+        """Refuse a NumberPool attribute added to a kind that the target side renamed, or to a generic that such a kind inherits.
 
         The migration of such an attribute reads the nodes of the kind through the schema that the branch it runs on
         holds in memory, which does not hold the name that the other side gave the kind.
@@ -1057,17 +1057,50 @@ class SchemaReplayPlanner:
                 or not isinstance(definition, dict)
                 or definition.get(ATTRIBUTE_KIND_KEY) != NUMBER_POOL_ATTRIBUTE_KIND
                 or not isinstance(operation.kind, SchemaElementKey)
-                or operation.kind not in renamed_on_target
             ):
                 continue
-            refusals.setdefault(
-                operation.change_index,
-                f"{SIDE_TEXTS[replay.source_side].capitalize()} adds the NumberPool attribute "
-                f"'{operation.operation.element_name}' to the kind {operation.kind.kind}, which "
-                f"{SIDE_TEXTS[replay.target_side]} renamed to {renamed_on_target[operation.kind].kind}; "
-                "rebase the branch.",
-            )
+            source_text = SIDE_TEXTS[replay.source_side].capitalize()
+            attribute_name = operation.operation.element_name
+            if operation.kind in renamed_on_target:
+                refusals.setdefault(
+                    operation.change_index,
+                    f"{source_text} adds the NumberPool attribute '{attribute_name}' to the kind "
+                    f"{operation.kind.kind}, which {SIDE_TEXTS[replay.target_side]} renamed to "
+                    f"{renamed_on_target[operation.kind].kind}; rebase the branch.",
+                )
+                continue
+            inheriting = self._renamed_kind_inheriting(replay=replay, generic=operation.kind)
+            if inheriting is not None:
+                origin, renamed = inheriting
+                refusals.setdefault(
+                    operation.change_index,
+                    f"{source_text} adds the NumberPool attribute '{attribute_name}' to the generic "
+                    f"{operation.kind.kind}, and {SIDE_TEXTS[replay.target_side]} renamed the kind {origin.kind}, "
+                    f"which inherits from it, to {renamed.kind}; rebase the branch.",
+                )
         return _Decisions(refusals=refusals)
+
+    def _renamed_kind_inheriting(
+        self, *, replay: _Replay, generic: SchemaElementKey
+    ) -> tuple[SchemaElementKey, SchemaElementKey] | None:
+        """Return the first kind, by its first name, that the target side renamed and that inherits from this generic there.
+
+        Returns:
+            The kind as the schema that both sides started from names it, then as the target side names it.
+
+        """
+        generic_on_target = replay.target_lineage.current(origin=generic)
+        if generic_on_target is None:
+            return None
+        for origin, renamed in sorted(replay.target_lineage.renamed().items(), key=lambda item: item[0].kind):
+            if (
+                origin.section is None
+                and renamed.kind in replay.target_schema.nodes
+                and generic_on_target.kind
+                in replay.target_schema.get_node(name=renamed.kind, duplicate=False).inherit_from
+            ):
+                return origin, renamed
+        return None
 
     def _kind_reference_decisions(self, *, replay: _Replay, decided: _Decisions) -> _Decisions:
         """Refuse the first rename of a kind that the target side names in a value that only the target side holds.
