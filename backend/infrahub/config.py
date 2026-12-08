@@ -281,7 +281,11 @@ class MainSettings(BaseSettings):
         if self.internal_address:
             return self.internal_address
 
-        raise InitializationError()
+        raise InitializationError(
+            "The internal address of the Infrahub API is not configured. Task workers need it to connect to the API "
+            "server: set the INFRAHUB_INTERNAL_ADDRESS environment variable, or `internal_address` in the [main] "
+            "section of the configuration file, to the API server's address, for example http://infrahub-server:8000"
+        )
 
 
 class FileSystemStorageSettings(BaseSettings):

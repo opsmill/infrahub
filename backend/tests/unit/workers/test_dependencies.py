@@ -67,5 +67,5 @@ def test_client_sends_the_priority_of_the_run_that_built_it(
 def test_client_requires_the_internal_address(internal_address: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config.SETTINGS.main, "internal_address", internal_address)
 
-    with pytest.raises(InitializationError):
+    with pytest.raises(InitializationError, match=r"set the INFRAHUB_INTERNAL_ADDRESS environment variable"):
         build_client()
