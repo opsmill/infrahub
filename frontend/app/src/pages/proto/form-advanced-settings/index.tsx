@@ -216,7 +216,7 @@ function ProfileOwnershipProto() {
                   type={ALERT_TYPES.SUCCESS}
                   message="Prototype: nothing is sent to the server."
                 />,
-                { toastId: "proto-profile-ownership" }
+                { toastId: "proto-form-advanced-settings" }
               );
             }}
           />

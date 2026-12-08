@@ -123,7 +123,7 @@ type LineageQueryResult = Record<
 function useLineageNodes(kind: LineageKind) {
   const { currentBranch } = useCurrentBranch();
   const { data } = useQuery({
-    queryKey: ["proto-profile-ownership", currentBranch.name],
+    queryKey: ["proto-form-advanced-settings", currentBranch.name],
     queryFn: async () => {
       const selections = ALL_KINDS.map(
         (k) => `${k} { edges { node { id display_label __typename } } }`
