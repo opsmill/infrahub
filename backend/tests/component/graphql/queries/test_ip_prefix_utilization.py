@@ -285,6 +285,16 @@ mutation($address: String!, $namespace: String!) {
 }
 """
 
+CREATE_PREFIX_MUTATION = """
+mutation($prefix: String!, $namespace: String!) {
+    IpamIPPrefixCreate(
+        data: { prefix: { value: $prefix }, member_type: { value: "prefix" }, ip_namespace: { id: $namespace } }
+    ) {
+        object { utilization { value } }
+    }
+}
+"""
+
 # A child prefix with its addresses and the utilization those addresses give it.
 CHILD_PREFIXES = [
     ("10.0.0.0/29", ["10.0.0.1/29", "10.0.0.2/29", "10.0.0.3/29"], 50),
@@ -363,8 +373,8 @@ class TestIPPrefixFieldsOfManyPrefixes:
                 (edge["node"] for edge in parent[field_name]["edges"]), key=lambda node: node["prefix"]["value"]
             )
             assert nodes == expected_children
-        # One read for the listed prefix, one for its descendants and one for its children.
-        assert counting_db.count_for("ipprefix_utilization_prefix") == 3
+        # One read for the listed prefix and one for its descendants and children, which are the same prefixes.
+        assert counting_db.count_for("ipprefix_utilization_prefix") == 2
         # One read for the children; the stored HFID is returned, so the namespace of each prefix is not read.
         assert counting_db.count_for("relationship_get_peer") == 1
 
@@ -412,3 +422,23 @@ class TestIPPrefixFieldsOfManyPrefixes:
             "prefix": {"value": "10.0.0.16/30"},
             "utilization": {"value": 100},
         }
+
+    async def test_mutation_response_of_a_prefix_reads_its_utilization(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        namespace = await parent_prefix.get_relationship(name="ip_namespace").get_peer(
+            db=db, peer_type=Node, raise_on_error=True
+        )
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=CREATE_PREFIX_MUTATION,
+            context_value=gql_params.context,
+            variable_values={"prefix": "10.0.0.0/28", "namespace": namespace.id},
+        )
+
+        assert result.errors is None
+        assert result.data
+        # The new prefix holds 10.0.0.0/29 and 10.0.0.8/29.
+        assert result.data["IpamIPPrefixCreate"]["object"] == {"utilization": {"value": 100}}

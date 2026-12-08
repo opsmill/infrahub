@@ -17,7 +17,6 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.graphql.field_extractor import extract_graphql_fields
-from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
 from infrahub.graphql.metadata import build_metadata_query_options, get_metadata_options_from_fields
 
 from ..loaders.peers import PeerRelationshipsDataLoader, QueryPeerParams
@@ -32,8 +31,7 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self, field_prefetcher: AggregatedFieldPrefetcher) -> None:
-        self.field_prefetcher = field_prefetcher
+    def __init__(self) -> None:
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
 
     async def get_descendant_ids(
@@ -213,55 +211,36 @@ class ManyRelationshipResolver:
         if not relationships:
             return response
 
-        async with graphql_context.db.start_session(read_only=True) as db:
-            response["edges"] = await self._build_entries(
-                db=db,
-                relationships=relationships,
-                node_fields=node_fields,
-                metadata_fields=metadata_fields,
-                edges=edges,
-                related_node_ids=graphql_context.related_node_ids,
-                branch=graphql_context.branch,
-                at=graphql_context.at,
-            )
-        return response
-
-    async def _build_entries(
-        self,
-        db: InfrahubDatabase,
-        relationships: list[Relationship],
-        node_fields: dict[str, Any],
-        metadata_fields: dict[str, Any],
-        edges: dict[str, Any],
-        related_node_ids: set | None,
-        branch: Branch,
-        at: Timestamp | None,
-    ) -> list[dict[str, Any]]:
-        peers = [await rel.get_peer(db=db) for rel in relationships]
-        await self.field_prefetcher.prefetch(nodes=peers, fields=node_fields, branch=branch, at=at)
         entries = []
-        for rel in relationships:
-            node = await rel.to_graphql(db=db, fields=node_fields, related_node_ids=related_node_ids)
-            entry: dict[str, dict[str, Any]] = {"node": {}, "properties": {}}
-            for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
-                value = node.pop(key, None)
-                if value:
-                    entry["properties"][mapped] = value
-            entry["node"] = node
-
-            if metadata_fields.get("node_metadata"):
-                peer = await rel.get_peer(db=db)
-                if peer:
-                    entry["node_metadata"] = await peer._build_meta_response("node_metadata", edges)
-
-            if metadata_fields.get("relationship_metadata"):
-                entry["relationship_metadata"] = self._build_relationship_meta_response(
-                    relationship=rel,
-                    metadata_fields=metadata_fields["relationship_metadata"],
+        async with graphql_context.db.start_session(read_only=True) as db:
+            for rel in relationships:
+                node = await rel.to_graphql(
+                    db=db,
+                    fields=node_fields,
+                    related_node_ids=graphql_context.related_node_ids,
                 )
+                entry: dict[str, dict[str, Any]] = {"node": {}, "properties": {}}
+                for key, mapped in RELATIONS_PROPERTY_MAP_REVERSED.items():
+                    value = node.pop(key, None)
+                    if value:
+                        entry["properties"][mapped] = value
+                entry["node"] = node
 
-            entries.append(entry)
-        return entries
+                if metadata_fields.get("node_metadata"):
+                    peer = await rel.get_peer(db=db)
+                    if peer:
+                        entry["node_metadata"] = await peer._build_meta_response("node_metadata", edges)
+
+                if metadata_fields.get("relationship_metadata"):
+                    entry["relationship_metadata"] = self._build_relationship_meta_response(
+                        relationship=rel,
+                        metadata_fields=metadata_fields["relationship_metadata"],
+                    )
+
+                entries.append(entry)
+
+        response["edges"] = entries
+        return response
 
     async def _get_entities_simple(
         self,
