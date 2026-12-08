@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from infrahub.branch.status_checker import BranchStatusChecker
@@ -12,14 +13,17 @@ from infrahub.log import get_logger
 from infrahub.utils import InfrahubStringEnum
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import AsyncGenerator, Awaitable, Callable
 
+    from infrahub.core.merge.source_write_lock import MergeSourceWriteLock
     from infrahub.core.merge.write_blocker import MergeWriteBlocker
     from infrahub.database import InfrahubDatabase
 
 log = get_logger()
 
 MERGE_WAIT_POLL_INTERVAL_SECONDS = 1.0
+# A held write keeps its flow run on a worker, so it gives up when a merge lasts longer than this.
+MERGE_WAIT_LIMIT_SECONDS = 600.0
 
 
 class MergeGateVerdict(InfrahubStringEnum):
@@ -44,6 +48,10 @@ class MergeSourceWriteGate:
     write waits the merge out instead; once the branch has merged it is read-only, and the post-merge
     recompute derives the value on the destination.
 
+    A write that the gate lets through holds the write lock of its branch until it has committed, and a
+    merge waits for that lock before it takes its diff snapshot, so a write that passed the check just
+    before the merge began is in the snapshot.
+
     The destination is not held: a write delayed past the merge could land after the post-merge
     recompute and overwrite its value with one rendered from the pre-merge inputs.
     """
@@ -52,30 +60,62 @@ class MergeSourceWriteGate:
         self,
         db: InfrahubDatabase,
         merge_write_blocker: MergeWriteBlocker,
+        write_lock: MergeSourceWriteLock,
         sleep: Callable[[float], Awaitable[None]],
+        clock: Callable[[], float],
         poll_interval_seconds: float,
+        max_wait_seconds: float,
     ) -> None:
         self.db = db
         self.merge_write_blocker = merge_write_blocker
+        self.write_lock = write_lock
         self.sleep = sleep
+        self.clock = clock
         self.poll_interval_seconds = poll_interval_seconds
+        self.max_wait_seconds = max_wait_seconds
 
-    async def admit(self, branch: Branch) -> MergeGateVerdict:
-        """Wait out a merge that is taking ``branch``, then say whether the write may go ahead.
+    @asynccontextmanager
+    async def admission(self, branch: Branch) -> AsyncGenerator[MergeGateVerdict]:
+        """Wait out a merge that is taking ``branch``, then yield whether the write may go ahead.
+
+        Unless the verdict is ``CLOSED``, a merge of ``branch`` that begins inside the block waits for the
+        block to end before it takes its diff snapshot, so commit the write inside the block.
 
         Raises:
+            MergeInProgressError: if the merge of ``branch`` lasts longer than the wait limit.
             MergeRecoveryRequiredError: if a failed merge of ``branch`` is awaiting recovery.
 
         """
-        if not await self._is_merge_source(branch=branch):
-            return MergeGateVerdict.OPEN
-        log.info("Holding a recompute write until the merge of its branch ends", branch=branch.name)
-        while await self._is_merge_source(branch=branch):
-            await self.sleep(self.poll_interval_seconds)
+        verdict = MergeGateVerdict.OPEN
+        deadline: float | None = None
+        while True:
+            async with self.write_lock.writing(branch_name=branch.name):
+                if not await self._is_merge_source(branch=branch):
+                    yield verdict
+                    return
+            # The wait runs outside the write lock, which the merge that holds this write back is waiting for.
+            if deadline is None:
+                deadline = self.clock() + self.max_wait_seconds
+                log.info("Holding a recompute write until the merge of its branch ends", branch=branch.name)
+            await self._wait_for_merge_end(branch=branch, deadline=deadline)
+            verdict = await self._verdict_after_merge(branch=branch)
+            log.info("Released a recompute write held by a merge", branch=branch.name, verdict=verdict.value)
+            if verdict is MergeGateVerdict.CLOSED:
+                yield verdict
+                return
 
-        verdict = await self._verdict_after_merge(branch=branch)
-        log.info("Released a recompute write held by a merge", branch=branch.name, verdict=verdict.value)
-        return verdict
+    async def _wait_for_merge_end(self, branch: Branch, deadline: float) -> None:
+        while await self._is_merge_source(branch=branch):
+            if self.clock() >= deadline:
+                raise MergeInProgressError(
+                    identifier=branch.name,
+                    message=(
+                        f"Branch '{branch.name}' was still being merged after {self.max_wait_seconds:g} seconds, "
+                        "so a recomputed value was not written to it."
+                    ),
+                    merging_branch=branch.name,
+                )
+            await self.sleep(self.poll_interval_seconds)
 
     async def _verdict_after_merge(self, branch: Branch) -> MergeGateVerdict:
         try:

@@ -104,33 +104,46 @@ class BulkRecomputeWriter:
                 # derived values (display label, hfid, computed siblings) that read a written value,
                 # and it can only do that when they are loaded.
                 nodes = await NodeManager.get_many(db=session, ids=chunk, branch=branch)
-                # Checked after the read, right before the saves, to keep the gap a merge's diff snapshot
-                # could fall into between the check and the write as short as possible.
-                verdict = await self.merge_gate.admit(branch=branch)
-                if verdict is MergeGateVerdict.CLOSED:
-                    break
-                if verdict is MergeGateVerdict.REOPENED:
-                    nodes = await NodeManager.get_many(db=session, ids=chunk, branch=branch)
                 saved: list[tuple[Node, list[str]]] = []
-                async with session.start_transaction() as dbt:
-                    for node_id in chunk:
-                        node = nodes.get(node_id)
-                        if node is None:
-                            continue
-                        fields = sorted({item.field for item in writes_by_node[node_id]})
-                        for item in writes_by_node[node_id]:
-                            await _apply(node=node, write=item)
-                        await node.save(db=dbt, user_id=user_id, fields=fields)
-                        # A recompute can render a value identical to the stored one; skip the event and
-                        # the chained write for a no-op save so it does not fan out.
-                        if node.node_changelog.has_changes:
-                            # A save cascades to same-node derived values; report every field it changed
-                            # so their cross-node readers chain too, not only the requested ones.
-                            saved.append((node, sorted(set(node.node_changelog.updated_fields))))
+                # The read comes before the gate, so that a merge of the branch waits for the saves only.
+                async with self.merge_gate.admission(branch=branch) as verdict:
+                    if verdict is MergeGateVerdict.CLOSED:
+                        break
+                    if verdict is MergeGateVerdict.REOPENED:
+                        nodes = await NodeManager.get_many(db=session, ids=chunk, branch=branch)
+                    saved = await self._save_chunk(
+                        session=session,
+                        nodes=[nodes[node_id] for node_id in chunk if node_id in nodes],
+                        writes_by_node=writes_by_node,
+                        user_id=user_id,
+                    )
                 for node, fields in saved:
                     await self._emit(node=node, fields=fields, branch=branch, context=context, origin=origin)
                     written.append(WrittenNode(node_id=node.get_id(), kind=node.get_kind(), fields=tuple(fields)))
         return written
+
+    async def _save_chunk(
+        self,
+        *,
+        session: InfrahubDatabase,
+        nodes: list[Node],
+        writes_by_node: dict[str, list[AttributeValueWrite]],
+        user_id: str,
+    ) -> list[tuple[Node, list[str]]]:
+        saved: list[tuple[Node, list[str]]] = []
+        async with session.start_transaction() as dbt:
+            for node in nodes:
+                node_writes = writes_by_node[node.get_id()]
+                for item in node_writes:
+                    await _apply(node=node, write=item)
+                await node.save(db=dbt, user_id=user_id, fields=sorted({item.field for item in node_writes}))
+                # A recompute can render a value identical to the stored one; skip the event and
+                # the chained write for a no-op save so it does not fan out.
+                if node.node_changelog.has_changes:
+                    # A save cascades to same-node derived values; report every field it changed
+                    # so their cross-node readers chain too, not only the requested ones.
+                    saved.append((node, sorted(set(node.node_changelog.updated_fields))))
+        return saved
 
     async def _emit(
         self,
