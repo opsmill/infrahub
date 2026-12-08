@@ -20,6 +20,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.merge.failure_recoverer import RecoveryOutcome
 from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeProtectionState, MergeWriteBlocker
 from infrahub.core.models import SchemaBranchHash
 from infrahub.core.node import Node
@@ -523,7 +524,9 @@ class TestRecoverySchemaMetadataRestore:
             cache=cache,
             component=component,
             default_branch=default_branch,
-            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+            ),
         )
         report = await recovery.recover()
         assert report.outcome == RecoveryOutcome.RECOVERED
@@ -708,7 +711,9 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
             cache=stopped.cache,
             component=stopped.component,
             default_branch=default_branch,
-            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+            ),
         )
         report = await recovery.recover(force=not case.detected)
 

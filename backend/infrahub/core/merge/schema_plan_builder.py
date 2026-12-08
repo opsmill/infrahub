@@ -13,10 +13,10 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.protocols import StoredSchemaReader
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
     from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
     from infrahub.core.schema_change.repository import AppliedSchemaChanges
-    from infrahub.database import InfrahubDatabase
 
 
 class StoredSchemaChangeReader(Protocol):
@@ -28,11 +28,9 @@ class StoredSchemaChangeReader(Protocol):
 
 
 class MergeSchemaSource(Protocol):
-    """Gives the schema that the registry holds for a branch, and reads the schema of a branch at a time from the database."""
+    """Gives the schema that the registry holds for a branch."""
 
     def get_schema_branch(self, *, name: str) -> SchemaBranch: ...
-
-    async def load_schema_from_db(self, *, db: InfrahubDatabase, branch: Branch, at: Timestamp) -> SchemaBranch: ...
 
 
 @dataclass(frozen=True)
@@ -61,14 +59,14 @@ class MergeSchemaPlanBuilder:
 
     def __init__(
         self,
-        db: InfrahubDatabase,
         schema_source: MergeSchemaSource,
+        schema_reader: StoredSchemaReader,
         records: StoredSchemaChangeReader,
         resolution_reader: SchemaConflictResolutionReader,
         planner: SchemaReplayPlanner,
     ) -> None:
-        self.db = db
         self.schema_source = schema_source
+        self.schema_reader = schema_reader
         self.records = records
         self.resolution_reader = resolution_reader
         self.planner = planner
@@ -117,9 +115,7 @@ class MergeSchemaPlanBuilder:
                 branched_from=branched_from,
             )
 
-        ancestor_schema = await self.schema_source.load_schema_from_db(
-            db=self.db, branch=destination_branch, at=branched_at
-        )
+        ancestor_schema = await self.schema_reader.load_schema(branch=destination_branch, at=branched_at)
         resolutions = await self.resolution_reader.read(branch=source_branch, ancestor_schema=ancestor_schema)
         return MergeSchemaPlan(
             plan=self.planner.plan(

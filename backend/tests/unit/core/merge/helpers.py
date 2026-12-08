@@ -14,10 +14,10 @@ from infrahub.core.merge.before_merge_check import BeforeMergeCheck
 from infrahub.core.merge.conflict_gate import DataConflictGate
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.schema_gate import MergeSchemaGate
-from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource, StoredSchemaChangeReader
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
 from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
-from infrahub.core.schema_change.protocols import MergeApplicationStore, MergeSchemaPlanSource
+from infrahub.core.schema_change.protocols import MergeApplicationStore, MergeSchemaPlanSource, StoredSchemaReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.core.timestamp import Timestamp
@@ -49,7 +49,11 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
-    from infrahub.core.schema_change.repository import AppliedSchemaChangeVersion
+    from infrahub.core.schema_change.repository import (
+        AppliedSchemaChangeRange,
+        AppliedSchemaChanges,
+        AppliedSchemaChangeVersion,
+    )
     from infrahub.core.validators.models.validate_migration import (
         SchemaValidateMigrationData,
         SchemaValidatorPathResponseData,
@@ -577,6 +581,49 @@ class RecordingDiffMerger(DiffMerger):
         self.graph_merges.append(GraphMergeCall(at=at, user_id=user_id, excluded_kinds=tuple(excluded_kinds)))
         if self.error is not None:
             raise self.error
+
+
+@dataclass(frozen=True)
+class StoredSchemaRead:
+    branch: str
+    at: str | None
+
+
+class RecordingStoredSchemaReader(StoredSchemaReader):
+    """Returns the schema it was built with, and keeps the branch and the time of each read."""
+
+    def __init__(self, schema: SchemaBranch) -> None:
+        self.schema = schema
+        self.reads: list[StoredSchemaRead] = []
+
+    @override
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
+        self.reads.append(StoredSchemaRead(branch=branch.name, at=None if at is None else at.to_string()))
+        return self.schema
+
+
+class FixedMergeSchemaSource(MergeSchemaSource):
+    """Returns the schema it was built with for each branch name."""
+
+    def __init__(self, schemas: Mapping[str, SchemaBranch]) -> None:
+        self.schemas = dict(schemas)
+
+    @override
+    def get_schema_branch(self, *, name: str) -> SchemaBranch:
+        return self.schemas[name]
+
+
+class FixedStoredSchemaChangeReader(StoredSchemaChangeReader):
+    """Returns the applied schema changes it was built with for each branch name, whatever the range."""
+
+    def __init__(self, applied: Mapping[str, AppliedSchemaChanges]) -> None:
+        self.applied = dict(applied)
+
+    @override
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]:
+        return {applied_range.branch: self.applied[applied_range.branch] for applied_range in ranges}
 
 
 class FixedMergeSchemaChangeReader:

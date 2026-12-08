@@ -23,6 +23,7 @@ from infrahub.core.merge.builder import (
 from infrahub.core.merge.conflict_gate import RefuseUnresolvedConflictGate
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.graph_merger import GraphMerger
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -109,7 +110,13 @@ class TestDiffCoordinatorLocks:
                 diff_locker=DiffLocker(),
                 schema_gate=build_merge_schema_gate(
                     db=session_db,
-                    plan_builder=build_merge_schema_plan_builder(db=session_db, diff_repository=diff_repository),
+                    plan_builder=build_merge_schema_plan_builder(
+                        db=session_db,
+                        diff_repository=diff_repository,
+                        schema_reader=await get_component_registry().get_component(
+                            DatabaseStoredSchemaReader, db=session_db, branch=diff_branch
+                        ),
+                    ),
                     renamed_field_detector=build_renamed_field_change_detector(diff_reader=diff_repository),
                     conflict_gate=RefuseUnresolvedConflictGate(diff_reader=diff_repository),
                     before_merge_check=build_unstored_before_merge_check(),

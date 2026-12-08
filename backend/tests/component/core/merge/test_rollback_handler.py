@@ -9,6 +9,7 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.timestamp import Timestamp
@@ -101,7 +102,9 @@ class TestRollbackAfterASchemaLoad:
             diff_merger=diff_merger,
             merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
             schema_manager=registry.schema,
-            schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+            ),
         )
 
     async def test_refused_before_writing_leaves_the_schema_state_alone(

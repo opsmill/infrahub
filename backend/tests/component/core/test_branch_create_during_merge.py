@@ -23,6 +23,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.merge.builder import build_merge_schema_plan_builder, build_repository_import_guard
 from infrahub.core.merge.repository_import_guard import RepositoryImportGuard
 from infrahub.core.merge.start_gate import MergeStartGate
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
 from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
@@ -515,7 +516,13 @@ class TestWriteProtectionOfAMergeStart:
         gate = MergeStartGate(
             merge_write_blocker=merge_write_blocker,
             repository_import_guard=build_repository_import_guard(db=db),
-            schema_changes=build_merge_schema_plan_builder(db=db, diff_repository=diff_repository),
+            schema_changes=build_merge_schema_plan_builder(
+                db=db,
+                diff_repository=diff_repository,
+                schema_reader=await get_component_registry().get_component(
+                    DatabaseStoredSchemaReader, db=db, branch=branch
+                ),
+            ),
             lock_registry=RecordingLockRegistry(timeline=timeline),
             destination_branch=branches.default_branch,
         )

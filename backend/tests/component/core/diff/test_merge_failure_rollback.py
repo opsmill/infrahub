@@ -15,6 +15,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.node import Node
 from infrahub.core.query.rollback import RollbackScope
@@ -24,7 +25,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.adapters.cache import MemoryCache
-from tests.component.core.merge.conftest import InMemorySchemaRealigner
+from tests.component.core.merge.conftest import RegistrySchemaReader
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -132,7 +133,7 @@ class TestRollbackOfAMergeWithSteps:
             diff_merger=diff_merger,
             merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
             schema_manager=registry.schema,
-            schema_realigner=InMemorySchemaRealigner(db=db, schema_manager=registry.schema),
+            schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=RegistrySchemaReader()),
         )
         merge_at = Timestamp()
         pre_merge_state = PreMergeState(

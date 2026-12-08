@@ -64,6 +64,7 @@ from .selective_regen.gate import DefinitionGate
 from .selective_regen.generator_output import GeneratorCascadeOutput, GeneratorTrackingGroupDiffCapturer
 from .selective_regen.orchestrator import build_merge_selective_regeneration
 from .start_gate import MergeStartGate
+from .stored_schema_reader import DatabaseStoredSchemaReader
 from .write_blocker import MergeWriteBlocker
 
 if TYPE_CHECKING:
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.schema_change.protocols import StoredSchemaReader
     from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
     from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
     from infrahub.database import InfrahubDatabase
@@ -87,10 +89,12 @@ def build_repository_import_guard(*, db: InfrahubDatabase) -> RepositoryImportGu
     return RepositoryImportGuard(status_reader=RepositoryBranchSyncStatusReader(db=db))
 
 
-def build_merge_schema_plan_builder(*, db: InfrahubDatabase, diff_repository: DiffRepository) -> MergeSchemaPlanBuilder:
+def build_merge_schema_plan_builder(
+    *, db: InfrahubDatabase, diff_repository: DiffRepository, schema_reader: StoredSchemaReader
+) -> MergeSchemaPlanBuilder:
     return MergeSchemaPlanBuilder(
-        db=db,
         schema_source=registry.schema,
+        schema_reader=schema_reader,
         records=build_schema_change_repository(db=db),
         resolution_reader=SchemaConflictResolutionReader(diff_reader=diff_repository),
         planner=build_schema_replay_planner(),
@@ -177,7 +181,11 @@ async def build_branch_merge_orchestrator(
     diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=source_branch)
     ipam_diff_parser = await component_registry.get_component(IpamDiffParser, db=db, branch=source_branch)
 
-    schema_plan_builder = build_merge_schema_plan_builder(db=db, diff_repository=diff_repository)
+    schema_reader = await component_registry.get_component(DatabaseStoredSchemaReader, db=db, branch=source_branch)
+
+    schema_plan_builder = build_merge_schema_plan_builder(
+        db=db, diff_repository=diff_repository, schema_reader=schema_reader
+    )
     constraint_validator = MergeConstraintValidator(
         branch=source_branch,
         diff_repository=diff_repository,
@@ -241,7 +249,7 @@ async def build_branch_merge_orchestrator(
         diff_merger=diff_merger,
         merge_write_blocker=merge_write_blocker,
         schema_manager=registry.schema,
-        schema_realigner=DestinationSchemaRealigner(db=db, schema_manager=registry.schema),
+        schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=schema_reader),
         logger=logger,
     )
     post_merge_dispatcher = PostMergeDispatcher(

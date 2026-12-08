@@ -16,6 +16,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.merge.builder import build_merge_schema_plan_builder
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import (
     SchemaChangeLeftOutReason,
@@ -37,7 +38,7 @@ from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.schema_change.helpers import load_schema_file, set_schema_change_status
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 
-from .helpers import CountingMergeSchemaSource, SchemaDatabaseLoad
+from .helpers import CountingStoredSchemaReader, SchemaDatabaseLoad
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -120,24 +121,26 @@ async def _stage_latest_schema_change(db: InfrahubDatabase, branch: Branch) -> N
 @dataclass(frozen=True)
 class BuiltPlan:
     plan: MergeSchemaPlan
-    schema_source: CountingMergeSchemaSource
+    schema_reader: CountingStoredSchemaReader
     nbr_applied_list_queries: int
 
 
 async def _build_plan(db: InfrahubDatabase, default_branch: Branch, branch: Branch) -> BuiltPlan:
     counting_db = CountingInfrahubDatabase.from_db(db=db)
-    schema_source = CountingMergeSchemaSource(schema_manager=registry.schema)
+    schema_reader = CountingStoredSchemaReader(
+        reader=DatabaseStoredSchemaReader(db=counting_db, schema_manager=registry.schema)
+    )
     diff_repository = await get_component_registry().get_component(DiffRepository, db=counting_db, branch=branch)
     builder = MergeSchemaPlanBuilder(
-        db=counting_db,
-        schema_source=schema_source,
+        schema_source=registry.schema,
+        schema_reader=schema_reader,
         records=build_schema_change_repository(db=counting_db),
         resolution_reader=SchemaConflictResolutionReader(diff_reader=diff_repository),
         planner=build_schema_replay_planner(),
     )
     plan = await builder.build(source_branch=branch, destination_branch=default_branch)
     return BuiltPlan(
-        plan=plan, schema_source=schema_source, nbr_applied_list_queries=counting_db.count_for(APPLIED_LIST_QUERY)
+        plan=plan, schema_reader=schema_reader, nbr_applied_list_queries=counting_db.count_for(APPLIED_LIST_QUERY)
     )
 
 
@@ -263,7 +266,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
     ) -> None:
         built = both_sides_changed.built
 
-        assert built.schema_source.database_loads == [
+        assert built.schema_reader.database_loads == [
             SchemaDatabaseLoad(
                 branch=both_sides_changed.default_branch.name, at=both_sides_changed.branch.get_branched_from()
             )
@@ -306,7 +309,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
 
         built = await _build_plan(db=db, default_branch=default_branch, branch=branch)
 
-        assert built.schema_source.database_loads == []
+        assert built.schema_reader.database_loads == []
         assert built.nbr_applied_list_queries == 1
         assert (built.plan.plan.default_on_branch, built.plan.plan.branch_on_default) == ((), ())
         assert built.plan.plan.final_schema is registry.schema.get_schema_branch(name=default_branch.name)
@@ -324,7 +327,13 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
         await _stage_latest_schema_change(db=db, branch=branch)
 
         diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
-        builder = build_merge_schema_plan_builder(db=db, diff_repository=diff_repository)
+        builder = build_merge_schema_plan_builder(
+            db=db,
+            diff_repository=diff_repository,
+            schema_reader=await get_component_registry().get_component(
+                DatabaseStoredSchemaReader, db=db, branch=branch
+            ),
+        )
 
         plan = await builder.build(source_branch=branch, destination_branch=default_branch)
 

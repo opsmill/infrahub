@@ -18,7 +18,7 @@ from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler
 from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource
+from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.node import Node
 from infrahub.core.query.rollback import RollbackScope
@@ -26,6 +26,7 @@ from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
+from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
@@ -53,7 +54,6 @@ if TYPE_CHECKING:
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.path import SchemaPath
-    from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
     from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
@@ -73,24 +73,20 @@ WIDGET_SERIAL: dict[str, Any] = {"name": "serial", "kind": "Text", "optional": T
 @dataclass(frozen=True)
 class SchemaDatabaseLoad:
     branch: str
-    at: str
+    at: str | None
 
 
-class CountingMergeSchemaSource(MergeSchemaSource):
-    """A schema source that keeps each read of a schema from the database, and reads through a schema manager."""
+class CountingStoredSchemaReader(StoredSchemaReader):
+    """Keeps each read of a schema from the database, and reads through the reader it was built with."""
 
-    def __init__(self, schema_manager: SchemaManager) -> None:
-        self.schema_manager = schema_manager
+    def __init__(self, reader: StoredSchemaReader) -> None:
+        self.reader = reader
         self.database_loads: list[SchemaDatabaseLoad] = []
 
     @override
-    def get_schema_branch(self, *, name: str) -> SchemaBranch:
-        return self.schema_manager.get_schema_branch(name=name)
-
-    @override
-    async def load_schema_from_db(self, *, db: InfrahubDatabase, branch: Branch, at: Timestamp) -> SchemaBranch:
-        self.database_loads.append(SchemaDatabaseLoad(branch=branch.name, at=at.to_string()))
-        return await self.schema_manager.load_schema_from_db(db=db, branch=branch, at=at)
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
+        self.database_loads.append(SchemaDatabaseLoad(branch=branch.name, at=None if at is None else at.to_string()))
+        return await self.reader.load_schema(branch=branch, at=at)
 
 
 def gate_result_without_a_step(

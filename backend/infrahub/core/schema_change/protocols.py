@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
+    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
     from infrahub.core.schema_change.merge_application_repository import (
         CreatedMergeApplication,
@@ -35,6 +36,14 @@ class BranchDiffReader(Protocol):
 
     async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
         """Return the UUIDs of the nodes that the branch created: the diff holds them with the action added only."""
+        ...
+
+
+class StoredSchemaReader(Protocol):
+    """Reads the schema of a branch that the database holds."""
+
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
+        """Return the schema that the database holds for `branch` at `at`, or now when `at` is not given."""
         ...
 
 
