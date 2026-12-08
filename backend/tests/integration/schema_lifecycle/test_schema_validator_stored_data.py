@@ -284,34 +284,46 @@ class TestSchemaChangeRefusedByStoredData(TestInfrahubApp):
 
         response = await client.schema.load(schemas=[schema.model_dump(mode="json")], branch=default_branch.name)
 
+        country_label = f"Node (LocationCountry(ID: {initial_dataset['country']})) is not compliant."
+        site_label = f"Node (LocationSite(ID: {initial_dataset['site']})) is not compliant."
         widget_label = f"Node (TestingWidget(ID: {initial_dataset['widget']})) is not compliant."
         assert len(response.errors["errors"]) == 1
-        assert sorted(response.errors["errors"][0]["message"].split(",\n")) == sorted(
-            [
-                f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                " The error relates to field low_max=8.",
-                f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                " The error relates to field high_min=3.",
-                f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                " The error relates to field excluded=7.",
-                f"Relationship-level 'peer' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
-                f" The error relates to field owner.id={initial_dataset['person']}.",
-                f"Attribute-level 'number_pool' constraint violation on schema '{TICKET_KIND}'."
-                f" Node (TestingTicket(ID: {initial_dataset['ticket_3']})) is not compliant."
-                " The error relates to field ticket_number=3.",
-                f"Node-level 'hierarchy' constraint violation on schema '{SITE_KIND}'."
-                f" Node (LocationSite(ID: {initial_dataset['site']})) is not compliant."
-                f" The error relates to field parent.id={initial_dataset['country']}.",
-                f"Node-level 'hierarchy' constraint violation on schema '{COUNTRY_KIND}'."
-                f" Node (LocationCountry(ID: {initial_dataset['country']})) is not compliant."
-                f" The error relates to field children.id={initial_dataset['site']}.",
-                f"Relationship-level 'peer' constraint violation on schema '{SITE_KIND}'."
-                f" Node (LocationSite(ID: {initial_dataset['site']})) is not compliant."
-                f" The error relates to field parent.id={initial_dataset['country']}.",
-                f"Relationship-level 'peer' constraint violation on schema '{COUNTRY_KIND}'."
-                f" Node (LocationCountry(ID: {initial_dataset['country']})) is not compliant."
-                f" The error relates to field children.id={initial_dataset['site']}.",
-            ]
+        assert response.errors["errors"][0]["message"] == (
+            f"node.children.update on {COUNTRY_KIND} failed. Cause: the change of 'children' on {COUNTRY_KIND}.\n"
+            f"Node-level 'hierarchy' constraint violation on schema '{COUNTRY_KIND}'. {country_label}"
+            f" The error relates to field children.id={initial_dataset['site']}.\n"
+            f"relationship.peer.update on {COUNTRY_KIND}.children failed."
+            f" Cause: the change of 'children' on {COUNTRY_KIND} (derived by schema processing).\n"
+            f"Relationship-level 'peer' constraint violation on schema '{COUNTRY_KIND}'. {country_label}"
+            f" The error relates to field children.id={initial_dataset['site']}.\n"
+            f"node.parent.update on {SITE_KIND} failed. Cause: the change of 'parent' on {SITE_KIND}.\n"
+            f"Node-level 'hierarchy' constraint violation on schema '{SITE_KIND}'. {site_label}"
+            f" The error relates to field parent.id={initial_dataset['country']}.\n"
+            f"relationship.peer.update on {SITE_KIND}.parent failed."
+            f" Cause: the change of 'parent' on {SITE_KIND} (derived by schema processing).\n"
+            f"Relationship-level 'peer' constraint violation on schema '{SITE_KIND}'. {site_label}"
+            f" The error relates to field parent.id={initial_dataset['country']}.\n"
+            f"attribute.parameters.end_range.update on {TICKET_KIND}.ticket_number failed."
+            f" Cause: the change of 'parameters.end_range' on the attribute 'ticket_number' of {TICKET_KIND}.\n"
+            f"Attribute-level 'number_pool' constraint violation on schema '{TICKET_KIND}'."
+            f" Node (TestingTicket(ID: {initial_dataset['ticket_3']})) is not compliant."
+            " The error relates to field ticket_number=3.\n"
+            f"attribute.parameters.excluded_values.update on {WIDGET_KIND}.excluded failed."
+            f" Cause: the change of 'parameters.excluded_values' on the attribute 'excluded' of {WIDGET_KIND}.\n"
+            f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            " The error relates to field excluded=7.\n"
+            f"attribute.parameters.min_value.update on {WIDGET_KIND}.high_min failed."
+            f" Cause: the change of 'parameters.min_value' on the attribute 'high_min' of {WIDGET_KIND}.\n"
+            f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            " The error relates to field high_min=3.\n"
+            f"attribute.parameters.max_value.update on {WIDGET_KIND}.low_max failed."
+            f" Cause: the change of 'parameters.max_value' on the attribute 'low_max' of {WIDGET_KIND}.\n"
+            f"Attribute-level 'number' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            " The error relates to field low_max=8.\n"
+            f"relationship.peer.update on {WIDGET_KIND}.owner failed."
+            f" Cause: the change of 'peer' on the relationship 'owner' of {WIDGET_KIND}.\n"
+            f"Relationship-level 'peer' constraint violation on schema '{WIDGET_KIND}'. {widget_label}"
+            f" The error relates to field owner.id={initial_dataset['person']}."
         )
 
         assert _number_parameters(_registry_attribute(WIDGET_KIND, "low_max", default_branch.name)).max_value == 10

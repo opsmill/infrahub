@@ -146,11 +146,40 @@ Load the file:
 infrahubctl menu load menus/dcim.yml
 ```
 
-Select **DCIM** in the menu. The section opens a panel with the **Devices** and **Device catalog** groups. Each group is expanded, with its entries listed below its name. Select the arrow next to a group to collapse it:
+Select **DCIM** in the menu. The section opens a panel with the **Devices** and **Device catalog** groups. Each group is expanded, with its entries listed below its name, unless the menu file sets `collapsed: true` on the group. Select the arrow next to a group to collapse or expand it:
 
 ![DCIM section open on the Devices group, with Devices and Interfaces, and the Device catalog group, with Device types, Platforms and Manufacturers](../media/guides/menu/nested-menu.png)
 
 A group inside a section can also open a list view. Give it a `kind` as well as `children`, and its name becomes a link to the list view of that kind. A section at the top level of the menu only opens its panel, even when it has a `kind`.
+
+## Start a group collapsed
+
+Groups start expanded. To start a group collapsed, set `collapsed: true` on it. A group still opens when the current page is under the path of one of its items, even when its menu file sets `collapsed: true`. For an item with a `kind`, that covers the list view of the kind and the detail page of each node. For a generic `kind`, the detail page of a node does not open the group, because its URL uses the node's own kind. The key has no effect on top-level items or on items without `children`.
+
+```yaml
+apiVersion: infrahub.app/v1
+kind: Menu
+spec:
+  data:
+    - namespace: Dcim
+      name: Mainmenu
+      label: DCIM
+      icon: "mdi:server-network"
+      children:
+        data:
+          - namespace: Dcim
+            name: CatalogMenu
+            label: Device catalog
+            collapsed: true
+            children:
+              data:
+                - namespace: Dcim
+                  name: DeviceType
+                  label: Device types
+                  kind: DcimDeviceType
+```
+
+To undo the setting, set `collapsed: false` and load the file again. Removing the key leaves the stored value unchanged.
 
 ## Add entries to a menu item from another file
 

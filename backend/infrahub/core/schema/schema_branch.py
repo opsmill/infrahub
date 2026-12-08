@@ -5,6 +5,7 @@ import copy
 import hashlib
 import keyword
 from collections import defaultdict
+from functools import partial
 from itertools import chain, combinations
 from typing import TYPE_CHECKING, Any, Self, TypedDict
 
@@ -28,12 +29,14 @@ from infrahub.core.constants import (
     BranchSupportType,
     ComputedAttributeKind,
     HashableModelState,
+    HierarchySide,
     InfrahubKind,
     RelationshipCardinality,
     RelationshipDeleteBehavior,
     RelationshipDirection,
     RelationshipKind,
     SchemaElementPathType,
+    SchemaPathType,
 )
 from infrahub.core.migrations import MIGRATION_MAP
 from infrahub.core.models import (
@@ -62,7 +65,20 @@ from infrahub.core.schema.attribute_parameters import (
 )
 from infrahub.core.schema.attribute_schema import get_attribute_schema_class_for_kind
 from infrahub.core.schema.definitions.core import core_profile_schema_definition
+from infrahub.core.schema.derivation import (
+    SchemaDerivation,
+    SchemaValueRef,
+    attribute_unique_value,
+    attribute_value,
+    element_property_derivation,
+    human_friendly_id_value,
+    inherit_from_value,
+    node_property_value,
+    relationship_value,
+    uniqueness_constraint_value,
+)
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.path_rewrite_derivation import changed_fields_named_by, path_property_derivations
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
@@ -80,7 +96,26 @@ from infrahub.utils import format_label
 from infrahub.visuals import select_color
 
 from ... import config
-from ..constants.schema import PARENT_CHILD_IDENTIFIER, RESOURCE_POOL_REL_SUFFIX
+from ..constants.schema import (
+    CARDINALITY_PROPERTY,
+    CHILDREN_PROPERTY,
+    CHOICES_PROPERTY,
+    DEFAULT_VALUE_PROPERTY,
+    DEPRECATION_PROPERTY,
+    GENERATE_TEMPLATE_PROPERTY,
+    HIERARCHICAL_PROPERTY,
+    HIERARCHY_PROPERTY,
+    INHERIT_FROM_PROPERTY,
+    MAX_COUNT_PROPERTY,
+    MIN_COUNT_PROPERTY,
+    OPTIONAL_PROPERTY,
+    PARENT_CHILD_IDENTIFIER,
+    PARENT_PROPERTY,
+    PEER_PROPERTY,
+    RESOURCE_POOL_REL_SUFFIX,
+    SCHEMA_KIND_NAME_PROPERTIES,
+    SCHEMA_KIND_NAMESPACE_PROPERTY,
+)
 from .constants import INTERNAL_SCHEMA_NODE_KINDS, SchemaNamespace
 from .node_inheritance_handler import NodeInheritanceHandler
 from .order_by import (
@@ -97,6 +132,30 @@ if TYPE_CHECKING:
     from infrahub.core.validators.schema_branch.interface import SchemaBranchValidator
 
 log = get_logger()
+
+
+def _removed_inherited_element_sources(
+    paths: list[str], *, node: NodeSchema, attribute_names: list[str], relationship_names: list[str]
+) -> tuple[SchemaValueRef, ...]:
+    """Return the sources of a path property of a node whose value named these paths before the removal."""
+    named = changed_fields_named_by(paths=paths, changed_field_names=[*attribute_names, *relationship_names])
+    # A load deletes a removed element from its generic before processing, so the generic may no longer hold it.
+    return (
+        *(
+            attribute_value(kind=generic_kind, attribute_name=attribute_name)
+            for attribute_name in sorted(attribute_names)
+            if attribute_name in named
+            for generic_kind in node.inherit_from
+        ),
+        *(
+            relationship_value(kind=generic_kind, relationship_name=relationship_name)
+            for relationship_name in sorted(relationship_names)
+            if relationship_name in named
+            for generic_kind in node.inherit_from
+        ),
+        # The generic that the node stopped inheriting from is no longer in the list, so no entry names it.
+        node_property_value(kind=node.kind, property_name=INHERIT_FROM_PROPERTY),
+    )
 
 
 class SchemaBranchDict(TypedDict):
@@ -127,6 +186,7 @@ class SchemaBranch:
         computed_attributes: ComputedAttributes | None = None,
         display_labels: DisplayLabels | None = None,
         hfids: HFIDs | None = None,
+        up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] | None = None,
     ) -> None:
         self._cache: dict[str, NodeSchema | GenericSchema] = cache
         self.name: str = name
@@ -137,6 +197,8 @@ class SchemaBranch:
         self.computed_attributes = computed_attributes or ComputedAttributes()
         self.display_labels = display_labels or DisplayLabels()
         self.hfids = hfids or HFIDs()
+        # Per node kind, the hashes of the node and of its generics for which the node holds all it inherits.
+        self._up_to_date_inheritance: dict[str, tuple[str, tuple[str, ...]]] = up_to_date_inheritance or {}
 
         if data:
             self.nodes = data.get("nodes", {})
@@ -280,6 +342,8 @@ class SchemaBranch:
 
         # Process of the one that have been updated to identify the list of impacted fields
         for key in present_both:
+            if self._stores_same_hash(other=other, local_key=key, other_key=key):
+                continue
             diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=key, other_key=key)
             if diff_node.has_diff:
                 schema_diff.changed[key] = diff_node
@@ -290,13 +354,22 @@ class SchemaBranch:
         for shared_id in shared_ids:
             local_key = reversed_map_local[shared_id]
             other_key = reversed_map_other[shared_id]
-            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
             if other.get(name=other_key, duplicate=False).state == HashableModelState.ABSENT:
                 schema_diff.removed[other_key] = None
-            elif diff_node.has_diff:
+                continue
+            if self._stores_same_hash(other=other, local_key=local_key, other_key=other_key):
+                continue
+            diff_node = self._diff_node_or_generic(other_schema_branch=other, local_key=local_key, other_key=other_key)
+            if diff_node.has_diff:
                 schema_diff.changed[other_key] = diff_node
 
         return schema_diff
+
+    def _stores_same_hash(self, other: SchemaBranch, local_key: str, other_key: str) -> bool:
+        # The hash covers every field the diff compares, so the same stored hash means an empty diff.
+        local_hash = self.nodes.get(local_key) or self.generics.get(local_key)
+        other_hash = other.nodes.get(other_key) or other.generics.get(other_key)
+        return local_hash is not None and local_hash == other_hash
 
     def _diff_node_or_generic(
         self, other_schema_branch: SchemaBranch, local_key: str, other_key: str
@@ -374,6 +447,7 @@ class SchemaBranch:
             computed_attributes=self.computed_attributes.duplicate(),
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
+            up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
     def duplicate_with_own_cache(self, name: str) -> SchemaBranch:
@@ -385,6 +459,7 @@ class SchemaBranch:
             computed_attributes=self.computed_attributes.duplicate(),
             display_labels=self.display_labels.duplicate(),
             hfids=self.hfids.duplicate(),
+            up_to_date_inheritance=dict(self._up_to_date_inheritance),
         )
 
     def set(self, name: str, schema: MainSchemaTypes) -> str:
@@ -786,60 +861,64 @@ class SchemaBranch:
             new_item.update(node_extension)
             self.set(name=node_extension.kind, schema=new_item)
 
-    def process(self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None) -> None:
-        """Prepare the schema and validate it unless told otherwise.
+    def process(
+        self, validate_schema: bool = True, default_branch_schema: SchemaBranch | None = None
+    ) -> list[SchemaDerivation]:
+        """Prepare the schema and validate it unless told otherwise, and return the values that the steps derived.
 
         A newly declared allocation scope resolves against the default branch's schema when it is given, and on this
-        schema alone otherwise.
+        schema alone otherwise. The records are in the order the steps ran.
         """
-        self.process_pre_validation()
+        derivations = self.process_pre_validation()
         if validate_schema:
-            self.process_validate(default_branch_schema=default_branch_schema)
-        self.process_post_validation()
+            derivations.extend(self.process_validate(default_branch_schema=default_branch_schema))
+        derivations.extend(self.process_post_validation())
+        return derivations
 
-    def process_pre_validation(self) -> None:
+    def process_pre_validation(self) -> list[SchemaDerivation]:
         self.process_nodes_state()
         self.process_attributes_state()
         self.process_dropdown_choices_state()
         self.process_relationships_state()
         self.generate_identifiers()
-        self.process_default_values()
-        self.process_deprecations()
+        derivations = self.process_default_values()
+        derivations.extend(self.process_deprecations())
         self._reconcile_legacy_attribute_parameters()
-        self.process_cardinality_counts()
+        derivations.extend(self.process_cardinality_counts())
 
         # Finalize HFID-derived state on generics before inheritance copies it to nodes;
         # scoped to generics because node HFIDs may reference not-yet-inherited attributes.
         generic_kinds = list(self.generic_names_without_templates)
-        self.process_human_friendly_id(kinds=generic_kinds, raise_parsing_errors=False)
-        self.sync_uniqueness_constraints_and_unique_attributes(kinds=generic_kinds)
+        derivations.extend(self.process_human_friendly_id(kinds=generic_kinds, raise_parsing_errors=False))
+        derivations.extend(self.sync_uniqueness_constraints_and_unique_attributes(kinds=generic_kinds))
 
-        self.process_inheritance()
-        self.process_hierarchy()
+        derivations.extend(self.process_inheritance())
+        derivations.extend(self.process_hierarchy())
         self.process_branch_support()
 
         # Re-run on nodes (and generics, no-op) now that they have inherited
         # attributes, HFIDs, and uniqueness_constraints from their generics.
-        self.process_human_friendly_id(raise_parsing_errors=False)
-        self.sync_uniqueness_constraints_and_unique_attributes()
+        derivations.extend(self.process_human_friendly_id(raise_parsing_errors=False))
+        derivations.extend(self.sync_uniqueness_constraints_and_unique_attributes())
         # set labels to be passed to generated Profiles and Templates
         self.process_labels()
         # set weights to be passed to generated Profiles and Templates
         self.generate_weight()
 
-        self.manage_object_template_schemas()
-        self.manage_object_template_relationships()
+        derivations.extend(self.manage_object_template_schemas())
+        derivations.extend(self.manage_object_template_relationships())
         self.manage_profile_schemas()
         self.manage_profile_relationships()
-        self.add_hierarchy_generic()
-        self.add_hierarchy_node()
+        derivations.extend(self.add_hierarchy_generic())
+        derivations.extend(self.add_hierarchy_node())
 
         # profile and template management can add schemas (such as CoreProfile)
         # leaving some of their attributes unresolved
         self._reconcile_legacy_attribute_parameters()
         self.process_branch_support()
+        return derivations
 
-    def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> None:
+    def process_validate(self, default_branch_schema: SchemaBranch | None = None) -> list[SchemaDerivation]:
         for validator in self.validators:
             validator.check(schema_branch=self)
 
@@ -852,7 +931,7 @@ class SchemaBranch:
         self.validate_default_values()
         self.validate_count_against_cardinality()
         self.validate_identifiers()
-        self.sync_uniqueness_constraints_and_unique_attributes()
+        derivations = self.sync_uniqueness_constraints_and_unique_attributes()
         self.validate_uniqueness_constraints()
         # Cant move DisplayLabelValidator into the validators yet as the validation sequence would be broken
         # validate_uniqueness_constraints needs to run before display label validation
@@ -863,16 +942,18 @@ class SchemaBranch:
         self.validate_human_friendly_id()
         self.validate_required_relationships()
         self.validate_inherited_relationships_fields()
+        return derivations
 
-    def process_post_validation(self) -> None:
-        self.cleanup_inherited_elements()
+    def process_post_validation(self) -> list[SchemaDerivation]:
+        derivations = self.cleanup_inherited_elements()
         self.add_groups()
         self.generate_weight()
         self.process_labels()
-        self.process_dropdowns()
+        derivations.extend(self.process_dropdowns())
         self.process_relationships()
-        self.process_human_friendly_id()
+        derivations.extend(self.process_human_friendly_id())
         self.register_human_friendly_id()
+        return derivations
 
     def _generate_identifier_string(self, node_kind: str, peer_kind: str) -> str:
         return "__".join(sorted([node_kind, peer_kind])).lower()
@@ -1021,7 +1102,10 @@ class SchemaBranch:
 
         return schema_attribute_path
 
-    def sync_uniqueness_constraints_and_unique_attributes(self, kinds: list[str] | None = None) -> None:
+    def sync_uniqueness_constraints_and_unique_attributes(
+        self, kinds: list[str] | None = None
+    ) -> list[SchemaDerivation]:
+        derivations: list[SchemaDerivation] = []
         target_names = kinds if kinds is not None else self.generic_names_without_templates + self.node_names
         for name in target_names:
             node_schema = self.get(name=name, duplicate=False)
@@ -1029,7 +1113,7 @@ class SchemaBranch:
             if not node_schema.unique_attributes and not node_schema.uniqueness_constraints:
                 continue
 
-            unique_attrs_in_constraints = set()
+            constraint_paths_by_unique_attr: dict[str, list[str]] = {}
             for constraint_paths in node_schema.uniqueness_constraints or []:
                 if len(constraint_paths) > 1:
                     continue
@@ -1046,28 +1130,53 @@ class SchemaBranch:
                     and schema_attribute_path.attribute_property_name == "value"
                     and schema_attribute_path.attribute_schema
                 ):
-                    unique_attrs_in_constraints.add(schema_attribute_path.attribute_schema.name)
+                    constraint_paths_by_unique_attr[schema_attribute_path.attribute_schema.name] = constraint_paths
+            unique_attrs_in_constraints = set(constraint_paths_by_unique_attr)
 
             unique_attrs_in_attrs = {
                 attr_schema.name for attr_schema in node_schema.unique_attributes if not attr_schema.inherited
             }
-            if unique_attrs_in_attrs == unique_attrs_in_constraints:
+            attrs_to_make_unique = {
+                attr_name
+                for attr_name in unique_attrs_in_constraints - unique_attrs_in_attrs
+                if not node_schema.get_attribute(name=attr_name).unique
+            }
+            attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
+            if not attrs_to_make_unique and not attrs_to_add_to_constraints:
                 continue
 
-            attrs_to_make_unique = unique_attrs_in_constraints - unique_attrs_in_attrs
-            attrs_to_add_to_constraints = unique_attrs_in_attrs - unique_attrs_in_constraints
             node_schema = self.get(name=name, duplicate=True)
 
-            for attr_name in attrs_to_make_unique:
+            for attr_name in sorted(attrs_to_make_unique):
                 attr_schema = node_schema.get_attribute(name=attr_name)
+                derivations.append(
+                    SchemaDerivation(
+                        derived=attribute_unique_value(kind=name, attribute_name=attr_name),
+                        sources=(
+                            uniqueness_constraint_value(kind=name, paths=constraint_paths_by_unique_attr[attr_name]),
+                        ),
+                    )
+                )
                 attr_schema.unique = True
 
             if attrs_to_add_to_constraints:
-                node_schema.uniqueness_constraints = (node_schema.uniqueness_constraints or []) + sorted(
-                    [[f"{attr_name}__value"] for attr_name in attrs_to_add_to_constraints]
+                attr_names_by_added_path = {
+                    f"{attr_name}__value": attr_name for attr_name in attrs_to_add_to_constraints
+                }
+                added_paths = sorted(attr_names_by_added_path)
+                node_schema.uniqueness_constraints = (node_schema.uniqueness_constraints or []) + [
+                    [path] for path in added_paths
+                ]
+                derivations.extend(
+                    SchemaDerivation(
+                        derived=uniqueness_constraint_value(kind=name, paths=[path]),
+                        sources=(attribute_unique_value(kind=name, attribute_name=attr_names_by_added_path[path]),),
+                    )
+                    for path in added_paths
                 )
 
             self.set(name=name, schema=node_schema)
+        return derivations
 
     def validate_uniqueness_constraints(self) -> None:
         for name in self.all_names:
@@ -1809,22 +1918,27 @@ class SchemaBranch:
                 return False, _property
         return True, None
 
-    def process_dropdowns(self) -> None:
-        for name in self.all_names:
-            node = self.get(name=name, duplicate=False)
+    def process_dropdowns(self) -> list[SchemaDerivation]:
+        """Sort the choices of each dropdown attribute and complete their colors, labels and descriptions.
 
-            attributes = [attr for attr in node.attributes if attr.kind == "Dropdown"]
-            if not attributes:
+        Returns one record for each attribute whose choices it changed, with the choices as given as its source.
+        """
+        derivations: list[SchemaDerivation] = []
+        for name in self.all_names:
+            stored_node = self.get(name=name, duplicate=False)
+
+            if not any(attr.kind == "Dropdown" and attr.choices for attr in stored_node.attributes):
                 continue
 
-            node = node.duplicate()
+            node = stored_node.duplicate()
             changed = False
 
-            for attr in attributes:
-                if not attr.choices:
+            for attr in node.attributes:
+                if attr.kind != "Dropdown" or not attr.choices:
                     continue
 
-                sorted_choices = sorted(attr.choices or [], key=lambda x: x.name, reverse=True)
+                previous_choices = [choice.duplicate() for choice in attr.choices]
+                sorted_choices = sorted(attr.choices, key=lambda x: x.name, reverse=True)
                 defined_colors = [choice.color for choice in sorted_choices if choice.color]
                 for choice in sorted_choices:
                     if not choice.color:
@@ -1834,12 +1948,38 @@ class SchemaBranch:
                     if not choice.description:
                         choice.description = ""
 
-                if attr.choices != sorted_choices:
+                if previous_choices != sorted_choices:
                     attr.choices = sorted_choices
                     changed = True
+                    derivations.append(
+                        element_property_derivation(
+                            kind=name,
+                            path_type=SchemaPathType.ATTRIBUTE,
+                            element_name=attr.name,
+                            derived_property=CHOICES_PROPERTY,
+                            source_properties=(CHOICES_PROPERTY,),
+                        )
+                    )
 
             if changed:
-                self.set(name=name, schema=node)
+                schema_hash = self.set(name=name, schema=node)
+                # The hash leaves out the order of the choices, so the sorted copy replaces a cached node that differs only in that order.
+                if self._differs_only_in_choice_order(cached_node=self._cache[schema_hash], node=node):
+                    self._cache[schema_hash] = node
+        return derivations
+
+    @staticmethod
+    def _differs_only_in_choice_order(cached_node: MainSchemaTypes, node: MainSchemaTypes) -> bool:
+        if cached_node is node:
+            return False
+        without_choices: dict[str, Any] = {"attributes": {"__all__": {"choices"}}}
+        if cached_node.model_dump(exclude=without_choices) != node.model_dump(exclude=without_choices):
+            return False
+        return all(
+            sorted(cached_attr.choices or [], key=lambda choice: choice.name)
+            == sorted(node_attr.choices or [], key=lambda choice: choice.name)
+            for cached_attr, node_attr in zip(cached_node.attributes, node.attributes, strict=True)
+        )
 
     def process_labels(self) -> None:
         def check_if_need_to_update_label(node: MainSchemaTypes) -> bool:
@@ -1887,7 +2027,9 @@ class SchemaBranch:
             if schema_to_update:
                 self.set(name=schema_to_update.kind, schema=schema_to_update)
 
-    def process_human_friendly_id(self, kinds: list[str] | None = None, raise_parsing_errors: bool = True) -> None:
+    def process_human_friendly_id(
+        self, kinds: list[str] | None = None, raise_parsing_errors: bool = True
+    ) -> list[SchemaDerivation]:
         """For each schema node, if there is no HFID defined, set it with:
 
         - The first unique attribute if existing
@@ -1895,12 +2037,16 @@ class SchemaBranch:
 
         Also, HFID is added to the uniqueness constraints.
         """
+        derivations: list[SchemaDerivation] = []
         target_names = kinds if kinds is not None else self.generic_names_without_templates + self.node_names
         for name in target_names:
-            self._derive_human_friendly_id(name=name, raise_parsing_errors=raise_parsing_errors)
-            self._propagate_human_friendly_id_to_constraints(name=name, raise_parsing_errors=raise_parsing_errors)
+            derivations.extend(self._derive_human_friendly_id(name=name, raise_parsing_errors=raise_parsing_errors))
+            derivations.extend(
+                self._propagate_human_friendly_id_to_constraints(name=name, raise_parsing_errors=raise_parsing_errors)
+            )
+        return derivations
 
-    def _derive_human_friendly_id(self, name: str, raise_parsing_errors: bool) -> None:
+    def _derive_human_friendly_id(self, name: str, raise_parsing_errors: bool) -> list[SchemaDerivation]:
         """Set node.human_friendly_id from unique attributes or single-attribute constraints.
 
         No-op if the node already has an HFID. Tries `unique_attributes` first, then
@@ -1915,18 +2061,24 @@ class SchemaBranch:
         """
         node = self.get(name=name, duplicate=False)
         if node.human_friendly_id:
-            return
+            return []
 
         if node.unique_attributes:
             node = self.get(name=name, duplicate=True)
-            node.human_friendly_id = [f"{node.unique_attributes[0].name}__value"]
+            first_unique_attribute_name = node.unique_attributes[0].name
+            node.human_friendly_id = [f"{first_unique_attribute_name}__value"]
             self.set(name=node.kind, schema=node)
-            return
+            return [
+                SchemaDerivation(
+                    derived=human_friendly_id_value(kind=name),
+                    sources=(attribute_unique_value(kind=name, attribute_name=first_unique_attribute_name),),
+                )
+            ]
 
         # if no human_friendly_id and a uniqueness_constraint with a single attribute exists
         # then use that attribute as the human_friendly_id
         if not node.uniqueness_constraints:
-            return
+            return []
 
         for constraint_paths in node.uniqueness_constraints:
             if len(constraint_paths) > 1:
@@ -1946,9 +2098,17 @@ class SchemaBranch:
                 node = self.get(name=name, duplicate=True)
                 node.human_friendly_id = [f"{schema_path.attribute_schema.name}__value"]
                 self.set(name=node.kind, schema=node)
-                return
+                return [
+                    SchemaDerivation(
+                        derived=human_friendly_id_value(kind=name),
+                        sources=(uniqueness_constraint_value(kind=name, paths=constraint_paths),),
+                    )
+                ]
+        return []
 
-    def _propagate_human_friendly_id_to_constraints(self, name: str, raise_parsing_errors: bool) -> None:
+    def _propagate_human_friendly_id_to_constraints(
+        self, name: str, raise_parsing_errors: bool
+    ) -> list[SchemaDerivation]:
         """Append the HFID-derived constraint to node.uniqueness_constraints if not already present.
 
         Presence is the set of fields, so an existing constraint with the same fields in a
@@ -1967,19 +2127,23 @@ class SchemaBranch:
         except AttributePathParsingError:
             if raise_parsing_errors:
                 raise
-            return
+            return []
         if not hfid_uniqueness_constraint:
-            return
+            return []
 
-        node = self.get(name=name, duplicate=True)
         # Make sure there is no duplicate regarding generics values.
         hfid_fields = set(hfid_uniqueness_constraint)
-        if node.uniqueness_constraints:
-            if not any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints):
-                node.uniqueness_constraints.append(hfid_uniqueness_constraint)
-        else:
-            node.uniqueness_constraints = [hfid_uniqueness_constraint]
+        if any(set(constraint) == hfid_fields for constraint in node.uniqueness_constraints or []):
+            return []
+        node = self.get(name=name, duplicate=True)
+        node.uniqueness_constraints = [*(node.uniqueness_constraints or []), hfid_uniqueness_constraint]
         self.set(name=node.kind, schema=node)
+        return [
+            SchemaDerivation(
+                derived=uniqueness_constraint_value(kind=name, paths=hfid_uniqueness_constraint),
+                sources=(human_friendly_id_value(kind=name),),
+            )
+        ]
 
     def register_human_friendly_id(self) -> None:
         """Register HFID automations.
@@ -2008,7 +2172,14 @@ class SchemaBranch:
                         kind=node_schema.kind, schema_path=schema_path, hfid=node_schema.human_friendly_id
                     )
 
-    def process_hierarchy(self) -> None:
+    def process_hierarchy(self) -> list[SchemaDerivation]:
+        """Set the generic of the hierarchy of each node in its `inherit_from` and as its default parent and children.
+
+        Raises:
+            ValueError: When a node states a parent or children without a hierarchy, or names a kind that does not exist.
+
+        """
+        derivations: list[SchemaDerivation] = []
         for name in self.nodes:
             node = self.get_node(name=name, duplicate=False)
 
@@ -2023,26 +2194,46 @@ class SchemaBranch:
                 raise ValueError(f"{node.kind} Unable to find the generic {node.hierarchy!r} provided in 'hierarchy'.")
 
             node = node.duplicate()
+            hierarchy_value = node_property_value(kind=node.kind, property_name=HIERARCHY_PROPERTY)
             changed = False
 
             if node.hierarchy and node.hierarchy not in node.inherit_from:
                 node.inherit_from.append(node.hierarchy)
                 changed = True
+                derivations.append(
+                    SchemaDerivation(
+                        derived=inherit_from_value(kind=node.kind, generic_kind=node.hierarchy),
+                        sources=(hierarchy_value,),
+                    )
+                )
 
             if node.parent is None:
                 node.parent = node.hierarchy
                 changed = True
+                derivations.append(
+                    SchemaDerivation(
+                        derived=node_property_value(kind=node.kind, property_name=PARENT_PROPERTY),
+                        sources=(hierarchy_value,),
+                    )
+                )
             elif node.parent and node.parent not in list(self.nodes.keys()) + list(self.generics.keys()):
                 raise ValueError(f"{node.kind} Unable to find the node {node.parent!r} provided in 'parent'.")
 
             if node.children is None:
                 node.children = node.hierarchy
                 changed = True
+                derivations.append(
+                    SchemaDerivation(
+                        derived=node_property_value(kind=node.kind, property_name=CHILDREN_PROPERTY),
+                        sources=(hierarchy_value,),
+                    )
+                )
             elif node.children and node.children not in list(self.nodes.keys()) + list(self.generics.keys()):
                 raise ValueError(f"{node.kind} Unable to find the node {node.children!r} provided in 'children'.")
 
             if changed:
                 self.set(name=name, schema=node)
+        return derivations
 
     def _get_generic_fields_map(
         self, node_schema: MainSchemaTypes
@@ -2061,17 +2252,17 @@ class SchemaBranch:
                         continue
         return generic_fields_map
 
-    def process_inheritance(self) -> None:
-        """Extend all the nodes with the attributes and relationships.
-
-        from the Interface objects defined in inherited_from.
+    def process_inheritance(self) -> list[SchemaDerivation]:
+        """Extend each node with what it inherits from its generics, and return the records of the values it changed.
 
         Raises:
             ValueError: When a node inherits from incompatible generics or references a generic that does not exist.
 
         """
+        derivations: list[SchemaDerivation] = []
         generics_used_by = defaultdict(list)
         node_inheritance_handler = NodeInheritanceHandler()
+        inheriting_nodes: dict[str, list[str]] = {}
 
         # For all node_schema, add the attributes & relationships from the generic / interface
         for name in self.nodes:
@@ -2083,7 +2274,12 @@ class SchemaBranch:
             if not node.inherit_from:
                 continue
 
-            node = node.duplicate()
+            up_to_date = self._up_to_date_inheritance.get(name) == (
+                self.nodes[name],
+                tuple(self.generics.get(generic_kind) for generic_kind in node.inherit_from),
+            )
+            if not up_to_date:
+                node = node.duplicate()
 
             if InfrahubKind.IPPREFIX in node.inherit_from and InfrahubKind.IPADDRESS in node.inherit_from:
                 raise ValueError(
@@ -2106,27 +2302,49 @@ class SchemaBranch:
                 # Store the list of node referencing a specific generics
                 if node.namespace != "Internal":
                     generics_used_by[generic_kind].append(node.kind)
-                node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
+                if not up_to_date:
+                    derivations.extend(
+                        node_inheritance_handler.inherit_from_interface(node=node, interface=generic_kind_schema)
+                    )
 
             if len(generic_with_hierarchical_support) > 1:
                 raise ValueError(
                     f"{node.kind} Only one generic with hierarchical support is allowed per node {generic_with_hierarchical_support}"
                 )
+            inheriting_nodes[name] = node.inherit_from
+            if up_to_date:
+                continue
             if len(generic_with_hierarchical_support) == 1 and node.hierarchy is None:
-                node.hierarchy = generic_with_hierarchical_support[0]
+                hierarchical_generic_kind = generic_with_hierarchical_support[0]
+                node.hierarchy = hierarchical_generic_kind
+                derivations.append(
+                    SchemaDerivation(
+                        derived=node_property_value(kind=node.kind, property_name=HIERARCHY_PROPERTY),
+                        sources=(
+                            node_property_value(kind=hierarchical_generic_kind, property_name=HIERARCHICAL_PROPERTY),
+                            inherit_from_value(kind=node.kind, generic_kind=hierarchical_generic_kind),
+                        ),
+                    )
+                )
 
             self.set(name=name, schema=node)
 
         # Update all generics with the list of nodes referrencing them.
         for generic_name in self.generics:
+            stored_generic = self.get_generic(name=generic_name, duplicate=False)
+            used_by = sorted(generics_used_by.get(stored_generic.kind, []))
+            if stored_generic.used_by == used_by:
+                continue
             generic = self.get_generic(name=generic_name)
-
-            if generic.kind in generics_used_by:
-                generic.used_by = sorted(generics_used_by[generic.kind])
-            else:
-                generic.used_by = []
-
+            generic.used_by = used_by
             self.set(name=generic_name, schema=generic)
+
+        # A node never reads the `used_by` of its generics, so the hashes stored after that update still hold.
+        self._up_to_date_inheritance = {
+            name: (self.nodes[name], tuple(self.generics[generic_kind] for generic_kind in inherit_from))
+            for name, inherit_from in inheriting_nodes.items()
+        }
+        return derivations
 
     def process_branch_support(self) -> None:
         """Set branch support flag on all attributes and relationships if not already defined.
@@ -2179,8 +2397,9 @@ class SchemaBranch:
 
             self.set(name=name, schema=node)
 
-    def process_default_values(self) -> None:
+    def process_default_values(self) -> list[SchemaDerivation]:
         """Ensure that all attributes with a default value are flagged as optional: True."""
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
 
@@ -2194,11 +2413,22 @@ class SchemaBranch:
             for attr_name in attr_names_to_update:
                 attr = node.get_attribute(name=attr_name)
                 attr.optional = True
+                derivations.append(
+                    element_property_derivation(
+                        kind=name,
+                        path_type=SchemaPathType.ATTRIBUTE,
+                        element_name=attr_name,
+                        derived_property=OPTIONAL_PROPERTY,
+                        source_properties=(DEFAULT_VALUE_PROPERTY,),
+                    )
+                )
 
             self.set(name=name, schema=node)
+        return derivations
 
-    def process_cardinality_counts(self) -> None:
+    def process_cardinality_counts(self) -> list[SchemaDerivation]:
         """Ensure that all relationships with a cardinality of ONE have a min_count and max_count of 1."""
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
 
@@ -2230,6 +2460,7 @@ class SchemaBranch:
             for rel in node.relationships:
                 if rel.cardinality != RelationshipCardinality.ONE:
                     continue
+                counts_before = {MIN_COUNT_PROPERTY: rel.min_count, MAX_COUNT_PROPERTY: rel.max_count}
                 # Handle default values of RelationshipSchema when cardinality is ONE and set to valid values (1)
                 # RelationshipSchema default values 0 for min_count and max_count
                 if rel.optional and rel.min_count != 0:
@@ -2240,11 +2471,25 @@ class SchemaBranch:
                     rel.min_count = 1
                 if not rel.optional and rel.max_count == 0:
                     rel.max_count = 1
+                counts_after = {MIN_COUNT_PROPERTY: rel.min_count, MAX_COUNT_PROPERTY: rel.max_count}
+                derivations.extend(
+                    element_property_derivation(
+                        kind=name,
+                        path_type=SchemaPathType.RELATIONSHIP,
+                        element_name=rel.name,
+                        derived_property=count_name,
+                        source_properties=(CARDINALITY_PROPERTY, OPTIONAL_PROPERTY),
+                    )
+                    for count_name, count_before in counts_before.items()
+                    if counts_after[count_name] != count_before
+                )
 
             self.set(name=name, schema=node)
+        return derivations
 
-    def process_deprecations(self) -> None:
+    def process_deprecations(self) -> list[SchemaDerivation]:
         """Mark deprecated attributes and relationships as optional."""
+        derivations: list[SchemaDerivation] = []
         for name in self.all_names:
             node = self.get(name=name, duplicate=False)
 
@@ -2266,11 +2511,25 @@ class SchemaBranch:
 
             node = node.duplicate()
 
-            for item in node.attributes + node.relationships:
+            elements: list[tuple[SchemaPathType, AttributeSchema | RelationshipSchema]] = [
+                *((SchemaPathType.ATTRIBUTE, attr) for attr in node.attributes),
+                *((SchemaPathType.RELATIONSHIP, rel) for rel in node.relationships),
+            ]
+            for path_type, item in elements:
                 if item.is_deprecated and not item.optional:
                     item.optional = True
+                    derivations.append(
+                        element_property_derivation(
+                            kind=name,
+                            path_type=path_type,
+                            element_name=item.name,
+                            derived_property=OPTIONAL_PROPERTY,
+                            source_properties=(DEPRECATION_PROPERTY,),
+                        )
+                    )
 
             self.set(name=name, schema=node)
+        return derivations
 
     def process_relationships_state(self) -> None:
         for name in self.node_names + self.generic_names_without_templates:
@@ -2439,7 +2698,12 @@ class SchemaBranch:
         self._generate_weight_templates()
         self._generate_generics_templates_weight()
 
-    def cleanup_inherited_elements(self) -> None:
+    def cleanup_inherited_elements(self) -> list[SchemaDerivation]:
+        """Mark absent each inherited element that no generic of a node holds, and take its name out of the path properties.
+
+        Returns the path properties that it changes.
+        """
+        derivations: list[SchemaDerivation] = []
         for name in self.node_names:
             node = self.get_node(name=name, duplicate=False)
 
@@ -2484,11 +2748,24 @@ class SchemaBranch:
                     rel = node_copy.get_relationship(name=item_name)
                     rel.state = HashableModelState.ABSENT
                 # Expects that field renames are handled elsewhere
-                node_copy.apply_schema_path_updates(
-                    deleted_field_names=set(attributes_to_delete) | set(relationships_to_delete),
-                    renamed_field_name_map={},
+                deleted_field_names = set(attributes_to_delete) | set(relationships_to_delete)
+                rewrite = node_copy.rewrite_schema_paths(
+                    deleted_field_names=deleted_field_names, renamed_field_name_map={}
+                )
+                node_copy.set_rewritten_paths(rewrite=rewrite)
+                derivations.extend(
+                    path_property_derivations(
+                        rewrite=rewrite,
+                        sources=partial(
+                            _removed_inherited_element_sources,
+                            node=node,
+                            attribute_names=attributes_to_delete,
+                            relationship_names=relationships_to_delete,
+                        ),
+                    )
                 )
                 self.set(name=name, schema=node_copy)
+        return derivations
 
     def add_groups(self) -> None:
         if not self.has(name=InfrahubKind.GENERICGROUP):
@@ -2610,7 +2887,9 @@ class SchemaBranch:
             optional=optional,
         )
 
-    def add_hierarchy_generic(self) -> None:
+    def add_hierarchy_generic(self) -> list[SchemaDerivation]:
+        """Add the `parent` and `children` relationships to each hierarchical generic, and return the ones it adds."""
+        derivations: list[SchemaDerivation] = []
         for generic_name in self.generics:
             generic = self.get_generic(name=generic_name, duplicate=False)
 
@@ -2619,6 +2898,7 @@ class SchemaBranch:
 
             generic = generic.duplicate()
             read_only = generic.kind == InfrahubKind.IPPREFIX
+            hierarchical_value = node_property_value(kind=generic_name, property_name=HIERARCHICAL_PROPERTY)
 
             if "parent" not in generic.relationship_names:
                 generic.relationships.append(
@@ -2626,14 +2906,33 @@ class SchemaBranch:
                         peer=generic_name, hierarchical=generic_name, read_only=read_only, optional=True
                     )
                 )
+                derivations.append(
+                    SchemaDerivation(
+                        derived=relationship_value(kind=generic_name, relationship_name=HierarchySide.PARENT.value),
+                        sources=(hierarchical_value,),
+                    )
+                )
             if "children" not in generic.relationship_names:
                 generic.relationships.append(
                     self._get_hierarchy_child_rel(peer=generic_name, hierarchical=generic_name, read_only=read_only)
                 )
+                derivations.append(
+                    SchemaDerivation(
+                        derived=relationship_value(kind=generic_name, relationship_name=HierarchySide.CHILDREN.value),
+                        sources=(hierarchical_value,),
+                    )
+                )
 
             self.set(name=generic_name, schema=generic)
+        return derivations
 
-    def add_hierarchy_node(self) -> None:
+    def add_hierarchy_node(self) -> list[SchemaDerivation]:
+        """Add or update the `parent` and `children` relationships of each node in a hierarchy.
+
+        Returns the relationships it adds and the `peer` it changes, from `parent` or `children` and `hierarchy` of the
+        node.
+        """
+        derivations: list[SchemaDerivation] = []
         for node_name in self.nodes:
             node = self.get_node(name=node_name, duplicate=False)
 
@@ -2642,9 +2941,11 @@ class SchemaBranch:
 
             node = node.duplicate()
             read_only = InfrahubKind.IPPREFIX in node.inherit_from
+            hierarchy_value = node_property_value(kind=node_name, property_name=HIERARCHY_PROPERTY)
 
             parent_peer = node.parent or node.hierarchy
             if parent_peer is not None:
+                parent_sources = (node_property_value(kind=node_name, property_name=PARENT_PROPERTY), hierarchy_value)
                 if "parent" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_parent_rel(
@@ -2654,25 +2955,62 @@ class SchemaBranch:
                             optional=parent_peer in [node_name] + self.generic_names,
                         )
                     )
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=relationship_value(kind=node_name, relationship_name=HierarchySide.PARENT.value),
+                            sources=parent_sources,
+                        )
+                    )
                 else:
                     parent_rel = node.get_relationship(name="parent")
                     if parent_rel.peer != parent_peer:
                         parent_rel.peer = parent_peer
+                        derivations.append(
+                            SchemaDerivation(
+                                derived=relationship_value(
+                                    kind=node_name,
+                                    relationship_name=HierarchySide.PARENT.value,
+                                    property_name=PEER_PROPERTY,
+                                ),
+                                sources=parent_sources,
+                            )
+                        )
 
             children_peer = node.children or node.hierarchy
             if children_peer is not None:
+                children_sources = (
+                    node_property_value(kind=node_name, property_name=CHILDREN_PROPERTY),
+                    hierarchy_value,
+                )
                 if "children" not in node.relationship_names:
                     node.relationships.append(
                         self._get_hierarchy_child_rel(
                             peer=children_peer, hierarchical=node.hierarchy, read_only=read_only
                         )
                     )
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=relationship_value(kind=node_name, relationship_name=HierarchySide.CHILDREN.value),
+                            sources=children_sources,
+                        )
+                    )
                 else:
                     children_rel = node.get_relationship(name="children")
                     if children_rel.peer != children_peer:
                         children_rel.peer = children_peer
+                        derivations.append(
+                            SchemaDerivation(
+                                derived=relationship_value(
+                                    kind=node_name,
+                                    relationship_name=HierarchySide.CHILDREN.value,
+                                    property_name=PEER_PROPERTY,
+                                ),
+                                sources=children_sources,
+                            )
+                        )
 
             self.set(name=node_name, schema=node)
+        return derivations
 
     def add_relationships_to_profile(self, profile: ProfileSchema, node: NodeSchema | GenericSchema) -> None:
         # Remove previous relationships to account for new ones
@@ -2873,11 +3211,13 @@ class SchemaBranch:
     def _get_object_template_kind(self, node_kind: str) -> str:
         return get_object_template_kind(node_kind=node_kind)
 
-    def manage_object_template_relationships(self) -> None:
+    def manage_object_template_relationships(self) -> list[SchemaDerivation]:
         """Add an `object_template` relationship to all nodes that can be created from object templates.
 
-        This relationship allows to record from which template an object has been created.
+        This relationship allows to record from which template an object has been created. Returns the relationships
+        it adds and the `peer` it sets on an existing one; it resets the other settings to constants.
         """
+        derivations: list[SchemaDerivation] = []
         for node_name in self.node_names:
             node = self.get(name=node_name, duplicate=False)
 
@@ -2906,6 +3246,12 @@ class SchemaBranch:
 
                 node_schema.relationships.append(RelationshipSchema(**template_rel_settings))
                 self.set(name=node_name, schema=node_schema)
+                derivations.append(
+                    SchemaDerivation(
+                        derived=relationship_value(kind=node_name, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME),
+                        sources=(node_property_value(kind=node_name, property_name=GENERATE_TEMPLATE_PROPERTY),),
+                    )
+                )
             else:
                 has_changes: bool = False
                 rel_template = node.get_relationship(name=OBJECT_TEMPLATE_RELATIONSHIP_NAME)
@@ -2916,6 +3262,21 @@ class SchemaBranch:
                 if not has_changes:
                     continue
 
+                if rel_template.peer != template_rel_settings["peer"]:
+                    derivations.append(
+                        SchemaDerivation(
+                            derived=relationship_value(
+                                kind=node_name,
+                                relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME,
+                                property_name=PEER_PROPERTY,
+                            ),
+                            sources=tuple(
+                                node_property_value(kind=node_name, property_name=property_name)
+                                for property_name in SCHEMA_KIND_NAME_PROPERTIES
+                            ),
+                        )
+                    )
+
                 node_schema = self.get(name=node_name, duplicate=True)
                 rel_template = node_schema.get_relationship(name=OBJECT_TEMPLATE_RELATIONSHIP_NAME)
                 for name, value in template_rel_settings.items():
@@ -2923,6 +3284,7 @@ class SchemaBranch:
                         setattr(rel_template, name, value)
 
                 self.set(name=node_name, schema=node_schema)
+        return derivations
 
     def _create_attribute_resource_pool_relationship(self, attr: AttributeSchema) -> RelationshipSchema | None:
         """Create a resource pool relationship for a Number attribute on a template.
@@ -3235,7 +3597,23 @@ class SchemaBranch:
 
         return identified
 
-    def manage_object_template_schemas(self) -> None:
+    def _object_template_removal_sources(self, node: NodeSchema) -> tuple[SchemaValueRef, ...]:
+        reasons = (
+            (
+                node.namespace in RESTRICTED_NAMESPACES,
+                node_property_value(kind=node.kind, property_name=SCHEMA_KIND_NAMESPACE_PROPERTY),
+            ),
+            (
+                not node.generate_template,
+                node_property_value(kind=node.kind, property_name=GENERATE_TEMPLATE_PROPERTY),
+            ),
+            (node.state == HashableModelState.ABSENT, SchemaValueRef(kind=node.kind, path_type=SchemaPathType.NODE)),
+        )
+        return tuple(value for applies, value in reasons if applies)
+
+    def manage_object_template_schemas(self) -> list[SchemaDerivation]:
+        """Generate the template kinds that the nodes need and delete the others, and return the relationships it removes."""
+        derivations: list[SchemaDerivation] = []
         need_templates: set[NodeSchema | GenericSchema] = set()
         template_schema_kinds: set[str] = set()
 
@@ -3255,6 +3633,14 @@ class SchemaBranch:
                             r for r in node.relationships if r.name != OBJECT_TEMPLATE_RELATIONSHIP_NAME
                         ]
                         self.set(name=node_name, schema=node)
+                        derivations.append(
+                            SchemaDerivation(
+                                derived=relationship_value(
+                                    kind=node.kind, relationship_name=OBJECT_TEMPLATE_RELATIONSHIP_NAME
+                                ),
+                                sources=self._object_template_removal_sources(node=node),
+                            )
+                        )
                     self.delete(name=self._get_object_template_kind(node_kind=node.kind))
                 except SchemaNotFoundError:
                     ...
@@ -3278,7 +3664,7 @@ class SchemaBranch:
                 self.delete(name=previous_template)
 
         if not template_schema_kinds:
-            return
+            return derivations
 
         core_template_schema = self.get(name=InfrahubKind.OBJECTTEMPLATE, duplicate=False)
         current_used_by_template = set(core_template_schema.used_by)
@@ -3299,3 +3685,4 @@ class SchemaBranch:
                 updated_used_by_node = set(chain(template_schema_kinds, set(core_node_schema.used_by)))
                 core_node_schema.used_by = sorted(updated_used_by_node)
                 self.set(name=InfrahubKind.NODE, schema=core_node_schema)
+        return derivations

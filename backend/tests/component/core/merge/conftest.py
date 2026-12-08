@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer
+from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
@@ -24,18 +25,18 @@ if TYPE_CHECKING:
 GRACE_PERIOD_SECONDS = 180
 
 
-class InMemorySchemaRecoverer(MergeFailureRecoverer):
-    """Recoverer that recomputes the schema hash from the in-memory registry instead of the database.
+class InMemorySchemaRealigner(DestinationSchemaRealigner):
+    """Schema metadata realignment that recomputes the hash from the in-memory registry instead of the database.
 
     Loading the schema from the database is a slow round-trip; the recovery logic under test does not
     depend on that round-trip, so the schema is read from the registry to keep these tests fast.
     """
 
-    async def _load_destination_schema(self, branch: Branch) -> SchemaBranch:
+    async def _load_schema(self, branch: Branch) -> SchemaBranch:
         return registry.schema.get_schema_branch(name=branch.name)
 
 
-class FailAtBranchResetRecoverer(InMemorySchemaRecoverer):
+class FailAtBranchResetRecoverer(MergeFailureRecoverer):
     """Real recoverer that raises while resetting the branch, after the graph rollback has run.
 
     Reproduces a recovery interrupted after the rollback lands but before the branch is reopened and
@@ -46,7 +47,7 @@ class FailAtBranchResetRecoverer(InMemorySchemaRecoverer):
         raise RuntimeError("branch reset failed")
 
 
-class FailAtLockReleaseRecoverer(InMemorySchemaRecoverer):
+class FailAtLockReleaseRecoverer(MergeFailureRecoverer):
     """Real recoverer whose merge-lock release fails, before the branch is reopened.
 
     Reproduces a cache backend that cannot drop the stale lock key. The failure must not be swallowed:
@@ -81,8 +82,9 @@ def build_recovery(
     component: InfrahubComponent,
     default_branch: Branch,
     grace_period_seconds: int = GRACE_PERIOD_SECONDS,
-    recoverer_class: type[MergeFailureRecoverer] = InMemorySchemaRecoverer,
+    recoverer_class: type[MergeFailureRecoverer] = MergeFailureRecoverer,
     merge_write_blocker: MergeWriteBlocker | None = None,
+    schema_realigner: DestinationSchemaRealigner | None = None,
 ) -> MergeFailureRecoverer:
     return recoverer_class(
         db=db,
@@ -97,7 +99,7 @@ def build_recovery(
         default_branch=default_branch,
         cache=cache,
         rollbacker=GraphRollbacker(db=db),
-        schema_manager=registry.schema,
+        schema_realigner=schema_realigner or InMemorySchemaRealigner(db=db, schema_manager=registry.schema),
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
         diff_locker=DiffLocker(),
     )
