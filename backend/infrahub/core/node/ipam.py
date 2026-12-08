@@ -3,27 +3,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.ipam.size import PREFIX_SPACE_ATTRIBUTES, get_prefix_space
-from infrahub.core.ipam.utilization import PrefixUtilizationGetter
 from infrahub.core.manager import NodeManager
 
 from . import Node
 
 if TYPE_CHECKING:
-    from infrahub.core.branch import Branch
-    from infrahub.core.schema import NodeSchema, ProfileSchema, TemplateSchema
-    from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
 
 
 class BuiltinIPPrefix(Node):
-    def __init__(self, schema: NodeSchema | ProfileSchema | TemplateSchema, branch: Branch, at: Timestamp) -> None:
-        super().__init__(schema=schema, branch=branch, at=at)
-        self._utilization: float | None = None
-
-    def set_utilization(self, utilization: float) -> None:
-        """Keep the utilization computed for this prefix together with other prefixes, for its GraphQL rendering."""
-        self._utilization = utilization
-
     async def to_graphql(
         self,
         db: InfrahubDatabase,
@@ -45,14 +33,6 @@ class BuiltinIPPrefix(Node):
             for read_only_attr in ["netmask", "hostmask", "network_address", "broadcast_address"]:
                 if read_only_attr in fields:
                     response[read_only_attr] = {"value": getattr(self.prefix, read_only_attr)}  # type: ignore[attr-defined,has-type]
-
-            if "utilization" in fields:
-                utilization = self._utilization
-                if utilization is None:
-                    await self._load_prefix_space_attributes(db=db)
-                    utilization_getter = PrefixUtilizationGetter(db=db, ip_prefixes=[self], branch=self._branch)
-                    utilization = await utilization_getter.get_use_percentage(ip_prefixes=[self])
-                response["utilization"] = {"value": int(utilization)}
 
         return response
 

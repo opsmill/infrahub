@@ -300,9 +300,6 @@ async def default_paginated_list_resolver(
 
         # get peer IDs for relationships
         if objs:
-            await graphql_context.field_prefetcher.prefetch(
-                nodes=objs, fields=node_fields, branch=graphql_context.branch, at=graphql_context.at
-            )
             objects = [
                 {
                     "node": await obj.to_graphql(
@@ -453,9 +450,6 @@ async def hierarchy_resolver(
                         order=order_model,
                     )
                 ).values()
-            )
-            await graphql_context.field_prefetcher.prefetch(
-                nodes=objs, fields=node_fields, branch=graphql_context.branch, at=graphql_context.at
             )
 
         if not objs:

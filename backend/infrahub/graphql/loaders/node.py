@@ -9,14 +9,13 @@ from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
-from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
 
 from .shared import to_frozen_set
 
 
 @dataclass
 class GetManyParams:
-    branch: Branch
+    branch: Branch | str
     fields: dict | None = None
     at: Timestamp | str | None = None
     include_metadata: MetadataQueryOptions = field(default_factory=MetadataQueryOptions)
@@ -28,11 +27,12 @@ class GetManyParams:
         if self.fields:
             frozen_fields = to_frozen_set(self.fields)
         timestamp = Timestamp(self.at)
+        branch = self.branch.name if isinstance(self.branch, Branch) else self.branch
         hash_str = "|".join(
             [
                 str(hash(frozen_fields)),
                 timestamp.to_string(),
-                self.branch.name,
+                branch,
                 str(hash(self.include_metadata)),
                 str(self.prefetch_relationships),
                 str(self.branch_agnostic),
@@ -42,18 +42,10 @@ class GetManyParams:
 
 
 class NodeDataLoader(DataLoader[str, Node | None]):
-    def __init__(
-        self,
-        db: InfrahubDatabase,
-        query_params: GetManyParams,
-        field_prefetcher: AggregatedFieldPrefetcher,
-        *args: Any,
-        **kwargs: Any,
-    ) -> None:
+    def __init__(self, db: InfrahubDatabase, query_params: GetManyParams, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.query_params = query_params
         self.db = db
-        self.field_prefetcher = field_prefetcher
 
     async def batch_load_fn(self, keys: list[Any]) -> list[Node | None]:
         async with self.db.start_session(read_only=True) as db:
@@ -67,12 +59,6 @@ class NodeDataLoader(DataLoader[str, Node | None]):
                 prefetch_relationships=self.query_params.prefetch_relationships,
                 branch_agnostic=self.query_params.branch_agnostic,
             )
-        await self.field_prefetcher.prefetch(
-            nodes=list(nodes_by_id.values()),
-            fields=self.query_params.fields,
-            branch=self.query_params.branch,
-            at=self.query_params.at,
-        )
         results = []
         for node_id in keys:
             results.append(nodes_by_id.get(node_id, None))

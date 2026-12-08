@@ -455,9 +455,6 @@ async def ipam_paginated_list_resolver(  # noqa: PLR0915
         )
 
         if result:
-            await graphql_context.field_prefetcher.prefetch(
-                nodes=result, fields=node_fields, branch=graphql_context.branch, at=graphql_context.at
-            )
             objects = []
             for obj in result:
                 obj_data = await obj.to_graphql(

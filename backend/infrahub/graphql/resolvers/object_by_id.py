@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch.models import Branch
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
-    from infrahub.graphql.field_prefetch.aggregated import AggregatedFieldPrefetcher
     from infrahub.graphql.initialization import GraphqlContext
 
 
@@ -27,8 +26,7 @@ class ObjectByIdResolver:
     several fields is loaded once.
     """
 
-    def __init__(self, field_prefetcher: AggregatedFieldPrefetcher) -> None:
-        self.field_prefetcher = field_prefetcher
+    def __init__(self) -> None:
         self._data_loader_instances: dict[GetManyParams, NodeDataLoader] = {}
 
     def _get_or_create_loader(
@@ -45,9 +43,7 @@ class ObjectByIdResolver:
             include_metadata=build_metadata_query_options(node_fields=fields),
         )
         if query_params not in self._data_loader_instances:
-            self._data_loader_instances[query_params] = NodeDataLoader(
-                db=db, query_params=query_params, field_prefetcher=self.field_prefetcher
-            )
+            self._data_loader_instances[query_params] = NodeDataLoader(db=db, query_params=query_params)
         return self._data_loader_instances[query_params]
 
     async def resolve(self, parent: dict[str, Any], info: GraphQLResolveInfo) -> dict[str, Any] | None:
