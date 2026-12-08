@@ -18,6 +18,7 @@ from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchema
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
+    GRAPH_MERGE_FAILED_REASON,
     MergeFailedError,
     MergeFinalCheckFailedError,
     MergeRefusedError,
@@ -298,6 +299,48 @@ def test_a_failed_final_check_gives_a_reason_that_describes_each_failed_validati
         "node.uniqueness_constraints.update",
     ]
     assert not isinstance(final_check_error, MergeFailedError)
+
+
+@dataclass(frozen=True)
+class GraphMergeFailureCase:
+    name: str
+    rolled_back: bool
+    expected: str
+
+
+GRAPH_MERGE_FAILURE_CASES: list[GraphMergeFailureCase] = [
+    GraphMergeFailureCase(
+        name="rolled_back",
+        rolled_back=True,
+        expected=(
+            "Failed to merge branch 'branch-1': the merge of the branch's data failed, and the task log of the merge "
+            "holds its error. The merge was rolled back and the default branch is unchanged. Fix the cause and merge "
+            "again."
+        ),
+    ),
+    GraphMergeFailureCase(
+        name="not_rolled_back",
+        rolled_back=False,
+        expected=(
+            "Failed to merge branch 'branch-1': the merge of the branch's data failed, and the task log of the merge "
+            "holds its error. The merge could not be rolled back. An administrator runs `infrahub recover merge`."
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in GRAPH_MERGE_FAILURE_CASES])
+def test_a_failed_graph_merge_names_the_merge_of_the_data_and_points_to_the_task_log(
+    case: GraphMergeFailureCase,
+) -> None:
+    graph_merge_error = raised_from(
+        error=MergeFailedError(branch_name=BRANCH_NAME, reason=GRAPH_MERGE_FAILED_REASON),
+        cause=RuntimeError(f"Unable to convert the value '{NODE_VALUE}': {DATABASE_MESSAGE}"),
+    )
+
+    error = build_merge_failed_error(branch_name=BRANCH_NAME, error=graph_merge_error, rolled_back=case.rolled_back)
+
+    assert error.message == case.expected
 
 
 @pytest.mark.parametrize(

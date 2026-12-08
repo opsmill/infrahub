@@ -59,6 +59,7 @@ from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.node_action import NodeMutatedEvent
 from infrahub.events.schema_action import SchemaUpdatedEvent
 from infrahub.exceptions import (
+    GRAPH_MERGE_FAILED_REASON,
     MergeConstraintsViolatedError,
     MergeFailedError,
     MergeFinalCheckFailedError,
@@ -765,7 +766,7 @@ class TestMergeFailure:
     ) -> None:
         source_branch = await create_branch(branch_name="feature", db=db)
         cause = ValueError(f"Unable to merge the value '{NODE_VALUE}'")
-        graph_merge_error = MergeFailedError(branch_name=source_branch.name)
+        graph_merge_error = _graph_merge_failure()
         graph_merge_error.__cause__ = cause
         harness = self._harness(
             db=db,
@@ -774,7 +775,7 @@ class TestMergeFailure:
             graph_merger=_RaisingGraphMerger(error=graph_merge_error),
         )
 
-        with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_TEXT)}$") as raised:
+        with pytest.raises(MergeFailedError, match=f"^{re.escape(GRAPH_MERGE_FAILED_TEXT)}$") as raised:
             await harness.orchestrator.merge(context=_context(default_branch))
 
         assert raised.value.__cause__ is graph_merge_error
@@ -819,6 +820,10 @@ STEP_FAILED_NOT_ROLLED_BACK_TEXT = (
     "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
     "migration node.attribute.add on schema/TestCar/color. The merge could not be rolled back. An administrator "
     "runs `infrahub recover merge`."
+)
+GRAPH_MERGE_FAILED_TEXT = (
+    "Failed to merge branch 'feature': the merge of the branch's data failed, and the task log of the merge holds "
+    "its error. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
 )
 MERGE_FAILED_NOT_ROLLED_BACK_TEXT = (
     "Failed to merge branch 'feature'. The merge could not be rolled back. An administrator runs "
@@ -876,6 +881,10 @@ def _step_failure() -> MergeSchemaStepFailedError:
         schema_path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestCar", field_name="color"),
         step_timestamps=[Timestamp(FIRST_STEP_AT), Timestamp(SECOND_STEP_AT)],
     )
+
+
+def _graph_merge_failure() -> MergeFailedError:
+    return MergeFailedError(branch_name="feature", reason=GRAPH_MERGE_FAILED_REASON)
 
 
 def _constraint_refusal() -> MergeConstraintsViolatedError:
@@ -950,12 +959,12 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="failed_graph_merge_closes_the_application_that_the_checks_stored",
-        expected_message=MERGE_FAILED_TEXT,
+        expected_message=GRAPH_MERGE_FAILED_TEXT,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(None, None),
-        graph_merge_error=lambda: MergeFailedError(branch_name="feature"),
+        graph_merge_error=_graph_merge_failure,
         expected_step_timestamps=[],
-        expected_record_writes=[_close(SchemaChangeApplicationStatus.ROLLED_BACK, MERGE_FAILED_TEXT)],
+        expected_record_writes=[_close(SchemaChangeApplicationStatus.ROLLED_BACK, GRAPH_MERGE_FAILED_TEXT)],
     ),
     FailedMergeRecordsCase(
         name="refusal_after_the_checks_of_the_schema_changes_stores_no_value_of_a_node",
@@ -1035,8 +1044,8 @@ UNREAD_APPLICATION_BEFORE_ANY_STEP_CASES: list[UnreadApplicationCase] = [
     ),
     UnreadApplicationCase(
         name="failed_graph_merge",
-        expected_message=MERGE_FAILED_TEXT,
-        graph_merge_error=lambda: MergeFailedError(branch_name="feature"),
+        expected_message=GRAPH_MERGE_FAILED_TEXT,
+        graph_merge_error=_graph_merge_failure,
     ),
     UnreadApplicationCase(
         name="failure_after_the_graph_merge_of_a_merge_with_no_step",

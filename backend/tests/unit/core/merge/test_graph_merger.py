@@ -12,6 +12,7 @@ from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.exceptions import (
+    GRAPH_MERGE_FAILED_REASON,
     MergeConstraintsViolatedError,
     MergeFailedError,
     MergeSchemaChangesRefusedError,
@@ -201,9 +202,16 @@ async def test_failed_graph_merge_raises_a_merge_failure_whose_text_leaves_out_t
     cause = ValueError(f"Unable to merge the value '{NODE_VALUE}'")
     harness = build_harness(equivalence_base_schema, graph_merge_error=cause)
 
-    with pytest.raises(MergeFailedError, match=r"^Failed to merge branch 'branch-1'$") as exc_info:
+    with pytest.raises(
+        MergeFailedError,
+        match=(
+            r"^Failed to merge branch 'branch-1': the merge of the branch's data failed, and the task log of the "
+            r"merge holds its error$"
+        ),
+    ) as exc_info:
         await harness.merge()
 
+    assert exc_info.value.reason == GRAPH_MERGE_FAILED_REASON
     assert exc_info.value.__cause__ is cause
     assert harness.timeline.currently_held() == set()
 

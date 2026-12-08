@@ -4,7 +4,12 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
-from infrahub.exceptions import MergeConstraintsViolatedError, MergeFailedError, ValidationError
+from infrahub.exceptions import (
+    GRAPH_MERGE_FAILED_REASON,
+    MergeConstraintsViolatedError,
+    MergeFailedError,
+    ValidationError,
+)
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -91,7 +96,7 @@ class GraphMerger:
             except Exception as exc:
                 # Rollback is handled outside of this class b/c there is more than just the graph changes to revert
                 self.log.exception("Graph merge failed")
-                raise MergeFailedError(branch_name=self.source_branch.name) from exc
+                raise MergeFailedError(branch_name=self.source_branch.name, reason=GRAPH_MERGE_FAILED_REASON) from exc
         return gate_result
 
     async def _validate_constraints(self, candidate_schema: SchemaBranch) -> None:

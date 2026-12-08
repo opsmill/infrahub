@@ -206,9 +206,12 @@ still `running` or `applied`: after a completion, `undo_merge_completion` first 
 moves the steps and the links of their migration records back to the branch's schema changes.
 
 The user reads `MergeFailedError`, for a failure after the first write:
-`Failed to merge branch '<name>'[: <reason>]. <advice>`. The reason is given only for a failed step
-or final check, from `MergeSchemaStepFailedError` or `MergeFinalCheckFailedError`; the text of any
-other error is left out, because it can hold a value of a node or a message of the database. The
+`Failed to merge branch '<name>'[: <reason>]. <advice>`. The reason is given only for a failed graph
+merge, step or final check: for the graph merge, `GRAPH_MERGE_FAILED_REASON`, which `GraphMerger`
+sets on its `MergeFailedError` and which points to the task log of the merge for the error; for a
+step or the final check, the text of `MergeSchemaStepFailedError` or `MergeFinalCheckFailedError`.
+The text of any other error is left out, because it can hold a value of a node or a message of the
+database. The
 advice is `The merge was rolled back and the default branch is unchanged. Fix the cause and merge
 again.`, or, when the rollback did not complete,
 ``The merge could not be rolled back. An administrator runs `infrahub recover merge`.``

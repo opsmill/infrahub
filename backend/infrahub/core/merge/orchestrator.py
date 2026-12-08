@@ -82,7 +82,7 @@ NOT_ROLLED_BACK_ADVICE = "The merge could not be rolled back. An administrator r
 
 
 def build_merge_failed_error(*, branch_name: str, error: BaseException, rolled_back: bool) -> MergeFailedError:
-    """Build the error of a merge that failed after its first write, with a reason only for a failed step or final check.
+    """Build the error of a merge that failed after its first write, with a reason only for a failed graph merge, step or final check.
 
     The text of any other error is left out, because it can hold a value of a node or a message of the database. The
     text ends with what the user does next, which depends on whether the rollback succeeded.
@@ -90,6 +90,8 @@ def build_merge_failed_error(*, branch_name: str, error: BaseException, rolled_b
     reason: str | None = None
     if isinstance(error, MergeSchemaStepFailedError | MergeFinalCheckFailedError):
         reason = error.message
+    elif isinstance(error, MergeFailedError):
+        reason = error.reason
     return MergeFailedError(
         branch_name=branch_name,
         reason=reason,

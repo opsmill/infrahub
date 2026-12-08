@@ -59,8 +59,9 @@ FAILED_MERGE_CASES: list[FailedMergeCase] = [
         name="graph_merge",
         fail_at=fail_in_the_graph_merge,
         expected_message=(
-            "Failed to merge branch 'widget-finish'. The merge was rolled back and the default branch is unchanged. "
-            "Fix the cause and merge again."
+            "Failed to merge branch 'widget-finish': the merge of the branch's data failed, and the task log of the "
+            "merge holds its error. The merge was rolled back and the default branch is unchanged. Fix the cause and "
+            "merge again."
         ),
         schema_saved_before_the_failure=False,
         expected_step_statuses=[SchemaChangeStepStatus.NOT_REACHED, SchemaChangeStepStatus.NOT_REACHED],

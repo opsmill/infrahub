@@ -817,6 +817,7 @@ class MergeFailedError(Error):
             advice: What the user does next, which ends the text.
 
         """
+        self.reason = reason
         self.message = f"Failed to merge branch '{branch_name}'"
         if reason is not None:
             self.message += f": {reason}"
@@ -836,6 +837,7 @@ def _describe_schema_change(summary: str, version: int | None) -> str:
 
 
 MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
+GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
 
 
 @suppress_traceback_in_logs

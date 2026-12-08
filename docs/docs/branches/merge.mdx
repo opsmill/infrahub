@@ -99,7 +99,7 @@ When the save or a data migration of a schema change fails, or when the check af
 Failed to merge branch 'add-interface-speed': the final check failed. The validation attribute.optional.update of the attribute 'speed' of 'InfraInterface' failed for 2 nodes. The merge was rolled back and the default branch is unchanged. Fix the cause and merge again.
 ```
 
-For a failed schema change, the message names the schema change by its summary and its version, and the part that failed, for example the save of the schema, or a data migration and its schema path. When the write of the data changes fails, the message names only the branch, because the error can hold a value of an object or a message of the database.
+For a failed schema change, the message names the schema change by its summary and its version, and the part that failed, for example the save of the schema, or a data migration and its schema path. When the write of the data changes of the branch fails, the message says that the merge of the branch's data failed and that the task log of the merge holds its error, because the error can hold a value of an object or a message of the database.
 
 When the rollback does not complete, the message ends with ``The merge could not be rolled back. An administrator runs `infrahub recover merge`.`` instead; see [Recovering the failed merge](#recovering-the-failed-merge).
 
