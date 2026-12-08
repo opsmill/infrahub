@@ -1187,6 +1187,41 @@ class TestTaskQueryWorkflowType:
         assert {node["workflow_type"] for node in nodes} == {"INTERNAL"}
         assert result.data["InfrahubTask"]["count"] == 5
 
+    async def test_every_type_returns_every_run(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: None,
+        delete_flow_runs: None,
+        workflow_type_runs: None,
+        prefect_client: PrefectClient,
+    ) -> None:
+        await prefect_client.create_flow_run(
+            flow=dummy_flow, name="namespaced-without-type", tags=[TAG_NAMESPACE], state=State(type="COMPLETED")
+        )
+        await prefect_client.create_flow_run(flow=dummy_flow, name="untagged", tags=[], state=State(type="FAILED"))
+
+        result = await run_query(
+            db=db,
+            branch=default_branch,
+            query=QUERY_TASK_BY_WORKFLOW_TYPE,
+            variables={"workflow_type": ["CORE", "USER", "INTERNAL"]},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert sorted(edge["node"]["title"] for edge in result.data["InfrahubTask"]["edges"]) == [
+            "core-completed",
+            "internal-cancelled-before-start",
+            "internal-completed",
+            "internal-failed",
+            "internal-old",
+            "internal-tagged-at-run-time",
+            "namespaced-without-type",
+            "untagged",
+        ]
+        assert result.data["InfrahubTask"]["count"] == 8
+
     async def test_internal_run_is_found_by_id_without_a_type(
         self,
         db: InfrahubDatabase,

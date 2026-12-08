@@ -40,7 +40,7 @@ export const WORKFLOW_TYPE_LABELS: Record<WorkflowType, string> = {
   [WORKFLOW_TYPE_INTERNAL]: "Internal",
 };
 
-/** The Type filter value that selects the runs of every workflow type, the internal ones included. */
+/** The Type filter value that requests every workflow type, which the API answers with every run. */
 export const WORKFLOW_TYPE_FILTER_ALL = "ALL";
 
 export const WORKFLOW_TYPE_FIELD = "workflow_type";

@@ -13,7 +13,7 @@ from prefect.client.schemas.filters import (
 )
 
 from infrahub.exceptions import ValidationError
-from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag
+from infrahub.workflows.constants import TAG_NAMESPACE, WorkflowTag, WorkflowType
 
 from .models import FlowRunQueryCriteria
 
@@ -28,12 +28,15 @@ class FlowRunFilterBuilder:
         return flow_filter
 
     def build_flow_run_filter(self, criteria: FlowRunQueryCriteria) -> FlowRunFilter:
+        workflow_types = criteria.workflow_types or []
+        # Every type selects every run, also the runs that never received a workflow-type tag.
+        type_tags = (
+            []
+            if set(workflow_types) == set(WorkflowType)
+            else [WorkflowTag.WORKFLOWTYPE.render(identifier=workflow_type.value) for workflow_type in workflow_types]
+        )
         # Internal deployments carry no namespace tag, so a type selection or a lookup by id must not require it.
-        type_tags = [
-            WorkflowTag.WORKFLOWTYPE.render(identifier=workflow_type.value)
-            for workflow_type in criteria.workflow_types or []
-        ]
-        filter_tags = [] if type_tags or criteria.ids else [TAG_NAMESPACE]
+        filter_tags = [] if workflow_types or criteria.ids else [TAG_NAMESPACE]
 
         if criteria.tags:
             filter_tags.extend(criteria.tags)

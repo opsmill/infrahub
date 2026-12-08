@@ -120,6 +120,26 @@ class TestBuildFlowRunFilter:
         assert flow_run_filter.tags.any_ == ["infrahub.app/workflow-type/core", "infrahub.app/workflow-type/user"]
         assert flow_run_filter.tags.all_ is None
 
+    def test_every_workflow_type_requires_no_tag(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.CORE, WorkflowType.USER, WorkflowType.INTERNAL])
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ is None
+        assert flow_run_filter.tags.any_ is None
+
+    def test_every_workflow_type_keeps_other_tags_required(self) -> None:
+        flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
+            criteria=FlowRunQueryCriteria(
+                workflow_types=[WorkflowType.INTERNAL, WorkflowType.CORE, WorkflowType.USER], branch="main"
+            )
+        )
+
+        assert flow_run_filter.tags is not None
+        assert flow_run_filter.tags.all_ == ["infrahub.app/branch/main"]
+        assert flow_run_filter.tags.any_ is None
+
     def test_workflow_type_keeps_other_tags_required(self) -> None:
         flow_run_filter = FlowRunFilterBuilder().build_flow_run_filter(
             criteria=FlowRunQueryCriteria(workflow_types=[WorkflowType.INTERNAL], branch="main", tags=["custom"])

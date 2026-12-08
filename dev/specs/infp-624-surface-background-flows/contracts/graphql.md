@@ -32,7 +32,7 @@ InfrahubTask(
 
 | Argument | When omitted or empty | When set |
 |---|---|---|
-| `workflow_type` | Same runs as today (the `infrahub.app` tag is required). | Runs whose workflow-type tag is one of the values. The `infrahub.app` tag is not required. Combines with every other argument using AND. |
+| `workflow_type` | Same runs as today (the `infrahub.app` tag is required). | Runs whose workflow-type tag is one of the values. The `infrahub.app` tag is not required. When the values are every workflow type, every run, also the runs with no workflow-type tag. Combines with every other argument using AND. |
 | `expected_start_after` | No time limit. | Runs whose expected start time is at or after the value. Includes runs cancelled before they started. |
 | `expected_start_before` | No time limit. | Runs whose expected start time is at or before the value. Leaves out the runs that Prefect plans in advance. |
 
