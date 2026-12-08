@@ -7,20 +7,28 @@ import type { DiffAttribute, DiffNode, DiffProperty } from "@/entities/diff/ui/n
 import { DiffRow } from "@/entities/diff/ui/node-diff/utils";
 
 import {
+  changedPropertiesOf,
   type Holder,
   holderOf,
   holderTitle,
   ListPropertyRow,
   type ListType,
   listPropertiesOf,
+  RelationshipRows,
   TitleWithConflict,
   useNodeWords,
   valuePropertyOf,
 } from "./shared";
 
 function listTypeOf(property: DiffProperty, holder: Holder | null): ListType {
-  if (property.property_type === "HAS_SOURCE") return "sources";
+  if (property.property_type === "HAS_SOURCE") return holder ? "sources" : "source";
   if (holder?.kind === "target_owners") return "given_owners";
+  return "owners";
+}
+
+function subRowTitle(property: DiffProperty, holder: Holder | null, words: { target: string }) {
+  if (property.property_type === "HAS_SOURCE") return "source";
+  if (holder) return holderTitle(holder, words);
   return "owners";
 }
 
@@ -30,14 +38,14 @@ function AttributeRows({ attribute, node }: { attribute: DiffAttribute; node: Di
   const lists = listPropertiesOf(attribute);
   const value = valuePropertyOf(attribute);
 
-  if (holder || !value) {
+  if (holder?.scope === "node") {
     return lists.map((property) => (
       <ListPropertyRow
         key={property.property_type}
         property={property}
         status={node.status}
         listType={listTypeOf(property, holder)}
-        title={holder ? holderTitle(holder, words) : `${attribute.name} owners`}
+        title={holderTitle(holder, words)}
       />
     ));
   }
@@ -46,29 +54,50 @@ function AttributeRows({ attribute, node }: { attribute: DiffAttribute; node: Di
     <DiffRow
       status={node.status}
       hasConflicts={attribute.contains_conflict}
-      title={<TitleWithConflict title={attribute.name} />}
-      left={getPreviousValue(value)}
-      right={getNewValue(value)}
+      title={
+        <TitleWithConflict
+          conflict={attribute.contains_conflict}
+          title={holder?.scope === "field" ? holder.field : attribute.name}
+        />
+      }
+      left={value ? getPreviousValue(value) : null}
+      right={value ? getNewValue(value) : null}
     >
-      <div className="divide-y border-t">
-        <DiffNodeProperty property={value} status={node.status} />
-        {lists.map((property) => (
-          <ListPropertyRow
-            key={property.property_type}
-            nested
-            property={property}
-            status={node.status}
-            listType={listTypeOf(property, holder)}
-            title={property.property_type === "HAS_SOURCE" ? "sources" : "owners"}
-          />
-        ))}
-      </div>
+      {lists.length > 0 && (
+        <div className="divide-y border-t">
+          {value && <DiffNodeProperty property={value} status={node.status} />}
+          {lists.map((property) => (
+            <ListPropertyRow
+              key={property.property_type}
+              nested
+              property={property}
+              status={node.status}
+              listType={listTypeOf(property, holder)}
+              title={subRowTitle(property, holder, words)}
+            />
+          ))}
+        </div>
+      )}
     </DiffRow>
   );
 }
 
+/** A node's rows: values, owners and sources as separate rows, and owners named with where they come from. */
 export function NodeRows({ node }: { node: DiffNode }) {
-  return node.attributes.map((attribute) => (
-    <AttributeRows key={attribute.name} attribute={attribute} node={node} />
-  ));
+  return (
+    <>
+      {node.attributes.map((attribute) => {
+        const properties = changedPropertiesOf(attribute);
+        if (!properties.length) return null;
+        return (
+          <AttributeRows
+            key={attribute.name}
+            attribute={{ ...attribute, properties }}
+            node={node}
+          />
+        );
+      })}
+      <RelationshipRows node={node} />
+    </>
+  );
 }

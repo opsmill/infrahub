@@ -1,6 +1,7 @@
 import { Card, CardContent, Tooltip } from "@infrahub/ui";
-import { FileStack, FolderGit2, User, Users, UserX } from "lucide-react";
+import { FileBoxIcon, FolderGit2, User, Users, UserX } from "lucide-react";
 import React from "react";
+import { Focusable } from "react-aria-components";
 import { Link, useLocation } from "react-router";
 
 import Accordion from "@/shared/components/display/accordion";
@@ -10,6 +11,7 @@ import { QSP } from "@/shared/config/qsp";
 import { classNames } from "@/shared/utils/common";
 
 import { BadgeConflict } from "@/entities/diff/ui/diff-badge";
+import { DiffNodeRelationship } from "@/entities/diff/ui/node-diff/node-relationship";
 import type {
   DiffAttribute,
   DiffNode,
@@ -21,7 +23,7 @@ import { DiffBadge, DiffRow } from "@/entities/diff/ui/node-diff/utils";
 import { getObjectDetailsUrl } from "@/entities/nodes/object/ui/routing/object-urls";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
-import { PARTIES, type PartyKind } from "./data";
+import { type Lineage, PARTIES, type PartyKind } from "./data";
 
 export const BASE_BRANCH = "main";
 export const DIFF_BRANCH = "atl1-edge-rollout-2026-q4";
@@ -54,6 +56,9 @@ export const valuePropertyOf = (attribute: DiffAttribute) =>
   attribute.properties.find((p) => p.property_type === "HAS_VALUE");
 export const listPropertiesOf = (attribute: DiffAttribute) =>
   attribute.properties.filter(isListProperty);
+/** What the diff sends today: unchanged properties are left out. */
+export const changedPropertiesOf = (attribute: DiffAttribute) =>
+  attribute.properties.filter((p) => p.status !== "UNCHANGED");
 
 /** "Device", or the kind that a template or a profile gives values to. */
 export function useNodeWords(kind: string) {
@@ -66,20 +71,21 @@ export function useNodeWords(kind: string) {
   return { node: schema?.label ?? kind, target: `${target}s` };
 }
 
-export function holderTitle(holder: Holder, words: { node: string; target: string }) {
+/** The title of a list row: the node's own lists at the root, or a sub-row of a field. */
+export function holderTitle(holder: Holder, words: { target: string }) {
   if (holder.scope === "node") {
-    if (holder.kind === "owners") return `${words.node} owners`;
-    if (holder.kind === "sources") return `${words.node} sources`;
+    if (holder.kind === "owners") return "Owners";
+    if (holder.kind === "sources") return "Sources";
     return `Owners given to ${words.target}`;
   }
-  if (holder.kind === "owners") return `${holder.field} owners`;
-  return `${holder.field} owners given to ${words.target}`;
+  if (holder.kind === "owners") return "owners";
+  return `owners given to ${words.target}`;
 }
 
 /* ---------- Owner lists ---------- */
 
 /** What a list holds; a null list means inherit for owners, and nothing for sources and given owners. */
-export type ListType = "owners" | "sources" | "given_owners";
+export type ListType = "owners" | "sources" | "source" | "given_owners";
 
 export type ListSide =
   | { state: "inherit" }
@@ -89,11 +95,12 @@ export type ListSide =
 
 export function parseList(value: unknown, listType: ListType = "owners"): ListSide {
   if (value == null || value === "NULL") {
-    if (listType === "sources") return { state: "none" };
+    if (listType === "sources" || listType === "source") return { state: "none" };
     if (listType === "given_owners") return { state: "not_given" };
     return { state: "inherit" };
   }
-  const ids = JSON.parse(String(value)) as string[];
+  const text = String(value);
+  const ids = text.startsWith("[") ? (JSON.parse(text) as string[]) : [text];
   return ids.length ? { state: "list", ids } : { state: "none" };
 }
 
@@ -104,11 +111,16 @@ const byLabel = (ids: string[]) =>
     (PARTIES.get(a)?.label ?? "~").localeCompare(PARTIES.get(b)?.label ?? "~")
   );
 
-const PARTY_ICON: Record<PartyKind, typeof User> = {
+/** The profile icon of the form's profile badge. */
+function ProfileIcon({ className }: { className?: string }) {
+  return <Icon icon="mdi:shape-plus-outline" className={className} />;
+}
+
+const PARTY_ICON: Record<PartyKind, (props: { className?: string }) => React.ReactNode> = {
   group: Users,
   account: User,
   repository: FolderGit2,
-  profile: FileStack,
+  profile: ProfileIcon,
 };
 
 const PARTY_KIND_LABEL: Record<PartyKind, string> = {
@@ -157,104 +169,204 @@ export function PartyToken({
   );
 }
 
+/** A list end that holds no owners or sources, as plain text: none of these words is an object or a link. */
 export function StateWord({ side, listType }: { side: ListSide; listType: ListType }) {
   switch (side.state) {
     case "not_given":
-      return (
-        <Tooltip
-          message="Gives no owners: the nodes keep their own owners or inherit them."
-          nonInteractiveTrigger
-        >
-          <span className="text-foreground-muted underline decoration-dotted underline-offset-2">
-            None given
-          </span>
-        </Tooltip>
-      );
+      return <span>-</span>;
     case "inherit":
-      return (
-        <Tooltip
-          message="Comes from a profile, the template or the parent node. The diff does not list those owners."
-          nonInteractiveTrigger
-        >
-          <span className="text-foreground-muted underline decoration-dotted underline-offset-2">
-            Inherited
-          </span>
-        </Tooltip>
-      );
+      return <span className="text-foreground-muted">Inherited</span>;
     case "none":
       if (listType === "sources") return <span className="text-foreground-muted">No sources</span>;
-      return (
-        <Tooltip
-          message="Set on purpose: nobody owns it, and it does not inherit owners."
-          nonInteractiveTrigger
-        >
-          <span className="text-foreground-muted underline decoration-dotted underline-offset-2">
-            No owner
-          </span>
-        </Tooltip>
-      );
+      if (listType === "source") return <span className="text-foreground-muted">No source</span>;
+      return <span>No owner</span>;
     default:
       return null;
   }
 }
 
-/** The whole list at one end of the diff, with the items that the other end lacks marked. */
-export function ListValue({
-  value,
-  other,
-  side,
-  listType,
-}: {
-  value: unknown;
-  other: unknown;
-  side: "previous" | "new";
-  listType: ListType;
-}) {
-  const parsed = parseList(value, listType);
-  if (parsed.state !== "list") return <StateWord side={parsed} listType={listType} />;
+export type ListEntry = { id: string; change: TokenChange };
 
-  const isSource = listType === "sources";
-  const otherIds = listIds(parseList(other, listType));
+/**
+ * The items of one end of the diff: main shows its list as it was. When both ends are lists, the branch shows its list
+ * with the items it added and the items it removed, since both changes happened on the branch; when one end is a state
+ * (inherited, no owner, none given), each end shows only its own value.
+ */
+export function listEntries(
+  value: unknown,
+  other: unknown,
+  side: "previous" | "new",
+  listType: ListType
+): { parsed: ListSide; entries: ListEntry[] } {
+  const parsed = parseList(value, listType);
+  const ids = listIds(parsed);
+  if (side === "previous")
+    return { parsed, entries: byLabel(ids).map((id) => ({ id, change: undefined })) };
+
+  const previous = parseList(other, listType);
+  if (parsed.state !== "list" || previous.state !== "list")
+    return { parsed, entries: byLabel(ids).map((id) => ({ id, change: undefined })) };
+  return { parsed, entries: markedEntries(ids, previous.ids) };
+}
+
+/** The branch end of a list: its items, plus the items it removed, each marked against main. */
+function markedEntries(ids: string[], previousIds: string[]): ListEntry[] {
+  const removed = previousIds.filter((id) => !ids.includes(id));
+  return byLabel([...ids, ...removed]).map((id) => ({
+    id,
+    change: removed.includes(id) ? "removed" : previousIds.includes(id) ? undefined : "added",
+  }));
+}
+
+/* ---------- Lineage: where the owners in effect come from ---------- */
+
+export const lineageOf = (property: DiffProperty, side: "previous" | "new"): Lineage | null =>
+  (property as DiffProperty & Record<string, Lineage | null | undefined>)[`${side}_lineage`] ??
+  null;
+
+const Origin = ({ children }: { children: React.ReactNode }) => (
+  <span className="font-medium text-foreground">{children}</span>
+);
+
+/** Copy of the form's profile badge, which shows that a value is set by a profile. */
+function ProfileBadge({ label }: { label: string }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-1 py-0.5">
-      {byLabel(parsed.ids).map((id) => (
-        <PartyToken
-          key={id}
-          id={id}
-          isSource={isSource}
-          change={otherIds.includes(id) ? undefined : side === "previous" ? "removed" : "added"}
-        />
+    <Tooltip
+      message={
+        <div className="max-w-60">
+          <p>These owners are set by a profile:</p>
+          <p className="font-medium">{label}</p>
+        </div>
+      }
+    >
+      <Focusable>
+        <Badge variant="green" className="h-5 py-0">
+          <Icon icon="mdi:shape-plus-outline" className="mr-1" /> {label}
+        </Badge>
+      </Focusable>
+    </Tooltip>
+  );
+}
+
+/** Copy of the form's template badge, which shows that a value is from an object template. */
+function TemplateBadge({ label }: { label: string }) {
+  return (
+    <Tooltip
+      message={
+        <div className="max-w-60">
+          <p>These owners are from the following template:</p>
+          <p className="font-medium">{label}</p>
+        </div>
+      }
+    >
+      <Focusable>
+        <Badge variant="blue" className="h-5 py-0">
+          <FileBoxIcon className="mr-1 size-3" /> {label}
+        </Badge>
+      </Focusable>
+    </Tooltip>
+  );
+}
+
+function LineagePhrase({ lineage }: { lineage: Lineage }) {
+  switch (lineage.origin) {
+    case "PROFILE":
+      return (
+        <>
+          <span className="text-foreground-muted">Inherited from</span>
+          <ProfileBadge label={lineage.label} />
+        </>
+      );
+    case "TEMPLATE":
+      return (
+        <>
+          <span className="text-foreground-muted">Copied from</span>
+          <TemplateBadge label={lineage.label} />
+        </>
+      );
+    case "PARENT":
+      return (
+        <span className="text-foreground-muted">
+          Inherited from parent <Origin>{lineage.label}</Origin>
+        </span>
+      );
+    case "NODE":
+      return <span className="text-foreground-muted">Inherited from the {lineage.label}</span>;
+    case null:
+      return (
+        <span className="text-foreground-muted">
+          Inherited: no profile, template or parent gives owners
+        </span>
+      );
+  }
+}
+
+function LineageLine({ lineage, entries }: { lineage: Lineage; entries: ListEntry[] }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1 py-0.5">
+      <LineagePhrase lineage={lineage} />
+      {lineage.origin && <span className="-ml-1 text-foreground-muted">:</span>}
+      {entries.map(({ id, change }) => (
+        <PartyToken key={id} id={id} change={change} />
       ))}
     </span>
   );
 }
 
-export const isTemplateMark = (property: DiffProperty) => {
-  const previous = parseList(property.previous_value);
-  const next = parseList(property.new_value);
-  return (
-    previous.state === "list" &&
-    next.state === "list" &&
-    previous.ids.length === next.ids.length &&
-    previous.ids.every((id) => next.ids.includes(id))
-  );
-};
+/** The node's relationships, with the production rows. */
+export function RelationshipRows({ node }: { node: DiffNode }) {
+  return node.relationships.map((relationship) => (
+    <DiffNodeRelationship
+      key={relationship.uuid}
+      relationship={relationship}
+      status={node.status}
+    />
+  ));
+}
 
-export function TemplateMarkNote() {
+/** The whole list at one end of the diff. */
+export function ListValue({
+  value,
+  other,
+  side,
+  listType,
+  lineage,
+}: {
+  value: unknown;
+  other: unknown;
+  side: "previous" | "new";
+  listType: ListType;
+  lineage?: Lineage | null;
+}) {
+  const { parsed, entries } = listEntries(value, other, side, listType);
+  const isSource = listType === "sources" || listType === "source";
+
+  if (lineage) {
+    const owners =
+      lineage.origin === "TEMPLATE"
+        ? entries
+        : byLabel(lineage.owners).map((id) => ({ id, change: undefined }));
+    return <LineageLine lineage={lineage} entries={owners} />;
+  }
+
   return (
-    <Tooltip
-      message="Both ends have the same owners. The diff reports it because the owners stopped being a copy from the object template."
-      nonInteractiveTrigger
-    >
-      <span className="text-foreground-muted underline decoration-dotted underline-offset-2">
-        Same owners, no longer copied from the template
-      </span>
-    </Tooltip>
+    <span className="flex min-w-0 flex-wrap items-center gap-1 py-0.5">
+      {parsed.state !== "list" && <StateWord side={parsed} listType={listType} />}
+      {entries.map(({ id, change }) => (
+        <PartyToken key={id} id={id} isSource={isSource} change={change} />
+      ))}
+    </span>
   );
 }
 
 /** What the target branch changed on the same owners. */
-export function ConflictLine({ property }: { property: DiffProperty }) {
+export function ConflictLine({
+  property,
+  listType,
+}: {
+  property: DiffProperty;
+  listType: ListType;
+}) {
   if (!property.conflict) return null;
   return (
     <div className="grid grid-cols-3 pl-8 text-xs">
@@ -264,7 +376,7 @@ export function ConflictLine({ property }: { property: DiffProperty }) {
           value={property.conflict.base_branch_value}
           other={property.conflict.diff_branch_value}
           side="previous"
-          listType="owners"
+          listType={listType}
         />
       </div>
     </div>
@@ -364,7 +476,7 @@ export function ListPropertyRow({
   listType: ListType;
   nested?: boolean;
 }) {
-  const isAdded = property.status === "ADDED";
+  const isAdded = status === "ADDED";
 
   return (
     <DiffRow
@@ -385,24 +497,25 @@ export function ListPropertyRow({
             other={property.new_value}
             side="previous"
             listType={listType}
+            lineage={lineageOf(property, "previous")}
           />
         )
       }
       leftClassName="font-normal"
       rightClassName="font-normal"
       right={
-        <span className="flex min-w-0 flex-col gap-1">
+        status === "REMOVED" ? null : (
           <ListValue
             value={property.new_value}
             other={isAdded ? null : property.previous_value}
             side="new"
             listType={listType}
+            lineage={lineageOf(property, "new")}
           />
-          {isTemplateMark(property) && <TemplateMarkNote />}
-        </span>
+        )
       }
     >
-      {property.conflict && <ConflictLine property={property} />}
+      {property.conflict && <ConflictLine property={property} listType={listType} />}
     </DiffRow>
   );
 }

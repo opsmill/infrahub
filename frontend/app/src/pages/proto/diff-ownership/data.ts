@@ -2,6 +2,7 @@ import type {
   DiffConflict,
   DiffNode,
   DiffProperty,
+  DiffRelationship,
   PropertyType,
 } from "@/entities/diff/ui/node-diff/types";
 
@@ -91,63 +92,167 @@ const listLabel = (state: ListState, deleted = false, isSource = false) => {
   return labels.length ? labels.join(", ") : null;
 };
 
-type ProtoProperty = DiffProperty & { previous_label?: string | null; new_label?: string | null };
+/**
+ * Where the owners in effect come from, in the shape of the design doc's ownership block. The diff of PR #11620
+ * does not send it: the prototype adds it to show what the page could look like.
+ */
+export type Lineage = {
+  /** No origin: no level of the lineage gives owners. */
+  origin: "PROFILE" | "TEMPLATE" | "PARENT" | "NODE" | null;
+  label: string;
+  owners: string[];
+};
+
+type ProtoProperty = DiffProperty & {
+  previous_label?: string | null;
+  new_label?: string | null;
+  previous_lineage?: Lineage | null;
+  new_lineage?: Lineage | null;
+};
+
+const NO_LINEAGE: Lineage = { origin: null, label: "", owners: [] };
+
+const lineage = (origin: Lineage["origin"], label: string, owners: Party[]): Lineage => ({
+  origin,
+  label,
+  owners: owners.map((p) => p.id),
+});
+
+const CHANGED_AT = "2026-11-28T14:02:11+00:00";
+
+const conflictOf = (baseValue: string | null, diffValue: string | null) =>
+  ({
+    uuid: "c0ffee00-0000-4000-8000-000000000001",
+    base_branch_action: "UPDATED",
+    base_branch_changed_at: "2026-11-29T09:12:40+00:00",
+    base_branch_value: baseValue,
+    diff_branch_action: "UPDATED",
+    diff_branch_changed_at: CHANGED_AT,
+    diff_branch_value: diffValue,
+    selected_branch: null,
+  }) as unknown as DiffConflict;
 
 const listProperty = (
   type: Extract<PropertyType, "HAS_OWNER" | "HAS_SOURCE">,
   previous: ListState,
   next: ListState,
-  options: { previousHasDeleted?: boolean; conflictOnBase?: Party[] } = {}
+  options: {
+    previousHasDeleted?: boolean;
+    conflictOnBase?: ListState;
+    templateMark?: boolean;
+    previousLineage?: Lineage;
+    newLineage?: Lineage;
+  } = {}
 ): ProtoProperty => {
   const isSource = type === "HAS_SOURCE";
+  const previousValue = listValue(previous, options.previousHasDeleted);
+  const newValue = listValue(next);
   return {
     property_type: type,
-    previous_value: listValue(previous, options.previousHasDeleted),
+    previous_value: previousValue,
     previous_label: listLabel(previous, options.previousHasDeleted, isSource),
-    new_value: listValue(next),
+    new_value: newValue,
     new_label: listLabel(next, false, isSource),
-    status: previous === "absent" ? "ADDED" : "UPDATED",
-    last_changed_at: "2026-11-28T14:02:11+00:00",
+    previous_lineage: options.previousLineage ?? null,
+    new_lineage: options.newLineage ?? null,
+    status: statusOf(previousValue, newValue, !!options.templateMark),
+    last_changed_at: CHANGED_AT,
     path_identifier: null,
-    conflict: options.conflictOnBase
-      ? ({
-          uuid: "c0ffee00-0000-4000-8000-000000000001",
-          base_branch_action: "UPDATED",
-          base_branch_changed_at: "2026-11-29T09:12:40+00:00",
-          base_branch_value: listValue(options.conflictOnBase),
-          diff_branch_action: "UPDATED",
-          diff_branch_changed_at: "2026-11-28T14:02:11+00:00",
-          diff_branch_value: listValue(next),
-          selected_branch: null,
-          base_branch_label: listLabel(options.conflictOnBase),
-          diff_branch_label: listLabel(next),
-        } as unknown as DiffConflict)
-      : null,
+    conflict:
+      options.conflictOnBase === undefined
+        ? null
+        : conflictOf(listValue(options.conflictOnBase), newValue),
   };
 };
 
-const valueProperty = (previous: string | null, next: string): ProtoProperty => ({
-  property_type: "HAS_VALUE",
-  previous_value: previous ?? "NULL",
-  new_value: next,
-  status: previous === null ? "ADDED" : "UPDATED",
-  last_changed_at: "2026-11-28T14:02:11+00:00",
+/** The status rule of PR #11620: a null end makes the change an addition or a removal. */
+function statusOf(previousValue: string | null, newValue: string | null, templateMark: boolean) {
+  if (previousValue === newValue) return templateMark ? "UPDATED" : "UNCHANGED";
+  if (previousValue === null) return "ADDED";
+  if (newValue === null) return "REMOVED";
+  return "UPDATED";
+}
+
+/** A field source stays a single ID, as before PR #11620. */
+const fieldSource = (previous: Party | null, next: Party | null): ProtoProperty => ({
+  property_type: "HAS_SOURCE",
+  previous_value: previous?.id ?? null,
+  previous_label: previous?.label ?? null,
+  new_value: next?.id ?? null,
+  new_label: next?.label ?? null,
+  status: statusOf(previous?.id ?? null, next?.id ?? null, false),
+  last_changed_at: CHANGED_AT,
   path_identifier: null,
   conflict: null,
 });
 
+const valueProperty = (
+  previous: string | null,
+  next: string | null,
+  options: { conflictOnBase?: string } = {}
+): ProtoProperty => ({
+  property_type: "HAS_VALUE",
+  previous_value: previous ?? "NULL",
+  new_value: next ?? "NULL",
+  status:
+    previous === null
+      ? "ADDED"
+      : next === null
+        ? "REMOVED"
+        : previous === next
+          ? "UNCHANGED"
+          : "UPDATED",
+  last_changed_at: CHANGED_AT,
+  path_identifier: null,
+  conflict: options.conflictOnBase ? conflictOf(options.conflictOnBase, next) : null,
+});
+
 const attribute = (name: string, properties: ProtoProperty[]) => {
-  const conflict = properties.find((p) => p.conflict)?.conflict ?? null;
+  const conflict = properties.some((p) => p.conflict);
+  const changed = properties.find((p) => p.status !== "UNCHANGED");
   return {
     uuid: `${name}-attr`,
     name,
     properties,
     path_identifier: null,
-    contains_conflict: !!conflict,
+    contains_conflict: conflict,
     conflict: null,
-    status: properties[0]?.status ?? "UPDATED",
+    status: changed?.status ?? "UNCHANGED",
   };
 };
+
+const profileElement = (label: string, status: "ADDED" | "REMOVED") => ({
+  peer_id: `${label}-peer`,
+  peer_label: label,
+  status,
+  path_identifier: "",
+  conflict: null,
+  contains_conflict: false,
+  properties: [
+    {
+      property_type: "IS_RELATED" as const,
+      previous_value: status === "REMOVED" ? `${label}-peer` : null,
+      new_value: status === "ADDED" ? `${label}-peer` : null,
+      status,
+      last_changed_at: CHANGED_AT,
+      path_identifier: null,
+      conflict: null,
+    },
+  ],
+});
+
+const profilesRelationship = (removed: string, added: string): DiffRelationship => ({
+  uuid: "profiles-rel",
+  name: "profiles",
+  label: "Profiles",
+  path_identifier: null,
+  contains_conflict: false,
+  elements: [profileElement(removed, "REMOVED"), profileElement(added, "ADDED")],
+});
+
+const STANDARD = "Edge router standard";
+const HIGH_AVAILABILITY = "Edge router high availability";
+const TEMPLATE = "Edge router template";
 
 let nextId = 0;
 
@@ -155,7 +260,8 @@ const node = (
   kind: string,
   label: string,
   attributes: ReturnType<typeof attribute>[],
-  status: "ADDED" | "UPDATED" = "UPDATED"
+  status: "ADDED" | "REMOVED" | "UPDATED" = "UPDATED",
+  relationships: DiffRelationship[] = []
 ): DiffNode => {
   nextId += 1;
   return {
@@ -168,137 +274,337 @@ const node = (
     path_identifier: "",
     parent: null,
     attributes,
-    relationships: [],
+    relationships,
   } as unknown as DiffNode;
 };
 
 export type Case = { title: string; node: DiffNode };
+export type CaseGroup = { title: string; cases: Case[] };
 
-/** One change per case, from the most common to the least common (an estimate, not measured). */
-export const CASES: Case[] = [
+const own = (
+  name: string,
+  previous: ListState,
+  next: ListState,
+  options: Parameters<typeof listProperty>[3] = {}
+) => attribute(name, [listProperty("HAS_OWNER", previous, next, options)]);
+const OWNERS = "node_metadata__owners";
+const SOURCES = "node_metadata__sources";
+const device = (label: string, attributes: ReturnType<typeof attribute>[]) =>
+  node("InfraDevice", label, attributes);
+
+/** Every change to owners and sources that the diff of PR #11620 can send, grouped by what holds them. */
+export const GROUPS: CaseGroup[] = [
   {
-    title: "New device created with owners and a source",
-    node: node(
-      "InfraDevice",
-      "atl1-leaf-02",
-      [
-        attribute("name", [valueProperty(null, "atl1-leaf-02")]),
-        attribute("node_metadata__owners", [listProperty("HAS_OWNER", "absent", [NET_ENG])]),
-        attribute("node_metadata__sources", [listProperty("HAS_SOURCE", "absent", [REPO])]),
-      ],
-      "ADDED"
-    ),
-  },
-  {
-    title: "Device handed over to another team",
-    node: node("InfraDevice", "atl1-edge-01", [
-      attribute("node_metadata__owners", [listProperty("HAS_OWNER", [EMEA_OPS], [NET_ENG])]),
-    ]),
-  },
-  {
-    title: "Co-owner added to a device",
-    node: node("InfraDevice", "atl1-edge-02", [
-      attribute("node_metadata__owners", [
-        listProperty("HAS_OWNER", [NET_ENG], [NET_ENG, SEC_BOARD]),
-      ]),
-    ]),
-  },
-  {
-    title: "Value and owners changed on the same attribute",
-    node: node("InfraDevice", "atl1-edge-03", [
-      attribute("description", [
-        valueProperty(
-          "Edge router",
-          "Edge router for Atlanta DC1, cage 4, rack 12 (replaces atl1-edge-old-01)"
+    title: "Owners of an object",
+    cases: [
+      {
+        title: "New device created with owners and a source",
+        node: node(
+          "InfraDevice",
+          "atl1-leaf-02",
+          [
+            attribute("name", [valueProperty(null, "atl1-leaf-02")]),
+            own(OWNERS, "absent", [NET_ENG]),
+            attribute(SOURCES, [listProperty("HAS_SOURCE", "absent", [REPO])]),
+          ],
+          "ADDED"
         ),
-        listProperty("HAS_OWNER", null, [NOC]),
-      ]),
-    ]),
-  },
-  {
-    title: "Attribute gets its own owners instead of inheriting",
-    node: node("InfraDevice", "atl1-edge-04", [
-      attribute("status", [listProperty("HAS_OWNER", null, [NOC])]),
-    ]),
-  },
-  {
-    title: "Relationship gets its own owners",
-    node: node("InfraDevice", "atl1-edge-05", [
-      attribute("interfaces__owners", [listProperty("HAS_OWNER", null, [NET_ENG, NOC])]),
-    ]),
-  },
-  {
-    title: "Source added to a device",
-    node: node("InfraDevice", "atl1-edge-06", [
-      attribute("node_metadata__sources", [listProperty("HAS_SOURCE", [REPO], [REPO, PROFILE])]),
-    ]),
-  },
-  {
-    title: "Owner removed from a device",
-    node: node("InfraDevice", "atl1-edge-07", [
-      attribute("node_metadata__owners", [
-        listProperty("HAS_OWNER", [NET_ENG, SEC_BOARD], [NET_ENG]),
-      ]),
-    ]),
-  },
-  {
-    title: "Attribute goes back to inheriting owners",
-    node: node("InfraDevice", "atl1-edge-08", [
-      attribute("role", [listProperty("HAS_OWNER", [ALICE], null)]),
-    ]),
-  },
-  {
-    title: "Profile gives owners to the devices that use it",
-    node: node("ProfileInfraDevice", "Edge router standard", [
-      attribute("node_metadata__target_owners", [listProperty("HAS_OWNER", null, [NET_ENG])]),
-    ]),
-  },
-  {
-    title: "Object template gives owners to a field of the devices created from it",
-    node: node("TemplateInfraDevice", "Edge router template", [
-      attribute("interfaces__target_owners", [listProperty("HAS_OWNER", null, [EMEA_OPS])]),
-    ]),
-  },
-  {
-    title: "Attribute set to have no owner",
-    node: node("InfraDevice", "atl1-edge-09", [
-      attribute("status", [listProperty("HAS_OWNER", [ALICE], [])]),
-    ]),
-  },
-  {
-    title: "Device with many owners",
-    node: node("InfraDevice", "atl1-core-01", [
-      attribute("node_metadata__owners", [
-        listProperty(
-          "HAS_OWNER",
-          [NET_ENG, EMEA_OPS, SEC_BOARD, NOC, CAB],
-          [NET_ENG, EMEA_OPS, APAC_OPS, NOC, PLATFORM, CAB, CONTRACTORS, AUTOMATION, ALICE]
+      },
+      {
+        title: "New device created from an object template, with the template's owners",
+        node: node(
+          "InfraDevice",
+          "atl1-leaf-03",
+          [
+            attribute("name", [valueProperty(null, "atl1-leaf-03")]),
+            own(OWNERS, "absent", [NET_ENG], {
+              newLineage: lineage("TEMPLATE", TEMPLATE, [NET_ENG]),
+            }),
+          ],
+          "ADDED"
         ),
-      ]),
-    ]),
+      },
+      {
+        title: "New device that inherits its owners: the diff sends no owner row",
+        node: node(
+          "InfraDevice",
+          "atl1-leaf-04",
+          [attribute("name", [valueProperty(null, "atl1-leaf-04")])],
+          "ADDED"
+        ),
+      },
+      {
+        title: "Device handed over to another team",
+        node: device("atl1-edge-01", [own(OWNERS, [EMEA_OPS], [NET_ENG])]),
+      },
+      {
+        title: "Co-owner added to a device",
+        node: device("atl1-edge-02", [own(OWNERS, [NET_ENG], [NET_ENG, SEC_BOARD])]),
+      },
+      {
+        title: "Owner removed from a device",
+        node: device("atl1-edge-07", [own(OWNERS, [NET_ENG, SEC_BOARD], [NET_ENG])]),
+      },
+      {
+        title: "Device with many owners",
+        node: device("atl1-core-01", [
+          own(
+            OWNERS,
+            [NET_ENG, EMEA_OPS, SEC_BOARD, NOC, CAB],
+            [NET_ENG, EMEA_OPS, APAC_OPS, NOC, PLATFORM, CAB, CONTRACTORS, AUTOMATION, ALICE]
+          ),
+        ]),
+      },
+      {
+        title: "Device gets its own owners instead of inheriting them from a profile",
+        node: device("atl1-edge-14", [
+          own(OWNERS, null, [NOC], { previousLineage: lineage("PROFILE", STANDARD, [NET_ENG]) }),
+        ]),
+      },
+      {
+        title: "Device goes back to inheriting its owners from a profile",
+        node: device("atl1-edge-15", [
+          own(OWNERS, [ALICE], null, { newLineage: lineage("PROFILE", STANDARD, [NET_ENG]) }),
+        ]),
+      },
+      {
+        title: "Interface gets its own owners instead of inheriting them from its device",
+        node: node("InfraInterfaceL3", "atl1-edge-01 Ethernet1", [
+          own(OWNERS, null, [NOC], {
+            previousLineage: lineage("PARENT", "atl1-edge-01", [NET_ENG]),
+          }),
+        ]),
+      },
+      {
+        title: "Device that nothing gave owners to gets its own owners",
+        node: device("atl1-edge-28", [own(OWNERS, null, [NOC], { previousLineage: NO_LINEAGE })]),
+      },
+      {
+        title:
+          "Device goes back to inheriting, and the diff does not say where its owners come from",
+        node: device("atl1-edge-29", [own(OWNERS, [ALICE], null)]),
+      },
+      {
+        title: "Device set to have no owner",
+        node: device("atl1-edge-16", [own(OWNERS, [NET_ENG], [])]),
+      },
+      {
+        title: "Device that had no owner gets owners",
+        node: device("atl1-edge-17", [own(OWNERS, [], [NET_ENG])]),
+      },
+      {
+        title: "Owner that the branch deleted replaced",
+        node: device("atl1-edge-10", [own(OWNERS, [], [NET_ENG], { previousHasDeleted: true })]),
+      },
+      {
+        title: "Same owners, no longer a copy from the object template",
+        node: device("atl1-edge-18", [
+          own(OWNERS, [NET_ENG], [NET_ENG], {
+            templateMark: true,
+            previousLineage: lineage("TEMPLATE", TEMPLATE, [NET_ENG]),
+          }),
+        ]),
+      },
+      {
+        title: "Owners copied from the object template replaced by other owners",
+        node: device("atl1-edge-19", [
+          own(OWNERS, [NET_ENG], [PLATFORM], {
+            previousLineage: lineage("TEMPLATE", TEMPLATE, [NET_ENG]),
+          }),
+        ]),
+      },
+      {
+        title: "Device deleted on the branch",
+        node: node(
+          "InfraDevice",
+          "atl1-edge-old-01",
+          [
+            attribute("name", [valueProperty("atl1-edge-old-01", null)]),
+            own(OWNERS, [NET_ENG, NOC], "absent"),
+            attribute(SOURCES, [listProperty("HAS_SOURCE", [REPO], "absent")]),
+          ],
+          "REMOVED"
+        ),
+      },
+    ],
   },
   {
-    title: "Owner that the branch deleted replaced",
-    node: node("InfraDevice", "atl1-edge-10", [
-      attribute("node_metadata__owners", [
-        listProperty("HAS_OWNER", [], [NET_ENG], { previousHasDeleted: true }),
-      ]),
-    ]),
+    title: "Owners of an attribute or a relationship",
+    cases: [
+      {
+        title: "Value and owners changed on the same attribute",
+        node: device("atl1-edge-03", [
+          attribute("description", [
+            valueProperty(
+              "Edge router",
+              "Edge router for Atlanta DC1, cage 4, rack 12 (replaces atl1-edge-old-01)"
+            ),
+            listProperty("HAS_OWNER", null, [NOC], {
+              previousLineage: lineage("NODE", "device", [NET_ENG]),
+            }),
+          ]),
+        ]),
+      },
+      {
+        title: "Attribute gets its own owners instead of inheriting them from a profile",
+        node: device("atl1-edge-04", [
+          own("status", null, [NOC], { previousLineage: lineage("PROFILE", STANDARD, [NET_ENG]) }),
+        ]),
+      },
+      {
+        title: "Attribute goes back to inheriting its owners from a profile",
+        node: device("atl1-edge-08", [
+          own("role", [ALICE], null, { newLineage: lineage("PROFILE", STANDARD, [NET_ENG]) }),
+        ]),
+      },
+      {
+        title: "Attribute set to have no owner",
+        node: device("atl1-edge-09", [own("status", [ALICE], [])]),
+      },
+      {
+        title: "Attribute that inherited its owners set to have no owner",
+        node: device("atl1-edge-20", [
+          own("role", null, [], { previousLineage: lineage("NODE", "device", [NET_ENG]) }),
+        ]),
+      },
+      {
+        title: "Relationship gets its own owners",
+        node: device("atl1-edge-05", [
+          own("interfaces__owners", null, [NET_ENG, NOC], {
+            previousLineage: lineage("NODE", "device", [EMEA_OPS]),
+          }),
+        ]),
+      },
+      {
+        title: "Same owners on an attribute, no longer a copy from the object template",
+        node: device("atl1-edge-11", [
+          own("type", [NET_ENG], [NET_ENG], {
+            templateMark: true,
+            previousLineage: lineage("TEMPLATE", TEMPLATE, [NET_ENG]),
+          }),
+        ]),
+      },
+    ],
   },
   {
-    title: "Same owners, no longer a copy from the object template",
-    node: node("InfraDevice", "atl1-edge-11", [
-      attribute("type", [listProperty("HAS_OWNER", [NET_ENG], [NET_ENG])]),
-    ]),
+    title: "Sources",
+    cases: [
+      {
+        title: "Source added to a device",
+        node: device("atl1-edge-06", [
+          attribute(SOURCES, [listProperty("HAS_SOURCE", [REPO], [REPO, PROFILE])]),
+        ]),
+      },
+      {
+        title: "Source removed from a device",
+        node: device("atl1-edge-21", [
+          attribute(SOURCES, [listProperty("HAS_SOURCE", [REPO, PROFILE], [REPO])]),
+        ]),
+      },
+      {
+        title: "Device that had no sources gets one",
+        node: device("atl1-edge-22", [
+          attribute(SOURCES, [listProperty("HAS_SOURCE", null, [REPO])]),
+        ]),
+      },
+      {
+        title: "All sources removed from a device",
+        node: device("atl1-edge-23", [
+          attribute(SOURCES, [listProperty("HAS_SOURCE", [REPO], null)]),
+        ]),
+      },
+      {
+        title: "Source that the branch deleted replaced",
+        node: device("atl1-edge-24", [
+          attribute(SOURCES, [
+            listProperty("HAS_SOURCE", [], [REPO], { previousHasDeleted: true }),
+          ]),
+        ]),
+      },
+      {
+        title: "Source of an attribute changed",
+        node: device("atl1-edge-25", [attribute("description", [fieldSource(REPO, AUTOMATION)])]),
+      },
+      {
+        title: "Source of an attribute removed",
+        node: device("atl1-edge-26", [attribute("description", [fieldSource(REPO, null)])]),
+      },
+    ],
   },
   {
-    title: "Owners also changed on main (conflict)",
-    node: node("InfraDevice", "atl1-edge-12", [
-      attribute("name", [
-        listProperty("HAS_OWNER", [NET_ENG], [PLATFORM], { conflictOnBase: [SEC_BOARD] }),
-      ]),
-    ]),
+    title: "Owners that profiles and object templates give",
+    cases: [
+      {
+        title: "Profile gives owners to the devices that use it",
+        node: node("ProfileInfraDevice", STANDARD, [
+          own("node_metadata__target_owners", null, [NET_ENG]),
+        ]),
+      },
+      {
+        title: "Profile gives no owner to the devices that use it",
+        node: node("ProfileInfraDevice", "Edge router decommissioned", [
+          own("node_metadata__target_owners", null, []),
+        ]),
+      },
+      {
+        title: "Profile changes the owners it gives",
+        node: node("ProfileInfraDevice", HIGH_AVAILABILITY, [
+          own("node_metadata__target_owners", [NET_ENG], [NET_ENG, NOC]),
+        ]),
+      },
+      {
+        title: "Profile stops giving owners",
+        node: node("ProfileInfraDevice", "Edge router lab", [
+          own("node_metadata__target_owners", [PLATFORM], null),
+        ]),
+      },
+      {
+        title: "Object template gives owners to a field of the devices created from it",
+        node: node("TemplateInfraDevice", TEMPLATE, [
+          own("interfaces__target_owners", null, [EMEA_OPS]),
+        ]),
+      },
+    ],
+  },
+  {
+    title: "Changes to the owners in effect only",
+    cases: [
+      {
+        title: "Device's profile replaced: the owners in effect change, but no owner row appears",
+        node: node(
+          "InfraDevice",
+          "atl1-edge-13",
+          [
+            own(OWNERS, null, null, {
+              previousLineage: lineage("PROFILE", STANDARD, [NET_ENG]),
+              newLineage: lineage("PROFILE", HIGH_AVAILABILITY, [NET_ENG, NOC]),
+            }),
+          ],
+          "UPDATED",
+          [profilesRelationship(STANDARD, HIGH_AVAILABILITY)]
+        ),
+      },
+    ],
+  },
+  {
+    title: "Conflicts with main",
+    cases: [
+      {
+        title: "Owners also changed on main",
+        node: device("atl1-edge-12", [
+          own("name", [NET_ENG], [PLATFORM], { conflictOnBase: [SEC_BOARD] }),
+        ]),
+      },
+      {
+        title: "Sources also changed on main",
+        node: device("atl1-edge-27", [
+          attribute(SOURCES, [
+            listProperty("HAS_SOURCE", [REPO], [REPO, PROFILE], { conflictOnBase: [AUTOMATION] }),
+          ]),
+        ]),
+      },
+    ],
   },
 ];
 
-export const NODES = CASES.map((item) => item.node);
+export const NODES = GROUPS.flatMap((group) => group.cases.map((item) => item.node));
