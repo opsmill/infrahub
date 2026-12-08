@@ -79,6 +79,8 @@ DIRECTION_SIDES: dict[SchemaChangeStepDirection, tuple[ConflictSide, ConflictSid
 
 SIDE_TEXTS = {ConflictSide.BRANCH: "the branch", ConflictSide.DEFAULT_BRANCH: "the default branch"}
 
+WITHOUT_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch without the rename."
+
 ALREADY_REMOVED_REASONS = {
     ConflictSide.BRANCH: SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_BRANCH,
     ConflictSide.DEFAULT_BRANCH: SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH,
@@ -398,6 +400,7 @@ class SchemaReplayPlanner:
             self._addition_decisions,
             self._removal_decisions,
             self._rename_decisions,
+            self._taken_name_decisions,
             self._conflict_decisions,
             self._number_pool_decisions,
             self._kind_reference_decisions,
@@ -630,10 +633,11 @@ class SchemaReplayPlanner:
         )
 
     def _addition_decisions(self, *, replay: _Replay, decided: _Decisions) -> _Decisions:
-        """Decide each addition of a kind or an element that the target side added too, with the later operations on it.
+        """Decide each addition of a kind or an element under a name that the target side gave, with the later operations on it.
 
-        An attribute or a relationship that both sides then hold under one name is refused whatever its two
-        definitions, and a kind is compared with the kind of the target side.
+        The target side gave the name by an addition or, for an attribute or a relationship, by a rename. An
+        attribute or a relationship that both sides then hold under one name is refused whatever its two definitions,
+        and a kind is compared with the kind of the target side.
         """
         left_out: dict[tuple[int, int], SchemaChangeLeftOutReason] = {}
         refusals: dict[int, str] = {}
@@ -648,7 +652,9 @@ class SchemaReplayPlanner:
             ):
                 continue
             first_name = self._name_on_target(replay=replay, addition=addition, renames=[])
-            if first_name is None or not self._is_added_on_target(replay=replay, key=first_name):
+            if first_name is None or not self._is_named_by_target(
+                replay=replay, key=first_name, change_index=addition.change_index
+            ):
                 continue
             later = [
                 operation
@@ -669,7 +675,9 @@ class SchemaReplayPlanner:
             if last_name is None:
                 continue
             last_kind_name = self._last_kind_name(renames=renames)
-            if renames and not self._is_added_on_target(replay=replay, key=last_name):
+            if renames and not self._is_named_by_target(
+                replay=replay, key=last_name, change_index=renames[-1].change_index
+            ):
                 for operation in renames:
                     left_out[operation.place] = SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION
                 if last_kind_name is not None:
@@ -678,7 +686,9 @@ class SchemaReplayPlanner:
                     last_element_names[added] = last_name.name
                 continue
             if last_name.section is not None:
-                refusals.setdefault(addition.change_index, self._element_on_both_sides_refusal(element=last_name))
+                refusals.setdefault(
+                    addition.change_index, self._one_name_refusal(replay=replay, renamed=None, element=last_name)
+                )
                 continue
             refusal = self._kind_addition_refusal(
                 replay=replay,
@@ -730,9 +740,46 @@ class SchemaReplayPlanner:
             return None
         return SchemaElementKey(kind=kind_on_target.kind, section=operation.section, name=last_name)
 
-    def _is_added_on_target(self, *, replay: _Replay, key: SchemaElementKey) -> bool:
-        """Return whether the target side holds this kind or element and added it after the schema that both sides started from."""
-        return replay.target_lineage.origin(current=key) is None and self._holds(schema=replay.target_schema, key=key)
+    def _is_named_by_target(self, *, replay: _Replay, key: SchemaElementKey, change_index: int) -> bool:
+        """Return whether the target side holds this kind or element under a name that it gave after the schema that both sides started from.
+
+        The target side gave the name when it added the kind or the element, or renamed an element to that name. A
+        renamed element counts while the source side still holds it after its schema change at `change_index`.
+        """
+        if not self._holds(schema=replay.target_schema, key=key):
+            return False
+        origin = replay.target_lineage.origin(current=key)
+        if origin is None:
+            return True
+        if key.name is None or origin.name == key.name:
+            return False
+        return replay.own_names[change_index].after.current(origin=origin) is not None
+
+    def _one_name_refusal(self, *, replay: _Replay, renamed: SchemaElementKey | None, element: SchemaElementKey) -> str:
+        """Return the refusal of two attributes or two relationships that a merge would leave under one name on a kind.
+
+        Args:
+            renamed: The element that the source side renamed to that name, as the schema that both sides started
+                from names it; `None` when the source side added its element.
+            element: The element of the target side, in the names of the target side.
+
+        """
+        renamed_by = {replay.source_side: renamed, replay.target_side: replay.target_lineage.origin(current=element)}
+        if renamed_by[ConflictSide.BRANCH] is None and renamed_by[ConflictSide.DEFAULT_BRANCH] is None:
+            return self._element_on_both_sides_refusal(element=element)
+        made = {side: self._naming_text(renamed=origin, element=element) for side, origin in renamed_by.items()}
+        advice = WITHOUT_THE_RENAME_ADVICE
+        if renamed_by[ConflictSide.BRANCH] is None:
+            advice = f"Remove '{element.name}' on the branch, or rename it on the branch."
+        return (
+            f"The branch {made[ConflictSide.BRANCH]}, and the default branch {made[ConflictSide.DEFAULT_BRANCH]}. "
+            f"{advice}"
+        )
+
+    def _naming_text(self, *, renamed: SchemaElementKey | None, element: SchemaElementKey) -> str:
+        if renamed is None:
+            return f"adds {element.description}"
+        return f"renamed {renamed.description} to '{element.name}'"
 
     def _element_on_both_sides_refusal(self, *, element: SchemaElementKey) -> str:
         """Return the refusal of an attribute or a relationship that each side added under this name.
@@ -902,17 +949,58 @@ class SchemaReplayPlanner:
                     f"Both branches renamed {subject.description}: the branch to "
                     f"'{names[ConflictSide.BRANCH]}', the default branch to '{names[ConflictSide.DEFAULT_BRANCH]}'.",
                 )
-            elif subject.section == SchemaOperationSection.ATTRIBUTES:
-                # The rename of each side wrote the attribute on every node of the kind, so a merge would leave two.
+            elif subject.section is None:
+                for operation in operations:
+                    left_out[operation.place] = ALREADY_RENAMED_REASONS[replay.target_side]
+            else:
+                # The diff holds no conflict for a name that both sides gave, and each side wrote its own attribute on every node.
                 refusals.setdefault(
                     operations[0].change_index,
                     f"Both branches renamed {subject.description} to '{names[replay.source_side]}'. "
-                    "Make the branch's changes again on a new branch without the rename.",
+                    f"{WITHOUT_THE_RENAME_ADVICE}",
                 )
-            else:
-                for operation in operations:
-                    left_out[operation.place] = ALREADY_RENAMED_REASONS[replay.target_side]
         return _Decisions(left_out=left_out, refusals=refusals)
+
+    def _taken_name_decisions(self, *, replay: _Replay, decided: _Decisions) -> _Decisions:
+        """Refuse each rename of an attribute or a relationship to a name that the target side gave another element of the kind."""
+        refusals: dict[int, str] = {}
+        for operation in self._undecided(replay=replay, decided=decided):
+            taken = self._taken_name(replay=replay, operation=operation)
+            if taken is None:
+                continue
+            renamed = operation.element
+            if isinstance(renamed, _AddedKey):
+                renamed = None
+            refusals.setdefault(
+                operation.change_index, self._one_name_refusal(replay=replay, renamed=renamed, element=taken)
+            )
+        return _Decisions(refusals=refusals)
+
+    def _taken_name(self, *, replay: _Replay, operation: _SideOperation) -> SchemaElementKey | None:
+        """Return the element of the target side whose name a rename gives to another element, in the names of the target side.
+
+        Returns:
+            `None` for any other operation, and for a rename that the target side made too.
+
+        """
+        new_name = operation.operation.value
+        if (
+            operation.operation.operation_type != SchemaOperationType.ELEMENT_PROPERTY
+            or operation.operation.property_name != SCHEMA_ELEMENT_NAME_PROPERTY
+            or operation.operation.section is None
+            or not isinstance(new_name, str)
+            or not isinstance(operation.kind, SchemaElementKey)
+        ):
+            return None
+        kind_on_target = replay.target_lineage.current(origin=operation.kind)
+        if kind_on_target is None:
+            return None
+        taken = SchemaElementKey(kind=kind_on_target.kind, section=operation.operation.section, name=new_name)
+        if not self._is_named_by_target(replay=replay, key=taken, change_index=operation.change_index):
+            return None
+        if replay.target_lineage.origin(current=taken) == operation.element:
+            return None
+        return taken
 
     def _own_name(self, *, key: SchemaElementKey) -> str:
         return key.kind if key.name is None else key.name

@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from infrahub.core.constants import RelationshipCardinality, RelationshipKind
+from infrahub.core.schema import RelationshipSchema
 from infrahub.core.schema.attribute_parameters import (
     NumberAttributeParameters,
     NumberPoolParameters,
@@ -361,16 +363,38 @@ LABELS_ADDED_ON_BOTH_SIDES_REFUSAL = (
 RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_REFUSAL = (
     "Both branches add the kind TestingRack with different values of: attributes, label."
 )
-VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS = {
-    "addition": (
-        "Schema operation 0 (element_add) adds 'vendor' to the attributes of the kind TestingDevice, which the "
-        "schema already has."
-    ),
-    "rename": (
-        "Schema operation 0 (element_property) adds 'vendor' to the attributes of the kind TestingDevice, which the "
-        "schema already has."
-    ),
-}
+REMOVE_VENDOR = remove_device_attribute("vendor")
+RENAME_PART_NUMBER_TO_VENDOR = rename_device_attribute("part_number", "vendor")
+REMOVE_PART_NUMBER = remove_device_attribute("part_number")
+PART_NUMBER_REMOVED_ON_BRANCH_REFUSAL = (
+    "The branch removed the attribute 'part_number' of TestingDevice, which the default branch changes. Remove it "
+    "on the default branch as well, or make the branch's changes again on a new branch without the removal."
+)
+RENAME_VENDOR_TO_SUPPLIER = rename_device_attribute("vendor", "supplier")
+SUPPLIER_TEXT = device_attribute("supplier", "Text")
+RENAME_SPARE_SFPS_TO_LABELS = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="labels")
+RENAME_LABELS_TO_MARKS = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="labels", new_name="marks")
+DEVICE_MARKS = add_element(
+    kind=DEVICE,
+    section=RELATIONSHIPS,
+    definition={"name": "marks", "peer": TAG, "kind": "Generic", "optional": True, "cardinality": "many"},
+)
+VENDOR_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL = (
+    "The branch adds the attribute 'vendor' of TestingDevice, and the default branch renamed the attribute "
+    "'manufacturer' of TestingDevice to 'vendor'. Remove 'vendor' on the branch, or rename it on the branch."
+)
+VENDOR_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL = (
+    "The branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the default branch adds the "
+    "attribute 'vendor' of TestingDevice. Make the branch's changes again on a new branch without the rename."
+)
+LABELS_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL = (
+    "The branch adds the relationship 'labels' of TestingDevice, and the default branch renamed the relationship "
+    "'spare_sfps' of TestingDevice to 'labels'. Remove 'labels' on the branch, or rename it on the branch."
+)
+LABELS_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL = (
+    "The branch renamed the relationship 'spare_sfps' of TestingDevice to 'labels', and the default branch adds the "
+    "relationship 'labels' of TestingDevice. Make the branch's changes again on a new branch without the rename."
+)
 
 ADDITION_CASES: list[PlanCase] = [
     PlanCase(
@@ -587,14 +611,14 @@ ADDITION_CASES: list[PlanCase] = [
             StepSummary(
                 operations=[RENAME_MANUFACTURER_TO_VENDOR],
                 operation_positions=[0],
-                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["rename"],
+                refusal=VENDOR_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL,
             )
         ],
         branch_on_default=[
             StepSummary(
                 operations=[VENDOR_TEXT],
                 operation_positions=[0],
-                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["addition"],
+                refusal=VENDOR_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL,
             )
         ],
     ),
@@ -606,16 +630,118 @@ ADDITION_CASES: list[PlanCase] = [
             StepSummary(
                 operations=[VENDOR_TEXT],
                 operation_positions=[0],
-                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["addition"],
+                refusal=VENDOR_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL,
             )
         ],
         branch_on_default=[
             StepSummary(
                 operations=[RENAME_MANUFACTURER_TO_VENDOR],
                 operation_positions=[0],
-                refusal=VENDOR_ALREADY_IN_THE_SCHEMA_REFUSALS["rename"],
+                refusal=VENDOR_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL,
             )
         ],
+    ),
+    PlanCase(
+        name="attribute_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_attribute_then_removed",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[VENDOR_TEXT], [REMOVE_VENDOR]],
+        default_on_branch=[applied(RENAME_MANUFACTURER_TO_VENDOR)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_attribute_then_renamed",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[VENDOR_TEXT], [RENAME_VENDOR_TO_SUPPLIER]],
+        default_on_branch=[applied(RENAME_MANUFACTURER_TO_VENDOR)],
+        branch_on_default=[applied(SUPPLIER_TEXT), left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+    ),
+    PlanCase(
+        name="attribute_added_on_the_branch_under_the_name_that_the_default_branch_gave_an_attribute_that_the_branch_removed",
+        default_branch_changes=[[RENAME_PART_NUMBER_TO_VENDOR]],
+        branch_changes=[[REMOVE_PART_NUMBER], [VENDOR_TEXT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_PART_NUMBER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=PART_NUMBER_REMOVED_ON_BRANCH_REFUSAL,
+            )
+        ],
+        branch_on_default=[applied(REMOVE_VENDOR), applied(VENDOR_TEXT)],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_relationship_is_refused",
+        default_branch_changes=[[RENAME_SPARE_SFPS_TO_LABELS]],
+        branch_changes=[[DEVICE_LABELS]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_SPARE_SFPS_TO_LABELS],
+                operation_positions=[0],
+                refusal=LABELS_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[DEVICE_LABELS],
+                operation_positions=[0],
+                refusal=LABELS_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_default_branch_under_the_name_that_the_branch_gave_another_relationship_is_refused",
+        default_branch_changes=[[DEVICE_LABELS]],
+        branch_changes=[[RENAME_SPARE_SFPS_TO_LABELS]],
+        default_on_branch=[
+            StepSummary(
+                operations=[DEVICE_LABELS],
+                operation_positions=[0],
+                refusal=LABELS_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_SPARE_SFPS_TO_LABELS],
+                operation_positions=[0],
+                refusal=LABELS_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_relationship_then_removed",
+        default_branch_changes=[[RENAME_SPARE_SFPS_TO_LABELS]],
+        branch_changes=[[DEVICE_LABELS], [REMOVE_DEVICE_LABELS]],
+        default_on_branch=[applied(RENAME_SPARE_SFPS_TO_LABELS)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+        ],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_relationship_then_renamed",
+        default_branch_changes=[[RENAME_SPARE_SFPS_TO_LABELS]],
+        branch_changes=[[DEVICE_LABELS], [RENAME_LABELS_TO_MARKS]],
+        default_on_branch=[applied(RENAME_SPARE_SFPS_TO_LABELS)],
+        branch_on_default=[applied(DEVICE_MARKS), left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_default_branch_under_the_name_that_the_branch_gave_another_relationship_then_removed",
+        default_branch_changes=[[DEVICE_LABELS], [REMOVE_DEVICE_LABELS]],
+        branch_changes=[[RENAME_SPARE_SFPS_TO_LABELS]],
+        default_on_branch=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH),
+        ],
+        branch_on_default=[applied(RENAME_SPARE_SFPS_TO_LABELS)],
+    ),
+    PlanCase(
+        name="relationship_added_on_the_default_branch_under_the_name_that_the_branch_gave_another_relationship_then_renamed",
+        default_branch_changes=[[DEVICE_LABELS], [RENAME_LABELS_TO_MARKS]],
+        branch_changes=[[RENAME_SPARE_SFPS_TO_LABELS]],
+        default_on_branch=[applied(DEVICE_MARKS), left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
+        branch_on_default=[applied(RENAME_SPARE_SFPS_TO_LABELS)],
     ),
     PlanCase(
         name="kind_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_default_branch_lacks",
@@ -682,6 +808,16 @@ MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL = (
 )
 RENAME_VENDOR_TO_VENDOR = rename_device_attribute("vendor", "vendor")
 RENAME_SPARE_SFPS_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="spares")
+RENAME_SPARES_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spares", new_name="spares")
+SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "Both branches renamed the relationship 'spare_sfps' of TestingDevice to 'spares'. Make the branch's changes "
+    "again on a new branch without the rename."
+)
+MANUFACTURER_AND_PART_NUMBER_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "The branch renamed the attribute 'manufacturer' of TestingDevice to 'vendor', and the default branch renamed "
+    "the attribute 'part_number' of TestingDevice to 'vendor'. Make the branch's changes again on a new branch "
+    "without the rename."
+)
 
 RENAME_CASES: list[PlanCase] = [
     PlanCase(
@@ -767,11 +903,69 @@ RENAME_CASES: list[PlanCase] = [
         ],
     ),
     PlanCase(
-        name="relationship_renamed_on_both_sides_to_one_name",
+        name="relationship_renamed_on_both_sides_to_one_name_is_refused",
         default_branch_changes=[[RENAME_SPARE_SFPS_TO_SPARES]],
         branch_changes=[[RENAME_SPARE_SFPS_TO_SPARES]],
-        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH)],
-        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH)],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_SPARES_TO_SPARES],
+                operation_positions=[0],
+                refusal=SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_SPARES_TO_SPARES],
+                operation_positions=[0],
+                refusal=SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="two_attributes_that_each_side_renamed_to_one_name_are_refused",
+        default_branch_changes=[[RENAME_PART_NUMBER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_PART_NUMBER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=MANUFACTURER_AND_PART_NUMBER_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_MANUFACTURER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=MANUFACTURER_AND_PART_NUMBER_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="attribute_renamed_on_the_branch_to_the_name_that_the_default_branch_gave_another_attribute_stays_refused_once_renamed_again",
+        default_branch_changes=[[RENAME_PART_NUMBER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR], [RENAME_VENDOR_TO_SUPPLIER]],
+        default_on_branch=[applied(RENAME_PART_NUMBER_TO_VENDOR)],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_MANUFACTURER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=MANUFACTURER_AND_PART_NUMBER_RENAMED_TO_ONE_NAME_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_VENDOR_TO_SUPPLIER], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="attribute_renamed_on_the_branch_to_the_name_that_the_default_branch_gave_an_attribute_that_the_branch_removed",
+        default_branch_changes=[[RENAME_PART_NUMBER_TO_VENDOR]],
+        branch_changes=[[REMOVE_PART_NUMBER], [RENAME_MANUFACTURER_TO_VENDOR]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_PART_NUMBER_TO_VENDOR],
+                operation_positions=[0],
+                refusal=PART_NUMBER_REMOVED_ON_BRANCH_REFUSAL,
+            )
+        ],
+        branch_on_default=[applied(REMOVE_VENDOR), applied(RENAME_MANUFACTURER_TO_VENDOR)],
     ),
     PlanCase(
         name="kind_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch",
@@ -1330,6 +1524,91 @@ def test_steps_of_each_direction_in_a_schema_with_a_hierarchy(
     test_case: PlanCase, location_base_schema: SchemaBranch
 ) -> None:
     plan = plan_case(base_schema=location_base_schema, case=test_case)
+
+    assert summarize_steps(plan.default_on_branch) == test_case.default_on_branch
+    assert summarize_steps(plan.branch_on_default) == test_case.branch_on_default
+
+
+@pytest.fixture(scope="module")
+def device_tags_base_schema(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The base schema with a second relationship of its own on the device, built once for the module, so no test may change it."""
+    schema = equivalence_base_schema.duplicate()
+    device = schema.get(name=DEVICE, duplicate=True)
+    device.relationships.append(
+        RelationshipSchema(
+            id="1830d5f2-6c1e-4b7a-9f0d-2a5e8c3b7d41",
+            name="tags",
+            peer=TAG,
+            kind=RelationshipKind.GENERIC,
+            cardinality=RelationshipCardinality.MANY,
+            optional=True,
+        )
+    )
+    schema.set(name=DEVICE, schema=device)
+    schema.process()
+    return schema
+
+
+RENAME_SPARE_SFPS_TO_ITEMS = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="items")
+RENAME_TAGS_TO_ITEMS = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="tags", new_name="items")
+SPARE_SFPS_AND_TAGS_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "The branch renamed the relationship 'spare_sfps' of TestingDevice to 'items', and the default branch renamed "
+    "the relationship 'tags' of TestingDevice to 'items'. Make the branch's changes again on a new branch without "
+    "the rename."
+)
+TAGS_AND_SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "The branch renamed the relationship 'tags' of TestingDevice to 'items', and the default branch renamed the "
+    "relationship 'spare_sfps' of TestingDevice to 'items'. Make the branch's changes again on a new branch "
+    "without the rename."
+)
+
+TWO_RELATIONSHIPS_CASES: list[PlanCase] = [
+    PlanCase(
+        name="two_relationships_that_each_side_renamed_to_one_name_are_refused",
+        default_branch_changes=[[RENAME_TAGS_TO_ITEMS]],
+        branch_changes=[[RENAME_SPARE_SFPS_TO_ITEMS]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_TAGS_TO_ITEMS],
+                operation_positions=[0],
+                refusal=SPARE_SFPS_AND_TAGS_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_SPARE_SFPS_TO_ITEMS],
+                operation_positions=[0],
+                refusal=SPARE_SFPS_AND_TAGS_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="two_relationships_that_each_side_renamed_to_one_name_are_refused_with_the_renames_swapped",
+        default_branch_changes=[[RENAME_SPARE_SFPS_TO_ITEMS]],
+        branch_changes=[[RENAME_TAGS_TO_ITEMS]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_SPARE_SFPS_TO_ITEMS],
+                operation_positions=[0],
+                refusal=TAGS_AND_SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_TAGS_TO_ITEMS],
+                operation_positions=[0],
+                refusal=TAGS_AND_SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in TWO_RELATIONSHIPS_CASES])
+def test_steps_of_each_direction_in_a_schema_with_two_relationships_on_a_kind(
+    test_case: PlanCase, device_tags_base_schema: SchemaBranch
+) -> None:
+    plan = plan_case(base_schema=device_tags_base_schema, case=test_case)
 
     assert summarize_steps(plan.default_on_branch) == test_case.default_on_branch
     assert summarize_steps(plan.branch_on_default) == test_case.branch_on_default
