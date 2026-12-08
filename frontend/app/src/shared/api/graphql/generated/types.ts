@@ -9495,6 +9495,8 @@ export type CoreKeyValueUpdateInput = {
 export type CoreMenu = {
   ancestors: NestedPaginatedCoreMenu;
   children: NestedPaginatedCoreMenu;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed: Maybe<CheckboxAttribute>;
   descendants: NestedPaginatedCoreMenu;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
@@ -9528,6 +9530,11 @@ export type CoreMenu = {
 
 /** Element of the Menu */
 export type CoreMenuAncestorsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9596,6 +9603,11 @@ export type CoreMenuAncestorsArgs = {
 
 /** Element of the Menu */
 export type CoreMenuChildrenArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9664,6 +9676,11 @@ export type CoreMenuChildrenArgs = {
 
 /** Element of the Menu */
 export type CoreMenuDescendantsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9802,6 +9819,8 @@ export type CoreMenuItem = CoreMenu & CoreNode & {
   __typename: 'CoreMenuItem';
   ancestors: NestedPaginatedCoreMenu;
   children: NestedPaginatedCoreMenu;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed: Maybe<CheckboxAttribute>;
   descendants: NestedPaginatedCoreMenu;
   description: Maybe<TextAttribute>;
   display_label: Maybe<Scalars['String']['output']>;
@@ -9835,6 +9854,11 @@ export type CoreMenuItem = CoreMenu & CoreNode & {
 
 /** Menu Item */
 export type CoreMenuItemAncestorsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9903,6 +9927,11 @@ export type CoreMenuItemAncestorsArgs = {
 
 /** Menu Item */
 export type CoreMenuItemChildrenArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -9971,6 +10000,11 @@ export type CoreMenuItemChildrenArgs = {
 
 /** Menu Item */
 export type CoreMenuItemDescendantsArgs = {
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -10113,6 +10147,8 @@ export type CoreMenuItemCreate = {
 
 export type CoreMenuItemCreateInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeCreate>;
   description?: InputMaybe<TextAttributeCreate>;
   /** Icon identifier for the menu item */
   icon?: InputMaybe<TextAttributeCreate>;
@@ -10151,6 +10187,8 @@ export type CoreMenuItemUpdate = {
 
 export type CoreMenuItemUpdateInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   /** Icon identifier for the menu item */
@@ -10184,6 +10222,8 @@ export type CoreMenuItemUpsert = {
 
 export type CoreMenuItemUpsertInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   /** Icon identifier for the menu item */
@@ -10217,6 +10257,8 @@ export type CoreMenuUpdate = {
 
 export type CoreMenuUpdateInput = {
   children?: InputMaybe<Array<InputMaybe<RelatedNodeInput>>>;
+  /** Whether the menu item starts collapsed when it is a nested group in the object menu */
+  collapsed?: InputMaybe<CheckboxAttributeUpdate>;
   description?: InputMaybe<TextAttributeUpdate>;
   hfid?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   /** Icon identifier for the menu item */
@@ -33307,6 +33349,11 @@ export type QueryCoreMenuArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  children__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   children__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   children__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   children__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33367,6 +33414,12 @@ export type QueryCoreMenuArgs = {
   children__section__source__id?: InputMaybe<Scalars['ID']['input']>;
   children__section__value?: InputMaybe<Scalars['String']['input']>;
   children__section__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33440,6 +33493,11 @@ export type QueryCoreMenuArgs = {
   order_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
   order_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
   order_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  parent__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   parent__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   parent__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   parent__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33547,6 +33605,11 @@ export type QueryCoreMenuItemArgs = {
   any__source__id?: InputMaybe<Scalars['ID']['input']>;
   any__value?: InputMaybe<Scalars['String']['input']>;
   any__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  children__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  children__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  children__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   children__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   children__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   children__description__source__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33607,6 +33670,12 @@ export type QueryCoreMenuItemArgs = {
   children__section__source__id?: InputMaybe<Scalars['ID']['input']>;
   children__section__value?: InputMaybe<Scalars['String']['input']>;
   children__section__values?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__isnull?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   description__isnull?: InputMaybe<Scalars['Boolean']['input']>;
   description__owner__id?: InputMaybe<Scalars['ID']['input']>;
@@ -33680,6 +33749,11 @@ export type QueryCoreMenuItemArgs = {
   order_weight__source__id?: InputMaybe<Scalars['ID']['input']>;
   order_weight__value?: InputMaybe<Scalars['BigInt']['input']>;
   order_weight__values?: InputMaybe<Array<InputMaybe<Scalars['BigInt']['input']>>>;
+  parent__collapsed__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__owner__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__source__id?: InputMaybe<Scalars['ID']['input']>;
+  parent__collapsed__value?: InputMaybe<Scalars['Boolean']['input']>;
+  parent__collapsed__values?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   parent__description__is_protected?: InputMaybe<Scalars['Boolean']['input']>;
   parent__description__owner__id?: InputMaybe<Scalars['ID']['input']>;
   parent__description__source__id?: InputMaybe<Scalars['ID']['input']>;
