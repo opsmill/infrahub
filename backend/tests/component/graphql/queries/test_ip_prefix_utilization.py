@@ -158,6 +158,33 @@ class TestIPPrefixUtilization:
         await prefix_node.save(db=db)
         return before_change
 
+    @pytest.fixture(scope="class")
+    async def time_before_addresses_added(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        register_ipam_schema_scope_class: SchemaBranch,
+        ip_prefix_node_class: None,
+    ) -> Timestamp:
+        namespace = await Node.init(db=db, schema=InfrahubKind.NAMESPACE)
+        await namespace.new(db=db, name="ns-utilization-growth")
+        await namespace.save(db=db)
+
+        prefix_node = await self._create_prefix(
+            db=db,
+            namespace=namespace,
+            prefix="192.0.2.40/29",
+            is_pool=False,
+            addresses=["192.0.2.41/29", "192.0.2.42/29", "192.0.2.43/29"],
+        )
+        before_change = Timestamp()
+        for address in ["192.0.2.44/29", "192.0.2.45/29", "192.0.2.46/29"]:
+            address_node = await Node.init(db=db, schema="IpamIPAddress")
+            await address_node.new(db=db, address=address, ip_prefix=prefix_node, ip_namespace=namespace)
+            await address_node.save(db=db)
+        return before_change
+
     @pytest.mark.parametrize("query", QUERY_PARAMS)
     @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in USABLE_ADDRESSES_TEST_CASES])
     async def test_utilization_counts_usable_addresses_whatever_fields_are_requested(
@@ -206,6 +233,27 @@ class TestIPPrefixUtilization:
         assert result.data
         assert [edge["node"]["utilization"]["value"] for edge in result.data["IpamIPPrefix"]["edges"]] == [37]
 
+    async def test_utilization_at_a_past_time_counts_the_addresses_of_that_time(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        time_before_addresses_added: Timestamp,
+    ) -> None:
+        gql_params = await prepare_graphql_params(
+            db=db, branch=default_branch_scope_class, at=time_before_addresses_added
+        )
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=UTILIZATION_ONLY_QUERY,
+            context_value=gql_params.context,
+            variable_values={"prefix": "192.0.2.40/29"},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert [edge["node"]["utilization"]["value"] for edge in result.data["IpamIPPrefix"]["edges"]] == [50]
+
 
 HIERARCHY_QUERY = """
 query($prefix: String!) {
@@ -225,6 +273,14 @@ ADDRESS_PREFIX_QUERY = """
 query {
     IpamIPAddress {
         edges { node { address { value } ip_prefix { node { utilization { value } } } } }
+    }
+}
+"""
+
+CREATE_ADDRESS_MUTATION = """
+mutation($address: String!, $namespace: String!) {
+    IpamIPAddressCreate(data: { address: { value: $address }, ip_namespace: { id: $namespace } }) {
+        object { ip_prefix { node { prefix { value } utilization { value } } } }
     }
 }
 """
@@ -284,9 +340,8 @@ class TestIPPrefixFieldsOfManyPrefixes:
     async def test_hierarchy_fields_read_utilization_and_hfid_once_per_list(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
     ) -> None:
-        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
         counting_db = CountingInfrahubDatabase.from_db(db=db)
-        gql_params.context.db = counting_db
+        gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch_scope_class)
 
         result = await graphql(
             schema=gql_params.schema,
@@ -316,9 +371,8 @@ class TestIPPrefixFieldsOfManyPrefixes:
     async def test_prefixes_of_listed_addresses_read_their_utilization_once(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
     ) -> None:
-        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
         counting_db = CountingInfrahubDatabase.from_db(db=db)
-        gql_params.context.db = counting_db
+        gql_params = await prepare_graphql_params(db=counting_db, branch=default_branch_scope_class)
 
         result = await graphql(
             schema=gql_params.schema,
@@ -336,3 +390,25 @@ class TestIPPrefixFieldsOfManyPrefixes:
             address: utilization for _, addresses, utilization in CHILD_PREFIXES for address in addresses
         }
         assert counting_db.count_for("ipprefix_utilization_prefix") == 1
+
+    async def test_mutation_response_reads_utilization_after_the_change(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, parent_prefix: Node
+    ) -> None:
+        namespace = await parent_prefix.get_relationship(name="ip_namespace").get_peer(
+            db=db, peer_type=Node, raise_on_error=True
+        )
+        gql_params = await prepare_graphql_params(db=db, branch=default_branch_scope_class)
+
+        result = await graphql(
+            schema=gql_params.schema,
+            source=CREATE_ADDRESS_MUTATION,
+            context_value=gql_params.context,
+            variable_values={"address": "10.0.0.18/30", "namespace": namespace.id},
+        )
+
+        assert result.errors is None
+        assert result.data
+        assert result.data["IpamIPAddressCreate"]["object"]["ip_prefix"]["node"] == {
+            "prefix": {"value": "10.0.0.16/30"},
+            "utilization": {"value": 100},
+        }

@@ -10,7 +10,6 @@ from opentelemetry import trace
 from infrahub.core.constants import BranchSupportType, InfrahubKind, MetadataOptions, RelationshipHierarchyDirection
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
-from infrahub.core.node import prefetch_graphql_fields
 from infrahub.core.order import OrderModel
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import NodeNotFoundError
@@ -301,7 +300,9 @@ async def default_paginated_list_resolver(
 
         # get peer IDs for relationships
         if objs:
-            await prefetch_graphql_fields(db=db, nodes=objs, fields=node_fields)
+            await graphql_context.field_prefetcher.prefetch(
+                nodes=objs, fields=node_fields, branch=graphql_context.branch, at=graphql_context.at
+            )
             objects = [
                 {
                     "node": await obj.to_graphql(
@@ -453,7 +454,9 @@ async def hierarchy_resolver(
                     )
                 ).values()
             )
-            await prefetch_graphql_fields(db=db, nodes=objs, fields=node_fields)
+            await graphql_context.field_prefetcher.prefetch(
+                nodes=objs, fields=node_fields, branch=graphql_context.branch, at=graphql_context.at
+            )
 
         if not objs:
             return response
