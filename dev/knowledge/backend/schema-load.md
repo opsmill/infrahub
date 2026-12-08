@@ -88,7 +88,7 @@ operations* in [schema-changes.md](schema-changes.md)). A cleared path carries t
 names of the file and no ID.
 
 The warnings are `ignored_value` (one per field name, for each `ignored` path) and `kept_value` (one
-per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states). `SchemaCandidate.warnings`
+per field path, for each listed attribute or relationship that existed before the load and holds a value for an allow-listed path that no file states, except the `parameters` of a `NumberPool` attribute). `SchemaCandidate.warnings`
 returns them on both returns of `from_schema_root`, because a file whose only effect is a warning
 changes nothing and takes the early return. A Git repository sync
 (`InfrahubRepositoryIntegrator.import_schema_files`) logs each warning of the response, except the

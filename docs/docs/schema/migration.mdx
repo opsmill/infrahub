@@ -95,7 +95,7 @@ Some fields need more than one change, or behave differently:
 - The parameters of a `NumberPool` attribute cannot be cleared. Infrahub ignores `parameters: null` and a `null` inside `parameters` on such an attribute, keeps the number pool and its ranges, and returns a warning that names the attribute.
 - When you clear `computed_attribute`, also remove `read_only: true` from the attribute. Otherwise the attribute stays read-only with nothing that computes its value.
 - To clear a field of an attribute that nodes inherit from a generic, clear it on the generic. The change applies to every node that inherits the attribute.
-- Infrahub ignores a `null` on any other field, such as `branch` on an attribute or `human_friendly_id` on a node, keeps the stored value, and returns a warning that names the field.
+- Infrahub ignores a `null` on any other field that accepts `null`, such as `branch` on an attribute or `human_friendly_id` on a node, keeps the stored value, and returns a warning that names the field. A `null` on a field that does not accept one, such as `kind`, fails the load.
 
 Clearing `default_value` does not change existing objects: an object created while the default value was set keeps that value.
 
@@ -107,7 +107,7 @@ When an attribute in the file has no `optional` key, Infrahub keeps the stored `
 
 ### Warning for a value kept because its key is missing
 
-When the file lists an attribute or a relationship but leaves out one of the fields listed in [Clear an attribute or relationship field with `null`](#clear-an-attribute-or-relationship-field-with-null) while a value is stored for it, Infrahub keeps the stored value and returns a `kept_value` warning, for example:
+When the file lists an attribute or a relationship but leaves out one of the fields listed in [Clear an attribute or relationship field with `null`](#clear-an-attribute-or-relationship-field-with-null) while a value is stored for it, Infrahub keeps the stored value. It also returns a `kept_value` warning, except for the parameters of a `NumberPool` attribute. For example:
 
 ```text
 'parameters.regex' is not in the file and keeps its stored value, set it to null to remove it

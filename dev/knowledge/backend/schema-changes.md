@@ -146,7 +146,8 @@ through `api/schema.py::build_candidate_from_schemas`:
    `SchemaRoot.duplicate`, which the check of submitted IDs uses, dump the files with `exclude_unset`:
    a field that no file states stays unset and gives no operation.
    After laying the file over the copy, the builder runs `SchemaFieldClearer` on it, which clears
-   each allow-listed field that the file sets to `null` and sets `optional` from the file or the
+   each allow-listed field that the file sets to `null`, except `parameters` on a `NumberPool`
+   attribute, which it ignores with an `ignored_value` warning, and sets `optional` from the file or the
    stored value; the builder counts each cleared path as stated, so it gives an operation (see
    [schema-load.md](schema-load.md)).
    That processed copy is the direct-load schema. When its diff is empty, the file gives no operation,
