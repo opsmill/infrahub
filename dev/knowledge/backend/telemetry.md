@@ -88,8 +88,9 @@ graph. The count of artifact targets can read one edge of every node in the grap
 
 ## License block
 
-`license` holds the license status of the deployment. It appears only for an edition that replaces
-the license service and requires a license agreement. The daily flow runs on a task worker, so
+`license` holds the license status of the deployment. It appears whenever the license service reports
+a status other than `not_required`, which only a service that an edition puts in place of the Community
+default does, whatever licensing input that edition reads. The daily flow runs on a task worker, so
 `AnonymousTelemetryGatherer` reads the status from the task worker's license service, which
 `build_anonymous_telemetry_gatherer` passes in, through `read_license_status`, and
 `license/reporting.py::license_block` builds the block:
