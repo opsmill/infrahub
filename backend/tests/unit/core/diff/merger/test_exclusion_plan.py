@@ -73,7 +73,7 @@ def _node_with_one_conflict_of_each_resolution(uuid: str, kind: str) -> Enriched
     )
 
 
-def test_a_node_of_an_excluded_kind_is_excluded_whole_and_fills_no_other_list() -> None:
+def test_a_node_of_an_excluded_kind_fills_no_list() -> None:
     diff = EnrichedRootFactory.build(
         nodes={
             _node_with_one_conflict_of_each_resolution(uuid=SCHEMA_ATTRIBUTE_UUID, kind="SchemaAttribute"),
@@ -84,7 +84,7 @@ def test_a_node_of_an_excluded_kind_is_excluded_whole_and_fills_no_other_list() 
     plan = MergeExclusionPlanBuilder().build(diff=diff, excluded_kinds=["SchemaAttribute"])
 
     assert plan == MergeExclusionPlan(
-        excluded_node_uuids=[SCHEMA_ATTRIBUTE_UUID],
+        excluded_node_uuids=[],
         excluded_attribute_property_paths=[
             AttributePropertyPath(node_uuid=CAR_UUID, attribute_name="label", edge_type="HAS_VALUE")
         ],

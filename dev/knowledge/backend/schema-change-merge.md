@@ -26,8 +26,11 @@ the application of a merge, its steps, its validation records and its copies.
    to `MERGING` with `merge_started_at`, and calls `GraphMerger.merge` with the merge timestamp.
 3. `GraphMerger.merge` updates the diff and, under the diff lock, runs `MergeSchemaGate.check`, then the
    constraints of the data diff against the schema that the plan ends with, then
-   `DiffMerger.merge_graph` with `excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS`: the diff nodes of
+   `DiffMerger.merge_graph` with `excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS`: the vertices of
    `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and `SchemaRelationship` get no edge and no metadata.
+   The bulk merge queries skip a vertex by its `kind`, because they read the open edges of the branch
+   and not the diff: the diff holds no node for a schema property that the branch changed and then
+   set back, and the branch still has an open edge for it.
 4. `MergeSchemaStepApplier.apply` runs the steps, the final check and the completion.
 5. The merge reads the IPAM details, sets the branch to `MERGED` and lifts the write protection.
 

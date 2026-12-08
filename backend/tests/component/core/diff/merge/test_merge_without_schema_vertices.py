@@ -27,8 +27,6 @@ from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.helpers.schema import CAR_SCHEMA, save_schema
 
-from .helpers import ParamsRecordingInfrahubDatabase
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -171,32 +169,6 @@ async def _vertices_stamped_at(db: InfrahubDatabase, at: Timestamp, kinds: Seque
     return {str(record["kind"]) for record in records}
 
 
-async def _schema_vertices_changed_on(db: InfrahubDatabase, branch: Branch) -> list[str]:
-    """Return the UUID of each schema vertex with an edge of the branch on it or on one of its attribute or relationship vertices."""
-    query = """
-    MATCH (n:Node)
-    WHERE n.kind IN $kinds
-    AND (
-        EXISTS { MATCH (n)-[e]-() WHERE e.branch = $branch }
-        OR EXISTS {
-            MATCH (n)-[:HAS_ATTRIBUTE|IS_RELATED]-(:Attribute|Relationship)-[e]-()
-            WHERE e.branch = $branch
-        }
-    )
-    RETURN DISTINCT n.uuid AS uuid
-    ORDER BY uuid
-    """
-    records = await db.execute_query(query=query, params={"kinds": list(SCHEMA_KINDS), "branch": branch.name})
-    return [str(record["uuid"]) for record in records]
-
-
-async def _count_vertices(db: InfrahubDatabase, uuid: str) -> int:
-    records = await db.execute_query(
-        query="MATCH (n:Node {uuid: $uuid}) RETURN count(n) AS nbr_vertices", params={"uuid": uuid}
-    )
-    return int(records[0]["nbr_vertices"])
-
-
 async def _name_on(db: InfrahubDatabase, branch: Branch, node_id: str) -> str | None:
     node = await NodeManager.get_one(db=db, branch=branch, id=node_id)
     return None if node is None else node.name.value
@@ -216,13 +188,7 @@ class MergedBranch:
     color_attribute_id: str
     person_schema_id: str
     names_on_default_branch_before_merge: dict[str, str | None]
-    schema_vertices_changed_on_branch: list[str]
     conflicts: dict[str, ConflictSelection | None]
-    metadata_node_uuids: frozenset[str]
-    """The nodes that the merge gave to its metadata update."""
-
-    retirement_node_uuids: frozenset[str]
-    """The nodes that the merge gave to its retirement of branch-agnostic fields."""
 
 
 class TestMergeWithoutSchemaVertices:
@@ -306,11 +272,9 @@ class TestMergeWithoutSchemaVertices:
             node_id: await _name_on(db=db, branch=default_branch, node_id=node_id)
             for node_id in (person.id, added_car.id, tag.id)
         }
-        schema_vertices_changed_on_branch = await _schema_vertices_changed_on(db=db, branch=branch)
 
         merge_at = Timestamp()
-        recording_db = ParamsRecordingInfrahubDatabase.from_db(db=db)
-        diff_merger = await component_registry.get_component(DiffMerger, db=recording_db, branch=branch)
+        diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=branch)
         await diff_merger.merge_graph(at=merge_at, excluded_kinds=SCHEMA_KINDS)
 
         return MergedBranch(
@@ -326,45 +290,12 @@ class TestMergeWithoutSchemaVertices:
             color_attribute_id=color_attribute_id,
             person_schema_id=person_schema_id,
             names_on_default_branch_before_merge=names_before_merge,
-            schema_vertices_changed_on_branch=schema_vertices_changed_on_branch,
             conflicts=conflicts,
-            metadata_node_uuids=frozenset(
-                uuid for params in recording_db.params_for("merge_metadata") for uuid in params["node_uuids"]
-            ),
-            retirement_node_uuids=frozenset(
-                uuid
-                for params in recording_db.params_for("retire_node_agnostic_fields")
-                for uuid in params["node_uuids"]
-            ),
         )
 
     @pytest.fixture(scope="class")
     async def diff_repository(self, db: InfrahubDatabase, default_branch_scope_class: Branch) -> DiffRepository:
         return await get_component_registry().get_component(DiffRepository, db=db, branch=default_branch_scope_class)
-
-    async def test_the_uuids_of_the_schema_kinds_are_the_schema_vertices_that_the_branch_changed(
-        self, diff_repository: DiffRepository, merged: MergedBranch
-    ) -> None:
-        uuids = await diff_repository.get_node_uuids_by_kind(
-            diff_branch_name=merged.branch.name,
-            tracking_id=BranchTrackingId(name=merged.branch.name),
-            kinds=SCHEMA_KINDS,
-        )
-
-        assert {merged.color_attribute_id, merged.person_schema_id} <= set(merged.schema_vertices_changed_on_branch)
-        assert uuids == merged.schema_vertices_changed_on_branch
-
-    async def test_a_node_whose_kind_a_migration_changed_is_read_once(
-        self, db: InfrahubDatabase, diff_repository: DiffRepository, merged: MergedBranch
-    ) -> None:
-        uuids = await diff_repository.get_node_uuids_by_kind(
-            diff_branch_name=merged.branch.name,
-            tracking_id=BranchTrackingId(name=merged.branch.name),
-            kinds=[MANUFACTURER_KIND, MAKER_KIND],
-        )
-
-        assert await _count_vertices(db=db, uuid=merged.manufacturer_id) == 2
-        assert uuids == [merged.manufacturer_id]
 
     async def test_the_created_nodes_are_the_car_and_the_schema_attribute_that_the_branch_added(
         self, diff_repository: DiffRepository, merged: MergedBranch
@@ -394,13 +325,6 @@ class TestMergeWithoutSchemaVertices:
         assert merged.manufacturer_id in removed_uuids
         assert merged.manufacturer_id not in created_uuids
 
-    async def test_no_kind_gives_no_uuid(self, diff_repository: DiffRepository, merged: MergedBranch) -> None:
-        uuids = await diff_repository.get_node_uuids_by_kind(
-            diff_branch_name=merged.branch.name, tracking_id=BranchTrackingId(name=merged.branch.name), kinds=[]
-        )
-
-        assert uuids == []
-
     async def test_the_merge_writes_no_edge_on_a_schema_vertex(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, merged: MergedBranch
     ) -> None:
@@ -422,16 +346,6 @@ class TestMergeWithoutSchemaVertices:
             CAR_KIND,
             PERSON_KIND,
         }
-
-    async def test_the_metadata_update_and_the_retirement_get_the_data_nodes_only(self, merged: MergedBranch) -> None:
-        assert merged.metadata_node_uuids == {
-            merged.person_id,
-            merged.car_id,
-            merged.added_car_id,
-            merged.tag_id,
-            merged.manufacturer_id,
-        }
-        assert merged.retirement_node_uuids == {merged.tag_id, merged.manufacturer_id}
 
     async def test_the_default_branch_keeps_its_stored_schema(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, merged: MergedBranch
@@ -482,3 +396,97 @@ class TestMergeWithoutSchemaVertices:
 
     async def test_the_graph_is_valid_after_the_merge(self, db: InfrahubDatabase, merged: MergedBranch) -> None:
         await verify_graph(db=db)
+
+
+def _relabel_color(label: str) -> list[SchemaOperation]:
+    return [
+        SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind=CAR_KIND,
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="color",
+            property_name="label",
+            value=label,
+        )
+    ]
+
+
+@dataclass(frozen=True)
+class MergedUndoneChange:
+    merge_at: Timestamp
+    core_schema: SchemaBranch
+    original_label: str
+    schema_vertices_in_the_diff: list[str]
+    """The UUID of each diff node of a schema kind, read before the merge."""
+
+
+class TestMergeOfASchemaChangeThatTheBranchUndid:
+    """The branch changes the label of an attribute and sets it back, so its diff holds no schema vertex."""
+
+    @pytest.fixture(autouse=True)
+    def _setup_core_schema(self) -> None:
+        """Replace the fixture of this name that empties the database for each test, because the tests share one merge."""
+
+    @pytest.fixture(scope="class")
+    async def merged(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> MergedUndoneChange:
+        default_branch = default_branch_scope_class
+        core_schema = register_core_models_schema_scope_class.duplicate()
+        await save_schema(db=db, schema=CAR_SCHEMA)
+        color = registry.schema.get_schema_branch(name=default_branch.name).get(name=CAR_KIND).get_attribute("color")
+        original_label = str(color.label)
+
+        branch = await create_branch(db=db, branch_name="undone-change")
+        await _load_operations(db=db, branch=branch, operations=_relabel_color(label="Paint"))
+        await _load_operations(db=db, branch=branch, operations=_relabel_color(label=original_label))
+        await _load_operations(db=db, branch=default_branch, operations=_relabel_color(label="Colour"))
+
+        component_registry = get_component_registry()
+        diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
+        await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
+        diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=default_branch)
+        tracking_id = BranchTrackingId(name=branch.name)
+        every_uuid = await diff_repository.get_affected_node_uuids(
+            diff_branch_name=branch.name, tracking_id=tracking_id, exclude_actions=()
+        )
+        data_uuids = await diff_repository.get_affected_node_uuids(
+            diff_branch_name=branch.name, tracking_id=tracking_id, exclude_actions=(), exclude_kinds=SCHEMA_KINDS
+        )
+
+        merge_at = Timestamp()
+        diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=branch)
+        await diff_merger.merge_graph(at=merge_at, excluded_kinds=SCHEMA_KINDS)
+
+        return MergedUndoneChange(
+            merge_at=merge_at,
+            core_schema=core_schema,
+            original_label=original_label,
+            schema_vertices_in_the_diff=sorted(set(every_uuid) - set(data_uuids)),
+        )
+
+    async def test_the_merge_writes_no_edge_on_a_schema_vertex(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, merged: MergedUndoneChange
+    ) -> None:
+        assert merged.schema_vertices_in_the_diff == []
+
+        written_kinds = await _kinds_with_an_edge_written_at(
+            db=db, branch=default_branch_scope_class, at=merged.merge_at, kinds=SCHEMA_KINDS
+        )
+
+        assert written_kinds == set()
+
+    async def test_the_default_branch_keeps_its_label(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, merged: MergedUndoneChange
+    ) -> None:
+        stored = await registry.schema.load_schema_from_db(
+            db=db, branch=default_branch_scope_class, schema=merged.core_schema.duplicate()
+        )
+
+        assert (merged.original_label, stored.get(name=CAR_KIND).get_attribute("color").label) == (
+            "Color",
+            "Colour",
+        )

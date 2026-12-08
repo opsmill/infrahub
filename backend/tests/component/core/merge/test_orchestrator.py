@@ -1461,8 +1461,13 @@ class TestMergeOfABranchWithASchemaChange:
         diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=branch)
         diff_coordinator = await component_registry.get_component(DiffCoordinator, db=db, branch=branch)
         await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
-        schema_vertices_in_the_diff = await diff_repository.get_node_uuids_by_kind(
-            diff_branch_name=branch.name, tracking_id=BranchTrackingId(name=branch.name), kinds=SCHEMA_VERTEX_KINDS
+        tracking_id = BranchTrackingId(name=branch.name)
+        data_nodes_in_the_diff = await diff_repository.get_affected_node_uuids(
+            diff_branch_name=branch.name, tracking_id=tracking_id, exclude_kinds=SCHEMA_VERTEX_KINDS
+        )
+        schema_vertices_in_the_diff = sorted(
+            set(await diff_repository.get_affected_node_uuids(diff_branch_name=branch.name, tracking_id=tracking_id))
+            - set(data_nodes_in_the_diff)
         )
 
         cache = MemoryCache()

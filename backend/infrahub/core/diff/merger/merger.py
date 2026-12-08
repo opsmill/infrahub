@@ -74,14 +74,10 @@ class DiffMerger:
         """Write the changes of the source branch's diff on the destination branch.
 
         Args:
-            excluded_kinds: Kinds whose diff nodes the merge leaves out: it writes no edge and no metadata for them.
+            excluded_kinds: Kinds whose nodes the merge leaves out: it writes no edge and no metadata for them.
 
         """
         tracking_id = BranchTrackingId(name=self.source_branch.name)
-
-        excluded_kind_uuids = await self.diff_repository.get_node_uuids_by_kind(
-            diff_branch_name=self.source_branch.name, tracking_id=tracking_id, kinds=excluded_kinds
-        )
 
         log.info("Querying conflicted node UUIDs")
         conflict_uuids = await self.diff_repository.get_conflicted_node_uuids(
@@ -98,8 +94,6 @@ class DiffMerger:
             plan = self.exclusion_plan_builder.build(diff=enriched_diff, excluded_kinds=excluded_kinds)
         else:
             plan = MergeExclusionPlan()
-        already_excluded = set(plan.excluded_node_uuids)
-        plan.excluded_node_uuids.extend(uuid for uuid in excluded_kind_uuids if uuid not in already_excluded)
         log.info(
             "Merge exclusion plan built",
             excluded_nodes=len(plan.excluded_node_uuids),
@@ -112,31 +106,27 @@ class DiffMerger:
         )
 
         log.info("Discovering affected node UUIDs")
-        left_out_uuids = set(excluded_kind_uuids)
-        affected_node_uuids = [
-            uuid
-            for uuid in await self.diff_repository.get_affected_node_uuids(
-                diff_branch_name=self.source_branch.name,
-                tracking_id=tracking_id,
-            )
-            if uuid not in left_out_uuids
-        ]
+        affected_node_uuids = await self.diff_repository.get_affected_node_uuids(
+            diff_branch_name=self.source_branch.name,
+            tracking_id=tracking_id,
+            exclude_kinds=excluded_kinds,
+        )
         self._merge_started = True
 
         log.info("Running bulk node existence merge")
-        await self._bulk_merge_node_existence(at=at, plan=plan)
+        await self._bulk_merge_node_existence(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         log.info("Running bulk relationship edge merge")
-        await self._bulk_merge_relationship_edges(at=at, plan=plan)
+        await self._bulk_merge_relationship_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         log.info("Running bulk cardinality-one resolution merge")
         await self._bulk_merge_cardinality_one_resolution(at=at, plan=plan)
 
         log.info("Running bulk attribute property edge merge")
-        await self._bulk_merge_attribute_property_edges(at=at, plan=plan)
+        await self._bulk_merge_attribute_property_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         log.info("Running bulk relationship property edge merge")
-        await self._bulk_merge_relationship_property_edges(at=at, plan=plan)
+        await self._bulk_merge_relationship_property_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
 
         if affected_node_uuids:
             for i in range(0, len(affected_node_uuids), self.metadata_batch_size):
@@ -151,15 +141,12 @@ class DiffMerger:
                 )
                 await metadata_query.execute(db=self.db)
 
-        deleted_node_uuids = [
-            uuid
-            for uuid in await self.diff_repository.get_affected_node_uuids(
-                diff_branch_name=self.source_branch.name,
-                tracking_id=tracking_id,
-                include_actions=[DiffAction.REMOVED],
-            )
-            if uuid not in left_out_uuids
-        ]
+        deleted_node_uuids = await self.diff_repository.get_affected_node_uuids(
+            diff_branch_name=self.source_branch.name,
+            tracking_id=tracking_id,
+            include_actions=[DiffAction.REMOVED],
+            exclude_kinds=excluded_kinds,
+        )
         log.info(
             "Re-evaluating branch-agnostic retirement for merged deletions",
             candidates=len(deleted_node_uuids),
@@ -195,24 +182,30 @@ class DiffMerger:
             )
 
     @retry_db_transaction(name="bulk_merge_node_existence")
-    async def _bulk_merge_node_existence(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_node_existence(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeNodeExistenceQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
         )
         await query.execute(db=self.db)
 
     @retry_db_transaction(name="bulk_merge_relationship_edges")
-    async def _bulk_merge_relationship_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_relationship_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeRelationshipEdgesQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
             excluded_relationship_paths=plan.excluded_relationship_paths,
         )
         await query.execute(db=self.db)
@@ -238,25 +231,31 @@ class DiffMerger:
         await query.execute(db=self.db)
 
     @retry_db_transaction(name="bulk_merge_attribute_property_edges")
-    async def _bulk_merge_attribute_property_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_attribute_property_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeAttributePropertyEdgesQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
             excluded_attribute_property_paths=plan.excluded_attribute_property_paths,
         )
         await query.execute(db=self.db)
 
     @retry_db_transaction(name="bulk_merge_relationship_property_edges")
-    async def _bulk_merge_relationship_property_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
+    async def _bulk_merge_relationship_property_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
         query = await BulkMergeRelationshipPropertyEdgesQuery.init(
             db=self.db,
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,
             excluded_node_uuids=plan.excluded_node_uuids,
+            excluded_kinds=excluded_kinds,
             excluded_relationship_paths=plan.excluded_relationship_paths,
             excluded_relationship_property_paths=plan.excluded_relationship_property_paths,
         )

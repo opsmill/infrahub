@@ -128,15 +128,10 @@ class MigrationNodeScopeResolver:
 
     async def _resolve_branch_diff_nodes(self, scope: BranchDiffNodesScope) -> list[str]:
         tracking_id = BranchTrackingId(name=scope.diff_branch)
-        schema_node_uuids = set(
-            await self.diff_repository.get_node_uuids_by_kind(
-                diff_branch_name=scope.diff_branch, tracking_id=tracking_id, kinds=INTERNAL_SCHEMA_NODE_KINDS
-            )
-        )
         changed_node_uuids = await self.diff_repository.get_affected_node_uuids(
-            diff_branch_name=scope.diff_branch, tracking_id=tracking_id
+            diff_branch_name=scope.diff_branch, tracking_id=tracking_id, exclude_kinds=INTERNAL_SCHEMA_NODE_KINDS
         )
-        return sorted(uuid for uuid in changed_node_uuids if uuid not in schema_node_uuids)
+        return sorted(changed_node_uuids)
 
 
 class MigrationScopeSelector:

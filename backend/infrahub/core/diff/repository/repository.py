@@ -49,7 +49,6 @@ from ..query.get_conflict_query import EnrichedDiffConflictQuery
 from ..query.has_conflicts_query import EnrichedDiffHasConflictQuery
 from ..query.link_proposed_change import EnrichedDiffLinkProposedChangeQuery
 from ..query.merge_tracking_id import EnrichedDiffMergedTrackingIdQuery
-from ..query.node_uuids_by_kind import DiffNodeUuidsByKindQuery
 from ..query.roots_metadata import EnrichedDiffRootsMetadataQuery
 from ..query.save import (
     EnrichedDiffNodesCreateQuery,
@@ -653,29 +652,19 @@ class DiffRepository:
         tracking_id: TrackingId,
         include_actions: Sequence[DiffAction] | None = None,
         exclude_actions: Sequence[DiffAction] = (DiffAction.UNCHANGED,),
+        exclude_kinds: Sequence[str] = (),
     ) -> list[str]:
-        """Get node UUIDs from the diff graph, optionally filtered by diff action."""
+        """Get node UUIDs from the diff graph, optionally filtered by diff action and without the nodes of given kinds."""
         query = await AffectedDiffNodeUUIDsQuery.init(
             db=self.db,
             diff_branch_name=diff_branch_name,
             tracking_id=tracking_id.serialize(),
             include_actions=[action.value for action in include_actions] if include_actions is not None else None,
             exclude_actions=[action.value for action in exclude_actions] if exclude_actions else None,
+            exclude_kinds=exclude_kinds,
         )
         await query.execute(db=self.db)
         return query.get_node_uuids()
-
-    async def get_node_uuids_by_kind(
-        self, diff_branch_name: str, tracking_id: TrackingId, kinds: Sequence[str]
-    ) -> list[str]:
-        """Get the UUIDs of the diff nodes of the given kinds, each UUID once and in order; no kind gives no UUID."""
-        if not kinds:
-            return []
-        query = DiffNodeUuidsByKindQuery(
-            diff_branch_name=diff_branch_name, tracking_id=tracking_id.serialize(), kinds=kinds
-        )
-        await query.execute(db=self.db)
-        return [result.uuid for result in query.get_data()]
 
     async def get_created_node_uuids(self, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
         """Get the UUIDs of the nodes that the diff branch created, each UUID once and in order.
