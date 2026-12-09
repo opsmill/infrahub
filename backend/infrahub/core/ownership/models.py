@@ -118,12 +118,22 @@ class StoredOwnerState:
     """The object template that the owners are a copy from."""
 
     @property
+    def own_owner_ids(self) -> tuple[str, ...] | None:
+        """The owners set on the holder itself, and None for inherit or for a copy from an object template."""
+        return None if self.template_id is not None else self.owner_ids
+
+    @property
+    def template_copy(self) -> tuple[str, tuple[str, ...]] | None:
+        """The object template and the owners that it copied, and None when the owners are not a copy."""
+        if self.template_id is None or self.owner_ids is None:
+            return None
+        return self.template_id, self.owner_ids
+
+    @property
     def state(self) -> OwnerState:
-        if self.owner_ids is None or self.template_id is not None:
+        if self.own_owner_ids is None:
             return OwnerState.INHERIT
-        if not self.owner_ids:
-            return OwnerState.NO_OWNER
-        return OwnerState.OWNERS
+        return OwnerState.OWNERS if self.own_owner_ids else OwnerState.NO_OWNER
 
 
 INHERIT = StoredOwnerState(owner_ids=None)

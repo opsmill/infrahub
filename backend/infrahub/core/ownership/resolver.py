@@ -64,10 +64,9 @@ def _needed(node_ids: list[str], stored: Mapping[str, StoredNodeOwnership]) -> s
             if node is None:
                 break
             own = node.get(NODE_HOLDER)
-            has_state = own.owner_ids is not None
-            if not has_state or own.template_id is not None:
+            if own.own_owner_ids is None:
                 needed.update(profile_id for profile_id, _ in node.profiles)
-            if has_state or node.parent_id is None or depth == MAX_INHERITANCE_DEPTH:
+            if own.owner_ids is not None or node.parent_id is None or depth == MAX_INHERITANCE_DEPTH:
                 break
             needed.add(node.parent_id)
             node = stored.get(node.parent_id)

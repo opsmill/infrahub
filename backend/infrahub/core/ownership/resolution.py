@@ -42,12 +42,13 @@ def _own_levels(
     node: StoredNodeOwnership, profiles: Mapping[str, StoredNodeOwnership], holder: HolderKey = NODE_HOLDER
 ) -> tuple[OwnerOrigin, str, tuple[str, ...]] | None:
     own = node.get(holder)
-    if own.owner_ids is not None and own.template_id is None:
-        return OwnerOrigin.SELF, node.node_id, own.owner_ids
+    if (own_owner_ids := own.own_owner_ids) is not None:
+        return OwnerOrigin.SELF, node.node_id, own_owner_ids
     for profile_id in sort_profiles(profiles=node.profiles):
         given = profiles[profile_id].get(given_holder(holder)) if profile_id in profiles else None
         if given is not None and given.owner_ids is not None:
             return OwnerOrigin.PROFILE, profile_id, given.owner_ids
-    if own.owner_ids is not None and own.template_id is not None:
-        return OwnerOrigin.TEMPLATE, own.template_id, own.owner_ids
+    if (copy := own.template_copy) is not None:
+        template_id, copied_owner_ids = copy
+        return OwnerOrigin.TEMPLATE, template_id, copied_owner_ids
     return None
