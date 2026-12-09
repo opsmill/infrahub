@@ -10,9 +10,11 @@ LDAP and log forwarding. Read this before touching the license service, a licens
 
 ## The license status
 
-`LicenseStatus` is what a service reports. Community passes `kind` and `label` through without reading
-them, so the replacing service can add a situation, such as a deprecated value or an expired license,
-without a Community change:
+`LicenseStatus` is what a service reports. The backend passes `kind` and `label` through without reading
+them. The UI reads `kind` only to recognize an evaluation (`evaluation` or `evaluation_ended`), for which
+it shows its own evaluation notes and status name. A replacing service can therefore add a situation, such
+as a deprecated value or an expired license, without a Community change, unless that situation should show
+the evaluation notes:
 
 | Field | Meaning |
 |-------|---------|
@@ -32,8 +34,11 @@ A status the API cannot show raises `ValueError` while the service builds it, so
 
 Only a replacing service reports `valid` or `invalid`; Community reports `not_required`, and `unknown`
 when the service fails. The model does not check who built it, because a replacing service builds it
-with the same constructor. The UI builds the banner from `banner` alone; the license entry of the account
-menu reads `status`, `label` and the dates.
+with the same constructor.
+
+The UI builds the banner from `banner` alone. The "License status" entry of the account menu and the
+License page at `/license` show on every deployment, Community included, and read `status`, `kind`,
+`label`, `starts_at` and `ends_at`. Their texts are in `frontend/app/src/entities/license/`.
 
 ## The license service contract
 

@@ -65,8 +65,8 @@ _DATETIME_FIELDS = ("starts_at", "ends_at")
 class LicenseStatus:
     """The license of a deployment as a license service reports it; raises ValueError on a value the API cannot show.
 
-    Community passes `kind` and `label` through without reading them, so a replacing service can add a situation
-    without a Community change.
+    The backend passes `kind` and `label` through without reading them, so a replacing service can add a situation
+    without a backend change.
     """
 
     status: LicenseValidity

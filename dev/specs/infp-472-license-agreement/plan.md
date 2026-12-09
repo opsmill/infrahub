@@ -37,7 +37,7 @@ GraphQL change, no CI change.
   `starts_at: datetime | None`, `ends_at: datetime | None`, `banner: Banner`, all set by the service.
   `__post_init__` converts plain text to the enum, requires timezone-aware dates and stores them in UTC,
   rejects an end that is not after the start, and rejects a message with `{ends_at}` when there is no end.
-  Community never reads `kind` or `label`.
+  The backend never reads `kind` or `label`; the UI reads `kind` to recognize an evaluation.
 
 ### `backend/infrahub/license/service.py`
 
