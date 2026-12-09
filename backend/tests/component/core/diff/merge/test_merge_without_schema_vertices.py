@@ -294,10 +294,12 @@ class TestMergeWithoutSchemaVertices:
         self, diff_repository: DiffRepository, merged: MergedBranch
     ) -> None:
         uuids = await diff_repository.get_created_node_uuids(
-            diff_branch_name=merged.branch.name, tracking_id=BranchTrackingId(name=merged.branch.name)
+            diff_branch_name=merged.branch.name,
+            tracking_id=BranchTrackingId(name=merged.branch.name),
+            node_ids=[merged.added_car_id, merged.nbr_doors_attribute_id, merged.manufacturer_id],
         )
 
-        assert uuids == sorted([merged.added_car_id, merged.nbr_doors_attribute_id])
+        assert sorted(uuids) == sorted([merged.added_car_id, merged.nbr_doors_attribute_id])
 
     async def test_a_node_whose_kind_a_migration_changed_is_added_and_removed_in_the_diff_and_is_not_a_created_node(
         self, diff_repository: DiffRepository, merged: MergedBranch
@@ -311,7 +313,7 @@ class TestMergeWithoutSchemaVertices:
         )
 
         created_uuids = await diff_repository.get_created_node_uuids(
-            diff_branch_name=merged.branch.name, tracking_id=tracking_id
+            diff_branch_name=merged.branch.name, tracking_id=tracking_id, node_ids=[merged.manufacturer_id]
         )
 
         assert merged.manufacturer_id in added_uuids

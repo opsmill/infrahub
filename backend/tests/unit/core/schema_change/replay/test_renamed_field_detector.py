@@ -133,6 +133,20 @@ async def test_node_that_the_branch_created_is_not_refused_for_a_field_that_the_
     assert diff_reader.created_node_requests == [BRANCH_REQUEST]
 
 
+async def test_only_the_nodes_that_the_branch_changed_are_asked_about_as_created_nodes(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    diff_reader = FakeBranchDiffReader(
+        field_summaries=[changed_attribute(DEVICE, "manufacturer", [BOSTON_ID, ATLANTA_ID])],
+        created_node_uuids=[ATLANTA_ID, "18a2cd60-ffff-4a6b-9c3d-2e4f6a8b0c1d"],
+    )
+
+    await detect(plan, diff_reader)
+
+    assert diff_reader.created_node_candidates == [[ATLANTA_ID, BOSTON_ID]]
+
+
 async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the_node_that_the_branch_created(
     equivalence_base_schema: SchemaBranch,
 ) -> None:

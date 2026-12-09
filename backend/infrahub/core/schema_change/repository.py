@@ -1160,7 +1160,7 @@ class SchemaChangeRepository:
                 ],
                 parent_id=created_ids[-1] if created_ids else parent_id,
             )
-            # Each schema change is the parent of the next one, so it is stored before it.
+            # The queries run one at a time because they belong to the transaction of the rebase.
             await self._write(query=query)
             created_ids.append(schema_change.uuid)
         return created_ids

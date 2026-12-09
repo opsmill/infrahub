@@ -93,7 +93,11 @@ class RenamedFieldChangeDetector:
         created_nodes: set[str] = set()
         if any(changed_nodes):
             created_nodes = set(
-                await self.diff_reader.get_created_node_uuids(diff_branch_name=branch.name, tracking_id=tracking_id)
+                await self.diff_reader.get_created_node_uuids(
+                    diff_branch_name=branch.name,
+                    tracking_id=tracking_id,
+                    node_ids=sorted(set().union(*changed_nodes)),
+                )
             )
         refusals = [
             self._refusal(rename=rename, renamed_by=ConflictSide.DEFAULT_BRANCH, node_ids=node_ids - created_nodes)

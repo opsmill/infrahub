@@ -678,12 +678,16 @@ class DiffRepository:
         await query.execute(db=self.db)
         return query.get_node_uuids()
 
-    async def get_created_node_uuids(self, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
-        """Get the UUIDs of the nodes that the diff branch created, each UUID once and in order.
+    async def get_created_node_uuids(
+        self, diff_branch_name: str, tracking_id: TrackingId, node_ids: Sequence[str]
+    ) -> list[str]:
+        """Get the UUIDs of the nodes among `node_ids` that the diff branch created, each UUID once.
 
         A node that the unmerged diff holds with another action than added, alone or beside added, is left out.
         """
-        query = DiffCreatedNodeUuidsQuery(diff_branch_name=diff_branch_name, tracking_id=tracking_id.serialize())
+        query = DiffCreatedNodeUuidsQuery(
+            diff_branch_name=diff_branch_name, tracking_id=tracking_id.serialize(), node_ids=node_ids
+        )
         await query.execute(db=self.db)
         return [result.uuid for result in query.get_data()]
 

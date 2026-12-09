@@ -265,6 +265,7 @@ class FakeBranchDiffReader(BranchDiffReader):
         self.conflict_requests: list[DiffRequest] = []
         self.field_summary_requests: list[DiffRequest] = []
         self.created_node_requests: list[DiffRequest] = []
+        self.created_node_candidates: list[list[str]] = []
 
     async def get_all_conflicts_for_diff(
         self, *, diff_branch_name: str, tracking_id: TrackingId
@@ -289,9 +290,12 @@ class FakeBranchDiffReader(BranchDiffReader):
         self.field_summary_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
         return list(self.field_summaries)
 
-    async def get_created_node_uuids(self, *, diff_branch_name: str, tracking_id: TrackingId) -> list[str]:
+    async def get_created_node_uuids(
+        self, *, diff_branch_name: str, tracking_id: TrackingId, node_ids: Sequence[str]
+    ) -> list[str]:
         self.created_node_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
-        return list(self.created_node_uuids)
+        self.created_node_candidates.append(list(node_ids))
+        return [uuid for uuid in self.created_node_uuids if uuid in node_ids]
 
 
 @dataclass(frozen=True)

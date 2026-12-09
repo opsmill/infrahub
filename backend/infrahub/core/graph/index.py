@@ -45,9 +45,6 @@ node_indexes: list[IndexItem] = [
     ),
     IndexItem(name="schema_change_step_uuid", label="SchemaChangeStep", properties=["uuid"], type=IndexType.RANGE),
     IndexItem(
-        name="schema_change_migration_uuid", label="SchemaChangeMigration", properties=["uuid"], type=IndexType.RANGE
-    ),
-    IndexItem(
         name="schema_change_validation_uuid", label="SchemaChangeValidation", properties=["uuid"], type=IndexType.RANGE
     ),
     IndexItem(

@@ -43,6 +43,18 @@ CREATED_ON_DEFAULT_BRANCH_ID = "18a2cd60-7777-4a6b-9c3d-2e4f6a8b0c1d"
 CREATED_ON_OTHER_BRANCH_ID = "18a2cd60-8888-4a6b-9c3d-2e4f6a8b0c1d"
 CREATED_IN_NAMED_DIFF_ID = "18a2cd60-9999-4a6b-9c3d-2e4f6a8b0c1d"
 CREATED_BEFORE_LAST_MERGE_ID = "18a2cd60-aaaa-4a6b-9c3d-2e4f6a8b0c1d"
+CANDIDATE_IDS = [
+    CREATED_ATLANTA_ID,
+    CREATED_BOSTON_ID,
+    UPDATED_ID,
+    REMOVED_ID,
+    UNCHANGED_ID,
+    KIND_CHANGED_ID,
+    CREATED_ON_DEFAULT_BRANCH_ID,
+    CREATED_ON_OTHER_BRANCH_ID,
+    CREATED_IN_NAMED_DIFF_ID,
+    CREATED_BEFORE_LAST_MERGE_ID,
+]
 
 WHOLE_GRAPH_SCANS = ("AllNodesScan", "NodeByLabelScan", "UnionNodeByLabelsScan", "NodeIndexScan")
 
@@ -159,16 +171,31 @@ class TestDiffCreatedNodeUuids(DiffRepositoryTestBase):
         self, diff_repository: DiffRepository, stored_diffs: None
     ) -> None:
         uuids = await diff_repository.get_created_node_uuids(
-            diff_branch_name=BRANCH_NAME, tracking_id=BranchTrackingId(name=BRANCH_NAME)
+            diff_branch_name=BRANCH_NAME,
+            tracking_id=BranchTrackingId(name=BRANCH_NAME),
+            node_ids=CANDIDATE_IDS,
         )
 
-        assert uuids == [CREATED_ATLANTA_ID, CREATED_BOSTON_ID]
+        assert sorted(uuids) == [CREATED_ATLANTA_ID, CREATED_BOSTON_ID]
+
+    async def test_created_nodes_are_limited_to_the_candidates(
+        self, diff_repository: DiffRepository, stored_diffs: None
+    ) -> None:
+        uuids = await diff_repository.get_created_node_uuids(
+            diff_branch_name=BRANCH_NAME,
+            tracking_id=BranchTrackingId(name=BRANCH_NAME),
+            node_ids=[CREATED_BOSTON_ID, UPDATED_ID],
+        )
+
+        assert uuids == [CREATED_BOSTON_ID]
 
     async def test_branch_without_a_stored_diff_has_no_created_node(
         self, diff_repository: DiffRepository, stored_diffs: None
     ) -> None:
         uuids = await diff_repository.get_created_node_uuids(
-            diff_branch_name="never-compared", tracking_id=BranchTrackingId(name="never-compared")
+            diff_branch_name="never-compared",
+            tracking_id=BranchTrackingId(name="never-compared"),
+            node_ids=CANDIDATE_IDS,
         )
 
         assert uuids == []
@@ -178,7 +205,9 @@ class TestDiffCreatedNodeUuids(DiffRepositoryTestBase):
     ) -> None:
         await refresh_planner_statistics(db=db)
         query = DiffCreatedNodeUuidsQuery(
-            diff_branch_name=BRANCH_NAME, tracking_id=BranchTrackingId(name=BRANCH_NAME).serialize()
+            diff_branch_name=BRANCH_NAME,
+            tracking_id=BranchTrackingId(name=BRANCH_NAME).serialize(),
+            node_ids=CANDIDATE_IDS,
         )
 
         plan_operators = await explain_plan_operators(db=db, query=query)

@@ -7,7 +7,7 @@ from infrahub.core.constants import DiffAction
 from infrahub.core.query import Query, QueryType
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
 
 
 @dataclass(frozen=True)
@@ -16,7 +16,7 @@ class DiffCreatedNodeUuidsQueryResult:
 
 
 class DiffCreatedNodeUuidsQuery(Query):
-    """Get the UUID of each node that the unmerged diff holds with the action added and with no other action.
+    """Get the UUID of each of the given nodes that the unmerged diff holds with the action added and with no other action.
 
     A node whose kind a migration changed on the diff branch has two diff nodes with one UUID, one removed and one
     added, and is left out because it existed before the diff branch.
@@ -26,11 +26,12 @@ class DiffCreatedNodeUuidsQuery(Query):
     type = QueryType.READ
     insert_return = False
 
-    def __init__(self, diff_branch_name: str, tracking_id: str, **kwargs: Any) -> None:
+    def __init__(self, diff_branch_name: str, tracking_id: str, node_ids: Sequence[str], **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.params = {
             "diff_branch_name": diff_branch_name,
             "tracking_id": tracking_id,
+            "node_ids": list(node_ids),
             "added_action": DiffAction.ADDED.value,
         }
         query = """
@@ -39,10 +40,10 @@ WHERE diff_root.diff_branch = $diff_branch_name
 AND diff_root.tracking_id = $tracking_id
 AND (diff_root.is_merged IS NULL OR diff_root.is_merged <> TRUE)
 MATCH (diff_root)-[:DIFF_HAS_NODE]->(diff_node:DiffNode)
+WHERE diff_node.uuid IN $node_ids
 WITH diff_node.uuid AS uuid, collect(DISTINCT diff_node.action) AS actions
 WHERE actions = [$added_action]
 RETURN uuid
-ORDER BY uuid
         """
         self.add_to_query(query=query)
         self.return_labels = ["uuid"]
