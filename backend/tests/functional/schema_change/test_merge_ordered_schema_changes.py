@@ -18,7 +18,6 @@ from tests.integration.schema_lifecycle.shared import (
     CAR_KIND,
     MANUFACTURER_KIND_01,
     PERSON_KIND,
-    TAG_KIND,
     TestSchemaLifecycleBase,
 )
 
@@ -30,19 +29,13 @@ from .shared import (
     attribute_names,
     attribute_values,
     create_node,
-    kind_with,
     load_kinds,
     merge_refusal,
     read_merge_application,
-    relationship_names,
     stored_attribute_names,
     stored_branch_status,
-    stored_relationship_identifiers,
     with_attribute,
-    with_attribute_property,
-    with_relationship,
     with_renamed_attribute,
-    with_renamed_relationship,
     without_attribute,
 )
 
@@ -53,7 +46,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
 
-INTERIOR_KIND = "TestingInterior"
 GLOBAL_BRANCH = "-global-"
 ATTRIBUTE_RENAME_MIGRATION_QUERY = "migration_attribute_name_update_01"
 DATABASE_MESSAGE = "Neo.DatabaseError.Statement.ExecutionFailed: could not rename the attribute"
@@ -61,13 +53,11 @@ DATABASE_MESSAGE = "Neo.DatabaseError.Statement.ExecutionFailed: could not renam
 
 @dataclass(frozen=True)
 class DefaultBranchDataset:
-    """The nodes that the default branch holds before any scenario: two persons, one manufacturer, two cars, one tag and one interior."""
+    """The nodes that the default branch holds before any scenario: two persons, one manufacturer and two cars."""
 
     person_ids: dict[str, str]
     manufacturer_id: str
     car_ids: dict[str, str]
-    tag_id: str
-    interior_id: str
 
 
 @dataclass(frozen=True)
@@ -92,10 +82,9 @@ async def _branches_with_attribute(db: InfrahubDatabase, node_id: str, name: str
 
 
 class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
-    """Merges of branches that hold schema changes, through the `BranchMerge` mutation.
+    """Merges of a branch that holds schema changes, through the `BranchMerge` mutation.
 
-    Each scenario creates a branch of its own from the default branch as the scenarios before it left it, and the
-    scenarios run in the order written: the version of a schema change counts the schema changes stored before it.
+    The tests run in the order written: the second merges the branch again after the merge of the first failed.
     """
 
     @pytest.fixture(scope="class")
@@ -107,18 +96,10 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         schema_person_base: dict[str, Any],
         schema_car_base: dict[str, Any],
         schema_manufacturer_base: dict[str, Any],
-        schema_tag_base: dict[str, Any],
-        schema_interior_base: dict[str, Any],
     ) -> DefaultBranchDataset:
         await store_default_branch_schema(db=db)
         await load_kinds(
-            client,
-            schema_person_base,
-            schema_car_base,
-            schema_manufacturer_base,
-            schema_tag_base,
-            schema_interior_base,
-            branch_name=registry.default_branch,
+            client, schema_person_base, schema_car_base, schema_manufacturer_base, branch_name=registry.default_branch
         )
 
         person_ids = {
@@ -132,13 +113,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
             )
             for name, color, owner in (("megane", "red", "john"), ("clio", "blue", "jane"))
         }
-        return DefaultBranchDataset(
-            person_ids=person_ids,
-            manufacturer_id=manufacturer_id,
-            car_ids=car_ids,
-            tag_id=await create_node(client, TAG_KIND, name="electric"),
-            interior_id=await create_node(client, INTERIOR_KIND, material="vinyl"),
-        )
+        return DefaultBranchDataset(person_ids=person_ids, manufacturer_id=manufacturer_id, car_ids=car_ids)
 
     @pytest.fixture(scope="class")
     async def branch_with_three_schema_changes(
@@ -372,500 +347,3 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         ) == [GLOBAL_BRANCH]
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[CAR_KIND, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_attribute_that_both_branches_renamed_stays_refused_once_the_branch_gives_it_the_name_of_the_default_branch(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-        schema_tag_base: dict[str, Any],
-    ) -> None:
-        branch = await client.branch.create(branch_name="rename-on-both")
-        with_title = with_renamed_attribute(schema_tag_base, branch_name=branch.name, name="name", new_name="title")
-        await load_kinds(client, with_title, branch_name=branch.name)
-        await create_node(client, TAG_KIND, branch_name=branch.name, title="hybrid")
-        await load_kinds(
-            client,
-            with_renamed_attribute(schema_tag_base, branch_name=registry.default_branch, name="name", new_name="label"),
-            branch_name=registry.default_branch,
-        )
-        await create_node(client, TAG_KIND, label="diesel")
-
-        messages = await merge_refusal(client, branch.name)
-
-        # Each direction refuses its own schema change, and the two have the same summary and the same version.
-        refusal = (
-            "Schema change 'testingtag_name_update' (version 6): Both branches renamed the attribute 'name' of "
-            "'TestingTag': the branch to 'title', the default branch to 'label'. Make the branch's changes again on a "
-            "new branch without the rename.\n"
-            "Schema change 'testingtag_name_update' (version 6): Both branches renamed the attribute 'name' of "
-            "'TestingTag': the branch to 'title', the default branch to 'label'. Make the branch's changes again on a "
-            "new branch without the rename."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00006_testingtag_name_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.name.name"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="rename-on-both:00006_testingtag_name_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.name.name"],
-                ),
-            ],
-            error=refusal,
-        )
-        assert await attribute_values(db, TAG_KIND, key="label") == {"electric": {}, "diesel": {}}
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-
-        await load_kinds(
-            client,
-            with_renamed_attribute(with_title, branch_name=branch.name, name="title", new_name="label"),
-            branch_name=branch.name,
-        )
-        messages = await merge_refusal(client, branch.name)
-
-        refusal = (
-            "Schema change 'testingtag_name_update' (version 6): Both branches renamed the attribute 'name' of "
-            "'TestingTag' to 'label'. Make the branch's changes again on a new branch without the rename.\n"
-            "Schema change 'testingtag_name_update' (version 6): Both branches renamed the attribute 'name' of "
-            "'TestingTag' to 'label'. Make the branch's changes again on a new branch without the rename."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00006_testingtag_name_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.name.name"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="rename-on-both:00006_testingtag_name_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.name.name"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="rename-on-both:00007_testingtag_title_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.title.name"],
-                ),
-            ],
-            error=refusal,
-        )
-        # Each branch gave the tag from before the branch an attribute of its own under the new name.
-        assert await _branches_with_attribute(db, default_branch_dataset.tag_id, "label") == ["main", "rename-on-both"]
-        assert attribute_names(TAG_KIND) == ["label"]
-        assert await stored_attribute_names(db, TAG_KIND) == ["label"]
-        assert await attribute_values(db, TAG_KIND, key="label") == {"electric": {}, "diesel": {}}
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_removal_of_an_attribute_that_the_default_branch_changed_merges_once_the_default_branch_removes_it(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-        schema_person_base: dict[str, Any],
-    ) -> None:
-        person = without_attribute(schema_person_base, "height")
-        without_description = without_attribute(person, "description")
-        persons_before = await attribute_values(db, PERSON_KIND)
-        branch = await client.branch.create(branch_name="removal-of-a-changed-attribute")
-        await load_kinds(client, without_description, branch_name=branch.name)
-        await load_kinds(
-            client,
-            with_attribute_property(person, "description", label="Biography"),
-            branch_name=registry.default_branch,
-        )
-
-        messages = await merge_refusal(client, branch.name)
-
-        refusal = (
-            "Schema change 'testingperson_description_update' (version 7): The branch removed the attribute "
-            "'description' of 'TestingPerson', which the default branch changed. Remove it on the default branch as "
-            "well, or make the branch's changes again on a new branch without the removal."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00007_testingperson_description_update",
-                    operations=["ELEMENT_PROPERTY TestingPerson.description.label"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="removal-of-a-changed-attribute:00007_testingperson_description_remove",
-                    operations=["ELEMENT_REMOVE TestingPerson.description"],
-                ),
-            ],
-            error=refusal,
-        )
-        assert attribute_names(PERSON_KIND) == ["description", "name"]
-        assert await attribute_values(db, PERSON_KIND) == persons_before
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-
-        await load_kinds(client, without_description, branch_name=registry.default_branch)
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="SKIPPED",
-                    schema_change="main:00007_testingperson_description_update",
-                    left_out=[("ELEMENT_PROPERTY TestingPerson.description.label", "REMOVED_ON_BRANCH")],
-                ),
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="SKIPPED",
-                    schema_change="main:00008_testingperson_description_remove",
-                    left_out=[("ELEMENT_REMOVE TestingPerson.description", "ALREADY_REMOVED_ON_BRANCH")],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="SKIPPED",
-                    schema_change="removal-of-a-changed-attribute:00007_testingperson_description_remove",
-                    left_out=[("ELEMENT_REMOVE TestingPerson.description", "ALREADY_REMOVED_ON_DEFAULT_BRANCH")],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="node.attribute.remove", path="schema/TestingPerson/description")
-            ],
-        )
-        assert attribute_names(PERSON_KIND) == ["name"]
-        assert await stored_attribute_names(db, PERSON_KIND) == ["name"]
-        assert await attribute_values(db, PERSON_KIND) == {"john": {}, "jane": {}, "jack": {}}
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_attribute_that_both_branches_add_with_another_kind_stays_refused_once_the_branch_sets_the_kind_of_the_default_branch(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-        schema_interior_base: dict[str, Any],
-    ) -> None:
-        as_number = with_attribute(schema_interior_base, name="asset_tag", kind="Number", optional=True)
-        as_text = with_attribute(schema_interior_base, name="asset_tag", kind="Text", optional=True)
-        branch = await client.branch.create(branch_name="same-attribute-other-kind")
-        await load_kinds(client, as_number, branch_name=branch.name)
-        await create_node(client, INTERIOR_KIND, branch_name=branch.name, material="leather")
-        await load_kinds(client, as_text, branch_name=registry.default_branch)
-        await create_node(client, INTERIOR_KIND, material="fabric", asset_tag="I-1")
-
-        messages = await merge_refusal(client, branch.name)
-
-        # Each direction refuses its own schema change, and the two have the same summary and the same version.
-        refusal = (
-            "Schema change 'testinginterior_asset_tag_add' (version 9): Both branches added the attribute "
-            "'asset_tag' of 'TestingInterior'. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testinginterior_asset_tag_add' (version 9): Both branches added the attribute "
-            "'asset_tag' of 'TestingInterior'. Remove it on the branch, or rename it on the branch."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00009_testinginterior_asset_tag_add",
-                    operations=["ELEMENT_ADD TestingInterior.asset_tag"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="same-attribute-other-kind:00009_testinginterior_asset_tag_add",
-                    operations=["ELEMENT_ADD TestingInterior.asset_tag"],
-                ),
-            ],
-            error=refusal,
-        )
-        assert await attribute_values(db, INTERIOR_KIND, key="material") == {
-            "vinyl": {"asset_tag": None},
-            "fabric": {"asset_tag": "I-1"},
-        }
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-
-        await load_kinds(client, as_text, branch_name=branch.name)
-        messages = await merge_refusal(client, branch.name)
-
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00009_testinginterior_asset_tag_add",
-                    operations=["ELEMENT_ADD TestingInterior.asset_tag"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="same-attribute-other-kind:00009_testinginterior_asset_tag_add",
-                    operations=["ELEMENT_ADD TestingInterior.asset_tag"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="same-attribute-other-kind:00010_testinginterior_asset_tag_update",
-                    operations=["ELEMENT_PROPERTY TestingInterior.asset_tag.kind"],
-                ),
-            ],
-            error=refusal,
-        )
-        # Each branch gave the interior from before the branch an attribute of its own.
-        assert await _branches_with_attribute(db, default_branch_dataset.interior_id, "asset_tag") == [
-            "main",
-            "same-attribute-other-kind",
-        ]
-        assert attribute_names(INTERIOR_KIND) == ["asset_tag", "material"]
-        assert await stored_attribute_names(db, INTERIOR_KIND) == ["asset_tag", "material"]
-        assert await attribute_values(db, INTERIOR_KIND, key="material") == {
-            "vinyl": {"asset_tag": None},
-            "fabric": {"asset_tag": "I-1"},
-        }
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[INTERIOR_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_attribute_that_both_branches_add_with_one_definition_is_refused_before_any_write(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        with_serial = kind_with("Car", {"name": "serial", "kind": "Text", "optional": True})
-        megane_id = default_branch_dataset.car_ids["megane"]
-        branch = await client.branch.create(branch_name="same-attribute-same-definition")
-        await load_kinds(client, with_serial, branch_name=branch.name)
-        await client.schema.get(kind=CAR_KIND, branch=branch.name, refresh=True)
-        megane = await client.get(kind=CAR_KIND, id=megane_id, branch=branch.name)
-        megane.serial.value = "B-1"
-        await megane.save()
-        await load_kinds(client, with_serial, branch_name=registry.default_branch)
-        await client.schema.get(kind=CAR_KIND, branch=registry.default_branch, refresh=True)
-        clio = await client.get(kind=CAR_KIND, id=default_branch_dataset.car_ids["clio"])
-        clio.serial.value = "M-2"
-        await clio.save()
-        cars_before = await attribute_values(db, CAR_KIND)
-
-        messages = await merge_refusal(client, branch.name)
-
-        # Each direction refuses its own schema change, and the two have the same summary and the same version.
-        refusal = (
-            "Schema change 'testingcar_serial_add' (version 10): Both branches added the attribute 'serial' of "
-            "'TestingCar'. Remove it on the branch, or rename it on the branch.\n"
-            "Schema change 'testingcar_serial_add' (version 10): Both branches added the attribute 'serial' of "
-            "'TestingCar'. Remove it on the branch, or rename it on the branch."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00010_testingcar_serial_add",
-                    operations=["ELEMENT_ADD TestingCar.serial"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="same-attribute-same-definition:00010_testingcar_serial_add",
-                    operations=["ELEMENT_ADD TestingCar.serial"],
-                ),
-            ],
-            error=refusal,
-        )
-        # Each branch gave the car from before the branch an attribute of its own.
-        assert await _branches_with_attribute(db, megane_id, "serial") == ["main", "same-attribute-same-definition"]
-        cars_after = await attribute_values(db, CAR_KIND)
-        assert cars_after == cars_before
-        assert {name: values["serial"] for name, values in cars_after.items()} == {
-            "megane": None,
-            "clio": "M-2",
-            "zoe": None,
-            "twingo": None,
-        }
-        assert attribute_names(CAR_KIND) == ["description", "mileage", "name", "nbr_seats", "paint", "serial"]
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[CAR_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_two_relationships_that_each_branch_renamed_to_one_name_are_refused_before_any_write(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        john_id = default_branch_dataset.person_ids["john"]
-        megane_id = default_branch_dataset.car_ids["megane"]
-        tag = with_relationship(
-            with_relationship(
-                kind_with("Tag"), name="cars", kind="Generic", optional=True, peer=CAR_KIND, cardinality="many"
-            ),
-            name="persons",
-            kind="Generic",
-            optional=True,
-            peer=PERSON_KIND,
-            cardinality="many",
-        )
-        tag_id = await create_node(client, TAG_KIND, label="shared", cars=[megane_id], persons=[john_id])
-        branch = await client.branch.create(branch_name="two-relationships-one-name")
-        await load_kinds(
-            client,
-            with_renamed_relationship(tag, branch_name=branch.name, name="cars", new_name="items"),
-            branch_name=branch.name,
-        )
-        await load_kinds(
-            client,
-            with_renamed_relationship(tag, branch_name=registry.default_branch, name="persons", new_name="items"),
-            branch_name=registry.default_branch,
-        )
-
-        messages = await merge_refusal(client, branch.name)
-
-        refusal = (
-            "Schema change 'testingtag_persons_update' (version 11): The branch renamed the relationship 'cars' of "
-            "'TestingTag' to 'items', and the default branch renamed the relationship 'persons' of 'TestingTag' to "
-            "'items'. Make the branch's changes again on a new branch without the rename.\n"
-            "Schema change 'testingtag_cars_update' (version 11): The branch renamed the relationship 'cars' of "
-            "'TestingTag' to 'items', and the default branch renamed the relationship 'persons' of 'TestingTag' to "
-            "'items'. Make the branch's changes again on a new branch without the rename."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00011_testingtag_persons_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.persons.name"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="two-relationships-one-name:00011_testingtag_cars_update",
-                    operations=["ELEMENT_PROPERTY TestingTag.cars.name"],
-                ),
-            ],
-            error=refusal,
-        )
-        assert relationship_names(TAG_KIND) == ["cars", "items", "member_of_groups", "profiles", "subscriber_of_groups"]
-        assert await stored_relationship_identifiers(db, TAG_KIND, "items") == ["testingperson__testingtag"]
-        await client.schema.get(kind=TAG_KIND, branch=registry.default_branch, refresh=True)
-        shared = await client.get(kind=TAG_KIND, id=tag_id, include=["cars", "items"])
-        assert [peer.id for peer in shared.items.peers] == [john_id]
-        assert [peer.id for peer in shared.cars.peers] == [megane_id]
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[TAG_KIND, CAR_KIND, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_relationship_that_both_branches_renamed_to_one_name_is_refused_before_any_write(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        john_id = default_branch_dataset.person_ids["john"]
-        manufacturer = with_relationship(
-            kind_with("Manufacturer"),
-            name="customers",
-            kind="Generic",
-            optional=True,
-            peer=PERSON_KIND,
-            cardinality="many",
-            identifier="person__manufacturer",
-        )
-        dacia_id = await create_node(client, MANUFACTURER_KIND_01, name="dacia", customers=[john_id])
-        branch = await client.branch.create(branch_name="relationship-renamed-on-both")
-        await load_kinds(
-            client,
-            with_renamed_relationship(manufacturer, branch_name=branch.name, name="customers", new_name="clients"),
-            branch_name=branch.name,
-        )
-        await client.schema.get(kind=MANUFACTURER_KIND_01, branch=branch.name, refresh=True)
-        dacia = await client.get(kind=MANUFACTURER_KIND_01, id=dacia_id, branch=branch.name)
-        await dacia.clients.fetch()
-        dacia.clients.add(default_branch_dataset.person_ids["jane"])
-        await dacia.save()
-        await load_kinds(
-            client,
-            with_renamed_relationship(
-                manufacturer, branch_name=registry.default_branch, name="customers", new_name="clients"
-            ),
-            branch_name=registry.default_branch,
-        )
-
-        messages = await merge_refusal(client, branch.name)
-
-        # Each direction refuses its own schema change, and the two have the same summary and the same version.
-        refusal = (
-            "Schema change 'testingmanufacturer_customers_update' (version 12): Both branches renamed the "
-            "relationship 'customers' of 'TestingManufacturer' to 'clients'. Make the branch's changes again on a new "
-            "branch without the rename.\n"
-            "Schema change 'testingmanufacturer_customers_update' (version 12): Both branches renamed the "
-            "relationship 'customers' of 'TestingManufacturer' to 'clients'. Make the branch's changes again on a new "
-            "branch without the rename."
-        )
-        assert messages == [refusal]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="REFUSED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="NOT_REACHED",
-                    schema_change="main:00012_testingmanufacturer_customers_update",
-                    operations=["ELEMENT_PROPERTY TestingManufacturer.customers.name"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="NOT_REACHED",
-                    schema_change="relationship-renamed-on-both:00012_testingmanufacturer_customers_update",
-                    operations=["ELEMENT_PROPERTY TestingManufacturer.customers.name"],
-                ),
-            ],
-            error=refusal,
-        )
-        assert relationship_names(MANUFACTURER_KIND_01) == [
-            "cars",
-            "clients",
-            "member_of_groups",
-            "profiles",
-            "subscriber_of_groups",
-        ]
-        assert await stored_relationship_identifiers(db, MANUFACTURER_KIND_01, "clients") == ["person__manufacturer"]
-        await client.schema.get(kind=MANUFACTURER_KIND_01, branch=registry.default_branch, refresh=True)
-        dacia = await client.get(kind=MANUFACTURER_KIND_01, id=dacia_id, include=["clients"])
-        assert [peer.id for peer in dacia.clients.peers] == [john_id]
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

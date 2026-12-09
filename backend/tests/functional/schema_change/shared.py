@@ -126,26 +126,6 @@ def without_attribute(definition: dict[str, Any], name: str) -> dict[str, Any]:
     return with_attribute_property(definition, name, state="absent")
 
 
-def with_relationship(definition: dict[str, Any], /, **relationship: Any) -> dict[str, Any]:
-    """Return a copy of the definition of a kind with one more relationship."""
-    changed = deepcopy(definition)
-    changed.setdefault("relationships", []).append(relationship)
-    return changed
-
-
-def with_renamed_relationship(
-    definition: dict[str, Any], *, branch_name: str, name: str, new_name: str
-) -> dict[str, Any]:
-    """Return a copy of the definition of a kind with another name for one relationship, found by the ID that the schema of the branch gives it."""
-    stored = registry.schema.get(
-        name=f"{definition['namespace']}{definition['name']}", branch=branch_name, duplicate=False
-    )
-    changed = deepcopy(definition)
-    [relationship] = [relationship for relationship in changed["relationships"] if relationship["name"] == name]
-    relationship.update(id=stored.get_relationship(name=name).id, name=new_name)
-    return changed
-
-
 async def load_kinds(
     client: InfrahubClient, *nodes: dict[str, Any], branch_name: str, generics: Sequence[dict[str, Any]] = ()
 ) -> None:
@@ -160,24 +140,6 @@ def attribute_names(kind: str, *, branch_name: str | None = None) -> list[str]:
     """Return the attributes of a kind in the schema that the registry holds for a branch, the default branch when none is given."""
     schema = registry.schema.get(name=kind, branch=branch_name or registry.default_branch, duplicate=False)
     return sorted(schema.attribute_names)
-
-
-def relationship_names(kind: str, *, branch_name: str | None = None) -> list[str]:
-    """Return the relationships of a kind in the schema that the registry holds for a branch, the default branch when none is given."""
-    schema = registry.schema.get(name=kind, branch=branch_name or registry.default_branch, duplicate=False)
-    return sorted(schema.relationship_names)
-
-
-async def stored_relationship_identifiers(db: InfrahubDatabase, kind: str, name: str) -> list[str]:
-    """Return the identifier of each relationship of this name that the database stores for a kind on the default branch."""
-    schema = registry.schema.get(name=kind, branch=registry.default_branch, duplicate=False)
-    vertices = await NodeManager.query(
-        db=db,
-        schema="SchemaRelationship",
-        branch=registry.default_branch,
-        filters={"name__value": name, "node__name__value": schema.name, "node__namespace__value": schema.namespace},
-    )
-    return sorted(str(vertex.get_attribute("identifier").value) for vertex in vertices)
 
 
 async def stored_attribute_names(db: InfrahubDatabase, kind: str) -> list[str]:

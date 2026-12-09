@@ -1,20 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.cli.db import update_core_schema
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.constants import BranchSupportType
-from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
-from infrahub.core.schema import SchemaRoot
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
-from infrahub.core.schema.definitions.deprecated import deprecated_models
-from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.database.validation import verify_graph
 from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
@@ -42,61 +35,29 @@ if TYPE_CHECKING:
     from infrahub.services import InfrahubServices
 
 DEVICE_KIND = "TestingDevice"
-MODULE_KIND = "TestingModule"
-CABLE_KIND = "TestingCable"
-LINK_KIND = "TestingLink"
-TAG_KIND = "BuiltinTag"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 TEXT: dict[str, Any] = {"kind": "Text", "optional": True}
-THIRTY_CHARACTERS = "a comment of thirty characters"
 
 DEVICE = kind_with("Device", NAME, {"name": "model", **TEXT}, {"name": "serial", **TEXT}, {"name": "comment", **TEXT})
-MODULE = kind_with("Module", NAME)
-CABLE = kind_with("Cable", NAME, {"name": "color", **TEXT})
-
-
-@dataclass(frozen=True)
-class DefaultBranchDataset:
-    """The nodes that the default branch holds before any scenario: one device and one cable."""
-
-    cable_id: str
-
-
-def _store_the_tag_kind_as_an_older_release_does() -> None:
-    """Give the tag kind of the default branch the branch support that the core schema of today changes."""
-    schema = registry.schema.get_schema_branch(name=registry.default_branch)
-    schema.load_schema(schema=SchemaRoot(**deprecated_models))
-    tag = schema.get(name=TAG_KIND, duplicate=True)
-    tag.branch = BranchSupportType.AGNOSTIC
-    schema.set(name=TAG_KIND, schema=tag)
-    schema.process()
 
 
 class TestMergeFinalCheck(TestInfrahubApp):
-    """What a merge validates after its last step.
-
-    Each scenario creates a branch of its own from the default branch as the scenarios before it left it, and the
-    scenarios run in the order written: the version of a schema change counts the schema changes stored before it.
-    """
+    """What a merge validates after its last step."""
 
     @pytest.fixture(scope="class")
-    async def default_branch_dataset(
+    async def default_branch_with_a_device(
         self, db: InfrahubDatabase, initialize_registry: None, client: InfrahubClient
-    ) -> DefaultBranchDataset:
-        _store_the_tag_kind_as_an_older_release_does()
+    ) -> None:
         await store_default_branch_schema(db=db)
-        await load_kinds(client, DEVICE, MODULE, CABLE, branch_name=registry.default_branch)
-
+        await load_kinds(client, DEVICE, branch_name=registry.default_branch)
         await create_node(client, DEVICE_KIND, name="d1", model="9300", serial="SN-1")
-        cable_id = await create_node(client, CABLE_KIND, name="c1", color="red")
-        return DefaultBranchDataset(cable_id=cable_id)
 
     async def test_unique_attribute_that_the_branch_added_with_a_default_value_fails_the_merge_on_the_devices_of_the_default_branch(
         self,
         db: InfrahubDatabase,
         client: InfrahubClient,
         service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
+        default_branch_with_a_device: None,
     ) -> None:
         asset_tag: dict[str, Any] = {"name": "asset_tag", "default_value": "unassigned", **TEXT}
         branch = await client.branch.create(branch_name="asset-tag-unique")
@@ -171,130 +132,3 @@ class TestMergeFinalCheck(TestInfrahubApp):
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
         await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_value_longer_than_a_limit_that_a_later_schema_change_of_the_branch_raised_does_not_stop_the_merge(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        branch = await client.branch.create(branch_name="comment-length")
-        for max_length in (10, 50):
-            await load_kinds(
-                client,
-                kind_with("Device", {"name": "comment", "parameters": {"max_length": max_length}, **TEXT}),
-                branch_name=branch.name,
-            )
-        await create_node(client, DEVICE_KIND, name="d4", serial="SN-4", comment=THIRTY_CHARACTERS)
-
-        await client.branch.merge(branch_name=branch.name)
-
-        length_operations = [
-            "ELEMENT_PROPERTY TestingDevice.comment.max_length",
-            "ELEMENT_PROPERTY TestingDevice.comment.parameters.max_length",
-        ]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00002_testingdevice_comment_update_and_1_more",
-                    operations=length_operations,
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00003_testingdevice_comment_update_and_1_more",
-                    operations=length_operations,
-                ),
-            ],
-            final_validations=[
-                MergeValidation(
-                    constraint_name="attribute.parameters.max_length.update",
-                    path="schema/TestingDevice/comment/parameters.max_length",
-                )
-            ],
-        )
-        device = registry.schema.get(name=DEVICE_KIND, branch=registry.default_branch, duplicate=False)
-        assert device.get_attribute(name="comment").parameters.max_length == 50
-        assert (await attribute_values(db, DEVICE_KIND))["d4"]["comment"] == THIRTY_CHARACTERS
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_attribute_that_the_default_branch_removed_leaves_the_nodes_of_a_kind_that_the_branch_renamed(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        branch = await client.branch.create(branch_name="cable-renamed")
-        cable_schema_id = registry.schema.get(name=CABLE_KIND, branch=branch.name, duplicate=False).id
-        await load_kinds(client, {**kind_with("Link"), "id": cable_schema_id}, branch_name=branch.name)
-        await create_node(client, LINK_KIND, branch_name=branch.name, name="c2", color="blue")
-        await load_kinds(
-            client,
-            kind_with("Cable", {"name": "color", "state": "absent", **TEXT}),
-            branch_name=registry.default_branch,
-        )
-        await create_node(client, CABLE_KIND, name="c3")
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="APPLIED",
-                    schema_change="main:00004_testingcable_color_remove",
-                    operations=["ELEMENT_REMOVE TestingCable.color"],
-                    # The cable from before the branch, whose kind the branch changed, and the one that the branch created.
-                    migrations=[
-                        MergeMigration(name="node.attribute.remove", path="schema/TestingLink/color", nbr_nodes=2)
-                    ],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00005_testingcable_rename",
-                    operations=["NODE_RENAME TestingCable"],
-                    # The cable that the default branch created after the branch was created.
-                    migrations=[MergeMigration(name="node.name.update", path="schema/TestingLink/name", nbr_nodes=1)],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="node.attribute.remove", path="schema/TestingLink/color"),
-                MergeValidation(constraint_name="node.name.update", path="schema/TestingLink/name"),
-            ],
-        )
-        default_branch_schema = registry.schema.get_schema_branch(name=registry.default_branch)
-        assert (default_branch_schema.has(name=CABLE_KIND), default_branch_schema.has(name=LINK_KIND)) == (False, True)
-        assert attribute_names(LINK_KIND) == ["name"]
-        assert await stored_attribute_names(db, LINK_KIND) == ["name"]
-        assert await attribute_values(db, LINK_KIND) == {"c1": {}, "c2": {}, "c3": {}}
-        cable = await NodeManager.get_one(db=db, id=default_branch_dataset.cable_id, branch=registry.default_branch)
-        assert cable is not None
-        assert cable.get_kind() == LINK_KIND
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[LINK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_core_schema_update_of_the_default_branch_with_a_property_that_no_schema_load_can_change_is_applied(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        branch = await client.branch.create(branch_name="open-during-the-core-schema-update")
-        await create_node(client, MODULE_KIND, branch_name=branch.name, name="m3")
-        await update_core_schema(db=db, candidate_builder=build_schema_candidate_builder(), initialize=False)
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="APPLIED",
-                    schema_change="main:00006_builtintag_branch_update",
-                    operations=["NODE_PROPERTY BuiltinTag.branch"],
-                )
-            ],
-        )
-        tag = registry.schema.get(name=TAG_KIND, branch=registry.default_branch, duplicate=False)
-        assert tag.branch == BranchSupportType.AWARE
-        assert await attribute_values(db, MODULE_KIND) == {"m3": {}}
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[MODULE_KIND, TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

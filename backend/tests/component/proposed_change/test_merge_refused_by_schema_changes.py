@@ -18,7 +18,11 @@ from infrahub.core.node import Node
 from infrahub.core.protocols import CoreProposedChange, CoreSchemaCheck
 from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
-from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
+from infrahub.core.schema_change.enums import (
+    SchemaChangeApplicationStatus,
+    SchemaChangeStepStatus,
+    SchemaChangeValidationResult,
+)
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.database.validation import verify_graph
 from infrahub.proposed_change.constants import ProposedChangeState
@@ -27,7 +31,10 @@ from tests.component.core.merge.helpers import (
     WIDGET_COLOR,
     WIDGET_KIND,
     WIDGET_NAME,
+    FinalValidation,
     components_of_a_merge,
+    latest_merge_application,
+    read_final_validations,
 )
 from tests.component.core.merge.memory_kinds_schema_reader import stored_schema_with_memory_kinds
 from tests.component.core.schema_change.helpers import load_schema_file
@@ -41,13 +48,16 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
-USER_ID = "4d0c7e2a-6b19-4f3e-8a52-c1d9e7f30b64"
 BRANCH_WITH_A_SHORTER_NAME = "widget-shorter-name"
 BRANCH_WITH_A_DUPLICATE = "widget-duplicate"
 BRANCH_WITH_A_COLOR = "widget-color"
+BRANCH_WITH_A_RAISED_LIMIT = "widget-raised-limit"
 NAME_CREATED_ON_BOTH_BRANCHES = "gear"
 NAME_LONGER_THAN_THE_BRANCH_ALLOWS = "cog-with-a-long-name"
+NAME_OF_THIRTY_CHARACTERS = "a widget name of 30 characters"
 MAX_LENGTH_OF_THE_BRANCH = 8
+FIRST_MAX_LENGTH_OF_THE_RAISED_LIMIT = 10
+LAST_MAX_LENGTH_OF_THE_RAISED_LIMIT = 50
 ATTRIBUTE_ADD_MIGRATION_QUERY = "migration_node_attribute_add_01"
 DATABASE_MESSAGE = (
     f"Neo.DatabaseError.Statement.ExecutionFailed: could not write the value '{NAME_LONGER_THAN_THE_BRANCH_ALLOWS}'"
@@ -87,7 +97,7 @@ async def _read_validator_result(db: InfrahubDatabase, proposed_change_id: str) 
 
 @dataclass(frozen=True)
 class MergeAttempt:
-    """One merge of a proposed change that did not merge its branch."""
+    """One merge of a proposed change."""
 
     proposed_change_id: str
     proposed_change_state_before: str
@@ -120,6 +130,13 @@ async def _create_widget(db: InfrahubDatabase, branch: Branch, name: str) -> Nod
     return widget
 
 
+async def _create_account(db: InfrahubDatabase) -> str:
+    account = await Node.init(db=db, schema=InfrahubKind.ACCOUNT)
+    await account.new(db=db, name="merger", account_type="User", password="MergerPassword123")
+    await account.save(db=db)
+    return account.id
+
+
 async def _create_merging_proposed_change_with_a_passing_schema_check(
     db: InfrahubDatabase, default_branch: Branch, source_branch: str
 ) -> str:
@@ -146,6 +163,7 @@ async def _merge_proposed_change(
     database_of_the_merge: InfrahubDatabase,
     default_branch: Branch,
     proposed_change_id: str,
+    account_id: str,
     dependency_provider: Provider,
 ) -> MergeAttempt:
     """Run the merge of a proposed change with the components of a merge.
@@ -166,7 +184,7 @@ async def _merge_proposed_change(
                 proposed_change_id=proposed_change_id,
                 proposed_change_name=proposed_change.name.value,
                 context=InfrahubContext.init(
-                    branch=default_branch, account=AccountSession(account_id=USER_ID, auth_type=AuthType.NONE)
+                    branch=default_branch, account=AccountSession(account_id=account_id, auth_type=AuthType.NONE)
                 ),
                 return_state=True,
             )
@@ -185,10 +203,19 @@ async def _proposed_change_state(db: InfrahubDatabase, proposed_change_id: str) 
     return proposed_change.state.value.value
 
 
-class TestMergeOfAProposedChangeThatDoesNotMerge:
+class TestMergeOfAProposedChangeWithSchemaChanges:
+    """The merges of proposed changes whose Schema Integrity validator passed.
+
+    The last test merges its branch, so it runs after the tests whose merges leave the default branch as it was.
+    """
+
     @pytest.fixture(scope="class")
     def dependency_provider(self) -> Provider:
         return provider
+
+    @pytest.fixture(scope="class")
+    async def account_id(self, db: InfrahubDatabase, register_core_models_schema_scope_class: SchemaBranch) -> str:
+        return await _create_account(db=db)
 
     @pytest.fixture(scope="class")
     async def widget_branches(
@@ -232,31 +259,33 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
 
     @pytest.fixture(scope="class")
     async def merge_refused_by_a_schema_change(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, dependency_provider: Provider
+        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
     ) -> MergeAttempt:
         return await _merge_proposed_change(
             db=db,
             database_of_the_merge=db,
             default_branch=widget_branches.default_branch,
             proposed_change_id=widget_branches.proposed_change_ids[BRANCH_WITH_A_SHORTER_NAME],
+            account_id=account_id,
             dependency_provider=dependency_provider,
         )
 
     @pytest.fixture(scope="class")
     async def merge_refused_by_a_constraint_of_the_data(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, dependency_provider: Provider
+        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
     ) -> MergeAttempt:
         return await _merge_proposed_change(
             db=db,
             database_of_the_merge=db,
             default_branch=widget_branches.default_branch,
             proposed_change_id=widget_branches.proposed_change_ids[BRANCH_WITH_A_DUPLICATE],
+            account_id=account_id,
             dependency_provider=dependency_provider,
         )
 
     @pytest.fixture(scope="class")
     async def merge_that_fails_in_a_migration(
-        self, db: InfrahubDatabase, widget_branches: WidgetBranches, dependency_provider: Provider
+        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
     ) -> MergeAttempt:
         return await _merge_proposed_change(
             db=db,
@@ -265,6 +294,29 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
             ),
             default_branch=widget_branches.default_branch,
             proposed_change_id=widget_branches.proposed_change_ids[BRANCH_WITH_A_COLOR],
+            account_id=account_id,
+            dependency_provider=dependency_provider,
+        )
+
+    @pytest.fixture(scope="class")
+    async def merge_of_a_limit_that_a_later_schema_change_raises(
+        self, db: InfrahubDatabase, widget_branches: WidgetBranches, account_id: str, dependency_provider: Provider
+    ) -> MergeAttempt:
+        default_branch = widget_branches.default_branch
+        branch = await create_branch(branch_name=BRANCH_WITH_A_RAISED_LIMIT, db=db)
+        for max_length in (FIRST_MAX_LENGTH_OF_THE_RAISED_LIMIT, LAST_MAX_LENGTH_OF_THE_RAISED_LIMIT):
+            await load_schema_file(
+                db=db, branch=branch, schema_file=widget_file([{**WIDGET_NAME, "max_length": max_length}])
+            )
+        await _create_widget(db=db, branch=default_branch, name=NAME_OF_THIRTY_CHARACTERS)
+        return await _merge_proposed_change(
+            db=db,
+            database_of_the_merge=db,
+            default_branch=default_branch,
+            proposed_change_id=await _create_merging_proposed_change_with_a_passing_schema_check(
+                db=db, default_branch=default_branch, source_branch=BRANCH_WITH_A_RAISED_LIMIT
+            ),
+            account_id=account_id,
             dependency_provider=dependency_provider,
         )
 
@@ -401,3 +453,36 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
         )
         assert [attribute.name for attribute in widget.attributes if not attribute.inherited] == ["name"]
         await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
+
+    async def test_value_longer_than_a_limit_that_a_later_schema_change_raises_does_not_stop_the_merge(
+        self,
+        db: InfrahubDatabase,
+        widget_branches: WidgetBranches,
+        merge_of_a_limit_that_a_later_schema_change_raises: MergeAttempt,
+    ) -> None:
+        attempt = merge_of_a_limit_that_a_later_schema_change_raises
+
+        assert attempt.state.is_completed()
+        assert await _proposed_change_state(db=db, proposed_change_id=attempt.proposed_change_id) == "merged"
+        application = await latest_merge_application(db=db, branch_name=BRANCH_WITH_A_RAISED_LIMIT)
+        assert application.application.status is SchemaChangeApplicationStatus.APPLIED
+        assert [step.status for step in application.steps] == [SchemaChangeStepStatus.APPLIED] * 2
+        assert await read_final_validations(db=db, branch_name=BRANCH_WITH_A_RAISED_LIMIT) == [
+            FinalValidation(
+                constraint_name="attribute.parameters.max_length.update",
+                path="schema/TestingWidget/name/parameters.max_length",
+                result=SchemaChangeValidationResult.PASSED,
+            )
+        ]
+        assert (await Branch.get_by_name(db=db, name=BRANCH_WITH_A_RAISED_LIMIT)).status is BranchStatus.MERGED
+        widget = registry.schema.get_node_schema(
+            name=WIDGET_KIND, branch=widget_branches.default_branch, duplicate=False
+        )
+        assert widget.get_attribute(name="name").max_length == LAST_MAX_LENGTH_OF_THE_RAISED_LIMIT
+        widgets = await NodeManager.query(db=db, schema=WIDGET_KIND, branch=widget_branches.default_branch)
+        assert {node.get_attribute("name").value for node in widgets} == {
+            NAME_OF_THIRTY_CHARACTERS,
+            NAME_LONGER_THAN_THE_BRANCH_ALLOWS,
+            NAME_CREATED_ON_BOTH_BRANCHES,
+            "sprocket",
+        }
