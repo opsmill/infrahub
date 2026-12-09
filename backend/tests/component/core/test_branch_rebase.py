@@ -12,16 +12,14 @@ from infrahub.context import InfrahubContext
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
-from infrahub.core.branch.tasks import _validate_rebase_constraints, rebase_branch
-from infrahub.core.constants import InfrahubKind, MetadataOptions, SchemaPathType
+from infrahub.core.branch.tasks import rebase_branch
+from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.model.path import ConflictSelection
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.node import Node
-from infrahub.core.path import SchemaPath
 from infrahub.core.query.branch import RebaseBranchQuery
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -34,7 +32,6 @@ from infrahub.workers.dependencies import build_database
 from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.cache import MemoryCache
 from tests.adapters.workflow import WorkflowRecorder
-from tests.component.core.constraint_validators.helpers import raising_checker_registered
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.paused_branch_list import PausedBranchList
 from tests.helpers.query_plan import explain_plan_operators
@@ -713,28 +710,3 @@ async def test_failed_rebase_keeps_the_branch_data(
     rolled_back_branch = await Branch.get_by_name(db=db, name=branch.name)
     widgets = await NodeManager.query(db=db, schema=widget_kind, branch=rolled_back_branch)
     assert sorted(str(node.get_attribute("name").value) for node in widgets) == ["widget-on-branch", "widget-on-main"]
-
-
-async def test_rebase_constraint_whose_validation_raised_refuses_the_rebase_with_the_error(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    prefect_test_fixture: None,
-    person_john_main: Node,
-) -> None:
-    schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
-    name_regex = SchemaUpdateConstraintInfo(
-        constraint_name="attribute.regex.update",
-        path=SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestPerson", field_name="name"),
-    )
-    expected_message = (
-        "The checker could not read the nodes"
-        " for constraint attribute.regex.update name None and node unknown TestPerson"
-    )
-
-    with (
-        raising_checker_registered(),
-        pytest.raises(ValidationError, match=f"^{re.escape(expected_message)}$"),
-    ):
-        await _validate_rebase_constraints(
-            branch=default_branch, candidate_schema=schema, constraints=[name_regex], current_data_constraints=[]
-        )

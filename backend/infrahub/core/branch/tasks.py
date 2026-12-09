@@ -252,6 +252,13 @@ async def _validate_rebase_constraints(
                     )
                 )
             )
+    error_messages = _rebase_constraint_error_messages(responses=responses)
+    if error_messages:
+        raise ValidationError(",\n".join(error_messages))
+
+
+def _rebase_constraint_error_messages(responses: Sequence[SchemaValidatorPathResponseData]) -> list[str]:
+    """Return one message for each validation that raised and for each node that violates a constraint."""
     error_messages: list[str] = []
     for response in responses:
         path = response.schema_path
@@ -264,8 +271,7 @@ async def _validate_rebase_constraints(
             f"{violation.message} for {constraint} and node {violation.node_id} {violation.node_kind}"
             for violation in response.violations
         )
-    if error_messages:
-        raise ValidationError(",\n".join(error_messages))
+    return error_messages
 
 
 @flow(name="branch-rebase", flow_run_name="Rebase branch {branch}")
