@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from infrahub.api.schema import build_candidate_from_schemas
 from infrahub.core import registry
@@ -26,6 +26,28 @@ def build_direct_coordinator(db: InfrahubDatabase) -> SchemaUpdateCoordinator:
         rollbacker=GraphRollbacker(db=db),
         migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
     )
+
+
+SCHEMA_FILE_VERSION = "1.0"
+
+
+def build_schema_file(schema_root: SchemaRoot) -> dict[str, Any]:
+    """Return the schema root as the file that a schema load submits."""
+    schema_root.version = SCHEMA_FILE_VERSION
+    return schema_root.model_dump(exclude_unset=True)
+
+
+def widget_file(attributes: list[dict[str, Any]], description: str | None = None) -> dict[str, Any]:
+    """Return a schema file that holds the widget kind with these attributes."""
+    widget: dict[str, Any] = {
+        "name": "Widget",
+        "namespace": "Testing",
+        "include_in_menu": False,
+        "attributes": attributes,
+    }
+    if description is not None:
+        widget["description"] = description
+    return {"version": SCHEMA_FILE_VERSION, "nodes": [widget]}
 
 
 async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: SchemaRoot) -> None:

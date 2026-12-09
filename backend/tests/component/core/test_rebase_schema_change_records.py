@@ -36,7 +36,7 @@ from infrahub.workers.dependencies import build_database
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema_change import read_branch_schema_change_records
-from tests.helpers.schema_load import store_default_branch_schema
+from tests.helpers.schema_load import store_default_branch_schema, widget_file
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -59,13 +59,6 @@ FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
 WEIGHT: dict[str, Any] = {"name": "weight", "kind": "Number", "optional": True}
 
 OperationTarget = tuple[SchemaOperationType, str, SchemaOperationSection | None, str | None, str | None]
-
-
-def _widget_file(attributes: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "version": "1.0",
-        "nodes": [{"name": "Widget", "namespace": "Testing", "include_in_menu": False, "attributes": attributes}],
-    }
 
 
 def _with_id(branch: Branch, attribute: dict[str, Any], **changes: str) -> dict[str, Any]:
@@ -99,7 +92,7 @@ async def _rename(db: InfrahubDatabase, branch: Branch, name: str, new_name: str
         if not attribute.inherited
     ]
     assert name in widget.attribute_names
-    await load_schema_file(db=db, branch=branch, schema_file=_widget_file(attributes))
+    await load_schema_file(db=db, branch=branch, schema_file=widget_file(attributes))
 
 
 async def _set_older_graph_version(db: InfrahubDatabase, branch: Branch) -> None:
@@ -165,7 +158,7 @@ async def default_branch_schema(
     default_branch = default_branch_scope_class
     await store_default_branch_schema(db=db, default_branch=default_branch)
 
-    await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([NAME, COLOR, FINISH]))
+    await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR, FINISH]))
     [schema_change] = await _applied_schema_changes(db=db, branch=default_branch)
     assert schema_change.version == 1
     return DefaultBranchSchema(branch=default_branch, schema_change_id=schema_change.schema_change_id)
@@ -207,7 +200,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         await load_schema_file(
             db=db,
             branch=branch,
-            schema_file=_widget_file(
+            schema_file=widget_file(
                 [_with_id(branch, NAME), _with_id(branch, COLOR), _with_id(branch, FINISH), WEIGHT]
             ),
         )
@@ -257,7 +250,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         await load_schema_file(
             db=db,
             branch=branch,
-            schema_file=_widget_file(
+            schema_file=widget_file(
                 [
                     _with_id(branch, NAME),
                     _with_id(branch, {**COLOR, "name": "paint"}, kind="TextArea"),
@@ -372,7 +365,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         await load_schema_file(
             db=db,
             branch=rebased,
-            schema_file=_widget_file(
+            schema_file=widget_file(
                 [_with_id(rebased, NAME), _with_id(rebased, COLOR), _with_id(rebased, FINISH), WEIGHT]
             ),
         )

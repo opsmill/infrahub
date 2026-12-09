@@ -20,6 +20,7 @@ from infrahub.database.validation import verify_graph
 from tests.helpers.schema import RACK_SCHEMA
 from tests.helpers.schema.rack import CARD, POWER_SLOT, RACK
 from tests.helpers.schema.tag import TAG
+from tests.helpers.schema_load import build_schema_file
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
 
-SCHEMA_FILE_VERSION = "1.0"
 RACK_KIND = "TestingRack"
 POWER_SLOT_KIND = "TestingPowerSlot"
 CARD_KIND = "TestingCard"
@@ -50,13 +50,8 @@ class DefaultBranchDataset:
     tag_id: str
 
 
-def _schema_file(schema_root: SchemaRoot) -> dict[str, Any]:
-    schema_root.version = SCHEMA_FILE_VERSION
-    return schema_root.model_dump(exclude_unset=True)
-
-
 def _rack_schema_file() -> dict[str, Any]:
-    return _schema_file(RACK_SCHEMA.duplicate())
+    return build_schema_file(RACK_SCHEMA.duplicate())
 
 
 async def _rename_attribute(
@@ -72,7 +67,7 @@ async def _rename_attribute(
     stored = registry.schema.get_node_schema(name=definition.kind, branch=branch_name, duplicate=False)
     attribute.id = stored.get_attribute(name=name).id
     attribute.name = new_name
-    response = await client.schema.load(schemas=[_schema_file(SchemaRoot(nodes=[definition]))], branch=branch_name)
+    response = await client.schema.load(schemas=[build_schema_file(SchemaRoot(nodes=[definition]))], branch=branch_name)
     assert response.errors == {}
 
 
@@ -85,7 +80,7 @@ async def _rename_kind(client: InfrahubClient, *, branch_name: str, definition: 
     """
     definition.id = registry.schema.get_node_schema(name=definition.kind, branch=branch_name, duplicate=False).id
     definition.name = new_name
-    response = await client.schema.load(schemas=[_schema_file(SchemaRoot(nodes=[definition]))], branch=branch_name)
+    response = await client.schema.load(schemas=[build_schema_file(SchemaRoot(nodes=[definition]))], branch=branch_name)
     assert response.errors == {}
 
 
@@ -100,7 +95,7 @@ async def _add_optional_relationship(
         ],
     )
     response = await client.schema.load(
-        schemas=[_schema_file(SchemaRoot(extensions=SchemaExtension(nodes=[extension])))], branch=branch_name
+        schemas=[build_schema_file(SchemaRoot(extensions=SchemaExtension(nodes=[extension])))], branch=branch_name
     )
     assert response.errors == {}
 

@@ -79,7 +79,7 @@ from tests.helpers.merge_application_doubles import (
     RecordingMergeApplicationStore,
 )
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
-from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema
+from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema, widget_file
 
 from .helpers import (
     FixedMergeSchemaStepApplier,
@@ -1396,13 +1396,6 @@ WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 
 
-def _widget_file(attributes: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "version": "1.0",
-        "nodes": [{"name": "Widget", "namespace": "Testing", "include_in_menu": False, "attributes": attributes}],
-    }
-
-
 @dataclass(frozen=True)
 class MergedSchemaChange:
     """A merge, run with the components that a merge is built with, of a branch that added the color of the widget."""
@@ -1434,13 +1427,13 @@ class TestMergeOfABranchWithASchemaChange:
     ) -> MergedSchemaChange:
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
-        await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([WIDGET_NAME]))
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([WIDGET_NAME]))
         widget_of_the_default_branch = await Node.init(db=db, schema=WIDGET_KIND, branch=default_branch)
         await widget_of_the_default_branch.new(db=db, name="sprocket")
         await widget_of_the_default_branch.save(db=db)
 
         branch = await create_branch(branch_name="widget-color", db=db)
-        await load_schema_file(db=db, branch=branch, schema_file=_widget_file([WIDGET_NAME, WIDGET_COLOR]))
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([WIDGET_NAME, WIDGET_COLOR]))
         widget_of_the_branch = await Node.init(db=db, schema=WIDGET_KIND, branch=branch)
         await widget_of_the_branch.new(db=db, name="gear", color="teal")
         await widget_of_the_branch.save(db=db)

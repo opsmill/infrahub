@@ -14,10 +14,10 @@ from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.schema_load import store_default_branch_schema
+from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.node_creation import create_and_save
 
-from .helpers import WIDGET_KIND, WIDGET_NAME, merge_with_the_components_of_a_merge, widget_file
+from .helpers import WIDGET_KIND, WIDGET_NAME, merge_with_the_components_of_a_merge
 
 if TYPE_CHECKING:
     from fast_depends import Provider

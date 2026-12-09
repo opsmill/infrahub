@@ -43,7 +43,7 @@ from tests.component.core.migrations.schema.metadata_helpers import EdgeFingerpr
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.schema_load import store_default_branch_schema
+from tests.helpers.schema_load import store_default_branch_schema, widget_file
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
@@ -235,18 +235,6 @@ async def roll_back_completed_merge(*, db: InfrahubDatabase, default_branch: Bra
         ats=[merge.merge_at, *merge.step_timestamps],
         scope=RollbackScope.SINCE_TIMESTAMP,
     )
-
-
-def widget_file(attributes: list[dict[str, Any]], description: str | None = None) -> dict[str, Any]:
-    widget: dict[str, Any] = {
-        "name": "Widget",
-        "namespace": "Testing",
-        "include_in_menu": False,
-        "attributes": attributes,
-    }
-    if description is not None:
-        widget["description"] = description
-    return {"version": "1.0", "nodes": [widget]}
 
 
 class FailurePoint:

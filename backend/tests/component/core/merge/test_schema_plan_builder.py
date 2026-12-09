@@ -36,7 +36,7 @@ from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.schema_change.helpers import load_schema_file, set_schema_change_status
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
-from tests.helpers.schema_load import store_default_branch_schema
+from tests.helpers.schema_load import store_default_branch_schema, widget_file
 
 from .helpers import CountingStoredSchemaReader, SchemaDatabaseLoad
 
@@ -60,13 +60,6 @@ WEIGHT: dict[str, Any] = {"name": "weight", "kind": "Number", "optional": True}
 SERIAL: dict[str, Any] = {"name": "serial", "kind": "Text", "optional": True}
 
 OperationSummary = tuple[SchemaOperationType, str, SchemaOperationSection | None, str | None, str | None, object]
-
-
-def _widget_file(attributes: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "version": "1.0",
-        "nodes": [{"name": "Widget", "namespace": "Testing", "include_in_menu": False, "attributes": attributes}],
-    }
 
 
 @dataclass(frozen=True)
@@ -162,7 +155,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
         """Store the whole schema of the default branch in the database, then load the widget kind as its first schema change."""
         default_branch = default_branch_scope_class
         await store_default_branch_schema(db=db, default_branch=default_branch)
-        await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([NAME, COLOR, FINISH]))
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([NAME, COLOR, FINISH]))
         return default_branch
 
     @pytest.fixture(scope="class")
@@ -175,14 +168,14 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
         branch = await create_branch(db=db, branch_name="widgets-with-serial")
 
         await load_schema_file(
-            db=db, branch=default_branch, schema_file=_widget_file([WEIGHT, {**FINISH, "label": "Surface"}])
+            db=db, branch=default_branch, schema_file=widget_file([WEIGHT, {**FINISH, "label": "Surface"}])
         )
-        await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([{**NAME, "label": "Title"}]))
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([{**NAME, "label": "Title"}]))
         await _stage_latest_schema_change(db=db, branch=default_branch)
 
-        await load_schema_file(db=db, branch=branch, schema_file=_widget_file([{**FINISH, "label": "Coating"}]))
-        await load_schema_file(db=db, branch=branch, schema_file=_widget_file([SERIAL]))
-        await load_schema_file(db=db, branch=branch, schema_file=_widget_file([{**COLOR, "label": "Hue"}]))
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([{**FINISH, "label": "Coating"}]))
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([SERIAL]))
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([{**COLOR, "label": "Hue"}]))
         await _stage_latest_schema_change(db=db, branch=branch)
 
         component_registry = get_component_registry()
@@ -317,7 +310,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
     ) -> None:
         default_branch = both_sides_changed.default_branch
         branch = await create_branch(db=db, branch_name="widgets-with-a-staged-change")
-        await load_schema_file(db=db, branch=branch, schema_file=_widget_file([{**COLOR, "label": "Shade"}]))
+        await load_schema_file(db=db, branch=branch, schema_file=widget_file([{**COLOR, "label": "Shade"}]))
         await _stage_latest_schema_change(db=db, branch=branch)
 
         diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)

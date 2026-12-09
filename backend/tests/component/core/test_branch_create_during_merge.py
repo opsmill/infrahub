@@ -47,6 +47,7 @@ from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.lock import wait_until_waiting
 from tests.helpers.merge_application_doubles import FixedMergeSchemaChangeReader
+from tests.helpers.schema_load import widget_file
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
@@ -72,13 +73,6 @@ WAIT_TIMEOUT_SECONDS = 30
 WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 WIDGET_FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
-
-
-def _widget_file(attributes: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "version": "1.0",
-        "nodes": [{"name": "Widget", "namespace": "Testing", "include_in_menu": False, "attributes": attributes}],
-    }
 
 
 @dataclass(frozen=True)
@@ -488,13 +482,13 @@ class TestWriteProtectionOfAMergeStart:
         register_core_models_schema_scope_class: SchemaBranch,
     ) -> BranchesBeforeAMerge:
         default_branch = default_branch_scope_class
-        await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([WIDGET_NAME]))
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([WIDGET_NAME]))
         behind_the_default_branch = await create_branch(branch_name="behind-the-default-branch", db=db)
-        await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([WIDGET_NAME, WIDGET_FINISH]))
+        await load_schema_file(db=db, branch=default_branch, schema_file=widget_file([WIDGET_NAME, WIDGET_FINISH]))
         unchanged = await create_branch(branch_name="unchanged", db=db)
         changed = await create_branch(branch_name="changed", db=db)
         await load_schema_file(
-            db=db, branch=changed, schema_file=_widget_file([WIDGET_NAME, WIDGET_FINISH, WIDGET_COLOR])
+            db=db, branch=changed, schema_file=widget_file([WIDGET_NAME, WIDGET_FINISH, WIDGET_COLOR])
         )
         return BranchesBeforeAMerge(
             default_branch=default_branch,

@@ -28,11 +28,11 @@ from tests.component.core.merge.helpers import (
     WIDGET_KIND,
     WIDGET_NAME,
     components_of_a_merge,
-    widget_file,
 )
 from tests.component.core.merge.memory_kinds_schema_reader import stored_schema_with_memory_kinds
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_query_failer import DatabaseErrorQueryInfrahubDatabase
+from tests.helpers.schema_load import widget_file
 
 if TYPE_CHECKING:
     from fast_depends import Provider

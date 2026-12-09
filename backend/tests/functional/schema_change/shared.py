@@ -23,6 +23,7 @@ from infrahub.core.schema_change.factory import build_schema_change_history_read
 from tests.helpers.schema import RACK_SCHEMA
 from tests.helpers.schema.rack import CARD, SLOT
 from tests.helpers.schema_change import ApplicationWithMigrations, read_applications_with_migrations
+from tests.helpers.schema_load import SCHEMA_FILE_VERSION, build_schema_file
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:
@@ -35,7 +36,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 SCHEMA_CHANGE_BRANCH = "schema-change-history"
-SCHEMA_FILE_VERSION = "1.0"
 
 RACK_KIND = "TestingRack"
 SLOT_KIND = "TestingSlot"
@@ -432,31 +432,26 @@ async def read_merge_application(
     )
 
 
-def _schema_file(schema_root: SchemaRoot) -> dict[str, Any]:
-    schema_root.version = SCHEMA_FILE_VERSION
-    return schema_root.model_dump(exclude_unset=True)
-
-
 class TestSchemaChangeBase(TestInfrahubApp):
     """Loads the rack schema on main, creates two power slots with a card each in a rack, then creates a branch."""
 
     @pytest.fixture(scope="class")
     def schema_base(self) -> dict[str, Any]:
-        return _schema_file(RACK_SCHEMA.duplicate())
+        return build_schema_file(RACK_SCHEMA.duplicate())
 
     @pytest.fixture(scope="class")
     def schema_card_serial(self) -> dict[str, Any]:
         """Add an optional attribute to the card."""
         card = CARD.duplicate()
         card.attributes.append(AttributeSchema(name=SERIAL_ATTRIBUTE, kind="Text", optional=True))
-        return _schema_file(SchemaRoot(nodes=[card]))
+        return build_schema_file(SchemaRoot(nodes=[card]))
 
     @pytest.fixture(scope="class")
     def schema_card_serial_label(self) -> dict[str, Any]:
         """Change only the label of the attribute that the file before added."""
         card = CARD.duplicate()
         card.attributes.append(AttributeSchema(name=SERIAL_ATTRIBUTE, kind="Text", optional=True, label=SERIAL_LABEL))
-        return _schema_file(SchemaRoot(nodes=[card]))
+        return build_schema_file(SchemaRoot(nodes=[card]))
 
     @pytest.fixture(scope="class")
     def schema_card_unique_name(self) -> dict[str, Any]:
@@ -464,7 +459,7 @@ class TestSchemaChangeBase(TestInfrahubApp):
         card = CARD.duplicate()
         card.get_attribute(name="name").unique = True
         card.attributes.append(AttributeSchema(name=SERIAL_ATTRIBUTE, kind="Text", optional=True, label=SERIAL_LABEL))
-        return _schema_file(SchemaRoot(nodes=[card]))
+        return build_schema_file(SchemaRoot(nodes=[card]))
 
     @pytest.fixture(scope="class")
     def schema_card_unique_serial(self) -> dict[str, Any]:
@@ -473,21 +468,21 @@ class TestSchemaChangeBase(TestInfrahubApp):
         card.attributes.append(
             AttributeSchema(name=SERIAL_ATTRIBUTE, kind="Text", optional=True, label=SERIAL_LABEL, unique=True)
         )
-        return _schema_file(SchemaRoot(nodes=[card]))
+        return build_schema_file(SchemaRoot(nodes=[card]))
 
     @pytest.fixture(scope="class")
     def schema_card_invalid_human_friendly_id(self) -> dict[str, Any]:
         card = CARD.duplicate()
         card.human_friendly_id = [INVALID_HUMAN_FRIENDLY_ID]
         card.attributes.append(AttributeSchema(name=SERIAL_ATTRIBUTE, kind="Text", optional=True, label=SERIAL_LABEL))
-        return _schema_file(SchemaRoot(nodes=[card]))
+        return build_schema_file(SchemaRoot(nodes=[card]))
 
     @pytest.fixture(scope="class")
     def schema_slot_position(self) -> dict[str, Any]:
         """Add an optional attribute to the generic that the power slot inherits."""
         slot = SLOT.duplicate()
         slot.attributes.append(AttributeSchema(name=POSITION_ATTRIBUTE, kind="Number", optional=True))
-        return _schema_file(SchemaRoot(generics=[slot]))
+        return build_schema_file(SchemaRoot(generics=[slot]))
 
     @pytest.fixture(scope="class")
     def schema_slot_height(self) -> dict[str, Any]:
@@ -495,7 +490,7 @@ class TestSchemaChangeBase(TestInfrahubApp):
         slot = SLOT.duplicate()
         slot.attributes.append(AttributeSchema(name=POSITION_ATTRIBUTE, kind="Number", optional=True))
         slot.attributes.append(AttributeSchema(name=HEIGHT_ATTRIBUTE, kind="Number", optional=True))
-        return _schema_file(SchemaRoot(generics=[slot]))
+        return build_schema_file(SchemaRoot(generics=[slot]))
 
     @pytest.fixture(scope="class")
     async def schema_change_dataset(

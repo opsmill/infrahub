@@ -8,6 +8,7 @@ import pytest
 from infrahub_sdk.protocols import CoreProposedChange as SdkCoreProposedChange
 from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
 from tests.helpers.schema.tag import TAG
+from tests.helpers.schema_load import build_schema_file
 from tests.helpers.test_app import TestInfrahubApp
 
 from infrahub.core.manager import NodeManager
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
 
     from infrahub.database import InfrahubDatabase
 
-SCHEMA_FILE_VERSION = "1.0"
 TAG_KIND = "TestingTag"
 BRANCH_NAME = "tag-asset-tag"
 BRANCH_WITH_TAGS = "tags-created"
@@ -47,12 +47,7 @@ def _tag_file_with_an_asset_tag(branch_name: str) -> dict[str, Any]:
     tag = TAG.duplicate()
     tag.id = registry.schema.get_node_schema(name=TAG_KIND, branch=branch_name, duplicate=False).id
     tag.attributes.append(AttributeSchema(name="asset_tag", kind="Text", optional=True))
-    return _schema_file(schema_root=SchemaRoot(nodes=[tag]))
-
-
-def _schema_file(schema_root: SchemaRoot) -> dict[str, Any]:
-    schema_root.version = SCHEMA_FILE_VERSION
-    return schema_root.model_dump(exclude_unset=True)
+    return build_schema_file(schema_root=SchemaRoot(nodes=[tag]))
 
 
 async def _wait_for_the_schema_check(db: InfrahubDatabase, proposed_change_id: str) -> SchemaCheckResult:
@@ -96,7 +91,9 @@ class TestSchemaIntegrityWithTheSameAttributeAddedOnBothBranches(TestInfrahubApp
     async def branch_with_the_attribute_of_the_default_branch(
         self, initialize_registry: None, client: InfrahubClient
     ) -> str:
-        response = await client.schema.load(schemas=[_schema_file(schema_root=SchemaRoot(nodes=[TAG.duplicate()]))])
+        response = await client.schema.load(
+            schemas=[build_schema_file(schema_root=SchemaRoot(nodes=[TAG.duplicate()]))]
+        )
         assert response.errors == {}
         branch = await client.branch.create(branch_name=BRANCH_NAME)
 
@@ -142,7 +139,9 @@ class TestSchemaIntegrityWithAnAttributeThatTheDefaultBranchAddsWithADefaultValu
     async def branch_with_tags_that_lack_the_attribute_of_the_default_branch(
         self, initialize_registry: None, client: InfrahubClient
     ) -> str:
-        response = await client.schema.load(schemas=[_schema_file(schema_root=SchemaRoot(nodes=[TAG.duplicate()]))])
+        response = await client.schema.load(
+            schemas=[build_schema_file(schema_root=SchemaRoot(nodes=[TAG.duplicate()]))]
+        )
         assert response.errors == {}
         tag = await client.create(kind=TAG_KIND, name="tag-of-the-default-branch")
         await tag.save()
@@ -158,7 +157,7 @@ class TestSchemaIntegrityWithAnAttributeThatTheDefaultBranchAddsWithADefaultValu
         tag_schema.attributes.append(
             AttributeSchema(name="asset_tag", kind="Text", optional=True, default_value="unassigned")
         )
-        response = await client.schema.load(schemas=[_schema_file(schema_root=SchemaRoot(nodes=[tag_schema]))])
+        response = await client.schema.load(schemas=[build_schema_file(schema_root=SchemaRoot(nodes=[tag_schema]))])
         assert response.errors == {}
         return branch.name
 
