@@ -1,6 +1,6 @@
 # Implementation Plan: License agreement hook, Community side
 
-**Spec**: [spec.md](spec.md) · **Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) · **Branch**: `ds-licensing-8-polish` (draft #10872, base `develop`)
+**Spec**: [spec.md](spec.md) · **Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) · **Branch**: `ds-licensing-8-polish` (#10872, base `develop`)
 
 ## Summary
 

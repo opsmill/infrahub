@@ -32,7 +32,8 @@ A status the API cannot show raises `ValueError` while the service builds it, so
 
 Only a replacing service reports `valid` or `invalid`; Community reports `not_required`, and `unknown`
 when the service fails. The model does not check who built it, because a replacing service builds it
-with the same constructor. The UI follows `banner`, not `status`.
+with the same constructor. The UI builds the banner from `banner` alone; the license entry of the account
+menu reads `status`, `label` and the dates.
 
 ## The license service contract
 
@@ -40,7 +41,7 @@ with the same constructor. The UI follows `banner`, not `status`.
 
 | Method | Question | Community answer | Called by |
 |--------|----------|------------------|-----------|
-| `may_start()` | May this API server or task worker start? Reads settings only and writes nothing | Yes | API server and task worker before they connect to the database; `infrahub upgrade` to report |
+| `may_start()` | May this API server or task worker start? Reads settings only and writes nothing | `True` | API server and task worker before they connect to the database; `infrahub upgrade` to report |
 | `on_startup(db)` | Startup step, after the graph version check | Nothing | API server and task worker only |
 | `status(db, now=None)` | What is the license status at `now` (current UTC time by default)? Writes nothing | `not_required` | `/api/info`, `infrahub upgrade`, telemetry |
 
@@ -91,8 +92,8 @@ Root node skips it.
 variable as for every setting. Community keeps it as text and never reads it; the replacing service
 decides which values it accepts.
 
-- The variable name is a working name, so build it from `LICENSE_AGREEMENT_ENV_VAR` instead of writing
-  it out in code or messages.
+- Build the variable name from `LICENSE_AGREEMENT_ENV_VAR` instead of writing it out in code or
+  messages, so every message names the variable the settings read.
 - A blank or whitespace-only value counts as unset, because deployment templates render an unset
   variable as an empty string.
 - The section sits outside the main settings, because `GET /api/config` returns those to callers who

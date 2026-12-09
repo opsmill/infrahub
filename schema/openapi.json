@@ -6065,7 +6065,7 @@
                     },
                     "banner": {
                         "$ref": "#/components/schemas/BannerAPI",
-                        "description": "Banner the UI shows for the license; the UI follows this field, not `status`"
+                        "description": "Banner the UI shows for the license"
                     }
                 },
                 "type": "object",

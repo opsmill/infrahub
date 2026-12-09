@@ -108,9 +108,7 @@ class LicenseInfoAPI(BaseModel):
         description="First instant of the current evaluation or license, in UTC; null when none"
     )
     ends_at: datetime | None = Field(description="First instant after it, in UTC; null when none")
-    banner: BannerAPI = Field(
-        description="Banner the UI shows for the license; the UI follows this field, not `status`"
-    )
+    banner: BannerAPI = Field(description="Banner the UI shows for the license")
 
     @classmethod
     def from_status(cls, status: LicenseStatus) -> Self:

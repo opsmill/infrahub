@@ -106,7 +106,7 @@ starts any container when the value is missing or empty.
   the Root model does not declare, so a Root node loaded before a replacing edition wrote its property
   cannot clear it.
 - The `all_users` banner audience includes visitors who are not signed in when anonymous access is on.
-  The UI follows `banner`, not `status`.
+  The UI builds the banner from `banner` alone.
 - A status the API cannot show is rejected inside the service call, so the status reads `unknown`: an end
   that is not after its start, a date without a time zone, a banner for an audience without a message, a
   link without a label or an address, or a message with `{ends_at}` and no end.
@@ -296,7 +296,9 @@ database can already be migrated when the processes of the new release stop.
 
 ## Assumptions
 
-- The texts of the startup error and the upgrade lines are working texts; their legal review is INFP-750.
-- The variable name is a working name (design doc Q6), so it is defined in one place.
+- The startup error and the upgrade lines are Community texts that name only the variable; the license
+  labels and banner texts belong to the edition that replaces the license service (design doc Q2, closed).
+- `INFRAHUB_LICENSE_AGREEMENT` is the final name of the variable (design doc Q6, closed); it is defined in
+  one place.
 - The `/api/info` field and the setting are agreed; no database migration, no GraphQL schema change, no
   new dependency, no CI workflow change.
