@@ -25,7 +25,6 @@ from tests.adapters.cache import MemoryCache
 from tests.unit.core.schema_change.replay.helpers import (
     DEFAULT_BRANCH_FIRST_VERSION,
     RecordingMigrationValidator,
-    RecordingStepSchemaUpdateExecutor,
     plan_schema_changes,
     schema_after,
     schema_changes_of_both_sides,
@@ -35,14 +34,11 @@ from tests.unit.core.schema_change.replay.helpers import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.path import NodeDiffFieldSummary
     from infrahub.core.merge.constraints import MergeConstraintValidationResult
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
-    from infrahub.core.models import SchemaDiff, SchemaUpdateConstraintInfo, SchemaUpdateMigrationInfo
-    from infrahub.core.schema.manager import SchemaManager
+    from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.planner import PlannedStep
@@ -208,55 +204,6 @@ class RecordingSchemaVertexMetadataStore(SchemaVertexMetadataStore):
         self.nbr_copies += 1
         if self.error is not None:
             raise self.error
-
-
-class RegistrySavingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor):
-    """A schema update executor that keeps each call, then gives the registry the candidate schema as the schema of the branch.
-
-    It writes nothing to a database and runs no migration. With an error, it raises it and leaves the registry as it is.
-    """
-
-    def __init__(self, order: list[str], schema_manager: SchemaManager, error: Exception | None = None) -> None:
-        super().__init__(order=order, error=error)
-        self.schema_manager = schema_manager
-
-    @override
-    async def execute(
-        self,
-        *,
-        branch: Branch,
-        origin_schema: SchemaBranch,
-        rollback_schema: SchemaBranch,
-        candidate_schema: SchemaBranch,
-        at: Timestamp,
-        context: InfrahubContext,
-        diff: SchemaDiff,
-        migrations: list[SchemaUpdateMigrationInfo],
-        limit: list[str],
-        user_id: str,
-        manage_rollback: bool,
-        step_id: str,
-        node_scope: MigrationNodeScope,
-        operation_ats: Sequence[Timestamp],
-    ) -> str:
-        schema_hash = await super().execute(
-            branch=branch,
-            origin_schema=origin_schema,
-            rollback_schema=rollback_schema,
-            candidate_schema=candidate_schema,
-            at=at,
-            context=context,
-            diff=diff,
-            migrations=migrations,
-            limit=limit,
-            user_id=user_id,
-            manage_rollback=manage_rollback,
-            step_id=step_id,
-            node_scope=node_scope,
-            operation_ats=operation_ats,
-        )
-        self.schema_manager.set_schema_branch(name=branch.name, schema=candidate_schema)
-        return schema_hash
 
 
 class OrderRecordingMigrationValidator(RecordingMigrationValidator):

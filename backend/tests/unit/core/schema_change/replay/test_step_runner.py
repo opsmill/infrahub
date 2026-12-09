@@ -39,7 +39,8 @@ from tests.unit.core.schema_change.replay.helpers import (
     OrderRecordingSchemaChangeApplier,
     RecordingStepRecordStore,
     RecordingStepSchemaUpdateExecutor,
-    RegistryChangingStepSchemaUpdateExecutor,
+    RegistryWrite,
+    RegistryWritingStepSchemaUpdateExecutor,
     add_element,
     remove_element,
     schema_after,
@@ -293,7 +294,9 @@ async def test_step_that_saves_the_schema_compares_its_candidate_with_the_schema
     assert "weight" in attribute_names_before
     schema_manager = SchemaManager()
     schema_manager.set_schema_branch(name=DEFAULT_BRANCH_NAME, schema=registry_schema)
-    executor = RegistryChangingStepSchemaUpdateExecutor(order=[], schema_manager=schema_manager)
+    executor = RegistryWritingStepSchemaUpdateExecutor(
+        order=[], schema_manager=schema_manager, write=RegistryWrite.CHANGED_KINDS
+    )
     runner = SchemaReplayStepRunner(
         candidate_builder=build_schema_candidate_builder(),
         executor=executor,

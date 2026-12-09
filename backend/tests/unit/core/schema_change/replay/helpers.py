@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
 from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -453,19 +454,34 @@ class RecordingStepSchemaUpdateExecutor(StepSchemaUpdateExecutor):
         return candidate_schema.get_hash()
 
 
-class RegistryChangingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor):
-    """A schema update executor that keeps each call, then writes each changed kind into the schema that the registry holds for the branch.
+class RegistryWrite(StrEnum):
+    BRANCH_SCHEMA = "branch_schema"
+    """Give the registry the candidate schema as the schema of the branch."""
 
-    The write changes the schema object of the registry in place, as the save of a schema does. After it, the
-    executor keeps the names of the attributes of each changed kind in the origin schema that it was given, which is
-    what a migration of the save reads.
+    CHANGED_KINDS = "changed_kinds"
+    """Write each changed kind into the schema that the registry holds for the branch, in place, as the save of a schema does."""
+
+
+class RegistryWritingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor):
+    """A schema update executor that keeps each call, then writes the candidate schema to the registry as `write` says.
+
+    It writes nothing to a database and runs no migration. With an error, it raises it and leaves the registry as it is.
+    After a write of the changed kinds, it keeps the names of the attributes of each changed kind in the origin schema
+    that it was given, which is what a migration of the save reads.
     """
 
-    def __init__(self, order: list[str], schema_manager: SchemaManager) -> None:
-        super().__init__(order=order)
+    def __init__(
+        self,
+        order: list[str],
+        schema_manager: SchemaManager,
+        write: RegistryWrite = RegistryWrite.BRANCH_SCHEMA,
+        error: Exception | None = None,
+    ) -> None:
+        super().__init__(order=order, error=error)
         self.schema_manager = schema_manager
+        self.write = write
         self.origin_attribute_names_after_the_save: list[dict[str, list[str]]] = []
-        """For each call, the attribute names of each changed kind in the origin schema, read after the write."""
+        """For each call that wrote the changed kinds, the attribute names of each changed kind in the origin schema, read after the write."""
 
     @override
     async def execute(
@@ -502,6 +518,9 @@ class RegistryChangingStepSchemaUpdateExecutor(RecordingStepSchemaUpdateExecutor
             node_scope=node_scope,
             operation_ats=operation_ats,
         )
+        if self.write is RegistryWrite.BRANCH_SCHEMA:
+            self.schema_manager.set_schema_branch(name=branch.name, schema=candidate_schema)
+            return schema_hash
         for kind in diff.changed:
             self.schema_manager.set(
                 name=kind, schema=candidate_schema.get(name=kind, duplicate=False), branch=branch.name

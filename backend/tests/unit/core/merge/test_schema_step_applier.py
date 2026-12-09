@@ -53,6 +53,7 @@ from tests.unit.core.schema_change.replay.helpers import (
     MARK_STEP_APPLIED,
     MARK_STEP_RUNNING,
     RecordingStepRecordStore,
+    RegistryWritingStepSchemaUpdateExecutor,
     add_element,
     remove_element,
     set_element_property,
@@ -65,7 +66,6 @@ from .helpers import (
     CheckpointingVersionReader,
     OrderRecordingMigrationValidator,
     RecordingSchemaVertexMetadataStore,
-    RegistrySavingStepSchemaUpdateExecutor,
     build_merge_plan,
     default_branch_schema_after,
     step_ids_of,
@@ -136,7 +136,7 @@ class ApplierHarness:
     order: list[str]
     store: RecordingMergeApplicationStore
     step_records: RecordingStepRecordStore
-    executor: RegistrySavingStepSchemaUpdateExecutor
+    executor: RegistryWritingStepSchemaUpdateExecutor
     workflow: ExecutionRecordingWorkflow
     validator: OrderRecordingMigrationValidator
     metadata_store: RecordingSchemaVertexMetadataStore
@@ -235,7 +235,7 @@ def build_harness(
     timeline = LockTimeline()
     schema_manager = SchemaManager()
     schema_manager.set_schema_branch(name=DEFAULT_BRANCH_NAME, schema=default_branch_schema)
-    executor = RegistrySavingStepSchemaUpdateExecutor(
+    executor = RegistryWritingStepSchemaUpdateExecutor(
         order=order, schema_manager=schema_manager, error=behaviour.executor_error
     )
     workflow = ExecutionRecordingWorkflow()
