@@ -101,7 +101,7 @@ class DiffOwnerHoldersQuery(Query):
         )
         # A scoped query starts from the nodes, and any other one from the index on the branch of each edge type.
         if self.node_uuids is None:
-            hint, scope = "USING INDEX r:{edge_type}(branch)", ""
+            hint, scope = "USING INDEX SEEK r:{edge_type}(branch)", ""
         else:
             hint, scope = "USING INDEX n:Node(uuid)", "AND n.uuid IN $node_uuids"
         edge_patterns = [(*edge_pattern, hint) for edge_pattern in holder_edge_patterns()] + [
