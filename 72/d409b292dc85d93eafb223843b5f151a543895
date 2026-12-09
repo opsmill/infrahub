@@ -1,0 +1,60 @@
+backend/tests/unit/core/schema_change/replay/helpers.py
+  s_6eb09acdd0bdbf::t_2454820ef91048 15,39,258-294,298-299
+  s_6eb09acdd0bdbf::t_b02009e7780ef5 295-297
+  s_6eb09acdd0bdbf::t_6816f0c62f75bf 300-301
+backend/tests/unit/core/schema_change/replay/test_renamed_kind_node_detector.py
+  s_6eb09acdd0bdbf::t_74a813bccb3287 1-145
+backend/infrahub/core/schema_change/kind_node_change_repository.py
+  s_6eb09acdd0bdbf::t_ccd0813f56fa45 1-157
+backend/infrahub/core/schema_change/replay/refusals.py
+  s_6eb09acdd0bdbf::t_47f6d0227842c4 23
+backend/infrahub/core/merge/builder.py
+  s_6eb09acdd0bdbf::t_4c54e3453e8454 26,124-126
+backend/tests/functional/merge/test_merge_rename_refusals.py
+  s_6eb09acdd0bdbf::t_ff86d1c5db3930 406-410,412-414,420,422,425-431,433
+  s_6eb09acdd0bdbf::t_7baa65d264014b 411
+  s_6eb09acdd0bdbf::t_372928c20584bf 398-405,415-419,421,423-424,432
+docs/docs/branches/merge.mdx
+  s_6eb09acdd0bdbf::t_6390a9424a6857 16,70-77
+  s_6eb09acdd0bdbf::t_12395523523a44 78
+changelog/+merge-schema-change-refusals.changed.md
+  s_6eb09acdd0bdbf::t_6390a9424a6857 1
+backend/infrahub/core/schema_change/protocols.py
+  s_6eb09acdd0bdbf::t_eeae331b7247c8 13,43-60
+  s_6eb09acdd0bdbf::t_4185d21035f7d9 61-62
+backend/infrahub/core/schema_change/replay/renamed_kind_node_detector.py
+  s_6eb09acdd0bdbf::t_b02009e7780ef5 46-48,98-102
+  s_6eb09acdd0bdbf::t_7e90901b90dbce 1-45,49-97,103-139
+dev/knowledge/backend/schema-change-merge.md
+  s_6eb09acdd0bdbf::t_43a34e38f58c1a 91-101
+backend/tests/component/core/merge/test_merge_of_changes_to_nodes_of_a_renamed_kind.py
+  s_6eb09acdd0bdbf::t_b02009e7780ef5 282-286
+  s_6eb09acdd0bdbf::t_14acdb4d8011ff 1-163,165-281,287-321
+  s_6eb09acdd0bdbf::t_3420fb5f0810b1 164
+backend/infrahub/core/schema_change/factory.py
+  s_6eb09acdd0bdbf::t_4c54e3453e8454 15,35,96-102
+  s_6eb09acdd0bdbf::t_de8c06ae866ec6 103-104
+backend/infrahub/core/merge/schema_gate.py
+  s_6eb09acdd0bdbf::t_4c54e3453e8454 21,45,54,64-66,73-74,89-90
+  s_6eb09acdd0bdbf::t_4a2e610162f0c1 93-96
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_6eb09acdd0bdbf::t_b02009e7780ef5 223
+  s_6eb09acdd0bdbf::t_488854d7e919bc 15,18,25,27,57,72,109-113,134,148,156-157,166,177-179,190,220-222,325-339,428-433
+  s_6eb09acdd0bdbf::t_1dabbfbe20e819 224-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72d409b292dc85d93eafb223843b5f151a543895",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

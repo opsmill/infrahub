@@ -1,0 +1,162 @@
+changelog/+telemetry-usage-counts.added.md
+  s_9591413aa6dd52::t_00bea0542173c4 1
+dev/specs/infp-749-telemetry-usage-counts/checklists/requirements.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-38
+frontend/app/src/entities/nodes/object/ui/object-details/object-details-tabs.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 31-32
+frontend/app/src/entities/events/ui/group-events/group-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 99
+changelog/11746.fixed.md
+  s_9591413aa6dd52::t_00bea0542173c4 1
+frontend/app/src/entities/branches/ui/branches-to-select-options.test.ts
+  s_9591413aa6dd52::t_00bea0542173c4 1-36
+backend/tests/integration_docker/test_telemetry_usage_counts.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-392
+dev/specs/infp-749-telemetry-usage-counts/contracts/telemetry-payload.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-139
+backend/infrahub/core/manager.py
+  s_9591413aa6dd52::t_00bea0542173c4 221,249
+frontend/app/src/entities/events/ui/filters/global-branch-filter.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 1-65
+frontend/app/src/entities/nodes/object/ui/node-label.failure.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 1-44
+changelog/10577.fixed.md
+  s_9591413aa6dd52::t_00bea0542173c4 1
+frontend/app/src/entities/events/ui/account-events/account-event-layout.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 10,15
+frontend/app/src/entities/nodes/object/ui/node-label.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 1-89
+frontend/app/src/entities/events/ui/account-events/account-logged-out-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 7
+pyproject.toml
+  s_9591413aa6dd52::t_00bea0542173c4 1075,1077-1079
+backend/infrahub/telemetry/task_manager.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-3,19,29-39,41,46,54-101,103-104,106-121,124,153-155,161-173,175-177,182-186,188-198,205-210,212-213,244-347,349-355,365-366,376-377,380-381,399-414
+backend/tests/component/telemetry/test_task_manager.py
+  s_9591413aa6dd52::t_00bea0542173c4 6,11-12,19,21-23,31,34-39,44-61,105-177,220-222,225-226,243-246,254,258-268,274-292,392,407-408,410,421-540
+  s_9591413aa6dd52::t_a18c1c9d6e6d9e 541-542
+frontend/app/src/entities/nodes/object/ui/queries/get-display-label.query.ts
+  s_9591413aa6dd52::t_00bea0542173c4 8,43,45-48,52,58-65,68-70
+backend/infrahub/core/query/__init__.py
+  s_9591413aa6dd52::t_00bea0542173c4 750,767-771
+frontend/app/src/entities/events/ui/branch-events/branch-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 52,58
+backend/tests/component/telemetry/test_database.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-5,8,11,13,23-30,196-445
+backend/tests/component/telemetry/conftest.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-109
+backend/infrahub/telemetry/queries.py
+  s_9591413aa6dd52::t_00bea0542173c4 6,96-200
+  s_9591413aa6dd52::t_d403c18f0f4128 201-202
+dev/knowledge/backend/telemetry.md
+  s_9591413aa6dd52::t_00bea0542173c4 40-41,43,54-86,124-126,191-194,216-221,225-226,237-262,269-274,282-303,309
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 13
+docs/docs/deploy-manage/run-observe/telemetry.mdx
+  s_9591413aa6dd52::t_00bea0542173c4 95
+dev/specs/infp-749-telemetry-usage-counts/alignment-check.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-54
+docs/docs/deploy-manage/install-configure/install/community.mdx
+  s_9591413aa6dd52::t_00bea0542173c4 196-197
+backend/tests/component/telemetry/test_tasks.py
+  s_9591413aa6dd52::t_00bea0542173c4 7,11,19,48-49,53,61-64,83-121,187-190,233-234,241,264-350
+  s_9591413aa6dd52::t_a6718415b8e9de 351
+tasks/sdk.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-2,12
+backend/tests/unit/telemetry/test_task_manager.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-225
+frontend/app/src/entities/nodes/object/ui/object-details/object-details-tabs.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 15-18,51-108
+  s_9591413aa6dd52::t_596be2cd5e0a2d 109
+backend/infrahub/telemetry/models.py
+  s_9591413aa6dd52::t_00bea0542173c4 1,3-5,32-50,64-65,140
+frontend/app/src/entities/nodes/object/api/get-display-label-from-api.ts
+  s_9591413aa6dd52::t_00bea0542173c4 42
+frontend/app/src/entities/events/ui/standard-events/standard-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 34,38
+frontend/app/src/entities/proposed-changes/ui/tabs/proposed-change-tabs.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 20-21
+frontend/app/src/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end.test.ts
+  s_9591413aa6dd52::t_00bea0542173c4 10,18,21-23,68-78
+  s_9591413aa6dd52::t_23d626e75ed544 79
+backend/infrahub/telemetry/utils.py
+  s_9591413aa6dd52::t_00bea0542173c4 22,25-26,32
+frontend/app/src/entities/branches/ui/branches-table/branches-table.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 139-153
+frontend/app/src/entities/branches/ui/hooks/use-navigate-after-branch-removal.test.ts
+  s_9591413aa6dd52::t_00bea0542173c4 37,52,67,82,96-99
+backend/tests/helpers/db_query_failer.py
+  s_9591413aa6dd52::t_00bea0542173c4 5-6,10,57-86
+docs/docs/faq/faq.mdx
+  s_9591413aa6dd52::t_00bea0542173c4 232-233,240-243
+frontend/app/src/entities/events/ui/node-events/node-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 38,44
+frontend/app/src/entities/diff/ui/checks/data-conflict.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 1-42
+backend/infrahub/telemetry/constants.py
+  s_9591413aa6dd52::t_00bea0542173c4 20-28
+backend/infrahub/telemetry/tasks.py
+  s_9591413aa6dd52::t_00bea0542173c4 5,27,42-47,62,65,80-83,98-99,106-107,130-136,138-140,143,220-224,227-231,248,272
+frontend/app/src/entities/events/ui/proposed-change-events/proposed-change-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 41,55,66
+backend/tests/component/telemetry/test_resources.py
+  s_9591413aa6dd52::t_00bea0542173c4 331-333
+frontend/app/src/entities/role-manager/ui/role-management-tabs.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 60-61
+frontend/app/src/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end.ts
+  s_9591413aa6dd52::t_00bea0542173c4 6,9,17
+changelog/+back-after-branch-removal.fixed.md
+  s_9591413aa6dd52::t_00bea0542173c4 1
+dev/specs/infp-749-telemetry-usage-counts/spec.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-278
+backend/infrahub/telemetry/database.py
+  s_9591413aa6dd52::t_00bea0542173c4 14,22-32,110-120,146-189,200,226-249
+dev/specs/infp-749-telemetry-usage-counts/tasks.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-304
+dev/specs/infp-749-telemetry-usage-counts/critiques/critique-20261126-204717.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-392
+changelog/+refresh-branch-list-after-merge-task.fixed.md
+  s_9591413aa6dd52::t_00bea0542173c4 1
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.test.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 1,6,51-54,72-93
+frontend/app/src/entities/events/ui/artifact-events/artifact-event-title.tsx
+  s_9591413aa6dd52::t_00bea0542173c4 58,64
+frontend/app/tests/fake/proposed-change.ts
+  s_9591413aa6dd52::t_00bea0542173c4 1-25
+dev/specs/infp-749-telemetry-usage-counts/data-model.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-121
+dev/specs/infp-749-telemetry-usage-counts/research.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-311
+frontend/app/src/entities/branches/ui/hooks/use-navigate-after-branch-removal.ts
+  s_9591413aa6dd52::t_00bea0542173c4 15-16
+dev/specs/infp-749-telemetry-usage-counts/plan.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-132
+backend/tests/unit/telemetry/test_utils.py
+  s_9591413aa6dd52::t_00bea0542173c4 11-15,18-20,26-29,39-48,52,58
+docs/docs/deploy-manage/install-configure/production-deployment/non-root.mdx
+  s_9591413aa6dd52::t_00bea0542173c4 20,28,57-65,158-208,214,225-226,235-246,252-260
+backend/tests/unit/telemetry/test_models.py
+  s_9591413aa6dd52::t_00bea0542173c4 1-52
+dev/specs/infp-749-telemetry-usage-counts/quickstart.md
+  s_9591413aa6dd52::t_00bea0542173c4 1-99
+docs/package-lock.json
+  s_9591413aa6dd52::t_e832784c3fffa4 9325-9327,21245-21247,22439-22441,22687-22689
+uv.lock
+  s_9591413aa6dd52::t_e70bb7ecd2736d 3746,3748,3750
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62fc459c12e38a6d1238875eed8840875478a73e",
+  "prompts": {},
+  "sessions": {
+    "s_9591413aa6dd52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ffcff766-d806-42cf-839e-5e915451fd08",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

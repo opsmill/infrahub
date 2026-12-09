@@ -1,0 +1,19 @@
+python_sdk
+  s_10fc829d3bfd71::t_2eb276194ddf66 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e33c188b9194726c8aaf0cac0fb20c320e976acc",
+  "prompts": {},
+  "sessions": {
+    "s_10fc829d3bfd71": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8301a80-4571-4c9c-9aff-d7021af1ae57",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

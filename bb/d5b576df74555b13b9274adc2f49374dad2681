@@ -1,0 +1,23 @@
+backend/infrahub/core/merge/records_check.py
+  s_804886ab4e6fd6::t_97713b688a628a 17-24,58-62
+tests/prototype_stack/helpers.py
+  s_804886ab4e6fd6::t_81cecea96a3c8f 129
+tests/prototype_stack/test_ordered_merge.py
+  s_804886ab4e6fd6::t_57e73c4bc5be0d 118,152,190-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbd5b576df74555b13b9274adc2f49374dad2681",
+  "prompts": {},
+  "sessions": {
+    "s_804886ab4e6fd6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b209cbc8-5521-4574-9b2a-4b5218bb8411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

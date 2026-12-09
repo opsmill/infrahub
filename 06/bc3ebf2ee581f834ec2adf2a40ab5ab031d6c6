@@ -1,0 +1,19 @@
+backend/infrahub/graphql/mutations/schema.py
+  s_10fc829d3bfd71::t_c552550a13190a 468-472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06bc3ebf2ee581f834ec2adf2a40ab5ab031d6c6",
+  "prompts": {},
+  "sessions": {
+    "s_10fc829d3bfd71": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8301a80-4571-4c9c-9aff-d7021af1ae57",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

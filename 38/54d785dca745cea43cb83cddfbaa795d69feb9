@@ -1,0 +1,21 @@
+.github/workflows/bug-agent-review.lock.yml
+  s_58a683b5b44995::t_a97ace634e9f49 1,20,28,166,1613-1614,1639-1640,1662-1663,1682-1683,1702-1703,1764-1765,2258-2259
+.github/workflows/bug-agent-review.md
+  s_58a683b5b44995::t_76a9b2faa468d1 117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3854d785dca745cea43cb83cddfbaa795d69feb9",
+  "prompts": {},
+  "sessions": {
+    "s_58a683b5b44995": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ca0f0-9132-4ad7-96f3-84fb0fdc9a4d",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

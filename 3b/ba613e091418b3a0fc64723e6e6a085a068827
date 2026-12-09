@@ -1,0 +1,30 @@
+backend/infrahub/core/merge/schema_plan_builder.py
+  s_e4be6c60570a18::t_f320b7ae21b40c 6-10,16-18,77-81,84-86,88-100,102-104,106-120,122
+  s_e4be6c60570a18::t_aacd0024d39add 1-5,11-15,19-76
+  s_e4be6c60570a18::t_081c0b863c9855 82-83,87,101,105,121
+backend/tests/component/core/merge/helpers.py
+  s_e4be6c60570a18::t_aacd0024d39add 1-36
+backend/infrahub/core/merge/builder.py
+  s_e4be6c60570a18::t_7010e19c5eca34 22-23,47,70-77
+  s_e4be6c60570a18::t_93f689afc3cde2 78-79
+backend/tests/component/core/merge/test_schema_plan_builder.py
+  s_e4be6c60570a18::t_bd7a9ec9219a15 1-16,18-222,224-267,269-325,328
+  s_e4be6c60570a18::t_081c0b863c9855 223,268
+  s_e4be6c60570a18::t_7010e19c5eca34 17,326-327,329-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3bba613e091418b3a0fc64723e6e6a085a068827",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

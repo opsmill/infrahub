@@ -1,0 +1,19 @@
+backend/tests/functional/proposed_change/test_schema_integrity_with_ordered_merge.py
+  s_e4be6c60570a18::t_1cafe387099c6b 26,30-37,40,42,73,75-83,131-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5236df68ae6ce4f5d71f30480fb4c09864c56b1d",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

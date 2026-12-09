@@ -1,0 +1,39 @@
+backend/tests/integration/schema_lifecycle/test_schema_validator_stored_data.py
+  s_25875543778106::t_634bc45d672c24 287-288,291-326
+backend/infrahub/api/schema.py
+  s_25875543778106::t_d254391dd4e342 60
+  s_25875543778106::t_31b6ee8518cbdd 513-514
+  s_25875543778106::t_3edf340df75f28 566
+  s_25875543778106::t_045a38b5a755e7 86
+  s_25875543778106::t_6ae49962f46d90 407-408,425-427
+  s_25875543778106::t_f0251a105ff67e 600-601
+  s_25875543778106::t_dfae1001bd6a97 461
+backend/tests/component/api/test_40_schema.py
+  s_25875543778106::t_c8ac4cba968e83 630-673,675,677-679,681,683-691
+  s_25875543778106::t_d4b411aa47a311 674,676,680,682
+  s_25875543778106::t_aa86162e5bf8c6 618-619
+  s_25875543778106::t_6fad93db0718c3 560-561
+backend/tests/functional/schema_change/test_schema_change_history.py
+  s_25875543778106::t_fbac34ce01e5c8 430,432-435,437,440-444,446
+backend/tests/integration/schema_lifecycle/test_migration_attribute_kind.py
+  s_25875543778106::t_18c7a09214ae08 309-322,324-325,327-333,335,413,415-419,421
+  s_25875543778106::t_f27df717c9f90c 323,334,420
+backend/tests/integration/schema_lifecycle/test_number_pool_scope_schema.py
+  s_25875543778106::t_5f300206ee685e 51-52,197,199,206-213,264-266,277-279,306-308,341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7add62cf3b4a3deb731293cd978803e22a1f14b4",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

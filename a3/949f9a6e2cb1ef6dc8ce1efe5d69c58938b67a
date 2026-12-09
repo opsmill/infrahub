@@ -1,0 +1,19 @@
+backend/infrahub/api/schema.py
+  s_10fc829d3bfd71::t_1448986a0e7885 550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3949f9a6e2cb1ef6dc8ce1efe5d69c58938b67a",
+  "prompts": {},
+  "sessions": {
+    "s_10fc829d3bfd71": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8301a80-4571-4c9c-9aff-d7021af1ae57",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+dev/knowledge/backend/merge-failure-recovery.md
+  s_fb93ba73175985::t_58665c6fee8c0f 127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a7d81ddf550b4f035ef3ce6ea1fb85aa7115dd9",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

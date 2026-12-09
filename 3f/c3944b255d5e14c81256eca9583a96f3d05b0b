@@ -1,0 +1,23 @@
+dev/knowledge/backend/merge-failure-recovery.md
+  s_8bbbdaeb79b2ee::t_dfe25a341721da 103-106
+backend/infrahub/core/merge/orchestrator.py
+  s_8bbbdaeb79b2ee::t_dfe25a341721da 139-140
+dev/knowledge/backend/observability.md
+  s_8bbbdaeb79b2ee::t_dfe25a341721da 304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3fc3944b255d5e14c81256eca9583a96f3d05b0b",
+  "prompts": {},
+  "sessions": {
+    "s_8bbbdaeb79b2ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ccfea34-8298-475d-9a80-be5bf3e29ef5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+backend/infrahub/core/diff/merger/exclusion_plan.py
+  s_804886ab4e6fd6::t_74a7f345fd6167 15-18,111-114
+backend/infrahub/core/diff/merger/merger.py
+  s_804886ab4e6fd6::t_988f7398027b29 21,98-106,146
+backend/infrahub/core/diff/query/node_uuids_by_kind.py
+  s_804886ab4e6fd6::t_4de149b695af47 1-40
+backend/infrahub/core/diff/repository/repository.py
+  s_804886ab4e6fd6::t_ca44dcb50c4101 2,51,667-683
+backend/tests/component/core/diff/merge/test_merge_without_schema_vertices.py
+  s_804886ab4e6fd6::t_05203d7a5441ba 1-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6312a554f4da066836a65c4efb5cdb96dbc16a6",
+  "prompts": {},
+  "sessions": {
+    "s_804886ab4e6fd6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b209cbc8-5521-4574-9b2a-4b5218bb8411",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

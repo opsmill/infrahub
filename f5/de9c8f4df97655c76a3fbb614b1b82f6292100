@@ -1,0 +1,44 @@
+backend/infrahub/core/migrations/schema/node_attribute_remove.py
+  s_25875543778106::t_f3cb5ee0987206 6,33
+backend/infrahub/core/validators/node/attribute.py
+  s_25875543778106::t_f3cb5ee0987206 5,126
+backend/infrahub/core/models.py
+  s_25875543778106::t_f3096aa2dd02fb 24,34-36,166-172,184-188,207-210
+  s_25875543778106::t_aa74fb50b6c1d4 211
+backend/infrahub/core/migrations/schema/node_relationship_remove.py
+  s_25875543778106::t_f3cb5ee0987206 7,229
+backend/infrahub/core/migrations/__init__.py
+  s_25875543778106::t_f3cb5ee0987206 1-7,22,24-26,29
+backend/infrahub/core/migrations/schema/node_remove.py
+  s_25875543778106::t_f3cb5ee0987206 6,375
+backend/infrahub/core/validators/__init__.py
+  s_25875543778106::t_f3cb5ee0987206 1-7,56,65-68
+backend/infrahub/core/validators/node/inherit_from.py
+  s_25875543778106::t_f3cb5ee0987206 7,31
+backend/infrahub/core/schema_change/cause_linker.py
+  s_25875543778106::t_f3096aa2dd02fb 6,72,78,126
+backend/infrahub/core/validators/pool/scope.py
+  s_25875543778106::t_f3cb5ee0987206 7-11,64
+backend/infrahub/core/validators/node/relationship.py
+  s_25875543778106::t_f3cb5ee0987206 5,98
+backend/infrahub/core/migrations/schema/node_attribute_add.py
+  s_25875543778106::t_f3cb5ee0987206 7,72
+backend/infrahub/core/validators/pool/rename.py
+  s_25875543778106::t_f3cb5ee0987206 5,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5de9c8f4df97655c76a3fbb614b1b82f6292100",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

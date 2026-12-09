@@ -1,0 +1,540 @@
+backend/infrahub/core/query/branch.py
+  s_ec2da843087ed3::t_c78569d19f416a 3,14-15,18-20,348-356,358-364
+backend/tests/component/api/test_64_storage_encryption_parity.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-342
+docs/docs/artifact-file-storage/encryption.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 1-241
+backend/tests/unit/telemetry/test_utils.py
+  s_ec2da843087ed3::t_c78569d19f416a 11-15,18-20,26-29,39-48,52,58
+backend/infrahub/api/dependencies.py
+  s_ec2da843087ed3::t_c78569d19f416a 10,47-48
+  s_ec2da843087ed3::t_470f705ce92c3b 49-50
+backend/tests/unit/schema/export/test_field_coverage.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-314
+backend/infrahub/core/protocols_base.py
+  s_ec2da843087ed3::t_c78569d19f416a 102-108
+backend/tests/protocols.py
+  s_ec2da843087ed3::t_c78569d19f416a 314
+backend/tests/unit/storage_encryption/test_crypto.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-364
+backend/infrahub/storage_encryption/memory_budget.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-116
+backend/infrahub/exceptions.py
+  s_ec2da843087ed3::t_c78569d19f416a 37-38,412-421,975-995
+backend/infrahub/telemetry/constants.py
+  s_ec2da843087ed3::t_c78569d19f416a 20-28
+backend/infrahub/config.py
+  s_ec2da843087ed3::t_c78569d19f416a 387-428,1403-1409
+backend/infrahub/storage.py
+  s_ec2da843087ed3::t_c78569d19f416a 4,6-12,20-21,24-25,27-74,126-139,143-200,208,210-215,217,225-236,239,241-252,254-255,257-277,280-293,296,299,316-558
+dev/specs/ifc-2964-schema-export/data-model.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-96
+changelog/+ip-pool-created-message.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+dev/specs/infp-749-telemetry-usage-counts/plan.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-132
+backend/infrahub/schema/export/exporter.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-779
+backend/infrahub/storage_encryption/crypto.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-195
+backend/tests/unit/api/test_internal.py
+  s_ec2da843087ed3::t_c78569d19f416a 8-9,13,52-62
+backend/infrahub/artifacts/content.py
+  s_ec2da843087ed3::t_c78569d19f416a 7,9-10,15,22-38,40,42-47,50-64,68-69,76-78,81-83,88-89,98-99,102-104,107-128
+backend/infrahub/core/manager.py
+  s_ec2da843087ed3::t_c78569d19f416a 221,249
+backend/infrahub/server.py
+  s_ec2da843087ed3::t_c78569d19f416a 36,44,46-47,70,83,128,148
+changelog/+thread-object-link.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+backend/infrahub/storage_encryption/artifact_values.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-96
+backend/tests/component/graphql/queries/test_branch.py
+  s_ec2da843087ed3::t_c78569d19f416a 4,31-158,1199-1244
+  s_ec2da843087ed3::t_fc84f61a9b09a5 1245
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_ec2da843087ed3::t_c78569d19f416a 34-54
+dev/specs/ifc-2964-schema-export/quickstart.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-58
+changelog/10577.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+backend/tests/component/telemetry/test_resources.py
+  s_ec2da843087ed3::t_c78569d19f416a 331-333
+backend/infrahub/core/schema/definitions/core/artifact.py
+  s_ec2da843087ed3::t_c78569d19f416a 2,74-83
+  s_ec2da843087ed3::t_fe199240826e3c 84
+backend/tests/helpers/schema/export_variations.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-703
+dev/specs/ifc-2964-schema-export/tasks.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-345
+backend/AGENTS.md
+  s_ec2da843087ed3::t_c78569d19f416a 129
+backend/tests/unit/storage_encryption/conftest.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-24
+docs/docs/objects/import-from-csv.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 21-22
+changelog/10094.added.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_25875543778106::t_2bd92010a034cb 29,32,35,38,41,44,47,50,53,56,59,62,65,68,71,74,77,80,83,86,89,92,95,98,101,104,107,110,113,116,119,122,125,128,131,134,137,140,143,146,149,152,155,158,161,164,167,170,173,176,179,182,185,188,191,194,197,200,203,206,209,212,215,218,221,224,227,230,233,236,239,242,245,248,251,254,257,260,263,266,269,272,275,278,281,284,287,290,293,296,299,302
+backend/infrahub/api/exception_handlers.py
+  s_ec2da843087ed3::t_c78569d19f416a 34-44,47-50,69,75,86
+backend/infrahub/core/schema/definitions/internal.py
+  s_ec2da843087ed3::t_c78569d19f416a 53,104-108,556-560,682-686,732-736,744-748,943-947,958-962,1009-1013
+backend/infrahub/telemetry/task_manager.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-3,19,29-39,41,46,54-101,103-104,106-121,124,153-155,161-173,175-177,182-186,188-198,205-210,212-213,244-347,349-355,365-366,376-377,380-381,399-414
+backend/infrahub/telemetry/utils.py
+  s_ec2da843087ed3::t_c78569d19f416a 22,25-26,32
+backend/tests/component/git/test_git_repository.py
+  s_ec2da843087ed3::t_c78569d19f416a 1392,1421-1422
+backend/tests/unit/storage_encryption/test_listing_route.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-92
+changelog/+ip-address-pool-add-new.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+changelog/+telemetry-usage-counts.added.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+docs/docs/deploy-manage/maintain-upgrade/database-backup/backup-and-restore.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 137-138
+docs/docs/reference/configuration.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 245,372-376
+backend/infrahub/storage_encryption/status.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-68
+dev/specs/infp-749-telemetry-usage-counts/data-model.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-121
+backend/tests/adapters/storage.py
+  s_ec2da843087ed3::t_c78569d19f416a 5,27-28
+  s_ec2da843087ed3::t_db7cc9ccdf7d90 29
+docs/sidebars.ts
+  s_ec2da843087ed3::t_c78569d19f416a 123,340
+dev/specs/infp-749-telemetry-usage-counts/tasks.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-304
+backend/tests/component/api/test_62_artifact_encryption_permissions.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-70
+backend/tests/component/api/test_63_storage_encryption_migration.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-453
+dev/specs/infp-749-telemetry-usage-counts/quickstart.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-99
+docs/docs/deploy-manage/install-configure/install/community.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 196-197
+backend/infrahub/core/query/__init__.py
+  s_ec2da843087ed3::t_c78569d19f416a 750,767-771
+backend/infrahub/schema/export/runner.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-97
+backend/tests/component/api/test_50_internals.py
+  s_ec2da843087ed3::t_c78569d19f416a 184-185
+backend/tests/unit/schema/export/test_runner.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-254
+dev/specs/ifc-2964-schema-export/spec.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-243
+backend/infrahub/storage_encryption/checksums.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-22
+backend/tests/unit/schema/export/test_exporter.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-571
+dev/specs/ifc-2964-schema-export/contracts/infrahubctl-schema-export.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-38
+dev/specs/ifc-2964-schema-export/contracts/schema-load-contract.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-28
+backend/tests/unit/schema/export/test_variation_schemas.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-48
+dev/specs/ifc-2964-schema-export/plan.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-169
+backend/tests/unit/storage_encryption/test_migrate_parity.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-798
+backend/infrahub/storage_encryption/codec.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-184
+changelog/+storage-encryption.added.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+dev/specs/infp-749-telemetry-usage-counts/contracts/telemetry-payload.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-139
+docs/docs/deploy-manage/run-observe/telemetry.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 95
+backend/tests/component/api/test_66_storage_encryption_artifact_values.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-432
+backend/tests/helpers/route_caller.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-35
+backend/tests/component/telemetry/test_task_manager.py
+  s_ec2da843087ed3::t_c78569d19f416a 6,11-12,19,21-23,31,34-39,44-61,105-177,220-222,225-226,243-246,254-258,267-285,385,400-401,403,414-533
+  s_ec2da843087ed3::t_9e13656b734d02 534-535
+backend/tests/component/storage/test_local_storage.py
+  s_ec2da843087ed3::t_c78569d19f416a 11,16,22,28,34,40
+backend/tests/unit/storage/test_retrieve.py
+  s_ec2da843087ed3::t_c78569d19f416a 11,19,33,48,56,70,86,94
+backend/tests/unit/storage_encryption/test_published_secret.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-40
+changelog/+artifact-line-comment-rollback.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+backend/infrahub/core/protocols.py
+  s_ec2da843087ed3::t_c78569d19f416a 298
+backend/tests/unit/storage_encryption/test_memory_budget.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-348
+docs/docs/schema/export.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 1-299
+dev/specs/infp-749-telemetry-usage-counts/research.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-311
+docs/docs/deploy-manage/install-configure/production-deployment/overview.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 66-69
+backend/tests/component/api/test_61_artifact_encryption.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-184
+tasks/backend.py
+  s_ec2da843087ed3::t_c78569d19f416a 682-688,693-694,699,865,867,870-877,880,882-883,886-891,895-901,929-931,1131,1139-1143,1169,1180,1465-1483
+  s_ec2da843087ed3::t_b5632c34f8424b 1484
+docs/docs/artifact-file-storage/overview.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 128-133,149
+backend/tests/unit/telemetry/test_task_manager.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-225
+docs/docs/faq/faq.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 232-233,240-243
+schema/schema.graphql
+  s_ec2da843087ed3::t_c78569d19f416a 1033-1036,1240,1365,15061-15066,15339-15343,15566-15570
+backend/infrahub/core/constants/__init__.py
+  s_ec2da843087ed3::t_c78569d19f416a 182-187
+backend/tests/component/api/test_60_storage_encryption.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-488
+backend/tests/component/telemetry/test_database.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-5,8,11,13,23-30,196-445
+backend/infrahub/storage_encryption/allocator.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-97
+backend/tests/helpers/db_query_failer.py
+  s_ec2da843087ed3::t_c78569d19f416a 5-6,10,57-86
+backend/tests/unit/storage_encryption/test_allocator.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-229
+backend/infrahub/api/schema.py
+  s_ec2da843087ed3::t_c78569d19f416a 71-72,164-168,346-359
+  s_ec2da843087ed3::t_04f9361c391457 360-361
+changelog/+artifact-encryption-status.added.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+changelog/+back-after-branch-removal.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+changelog/+encryption-existing-files.added.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+changelog/+refresh-branch-list-after-merge-task.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+changelog/+schema-load-infrahub-version.changed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+backend/tests/unit/storage_encryption/test_codec.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-184
+changelog/+activities-proposed-change-titles.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+dev/specs/infp-749-telemetry-usage-counts/checklists/requirements.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-38
+docker-compose.yml
+  s_ec2da843087ed3::t_c78569d19f416a 187-190
+backend/tests/unit/storage_encryption/test_migrate.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-471
+changelog/+schema-export-openapi-components.changed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+tasks/sdk.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-2,12
+backend/tests/integration_docker/test_telemetry_usage_counts.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-392
+backend/infrahub/telemetry/tasks.py
+  s_ec2da843087ed3::t_c78569d19f416a 5,27,42-47,62,65,80-83,98-99,106-107,130-136,138-140,143,220-224,227-231,248,272
+backend/tests/functional/api/test_schema_export.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-687
+backend/tests/unit/storage/test_encryption.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-707
+backend/tests/helpers/artifact.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-87
+backend/infrahub/api/storage/storage.py
+  s_ec2da843087ed3::t_c78569d19f416a 11-13,24,41,48
+backend/infrahub/core/schema/node_inheritance_handler.py
+  s_ec2da843087ed3::t_c78569d19f416a 18-28,45
+backend/infrahub/storage_encryption/queries.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-54
+backend/tests/unit/storage_encryption/test_checksums.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-38
+dev/specs/ifc-2964-schema-export/opsmill-implement-report.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-241
+backend/infrahub/api/internal.py
+  s_ec2da843087ed3::t_c78569d19f416a 70-72,131-135,166,208,216-218,222
+backend/tests/unit/schema/export/test_brief_mode.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-440
+backend/tests/component/telemetry/test_tasks.py
+  s_ec2da843087ed3::t_c78569d19f416a 7,11,19,48-49,53,61-64,83-121,187-190,233-234,241,264-350
+  s_ec2da843087ed3::t_642396e7494efd 351
+backend/tests/functional/api/test_load_schema.py
+  s_ec2da843087ed3::t_c78569d19f416a 1030-1104
+dev/specs/infp-749-telemetry-usage-counts/alignment-check.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-54
+dev/specs/infp-749-telemetry-usage-counts/critiques/critique-20261126-204717.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-392
+backend/infrahub/git/integrator.py
+  s_ec2da843087ed3::t_c78569d19f416a 56,2612
+backend/infrahub/telemetry/models.py
+  s_ec2da843087ed3::t_c78569d19f416a 1,3-5,32-50,64-65,140
+backend/infrahub/core/initialization.py
+  s_ec2da843087ed3::t_c78569d19f416a 46,108-111
+backend/tests/unit/api/test_api_exception_handler.py
+  s_ec2da843087ed3::t_c78569d19f416a 140-152
+backend/tests/unit/telemetry/test_models.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-52
+dev/specs/infp-749-telemetry-usage-counts/spec.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-278
+docs/docs/deploy-manage/install-configure/production-deployment/non-root.mdx
+  s_ec2da843087ed3::t_c78569d19f416a 20,28,57-65,158-208,214,225-226,235-246,252-260
+backend/tests/unit/api/test_schema_export_route.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-125
+backend/infrahub/artifacts/encryption.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-90
+dev/knowledge/backend/telemetry.md
+  s_ec2da843087ed3::t_c78569d19f416a 40-41,43,54-86,124-126,191-194,216-221,225-226,237-262,269-274,282-303,309
+backend/tests/component/git/conftest.py
+  s_ec2da843087ed3::t_c78569d19f416a 846-855
+  s_ec2da843087ed3::t_be4fb673d114cd 845
+dev/specs/ifc-2964-schema-export/contracts/schema-export-api.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-74
+schema/openapi.json
+  s_ec2da843087ed3::t_c78569d19f416a 89-172,1409-1492,2090,2092-2094,2105-2107,2109-2131,2133-2168,2176-2178,2195,2197-2215,2218-2439,3180-3218,3725,3727-3732,3734-3830,4133,4404,4416,4422-4424,4426-4446,4448-4449,4451,4454-4455,4461-4462,4464,4467-4485,4491-4492,4494,4498,4506-4507,4509,4518-4519,4521,4524,4530-4531,4533,4536,4542-4543,4545,4548-4549,4555-4556,4558,4561-4562,4568-4569,4571-4589,4592,4598,4600,4603,4609-4610,4612-4863,4998,5204,5207,5210,5213,5216,5222-5244,5295,5297-5307,5309,5311-5315,5317,5319-5325,5328-5329,5335-5336,5338,5341-5342,5348-5356,5359-5360,5366-5367,5369,5372-5375,5381-5382,5384,5387,5393-5394,5396,5400,5408-5409,5411,5414,5420-5421,5423,5432-5433,5435,5438,5441-5453,5459-5460,5462,5465-5471,5477-5478,5480,5489-5582,5587-5588,5590,5592,5594-5599,5603,5605,5607-5619,5621-5656,5658,5660,5662-5668,5672-5676,5678-5692,5694,5703-5706,5709,5715,5719-5724,5726,5728,5737-5738,5740,5743,5749-5750,5752-5757,5760-5761,5767-5768,5770,5772-5775,5778-5779,5787-5788,5790,5793-5796,5802-5803,5805,5808,5814-5815,5817,5820-5824,5830-5844,5846,5849,5855-5869,5871-5875,5878,5884-5899,5901-5916,5918-5919,5922-5926,5928-5940,5943,5949-5958,5961,5967-5976,5978-5980,5985-5986,5988-6186,6232,6484,6486,6495-6496,6498,6500-6504,6506,6508-6510,6512,6515-6516,6522-6523,6525-6553,6555-6561,6563-6570,6579-6580,6582-6592,6594-6617,6620-6628,6630,6632,6634-6635,6638-6642,6644-6648,6650-6659,6662-6669,6671,6673-6677,6679-6687,6689-6942,6983,6986,6989,6992,6995,7001-7023,7390,7596,7599,7602,7605,7608,7614-7636,7704,7706,7709,7715-7716,7718-7724,7726-7734,7738,7744-7745,7747,7750-7751,7757-7758,7760-7765,7769,7775-7776,7778,7781-7783,7790-7791,7793,7796,7802-7803,7805,7809,7817-7818,7820,7823,7829-7830,7832,7835,7841-7842,7844,7847,7853-7854,7856,7859-7862,7868-7869,7871,7874-7880,7886-7887,7889,7892,7898-7899,7901-7904,7906-7951,7953-7956,7958-7974,7976-7983,7986-7996,7998-8030,8032-8044,8048,8054-8073,8075-8085,8087,8090-8091,8097-8098,8102,8104,8150,8153,8156,8162-8164,8179,8309-8314,8346,8360,8362,8386,8408,8411,8414,8420-8422,8437,8598,8612,8614,8638,8850,8864,8866,8868,8871,8877-8878,8880-8894,8897,8904-8905,8907,8910-8928,8934-8935,8937,8941,8949-8952,8955,8961-8962,8964,8973-8974,8976,8979,8985-8986,8988,8991-8992,8998-9001,9004-9005,9011-9012,9014-9032,9035,9041,9043,9052-9061,9063,9068-9069,9071-9087,9090-9091,9097-9098,9100-9105,9108,9114,9119-9120,9122,9124,9136,9142-9144,9146-9150,9152,9155-9156,9162-9163,9165,9168-9186,9192-9193,9195,9199,9207-9208,9210,9219-9220,9222,9225,9231-9232,9234,9237,9243-9244,9246,9249-9250,9256-9257,9259,9262-9263,9269-9270,9272-9290,9293,9299,9301,9304,9310-9311,9313-9319,9321,9326-9327,9331,9334-9337,9339,9342-9343,9349-9350,9352-9355,9357-9366,9374,9376,9388,9396,9399-9402,9404,9407-9408,9414-9415,9417,9420-9438,9444-9445,9447,9450-9453,9459-9460,9462,9471-9472,9474,9477,9483-9484,9486,9495-9496,9498-9509,9511,9514-9515,9521-9522,9524,9526-9527,9530-9534,9536-9542,9545,9551,9553,9556,9562-9563,9565,9567-9589,9602,9606,9608-9618,9624,9626,9628,9630,9633,9639-9640,9642,9645,9651-9652,9654,9657-9660,9666-9667,9669,9678-9679,9681,9693-9702,9711-9712,9714,9717,9723-9724,9726,9729-9732,9738-9739,9741,9744-9747,9753-9754,9758,9760,9762,9765,9771-9772,9774,9777,9783-9784,9786,9789,9795-9796,9800,9802,9804-9814,9816-9826,9828-9838,9842,9844,9846,9848-9849,9851-9854,9859-9860,9862,9864,9866-9871,9873-9877,9882,9884,9886,9889,9894-9897,9900-9904,9906,9908-9912,9914-9925,9927-9938,9940-9943,9945-9956,9958-9971,9973-9983,9985-9998,10000-10010,10012-10022,10024-10034,10036-10049,10051-10069,10078-10169,10174-10175,10178,10180,10182-10185,10189-10195,10197,10199-10230,10232-10308,10310-11526,11528-11540,11542,11545-11546,11550-11551,11556-11558,11560,11562,11564,11573-11574,11576,11579,11585-11586,11588,11591,11597-11606,11609,11615-11616,11618,11621,11627-11628,11630,11633,11639-11648,11651,11657-11658,11660-11677,11680-11681,11687-11688,11690,11693-11711,11717-11718,11720,11723-11726,11732-11733,11735,11738,11744-11745,11747,11750,11756-11757,11759,11762,11768-11769,11771,11774-11775,11781-11782,11784,11787-11788,11794-11795,11797-11815,11818,11824,11826,11835-11844,11846,11851-11852,11854-11870,11873-11874,11880-11881,11883-11888,11891,11897,11901-11905,11907,11956,11959,11962,11968-11970,11985,12146,12160,12162,12504-12514
+backend/tests/unit/storage_encryption/test_status.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-116
+backend/infrahub/api/storage/file_object.py
+  s_ec2da843087ed3::t_c78569d19f416a 11,17,79-81,83-85,87,110,139,156,190,207,227
+backend/infrahub/api/artifact.py
+  s_ec2da843087ed3::t_c78569d19f416a 6,11,18-19,23,31,52-61,66,78,82-128
+  s_ec2da843087ed3::t_b4a267df9b9976 129-130
+backend/infrahub/schema/export/models.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-26
+changelog/+diff-line-comment-button-name.changed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+dev/knowledge/backend/schema-export.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-296
+development/docker-compose.yml
+  s_ec2da843087ed3::t_c78569d19f416a 133-135,207-208,213
+backend/tests/component/telemetry/conftest.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-109
+pyproject.toml
+  s_ec2da843087ed3::t_c78569d19f416a 43
+backend/tests/unit/test_storage.py
+  s_ec2da843087ed3::t_c78569d19f416a 11,130,151
+backend/infrahub/api/storage/encryption_migration.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-257
+backend/infrahub/storage_encryption/migrate.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-297
+backend/infrahub/telemetry/queries.py
+  s_ec2da843087ed3::t_c78569d19f416a 6,96-200
+  s_ec2da843087ed3::t_ea4ba6ceaf4d58 201-202
+backend/tests/component/api/test_65_storage_encryption_branches.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-243
+dev/specs/ifc-2964-schema-export/checklists/requirements.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-38
+backend/infrahub/telemetry/database.py
+  s_ec2da843087ed3::t_c78569d19f416a 14,22-32,110-120,146-189,200,226-249
+dev/specs/ifc-2964-schema-export/critiques/critique-20261123-160109.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-203
+backend/tests/unit/schema/export/conftest.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-181
+backend/tests/helpers/storage.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-19
+backend/tests/unit/schema/export/test_full_mode.py
+  s_ec2da843087ed3::t_c78569d19f416a 1-390
+backend/infrahub/core/schema/schema_branch.py
+  s_ec2da843087ed3::t_c78569d19f416a 437-447
+dev/specs/ifc-2964-schema-export/research.md
+  s_ec2da843087ed3::t_c78569d19f416a 1-202
+changelog/11746.fixed.md
+  s_ec2da843087ed3::t_c78569d19f416a 1
+.vale/styles/spelling-exceptions.txt
+  s_ec2da843087ed3::t_518afb42721519 100
+docs/package-lock.json
+  s_ec2da843087ed3::t_57bafa9fabd342 9325-9327,21245-21247,22439-22441,22687-22689
+frontend/app/src/entities/artifacts/api/check-artifact-encryption-from-api.ts
+  s_ec2da843087ed3::t_45cb5afe75062e 1-18
+frontend/app/src/entities/artifacts/domain/model/artifact-file-error.ts
+  s_ec2da843087ed3::t_93c375b2c30bdc 1-9
+frontend/app/src/entities/artifacts/domain/model/artifact.ts
+  s_ec2da843087ed3::t_d62c0162ee1aa1 10-11,17
+frontend/app/src/entities/artifacts/domain/rules/get-artifact-encryption-state.test.ts
+  s_ec2da843087ed3::t_84a9f3a7a4910a 1-106
+frontend/app/src/entities/artifacts/domain/rules/get-artifact-encryption-state.ts
+  s_ec2da843087ed3::t_958d4560c0ac70 1-42
+frontend/app/src/entities/artifacts/domain/rules/is-artifact-content-not-served.test.ts
+  s_ec2da843087ed3::t_6e8ec8ac2bc6a6 1-25
+frontend/app/src/entities/artifacts/domain/rules/is-artifact-content-not-served.ts
+  s_ec2da843087ed3::t_ae6ad887369a27 1-15
+frontend/app/src/entities/artifacts/domain/use-cases/check-artifact-encryption.ts
+  s_ec2da843087ed3::t_07aa608cbf36ec 1-14
+frontend/app/src/entities/artifacts/domain/use-cases/get-artifact-file.test.ts
+  s_ec2da843087ed3::t_efc45707538dfc 3,22,25-27,31-68,72
+frontend/app/src/entities/artifacts/domain/use-cases/get-artifact-file.ts
+  s_ec2da843087ed3::t_836723cc24012f 6,24-34,39,41-46
+frontend/app/src/entities/artifacts/ui/artifact-details.tsx
+  s_ec2da843087ed3::t_4a7999a1f1c785 11,54-55
+frontend/app/src/entities/artifacts/ui/artifact-encryption-badge.test.tsx
+  s_ec2da843087ed3::t_08dd5aa0729c05 1-239
+frontend/app/src/entities/artifacts/ui/artifact-encryption-badge.tsx
+  s_ec2da843087ed3::t_b5ea7145df806c 1-31
+frontend/app/src/entities/artifacts/ui/artifact-encryption-notice.test.tsx
+  s_ec2da843087ed3::t_d46a536be27a32 1-182
+frontend/app/src/entities/artifacts/ui/artifact-encryption-notice.tsx
+  s_ec2da843087ed3::t_272e4a11505f9e 1-71
+frontend/app/src/entities/artifacts/ui/artifact-header.tsx
+  s_ec2da843087ed3::t_f21e9f7334c36a 5,22
+frontend/app/src/entities/artifacts/ui/hooks/use-artifact-content-state.ts
+  s_ec2da843087ed3::t_f14ba5b294a6fd 1-21
+frontend/app/src/entities/artifacts/ui/hooks/use-artifact-encryption-state.ts
+  s_ec2da843087ed3::t_4e37252ef21d42 1-29
+frontend/app/src/entities/artifacts/ui/queries/artifacts.query-keys.ts
+  s_ec2da843087ed3::t_017eddd96802ba 3-4
+frontend/app/src/entities/artifacts/ui/queries/check-artifact-encryption.query.test.tsx
+  s_ec2da843087ed3::t_21598cbeffc610 1-88
+frontend/app/src/entities/artifacts/ui/queries/check-artifact-encryption.query.ts
+  s_ec2da843087ed3::t_b221625e398a4c 1-36
+frontend/app/src/entities/branches/ui/branches-table/branches-table.test.tsx
+  s_ec2da843087ed3::t_d1d91879678564 139-153
+frontend/app/src/entities/branches/ui/branches-to-select-options.test.ts
+  s_ec2da843087ed3::t_c090ce53dcf1c2 1-36
+frontend/app/src/entities/branches/ui/hooks/use-navigate-after-branch-removal.test.ts
+  s_ec2da843087ed3::t_4c0066b484a6fc 37,52,67,82,96-99
+frontend/app/src/entities/branches/ui/hooks/use-navigate-after-branch-removal.ts
+  s_ec2da843087ed3::t_490c80c3d614e1 15-16
+frontend/app/src/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end.test.ts
+  s_ec2da843087ed3::t_6d19ef1f654dc0 10,18,21-23,68-79
+frontend/app/src/entities/branches/ui/hooks/use-refresh-branch-git-status-on-task-end.ts
+  s_ec2da843087ed3::t_68b5081e5cd17b 6,9,17
+frontend/app/src/entities/config/ui/about-modal.test.tsx
+  s_ec2da843087ed3::t_c950f1baa97dfb 29
+frontend/app/src/entities/diff/ui/artifact-diff/artifact-content-diff.test.tsx
+  s_ec2da843087ed3::t_e18d5724d66aa2 1-242
+frontend/app/src/entities/diff/ui/artifact-diff/artifact-content-diff.tsx
+  s_ec2da843087ed3::t_88ca8e2ea2f395 7-8,10,60-61,65-83
+frontend/app/src/entities/diff/ui/checks/data-conflict.test.tsx
+  s_ec2da843087ed3::t_102a3bba701721 1-42
+frontend/app/src/entities/diff/ui/content-diff/commentable-content-diff.test.tsx
+  s_ec2da843087ed3::t_80a1c4ff027dd5 1-304
+frontend/app/src/entities/diff/ui/content-diff/commentable-content-diff.tsx
+  s_ec2da843087ed3::t_f817a1737d752f 1-4,9-19,21-58,60,62-64,66-67,71-79,81-82,84-85,87,89-126,128-148,150-166,168-184,187-206,208
+frontend/app/src/entities/diff/ui/content-diff/line-comments.test.ts
+  s_ec2da843087ed3::t_635728000aa6b5 1-204
+frontend/app/src/entities/diff/ui/content-diff/line-comments.ts
+  s_ec2da843087ed3::t_2b9a3ea228bcd5 1-57
+frontend/app/src/entities/diff/ui/diff-utils.tsx
+  s_ec2da843087ed3::t_34ccce7aadc4fa 44-58,64-74
+frontend/app/src/entities/diff/ui/file-diff/file-content-diff.test.tsx
+  s_ec2da843087ed3::t_26c782df2dd54c 1-210
+frontend/app/src/entities/diff/ui/file-diff/file-content-diff.tsx
+  s_ec2da843087ed3::t_dfa43678d561e8 9,13,84-97,99-116
+frontend/app/src/entities/events/domain/model/event.ts
+  s_ec2da843087ed3::t_dd2ac453c155db 9,15-20,37-59,67
+frontend/app/src/entities/events/ui/account-events/account-event-layout.tsx
+  s_ec2da843087ed3::t_a6ff8aa3aa1f67 10,15
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.test.tsx
+  s_ec2da843087ed3::t_1039d4f3017c7c 1,6,51-54,72-93
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.tsx
+  s_ec2da843087ed3::t_8430f757f873fe 13
+frontend/app/src/entities/events/ui/account-events/account-logged-out-event-title.tsx
+  s_ec2da843087ed3::t_510d305e858e21 7
+frontend/app/src/entities/events/ui/artifact-events/artifact-event-title.tsx
+  s_ec2da843087ed3::t_6ca7ce522a5bf3 58,64
+frontend/app/src/entities/events/ui/branch-events/branch-event-title.tsx
+  s_ec2da843087ed3::t_d6b9d6b93f9d87 52,58
+frontend/app/src/entities/events/ui/event-card.test.tsx
+  s_ec2da843087ed3::t_443f542e070046 1-100
+frontend/app/src/entities/events/ui/event-card.tsx
+  s_ec2da843087ed3::t_30197d4761cf8f 10,22-26
+frontend/app/src/entities/events/ui/event-title.test.tsx
+  s_ec2da843087ed3::t_a165c45b9d20ae 1-300
+frontend/app/src/entities/events/ui/event-title.tsx
+  s_ec2da843087ed3::t_5752a9dc040f44 1-76
+frontend/app/src/entities/events/ui/filters/event-filter-tag.test.tsx
+  s_ec2da843087ed3::t_e518b0c8a96a2d 1-162
+frontend/app/src/entities/events/ui/filters/event-filter-tag.tsx
+  s_ec2da843087ed3::t_63745622443403 1-84
+frontend/app/src/entities/events/ui/filters/global-branch-filter.test.tsx
+  s_ec2da843087ed3::t_4fd2d03e45e034 1-65
+frontend/app/src/entities/events/ui/filters/global-branch-filter.tsx
+  s_ec2da843087ed3::t_8b6093694c1ed3 2,7,38-61
+frontend/app/src/entities/events/ui/filters/global-events-filters.test.tsx
+  s_ec2da843087ed3::t_367bf1d6de0b0f 1-194
+frontend/app/src/entities/events/ui/filters/global-filter-form.tsx
+  s_ec2da843087ed3::t_96c5815d398e33 8-9,17-18,23
+frontend/app/src/entities/events/ui/filters/global-filter.tsx
+  s_ec2da843087ed3::t_72cbd069e47178 7,9,12,18-19,46-55
+frontend/app/src/entities/events/ui/filters/global-kind-filter-form.tsx
+  s_ec2da843087ed3::t_6c47bf1ad13008 10,18-19,25
+frontend/app/src/entities/events/ui/filters/global-kind-filter.tsx
+  s_ec2da843087ed3::t_f7b87053c9f27c 7,9,12,17-18,31-38
+frontend/app/src/entities/events/ui/filters/use-apply-event-filter.test.ts
+  s_ec2da843087ed3::t_2ec9e6e74974ee 1-74
+frontend/app/src/entities/events/ui/filters/use-apply-event-filter.ts
+  s_ec2da843087ed3::t_45df7649d24f88 1-18
+frontend/app/src/entities/events/ui/global-event.test.tsx
+  s_ec2da843087ed3::t_430f14a9dff10b 1-113
+frontend/app/src/entities/events/ui/global-event.tsx
+  s_ec2da843087ed3::t_179ce5e749fe10 6,9,24
+frontend/app/src/entities/events/ui/group-events/group-event-title.tsx
+  s_ec2da843087ed3::t_883ca3e4622a18 99
+frontend/app/src/entities/events/ui/node-events/node-event-title.tsx
+  s_ec2da843087ed3::t_e4a2386b563886 38,44
+frontend/app/src/entities/events/ui/proposed-change-events/proposed-change-event-title.tsx
+  s_ec2da843087ed3::t_74e798b354b1af 41,55,66
+frontend/app/src/entities/events/ui/standard-events/standard-event-title.tsx
+  s_ec2da843087ed3::t_4699a8ff118c88 34,38
+frontend/app/src/entities/nodes/object/api/get-display-label-from-api.ts
+  s_ec2da843087ed3::t_936d911c2c58f5 42
+frontend/app/src/entities/nodes/object/ui/node-label.failure.test.tsx
+  s_ec2da843087ed3::t_1772e77974891a 1-44
+frontend/app/src/entities/nodes/object/ui/node-label.test.tsx
+  s_ec2da843087ed3::t_50cbc1a3aca018 1-89
+frontend/app/src/entities/nodes/object/ui/object-details/object-details-tabs.test.tsx
+  s_ec2da843087ed3::t_18e7fd034ab4fe 15-18,51-109
+frontend/app/src/entities/nodes/object/ui/object-details/object-details-tabs.tsx
+  s_ec2da843087ed3::t_5774745729a85f 31-32
+frontend/app/src/entities/nodes/object/ui/queries/get-display-label.query.ts
+  s_ec2da843087ed3::t_43fb85e3e440ee 8,43,45-48,52,58-65,68-70
+frontend/app/src/entities/proposed-changes/ui/conversations/thread.test.tsx
+  s_ec2da843087ed3::t_9389a9a7392e1a 1-106
+frontend/app/src/entities/proposed-changes/ui/tabs/proposed-change-tabs.tsx
+  s_ec2da843087ed3::t_69c786c50d1e15 20-21
+frontend/app/src/entities/resource-manager/ui/ip-pool/form/ip-pool-form.test.tsx
+  s_ec2da843087ed3::t_87fa407caa5933 1-464
+frontend/app/src/entities/resource-manager/ui/ip-pool/form/ip-pool-form.tsx
+  s_ec2da843087ed3::t_3cc1f6af490e2a 12,16-20,24-48,50-51,57-59,75,77,79,81,130,138-139,144,151,156-157,164
+frontend/app/src/entities/role-manager/ui/role-management-tabs.tsx
+  s_ec2da843087ed3::t_45629f457d540b 60-61
+frontend/app/src/entities/user-profile/ui/account-menu.test.tsx
+  s_ec2da843087ed3::t_1df5ffbd40b423 39
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_ec2da843087ed3::t_430a835e7cb860 97
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_ec2da843087ed3::t_863b28a1af5120 24-50,365-381,528-603,780-796,1008-1037,1187-1303,1546,1636,1660-1817,2064,2179-2180,2182-2183,2185,2187-2188,2190,2192-2193,2195,2197-2198,2200,2202-2203,2205,2207-2208,2210,2212-2213,2215,2217-2218,2220,2222-2223,2225,2227-2228,2230,2232-2233,2235,2237-2239,2241,2243-2245,2247-2382,2471,2616-2741,2831,2847-3085,3087-3088,3091,3093-3095,3097-3099,3101-3102,3104,3106-3108,3110,3112-3113,3115,3117-3118,3120,3122-3123,3125,3127-3128,3130,3132-3133,3135-3137,3139-3140,3165,3170,3253,3255-3256,3271,3281,3286,3348-3353,3375,3377-3378,3403,3408,3491,3494,4172-4192,4205-4206,4208,4210,4306-4324,4445-4568,4570-4572,4574-4576,4578-4579,4581,4583-4585,4587,4589-4590,4592,4594-4596,4598,4600-4601,4603,4605-4606,4608,4610-4611,4613,4615-4616,4618-4620,4622-4623,4648,4653,4736,4739,4895-4899,5001-5036,5693-5726,5985-6097
+frontend/app/src/shared/components/form/object-form.tsx
+  s_ec2da843087ed3::t_496afd9a2366e1 28,133-134
+frontend/app/tests/fake/proposed-change.ts
+  s_ec2da843087ed3::t_57abf389dd54b4 1-25
+uv.lock
+  s_ec2da843087ed3::t_638b151608236a 1371,1471,3746,3748,3750
+python_sdk
+  s_df674e75dcf04e::t_3b437ece3bb230 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7874a25b3cefc9ec0b66bfa4f3882cee05fc059b",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_df674e75dcf04e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e157720a-de18-4552-8995-983cdcba442a",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    },
+    "s_ec2da843087ed3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4d19e62-f028-4925-b758-a0d0a724ee45",
+        "model": "unknown"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

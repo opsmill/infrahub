@@ -1,0 +1,114 @@
+backend/infrahub/core/schema/basenode_schema.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 41,60-78,795-797
+backend/infrahub/core/recompute/dispatch.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 21,54-59,61,67,76
+backend/tests/component/merge_recompute_coalescing/test_bulk_recompute_writer.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 338-339,342-348,354,388-389,392-402,407-408
+  s_a7581f196e2fe2::t_f2a81391ce74eb 409
+dev/knowledge/backend/git-sync.md
+  s_a7581f196e2fe2::t_4e15925983d3c5 194-196
+backend/tests/conftest.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 258,268-270
+docs/docs/reference/configuration.mdx
+  s_a7581f196e2fe2::t_4e15925983d3c5 134
+backend/tests/component/core/constraint_validators/test_relationship_peer_update.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 648-666
+changelog/+ifc-3277-single-run-reads.changed.md
+  s_a7581f196e2fe2::t_4e15925983d3c5 1
+backend/infrahub/core/constants/__init__.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 13,25
+docs/docs/schema/migration.mdx
+  s_a7581f196e2fe2::t_4e15925983d3c5 58-59
+backend/tests/unit/core/query/test_repository.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 3,69-70
+backend/infrahub/core/validators/relationship/peer.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 35,50,82-89
+backend/tests/component/core/test_manager_node.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 436
+dev/knowledge/backend/query-pattern.md
+  s_a7581f196e2fe2::t_4e15925983d3c5 167,223,228,230,232
+backend/tests/component/core/constraint_validators/test_node_hierarchy_update.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1-2,7,80,103,129,199,276,364,461-507,672-833
+backend/tests/functional/api/test_load_schema.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 3,533,564-568,571-580,582,585-588,606,614-619,623,627-632
+docs/package.json
+  s_a7581f196e2fe2::t_4e15925983d3c5 40-42
+docs/docs/schema/hierarchy.mdx
+  s_a7581f196e2fe2::t_4e15925983d3c5 63-77
+.github/workflows/ci-docker-image.yml
+  s_a7581f196e2fe2::t_4e15925983d3c5 195,239,242
+backend/tests/component/graphql/test_graphql_read_rel_query.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1306-1307,1309
+changelog/11722.fixed.md
+  s_a7581f196e2fe2::t_4e15925983d3c5 1
+backend/tests/component/core/test_node_query.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 521,527
+backend/tests/component/core/test_branch.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 553-554
+backend/tests/unit/core/schema/schema_update_validation/test_hierarchy.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1-107
+.github/workflows/chromatic.yml
+  s_a7581f196e2fe2::t_4e15925983d3c5 44
+frontend/packages/graph/package.json
+  s_a7581f196e2fe2::t_4e15925983d3c5 44-45,52
+backend/tests/unit/core/validators/node/test_hierarchy.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1-444
+backend/infrahub/core/constants/schema.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 3-4,14-16
+  s_a7581f196e2fe2::t_49e240382a5ba9 17-18
+backend/tests/component/core/diff/test_diff_combiner.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 782
+backend/infrahub/config.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 428-429
+backend/tests/unit/core/schema/schema_update_validation/test_common.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1-83
+backend/tests/unit/core/schema/schema_update_validation/test_number_pool.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1-334
+docs/docs/deploy-manage/install-configure/performance-tuning.mdx
+  s_a7581f196e2fe2::t_4e15925983d3c5 12,38,40-47,53
+frontend/app/package.json
+  s_a7581f196e2fe2::t_4e15925983d3c5 78,89,109-110,112,114,120
+backend/tests/integration_docker/test_repositories.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 1,23-25,62-68
+changelog/+python-recompute-written-count.fixed.md
+  s_a7581f196e2fe2::t_4e15925983d3c5 1
+backend/infrahub/core/branch/models.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 184-185
+frontend/app/src/entities/branches/ui/branches-provider.test.tsx
+  s_a7581f196e2fe2::t_4e15925983d3c5 1,65-80,97-112,182,188,203-230
+  s_a7581f196e2fe2::t_7bf0f7e9d98b65 231-232
+backend/infrahub/core/validators/enum.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 16-19
+backend/infrahub/core/query/__init__.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 618,718-725
+backend/tests/unit/computed_attribute/test_tasks.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 9,19-20,474-574
+backend/infrahub/computed_attribute/tasks.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 332,411,417,420
+.github/workflows/ci.yml
+  s_a7581f196e2fe2::t_4e15925983d3c5 361
+backend/infrahub/core/validators/node/hierarchy.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 3,6,8,10,17,24-29,36,41,45,47,49-50,130,139-238,250,253,255-262,265-267,269-274,276-345,347-348,350-357,363,365-367
+backend/infrahub/core/validators/__init__.py
+  s_a7581f196e2fe2::t_4e15925983d3c5 53-56
+docs/package-lock.json
+  s_a7581f196e2fe2::t_c3c2cd723aaf2e 33-35,4571-4573,4579,4596-4598,4609-4611,8231-8233,10963-10965,10974,10999,13769-13771,13794-13796,13805
+frontend/pnpm-lock.yaml
+  s_a7581f196e2fe2::t_6b3317b243a3e2 189,227-228,260-261,315-316,318-319,324-325,348-349,352,406-407,409-410,430-431,434,461,562,658-661,684-688,712-715,3850-3851,4037-4038,4041,4048-4049,4051,4053-4054,4056-4057,4087-4088,4104-4105,4119-4120,4122-4123,4125,4133-4134,4430-4431,5248-5249,5503-5504,5858-5861,6347-6348,6772-6773,7219-7220,7227-7228,7230-7232,7520-7521,7539-7542,7575-7579,7992,9704,10399,10521,10766,10768-10769,10772,10796,10799-10801,10806,10814,10824,10826,10859,10862,10876,10898,10900,10902,10908,10922,10924,11221,11602,11650,12031,12212,12776-12780,12853,12858,13039,13398,13894,14204,14208,14242,14245,14261-14263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9bb69f0572971785c110c49ec0e43a3d7399f402",
+  "prompts": {},
+  "sessions": {
+    "s_a7581f196e2fe2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8894418-8f78-438b-bdfb-b2b951a762a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

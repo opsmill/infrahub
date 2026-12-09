@@ -1,0 +1,153 @@
+backend/infrahub/graphql/queries/search.py
+  s_baa20bd7034118::t_73504021b8f9f7 15,127,131-138,148-149,175,196
+backend/tests/component/graphql/queries/test_search.py
+  s_baa20bd7034118::t_d25ba198556a7d 27-28,469-472,553,567,574,577,587-589,596-619,638,699-723,807,875-896
+backend/tests/integration/diff/test_diff_rebase.py
+  s_baa20bd7034118::t_960e457bb42b6d 78-79,81-82
+changelog/+pc-action-picker-loading-login.fixed.md
+  s_baa20bd7034118::t_b1bb5cf2f33627 1
+changelog/+pc-action-unavailable-reason-tooltip.fixed.md
+  s_baa20bd7034118::t_fa0285065f1dfc 1
+changelog/+search-anywhere-offset.added.md
+  s_baa20bd7034118::t_8c9c72ec153d9a 1
+changelog/+search-results-page.added.md
+  s_baa20bd7034118::t_77d4006e203749 1
+dev/knowledge/frontend/architecture.md
+  s_baa20bd7034118::t_f3d7cc0d55a709 7
+dev/knowledge/frontend/shared-components.md
+  s_baa20bd7034118::t_d0e57f26c6aa83 181
+docs/docs/menu/overview.mdx
+  s_baa20bd7034118::t_351b81b44d6c9d 289-290
+frontend/app/.betterer.results
+  s_baa20bd7034118::t_dfeeef9c660c20 85-86,88-89
+frontend/app/src/app/router.tsx
+  s_baa20bd7034118::t_b3998c45dd5e4f 12,200-203
+frontend/app/src/entities/navigation/ui/breadcrumbs/breadcrumb-navigation.tsx
+  s_baa20bd7034118::t_75cabe8dbf44aa 15,17,70-73
+frontend/app/src/entities/navigation/ui/breadcrumbs/breadcrumb-search-results.tsx
+  s_baa20bd7034118::t_d9e986e03f2d84 1-9
+frontend/app/src/entities/navigation/ui/sidebar/app-sidebar.tsx
+  s_baa20bd7034118::t_a4060bfab8de00 17
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-action-button.tsx
+  s_baa20bd7034118::t_1a27caf2b13ae5 1,3-10,16-19,24-44,56-61
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-action-combobox-list.test.tsx
+  s_baa20bd7034118::t_1dd724bbce3cd8 1-90
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-action-combobox-list.tsx
+  s_baa20bd7034118::t_97514096a61876 5,7-8,10,13-16,19-23,25-27,30,32,36,44-45,47,50,56
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-action-picker.test.tsx
+  s_baa20bd7034118::t_e5a2871dfe75ab 1-203
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-action-picker.tsx
+  s_baa20bd7034118::t_4c1f1c2fa5855a 1,3-7,10-11,13-15,18-22,25-33,35,37-53,55-71,73
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-approve-button.test.tsx
+  s_baa20bd7034118::t_ecf6bcdf7965e9 1-61
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-approve-button.tsx
+  s_baa20bd7034118::t_e8b8b4cfd927b5 12,19,52-59
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-close-button.test.tsx
+  s_baa20bd7034118::t_fdc6b7780d1c98 1-48
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-close-button.tsx
+  s_baa20bd7034118::t_9526d00a92b36d 9,15,45-52
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-draft-button.tsx
+  s_baa20bd7034118::t_d817867a26edd6 8,14,51-58
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-merge-button.tsx
+  s_baa20bd7034118::t_b577e600f4b9d1 11,17,61-68
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-placeholder-button.test.tsx
+  s_baa20bd7034118::t_57950513159ce5 1-21
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-placeholder-button.tsx
+  s_baa20bd7034118::t_53de79a75a99ea 1,4
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-reject-button.tsx
+  s_baa20bd7034118::t_57ab448aa57f88 12,18,50-57
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-review-button.tsx
+  s_baa20bd7034118::t_d8ced4e10b5f0e 1,4-13,18-21,26-28,31,33-58,67-72
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-split-action-button.test.tsx
+  s_baa20bd7034118::t_59829a30feb3a8 1-223
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-split-action-button.tsx
+  s_baa20bd7034118::t_0a2002acdf0960 1-83
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-state-button.test.tsx
+  s_baa20bd7034118::t_b0516ecd346140 1-71
+frontend/app/src/entities/proposed-changes/ui/action-button/pc-state-button.tsx
+  s_baa20bd7034118::t_94c1f043d89ed5 9,11,14-15,22,33-44,51-52
+frontend/app/src/entities/proposed-changes/ui/action-button/types.ts
+  s_baa20bd7034118::t_ed5d8155bb9ef9 2
+frontend/app/src/entities/proposed-changes/ui/pc-actions-permissions-context.tsx
+  s_baa20bd7034118::t_2853408a74552a 53-54
+frontend/app/src/entities/search/api/search-from-api.ts
+  s_baa20bd7034118::t_e2d502a8f89e13 5,9,32,39,46
+frontend/app/src/entities/search/domain/use-cases/search-anywhere.test.ts
+  s_baa20bd7034118::t_7984bbb8b5f92e 3,7,33-45
+frontend/app/src/entities/search/domain/use-cases/search-anywhere.ts
+  s_baa20bd7034118::t_8908459ea147f0 4
+frontend/app/src/entities/search/ui/hooks/use-search-results-params.ts
+  s_baa20bd7034118::t_b0a6785a42252e 1-13
+frontend/app/src/entities/search/ui/queries/search-anywhere.query-keys.ts
+  s_baa20bd7034118::t_d3f7eb006150dd 3-4,8-9,18-19
+frontend/app/src/entities/search/ui/queries/search-anywhere.query.ts
+  s_baa20bd7034118::t_8af7d4a9a103a9 1-6,9,12,15-18,21,23,27-28,59-101
+frontend/app/src/entities/search/ui/queries/search-docs.query.ts
+  s_baa20bd7034118::t_0ba7fc29981103 5-6
+frontend/app/src/entities/search/ui/routing/search-results-urls.test.ts
+  s_baa20bd7034118::t_9f48f45126fa25 1-58
+frontend/app/src/entities/search/ui/routing/search-results-urls.ts
+  s_baa20bd7034118::t_d6cf2273d38512 1-32
+frontend/app/src/entities/search/ui/search-anywhere/search-actions.tsx
+  s_baa20bd7034118::t_71649fa093aa16 13-14
+frontend/app/src/entities/search/ui/search-anywhere/search-anywhere-dialog.tsx
+  s_baa20bd7034118::t_ef0086da1b8fcd 7
+frontend/app/src/entities/search/ui/search-anywhere/search-anywhere-empty.tsx
+  s_baa20bd7034118::t_354f5377a0c5d5 6-7
+frontend/app/src/entities/search/ui/search-anywhere/search-anywhere-group.tsx
+  s_baa20bd7034118::t_d6f4fd40fc31f1 5,10,17,21,23,27-40
+frontend/app/src/entities/search/ui/search-anywhere/search-anywhere-input.tsx
+  s_baa20bd7034118::t_44fb016d6677d8 9-10,32-36
+frontend/app/src/entities/search/ui/search-anywhere/search-anywhere-item.tsx
+  s_baa20bd7034118::t_d6875d5195444e 6
+frontend/app/src/entities/search/ui/search-anywhere/search-anywhere.tsx
+  s_baa20bd7034118::t_505cb0d330c325 4-7
+frontend/app/src/entities/search/ui/search-anywhere/search-docs.tsx
+  s_baa20bd7034118::t_a72383324c3390 6-8
+frontend/app/src/entities/search/ui/search-anywhere/search-nodes.tsx
+  s_baa20bd7034118::t_087466d14c0c70 3,12-14,18-26,68,90-109,158,166,168,172,180
+frontend/app/src/entities/search/ui/search-anywhere/search-parent-prefixes.tsx
+  s_baa20bd7034118::t_e4caaaf383e1dc 6-10
+frontend/app/src/entities/search/ui/search-case-sensitive-toggle.tsx
+  s_baa20bd7034118::t_3b89fcbefba32c 1-2,4,6-9,12-16,18-30,32
+frontend/app/src/entities/search/ui/search-result-node.tsx
+  s_baa20bd7034118::t_9f7a9991f4c9ca 1-219
+frontend/app/src/entities/search/ui/search-results/search-result-link.tsx
+  s_baa20bd7034118::t_3e0c7c60e31fa5 1-53
+frontend/app/src/entities/search/ui/search-results/search-results-list.tsx
+  s_baa20bd7034118::t_af502799f98f39 1-149
+frontend/app/src/entities/search/ui/search-results/search-results-pager.tsx
+  s_baa20bd7034118::t_2b7dc58f6ebe83 1-83
+frontend/app/src/pages/search.test.tsx
+  s_baa20bd7034118::t_4ee9efc6efe923 1-263
+frontend/app/src/pages/search.tsx
+  s_baa20bd7034118::t_251ce57e613599 1-50
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_baa20bd7034118::t_0b4853b15fca3f 284-286
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_baa20bd7034118::t_db5d9f4ed60a70 39125
+frontend/app/src/shared/components/ui/command.tsx
+  s_baa20bd7034118::t_4a81726f89b993 63
+frontend/app/tests/fake/proposed-change.ts
+  s_baa20bd7034118::t_363c7dda85f9a3 1-2,4-17,42-64
+schema/schema.graphql
+  s_baa20bd7034118::t_acaa54a4a79d49 27120-27127
+tests/e2e/test_search.py
+  s_baa20bd7034118::t_887afe45df5cd4 4-10,34,207-263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "575f80383ad96e622108e175df1a26e79adc9d59",
+  "prompts": {},
+  "sessions": {
+    "s_baa20bd7034118": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c207deee-ce80-469b-a22a-9293a8559bbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

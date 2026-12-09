@@ -1,0 +1,19 @@
+backend/tests/functional/schema_change/test_merge_step_failure.py
+  s_6eb09acdd0bdbf::t_2bfe48aa9defab 23-24,59,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b8a9e49552453d4d627144a36d5738f93104fff",
+  "prompts": {},
+  "sessions": {
+    "s_6eb09acdd0bdbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d80e46c-8cf5-43ad-ba41-8cda77c8c983",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

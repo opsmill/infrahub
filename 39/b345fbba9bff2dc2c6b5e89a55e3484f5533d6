@@ -1,0 +1,19 @@
+changelog/+keep-cached-schema-on-failed-reload.fixed.md
+  s_c5b95dae09e0b0::t_0da37b4535d12f 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39b345fbba9bff2dc2c6b5e89a55e3484f5533d6",
+  "prompts": {},
+  "sessions": {
+    "s_c5b95dae09e0b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77cc3c73-33b5-49dd-8f29-89d7684cba14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

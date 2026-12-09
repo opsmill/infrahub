@@ -1,0 +1,23 @@
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_10bc77a7897ba4::t_edfe072dbc18ac 1-2,507-582
+backend/infrahub/core/migrations/query/attribute_remove.py
+  s_10bc77a7897ba4::t_8f196a6436bd30 80-81,90-92,94
+backend/infrahub/core/schema/schema_branch.py
+  s_10bc77a7897ba4::t_8f196a6436bd30 625-643
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60e1c62e1ae4ba7feb550db5f68b63b43601a453",
+  "prompts": {},
+  "sessions": {
+    "s_10bc77a7897ba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f01907b-274a-47a2-8923-aa27cb1793d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+backend/tests/component/core/schema/test_schema_update_migrations.py
+  s_0aa1fabf9ad633::t_564557420e0a1f 97-101,140-144,166-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef13e4e1934b855e77a97a733441d3f9abd0391f",
+  "prompts": {},
+  "sessions": {
+    "s_0aa1fabf9ad633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63547341-b12b-48ac-866c-57da80c8475f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

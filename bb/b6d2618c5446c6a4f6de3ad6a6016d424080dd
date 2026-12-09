@@ -1,0 +1,22 @@
+frontend/app/src/entities/nodes/object/ui/node-label.failure.test.tsx
+  s_57da0a74dbaa97::t_922266d283284a 2,13-16,18-20
+frontend/app/src/entities/events/ui/account-events/account-logged-in-event-title.test.tsx
+  s_57da0a74dbaa97::t_58df8d6f368662 1,51-54,77-84,90-92
+  s_57da0a74dbaa97::t_da9765fbd031a8 76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bbb6d2618c5446c6a4f6de3ad6a6016d424080dd",
+  "prompts": {},
+  "sessions": {
+    "s_57da0a74dbaa97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d858318a-9eb3-4ab0-810e-9220922d57d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

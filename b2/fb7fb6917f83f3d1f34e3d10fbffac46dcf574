@@ -1,0 +1,55 @@
+backend/infrahub/core/schema_change/schema_processor.py
+  s_25875543778106::t_4e66d11b3d5724 1-14
+backend/tests/unit/core/schema_change/test_applier_known_bugs.py
+  s_25875543778106::t_f6e65e550509bb 13
+  s_25875543778106::t_029157dc2532c2 43
+backend/tests/unit/core/schema_change/test_applier.py
+  s_25875543778106::t_f6e65e550509bb 11,17,177,214,331,343,376,399,421,423,429,540,546,567,587,589,595,607
+backend/tests/unit/core/schema_change/test_cause_matrix.py
+  s_25875543778106::t_8d452315a4b9f3 14,50,53,65,207,210,236,238,244,489,513,515,518
+backend/tests/component/cli/test_core_schema_update.py
+  s_25875543778106::t_029157dc2532c2 191,218
+  s_25875543778106::t_f6e65e550509bb 25
+backend/tests/unit/core/schema_change/test_candidate.py
+  s_25875543778106::t_a6c7db68f4e831 28,43-44,240,256,357-358,390,395,594,610,631,684
+backend/tests/unit/core/schema_change/helpers.py
+  s_25875543778106::t_fec56b8c419803 809,816-818,827-828,831-832,838,842,845,852-854,856,858
+  s_25875543778106::t_490bb29e5c65d4 810
+  s_25875543778106::t_95a24ba9918903 52
+  s_25875543778106::t_f341248363281f 787-788
+  s_25875543778106::t_45f4a724076cc3 846
+  s_25875543778106::t_cf37f667f479b3 31,34
+backend/tests/unit/core/schema_change/test_operation_builder.py
+  s_25875543778106::t_f6e65e550509bb 13
+  s_25875543778106::t_029157dc2532c2 423
+backend/infrahub/core/schema_change/factory.py
+  s_25875543778106::t_4b5f6516d9946e 28
+  s_25875543778106::t_c029143baeceb3 17
+backend/tests/unit/core/schema_change/test_applier_changed_target.py
+  s_25875543778106::t_f6e65e550509bb 5
+  s_25875543778106::t_029157dc2532c2 44,79
+backend/tests/unit/core/schema_change/conftest.py
+  s_25875543778106::t_029157dc2532c2 74
+  s_25875543778106::t_f6e65e550509bb 10
+backend/infrahub/core/schema_change/applier.py
+  s_25875543778106::t_38c08114b72997 4
+  s_25875543778106::t_bbaf893343ffaa 77-86,92,94-96,105
+  s_25875543778106::t_72f0b966de6e81 31-36,39,42-50,56-57
+  s_25875543778106::t_02ec4252d09ed7 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2fb7fb6917f83f3d1f34e3d10fbffac46dcf574",
+  "prompts": {},
+  "sessions": {
+    "s_25875543778106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b712846-1738-43cc-933f-3acd2e96c57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

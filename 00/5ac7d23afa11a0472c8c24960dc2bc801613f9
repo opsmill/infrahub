@@ -1,0 +1,23 @@
+backend/tests/component/tasks/test_registry.py
+  s_fb93ba73175985::t_d381a4d638bab4 146-182
+  s_fb93ba73175985::t_ef7996f1e5b31a 2,6,11-12,14,21-38,40-51
+  s_fb93ba73175985::t_26ff65701e0ba9 183
+  s_fb93ba73175985::t_6f04e363c01fc2 39
+  s_fb93ba73175985::t_e2dbb74a3ee575 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "005ac7d23afa11a0472c8c24960dc2bc801613f9",
+  "prompts": {},
+  "sessions": {
+    "s_fb93ba73175985": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "334a84d0-fa52-4083-91fe-746369334189",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

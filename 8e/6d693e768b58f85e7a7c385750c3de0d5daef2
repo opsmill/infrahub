@@ -1,0 +1,23 @@
+backend/infrahub/core/schema/schema_branch.py
+  s_baa20bd7034118::t_a482ca6ac45fc4 189,200-201,450,462,1139-1145,2256,2268-2273,2296-2299,2305-2307,2325-2328,2330,2332-2337
+backend/tests/unit/core/schema/test_schema_branch.py
+  s_baa20bd7034118::t_bc958055cf5800 553-736
+dev/knowledge/backend/schema-changes.md
+  s_baa20bd7034118::t_5d0868b4c8ba2d 198-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e6d693e768b58f85e7a7c385750c3de0d5daef2",
+  "prompts": {},
+  "sessions": {
+    "s_baa20bd7034118": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c207deee-ce80-469b-a22a-9293a8559bbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

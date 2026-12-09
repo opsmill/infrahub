@@ -1,0 +1,27 @@
+backend/tests/component/conftest.py
+  s_10bc77a7897ba4::t_caa05b34e2eb9c 1330-1340
+backend/infrahub/core/migrations/query/attribute_rename.py
+  s_10bc77a7897ba4::t_2e1aba8c5301a5 35-36,49-53,96
+  s_10bc77a7897ba4::t_40e412c851f89d 11
+backend/tests/component/core/migrations/schema/test_attribute_name_update.py
+  s_10bc77a7897ba4::t_9a6fd5cee17aee 3,19,450-458,460-463,465-696
+  s_10bc77a7897ba4::t_ae259584c4f774 459,464
+backend/infrahub/core/migrations/schema/attribute_name_update.py
+  s_10bc77a7897ba4::t_152be3164a0f7d 4,7-8,14-16,47-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd6b7fb66bca1c8d81840648c38aa7e3aca6f890",
+  "prompts": {},
+  "sessions": {
+    "s_10bc77a7897ba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f01907b-274a-47a2-8923-aa27cb1793d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

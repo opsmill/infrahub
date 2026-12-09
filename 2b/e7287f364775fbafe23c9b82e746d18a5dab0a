@@ -1,0 +1,21 @@
+backend/tests/component/core/migrations/schema/test_node_uniqueness_constraints_update.py
+  s_6757ec0e4f5718::t_fb92aa1ca5016f 1-2
+  s_6757ec0e4f5718::t_34f95cdbf4b913 21
+  s_6757ec0e4f5718::t_669b125e3a9610 234-289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2be7287f364775fbafe23c9b82e746d18a5dab0a",
+  "prompts": {},
+  "sessions": {
+    "s_6757ec0e4f5718": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fc6e30b-a447-4724-afa0-b95050529b76",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

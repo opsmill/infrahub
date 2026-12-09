@@ -1,0 +1,28 @@
+backend/infrahub/core/schema_change/replay/planner.py
+  s_e4be6c60570a18::t_a231caa05aa405 759-760,764,773-774,900-902
+  s_e4be6c60570a18::t_94674bb5c29dd1 820
+  s_e4be6c60570a18::t_94ce0973eff9d6 793-794
+  s_e4be6c60570a18::t_ca7b96eb7132fb 633-637,680-683,737-749,757,769,792,899,903-912
+backend/tests/unit/core/schema_change/replay/test_planner.py
+  s_e4be6c60570a18::t_557b7ef31aa9c3 3
+  s_e4be6c60570a18::t_5b4fd6010594d1 306-312,314-340,350,396,399,575,579,1491,1514-1517,1520-1521,1525,1527-1528,1533,1542-1571,1578,1581-1583,1585,1592-1593,1600-1601,1605-1606,1630,1632,1636,1640-1641,1646-1647,1649,1652,1654-1656,1665-1697,2015-2016,2045-2046
+  s_e4be6c60570a18::t_ceaa6c9c8e9068 275-276,297-305,341-349,351-373,377,380-395,397-398,400-420,430-432,435,437,447,449,455-474,477-481,483-486,555-574,576-578,580-588,590,594-598,602-611,613-616,679-684,730,733-739,741-746,750,754-759,761-773
+backend/tests/unit/core/merge/test_merge_error_texts.py
+  s_e4be6c60570a18::t_f3d33b11b56d76 277-280,298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c8140fc972f052492f892d06f4d8011d20fbf83",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

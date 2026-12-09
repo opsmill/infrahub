@@ -1,0 +1,126 @@
+docs/docs/deploy-manage/user-management/managing-preferences.mdx
+  s_e4be6c60570a18::t_834c508fb7c236 116-117,140
+  s_e4be6c60570a18::t_ef18b7a122f8fe 141
+docs/docs/media/instance-identity-tabs.svg
+  s_e4be6c60570a18::t_834c508fb7c236 1-5
+backend/infrahub/workers/infrahub_async.py
+  s_e4be6c60570a18::t_834c508fb7c236 62-63,165
+backend/infrahub/core/merge/orchestrator.py
+  s_e4be6c60570a18::t_834c508fb7c236 8,168,174-177,209-212,395-427
+  s_e4be6c60570a18::t_f6558daa0ce216 278
+  s_e4be6c60570a18::t_808c937e40c318 428
+backend/tests/component/graphql/mutations/test_schema.py
+  s_e4be6c60570a18::t_834c508fb7c236 1,6,11-13,26,572-725
+backend/tests/component/core/merge/test_schema_realigner.py
+  s_e4be6c60570a18::t_834c508fb7c236 1-32
+backend/tests/unit/test_trace.py
+  s_e4be6c60570a18::t_834c508fb7c236 20-21,25,480-574
+  s_e4be6c60570a18::t_e2252f58e9bb4d 575-576
+dev/knowledge/backend/observability.md
+  s_e4be6c60570a18::t_834c508fb7c236 40-44,47-75,100-101,304
+frontend/pnpm-workspace.yaml
+  s_e4be6c60570a18::t_834c508fb7c236 37
+backend/tests/helpers/schema_lock.py
+  s_e4be6c60570a18::t_834c508fb7c236 1-37
+frontend/app/src/shared/components/data-viewer/data-viewer.test.tsx
+  s_e4be6c60570a18::t_834c508fb7c236 11-26
+changelog/+csv-preview-escaped-quotes.fixed.md
+  s_e4be6c60570a18::t_834c508fb7c236 1
+backend/infrahub/cli/recover.py
+  s_e4be6c60570a18::t_834c508fb7c236 17,132
+backend/tests/component/core/diff/test_merge_failure_rollback.py
+  s_e4be6c60570a18::t_51e13e9d036be6 27,135,137,139
+dev/knowledge/backend/merge-failure-recovery.md
+  s_e4be6c60570a18::t_834c508fb7c236 121-150
+backend/tests/component/core/merge/test_recovery_rollback.py
+  s_e4be6c60570a18::t_834c508fb7c236 17-18,468,486
+changelog/+graphql-request-span-name.fixed.md
+  s_e4be6c60570a18::t_834c508fb7c236 1
+changelog/11820.fixed.md
+  s_e4be6c60570a18::t_834c508fb7c236 1
+backend/infrahub/core/merge/rollback_handler.py
+  s_e4be6c60570a18::t_645b6a98a680c2 134,140-141,145,149-151
+  s_e4be6c60570a18::t_834c508fb7c236 9,23,29,31-36,46-48,63,72,82-85,89-90,92,96,98-101,103-104,107-109,130-133,135-139,142-144,146-148,152-179
+  s_e4be6c60570a18::t_3e39c91750cb44 93-94,102
+backend/tests/integration/diff/test_merge_rollback.py
+  s_e4be6c60570a18::t_834c508fb7c236 107-109,141-142
+backend/infrahub/graphql/mutations/schema.py
+  s_e4be6c60570a18::t_834c508fb7c236 10,12,15,429-434,468-472,483-486,494,500
+backend/infrahub/core/merge/failure_recoverer.py
+  s_e4be6c60570a18::t_834c508fb7c236 31,71,81,289-295
+backend/tests/helpers/schema_load.py
+  s_e4be6c60570a18::t_834c508fb7c236 1-8,10-31,38-48
+  s_e4be6c60570a18::t_4cf10e36891133 9,32-37
+backend/infrahub/trace.py
+  s_e4be6c60570a18::t_834c508fb7c236 22,235-272,353,381-384,400,413
+backend/infrahub/core/merge/builder.py
+  s_e4be6c60570a18::t_834c508fb7c236 243
+  s_e4be6c60570a18::t_c460a544b2b96b 58
+backend/tests/component/core/merge/test_rollback_handler.py
+  s_e4be6c60570a18::t_51e13e9d036be6 21-22,40,124,151
+  s_e4be6c60570a18::t_834c508fb7c236 1-20,23-39,41-123,125-150,152-162
+backend/tests/component/core/merge/test_orchestrator.py
+  s_e4be6c60570a18::t_354db29b877e42 73-74,88,135,214,226,480-611,1058
+  s_e4be6c60570a18::t_834c508fb7c236 12,126-134,136-154,381-396
+  s_e4be6c60570a18::t_fb27d8b29d5ef7 155-156,397-398
+backend/tests/unit/workers/test_infrahub_async.py
+  s_e4be6c60570a18::t_834c508fb7c236 1-2,6-7,9,12-17,53-82
+backend/tests/integration/schema_lifecycle/test_schema_duplicate_merge.py
+  s_e4be6c60570a18::t_834c508fb7c236 46-50
+changelog/+refuse-schema-write-during-merge.fixed.md
+  s_e4be6c60570a18::t_834c508fb7c236 1
+backend/tests/unit/test_server.py
+  s_e4be6c60570a18::t_834c508fb7c236 3,9-10,16,18-19,28-40,50,52,56-58,60,62-85,104-142
+docs/package.json
+  s_e4be6c60570a18::t_834c508fb7c236 60,75-76
+backend/infrahub/server.py
+  s_e4be6c60570a18::t_834c508fb7c236 167-168
+pyproject.toml
+  s_e4be6c60570a18::t_834c508fb7c236 41
+changelog/+fastapi-0-150.changed.md
+  s_e4be6c60570a18::t_834c508fb7c236 1
+backend/infrahub/api/schema.py
+  s_e4be6c60570a18::t_834c508fb7c236 35,457-469,480-483,526-529,551,558,568,576,582
+backend/infrahub/actions/models.py
+  s_e4be6c60570a18::t_834c508fb7c236 121,124
+backend/tests/component/api/test_trace_spans.py
+  s_e4be6c60570a18::t_834c508fb7c236 58-59
+backend/tests/helpers/schema/wheeled_car.py
+  s_e4be6c60570a18::t_834c508fb7c236 1-21
+backend/tests/component/core/merge/conftest.py
+  s_e4be6c60570a18::t_834c508fb7c236 10,28-29,35,39,50,85,87,102
+docs/docs/media/instance-identity-colors.svg
+  s_e4be6c60570a18::t_834c508fb7c236 1-5
+frontend/app/src/shared/components/editor/csv-table.tsx
+  s_e4be6c60570a18::t_834c508fb7c236 14-19
+backend/tests/component/api/test_40_schema.py
+  s_e4be6c60570a18::t_834c508fb7c236 2,5,14,20,25,29,916-1052
+backend/infrahub/core/merge/schema_realigner.py
+  s_e4be6c60570a18::t_834c508fb7c236 1-61
+backend/AGENTS.md
+  s_e4be6c60570a18::t_834c508fb7c236 147
+backend/infrahub/core/diff/merger/merger.py
+  s_e4be6c60570a18::t_c460a544b2b96b 66-70
+docs/package-lock.json
+  s_e4be6c60570a18::t_ea5a6f63c72918 10652-10654,22519-22521,22526,22529,22533-22535,22538
+frontend/pnpm-lock.yaml
+  s_e4be6c60570a18::t_24ba4a8933ae6a 55,93,171,7323-7324,8061,8063,8074,8076,8088,8090-8091,8105,8107,8113,8115,8144,8150,8358-8359,8361,8388,8390,8511,8514,10792,10810,11854,11887,11889-11893,11923,11945,11949,12028,12141,12143,12145,12147,12798,13806,14309
+uv.lock
+  s_e4be6c60570a18::t_22d9623e7f3b55 961,965,971,973,1481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a8f33f7abb9c512001092491b847c96f322c65b",
+  "prompts": {},
+  "sessions": {
+    "s_e4be6c60570a18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39229554-4d46-49c0-a284-90d2563a29e3",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
