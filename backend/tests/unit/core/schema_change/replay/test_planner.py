@@ -2839,10 +2839,17 @@ def test_planning_changes_none_of_the_schemas_it_receives(equivalence_base_schem
     assert [schema.to_dict() for schema in schemas] == kinds_before
 
 
-def test_planned_step_refuses_a_candidate_together_with_a_refusal(equivalence_base_schema: SchemaBranch) -> None:
+@pytest.fixture(scope="module")
+def planned_step(equivalence_base_schema: SchemaBranch) -> PlannedStep:
+    """The one step that a branch planned for a label change, built once for the module, so no test may change it."""
     sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[], branch_changes=[[LABEL_HEIGHT]])
     (step,) = plan_sides(sides).branch_on_default
-    assert step.candidate is not None
+    return step
+
+
+def test_planned_step_refuses_a_candidate_together_with_a_refusal(planned_step: PlannedStep) -> None:
+    assert planned_step.candidate is not None
+    step = planned_step
 
     with pytest.raises(ValueError, match=r"^A planned step with a refusal holds no candidate$"):
         PlannedStep(
@@ -2861,11 +2868,10 @@ def test_planned_step_refuses_a_candidate_together_with_a_refusal(equivalence_ba
 
 
 def test_planned_step_refuses_a_candidate_on_a_step_that_is_not_checked(
-    equivalence_base_schema: SchemaBranch,
+    planned_step: PlannedStep,
 ) -> None:
-    sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[], branch_changes=[[LABEL_HEIGHT]])
-    (step,) = plan_sides(sides).branch_on_default
-    assert step.candidate is not None
+    assert planned_step.candidate is not None
+    step = planned_step
 
     with pytest.raises(ValueError, match=r"^A planned step that is not checked holds no candidate$"):
         PlannedStep(
@@ -2884,11 +2890,10 @@ def test_planned_step_refuses_a_candidate_on_a_step_that_is_not_checked(
 
 
 def test_planned_step_refuses_a_candidate_without_the_schema_that_it_starts_from(
-    equivalence_base_schema: SchemaBranch,
+    planned_step: PlannedStep,
 ) -> None:
-    sides = build_sides(base_schema=equivalence_base_schema, default_branch_changes=[], branch_changes=[[LABEL_HEIGHT]])
-    (step,) = plan_sides(sides).branch_on_default
-    assert step.candidate is not None
+    assert planned_step.candidate is not None
+    step = planned_step
 
     with pytest.raises(ValueError, match=r"^A planned step with a candidate holds the schema that it starts from$"):
         PlannedStep(
