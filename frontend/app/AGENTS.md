@@ -41,7 +41,7 @@ cd frontend/app && pnpm test              # vitest (browser mode)
 - `dev/guidelines/frontend/typescript.md` - TypeScript and React patterns
 - `dev/guidelines/frontend/styling.md` - Tailwind CSS and CVA
 - `dev/guidelines/frontend/object-forms.md` - react-hook-form patterns and focus management
-- `dev/guidelines/frontend/url-construction.md` - URL building utilities
+- `dev/guidelines/frontend/url-construction.md` - URL building utilities and matching a location against a path
 
 ### Knowledge (How the system works)
 

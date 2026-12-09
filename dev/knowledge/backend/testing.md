@@ -43,6 +43,8 @@ Many tests leverage the database and use TestContainers for external dependencie
 
 **When to use:** Testing individual components that require external services — database state, cache behavior, lock coordination, message bus interactions, or any business logic that depends on infrastructure. See the [Key Root Fixtures](#key-root-fixtures) and [Test Adapters](#test-adapters) sections below for available test infrastructure.
 
+**Changing the CI shards.** CI runs the component tests in the shards defined by `COMPONENT_TEST_SHARDS` in `tasks/backend.py`, and the shard named by `COMPONENT_TEST_CATCHALL_SHARD` runs every test that no other shard owns. Other repositories import both, but keep their own copy of the logic that turns a shard into pytest paths and their own CI job list. When you add, rename, split or move a shard, change the `backend-tests-component` matrix in `.github/workflows/ci.yml`, or change how a shard ignores paths that another shard owns (`owned_elsewhere` in `_component_shard_targets`), announce the change to the Infrahub Enterprise maintainers so they make the same change.
+
 **Testing invariant — duplicate-UUID nodes.** Any query or component test that filters or resolves Node vertices by UUID must include a case with a stale same-UUID duplicate left by a kind/inheritance migration alongside the current active one — see [Database Schema — Schema Migration](database-schema.md#schema-migration-namenamespaceinheritance). Skipping this case has caused real bugs; testing only the single-vertex case isn't sufficient coverage for UUID-based queries.
 
 ### Functional Tests (`backend/tests/functional/`)
@@ -90,30 +92,16 @@ class TestComputedAttributes(TestInfrahubDockerClient):
 
 ### Benchmark Tests (`backend/tests/benchmark/`)
 
-Performance testing using `pytest-benchmark`. CI integration with CodSpeed tracks performance over time.
+Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks performance over time.
 
 **Characteristics:**
 
-- Uses `pytest-benchmark` fixtures
+- Uses CodSpeed benchmark fixtures
 - Special `aio_benchmark` fixture for async functions
-- Results tracked in CodeSpeed CI
+- Results tracked in CodSpeed CI
 
-```python
-@pytest.fixture
-async def aio_benchmark(benchmark: BenchmarkFixture, event_loop) -> Callable:
-    def _wrapper(func, *args, **kwargs):
-        if asyncio.iscoroutinefunction(func):
-            @benchmark
-            def _():
-                return event_loop.run_until_complete(func(*args, **kwargs))
-        else:
-            return benchmark(func, *args, **kwargs)
-    return _wrapper
-
-# Usage
-async def test_query_performance(aio_benchmark, db):
-    await aio_benchmark(expensive_query, db=db)
-```
+See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
+`aio_benchmark` fixture to run asynchronous functions on the event loop.
 
 **The benchmark's input must actually exercise what it claims to measure.** When a performance
 change is conditional on a specific input shape (a particular field selection, a branch of an

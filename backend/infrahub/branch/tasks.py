@@ -29,11 +29,7 @@ async def branch_merged(
     async with service.database.start_session() as db:
         await wait_for_schema_to_converge(branch_name=target_branch, component=service.component, db=db, log=log)
 
-    updated_branches = await validate_schema_number_pools(branch_name=target_branch, context=context, service=service)
-
-    if updated_branches:
-        async with service.database.start_session() as db:
-            await wait_for_schema_to_converge(branch_name=target_branch, component=service.component, db=db, log=log)
+    await validate_schema_number_pools(branch_name=target_branch, context=context, service=service)
 
 
 @flow(name="branch-purge-tasks", flow_run_name="Purge tasks for deleted branch '{branch_name}'")
