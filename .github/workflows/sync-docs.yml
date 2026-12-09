@@ -2,9 +2,8 @@
 # yamllint disable rule:truthy rule:line-length
 name: Sync Folders
 
-# release.yml calls this workflow when a release is published, for a release that is not a
-# pre-release and that has the highest released version. It then copies the documentation of
-# the release tag.
+# release.yml calls this workflow when a published release has the GitHub "Latest" mark. It then
+# copies the documentation of the release tag.
 # A manual run (workflow_dispatch) copies all the documentation of the selected branch. On
 # stable, this includes the documentation of changes that are not released yet.
 on:
@@ -24,26 +23,22 @@ jobs:
         with:
           path: source-repo
 
-      - name: Check that no higher release was published since this release
+      - name: Check that this release still has the Latest mark
         # A release with a higher version can be published while this release runs. Its
         # documentation must not be replaced with the documentation of this release.
         id: recheck
         if: github.event_name == 'release'
-        working-directory: source-repo
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          git fetch --quiet --force --tags origin
-          HIGHEST_TAG=$(git tag --list 'infrahub-v*' | grep -E '^infrahub-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-          if [ -z "$HIGHEST_TAG" ]; then
-            echo "::error::No infrahub-v* release tag found."
-            exit 1
-          fi
-          if [ "$HIGHEST_TAG" = "$RELEASE_TAG" ]; then
+          LATEST_TAG=$(gh api "repos/$REPOSITORY/releases/latest" --jq '.tag_name')
+          if [ "$LATEST_TAG" = "$RELEASE_TAG" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::$HIGHEST_TAG is higher than $RELEASE_TAG. The documentation is not copied."
+            echo "::notice::$LATEST_TAG now has the Latest mark, not $RELEASE_TAG. The documentation is not copied."
           fi
 
       - name: Checkout target repository
