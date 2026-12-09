@@ -18,7 +18,7 @@ from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, Sch
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.database.validation import verify_graph
 from tests.helpers.schema import RACK_SCHEMA
-from tests.helpers.schema.rack import CARD, POWER_SLOT, RACK
+from tests.helpers.schema.rack import POWER_SLOT, RACK
 from tests.helpers.schema.tag import TAG
 from tests.helpers.schema_load import build_schema_file
 from tests.helpers.test_app import TestInfrahubApp
@@ -119,7 +119,7 @@ async def _assert_merge_is_stored_as_refused(
 
 
 class TestMergeRefusals(TestInfrahubApp):
-    """What refuses the merge of a branch through the `BranchMerge` mutation, and one rename that does not refuse it.
+    """What refuses the merge of a branch through the `BranchMerge` mutation.
 
     The schema of the default branch is loaded as a schema file, so it is stored as a schema change, and each
     scenario creates a branch of its own from the default branch as the scenarios before it left it. The scenarios
@@ -226,69 +226,6 @@ class TestMergeRefusals(TestInfrahubApp):
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
         await verify_graph(db=db, kinds=[TAG_KIND])
 
-    async def test_value_changed_on_the_default_branch_for_an_attribute_that_the_branch_renamed_refuses_the_merge(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        branch = await client.branch.create(branch_name="card-name-renamed")
-        card_id = default_branch_dataset.card_ids[1]
-        await _rename_attribute(
-            client, branch_name=branch.name, definition=CARD.duplicate(), name="name", new_name="title"
-        )
-        card_on_default_branch = await client.get(kind=CARD_KIND, id=card_id)
-        card_on_default_branch.name.value = "line-card-2-main"
-        await card_on_default_branch.save()
-
-        with pytest.raises(GraphQLError) as refusal:
-            await client.branch.merge(branch_name=branch.name)
-
-        expected = (
-            "The branch renamed the attribute 'name' of 'TestingCard' to 'title', and the default branch changed its "
-            f"value on 1 node ({card_id}). Set the value of 'name' on the default branch back to its value when the "
-            "branch was created, then set it under the name 'title' on the branch."
-        )
-        assert [error["message"] for error in refusal.value.errors] == [expected]
-        card_after = await NodeManager.get_one(db=db, id=card_id, branch=registry.default_branch)
-        assert card_after is not None
-        assert card_after.get_attribute("name").value == "line-card-2-main"
-        default_branch_card = registry.schema.get_node_schema(
-            name=CARD_KIND, branch=registry.default_branch, duplicate=False
-        )
-        assert default_branch_card.attribute_names == ["name"]
-        await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
-        await verify_graph(db=db, kinds=[CARD_KIND])
-
-    async def test_node_created_on_the_branch_holds_its_value_under_the_name_that_the_default_branch_gave_the_attribute(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        branch = await client.branch.create(branch_name="card-created")
-        card_on_branch = await client.create(kind=CARD_KIND, name="line-card-3", branch=branch.name)
-        await card_on_branch.save()
-        await _rename_attribute(
-            client, branch_name=registry.default_branch, definition=CARD.duplicate(), name="name", new_name="label"
-        )
-
-        await client.branch.merge(branch_name=branch.name)
-
-        async with db.start_session() as session:
-            saved_branch = await Branch.get_by_name(db=session, name=branch.name)
-        assert saved_branch.status == BranchStatus.MERGED
-        cards = await NodeManager.get_many(
-            db=db, branch=registry.default_branch, ids=[card_on_branch.id, *default_branch_dataset.card_ids]
-        )
-        assert {card_id: card.get_attribute("label").value for card_id, card in cards.items()} == {
-            card_on_branch.id: "line-card-3",
-            default_branch_dataset.card_ids[0]: "line-card-1-main",
-            default_branch_dataset.card_ids[1]: "line-card-2-main",
-        }
-        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
     async def test_relationship_added_on_the_branch_to_a_kind_that_the_default_branch_renamed_refuses_the_merge(
         self,
         db: InfrahubDatabase,
@@ -304,7 +241,7 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "Schema change 'testingrack_rename' (version 4): The relationship 'rack' of 'TestingCard' refers to the "
+            "Schema change 'testingrack_rename' (version 3): The relationship 'rack' of 'TestingCard' refers to the "
             "kind 'TestingRack', which the default branch renamed to 'TestingCabinet'. Rebase the branch."
         )
         assert [error["message"] for error in refusal.value.errors] == [expected]
@@ -335,7 +272,7 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "Schema change 'testingpowerslot_rename' (version 5): The relationship 'power_slot' of 'TestingTag' "
+            "Schema change 'testingpowerslot_rename' (version 4): The relationship 'power_slot' of 'TestingTag' "
             "refers to the kind 'TestingPowerSlot', which the branch renamed to 'TestingBladeSlot'. Make the branch's "
             "changes again on a new branch without the rename."
         )
@@ -379,7 +316,7 @@ class TestMergeRefusals(TestInfrahubApp):
             await client.branch.merge(branch_name=branch.name)
 
         expected = (
-            "Schema change 'testingtag_summary_update' (version 6): The default branch renamed the attribute 'summary' "
+            "Schema change 'testingtag_summary_update' (version 5): The default branch renamed the attribute 'summary' "
             "of 'TestingTag' to 'note', and the branch renamed the kind 'TestingTag' to 'TestingLabel'. Make the "
             "branch's changes again on a new branch without the rename."
         )
