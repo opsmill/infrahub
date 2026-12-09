@@ -2410,7 +2410,7 @@ branch, then the branch's own.
 
 ## R29. A value changed on a field that the other branch renamed
 
-**What the prototype showed** (2026-12-05, local stack, [prototype-findings.md](prototype-findings.md)):
+**What the prototype showed** (2026-12-05, local stack, `prototype-findings.md`):
 
 - The default branch renames `serial` to `serial_no`, and the branch changes `d1.serial` from `S1`
   to `S9`. The diff reports no conflict. The graph merge writes `S9` on the `serial` attribute

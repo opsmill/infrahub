@@ -356,7 +356,7 @@ vertices out before every open branch has its records. Stage 7 needs stage 6.
 ## Decisions of the owner on 2026-11-26
 
 The critique of 2026-11-25
-([critiques/critique-20261125-2320.md](critiques/critique-20261125-2320.md)) raised these points.
+(`critiques/critique-20261125-2320.md`) raised these points.
 The answers are in [spec.md](spec.md), "Clarifications".
 
 | Point | Decision | Where |
@@ -414,7 +414,7 @@ later issues can change. The answers are in [spec.md](spec.md), "Clarifications"
 ## Decisions of the owner on 2026-12-05
 
 The owner reviewed the run of a prototype of the merge on a local Infrahub stack
-([prototype-findings.md](prototype-findings.md)). The answers are in [spec.md](spec.md),
+(`prototype-findings.md`). The answers are in [spec.md](spec.md),
 "Clarifications".
 
 | Point | Decision | Where |
@@ -450,7 +450,7 @@ given schema ([tasks.md](tasks.md), T060b).
 ## Decisions of the owner on 2026-12-06
 
 The answers are in [spec.md](spec.md), "Clarifications", and in
-[prototype-findings.md](prototype-findings.md), "Spec changes from the prototype: status".
+`prototype-findings.md`, "Spec changes from the prototype: status".
 
 | Point | Decision | Where |
 | --- | --- | --- |
@@ -492,7 +492,7 @@ Every decision of this list has been reviewed.
 - Which merges the Schema Integrity check, which keeps its calculation, refuses through a proposed change, while the
   `BranchMerge` mutation accepts them, is not known until the one-time run of T064a. T064a ran on
   2026-12-07: no case that it ran ended with a failing Schema Integrity check
-  ([t064a-schema-integrity-conclusions.md](t064a-schema-integrity-conclusions.md)).
+  (`t064a-schema-integrity-conclusions.md`).
 - Whether the branch's diff lists a node of a branch-agnostic kind created from the branch, so
   that the default branch's schema changes reach it, is not known until T062 runs (R7). T062 found
   that such a node already holds the default branch's new attribute before the merge, because the

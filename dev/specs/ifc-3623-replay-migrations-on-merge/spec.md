@@ -99,7 +99,7 @@ today's combined calculation until a following task.
 ### Session 2026-11-26
 
 The critique of 2026-11-25
-([critiques/critique-20261125-2320.md](critiques/critique-20261125-2320.md)) raised these points.
+(`critiques/critique-20261125-2320.md`) raised these points.
 The owner of IFC-3623 answered each one.
 
 - Q: A branch sets `max_length: 10` on `name`, then `max_length: 50`, and holds a 30-character
@@ -315,7 +315,7 @@ R27).
 ### Session 2026-12-05
 
 The owner reviewed the run of a prototype of the merge on a local Infrahub stack
-([prototype-findings.md](prototype-findings.md)).
+(`prototype-findings.md`).
 
 - Q: The default branch renames `serial` to `serial_no`, and the branch changes the `serial` of a
   node. On the stack, the merge wrote the branch's value on the attribute that the rename had
@@ -610,7 +610,7 @@ compare the refusal with the result.
   and in `dev/knowledge/backend/merge-schema-checks.md`: no case that was run failed the check, and
   the check passed in two cases that the merge refuses (both branches add the same attribute with
   the same definition, and the branch changed an attribute that the default branch removed)
-  ([t064a-schema-integrity-conclusions.md](t064a-schema-integrity-conclusions.md)). What the check
+  (`t064a-schema-integrity-conclusions.md`). What the check
   concludes for other cases is not known.
 - The default branch renames a kind, and the branch changes a value on a node of that kind: the
   value reaches the node under the new kind, with no refusal. The kind migration moves the node's
@@ -1494,11 +1494,11 @@ Each item says when it was done; the others are not done.
   after this feature and stacked on it, in the same release (owner, 2026-12-06): the rebase fails after
   the default branch renamed an element, and must refuse a branch that changed a value of a field
   that the default branch renamed (FR-035). Draft text:
-  [prototype-bug-rebase-after-rename.md](prototype-bug-rebase-after-rename.md).
+  `prototype-bug-rebase-after-rename.md`.
 - Done 2026-12-06: [IFC-3632](https://opsmill.atlassian.net/browse/IFC-3632) states FR-034's
   second case, delivered by IFC-3623, and stays open;
   [IFC-3603](https://opsmill.atlassian.net/browse/IFC-3603) got its case 3 and the current
-  refusals ([prototype-findings.md](prototype-findings.md), "Other open items").
+  refusals (`prototype-findings.md`, "Other open items").
 - Done 2026-12-06, as [IFC-3698](https://opsmill.atlassian.net/browse/IFC-3698), scoped to failed schema loads with both ways open: the node write queries keep the previous `updated_at` and `updated_by`, so that a
   failed schema load restores them on the schema vertices, as a rolled-back merge does through
   FR-033.
