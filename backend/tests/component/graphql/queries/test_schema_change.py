@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
@@ -43,10 +42,6 @@ from infrahub.exceptions import BranchNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.permissions.manager import PermissionManager
 from tests.adapters.log import FakeLogger
-from tests.component.core.merge.helpers import (
-    build_branch_with_two_schema_changes,
-    merge_with_the_components_of_a_merge,
-)
 from tests.component.core.schema_change.helpers import (
     StepSeed,
     ValidationRecordSeed,
@@ -72,7 +67,6 @@ from tests.helpers.schema_change import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fast_depends import Provider
     from graphql import ExecutionResult
 
     from infrahub.core.schema import NodeSchema
@@ -2514,8 +2508,6 @@ BRANCH_WAITING_FOR_ITS_REBASE = "branch-waiting-for-its-rebase"
 BRANCH_NEVER_MERGED = "branch-never-merged"
 REFUSAL_ERROR = "The merge of the branch was refused: the schema change 'testcar_color_update' (version 2) fails"
 FAILURE_ERROR = "Failed to merge branch 'branch-failed': the final check failed"
-MERGE_USER_ID = "4d0c7e2a-6b19-4f3e-8a52-c1d9e7f30b64"
-WIDGET_SUMMARY = "testingwidget_description_update_and_1_more"
 
 
 @dataclass(frozen=True)
@@ -2576,35 +2568,14 @@ async def _delete_branch(db: InfrahubDatabase, branch_name: str) -> None:
 
 class TestSchemaChangeMergeApplicationQuery:
     @pytest.fixture(scope="class")
-    def dependency_provider(self) -> Provider:
-        return provider
-
-    @pytest.fixture(scope="class")
     async def seeded_merges(
         self,
         db: InfrahubDatabase,
         default_branch_scope_class: Branch,
         register_core_models_schema_scope_class: SchemaBranch,
         session_admin_scope_class: AccountSession,
-        dependency_provider: Provider,
     ) -> SeededMerges:
         default_branch = default_branch_scope_class
-        await build_branch_with_two_schema_changes(
-            db=db, default_branch=default_branch, branch_name=BRANCH_MERGED_AND_DELETED
-        )
-        await merge_with_the_components_of_a_merge(
-            db=db,
-            branch=await Branch.get_by_name(db=db, name=BRANCH_MERGED_AND_DELETED),
-            default_branch=default_branch,
-            dependency_provider=dependency_provider,
-            user_id=MERGE_USER_ID,
-        )
-        merged = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=BRANCH_MERGED_AND_DELETED
-        )
-        assert merged is not None
-        await _delete_branch(db=db, branch_name=BRANCH_MERGED_AND_DELETED)
-
         history = await seed_schema_change_history(
             db=db,
             branches=[BranchHistorySeed(branch=BRANCH_NEVER_MERGED, changes=[SchemaChangeStatus.APPLIED] * 2)],
@@ -2612,7 +2583,11 @@ class TestSchemaChangeMergeApplicationQuery:
         first_change, second_change = history.on_branch(BRANCH_NEVER_MERGED)
 
         async def seed_merge(
-            source_branch: str, status: str, step_statuses: Sequence[str], error: str | None = None
+            source_branch: str,
+            status: str,
+            step_statuses: Sequence[str],
+            error: str | None = None,
+            final_validations: Sequence[ValidationRecordSeed] = (),
         ) -> str:
             merge_at = Timestamp()
             application = await seed_application_with_steps(
@@ -2623,6 +2598,7 @@ class TestSchemaChangeMergeApplicationQuery:
                 at=merge_at,
                 source_branch=source_branch,
                 error=error,
+                final_validations=final_validations,
                 steps=[
                     StepSeed(direction="branch_on_default", status=step_status, schema_change_id=schema_change.id)
                     for step_status, schema_change in zip(step_statuses, (first_change, second_change), strict=True)
@@ -2630,8 +2606,9 @@ class TestSchemaChangeMergeApplicationQuery:
             )
             return application.id
 
-        application_ids = {BRANCH_MERGED_AND_DELETED: merged.application.uuid}
+        application_ids: dict[str, str] = {}
         for branch_name in (
+            BRANCH_MERGED_AND_DELETED,
             BRANCH_MERGING,
             BRANCH_REFUSED,
             BRANCH_FAILED,
@@ -2658,6 +2635,13 @@ class TestSchemaChangeMergeApplicationQuery:
             step_statuses=["rolled_back", "failed"],
             error=FAILURE_ERROR,
         )
+        application_ids[BRANCH_MERGED_AND_DELETED] = await seed_merge(
+            source_branch=BRANCH_MERGED_AND_DELETED,
+            status="applied",
+            step_statuses=["applied", "applied"],
+            final_validations=[ValidationRecordSeed(field_name="color"), ValidationRecordSeed(field_name="name")],
+        )
+        await _delete_branch(db=db, branch_name=BRANCH_MERGED_AND_DELETED)
 
         branch_waiting_for_its_rebase = await Branch.get_by_name(db=db, name=BRANCH_WAITING_FOR_ITS_REBASE)
         branch_waiting_for_its_rebase.status = BranchStatus.NEED_UPGRADE_REBASE
@@ -2722,8 +2706,6 @@ class TestSchemaChangeMergeApplicationQuery:
             variables={"source_branch": BRANCH_MERGED_AND_DELETED},
         )
 
-        assert application is not None
-        final_validations = application.pop("final_validations")
         assert application == {
             "id": seeded_merges.application_ids[BRANCH_MERGED_AND_DELETED],
             "type": "MERGE",
@@ -2739,33 +2721,26 @@ class TestSchemaChangeMergeApplicationQuery:
                             "position": position,
                             "direction": "BRANCH_ON_DEFAULT",
                             "status": "APPLIED",
-                            "summary": WIDGET_SUMMARY,
+                            "summary": SEEDED_SUMMARY,
                         }
                     }
                     for position in range(2)
                 ],
             },
-        }
-        assert final_validations == {
-            "count": 2,
-            "edges": [
-                {
-                    "node": {
-                        "position": 0,
-                        "constraint_name": "node.attribute.add",
-                        "path": "schema/TestingWidget/color",
-                        "result": "PASSED",
+            "final_validations": {
+                "count": 2,
+                "edges": [
+                    {
+                        "node": {
+                            "position": position,
+                            "constraint_name": "attribute.optional.update",
+                            "path": f"schema/TestCar/{field_name}/optional",
+                            "result": "PASSED",
+                        }
                     }
-                },
-                {
-                    "node": {
-                        "position": 1,
-                        "constraint_name": "node.attribute.add",
-                        "path": "schema/TestingWidget/serial",
-                        "result": "PASSED",
-                    }
-                },
-            ],
+                    for position, field_name in enumerate(["color", "name"])
+                ],
+            },
         }
 
     async def test_query_returns_the_same_application_from_a_request_on_another_branch(
