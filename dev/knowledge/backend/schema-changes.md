@@ -443,13 +443,19 @@ records:
 
 `failing_nodes` gives the stored node IDs with the current kind, display label and detail of each
 node that the viewer can view, `total` (which can exceed the number stored), `count` and
-`hidden_count`. The nodes are read on the branch of the application, and the viewer needs the view
-permission on the kind on that branch and on the default branch; a node on another kind is counted
-in `hidden_count` and not returned, and a node that no longer exists is returned with its ID alone.
+`hidden_count`. A node is read on the branch of the application, then on the default branch and,
+for a merge, on the merged branch, because the rollback of a merge deletes from the default branch
+the nodes that the merged branch created. A merged branch that was deleted is not read. The viewer
+needs the view permission on the kind on each of these branches. Every other stored node, on a
+kind that the viewer cannot view or on no branch that is read, is counted in `hidden_count` and
+not returned. `FailingNodeViewFilter` (`core/schema_change/failing_node_filter.py`) applies this
+rule; the resolver only pages its result.
 
 `InfrahubSchemaChangeMergeApplication(source_branch)` returns the latest merge application of a
 branch, whatever its status and the branch of the request. While a branch of that name exists, a
 merge from before its creation is left out, because it belongs to an earlier branch of the same name.
+A branch that is being deleted counts as no branch.
+`MergeApplicationRepository.get_latest_merge_application` applies this rule.
 
 The fields resolve through the loaders of `graphql/loaders/schema_change.py`: one loader for each
 field and page of a request, so the records of every parent on the page that asks for the same page

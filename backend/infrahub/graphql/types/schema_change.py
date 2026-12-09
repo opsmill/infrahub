@@ -350,16 +350,15 @@ class InfrahubSchemaChangeFailingNode(ObjectType):
     """One node that fails a validation."""
 
     id = ID(required=True)
-    kind = String(required=False, description="Current kind of the node. Null when the node no longer exists.")
+    kind = String(required=False, description="Current kind of the node.")
     display_label = String(
-        required=False,
-        description="Current display label of the node. Null when the node no longer exists or has no stored label.",
+        required=False, description="Current display label of the node. Null when the node has no stored label."
     )
     detail = String(
         required=False,
         description=(
             "What the validation reported for this node, for example the value that is duplicated. Null when it "
-            "reported nothing, or when the node no longer exists."
+            "reported nothing."
         ),
     )
 
@@ -378,7 +377,10 @@ class InfrahubSchemaChangeFailingNodes(ObjectType):
     count = Int(
         required=True, description="Number of stored nodes that the viewer can view. The pages cover these nodes."
     )
-    hidden_count = Int(required=True, description="Number of stored nodes on a kind that the viewer cannot view.")
+    hidden_count = Int(
+        required=True,
+        description="Number of stored nodes on a kind that the viewer cannot view, or that no longer exist.",
+    )
     edges = List(of_type=NonNull(InfrahubSchemaChangeFailingNodeEdge), required=True)
 
 

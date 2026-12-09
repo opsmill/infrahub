@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub_sdk.uuidt import UUIDT
 
+from infrahub.core.branch import Branch
 from infrahub.core.query import Query, QueryType
 from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
@@ -27,6 +28,7 @@ from infrahub.core.schema_change.operations import build_schema_change_summary
 from infrahub.core.schema_change.record_serializer import StoredLeftOutOperation
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
+from infrahub.exceptions import BranchNotFoundError
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -1094,22 +1096,24 @@ class MergeApplicationRepository:
             query=MergeApplicationQuery(source_branch=source_branch, merge_at=merge_at.to_string(), not_before=None)
         )
 
-    async def get_latest_merge_application(
-        self, *, source_branch: str, not_before: Timestamp | None = None
-    ) -> MergeApplicationRecord | None:
+    async def get_latest_merge_application(self, *, source_branch: str) -> MergeApplicationRecord | None:
         """Return the application of the most recent merge of a branch, whatever its status, with its steps, or none.
 
-        Args:
-            not_before: When given, a merge whose timestamp is earlier is left out.
-
+        While a branch with this name exists, a merge from before the branch was created is left out: it is the merge
+        of an earlier branch with the same name. A branch that is being deleted counts as no branch.
         """
         return await self._read_application(
             query=MergeApplicationQuery(
-                source_branch=source_branch,
-                merge_at=None,
-                not_before=not_before.to_string() if not_before is not None else None,
+                source_branch=source_branch, merge_at=None, not_before=await self._created_at_of_branch(source_branch)
             )
         )
+
+    async def _created_at_of_branch(self, name: str) -> str | None:
+        try:
+            branch = await Branch.get_by_name(db=self.db, name=name)
+        except BranchNotFoundError:
+            return None
+        return branch.get_created_at()
 
     async def _read_application(self, query: MergeApplicationQuery) -> MergeApplicationRecord | None:
         await query.execute(db=self.db)

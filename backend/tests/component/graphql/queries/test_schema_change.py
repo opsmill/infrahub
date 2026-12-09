@@ -30,12 +30,17 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_history_reader,
     build_schema_change_repository,
 )
-from infrahub.core.schema_change.history_reader import SchemaOperationMigrationPageQuery
+from infrahub.core.schema_change.failing_node_filter import (
+    FailingNodeOfViewer,
+    FailingNodeScope,
+    FailingNodesOfViewer,
+    FailingNodeViewFilter,
+)
+from infrahub.core.schema_change.history_reader import SchemaOperationMigrationPageQuery, StoredFailingNodes
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params
-from infrahub.graphql.resolvers.schema_change import FailingNodeViewFilter, ViewableFailingNode, ViewableFailingNodes
 from infrahub.permissions.manager import PermissionManager
 from tests.adapters.log import FakeLogger
 from tests.component.core.merge.helpers import (
@@ -43,7 +48,6 @@ from tests.component.core.merge.helpers import (
     merge_with_the_components_of_a_merge,
 )
 from tests.component.core.schema_change.helpers import (
-    SEEDED_FAILING_NODE_ID,
     StepSeed,
     ValidationRecordSeed,
     seed_application_with_steps,
@@ -1557,6 +1561,7 @@ class TestSchemaChangeHistoryQuery:
 
 MERGED_BRANCH = "branch-with-failing-nodes"
 VIEWER_BRANCH = "branch-of-the-viewer"
+ROLLED_BACK_BRANCH = "branch-of-a-rolled-back-merge"
 NBR_FAILING_TAGS = 12
 FAILING_TAGS_TOTAL = 15
 """The total of the validation of the tags, which is higher than the number of tags that it stores."""
@@ -1565,13 +1570,16 @@ STICKER_KIND = "TestingSticker"
 LABEL_KIND = "TestingLabel"
 STICKER_DETAIL = "The attribute description has no value"
 DELETED_TAG_DETAIL = "tag-deleted does not match the regular expression"
+ROLLED_BACK_TAG_DETAIL = "tag-of-the-rolled-back-merge does not match the regular expression"
 VALIDATION_ERROR = "The validation could not read the nodes"
+FILTERED_VALIDATION_ID = "18ef76a0-5555-4a6b-9c3d-2e4f6a8b0c1d"
 TAG_WITHOUT_DETAIL = 1
 """The index of the tag for which the validation reported nothing."""
 ADMIN = "admin"
 VIEWER_OF_OTHER_BRANCHES = "viewer-of-other-branches"
 VIEWER_OF_TAGS_AND_LABELS = "viewer-of-tags-and-labels"
 VIEWER_OF_STICKERS = "viewer-of-stickers"
+VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH = "viewer-of-tags-on-the-default-branch"
 
 FINAL_VALIDATIONS_QUERY = """
 query(
@@ -1758,7 +1766,8 @@ class SeededFailingNodes:
 
     The first validation failed on twelve tags. The second failed on a tag that was deleted afterwards and on a
     sticker whose kind became a label afterwards. The third passed and the fourth could not run. The first step of
-    the merge holds two validation records.
+    the merge holds two validation records. A rolled-back merge of another branch stored one validation that failed
+    on a tag that only that branch holds and on the deleted tag.
     """
 
     default_branch: Branch
@@ -1773,6 +1782,8 @@ class SeededFailingNodes:
     tag_of_the_viewer_branch_id: str
     tag_created_after_the_viewer_branch_id: str
     """A tag of the default branch that the viewer branch does not hold."""
+
+    rolled_back_tag_id: str
 
 
 @dataclass(frozen=True)
@@ -1882,6 +1893,11 @@ class TestSchemaChangeValidationsQuery:
             VIEWER_OF_STICKERS: await _create_viewer(
                 db=db, name=VIEWER_OF_STICKERS, viewable=[("Testing", "Sticker", PermissionDecision.ALLOW_ALL)]
             ),
+            VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH: await _create_viewer(
+                db=db,
+                name=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH,
+                viewable=[("Testing", "Tag", PermissionDecision.ALLOW_DEFAULT)],
+            ),
         }
         tags = [
             await _create_named(db=db, branch=default_branch, kind=TAG_KIND, name=f"tag-{index:02}")
@@ -1972,6 +1988,33 @@ class TestSchemaChangeValidationsQuery:
         tag_created_after_the_viewer_branch = await _create_named(
             db=db, branch=default_branch, kind=TAG_KIND, name="tag-created-after-the-viewer-branch"
         )
+        rolled_back_branch = await create_branch(branch_name=ROLLED_BACK_BRANCH, db=db)
+        rolled_back_tag = await _create_named(
+            db=db, branch=rolled_back_branch, kind=TAG_KIND, name="tag-of-the-rolled-back-merge"
+        )
+        rolled_back_merge = await seed_application_with_steps(
+            db=db,
+            branch=default_branch.name,
+            application_type="merge",
+            status="rolled_back",
+            at=Timestamp(),
+            source_branch=ROLLED_BACK_BRANCH,
+            steps=[],
+        )
+        await build_merge_application_repository(db=db).create_final_validation_records(
+            application_id=rolled_back_merge.id,
+            validations=[
+                _attribute_outcome(
+                    constraint_name="attribute.regex.update",
+                    schema_kind=TAG_KIND,
+                    field_name="name",
+                    property_name="regex",
+                    result=SchemaChangeValidationResult.FAILED,
+                    total=2,
+                    failing_nodes=[(rolled_back_tag.id, ROLLED_BACK_TAG_DETAIL), (deleted_tag.id, DELETED_TAG_DETAIL)],
+                )
+            ],
+        )
         return SeededFailingNodes(
             default_branch=default_branch,
             viewer_branch=viewer_branch,
@@ -1982,11 +2025,12 @@ class TestSchemaChangeValidationsQuery:
             step_validation_ids=merge.steps[0].validation_ids,
             tag_of_the_viewer_branch_id=tag_of_the_viewer_branch.id,
             tag_created_after_the_viewer_branch_id=tag_created_after_the_viewer_branch.id,
+            rolled_back_tag_id=rolled_back_tag.id,
         )
 
     async def _filter_nodes_read_on_the_viewer_branch(
-        self, db: InfrahubDatabase, seeded: SeededFailingNodes, viewer: str, permission_branches: list[str]
-    ) -> ViewableFailingNodes:
+        self, db: InfrahubDatabase, seeded: SeededFailingNodes, viewer: str, permission_branches: tuple[str, ...]
+    ) -> FailingNodesOfViewer:
         permission_manager = await PermissionManager.load_for_account(
             db=db,
             branch=seeded.default_branch,
@@ -1994,15 +2038,21 @@ class TestSchemaChangeValidationsQuery:
             account_session=seeded.sessions[viewer],
         )
         view_filter = FailingNodeViewFilter(db=db, node_manager=NodeManager, permission_manager=permission_manager)
-        return await view_filter.filter(
-            node_ids=[
-                seeded.tag_of_the_viewer_branch_id,
-                seeded.tag_created_after_the_viewer_branch_id,
-                seeded.deleted_tag_id,
-            ],
-            branch=seeded.viewer_branch.name,
-            permission_branches=permission_branches,
+        of_viewer = await view_filter.filter(
+            stored={
+                FILTERED_VALIDATION_ID: StoredFailingNodes(
+                    total=3,
+                    node_ids=(
+                        seeded.tag_of_the_viewer_branch_id,
+                        seeded.tag_created_after_the_viewer_branch_id,
+                        seeded.deleted_tag_id,
+                    ),
+                    details=("", "", DELETED_TAG_DETAIL),
+                )
+            },
+            scope=FailingNodeScope(branch=seeded.viewer_branch.name, permission_branches=permission_branches),
         )
+        return of_viewer[FILTERED_VALIDATION_ID]
 
     async def _final_validations(
         self,
@@ -2011,13 +2061,14 @@ class TestSchemaChangeValidationsQuery:
         viewer: str,
         branch: Branch | None = None,
         variables: dict[str, int] | None = None,
+        source_branch: str = MERGED_BRANCH,
     ) -> dict[str, Any]:
         application = await _merge_application(
             db=db,
             branch=branch or seeded.default_branch,
             account_session=seeded.sessions[viewer],
             query=FINAL_VALIDATIONS_QUERY,
-            variables={"source_branch": MERGED_BRANCH, **(variables or {})},
+            variables={"source_branch": source_branch, **(variables or {})},
         )
         assert application is not None
         return application["final_validations"]
@@ -2139,15 +2190,15 @@ class TestSchemaChangeValidationsQuery:
         }
         assert validations["edges"][1]["node"]["failing_nodes"] == {
             "total": 2,
-            "count": 1,
-            "hidden_count": 1,
-            "edges": [{"node": {"id": seeded.deleted_tag_id, "kind": None, "display_label": None, "detail": None}}],
+            "count": 0,
+            "hidden_count": 2,
+            "edges": [],
         }
         assert validations_of_admin["edges"][0]["node"]["failing_nodes"]["edges"] == [
             self._tag_node(seeded=seeded, index=index) for index in range(10)
         ]
 
-    async def test_deleted_node_returns_its_id_alone_and_a_node_whose_kind_changed_its_current_kind_and_label_once(
+    async def test_deleted_node_is_hidden_and_a_node_whose_kind_changed_returns_its_current_kind_and_label(
         self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
     ) -> None:
         seeded = seeded_failing_nodes
@@ -2156,10 +2207,9 @@ class TestSchemaChangeValidationsQuery:
 
         assert validations["edges"][1]["node"]["failing_nodes"] == {
             "total": 2,
-            "count": 2,
-            "hidden_count": 0,
+            "count": 1,
+            "hidden_count": 1,
             "edges": [
-                {"node": {"id": seeded.deleted_tag_id, "kind": None, "display_label": None, "detail": None}},
                 {
                     "node": {
                         "id": seeded.relabelled_id,
@@ -2179,13 +2229,11 @@ class TestSchemaChangeValidationsQuery:
         of_viewer_of_labels = await self._final_validations(db=db, seeded=seeded, viewer=VIEWER_OF_TAGS_AND_LABELS)
         of_viewer_of_stickers = await self._final_validations(db=db, seeded=seeded, viewer=VIEWER_OF_STICKERS)
 
-        deleted_tag = {"node": {"id": seeded.deleted_tag_id, "kind": None, "display_label": None, "detail": None}}
         assert of_viewer_of_labels["edges"][1]["node"]["failing_nodes"] == {
             "total": 2,
-            "count": 2,
-            "hidden_count": 0,
+            "count": 1,
+            "hidden_count": 1,
             "edges": [
-                deleted_tag,
                 {
                     "node": {
                         "id": seeded.relabelled_id,
@@ -2198,9 +2246,9 @@ class TestSchemaChangeValidationsQuery:
         }
         assert of_viewer_of_stickers["edges"][1]["node"]["failing_nodes"] == {
             "total": 2,
-            "count": 1,
-            "hidden_count": 1,
-            "edges": [deleted_tag],
+            "count": 0,
+            "hidden_count": 2,
+            "edges": [],
         }
 
     async def test_node_that_the_branch_of_a_validation_does_not_hold_is_read_on_the_other_branches_of_the_permission(
@@ -2208,55 +2256,98 @@ class TestSchemaChangeValidationsQuery:
     ) -> None:
         seeded = seeded_failing_nodes
 
-        viewable = await self._filter_nodes_read_on_the_viewer_branch(
+        of_viewer = await self._filter_nodes_read_on_the_viewer_branch(
             db=db,
             seeded=seeded,
             viewer=VIEWER_OF_TAGS_AND_LABELS,
-            permission_branches=[seeded.default_branch.name, seeded.viewer_branch.name],
+            permission_branches=(seeded.default_branch.name, seeded.viewer_branch.name),
         )
-        viewable_on_the_viewer_branch_only = await self._filter_nodes_read_on_the_viewer_branch(
-            db=db, seeded=seeded, viewer=VIEWER_OF_TAGS_AND_LABELS, permission_branches=[seeded.viewer_branch.name]
+        of_viewer_on_the_viewer_branch_only = await self._filter_nodes_read_on_the_viewer_branch(
+            db=db, seeded=seeded, viewer=VIEWER_OF_TAGS_AND_LABELS, permission_branches=(seeded.viewer_branch.name,)
         )
 
-        tag_of_the_viewer_branch = ViewableFailingNode(kind=TAG_KIND, display_label="tag-of-the-viewer-branch")
-        assert viewable == ViewableFailingNodes(
-            nodes={
-                seeded.tag_of_the_viewer_branch_id: tag_of_the_viewer_branch,
-                seeded.tag_created_after_the_viewer_branch_id: ViewableFailingNode(
-                    kind=TAG_KIND, display_label="tag-created-after-the-viewer-branch"
-                ),
-            },
-            hidden_ids=frozenset(),
+        tag_of_the_viewer_branch = FailingNodeOfViewer(
+            id=seeded.tag_of_the_viewer_branch_id, kind=TAG_KIND, display_label="tag-of-the-viewer-branch", detail=None
         )
-        assert viewable_on_the_viewer_branch_only == ViewableFailingNodes(
-            nodes={seeded.tag_of_the_viewer_branch_id: tag_of_the_viewer_branch}, hidden_ids=frozenset()
+        assert of_viewer == FailingNodesOfViewer(
+            total=3,
+            nodes=(
+                tag_of_the_viewer_branch,
+                FailingNodeOfViewer(
+                    id=seeded.tag_created_after_the_viewer_branch_id,
+                    kind=TAG_KIND,
+                    display_label="tag-created-after-the-viewer-branch",
+                    detail=None,
+                ),
+            ),
+            hidden_count=1,
+        )
+        assert of_viewer_on_the_viewer_branch_only == FailingNodesOfViewer(
+            total=3, nodes=(tag_of_the_viewer_branch,), hidden_count=2
         )
 
     async def test_viewer_needs_the_view_permission_on_every_branch_of_the_permission_to_read_a_node(
         self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
     ) -> None:
         seeded = seeded_failing_nodes
-        both_tags = frozenset({seeded.tag_of_the_viewer_branch_id, seeded.tag_created_after_the_viewer_branch_id})
 
         on_both_branches = await self._filter_nodes_read_on_the_viewer_branch(
             db=db,
             seeded=seeded,
             viewer=VIEWER_OF_OTHER_BRANCHES,
-            permission_branches=[seeded.default_branch.name, seeded.viewer_branch.name],
+            permission_branches=(seeded.default_branch.name, seeded.viewer_branch.name),
         )
         on_the_viewer_branch_only = await self._filter_nodes_read_on_the_viewer_branch(
-            db=db, seeded=seeded, viewer=VIEWER_OF_OTHER_BRANCHES, permission_branches=[seeded.viewer_branch.name]
+            db=db, seeded=seeded, viewer=VIEWER_OF_OTHER_BRANCHES, permission_branches=(seeded.viewer_branch.name,)
         )
 
-        assert on_both_branches == ViewableFailingNodes(nodes={}, hidden_ids=both_tags)
-        assert on_the_viewer_branch_only == ViewableFailingNodes(
-            nodes={
-                seeded.tag_of_the_viewer_branch_id: ViewableFailingNode(
-                    kind=TAG_KIND, display_label="tag-of-the-viewer-branch"
-                )
-            },
-            hidden_ids=frozenset(),
+        assert on_both_branches == FailingNodesOfViewer(total=3, nodes=(), hidden_count=3)
+        assert on_the_viewer_branch_only == FailingNodesOfViewer(
+            total=3,
+            nodes=(
+                FailingNodeOfViewer(
+                    id=seeded.tag_of_the_viewer_branch_id,
+                    kind=TAG_KIND,
+                    display_label="tag-of-the-viewer-branch",
+                    detail=None,
+                ),
+            ),
+            hidden_count=2,
         )
+
+    async def test_failing_nodes_of_a_rolled_back_merge_are_read_on_its_source_branch_and_a_node_on_no_branch_is_hidden(
+        self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
+    ) -> None:
+        seeded = seeded_failing_nodes
+
+        of_viewer_of_tags = await self._final_validations(
+            db=db, seeded=seeded, viewer=VIEWER_OF_TAGS_AND_LABELS, source_branch=ROLLED_BACK_BRANCH
+        )
+        of_viewer_of_tags_on_the_default_branch = await self._final_validations(
+            db=db, seeded=seeded, viewer=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH, source_branch=ROLLED_BACK_BRANCH
+        )
+
+        assert of_viewer_of_tags["edges"][0]["node"]["failing_nodes"] == {
+            "total": 2,
+            "count": 1,
+            "hidden_count": 1,
+            "edges": [
+                {
+                    "node": {
+                        "id": seeded.rolled_back_tag_id,
+                        "kind": TAG_KIND,
+                        "display_label": "tag-of-the-rolled-back-merge",
+                        "detail": ROLLED_BACK_TAG_DETAIL,
+                    }
+                }
+            ],
+        }
+        assert of_viewer_of_tags_on_the_default_branch["edges"][0]["node"]["failing_nodes"] == {
+            "total": 2,
+            "count": 0,
+            "hidden_count": 2,
+            "edges": [],
+        }
 
     @pytest.mark.parametrize("test_case", [pytest.param(case, id=case.name) for case in FAILING_NODE_PAGE_CASES])
     async def test_failing_nodes_come_in_pages_in_the_order_the_validation_stored_them_with_their_counts(
@@ -2321,21 +2412,7 @@ class TestSchemaChangeValidationsQuery:
                             "field_name": "color",
                             "result": "FAILED",
                             "error": None,
-                            "failing_nodes": {
-                                "total": 1,
-                                "count": 1,
-                                "hidden_count": 0,
-                                "edges": [
-                                    {
-                                        "node": {
-                                            "id": SEEDED_FAILING_NODE_ID,
-                                            "kind": None,
-                                            "display_label": None,
-                                            "detail": None,
-                                        }
-                                    }
-                                ],
-                            },
+                            "failing_nodes": {"total": 1, "count": 0, "hidden_count": 1, "edges": []},
                         }
                     },
                     {
@@ -2401,13 +2478,16 @@ class TestSchemaChangeValidationsQuery:
                 sum(counting_db.query_counts.values()),
             )
 
-        await count_queries(limit=1)
-        counts_of_one_validation, nbr_queries_of_one_validation = await count_queries(limit=1)
+        await count_queries(limit=2)
         counts_of_two_validations, nbr_queries_of_two_validations = await count_queries(limit=2)
+        counts_of_four_validations, nbr_queries_of_four_validations = await count_queries(limit=4)
 
-        assert (counts_of_one_validation, counts_of_two_validations) == ([NBR_FAILING_TAGS], [NBR_FAILING_TAGS, 2])
-        assert nbr_queries_of_one_validation > 0
-        assert nbr_queries_of_two_validations == nbr_queries_of_one_validation
+        assert (counts_of_two_validations, counts_of_four_validations) == (
+            [NBR_FAILING_TAGS, 1],
+            [NBR_FAILING_TAGS, 1, 0, 0],
+        )
+        assert nbr_queries_of_two_validations > 0
+        assert nbr_queries_of_four_validations == nbr_queries_of_two_validations
 
 
 BRANCH_MERGING = "branch-merging"
@@ -2415,7 +2495,6 @@ BRANCH_REFUSED = "branch-refused"
 BRANCH_FAILED = "branch-failed"
 BRANCH_ROLLED_BACK = "branch-rolled-back"
 BRANCH_MERGED_AND_DELETED = "branch-merged-and-deleted"
-BRANCH_WITH_A_REUSED_NAME = "branch-with-a-reused-name"
 BRANCH_WAITING_FOR_ITS_REBASE = "branch-waiting-for-its-rebase"
 BRANCH_NEVER_MERGED = "branch-never-merged"
 REFUSAL_ERROR = "The merge of the branch was refused: the schema change 'testcar_color_update' (version 2) fails"
@@ -2542,7 +2621,6 @@ class TestSchemaChangeMergeApplicationQuery:
             BRANCH_REFUSED,
             BRANCH_FAILED,
             BRANCH_ROLLED_BACK,
-            BRANCH_WITH_A_REUSED_NAME,
             BRANCH_WAITING_FOR_ITS_REBASE,
             BRANCH_NEVER_MERGED,
         ):
@@ -2565,11 +2643,6 @@ class TestSchemaChangeMergeApplicationQuery:
             step_statuses=["rolled_back", "failed"],
             error=FAILURE_ERROR,
         )
-        application_ids[BRANCH_WITH_A_REUSED_NAME] = await seed_merge(
-            source_branch=BRANCH_WITH_A_REUSED_NAME, status="applied", step_statuses=["applied", "applied"]
-        )
-        await _delete_branch(db=db, branch_name=BRANCH_WITH_A_REUSED_NAME)
-        await create_branch(branch_name=BRANCH_WITH_A_REUSED_NAME, db=db)
 
         branch_waiting_for_its_rebase = await Branch.get_by_name(db=db, name=BRANCH_WAITING_FOR_ITS_REBASE)
         branch_waiting_for_its_rebase.status = BranchStatus.NEED_UPGRADE_REBASE
@@ -2697,25 +2770,6 @@ class TestSchemaChangeMergeApplicationQuery:
             "REFUSED",
             REFUSAL_ERROR,
         )
-
-    async def test_query_returns_nothing_for_a_new_branch_that_reuses_the_name_of_a_merged_and_deleted_branch(
-        self, db: InfrahubDatabase, session_admin_scope_class: AccountSession, seeded_merges: SeededMerges
-    ) -> None:
-        stored = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=BRANCH_WITH_A_REUSED_NAME
-        )
-        assert stored is not None
-        assert stored.application.uuid == seeded_merges.application_ids[BRANCH_WITH_A_REUSED_NAME]
-
-        application = await _merge_application(
-            db=db,
-            branch=seeded_merges.default_branch,
-            account_session=session_admin_scope_class,
-            query=MERGE_APPLICATION_QUERY,
-            variables={"source_branch": BRANCH_WITH_A_REUSED_NAME},
-        )
-
-        assert application is None
 
     async def test_query_returns_nothing_for_a_branch_that_was_never_merged_and_for_a_name_that_no_branch_has(
         self, db: InfrahubDatabase, session_admin_scope_class: AccountSession, seeded_merges: SeededMerges

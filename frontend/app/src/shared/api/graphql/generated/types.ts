@@ -18765,12 +18765,12 @@ export type InfrahubSchemaChangeEdge = {
 /** One node that fails a validation. */
 export type InfrahubSchemaChangeFailingNode = {
   __typename: 'InfrahubSchemaChangeFailingNode';
-  /** What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing, or when the node no longer exists. */
+  /** What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing. */
   detail: Maybe<Scalars['String']['output']>;
-  /** Current display label of the node. Null when the node no longer exists or has no stored label. */
+  /** Current display label of the node. Null when the node has no stored label. */
   display_label: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  /** Current kind of the node. Null when the node no longer exists. */
+  /** Current kind of the node. */
   kind: Maybe<Scalars['String']['output']>;
 };
 
@@ -18785,7 +18785,7 @@ export type InfrahubSchemaChangeFailingNodes = {
   /** Number of stored nodes that the viewer can view. The pages cover these nodes. */
   count: Scalars['Int']['output'];
   edges: Array<InfrahubSchemaChangeFailingNodeEdge>;
-  /** Number of stored nodes on a kind that the viewer cannot view. */
+  /** Number of stored nodes on a kind that the viewer cannot view, or that no longer exist. */
   hidden_count: Scalars['Int']['output'];
   /** Number of nodes that fail the validation. Can be higher than the number of stored nodes. */
   total: Scalars['Int']['output'];

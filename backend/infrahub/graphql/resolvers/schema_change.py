@@ -5,11 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from infrahub.core.constants import PermissionAction
-from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME
 from infrahub.core.manager import NodeManager
 from infrahub.core.path import SchemaPath
-from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_FAILING_NODES_DEFAULT_LIMIT,
     SCHEMA_CHANGE_FAILING_NODES_MAX_LIMIT,
@@ -22,23 +19,21 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
+from infrahub.core.schema_change.failing_node_filter import FailingNodeScope, FailingNodeViewFilter
 from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import InitializationError, PermissionDeniedError, SchemaNotFoundError, ValidationError
-from infrahub.graphql.loaders.schema_change import FailingNodeScope
+from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
 from infrahub.log import get_logger
-from infrahub.permissions.types import define_object_permission_from_branch
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
     from datetime import datetime
 
     from graphql import GraphQLResolveInfo
     from pydantic import JsonValue
 
-    from infrahub.core.query.node import NodeStoredLabels
+    from infrahub.core.schema_change.failing_node_filter import FailingNodesOfViewer
     from infrahub.core.schema_change.history_reader import SchemaChangeHistoryEntry
     from infrahub.core.schema_change.models import (
         SchemaChange,
@@ -47,9 +42,8 @@ if TYPE_CHECKING:
         SchemaChangeStep,
         SchemaChangeValidationSummary,
     )
-    from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
-    from infrahub.graphql.loaders.schema_change import LoadedFailingNodes, SchemaChangeLoaders
+    from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
     from infrahub.permissions.manager import PermissionManager
 
 log = get_logger()
@@ -96,6 +90,7 @@ class SchemaChangeNodeValue:
     updated_at: datetime | None
     applied_at: datetime | None
     parent: dict[str, Any] | None
+    default_branch: str
     loaders: SchemaChangeLoaders
 
 
@@ -116,7 +111,9 @@ def _parent_to_graphql(parent: SchemaChange) -> dict[str, Any]:
     }
 
 
-def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaChangeLoaders) -> SchemaChangeNodeValue:
+def build_schema_change_node(
+    entry: SchemaChangeHistoryEntry, loaders: SchemaChangeLoaders, default_branch: str
+) -> SchemaChangeNodeValue:
     schema_change = entry.schema_change
     return SchemaChangeNodeValue(
         id=schema_change.uuid,
@@ -130,6 +127,7 @@ def build_schema_change_node(entry: SchemaChangeHistoryEntry, loaders: SchemaCha
         updated_at=_to_datetime(schema_change.updated_at),
         applied_at=_to_datetime(schema_change.applied_at),
         parent=_parent_to_graphql(parent=entry.parent) if entry.parent is not None else None,
+        default_branch=default_branch,
         loaders=loaders,
     )
 
@@ -208,6 +206,7 @@ class SchemaChangeApplicationNodeValue:
     error: str | None
     created_at: datetime | None
     updated_at: datetime | None
+    default_branch: str
     loaders: SchemaChangeLoaders
 
     @property
@@ -215,16 +214,19 @@ class SchemaChangeApplicationNodeValue:
         """Where the failing nodes of the validations of the application are read and checked.
 
         The validations read the branch of the application, which holds the data of the default branch too, so the
-        viewer needs the permission on both; they are one branch for a merge.
+        viewer needs the permission on both; they are one branch for a merge. The rollback of a merge deletes from
+        the default branch the nodes that the merged branch created, so for a merge the nodes are also read, and the
+        permission checked, on the merged branch.
         """
+        source_branches = [self.source_branch] if self.source_branch is not None else []
         return FailingNodeScope(
             branch=self.branch,
-            permission_branches=tuple(dict.fromkeys([registry.default_branch, self.branch])),
+            permission_branches=tuple(dict.fromkeys([self.default_branch, self.branch, *source_branches])),
         )
 
 
 def build_schema_change_application_node(
-    application: SchemaChangeApplication, loaders: SchemaChangeLoaders
+    application: SchemaChangeApplication, loaders: SchemaChangeLoaders, default_branch: str
 ) -> SchemaChangeApplicationNodeValue:
     return SchemaChangeApplicationNodeValue(
         id=application.uuid,
@@ -237,6 +239,7 @@ def build_schema_change_application_node(
         error=application.error,
         created_at=_to_datetime(application.created_at),
         updated_at=_to_datetime(application.updated_at),
+        default_branch=default_branch,
         loaders=loaders,
     )
 
@@ -260,11 +263,7 @@ class SchemaChangeStepNodeValue:
 
     @property
     def failing_node_scope(self) -> FailingNodeScope:
-        """Where the failing nodes of the validations of the step are read and checked.
-
-        The validations read the branch of the application, which holds the data of the default branch too, so the
-        viewer needs the permission on both; they are one branch for a merge.
-        """
+        """Where the failing nodes of the validations of the step are read and checked, as for its application."""
         return self.application.failing_node_scope
 
 
@@ -328,106 +327,6 @@ def _validation_to_graphql(
     )
 
 
-@dataclass(frozen=True)
-class ViewableFailingNode:
-    kind: str
-    display_label: str | None
-
-
-@dataclass(frozen=True)
-class ViewableFailingNodes:
-    """What a viewer may read of a set of failing nodes; a node that neither field holds no longer exists."""
-
-    nodes: Mapping[str, ViewableFailingNode]
-    """The current kind and display label of each node on a kind that the viewer can view, by the ID of the node."""
-
-    hidden_ids: frozenset[str]
-    """The nodes on a kind that the viewer cannot view."""
-
-
-class FailingNodeViewFilter:
-    """Reads the current kind and display label of failing nodes, and keeps the nodes whose kind the viewer can view.
-
-    The reads run in a read-only session that the filter opens, because the fields of one request resolve
-    concurrently.
-    """
-
-    def __init__(
-        self, db: InfrahubDatabase, node_manager: type[NodeManager], permission_manager: PermissionManager
-    ) -> None:
-        self.db = db
-        self.node_manager = node_manager
-        self.permission_manager = permission_manager
-
-    async def filter(
-        self, *, node_ids: Sequence[str], branch: str, permission_branches: Sequence[str]
-    ) -> ViewableFailingNodes:
-        """Return what the viewer may read of the nodes.
-
-        A node is read on `branch` first, then on each of `permission_branches` until a branch holds it, so a node
-        is only read on a branch where the permission is checked. Its kind is the one it has on the branch that
-        holds it. The viewer can view a kind with the view permission on it on every branch of
-        `permission_branches`.
-
-        Args:
-            branch: The branch whose data the validation of the nodes read.
-            permission_branches: The branches on which the viewer needs the view permission; `branch` is one of
-                them.
-
-        """
-        found = await self._read_stored_labels(
-            node_ids=node_ids, branches=list(dict.fromkeys([branch, *permission_branches]))
-        )
-        viewable_kinds: dict[tuple[str, str], bool] = {}
-        nodes: dict[str, ViewableFailingNode] = {}
-        hidden_ids: set[str] = set()
-        for node_id, (stored, read_branch) in found.items():
-            kind_on_branch = (stored.kind, read_branch)
-            if kind_on_branch not in viewable_kinds:
-                viewable_kinds[kind_on_branch] = self._can_view(
-                    kind=stored.kind, schema_branch=read_branch, permission_branches=permission_branches
-                )
-            if viewable_kinds[kind_on_branch]:
-                nodes[node_id] = ViewableFailingNode(kind=stored.kind, display_label=stored.display_label)
-            else:
-                hidden_ids.add(node_id)
-        return ViewableFailingNodes(nodes=nodes, hidden_ids=frozenset(hidden_ids))
-
-    async def _read_stored_labels(
-        self, node_ids: Sequence[str], branches: Sequence[str]
-    ) -> dict[str, tuple[NodeStoredLabels, str]]:
-        """Return the stored labels of each node that a branch holds, with the first branch that holds it."""
-        found: dict[str, tuple[NodeStoredLabels, str]] = {}
-        remaining = list(dict.fromkeys(node_ids))
-        if not remaining:
-            return found
-        async with self.db.start_session(read_only=True) as db:
-            for read_branch in branches:
-                if not remaining:
-                    break
-                stored_labels = await self.node_manager.get_stored_labels(
-                    db=db, ids=remaining, branch=read_branch, label_names=[DISPLAY_LABEL_ATTRIBUTE_NAME]
-                )
-                found.update({node_id: (stored, read_branch) for node_id, stored in stored_labels.items()})
-                remaining = [node_id for node_id in remaining if node_id not in stored_labels]
-        return found
-
-    def _can_view(self, kind: str, schema_branch: str, permission_branches: Sequence[str]) -> bool:
-        try:
-            schema = self.db.schema.get(name=kind, branch=schema_branch, duplicate=False)
-        except SchemaNotFoundError:
-            # No permission can be checked on a kind that the schema does not hold, so its nodes stay hidden.
-            return False
-        return self.permission_manager.has_permissions(
-            permissions=[
-                define_object_permission_from_branch(
-                    schema=schema, action=PermissionAction.VIEW, branch_name=permission_branch
-                )
-                for permission_branch in permission_branches
-            ]
-        )
-
-
 def _request_permissions(graphql_context: GraphqlContext) -> PermissionManager:
     try:
         return graphql_context.active_permissions
@@ -437,31 +336,22 @@ def _request_permissions(graphql_context: GraphqlContext) -> PermissionManager:
         raise PermissionDeniedError from exc
 
 
-def _failing_nodes_to_graphql(loaded: LoadedFailingNodes, page: PageArguments) -> dict[str, Any]:
-    stored = loaded.stored
-    readable = [
-        (node_id, detail)
-        for node_id, detail in zip(stored.node_ids, stored.details, strict=True)
-        if node_id not in loaded.viewable.hidden_ids
-    ]
-    edges: list[dict[str, Any]] = []
-    for node_id, detail in readable[page.offset : page.offset + page.limit]:
-        node = loaded.viewable.nodes.get(node_id)
-        edges.append(
+def _failing_nodes_to_graphql(of_viewer: FailingNodesOfViewer, page: PageArguments) -> dict[str, Any]:
+    return {
+        "total": of_viewer.total,
+        "count": len(of_viewer.nodes),
+        "hidden_count": of_viewer.hidden_count,
+        "edges": [
             {
                 "node": {
-                    "id": node_id,
-                    "kind": node.kind if node is not None else None,
-                    "display_label": node.display_label if node is not None else None,
-                    "detail": detail if node is not None and detail else None,
+                    "id": node.id,
+                    "kind": node.kind,
+                    "display_label": node.display_label,
+                    "detail": node.detail,
                 }
             }
-        )
-    return {
-        "total": stored.total,
-        "count": len(readable),
-        "hidden_count": len(stored.node_ids) - len(readable),
-        "edges": edges,
+            for node in of_viewer.nodes[page.offset : page.offset + page.limit]
+        ],
     }
 
 
@@ -529,7 +419,7 @@ async def schema_change_steps_resolver(
                 "node": _step_to_graphql(
                     step=entry.step,
                     application=build_schema_change_application_node(
-                        application=entry.application, loaders=parent.loaders
+                        application=entry.application, loaders=parent.loaders, default_branch=parent.default_branch
                     ),
                 )
             }
@@ -635,8 +525,7 @@ async def schema_change_validation_failing_nodes_resolver(
 ) -> dict[str, Any]:
     """Resolve one page of the failing nodes of a validation that the viewer can view, with the totals.
 
-    A node on a kind that the viewer cannot view is counted and not returned. A node that no longer exists is
-    returned with its ID alone.
+    A node on a kind that the viewer cannot view, or that no branch of the scope holds, is counted and not returned.
 
     Raises:
         ValidationError: When the limit or the offset is out of range.
@@ -655,10 +544,10 @@ async def schema_change_validation_failing_nodes_resolver(
         node_manager=NodeManager,
         permission_manager=_request_permissions(graphql_context=graphql_context),
     )
-    loaded = await parent.loaders.failing_nodes(scope=parent.failing_node_scope, view_filter=view_filter).load(
+    of_viewer = await parent.loaders.failing_nodes(scope=parent.failing_node_scope, view_filter=view_filter).load(
         parent.id
     )
-    return _failing_nodes_to_graphql(loaded=loaded, page=page)
+    return _failing_nodes_to_graphql(of_viewer=of_viewer, page=page)
 
 
 async def schema_change_step_schema_change_resolver(

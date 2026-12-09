@@ -9746,15 +9746,15 @@ type InfrahubSchemaChangeEdge {
 """One node that fails a validation."""
 type InfrahubSchemaChangeFailingNode {
   """
-  What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing, or when the node no longer exists.
+  What the validation reported for this node, for example the value that is duplicated. Null when it reported nothing.
   """
   detail: String
   """
-  Current display label of the node. Null when the node no longer exists or has no stored label.
+  Current display label of the node. Null when the node has no stored label.
   """
   display_label: String
   id: ID!
-  """Current kind of the node. Null when the node no longer exists."""
+  """Current kind of the node."""
   kind: String
 }
 
@@ -9771,7 +9771,9 @@ type InfrahubSchemaChangeFailingNodes {
   """
   count: Int!
   edges: [InfrahubSchemaChangeFailingNodeEdge!]!
-  """Number of stored nodes on a kind that the viewer cannot view."""
+  """
+  Number of stored nodes on a kind that the viewer cannot view, or that no longer exist.
+  """
   hidden_count: Int!
   """
   Number of nodes that fail the validation. Can be higher than the number of stored nodes.

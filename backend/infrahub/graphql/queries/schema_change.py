@@ -4,12 +4,11 @@ from typing import TYPE_CHECKING, Any
 
 from graphene import Field, Int, List, NonNull, String
 
-from infrahub.core.branch import Branch
+from infrahub.core.registry import registry
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_HISTORY_DEFAULT_LIMIT, SCHEMA_CHANGE_HISTORY_MAX_LIMIT
 from infrahub.core.schema_change.enums import SchemaChangeStatus
 from infrahub.core.schema_change.factory import build_merge_application_repository, build_schema_change_history_reader
-from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import AuthorizationError, BranchNotFoundError
+from infrahub.exceptions import AuthorizationError
 from infrahub.graphql.field_extractor import extract_graphql_fields
 from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
 from infrahub.graphql.resolvers.schema_change import (
@@ -23,7 +22,6 @@ from infrahub.graphql.types.schema_change import SchemaChangeStatus as SchemaCha
 if TYPE_CHECKING:
     from graphql import GraphQLResolveInfo
 
-    from infrahub.database import InfrahubDatabase
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.resolvers.schema_change import SchemaChangeApplicationNodeValue
 
@@ -64,7 +62,8 @@ async def infrahub_schema_change_resolver(
             )
             loaders = SchemaChangeLoaders(open_session=graphql_context.db.start_session)
             result["edges"] = [
-                {"node": build_schema_change_node(entry=entry, loaders=loaders)} for entry in history_page.entries
+                {"node": build_schema_change_node(entry=entry, loaders=loaders, default_branch=registry.default_branch)}
+                for entry in history_page.entries
             ]
             result["count"] = history_page.count
         elif "count" in fields:
@@ -94,15 +93,6 @@ InfrahubSchemaChange = Field(
 )
 
 
-async def _created_at_of_branch(db: InfrahubDatabase, branch_name: str) -> Timestamp | None:
-    """Return when the branch with this name was created, or nothing when no branch has this name."""
-    try:
-        branch = await Branch.get_by_name(db=db, name=branch_name)
-    except BranchNotFoundError:
-        return None
-    return Timestamp(branch.get_created_at())
-
-
 async def infrahub_schema_change_merge_application_resolver(
     root: dict,  # noqa: ARG001
     info: GraphQLResolveInfo,
@@ -123,12 +113,14 @@ async def infrahub_schema_change_merge_application_resolver(
 
     async with graphql_context.db.start_session(read_only=True) as db:
         merge = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=source_branch, not_before=await _created_at_of_branch(db=db, branch_name=source_branch)
+            source_branch=source_branch
         )
     if merge is None:
         return None
     return build_schema_change_application_node(
-        application=merge.application, loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session)
+        application=merge.application,
+        loaders=SchemaChangeLoaders(open_session=graphql_context.db.start_session),
+        default_branch=registry.default_branch,
     )
 
 

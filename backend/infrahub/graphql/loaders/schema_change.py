@@ -20,9 +20,13 @@ from infrahub.core.schema_change.history_reader import (
 )
 
 if TYPE_CHECKING:
+    from infrahub.core.schema_change.failing_node_filter import (
+        FailingNodeScope,
+        FailingNodesOfViewer,
+        FailingNodeViewFilter,
+    )
     from infrahub.core.schema_change.models import SchemaChange
     from infrahub.database import InfrahubDatabase
-    from infrahub.graphql.resolvers.schema_change import FailingNodeViewFilter, ViewableFailingNodes
 
 
 class DatabaseSessionOpener(Protocol):
@@ -33,23 +37,6 @@ class DatabaseSessionOpener(Protocol):
 class PageParams:
     limit: int
     offset: int
-
-
-@dataclass(frozen=True)
-class FailingNodeScope:
-    """Where the failing nodes of a validation are read, and where the viewer needs the view permission on their kind."""
-
-    branch: str
-    """The branch whose data the validation read."""
-
-    permission_branches: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class LoadedFailingNodes:
-    stored: StoredFailingNodes
-    viewable: ViewableFailingNodes
-    """What the viewer may read of the stored nodes, and of the nodes of the other validations of the same batch."""
 
 
 class SchemaChangeOperationsDataLoader(DataLoader[str, SchemaOperationPage]):
@@ -161,8 +148,8 @@ class SchemaChangeFinalValidationsDataLoader(DataLoader[str, SchemaChangeValidat
         return [pages.get(key, SchemaChangeValidationPage(count=0, validations=[])) for key in keys]
 
 
-class SchemaChangeFailingNodesDataLoader(DataLoader[str, LoadedFailingNodes]):
-    """Load the failing nodes of each validation ID with what the viewer may read of them.
+class SchemaChangeFailingNodesDataLoader(DataLoader[str, "FailingNodesOfViewer"]):
+    """Load what the viewer may read of the failing nodes of each validation ID.
 
     One query reads the stored nodes of all the IDs of a batch, and the filter runs once for all of them.
     """
@@ -180,16 +167,14 @@ class SchemaChangeFailingNodesDataLoader(DataLoader[str, LoadedFailingNodes]):
         self.scope = scope
         self.view_filter = view_filter
 
-    async def batch_load_fn(self, keys: list[str]) -> list[LoadedFailingNodes]:
+    async def batch_load_fn(self, keys: list[str]) -> list[FailingNodesOfViewer]:
         async with self.open_session(read_only=True) as db:
             stored = await build_schema_change_history_reader(db=db).get_failing_nodes(validation_ids=keys)
-        viewable = await self.view_filter.filter(
-            node_ids=list(dict.fromkeys(node_id for nodes in stored.values() for node_id in nodes.node_ids)),
-            branch=self.scope.branch,
-            permission_branches=self.scope.permission_branches,
-        )
         no_failing_node = StoredFailingNodes(total=0, node_ids=(), details=())
-        return [LoadedFailingNodes(stored=stored.get(key, no_failing_node), viewable=viewable) for key in keys]
+        of_viewer = await self.view_filter.filter(
+            stored={key: stored.get(key, no_failing_node) for key in keys}, scope=self.scope
+        )
+        return [of_viewer[key] for key in keys]
 
 
 class SchemaOperationMigrationsDataLoader(DataLoader[SchemaOperationKey, SchemaOperationMigrationPage]):

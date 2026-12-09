@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from infrahub.core.branch import Branch
+from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import (
@@ -1583,38 +1584,23 @@ class TestGetMergeApplication:
         assert [step.uuid for step in record.steps] == list(stored_merges.earlier.step_ids)
         assert record.step_timestamps == (MERGE_AT,)
 
-    @pytest.mark.parametrize(
-        "not_before",
-        [
-            pytest.param(None, id="no_bound"),
-            pytest.param(SECOND_STEP_AT, id="bound_between_the_two_merges"),
-            pytest.param(THIRD_STEP_AT, id="bound_at_the_timestamp_of_the_latest_merge"),
-        ],
-    )
     async def test_get_latest_merge_application_returns_the_most_recent_merge_of_the_branch_whatever_its_status(
-        self, db: InfrahubDatabase, stored_merges: StoredMerges, not_before: Timestamp | None
+        self, db: InfrahubDatabase, stored_merges: StoredMerges
     ) -> None:
-        record = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=BRANCH, not_before=not_before
-        )
+        record = await build_merge_application_repository(db=db).get_latest_merge_application(source_branch=BRANCH)
 
         assert record is not None
         assert record.application.uuid == stored_merges.later.application_id
         assert record.application.status == SchemaChangeApplicationStatus.FAILED
         assert [step.uuid for step in record.steps] == list(stored_merges.later.step_ids)
 
-    async def test_get_latest_merge_application_returns_nothing_when_every_merge_is_earlier_than_the_bound(
+    async def test_get_latest_merge_application_returns_nothing_for_a_branch_without_a_merge(
         self, db: InfrahubDatabase, stored_merges: StoredMerges
     ) -> None:
-        repository = build_merge_application_repository(db=db)
-
         assert (
-            await repository.get_latest_merge_application(
-                source_branch=BRANCH, not_before=Timestamp("2026-12-07T10:00:03.000001Z")
-            )
+            await build_merge_application_repository(db=db).get_latest_merge_application(source_branch="branch-3")
             is None
         )
-        assert await repository.get_latest_merge_application(source_branch="branch-3") is None
 
     async def test_get_latest_merge_application_reads_only_the_merges_of_the_branch(
         self, db: InfrahubDatabase, stored_merges: StoredMerges
@@ -1626,3 +1612,42 @@ class TestGetMergeApplication:
         assert record is not None
         assert record.application.uuid == stored_merges.other.application_id
         assert record.application.status == SchemaChangeApplicationStatus.APPLIED
+
+
+async def test_get_latest_merge_application_leaves_out_the_merges_from_before_a_branch_with_the_name_was_created(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    repository = build_merge_application_repository(db=db)
+    change = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
+    earlier = await create_closed_merge(
+        db=db, source_branch=BRANCH, at=MERGE_AT, status=SchemaChangeApplicationStatus.APPLIED, change=change
+    )
+    latest_before_the_branch = await repository.get_latest_merge_application(source_branch=BRANCH)
+
+    await Branch(name=BRANCH, created_at=SECOND_STEP_AT.to_string()).save(db=db)
+    latest_after_the_branch = await repository.get_latest_merge_application(source_branch=BRANCH)
+    later = await create_closed_merge(
+        db=db, source_branch=BRANCH, at=THIRD_STEP_AT, status=SchemaChangeApplicationStatus.ROLLED_BACK, change=change
+    )
+    latest_after_its_merge = await repository.get_latest_merge_application(source_branch=BRANCH)
+
+    assert latest_before_the_branch is not None
+    assert latest_before_the_branch.application.uuid == earlier.application_id
+    assert latest_after_the_branch is None
+    assert latest_after_its_merge is not None
+    assert latest_after_its_merge.application.uuid == later.application_id
+
+
+async def test_get_latest_merge_application_returns_an_earlier_merge_while_the_branch_with_the_name_is_being_deleted(
+    db: InfrahubDatabase, empty_database: None
+) -> None:
+    change = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
+    earlier = await create_closed_merge(
+        db=db, source_branch=BRANCH, at=MERGE_AT, status=SchemaChangeApplicationStatus.APPLIED, change=change
+    )
+    await Branch(name=BRANCH, created_at=SECOND_STEP_AT.to_string(), status=BranchStatus.DELETING).save(db=db)
+
+    record = await build_merge_application_repository(db=db).get_latest_merge_application(source_branch=BRANCH)
+
+    assert record is not None
+    assert record.application.uuid == earlier.application_id
