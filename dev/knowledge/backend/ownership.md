@@ -199,8 +199,10 @@ cleared `source` property closes all of them. These saves call `OwnershipReposit
 - A profile that sets the value of an attribute sets its `source` property to the profile
   (`profiles/node_applier.py`), so the sources of the attribute become the profile alone. When the profile stops
   giving the value, or a user changes the value, the clear of the `source` property closes all sources.
-- When the clear meets an attribute that has no single owner or no single source, the save reads the stored list
-  and clears it (`_clear_stored_list` in `core/attribute.py`).
+- When the single read of an attribute gives no owner or no source, the save reads the stored list, so that the
+  changelog records the list that the write replaces (`_replace_stored_list` in `core/attribute.py`). A clear reads
+  it for the owners and the sources, and a new single owner reads it too. A new single source does not read it (see
+  Limits).
 - On a branch, a clear can give an edge of the branch a `to` time and create no edge. The read of the update time of
   an attribute and of a node on a branch counts the `to` time of a closed edge too, so such a clear changes it
   (`_updated_edges_filter` in `core/query/node.py`).
@@ -399,6 +401,9 @@ the row of that branch, and a peer that another branch added shows in it too.
 - Of the attribute owners, the upgrade ends only the repositories (`m085`). An attribute owner of another kind that
   is not an account or an account group stays readable. `infrahub db ownership-report` lists them, by kind, before
   the upgrade. The upgrade ends the owners of all links (`m085`).
+- When a save gives a new single `source` to an attribute that has several sources, the changelog records no
+  previous source. The save does not read the stored list, because a profile sets the single source of each
+  attribute that it fills, and the read would run for each of them. The new source replaces all sources.
 - Two transactions that write the same nodes in a different order deadlock, on every branch, because each one
   locks the nodes in its own order (see "Order of the nodes"). Only the cascade of `NodeManager.delete`, the profile
   refresh, the IPAM reconciler and the bulk recompute writer sort their nodes. Nothing retries a chunk of the bulk

@@ -569,10 +569,12 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             database_prop_id: str | None = database_prop.uuid if database_prop else None
             needs_update = current_prop_id is not None and current_prop_id != database_prop_id
             needs_clear = self.is_clear(prop_name) and database_prop_id
+            peer_id = str(current_prop_id) if needs_update else None
 
-            if await self._clear_stored_list(
+            if await self._replace_stored_list(
                 db=db,
                 prop_name=prop_name,
+                peer_id=peer_id,
                 database_prop_id=database_prop_id,
                 write_branch=branch,
                 at=update_at,
@@ -592,7 +594,7 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             await self._replace_list(
                 db=db,
                 prop_name=prop_name,
-                peer_id=str(current_prop_id) if needs_update else None,
+                peer_id=peer_id,
                 write_branch=branch,
                 at=update_at,
                 user_id=user_id,
@@ -712,37 +714,47 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
             user_id=user_id,
         )
 
-    async def _clear_stored_list(
+    async def _replace_stored_list(
         self,
         db: InfrahubDatabase,
         prop_name: str,
+        peer_id: str | None,
         database_prop_id: str | None,
         write_branch: Branch,
         at: Timestamp,
         user_id: str,
         changelog: AttributeChangelog,
     ) -> bool:
-        """Clear the owners or the sources of the attribute when the single property read does not give the list.
+        """Write the owners or the sources of the attribute when the single property read gives no entry.
+
+        The changelog then records the stored list that the write replaces. A clear reads it for the owners and the
+        sources, and a new single entry reads it for the owners only.
 
         Returns:
-            True when the clear is handled here: the read gave no single entry, for several entries, "no owner" or
-            a copy from an object template.
+            True when the write is handled here: the read gave no single entry, for none, several entries, "no owner"
+            or a copy from an object template.
 
         """
-        if not self.is_clear(prop_name) or database_prop_id:
+        if database_prop_id or (peer_id is None and not self.is_clear(prop_name)):
+            return False
+        # A profile sets the single source of each attribute that it fills, so a read here would run for each of them.
+        if peer_id is not None and prop_name == NodeProperty.SOURCE.value:
             return False
         holder = self._list_holder(prop_name=prop_name)
         node_id = self.node.get_id()
         stored = await OwnershipRepository(db=db, branch=self.branch, at=None).read(node_ids=[node_id], attributes=True)
         previous = stored[node_id].get(holder) if node_id in stored else None
-        if previous is None or previous.owner_ids is None:
+        previous_ids = previous.owner_ids if previous else None
+        if peer_id is None and previous_ids is None:
             return True
         name, value, value_previous = attribute_owners_change(
-            owner_ids=None, previous_owner_ids=previous.owner_ids, is_source=prop_name == NodeProperty.SOURCE.value
+            owner_ids=None if peer_id is None else (peer_id,),
+            previous_owner_ids=previous_ids,
+            is_source=prop_name == NodeProperty.SOURCE.value,
         )
         changelog.add_property(name=name, value_current=value, value_previous=value_previous)
         await self._replace_list(
-            db=db, prop_name=prop_name, peer_id=None, write_branch=write_branch, at=at, user_id=user_id
+            db=db, prop_name=prop_name, peer_id=peer_id, write_branch=write_branch, at=at, user_id=user_id
         )
         return True
 

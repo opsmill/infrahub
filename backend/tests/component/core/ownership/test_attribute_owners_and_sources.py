@@ -127,6 +127,28 @@ async def test_clear_of_the_single_owner_sets_inherit_when_the_attribute_has_no_
     await verify_graph(db=db)
 
 
+@pytest.mark.parametrize("owner_count", [pytest.param(2, id="two_own_owners"), pytest.param(0, id="no_owner")])
+async def test_write_of_the_single_owner_records_the_stored_list_that_it_replaces(
+    db: InfrahubDatabase, default_branch: Branch, groups: list[str], owner_count: int
+) -> None:
+    person = await add_node(db=db, kind="TestPerson", name="John")
+    owner_ids = tuple(groups[:owner_count])
+    await _write(db=db, branch=default_branch, node_id=person.id, holder=NAME_HOLDER, owner_ids=owner_ids)
+    assert await _single_owner_id(db, default_branch, person.id) is None
+
+    person = await NodeManager.get_one(db=db, id=person.id, include_metadata=MetadataOptions.OWNER, raise_on_error=True)
+    person.name.owner = groups[2]
+    await person.save(db=db)
+
+    assert await _stored(db, default_branch, person.id, NAME_HOLDER) == StoredOwnerState(owner_ids=(groups[2],))
+    change = person.node_changelog.attributes["name"].properties[ATTRIBUTE_OWNERS_PROPERTY]
+    assert (change.value, change.value_previous) == (
+        owner_list_value(owner_ids=(groups[2],)),
+        owner_list_value(owner_ids=owner_ids),
+    )
+    await verify_graph(db=db)
+
+
 async def test_write_of_the_single_owner_on_a_branch_hides_the_owners_of_the_default_branch_on_that_branch_only(
     db: InfrahubDatabase, default_branch: Branch, groups: list[str]
 ) -> None:
