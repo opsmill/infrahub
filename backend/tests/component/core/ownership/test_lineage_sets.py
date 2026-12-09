@@ -7,7 +7,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.ownership.fields import NODE_OWNERS_FIELD, owner_list_value
-from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, StoredOwnerState, field_holder
+from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -39,7 +39,7 @@ async def person(db: InfrahubDatabase, default_branch: Branch, car_person_schema
 
 def _holder(default_branch: Branch, field_name: str) -> HolderKey:
     schema = registry.schema.get(name="TestPerson", branch=default_branch, duplicate=False)
-    holder = field_holder(schema=schema, field_name=field_name)
+    holder = HolderKey.for_field(schema=schema, field_name=field_name)
     assert holder is not None
     return holder
 

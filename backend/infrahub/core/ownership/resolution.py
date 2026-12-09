@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .models import NODE_HOLDER, OwnerOrigin, ResolvedOwnership, given_holder
+from .models import NODE_HOLDER, OwnerOrigin, ResolvedOwnership
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -45,7 +45,7 @@ def _own_levels(
     if (own_owner_ids := own.own_owner_ids) is not None:
         return OwnerOrigin.SELF, node.node_id, own_owner_ids
     for profile_id in sort_profiles(profiles=node.profiles):
-        given = profiles[profile_id].get(given_holder(holder)) if profile_id in profiles else None
+        given = profiles[profile_id].get(holder.given()) if profile_id in profiles else None
         if given is not None and given.owner_ids is not None:
             return OwnerOrigin.PROFILE, profile_id, given.owner_ids
     if (copy := own.template_copy) is not None:

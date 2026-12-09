@@ -7,7 +7,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migration085
 from infrahub.core.migrations.shared import MigrationInput
-from infrahub.core.ownership.models import NODE_HOLDER, field_holder
+from infrahub.core.ownership.models import NODE_HOLDER, HolderKey
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -100,7 +100,7 @@ async def test_link_owners_are_closed_on_every_branch_and_readable_before_the_up
         await add_owner_edge(db=db, query=ADD_LINK_OWNER, branch=default_branch, node_id=car.id, owner_id=group.id)
     await _close_link_owner(db=db, branch=default_branch, node_id=cars["closed-before-the-branch"], owner_id=group.id)
     car_schema = registry.schema.get_node_schema(name="TestCar", branch=default_branch)
-    for holder in (NODE_HOLDER, field_holder(schema=car_schema, field_name="owner")):
+    for holder in (NODE_HOLDER, HolderKey.for_field(schema=car_schema, field_name="owner")):
         assert holder is not None
         await set_owners(db=db, branch=default_branch, node_id=cars["inherited"], owner_ids=(group.id,), holder=holder)
     branch = await create_branch(db=db, branch_name="branch1")

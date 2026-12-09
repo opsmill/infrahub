@@ -6,7 +6,7 @@ Each test runs one scenario on the holders that no other test of this package co
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -28,9 +28,9 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderList,
+    HolderVertex,
     OwnerOrigin,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.timestamp import Timestamp
@@ -83,7 +83,7 @@ Changelog = tuple[str, Any, Any]
 
 def _field(kind: str, field_name: str, target: bool = False) -> HolderKey:
     schema = registry.schema.get(name=kind, branch=registry.default_branch, duplicate=False)
-    holder = field_holder(schema=schema, field_name=field_name, target=target)
+    holder = HolderKey.for_field(schema=schema, field_name=field_name, given=target)
     assert holder is not None
     return holder
 
@@ -111,7 +111,7 @@ class OwnerListHolder:
     @property
     def set_edges(self) -> int:
         """Return the number of edges from the node to a lineage set that the holder needs for a state that is not inherit."""
-        return 1 if self.holder.kind in {HolderKind.FIELD_SET, HolderKind.TARGET_SET} else 0
+        return 1 if self.holder.vertex in {HolderVertex.FIELD_SET, HolderVertex.TARGET_SET} else 0
 
     @property
     def holder(self) -> HolderKey:
@@ -269,7 +269,7 @@ class RelationshipSourcesHolder(SourcesHolder):
 
     @property
     def holder(self) -> HolderKey:
-        return replace(super().holder, kind=HolderKind.SOURCES)
+        return super().holder.sources()
 
     @property
     def set_edges(self) -> int:
@@ -306,7 +306,7 @@ ATTRIBUTE = AttributeOwnersHolder(
     name="attribute",
     node_name="tenant-a",
     field_name="name",
-    holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"),
+    holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"),
 )
 RELATIONSHIP_ONE = OwnerListHolder(
     name="relationship_of_cardinality_one",
@@ -339,19 +339,19 @@ ATTRIBUTE_OWNER_PROPERTY = AttributeOwnerPropertyHolder(
     name="attribute_owner_property",
     node_name="tenant-a",
     field_name="name",
-    holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"),
+    holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"),
 )
 ATTRIBUTE_SOURCES = AttributeSourcesHolder(
     name="attribute_sources",
     node_name="tenant-a",
     field_name="name",
-    holder=HolderKey(kind=HolderKind.SOURCES, attribute="name"),
+    holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name"),
 )
 ATTRIBUTE_SOURCE_PROPERTY = AttributeSourcePropertyHolder(
     name="attribute_source_property",
     node_name="tenant-a",
     field_name="name",
-    holder=HolderKey(kind=HolderKind.SOURCES, attribute="name"),
+    holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name"),
 )
 RELATIONSHIP_SOURCES = RelationshipSourcesHolder(
     name="relationship_sources",

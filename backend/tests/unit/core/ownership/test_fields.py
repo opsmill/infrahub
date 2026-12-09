@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import pytest
 
@@ -15,8 +15,8 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
-    field_holder,
+    HolderList,
+    HolderVertex,
 )
 from infrahub.core.schema import (
     AttributeSchema,
@@ -82,13 +82,13 @@ def _holder(test_case: RoundTripTestCase, schema_branch: SchemaBranch) -> Holder
         return {"node": NODE_HOLDER, "node_target": NODE_TARGET_HOLDER, "node_sources": NODE_SOURCES_HOLDER}[
             test_case.name
         ]
-    holder = field_holder(
+    holder = HolderKey.for_field(
         schema=schema_branch.get(name="TestDevice", duplicate=False),
         field_name=test_case.field,
-        target=test_case.target,
+        given=test_case.target,
     )
     assert holder is not None
-    return replace(holder, kind=HolderKind.SOURCES) if test_case.sources else holder
+    return holder.sources() if test_case.sources else holder
 
 
 def _schema(test_case: RoundTripTestCase, schema_branch: SchemaBranch) -> MainSchemaTypes:
@@ -112,13 +112,13 @@ def test_holder_and_field_name_map_to_each_other(test_case: RoundTripTestCase, s
 
 
 @pytest.mark.parametrize(
-    "kind", [pytest.param(HolderKind.ATTRIBUTE, id="owners"), pytest.param(HolderKind.SOURCES, id="sources")]
+    "holds", [pytest.param(HolderList.OWNERS, id="owners"), pytest.param(HolderList.SOURCES, id="sources")]
 )
 def test_owners_and_sources_of_an_attribute_have_no_reserved_field_name(
-    schema_branch: SchemaBranch, kind: HolderKind
+    schema_branch: SchemaBranch, holds: HolderList
 ) -> None:
     schema = schema_branch.get(name="TestDevice", duplicate=False)
-    holder = HolderKey(kind=kind, attribute="name")
+    holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=holds, attribute="name")
 
     assert stored_holder_field_name(holder=holder, schema=schema, schema_branch=schema_branch) is None
     assert diff_field_name(holder=holder, kind="TestDevice", schema_branches=[schema_branch]) == "name"

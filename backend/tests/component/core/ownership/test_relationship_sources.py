@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import pytest
 
 from infrahub.core import registry
@@ -12,10 +10,8 @@ from infrahub.core.ownership.models import (
     INHERIT,
     NODE_HOLDER,
     HolderKey,
-    HolderKind,
     StoredNodeOwnership,
     StoredOwnerState,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -54,7 +50,7 @@ async def _count_field_sets(db: InfrahubDatabase, node_id: str) -> int:
 
 @pytest.fixture
 def owners_holder(default_branch: Branch, car_person_schema: SchemaBranch) -> HolderKey:
-    holder = field_holder(
+    holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestPerson", branch=default_branch, duplicate=False), field_name=RELATIONSHIP
     )
     assert holder is not None
@@ -63,7 +59,7 @@ def owners_holder(default_branch: Branch, car_person_schema: SchemaBranch) -> Ho
 
 @pytest.fixture
 def sources_holder(owners_holder: HolderKey) -> HolderKey:
-    return replace(owners_holder, kind=HolderKind.SOURCES)
+    return owners_holder.sources()
 
 
 @pytest.fixture

@@ -168,7 +168,7 @@ The maintainer reported this product decision on 2026-11-30, after a talk with t
 - The origin value of a field that takes the owners of its node is `OBJECT`. It replaces `NODE`, the decision of 2026-11-26.
 - Reason: product said that the API must not use "NODE" for this origin.
 - The origin node does not change: it is the node of the field.
-- `HolderKind.NODE` stays. It is an internal name of the `Node` vertex as a holder of owners, and the API does not show it.
+- `HolderKind.NODE` stays. It is an internal name of the `Node` vertex as a holder of owners, and the API does not show it. Since 2026-12-09, `HolderKind` is split into `HolderVertex` and `HolderList`, and the name is `HolderVertex.NODE`.
 
 ## Decisions of 2026-11-30: owners and sources on the field inputs
 

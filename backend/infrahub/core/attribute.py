@@ -32,7 +32,7 @@ from infrahub.core.metadata.interface import MetadataInterface
 from infrahub.core.metadata.model import MetadataInfo
 from infrahub.core.ownership.fields import attribute_owners_change
 from infrahub.core.ownership.input import OWNER_RULE, SOURCE_RULE, check_owner_kinds
-from infrahub.core.ownership.models import HolderKey, HolderKind, StoredOwnerState
+from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.property import FlagPropertyMixin, NodePropertyData, NodePropertyMixin
 from infrahub.core.query.attribute import AttributeDeleteQuery, AttributeUpdateFlagQuery, AttributeUpdateValueQuery
@@ -680,8 +680,8 @@ class BaseAttribute(FlagPropertyMixin, NodePropertyMixin, MetadataInterface):
 
     def _list_holder(self, prop_name: str) -> HolderKey:
         """Return the holder of the list that a single property of the attribute is one entry of."""
-        kind = HolderKind.ATTRIBUTE if prop_name == NodeProperty.OWNER.value else HolderKind.SOURCES
-        return HolderKey(kind=kind, attribute=self.name)
+        holds = HolderList.OWNERS if prop_name == NodeProperty.OWNER.value else HolderList.SOURCES
+        return HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=holds, attribute=self.name)
 
     async def _replace_list(
         self,

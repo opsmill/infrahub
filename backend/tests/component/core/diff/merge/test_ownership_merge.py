@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,10 +24,10 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderList,
+    HolderVertex,
     OwnerOrigin,
     OwnerState,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.timestamp import Timestamp
@@ -71,7 +71,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
-NAME_SOURCES_HOLDER = HolderKey(kind=HolderKind.SOURCES, attribute="name")
+NAME_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
 
 
 @dataclass
@@ -359,7 +359,7 @@ async def test_merge_closes_the_owners_that_the_default_branch_gave_to_a_node_th
     [
         pytest.param(NODE_HOLDER, id="owners"),
         pytest.param(NODE_SOURCES_HOLDER, id="sources"),
-        pytest.param(HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"), id="attribute"),
+        pytest.param(HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"), id="attribute"),
         pytest.param(NAME_SOURCES_HOLDER, id="attribute_sources"),
     ],
 )
@@ -504,11 +504,11 @@ async def test_merge_changelog_records_the_owner_change_of_the_changed_node_only
 
 
 def _rack_sources_holder(branch: Branch) -> HolderKey:
-    holder = field_holder(
+    holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestDevice", branch=branch, duplicate=False), field_name="rack"
     )
     assert holder is not None
-    return replace(holder, kind=HolderKind.SOURCES)
+    return holder.sources()
 
 
 @pytest.mark.parametrize("field_name", [pytest.param("name", id="attribute"), pytest.param("rack", id="relationship")])
@@ -523,7 +523,7 @@ async def test_merge_changelog_records_the_owner_change_of_a_node_whose_field_ha
     sources_holder = (
         _rack_sources_holder(branch=default_branch)
         if field_name == "rack"
-        else HolderKey(kind=HolderKind.SOURCES, attribute=field_name)
+        else HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute=field_name)
     )
     await set_owners(
         db=db,
@@ -768,7 +768,7 @@ async def test_branch_that_only_closes_the_template_mark_shows_the_owners_in_the
         await branch_template.delete(db=db)
     else:
         await set_owners(db=db, branch=branch, node_id=site_id, owner_ids=owner_ids)
-    assert (await template_copies(db=db, branch=branch, node_id=site_id))[HolderKind.NODE] == (owner_ids, None)
+    assert (await template_copies(db=db, branch=branch, node_id=site_id))[HolderVertex.NODE] == (owner_ids, None)
 
     diff = await update_diff(db=db, default_branch=default_branch, branch=branch, diff_repository=diff_repository)
 
@@ -782,7 +782,10 @@ async def test_branch_that_only_closes_the_template_mark_shows_the_owners_in_the
 
     await merge(db=db, branch=branch)
 
-    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderKind.NODE] == (owner_ids, None)
+    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderVertex.NODE] == (
+        owner_ids,
+        None,
+    )
 
 
 @pytest.mark.parametrize("mark_closed_on_branch", [pytest.param(True, id="branch"), pytest.param(False, id="default")])
@@ -807,7 +810,7 @@ async def test_closed_template_mark_on_one_branch_does_not_conflict_with_new_own
 
     await merge(db=db, branch=branch)
 
-    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderKind.NODE] == (
+    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderVertex.NODE] == (
         new_owner_ids,
         None,
     )
@@ -860,7 +863,7 @@ async def test_merge_closes_the_owners_that_the_default_branch_gave_through_a_pr
     )
 
 
-NAME_HOLDER = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+NAME_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
 
 
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in LINEAGE_SET_MERGE_TEST_CASES])
@@ -969,7 +972,7 @@ async def test_two_branches_that_each_set_the_first_owners_of_a_relationship_lea
 ) -> None:
     device_id = dataset.ids["device-a"]
     field_name = "rack__owners"
-    rack_holder = field_holder(
+    rack_holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestDevice", branch=default_branch, duplicate=False), field_name="rack"
     )
     assert rack_holder is not None
@@ -1034,7 +1037,7 @@ async def test_owners_of_a_branch_agnostic_attribute_written_on_a_branch_apply_t
     db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
 ) -> None:
     node_id = await _create_mixed_support_node(db=db, default_branch=default_branch, kind="TestAwareThing")
-    holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="serial")
+    holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="serial")
     owner_ids = dataset.owners(("dc-emea",))
     branch = await create_branch(db=db, branch_name="agnostic-attribute")
 
@@ -1052,7 +1055,7 @@ async def test_owners_of_a_branch_aware_attribute_of_a_branch_agnostic_node_are_
     db: InfrahubDatabase, default_branch: Branch, diff_repository: DiffRepository, dataset: OwnerDataset
 ) -> None:
     node_id = await _create_mixed_support_node(db=db, default_branch=default_branch, kind="TestSharedThing")
-    holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="note")
+    holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="note")
     owner_ids = dataset.owners(("dc-emea", "security"))
     branch = await create_branch(db=db, branch_name="aware-attribute")
 
@@ -1338,7 +1341,7 @@ async def test_sources_that_a_profile_gives_to_an_attribute_on_a_branch_are_merg
     criticality_schema: NodeSchema,
     criticality_low: Node,
 ) -> None:
-    color_sources = HolderKey(kind=HolderKind.SOURCES, attribute="color")
+    color_sources = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="color")
     branch = await create_branch(db=db, branch_name="profile-sources")
     profile = await Node.init(db=db, branch=branch, schema="ProfileTestCriticality")
     await profile.new(db=db, profile_name="green-profile", color="green", profile_priority=1000)

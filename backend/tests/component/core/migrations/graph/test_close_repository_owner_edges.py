@@ -11,7 +11,7 @@ from infrahub.core.migrations.graph.m085_prepare_owners_and_sources import Migra
 from infrahub.core.migrations.graph.m085_prepare_owners_and_sources.queries import HideGlobalRepositoryOwnersQuery
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
-from infrahub.core.ownership.models import HolderKey, HolderKind
+from infrahub.core.ownership.models import HolderKey, HolderVertex
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -50,7 +50,7 @@ async def _color_owner_ids(
 ) -> set[str] | None:
     """Return every owner that the color of the car stores, as the branch reads them, and None without owner state."""
     stored = await OwnershipRepository(db=db, branch=branch, at=at).read(node_ids=[node_id], attributes=True)
-    owner_ids = stored[node_id].get(HolderKey(kind=HolderKind.ATTRIBUTE, attribute="color")).owner_ids
+    owner_ids = stored[node_id].get(HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="color")).owner_ids
     return None if owner_ids is None else set(owner_ids)
 
 
@@ -315,7 +315,7 @@ async def _name_owner_ids(
     db: InfrahubDatabase, branch: Branch, node_id: str, at: Timestamp | None = None
 ) -> set[str] | None:
     stored = await OwnershipRepository(db=db, branch=branch, at=at).read(node_ids=[node_id], attributes=True)
-    owner_ids = stored[node_id].get(HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")).owner_ids
+    owner_ids = stored[node_id].get(HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")).owner_ids
     return None if owner_ids is None else set(owner_ids)
 
 

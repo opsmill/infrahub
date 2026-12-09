@@ -16,10 +16,10 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderList,
+    HolderVertex,
     StoredNodeOwnership,
     StoredOwnerState,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.path import SchemaPath
@@ -147,9 +147,9 @@ async def test_removal_of_a_kind_closes_the_owner_edges_and_the_source_edges_of_
     person_id = cars_and_person.person_id
     dc_emea, security = cars_and_person.group_ids
     car_schema = registry.schema.get(name=CAR_KIND, branch=default_branch, duplicate=False)
-    lineage_set = field_holder(schema=car_schema, field_name="owner")
-    color = field_holder(schema=car_schema, field_name="color")
-    person_name = field_holder(
+    lineage_set = HolderKey.for_field(schema=car_schema, field_name="owner")
+    color = HolderKey.for_field(schema=car_schema, field_name="color")
+    person_name = HolderKey.for_field(
         schema=registry.schema.get(name=PERSON_KIND, branch=default_branch, duplicate=False), field_name="name"
     )
     assert lineage_set
@@ -215,8 +215,8 @@ async def test_removal_of_a_kind_keeps_the_owners_and_sources_that_are_its_nodes
     accord_id, camry_id = cars_and_person.car_ids
     person_id = cars_and_person.person_id
     person_schema = registry.schema.get(name=PERSON_KIND, branch=default_branch, duplicate=False)
-    cars_set = field_holder(schema=person_schema, field_name="cars")
-    name = field_holder(schema=person_schema, field_name="name")
+    cars_set = HolderKey.for_field(schema=person_schema, field_name="cars")
+    name = HolderKey.for_field(schema=person_schema, field_name="name")
     assert cars_set
     assert name
     holders = (NODE_HOLDER, NODE_SOURCES_HOLDER, cars_set, name)
@@ -257,7 +257,7 @@ async def test_removal_of_a_kind_keeps_the_owners_and_sources_that_are_its_nodes
         (PERSON_KIND, "HAS_SOURCE", CAR_KIND),
     ]
     stored = await _read(db=db, branch=branch, node_id=person_id)
-    name_sources = HolderKey(kind=HolderKind.SOURCES, attribute="name")
+    name_sources = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
     assert dict(stored[person_id].holders) == {
         holder: StoredOwnerState(owner_ids=(accord_id,)) for holder in (*holders, name_sources)
     }

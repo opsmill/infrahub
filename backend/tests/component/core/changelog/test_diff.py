@@ -18,7 +18,7 @@ from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.ownership.models import HolderKey, HolderKind, StoredOwnerState
+from infrahub.core.ownership.models import HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -253,7 +253,7 @@ async def test_direct_write_and_merge_record_the_same_attribute_owner_change(
     writer = OwnershipWriter(repository=OwnershipRepository(db=db, branch=branch, at=None))
     await writer.apply(
         node=person_branch,
-        holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"),
+        holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"),
         state=StoredOwnerState(owner_ids=owner_ids),
         at=Timestamp(),
         user_id=first_account.id,

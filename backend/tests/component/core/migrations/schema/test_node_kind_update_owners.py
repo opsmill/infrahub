@@ -1,5 +1,5 @@
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import pytest
 
@@ -19,10 +19,10 @@ from infrahub.core.ownership.models import (
     NODE_SOURCES_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderList,
+    HolderVertex,
     StoredNodeOwnership,
     StoredOwnerState,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.path import SchemaPath
@@ -181,7 +181,7 @@ async def test_owners_of_a_relationship_field_follow_the_node_when_its_kind_chan
 ) -> None:
     group_ids = await create_groups(db=db)
     person = await _create_person(db=db)
-    cars_holder = field_holder(
+    cars_holder = HolderKey.for_field(
         schema=registry.schema.get(name=PREVIOUS_KIND, branch=default_branch, duplicate=False), field_name="cars"
     )
     assert cars_holder is not None
@@ -240,7 +240,7 @@ async def _read_sources(
         node_id: {
             holder: state.owner_ids
             for holder, state in stored[node_id].holders.items()
-            if holder.kind == HolderKind.SOURCES and holder != NODE_SOURCES_HOLDER
+            if holder.holds == HolderList.SOURCES and holder != NODE_SOURCES_HOLDER
         }
         for node_id in node_ids
     }
@@ -262,21 +262,19 @@ async def test_sources_of_attributes_and_relationships_follow_the_node_when_its_
     await car.save(db=db)
     person_schema = registry.schema.get(name=PREVIOUS_KIND, branch=default_branch, duplicate=False)
     car_schema = registry.schema.get(name="TestCar", branch=default_branch, duplicate=False)
-    cars_holder = field_holder(schema=person_schema, field_name="cars")
-    owner_holder = field_holder(schema=car_schema, field_name="owner")
+    cars_holder = HolderKey.for_field(schema=person_schema, field_name="cars")
+    owner_holder = HolderKey.for_field(schema=car_schema, field_name="owner")
     assert cars_holder is not None
     assert owner_holder is not None
-    name_sources = HolderKey(kind=HolderKind.SOURCES, attribute="name")
+    name_sources = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
     sources = {
         person.id: {
             name_sources: tuple(sorted([group_ids["dc-emea"], group_ids["security"]])),
-            replace(cars_holder, kind=HolderKind.SOURCES): tuple(
-                sorted([group_ids["network-emea"], group_ids["dc-emea"]])
-            ),
+            cars_holder.sources(): tuple(sorted([group_ids["network-emea"], group_ids["dc-emea"]])),
         },
         car.id: {
             name_sources: tuple(sorted([person.id, group_ids["security"]])),
-            replace(owner_holder, kind=HolderKind.SOURCES): (person.id,),
+            owner_holder.sources(): (person.id,),
         },
     }
     for node_id, holders in sources.items():
@@ -497,7 +495,7 @@ async def test_attribute_rename_on_two_branches_after_a_kind_change_on_one_branc
         branch=default_branch,
         node_id=profile.id,
         owner_ids=(group_ids["dc-emea"],),
-        holder=HolderKey(kind=HolderKind.TARGET_SET, attribute="name"),
+        holder=HolderKey(vertex=HolderVertex.TARGET_SET, attribute="name"),
     )
     branch = await create_branch(branch_name="branch2", db=db)
     await _change_gadget_namespace(db=db, branch=branch)
@@ -507,7 +505,9 @@ async def test_attribute_rename_on_two_branches_after_a_kind_change_on_one_branc
         result = await migration.execute(migration_input=MigrationInput(db=db), branch=migration_branch)
         assert not result.errors
     renamed = {
-        HolderKey(kind=HolderKind.TARGET_SET, attribute="label"): StoredOwnerState(owner_ids=(group_ids["dc-emea"],))
+        HolderKey(vertex=HolderVertex.TARGET_SET, attribute="label"): StoredOwnerState(
+            owner_ids=(group_ids["dc-emea"],)
+        )
     }
     for read_branch, kind in ((branch, "ProfileTest2Gadget"), (default_branch, "ProfileTestingGadget")):
         assert await _read_holders(db=db, branch=read_branch, node_ids={"profile": profile.id}) == {
@@ -539,7 +539,7 @@ async def test_merge_of_a_kind_change_on_a_branch_keeps_the_owners_of_a_relation
 ) -> None:
     group_ids = await create_groups(db=db)
     person = await _create_person(db=db)
-    cars_holder = field_holder(
+    cars_holder = HolderKey.for_field(
         schema=registry.schema.get(name=PREVIOUS_KIND, branch=default_branch, duplicate=False), field_name="cars"
     )
     assert cars_holder is not None

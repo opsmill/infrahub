@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query.node import NodeUpdateMetadataQuery
 
 from .constants import NO_OWNER_VERTEX_UUID
-from .models import NODE_HOLDER, HolderKey, HolderKind, StoredNodeOwnership, StoredOwnerState
+from .models import NODE_HOLDER, HolderKey, HolderList, StoredNodeOwnership, StoredOwnerState
 from .queries import (
     NodeLabelsReadQuery,
     NodeOwnerEdgesCloseQuery,
@@ -88,7 +87,7 @@ class OwnershipRepository:
             holders: dict[HolderKey, StoredOwnerState] = {}
             for holder, held in ((NODE_HOLDER, row.held), *row.field_holders):
                 if sources := stored_sources(held=held):
-                    holders[replace(holder, kind=HolderKind.SOURCES)] = sources
+                    holders[holder.sources()] = sources
                 owner_held = [edge for edge in held if edge[0] != SOURCE_EDGE_TYPE]
                 # The mark of a copy from an object template gives no state without an owner edge.
                 if any(edge_type != DatabaseEdgeType.HAS_OWNER_SOURCE.value for edge_type, _ in owner_held):
@@ -125,7 +124,7 @@ class OwnershipRepository:
             QueryError: When the node is not active at the write time, and `skip_inactive` is False.
 
         """
-        query_class = NodeSourcesWriteQuery if holder.kind == HolderKind.SOURCES else OwnerStateWriteQuery
+        query_class = NodeSourcesWriteQuery if holder.holds == HolderList.SOURCES else OwnerStateWriteQuery
         query = query_class(
             branch=self.branch,
             at=at,

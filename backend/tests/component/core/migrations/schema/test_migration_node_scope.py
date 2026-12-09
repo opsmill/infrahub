@@ -53,7 +53,7 @@ from infrahub.core.migrations.schema.tasks import schema_path_migrate
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.node.resource_manager.number_pool import CoreNumberPool
-from infrahub.core.ownership.models import field_holder
+from infrahub.core.ownership.models import HolderKey
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
@@ -998,8 +998,8 @@ async def test_migration_moves_only_the_owners_that_the_profiles_in_the_set_give
     group = await Node.init(db=db, schema=InfrahubKind.ACCOUNTGROUP, branch=default_branch)
     await group.new(db=db, name="dc-emea")
     await group.save(db=db)
-    holder = field_holder(
-        schema=registry.schema.get(name=WIDGET_KIND, branch=default_branch), field_name=case.field_name, target=True
+    holder = HolderKey.for_field(
+        schema=registry.schema.get(name=WIDGET_KIND, branch=default_branch), field_name=case.field_name, given=True
     )
     assert holder is not None
     profile_ids = _ids(nodes, {"pw1", "pw2"})

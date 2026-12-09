@@ -9,11 +9,10 @@ from infrahub.core.timestamp import Timestamp
 from .fields import (
     OWNERS_CHANGELOG_KIND,
     attribute_owners_change,
-    is_attribute_holder,
     owner_list_value,
     stored_holder_field_name,
 )
-from .models import INHERIT, NODE_HOLDER, HolderKind, StoredOwnerState
+from .models import INHERIT, NODE_HOLDER, HolderList, StoredOwnerState
 from .repository import OwnershipRepository
 
 if TYPE_CHECKING:
@@ -65,7 +64,7 @@ class OwnershipWriter:
             state = replace(state, owner_ids=tuple(dict.fromkeys(state.owner_ids)))
         node_id = node.get_id()
         if stored is None:
-            stored = await self.repository.read(node_ids=[node_id], attributes=is_attribute_holder(holder=holder))
+            stored = await self.repository.read(node_ids=[node_id], attributes=holder.is_attribute)
         previous = stored[node_id].get(holder) if node_id in stored else INHERIT
         if node_id in stored and _same_state(previous, state):
             return False
@@ -114,7 +113,7 @@ class OwnershipWriter:
     ) -> None:
         if not node.has_changelog:
             return
-        if is_attribute_holder(holder=holder):
+        if holder.is_attribute:
             attribute = node.get_attribute(name=str(holder.attribute))
             changelog = node.node_changelog.attributes.get(attribute.name) or AttributeChangelog(
                 name=attribute.name, kind=attribute.schema.kind, value=attribute.value, value_previous=attribute.value
@@ -122,7 +121,7 @@ class OwnershipWriter:
             prop_name, value, value_previous = attribute_owners_change(
                 owner_ids=state.owner_ids,
                 previous_owner_ids=previous.owner_ids,
-                is_source=holder.kind == HolderKind.SOURCES,
+                is_source=holder.holds == HolderList.SOURCES,
             )
             changelog.add_property(name=prop_name, value_current=value, value_previous=value_previous)
             await node.add_changelog_attribute(db=self.repository.db, attribute=changelog)
@@ -155,7 +154,7 @@ async def store_owner_states(
     writer = OwnershipWriter(repository=repository)
     at = Timestamp()
     stored = await repository.read(
-        node_ids=[node.get_id()], attributes=any(is_attribute_holder(holder=holder) for holder in owner_states)
+        node_ids=[node.get_id()], attributes=any(holder.is_attribute for holder in owner_states)
     )
     for holder, state in owner_states.items():
         await writer.apply(
@@ -165,7 +164,7 @@ async def store_owner_states(
 
 def _write_branch(node: Node, holder: HolderKey) -> Branch:
     # The owner edges and the source edges of an attribute follow the branch support of the attribute.
-    if is_attribute_holder(holder=holder):
+    if holder.is_attribute:
         return node.get_attribute(name=str(holder.attribute)).get_branch_based_on_support_type()
     return node.get_branch_based_on_support_type()
 

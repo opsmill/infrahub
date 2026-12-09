@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from infrahub import config
 from infrahub.core.constants import DiffAction
-from infrahub.core.ownership.fields import diff_field_name, is_attribute_holder, list_property_type, owner_list_value
+from infrahub.core.ownership.fields import diff_field_name, owner_list_value
 from infrahub.core.ownership.models import INHERIT
 from infrahub.core.ownership.repository import OwnershipRepository
 
@@ -197,7 +197,7 @@ class OwnershipDiffer:
                 previous=start_states_by_time[start_time].get(key, INHERIT),
                 new=end_states.get(key, INHERIT),
                 changed_at=change.changed_at,
-                property_type=list_property_type(holder=change.holder),
+                property_type=change.holder.edge_type,
             )
             if diff_property.action is DiffAction.UNCHANGED and not request.include_unchanged:
                 continue
@@ -209,7 +209,7 @@ class OwnershipDiffer:
                 nodes_by_identifier[identifier] = diff_node
             field_name = field_names[change]
             attribute_action = diff_property.action
-            if is_attribute_holder(holder=change.holder) and attribute_action is not DiffAction.UNCHANGED:
+            if change.holder.is_attribute and attribute_action is not DiffAction.UNCHANGED:
                 # The attribute itself stays, only its list changes.
                 attribute_action = DiffAction.UPDATED
             diff_attribute = next((attr for attr in diff_node.attributes if attr.name == field_name), None)

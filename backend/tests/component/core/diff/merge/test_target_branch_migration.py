@@ -26,7 +26,7 @@ from infrahub.core.changelog.builder import build_diff_changelog_collector
 from infrahub.core.diff.model.path import ConflictSelection
 from infrahub.core.initialization import create_branch
 from infrahub.core.ownership.fields import owner_list_value
-from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderKind, field_holder
+from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderVertex
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from tests.helpers.ownership import create_groups, read_owners, set_owners
@@ -150,7 +150,7 @@ async def test_target_branch_migration_owners(
     groups = await create_groups(db=db)
     if isinstance(holder, str):
         car_schema = registry.schema.get(name="TestCar", branch=default_branch, duplicate=False)
-        field = field_holder(schema=car_schema, field_name=holder)
+        field = HolderKey.for_field(schema=car_schema, field_name=holder)
         assert field is not None
         holder = field
     car_id = car_accord_main.id
@@ -171,7 +171,7 @@ async def test_target_branch_migration_owners(
 
     assert await read_owners(db=db, branch=default_branch, node_id=car_id, holder=holder) == owner_ids(end)
     assert await count_active_holder_edges(db=db, branch=default_branch, node_id=car_id) == len(end or ())
-    set_edges = 1 if holder.kind is HolderKind.FIELD_SET else 0
+    set_edges = 1 if holder.vertex is HolderVertex.FIELD_SET else 0
     assert (
         await count_active_holder_edges(db=db, branch=default_branch, node_id=car_id, edge_types=SET_EDGE_TYPES)
         == set_edges
@@ -201,7 +201,7 @@ async def test_target_branch_migration_owner_conflict(
     groups = await create_groups(db=db)
     if isinstance(holder, str):
         car_schema = registry.schema.get(name="TestCar", branch=default_branch, duplicate=False)
-        field = field_holder(schema=car_schema, field_name=holder)
+        field = HolderKey.for_field(schema=car_schema, field_name=holder)
         assert field is not None
         holder = field
     car_id = car_accord_main.id
@@ -242,7 +242,7 @@ async def test_merge_changelog_records_no_owner_change_that_the_migrated_default
     groups = await create_groups(db=db)
     if isinstance(holder, str):
         car_schema = registry.schema.get(name="TestCar", branch=default_branch, duplicate=False)
-        field = field_holder(schema=car_schema, field_name=holder)
+        field = HolderKey.for_field(schema=car_schema, field_name=holder)
         assert field is not None
         holder = field
     car_id = car_accord_main.id

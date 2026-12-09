@@ -7,7 +7,14 @@ from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.ownership.fields import ATTRIBUTE_OWNERS_PROPERTY, owner_list_value
-from infrahub.core.ownership.models import INHERIT, NODE_SOURCES_HOLDER, HolderKey, HolderKind, StoredOwnerState
+from infrahub.core.ownership.models import (
+    INHERIT,
+    NODE_SOURCES_HOLDER,
+    HolderKey,
+    HolderList,
+    HolderVertex,
+    StoredOwnerState,
+)
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp
@@ -16,8 +23,8 @@ from infrahub.database.validation import verify_graph
 from infrahub.exceptions import ValidationError
 from tests.helpers.ownership import USER_ID, add_node, create_groups, set_owners
 
-NAME_HOLDER = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
-NAME_SOURCES_HOLDER = HolderKey(kind=HolderKind.SOURCES, attribute="name")
+NAME_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
+NAME_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="name")
 
 
 async def _write(
@@ -196,7 +203,7 @@ async def test_filter_by_each_owner_of_an_attribute_with_two_owners_on_a_branch_
 ) -> None:
     group_ids = await create_groups(db=db)
     person = await add_node(db=db, kind="TestPerson", name="John")
-    holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+    holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
     await set_owners(db=db, branch=default_branch, node_id=person.id, owner_ids=(group_ids["dc-emea"],), holder=holder)
     branch = await create_branch(db=db, branch_name="two-owners")
     owner_ids = (group_ids["dc-emea"], group_ids["security"])

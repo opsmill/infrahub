@@ -7,13 +7,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.ownership.models import (
-    NODE_HOLDER,
-    NODE_SOURCES_HOLDER,
-    HolderKey,
-    HolderKind,
-    StoredOwnerState,
-)
+from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import OwnershipResolver
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -22,7 +16,7 @@ from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import verify_graph
 from tests.helpers.ownership import USER_ID, add_node
 
-SEATS_HOLDER = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="nbr_seats")
+SEATS_HOLDER = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="nbr_seats")
 
 
 @pytest.fixture
@@ -72,7 +66,11 @@ SET r.to = $at
 
 @pytest.mark.parametrize(
     "holder",
-    [SEATS_HOLDER, NODE_HOLDER, HolderKey(kind=HolderKind.FIELD_SET, identifier="thing__peer", direction="outbound")],
+    [
+        SEATS_HOLDER,
+        NODE_HOLDER,
+        HolderKey(vertex=HolderVertex.FIELD_SET, identifier="thing__peer", direction="outbound"),
+    ],
     ids=["attribute", "node", "field_set"],
 )
 async def test_branch_write_keeps_the_end_time_of_a_global_owner_edge_that_an_earlier_release_closed(
@@ -135,7 +133,7 @@ GLOBAL_WRITE_TEST_CASES = [
     ),
     GlobalWriteTestCase(
         name="field_set",
-        holder=HolderKey(kind=HolderKind.FIELD_SET, identifier="thing__peer", direction="outbound"),
+        holder=HolderKey(vertex=HolderVertex.FIELD_SET, identifier="thing__peer", direction="outbound"),
         before=StoredOwnerState(("0",)),
         after=StoredOwnerState(("1",)),
     ),

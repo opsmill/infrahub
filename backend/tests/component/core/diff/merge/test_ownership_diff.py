@@ -20,7 +20,6 @@ from infrahub.core.ownership.models import (
     NODE_TARGET_HOLDER,
     HolderKey,
     OwnerOrigin,
-    field_holder,
 )
 from infrahub.exceptions import MergeConflictsUnresolvedError
 from tests.helpers.ownership import (
@@ -159,7 +158,7 @@ async def test_owner_changes_in_an_existing_lineage_set_reach_a_later_diff_updat
 ) -> None:
     if holder_kind == "field_set":
         node_id, field_name = dataset.ids["device-a"], "rack__owners"
-        holder = field_holder(
+        holder = HolderKey.for_field(
             schema=registry.schema.get(name="TestDevice", branch=default_branch, duplicate=False), field_name="rack"
         )
         assert holder is not None

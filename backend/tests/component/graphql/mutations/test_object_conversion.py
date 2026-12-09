@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -13,12 +12,12 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_SOURCES_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderList,
+    HolderVertex,
     OwnerOrigin,
     OwnerState,
     ResolvedOwnership,
     StoredOwnerState,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import OwnershipResolver
@@ -278,7 +277,7 @@ async def test_convert_object_type_gives_the_owners_of_a_template_copy_as_own_ow
     person = await Node.init(db=db, schema="TestconvPerson1")
     await person.new(db=db, name="template-copy")
     await person.save(db=db)
-    name_holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+    name_holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
     copied = StoredOwnerState(owner_ids=(group.id,), template_id=template.id)
     await _write_owners(
         db=db, branch=default_branch, node_id=person.id, states={NODE_HOLDER: copied, name_holder: copied}
@@ -371,9 +370,9 @@ async def test_convert_object_type_keeps_the_owners_of_mapped_attributes(
         branch=default_branch,
         node_id=person.id,
         states={
-            HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name"): owned,
-            HolderKey(kind=HolderKind.ATTRIBUTE, attribute="height"): StoredOwnerState(owner_ids=()),
-            HolderKey(kind=HolderKind.ATTRIBUTE, attribute="favorite_color"): owned,
+            HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name"): owned,
+            HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="height"): StoredOwnerState(owner_ids=()),
+            HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="favorite_color"): owned,
         },
     )
 
@@ -392,7 +391,7 @@ async def test_convert_object_type_keeps_the_owners_of_mapped_attributes(
     assert {
         holder.attribute: state.owner_ids
         for holder, state in stored[new_id].holders.items()
-        if holder.kind == HolderKind.ATTRIBUTE
+        if holder.is_attribute and holder.holds is HolderList.OWNERS
     } == {"name": (group.id,), "height": ()}
 
 
@@ -415,8 +414,8 @@ async def test_convert_object_type_gives_the_sources_of_an_attribute_to_the_attr
     person = await Node.init(db=db, schema="TestconvPerson1")
     await person.new(db=db, name="with-attribute-sources", height=180, favorite_color="red")
     await person.save(db=db)
-    color_sources = HolderKey(kind=HolderKind.SOURCES, attribute="favorite_color")
-    height_sources = HolderKey(kind=HolderKind.SOURCES, attribute="height")
+    color_sources = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="favorite_color")
+    height_sources = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="height")
     await _write_owners(
         db=db,
         branch=default_branch,
@@ -444,7 +443,7 @@ async def test_convert_object_type_gives_the_sources_of_an_attribute_to_the_attr
     assert {
         holder.attribute: set(state.owner_ids or ())
         for holder, state in stored[new_id].holders.items()
-        if holder.kind == HolderKind.SOURCES and holder.attribute is not None
+        if holder.holds == HolderList.SOURCES and holder.attribute is not None
     } == {"citizenship": set(group_ids)}
     if on_a_branch:
         on_default_branch = await OwnershipRepository(db=db, branch=default_branch, at=None).read(
@@ -470,7 +469,7 @@ async def test_convert_object_type_on_a_branch_keeps_the_owners_of_the_branch(
     person = await Node.init(db=db, schema="TestconvPerson1")
     await person.new(db=db, name="branch-owners")
     await person.save(db=db)
-    name_holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+    name_holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
     main_owners = StoredOwnerState(owner_ids=(group_ids["dc-emea"],))
     await _write_owners(
         db=db, branch=default_branch, node_id=person.id, states={NODE_HOLDER: main_owners, name_holder: main_owners}
@@ -500,7 +499,7 @@ async def _field_owners(db: InfrahubDatabase, branch: Branch, node_id: str) -> d
     return {
         holder.identifier: state.owner_ids
         for holder, state in stored[node_id].holders.items()
-        if holder.kind == HolderKind.FIELD_SET
+        if holder.vertex is HolderVertex.FIELD_SET and holder.holds is HolderList.OWNERS
     }
 
 
@@ -546,7 +545,7 @@ async def test_convert_object_type_gives_the_owners_and_sources_of_a_relationshi
     person = await Node.init(db=db, schema=source_kind)
     await person.new(db=db, name="with-relationship-owners", **source_values, **{source_field: car})
     await person.save(db=db)
-    holder = field_holder(
+    holder = HolderKey.for_field(
         schema=registry.schema.get(name=source_kind, branch=default_branch, duplicate=False), field_name=source_field
     )
     assert holder is not None
@@ -555,7 +554,7 @@ async def test_convert_object_type_gives_the_owners_and_sources_of_a_relationshi
         branch=default_branch,
         node_id=person.id,
         states={
-            replace(holder, kind=HolderKind.SOURCES): StoredOwnerState(owner_ids=(group.id,)),
+            holder.sources(): StoredOwnerState(owner_ids=(group.id,)),
             **({holder: StoredOwnerState(owner_ids=(group.id,))} if with_owners else {}),
         },
     )
@@ -579,7 +578,7 @@ async def test_convert_object_type_gives_the_owners_and_sources_of_a_relationshi
     assert {
         holder.identifier: state.owner_ids
         for holder, state in stored[new_id].holders.items()
-        if holder.kind == HolderKind.SOURCES and holder.identifier is not None
+        if holder.holds == HolderList.SOURCES and holder.identifier is not None
     } == dict.fromkeys(expected_identifiers, (group.id,))
 
 

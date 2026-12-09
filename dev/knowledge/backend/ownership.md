@@ -7,21 +7,23 @@ How Infrahub stores, writes and reads the owners and the sources of a node and o
 
 ## Holders
 
-A holder is the vertex that carries one list of owners or of sources. `HolderKind` (`core/ownership/models.py`) names
-each kind:
+A holder is the vertex that carries one list of owners or of sources. `HolderKey` (`core/ownership/models.py`)
+names a holder with two values: `vertex` (`HolderVertex`) and `holds` (`HolderList`, `OWNERS` or `SOURCES`).
 
-| Holder | Vertex | Reached from the node by |
-|---|---|---|
-| `NODE` | the `Node` vertex | the node itself |
-| `ATTRIBUTE` | the `Attribute` vertex | `HAS_ATTRIBUTE` |
-| `FIELD_SET` | a `LineageSet` vertex with `identifier` and `direction` | `HAS_LINEAGE_SET` |
-| `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` |
-| `SOURCES` | the `Node` vertex, with `attribute` the `Attribute` vertex, or with `identifier` and `direction` the `LineageSet` of a relationship | the node itself, `HAS_ATTRIBUTE`, or `HAS_LINEAGE_SET` |
+| Vertex | Vertex in the graph | Reached from the node by | Lists |
+|---|---|---|---|
+| `NODE` | the `Node` vertex | the node itself | owners, sources |
+| `ATTRIBUTE` | the `Attribute` vertex | `HAS_ATTRIBUTE` | owners, sources |
+| `FIELD_SET` | a `LineageSet` vertex with `identifier` and `direction` | `HAS_LINEAGE_SET` | owners, sources |
+| `TARGET_SET` | a `LineageSet` vertex | `HAS_TARGET_LINEAGE_SET` | owners |
 
+- `HolderKey` refuses sources on a `TARGET_SET`. It also gives the conversions of a holder: `for_field` and
+  `field_name` between a holder and a field of a kind, `given` and `receiving` between a holder of a node and the
+  holder of a profile or an object template, and `sources` from the owners to the sources of the same vertex.
 - A relationship of a node has no vertex of its own, only each of its links has a `Relationship` vertex. So the
   owners and the sources of the relationship go on a `LineageSet`. The key of the set is the `identifier` and the
-  `direction` of the relationship. The owners (`FIELD_SET`) and the sources (`SOURCES`) of one relationship use the
-  same set. The sources belong to the whole relationship, not to each peer.
+  `direction` of the relationship. The owners and the sources of one relationship use the same set. The sources
+  belong to the whole relationship, not to each peer.
 - A `TARGET_SET` holds the owners that a profile or an object template gives. Without a key, the owners go to the
   nodes. With `attribute`, or with `identifier` and `direction`, the owners go to that attribute or relationship of
   the nodes.

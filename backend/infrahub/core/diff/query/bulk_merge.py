@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.constants.database import DatabaseEdgeType
-from infrahub.core.ownership.models import HolderKind
+from infrahub.core.ownership.models import HolderList, HolderVertex
 from infrahub.core.query import Query, QueryType
 from infrahub.core.query.subquery import VERSIONED_VALUE_EDGE_TYPES
 
@@ -1050,20 +1050,21 @@ CALL (field, src, child, edge_type, prop_from_user_id) {
         self.add_to_query(query=query)
 
 
-# The Cypher list that identifies a set of owners `{set}` of a node: its kind of holder and its key.
+# The Cypher list that identifies a set `{set}` of a node: its vertex `{vertex}`, its list `{holds}` and its key.
 LINEAGE_SET_KEY = (
-    '["{kind}", coalesce({set}.attribute, ""), coalesce({set}.identifier, ""), coalesce({set}.direction, "")]'
+    '["{vertex}", "{holds}", coalesce({set}.attribute, ""), coalesce({set}.identifier, ""),'
+    ' coalesce({set}.direction, "")]'
 )
-# The Cypher list that identifies a holder of a kind `{kind}`, for each path to its vertex.
+# The Cypher list that identifies a holder with the vertex `{vertex}` and the list `{holds}`, for each path to it.
 OWNER_HOLDER_KEYS: dict[str, str] = {
-    NODE_PATTERN: '["{kind}", "", "", ""]',
-    ATTRIBUTE_PATTERN: '["{kind}", holder.name, "", ""]',
+    NODE_PATTERN: '["{vertex}", "{holds}", "", "", ""]',
+    ATTRIBUTE_PATTERN: '["{vertex}", "{holds}", holder.name, "", ""]',
     FIELD_SET_PATTERN: LINEAGE_SET_KEY,
     TARGET_SET_PATTERN: LINEAGE_SET_KEY,
 }
-LINEAGE_SET_EDGE_TYPES: dict[HolderKind, DatabaseEdgeType] = {
-    HolderKind.FIELD_SET: DatabaseEdgeType.HAS_LINEAGE_SET,
-    HolderKind.TARGET_SET: DatabaseEdgeType.HAS_TARGET_LINEAGE_SET,
+LINEAGE_SET_EDGE_TYPES: dict[HolderVertex, DatabaseEdgeType] = {
+    HolderVertex.FIELD_SET: DatabaseEdgeType.HAS_LINEAGE_SET,
+    HolderVertex.TARGET_SET: DatabaseEdgeType.HAS_TARGET_LINEAGE_SET,
 }
 
 
@@ -1112,7 +1113,8 @@ class BulkMergeOwnershipEdgesQuery(Query):
             "excluded_owner_holders": [
                 [
                     path.node_uuid,
-                    path.holder.kind.value,
+                    path.holder.vertex.value,
+                    path.holder.holds.value,
                     path.holder.attribute or "",
                     path.holder.identifier or "",
                     path.holder.direction or "",
@@ -1128,8 +1130,9 @@ class BulkMergeOwnershipEdgesQuery(Query):
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN DISTINCT n, {"holder" if "holder" in pattern else "n"} AS holder,
-        {OWNER_HOLDER_KEYS[pattern].format(kind=holder_kind.value, set="holder")} AS holder_key, src, child"""
-            for holder_kind, pattern, edge_type in holder_edge_patterns()
+        {OWNER_HOLDER_KEYS[pattern].format(vertex=vertex.value, holds=holds.value, set="holder")} AS holder_key,
+        src, child"""
+            for vertex, holds, pattern, edge_type in holder_edge_patterns()
         ]
         patterns += [
             f"""
@@ -1137,9 +1140,10 @@ class BulkMergeOwnershipEdgesQuery(Query):
     USING INDEX src:{DatabaseEdgeType.HAS_OWNER_SOURCE.value}(branch)
     WHERE src.branch = $source_branch
     AND src.to IS NULL
-    RETURN DISTINCT n, {"n" if holder_kind is HolderKind.NODE else "holder"} AS holder,
-        {OWNER_HOLDER_KEYS[pattern].format(kind=holder_kind.value, set="holder")} AS holder_key, src, child"""
-            for holder_kind, pattern in template_mark_patterns()
+    RETURN DISTINCT n, {"n" if vertex is HolderVertex.NODE else "holder"} AS holder,
+        {OWNER_HOLDER_KEYS[pattern].format(vertex=vertex.value, holds=holds.value, set="holder")} AS holder_key,
+        src, child"""
+            for vertex, holds, pattern in template_mark_patterns()
         ]
         patterns += [
             f"""
@@ -1147,8 +1151,10 @@ class BulkMergeOwnershipEdgesQuery(Query):
     USING INDEX src:{edge_type.value}(branch)
     WHERE src.branch = $source_branch
     AND src.to IS NULL
-    RETURN n, n AS holder, {LINEAGE_SET_KEY.format(kind=holder_kind.value, set="child")} AS holder_key, src, child"""
-            for holder_kind, edge_type in LINEAGE_SET_EDGE_TYPES.items()
+    RETURN n, n AS holder,
+        {LINEAGE_SET_KEY.format(vertex=vertex.value, holds=HolderList.OWNERS.value, set="child")} AS holder_key,
+        src, child"""
+            for vertex, edge_type in LINEAGE_SET_EDGE_TYPES.items()
         ]
         query = """
 // ==============================

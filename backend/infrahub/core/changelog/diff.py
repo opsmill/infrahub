@@ -16,7 +16,6 @@ from infrahub.core.ownership.fields import (
     diff_field_name,
     is_list_property,
     is_owners_field_name,
-    list_property_type,
     owner_list_value,
     stored_owner_ids,
 )
@@ -207,7 +206,7 @@ class DiffChangelogCollector:
             kind = self.get_node(node_id=node_id).kind
             if field_name := diff_field_name(holder=holder, kind=kind, schema_branches=schema_branches):
                 # The owners and the sources of an attribute show under the name of the attribute.
-                field_states[node_id, field_name, list_property_type(holder=holder)] = state
+                field_states[node_id, field_name, holder.edge_type] = state
         held = set()
         for node, field_name, diff_property in owner_lists:
             state = field_states.get((node.uuid, field_name, diff_property.property_type), INHERIT)

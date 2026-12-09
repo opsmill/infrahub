@@ -9,7 +9,7 @@ from infrahub.core.query.subquery import ranks_latest_value
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 from .constants import MAX_INHERITANCE_DEPTH, NO_OWNER_VERTEX_UUID, PROFILE_PRIORITY_ATTRIBUTE
-from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderKind
+from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderVertex
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -354,9 +354,9 @@ def lineage_set_key_filter(vertex: str, key: str) -> str:
 
 
 def _holder_key(item: HeldEdges) -> HolderKey:
-    kinds = {None: HolderKind.ATTRIBUTE, "HAS_LINEAGE_SET": HolderKind.FIELD_SET}
+    vertices = {None: HolderVertex.ATTRIBUTE, "HAS_LINEAGE_SET": HolderVertex.FIELD_SET}
     return HolderKey(
-        kind=kinds.get(item["set_type"], HolderKind.TARGET_SET),
+        vertex=vertices.get(item["set_type"], HolderVertex.TARGET_SET),
         attribute=item["attribute"],
         identifier=item["identifier"],
         direction=item["direction"],
@@ -576,19 +576,15 @@ CALL (h) {
         self.return_labels = ["n.uuid AS node_id"]
 
     @property
-    def _holder_is_attribute(self) -> bool:
-        return self.holder.attribute is not None and self.holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
-
-    @property
     def _set_edge(self) -> str:
         """Return the type of the edge from the node to the `LineageSet` of the holder."""
-        return "HAS_TARGET_LINEAGE_SET" if self.holder.kind == HolderKind.TARGET_SET else "HAS_LINEAGE_SET"
+        return "HAS_TARGET_LINEAGE_SET" if self.holder.vertex == HolderVertex.TARGET_SET else "HAS_LINEAGE_SET"
 
     def _holders_query(self, branch_filter: str) -> str:
         """Return the Cypher that binds `h` to each holder of the node `n` that the query writes."""
         if self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
             return "WITH n, n AS h"
-        if self._holder_is_attribute:
+        if self.holder.is_attribute:
             self.params["attribute"] = self.holder.attribute
             stamp, stamp_params = stamp_vertex_metadata(variable="h", at=self.at, operation_ats=self.operation_ats)
             self.params.update(stamp_params)
@@ -663,7 +659,7 @@ CALL (n, h) {
         """
         if self.closes_later_edges:
             return ""
-        if self._holder_is_attribute:
+        if self.holder.is_attribute:
             holder = "(n)-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})"
             condition = ""
         elif self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:

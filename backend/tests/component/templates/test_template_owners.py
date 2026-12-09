@@ -13,7 +13,7 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderVertex,
     OwnerOrigin,
     OwnerState,
     ResolvedOwnership,
@@ -455,7 +455,7 @@ async def test_attribute_owner_given_at_the_create_replaces_the_copy_from_the_te
 
     assert await template_copies(db=db, branch=default_branch, node_id=site.id) == {
         **copies(dataset.owners(("dc-emea",)), template.id),
-        HolderKind.ATTRIBUTE: (dataset.owners(("network-emea",)), None),
+        HolderVertex.ATTRIBUTE: (dataset.owners(("network-emea",)), None),
     }
     await verify_graph(db=db)
 
@@ -464,7 +464,7 @@ async def test_attribute_owner_field_gives_no_owner_for_a_copy_from_the_template
     db: InfrahubDatabase, default_branch: Branch, owner_dataset: OwnerDataset
 ) -> None:
     dataset = owner_dataset
-    name_holder = HolderKey(kind=HolderKind.ATTRIBUTE, attribute="name")
+    name_holder = HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute="name")
     template = await site_template(db=db, default_branch=default_branch, dataset=dataset)
     site_id = await site_from(db=db, branch=default_branch, template=template, name="site-c")
 
@@ -474,7 +474,7 @@ async def test_attribute_owner_field_gives_no_owner_for_a_copy_from_the_template
         )
         return site.name.owner_id
 
-    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderKind.ATTRIBUTE] == (
+    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderVertex.ATTRIBUTE] == (
         dataset.owners(("dc-emea",)),
         template.id,
     )
@@ -488,7 +488,7 @@ async def test_attribute_owner_field_gives_no_owner_for_a_copy_from_the_template
         holder=name_holder,
     )
 
-    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderKind.ATTRIBUTE] == (
+    assert (await template_copies(db=db, branch=default_branch, node_id=site_id))[HolderVertex.ATTRIBUTE] == (
         dataset.owners(("network-emea",)),
         None,
     )

@@ -16,10 +16,10 @@ from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_TARGET_HOLDER,
     HolderKey,
-    HolderKind,
+    HolderList,
+    HolderVertex,
     ResolvedOwnership,
     StoredOwnerState,
-    field_holder,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.resolver import OwnershipResolver
@@ -136,8 +136,8 @@ async def site_template(db: InfrahubDatabase, default_branch: Branch, dataset: O
     template = await add_node(db=db, kind="TemplateTestSite", template_name="emea-site")
     for holder in (
         NODE_TARGET_HOLDER,
-        field_holder(schema=schema, field_name="name", target=True),
-        field_holder(schema=schema, field_name="children", target=True),
+        HolderKey.for_field(schema=schema, field_name="name", given=True),
+        HolderKey.for_field(schema=schema, field_name="children", given=True),
     ):
         assert holder is not None
         await set_owners(
@@ -158,15 +158,19 @@ async def site_from(db: InfrahubDatabase, branch: Branch, template: Node, name: 
 
 async def template_copies(
     db: InfrahubDatabase, branch: Branch, node_id: str
-) -> dict[HolderKind, tuple[tuple[str, ...] | None, str | None]]:
-    """Return the owners of each holder of the node and the template that they are a copy from, as the branch reads them."""
+) -> dict[HolderVertex, tuple[tuple[str, ...] | None, str | None]]:
+    """Return the owners of each owner holder of the node and the template that they are a copy from, as the branch reads them."""
     stored = await OwnershipRepository(db=db, branch=branch, at=None).read(node_ids=[node_id], attributes=True)
-    return {holder.kind: (state.owner_ids, state.template_id) for holder, state in stored[node_id].holders.items()}
+    return {
+        holder.vertex: (state.owner_ids, state.template_id)
+        for holder, state in stored[node_id].holders.items()
+        if holder.holds is HolderList.OWNERS
+    }
 
 
-def copies(owner_ids: tuple[str, ...] | None, template_id: str | None) -> dict[HolderKind, tuple[object, object]]:
+def copies(owner_ids: tuple[str, ...] | None, template_id: str | None) -> dict[HolderVertex, tuple[object, object]]:
     """Return the owners and the template of copy that a site reads for its node, its attribute and its field."""
-    return dict.fromkeys((HolderKind.NODE, HolderKind.ATTRIBUTE, HolderKind.FIELD_SET), (owner_ids, template_id))
+    return dict.fromkeys((HolderVertex.NODE, HolderVertex.ATTRIBUTE, HolderVertex.FIELD_SET), (owner_ids, template_id))
 
 
 async def add_owner_edge(db: InfrahubDatabase, query: str, branch: Branch, node_id: str, owner_id: str) -> None:

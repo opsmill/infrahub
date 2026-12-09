@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Any, assert_never
 
 from infrahub.core.attribute import BaseAttribute
@@ -9,7 +8,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import SYSTEM_USER_ID, BranchSupportType, RelationshipCardinality
 from infrahub.core.manager import NodeManager
 from infrahub.core.node.create import create_node
-from infrahub.core.ownership.models import NODE_SOURCES_HOLDER, HolderKind, StoredOwnerState, field_holder
+from infrahub.core.ownership.models import HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import store_owner_states
 from infrahub.core.query.relationship import GetAllPeersIds
@@ -25,7 +24,6 @@ if TYPE_CHECKING:
     from infrahub_sdk.convert_object_type import ConversionFieldInput, ConversionFieldValue
 
     from infrahub.core.node import Node
-    from infrahub.core.ownership.models import HolderKey
     from infrahub.database import InfrahubDatabase
 
 
@@ -172,20 +170,19 @@ async def _converted_owner_states(
     owner_states = {
         holder: state
         for holder, state in holders.items()
-        if holder.kind not in {HolderKind.ATTRIBUTE, HolderKind.FIELD_SET}
-        and (holder.kind != HolderKind.SOURCES or holder == NODE_SOURCES_HOLDER)
+        if holder.vertex in {HolderVertex.NODE, HolderVertex.TARGET_SET}
     }
     for field_name, field_input in mapping.items():
         if field_input.source_field is None:
             continue
-        source_holder = field_holder(schema=node.get_schema(), field_name=field_input.source_field)
-        target_holder = field_holder(schema=target_schema, field_name=field_name)
+        source_holder = HolderKey.for_field(schema=node.get_schema(), field_name=field_input.source_field)
+        target_holder = HolderKey.for_field(schema=target_schema, field_name=field_name)
         if source_holder is None or target_holder is None:
             continue
         # A relationship can hold sources without owners, so each kind of holder is copied on its own.
         sources_holders = (
-            replace(source_holder, kind=HolderKind.SOURCES),
-            replace(target_holder, kind=HolderKind.SOURCES),
+            source_holder.sources(),
+            target_holder.sources(),
         )
         for source_key, target_key in ((source_holder, target_holder), sources_holders):
             if source_key in holders:

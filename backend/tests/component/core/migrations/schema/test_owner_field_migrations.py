@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -20,7 +20,7 @@ from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.node.create import create_node
 from infrahub.core.ownership.fields import stored_holder_field_name
-from infrahub.core.ownership.models import HolderKey, HolderKind, StoredOwnerState, field_holder
+from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.path import SchemaPath
@@ -92,7 +92,7 @@ class FieldOwners:
             for field_name, group in ((attribute, attribute_group), (relationship, relationship_group)):
                 if field_name is None:
                     continue
-                holder = field_holder(schema=schema, field_name=field_name, target=target)
+                holder = HolderKey.for_field(schema=schema, field_name=field_name, given=target)
                 assert holder is not None
                 expected[name][holder] = (() if group is None else (self.group_ids[group],), template_id)
         return expected
@@ -115,7 +115,7 @@ async def _read(db: InfrahubDatabase, branch: Branch, field_owners: FieldOwners)
         name: {
             holder: (state.owner_ids, state.template_id)
             for holder, state in stored[node_id].holders.items()
-            if holder.kind != HolderKind.SOURCES
+            if holder.holds != HolderList.SOURCES
         }
         for name, node_id in field_owners.node_ids.items()
     }
@@ -341,13 +341,13 @@ def _field_sources(
     """Return the sources that the fields hold when the schema of the branch names them so. None is a removed field."""
     sources: dict[HolderKey, tuple[str, ...] | None] = {}
     if attribute is not None:
-        sources[HolderKey(kind=HolderKind.SOURCES, attribute=attribute)] = source_ids
+        sources[HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute=attribute)] = source_ids
     if relationship is not None:
-        holder = field_holder(
+        holder = HolderKey.for_field(
             schema=registry.schema.get(name=CAR_KIND, branch=branch, duplicate=False), field_name=relationship
         )
         assert holder is not None
-        sources[replace(holder, kind=HolderKind.SOURCES)] = source_ids
+        sources[holder.sources()] = source_ids
     return sources
 
 
@@ -356,7 +356,7 @@ async def _read_sources(db: InfrahubDatabase, branch: Branch, node_id: str) -> d
     return {
         holder: state.owner_ids
         for holder, state in stored[node_id].holders.items()
-        if holder.kind == HolderKind.SOURCES
+        if holder.holds == HolderList.SOURCES
     }
 
 
@@ -408,8 +408,8 @@ async def test_owners_of_a_relationship_follow_its_rename(
     assert await _read(db=db, branch=branch, field_owners=field_owners) == after
     names = {
         name: stored_holder_field_name(
-            holder=field_holder(
-                schema=schema_branch.get(name=CAR_KIND, duplicate=False), field_name=NEW_RELATIONSHIP, target=target
+            holder=HolderKey.for_field(
+                schema=schema_branch.get(name=CAR_KIND, duplicate=False), field_name=NEW_RELATIONSHIP, given=target
             ),
             schema=schema_branch.get(name=kind, duplicate=False),
             schema_branch=schema_branch,
@@ -419,7 +419,9 @@ async def test_owners_of_a_relationship_follow_its_rename(
     assert names == {"car": f"{NEW_RELATIONSHIP}__owners", "profile": f"{NEW_RELATIONSHIP}__target_owners"}
     if on_branch:
         # The owners that the branch writes under the new name reach the default branch, which has the old name.
-        car_holder = field_holder(schema=schema_branch.get(name=CAR_KIND, duplicate=False), field_name=NEW_RELATIONSHIP)
+        car_holder = HolderKey.for_field(
+            schema=schema_branch.get(name=CAR_KIND, duplicate=False), field_name=NEW_RELATIONSHIP
+        )
         assert car_holder is not None
         await _write(
             db=db,
@@ -445,7 +447,7 @@ async def test_merge_skips_a_resolved_owner_conflict_of_a_relationship_that_the_
     db: InfrahubDatabase, default_branch: Branch, field_owners: FieldOwners, selection: ConflictSelection
 ) -> None:
     car_id = field_owners.node_ids["car"]
-    holder = field_holder(
+    holder = HolderKey.for_field(
         schema=registry.schema.get(name=CAR_KIND, branch=default_branch, duplicate=False), field_name=RELATIONSHIP
     )
     assert holder is not None
@@ -485,7 +487,7 @@ async def test_merge_skips_a_resolved_owner_conflict_of_a_relationship_that_the_
 async def test_removal_of_one_side_of_a_relationship_ends_the_owners_of_that_side_only(
     db: InfrahubDatabase, default_branch: Branch, field_owners: FieldOwners, person_john_main: Node
 ) -> None:
-    person_holder = field_holder(
+    person_holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestPerson", branch=default_branch, duplicate=False), field_name="cars"
     )
     assert person_holder is not None
@@ -516,11 +518,11 @@ async def test_relationship_removal_closes_the_sources_of_the_relationship(
     car_with_sources = await Node.init(db=db, schema=CAR_KIND)
     await car_with_sources.new(db=db, name="car-with-sources", owner=person_john_main)
     await car_with_sources.save(db=db)
-    owners_holder = field_holder(
+    owners_holder = HolderKey.for_field(
         schema=registry.schema.get(name=CAR_KIND, branch=default_branch, duplicate=False), field_name=RELATIONSHIP
     )
     assert owners_holder is not None
-    holder = replace(owners_holder, kind=HolderKind.SOURCES)
+    holder = owners_holder.sources()
     # The set of the first car also holds owners, and the set of the other car holds only sources.
     car_ids = (field_owners.node_ids["car"], car_with_sources.id)
     for car_id in car_ids:
@@ -554,7 +556,7 @@ async def test_merge_closes_the_owner_that_the_default_branch_gave_to_an_attribu
         db=db,
         branch=default_branch,
         node_id=car_id,
-        holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute=ATTRIBUTE),
+        holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=ATTRIBUTE),
         owner_id=field_owners.group_ids["network-emea"],
     )
     result = await _remove_attribute(branch).execute(migration_input=MigrationInput(db=db), branch=branch)
@@ -594,7 +596,7 @@ async def test_attribute_rename_keeps_the_source_and_the_owner_that_are_the_same
         db=db,
         branch=default_branch,
         node_id=car_id,
-        holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute=ATTRIBUTE),
+        holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=ATTRIBUTE),
         owner_id=account.id,
     )
 
@@ -644,7 +646,7 @@ async def test_owners_that_a_profile_or_a_template_of_an_inheriting_kind_gives_f
             db=db,
             branch=default_branch,
             node_id=node.id,
-            holder=HolderKey(kind=HolderKind.TARGET_SET, attribute="color"),
+            holder=HolderKey(vertex=HolderVertex.TARGET_SET, attribute="color"),
             owner_id=group.id,
         )
         node_ids[kind] = node.id
@@ -705,7 +707,7 @@ async def test_relationship_removal_of_a_generic_keeps_the_owners_of_a_kind_that
         await car.new(db=db, name=kind, nbr_seats=4, owner=person, **extra)
         await car.save(db=db)
         car_ids[kind] = car.id
-    holder = field_holder(
+    holder = HolderKey.for_field(
         schema=registry.schema.get(name="TestGazCar", branch=default_branch, duplicate=False),
         field_name="previous_owner",
     )
@@ -751,7 +753,7 @@ async def test_attribute_removal_closes_the_source_and_the_owner_that_are_the_sa
         db=db,
         branch=default_branch,
         node_id=car_id,
-        holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute=ATTRIBUTE),
+        holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=ATTRIBUTE),
         owner_id=account.id,
     )
 
@@ -846,7 +848,7 @@ async def shared_profile(
         db=db,
         branch=default_branch,
         node_id=profile.id,
-        holder=HolderKey(kind=HolderKind.TARGET_SET, attribute=SHARED_ATTRIBUTE),
+        holder=HolderKey(vertex=HolderVertex.TARGET_SET, attribute=SHARED_ATTRIBUTE),
         owner_id=group_ids["dc-emea"],
     )
     rows = await db.execute_query(
@@ -884,7 +886,7 @@ async def test_owners_that_a_profile_that_all_branches_share_gives_follow_the_at
             db=db,
             branch=default_branch,
             node_id=profile_id,
-            holder=HolderKey(kind=HolderKind.TARGET_SET, attribute=new_name),
+            holder=HolderKey(vertex=HolderVertex.TARGET_SET, attribute=new_name),
             owner_id=group_ids["network-emea"],
         )
         assert await _target_owners(db=db, branch=default_branch, node_id=profile_id) == {
@@ -924,7 +926,7 @@ async def test_owners_that_a_profile_that_all_branches_share_gives_follow_the_at
             db=db,
             branch=default_branch,
             node_id=profile_id,
-            holder=HolderKey(kind=HolderKind.TARGET_SET, attribute=new_name),
+            holder=HolderKey(vertex=HolderVertex.TARGET_SET, attribute=new_name),
             owner_id=group_ids["network-emea"],
         )
         assert await _target_owners(db=db, branch=default_branch, node_id=profile_id) == {

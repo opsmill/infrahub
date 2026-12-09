@@ -12,7 +12,7 @@ from infrahub.core.ownership.fields import (
     is_owners_field_name,
     stored_owner_ids,
 )
-from infrahub.core.ownership.models import HolderKey, HolderKind
+from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex
 from infrahub.log import get_logger
 
 from ..model.path import (
@@ -330,5 +330,5 @@ def _owner_holder(
             field_name=field_name,
         )
         return None
-    kind = HolderKind.SOURCES if property_type is DatabaseEdgeType.HAS_SOURCE else HolderKind.ATTRIBUTE
-    return HolderKey(kind=kind, attribute=field_name)
+    holds = HolderList.SOURCES if property_type is DatabaseEdgeType.HAS_SOURCE else HolderList.OWNERS
+    return HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=holds, attribute=field_name)

@@ -20,7 +20,7 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.initialization import create_branch, initialize_registry
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.ownership.models import field_holder
+from infrahub.core.ownership.models import HolderKey
 from infrahub.core.query.diff import DiffCountChanges
 from infrahub.core.schema import SchemaRoot
 from infrahub.core.timestamp import Timestamp
@@ -420,7 +420,7 @@ async def test_lineage_set_edge_counts_once_and_matches_the_full_scan(
     db: InfrahubDatabase, default_branch: Branch, register_core_models_schema: SchemaBranch
 ) -> None:
     dataset = await load_owner_dataset(db=db, default_branch=default_branch)
-    rack = field_holder(
+    rack = HolderKey.for_field(
         schema=registry.schema.get_node_schema(name="TestDevice", branch=default_branch), field_name="rack"
     )
     assert rack is not None

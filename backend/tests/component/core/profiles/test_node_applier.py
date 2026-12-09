@@ -9,7 +9,7 @@ from infrahub.core.constants import InfrahubKind, MetadataOptions
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
 from infrahub.core.node import Node
-from infrahub.core.ownership.models import INHERIT, HolderKey, HolderKind, StoredOwnerState
+from infrahub.core.ownership.models import INHERIT, HolderKey, HolderList, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
@@ -180,7 +180,7 @@ async def test_get_many_with_profile(
 async def test_profile_sets_the_sources_of_a_value_to_the_profile_alone_and_clears_them_when_it_stops(
     db: InfrahubDatabase, criticality_schema: NodeSchema, criticality_low: Node, branch: Branch
 ) -> None:
-    color_sources = HolderKey(kind=HolderKind.SOURCES, attribute="color")
+    color_sources = HolderKey(vertex=HolderVertex.ATTRIBUTE, holds=HolderList.SOURCES, attribute="color")
     repository = OwnershipRepository(db=db, branch=branch, at=None)
     source_ids = []
     for name in ("dc-emea", "security"):

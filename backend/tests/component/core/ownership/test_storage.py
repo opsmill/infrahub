@@ -9,7 +9,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.ownership.constants import NO_OWNER_VERTEX_UUID
-from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderKind, StoredOwnerState
+from infrahub.core.ownership.models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderVertex, StoredOwnerState
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.query import QueryType
@@ -403,7 +403,7 @@ async def test_node_delete_closes_the_attribute_edges_on_the_branch_of_the_attri
     template_id = group_ids["network-emea"] if test_case.from_template else None
     await OwnershipWriter(repository=OwnershipRepository(db=db, branch=default_branch, at=None)).apply(
         node=node,
-        holder=HolderKey(kind=HolderKind.ATTRIBUTE, attribute=test_case.attribute),
+        holder=HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=test_case.attribute),
         state=StoredOwnerState(owner_ids=owner_ids, template_id=template_id),
         at=Timestamp(),
         user_id=USER_ID,

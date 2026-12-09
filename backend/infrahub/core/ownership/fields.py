@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import ujson
@@ -10,15 +9,7 @@ import ujson
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.constants.schema import NodeProperty
 
-from .models import (
-    NODE_HOLDER,
-    NODE_SOURCES_HOLDER,
-    NODE_TARGET_HOLDER,
-    HolderKey,
-    HolderKind,
-    field_holder,
-    holder_field,
-)
+from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, NODE_TARGET_HOLDER, HolderKey, HolderList, HolderVertex
 
 if TYPE_CHECKING:
     from infrahub.core.schema import MainSchemaTypes
@@ -64,15 +55,13 @@ def holder_field_name(holder: HolderKey, field: str | None = None) -> str:
     """
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
-    if is_attribute_holder(holder=holder):
+    if holder.is_attribute:
         return str(holder.attribute)
-    if field and holder.kind == HolderKind.FIELD_SET:
-        return f"{field}{FIELD_OWNERS_SUFFIX}"
-    if field and holder.kind == HolderKind.SOURCES:
-        return f"{field}{FIELD_SOURCES_SUFFIX}"
-    if field and holder.kind == HolderKind.TARGET_SET:
+    if field and holder.vertex == HolderVertex.TARGET_SET:
         return f"{field}{FIELD_TARGET_OWNERS_SUFFIX}"
-    raise ValueError(f"The diff has no field name for the owners of a {holder.kind.value} holder")
+    if field and holder.vertex == HolderVertex.FIELD_SET:
+        return f"{field}{FIELD_SOURCES_SUFFIX if holder.holds == HolderList.SOURCES else FIELD_OWNERS_SUFFIX}"
+    raise ValueError(f"The diff has no field name for the {holder.holds.value} of a {holder.vertex.value} holder")
 
 
 def stored_holder_field_name(holder: HolderKey, schema: MainSchemaTypes, schema_branch: SchemaBranch) -> str | None:
@@ -90,12 +79,12 @@ def stored_holder_field_name(holder: HolderKey, schema: MainSchemaTypes, schema_
     """
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
-    if is_attribute_holder(holder=holder):
+    if holder.is_attribute:
         return None
-    if holder.kind == HolderKind.TARGET_SET:
+    if holder.vertex == HolderVertex.TARGET_SET:
         # A profile or an object template gives owners to the fields of the kind that it is for.
         schema = schema_branch.get(name=schema.name, duplicate=False)
-    field = holder_field(schema=schema, holder=holder)
+    field = holder.field_name(schema=schema)
     return holder_field_name(holder=holder, field=field) if field else None
 
 
@@ -106,7 +95,7 @@ def diff_field_name(holder: HolderKey, kind: str, schema_branches: list[SchemaBr
         None when no schema has the kind of a set holder, or when the kind has no field for the holder.
 
     """
-    if is_attribute_holder(holder=holder):
+    if holder.is_attribute:
         return holder.attribute
     if holder in NODE_FIELDS:
         return NODE_FIELDS[holder]
@@ -167,14 +156,16 @@ def field_owners_holder(field_name: str, schema: MainSchemaTypes, schema_branch:
     if field_name.endswith(FIELD_TARGET_OWNERS_SUFFIX):
         # A profile or an object template gives owners to the fields of the kind that it is for.
         schema = schema_branch.get(name=schema.name, duplicate=False)
-        return field_holder(schema=schema, field_name=field_name.removesuffix(FIELD_TARGET_OWNERS_SUFFIX), target=True)
+        return HolderKey.for_field(
+            schema=schema, field_name=field_name.removesuffix(FIELD_TARGET_OWNERS_SUFFIX), given=True
+        )
     for suffix in (FIELD_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX):
         if field_name.endswith(suffix):
-            holder = field_holder(schema=schema, field_name=field_name.removesuffix(suffix))
+            holder = HolderKey.for_field(schema=schema, field_name=field_name.removesuffix(suffix))
             # The diff shows the owners and the sources of an attribute under the name of the attribute.
-            if holder is None or holder.kind != HolderKind.FIELD_SET:
+            if holder is None or holder.vertex != HolderVertex.FIELD_SET:
                 return None
-            return holder if suffix == FIELD_OWNERS_SUFFIX else replace(holder, kind=HolderKind.SOURCES)
+            return holder if suffix == FIELD_OWNERS_SUFFIX else holder.sources()
     return None
 
 
@@ -183,16 +174,6 @@ def is_owners_field_name(field_name: str) -> bool:
     return field_name == NODE_SOURCES_FIELD or field_name.endswith(
         (FIELD_OWNERS_SUFFIX, FIELD_TARGET_OWNERS_SUFFIX, FIELD_SOURCES_SUFFIX)
     )
-
-
-def is_attribute_holder(holder: HolderKey) -> bool:
-    """Tell if a holder is the vertex of an attribute, for its owners or for its sources."""
-    return holder.attribute is not None and holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
-
-
-def list_property_type(holder: HolderKey) -> DatabaseEdgeType:
-    """Return the property type that the diff shows the owner list or the source list of a holder under."""
-    return DatabaseEdgeType.HAS_SOURCE if holder.kind == HolderKind.SOURCES else DatabaseEdgeType.HAS_OWNER
 
 
 def is_list_property(property_type: DatabaseEdgeType) -> bool:

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
+
+from infrahub.core.constants.database import DatabaseEdgeType
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -23,90 +25,109 @@ class OwnerOrigin(StrEnum):
     PARENT = "parent"
 
 
-class HolderKind(StrEnum):
-    """The vertex that holds a list of owners, or `SOURCES` for a list of sources on any vertex that can hold one."""
+class HolderVertex(StrEnum):
+    """The vertex that holds a list of owners or a list of sources."""
 
     NODE = "node"
     ATTRIBUTE = "attribute"
     FIELD_SET = "field_set"
-    """A `LineageSet` vertex for the owners of one relationship of the node."""
+    """A `LineageSet` vertex for one relationship of the node."""
 
     TARGET_SET = "target_set"
     """A `LineageSet` vertex for the owners that a profile or an object template gives to its nodes."""
 
+
+class HolderList(StrEnum):
+    """The list that a holder keeps: its owners or its sources."""
+
+    OWNERS = "owners"
     SOURCES = "sources"
-    """The node vertex for the list of sources of the node, the attribute vertex with `attribute`, or the
-    `LineageSet` vertex of a relationship with `identifier` and `direction`."""
 
 
 @dataclass(frozen=True)
 class HolderKey:
-    kind: HolderKind
+    vertex: HolderVertex
+    holds: HolderList = HolderList.OWNERS
     attribute: str | None = None
     identifier: str | None = None
     direction: str | None = None
 
+    def __post_init__(self) -> None:
+        if self.vertex == HolderVertex.TARGET_SET and self.holds == HolderList.SOURCES:
+            raise ValueError("A profile or an object template gives owners to its nodes, not sources")
 
-NODE_HOLDER = HolderKey(kind=HolderKind.NODE)
-NODE_TARGET_HOLDER = HolderKey(kind=HolderKind.TARGET_SET)
+    @classmethod
+    def for_field(cls, schema: MainSchemaTypes, field_name: str, given: bool = False) -> HolderKey | None:
+        """Return the holder of the owners of one field of the nodes of a kind, and None when the kind has no such field.
+
+        Args:
+            schema: The schema of the kind that has the field.
+            field_name: The name of an attribute or of a relationship.
+            given: True for the owners that a profile or an object template gives to the field.
+
+        """
+        if field_name in schema.attribute_names:
+            return cls(vertex=HolderVertex.TARGET_SET if given else HolderVertex.ATTRIBUTE, attribute=field_name)
+        relationship = schema.get_relationship_or_none(name=field_name)
+        if relationship is None:
+            return None
+        return cls(
+            vertex=HolderVertex.TARGET_SET if given else HolderVertex.FIELD_SET,
+            identifier=relationship.get_identifier(),
+            direction=relationship.direction.value,
+        )
+
+    def field_name(self, schema: MainSchemaTypes) -> str | None:
+        """Return the name of the field of a kind that the holder keeps the list of, and None when the kind has none."""
+        if self.attribute is not None:
+            return self.attribute if self.attribute in schema.attribute_names else None
+        return next(
+            (
+                relationship.name
+                for relationship in schema.relationships
+                if relationship.identifier == self.identifier and relationship.direction.value == self.direction
+            ),
+            None,
+        )
+
+    def given(self) -> HolderKey:
+        """Return the holder of the owners that a profile or an object template gives to this holder of its nodes."""
+        return HolderKey(
+            vertex=HolderVertex.TARGET_SET,
+            attribute=self.attribute,
+            identifier=self.identifier,
+            direction=self.direction,
+        )
+
+    def receiving(self) -> HolderKey:
+        """Return the holder of a node that gets the owners that this holder of a profile or an object template gives."""
+        if self.attribute is not None:
+            return HolderKey(vertex=HolderVertex.ATTRIBUTE, attribute=self.attribute)
+        if self.identifier is not None:
+            return HolderKey(vertex=HolderVertex.FIELD_SET, identifier=self.identifier, direction=self.direction)
+        return NODE_HOLDER
+
+    def sources(self) -> HolderKey:
+        """Return the holder of the sources on the same vertex."""
+        return replace(self, holds=HolderList.SOURCES)
+
+    @property
+    def is_attribute(self) -> bool:
+        """Tell if the holder is the vertex of an attribute, for its owners or for its sources."""
+        return self.vertex == HolderVertex.ATTRIBUTE
+
+    @property
+    def edge_type(self) -> DatabaseEdgeType:
+        """Return the type of the edges that hold the list, which the diff also shows the list under."""
+        return DatabaseEdgeType.HAS_SOURCE if self.holds == HolderList.SOURCES else DatabaseEdgeType.HAS_OWNER
+
+
+NODE_HOLDER = HolderKey(vertex=HolderVertex.NODE)
+NODE_TARGET_HOLDER = HolderKey(vertex=HolderVertex.TARGET_SET)
 """The owners that a profile or an object template gives to its nodes."""
 
-NODE_SOURCES_HOLDER = HolderKey(kind=HolderKind.SOURCES)
+NODE_SOURCES_HOLDER = HolderKey(vertex=HolderVertex.NODE, holds=HolderList.SOURCES)
 """The sources of a node. Its state holds the source IDs in `owner_ids`, and None when the node has no source."""
-
-
-def field_holder(schema: MainSchemaTypes, field_name: str, target: bool = False) -> HolderKey | None:
-    """Return the holder of the owners of one field of the nodes of a kind, and None when the kind has no such field.
-
-    Args:
-        schema: The schema of the kind that has the field.
-        field_name: The name of an attribute or of a relationship.
-        target: True for the owners that a profile or an object template gives to the field.
-
-    """
-    if field_name in schema.attribute_names:
-        return HolderKey(kind=HolderKind.TARGET_SET if target else HolderKind.ATTRIBUTE, attribute=field_name)
-    relationship = schema.get_relationship_or_none(name=field_name)
-    if relationship is None:
-        return None
-    return HolderKey(
-        kind=HolderKind.TARGET_SET if target else HolderKind.FIELD_SET,
-        identifier=relationship.get_identifier(),
-        direction=relationship.direction.value,
-    )
-
-
-def holder_field(schema: MainSchemaTypes, holder: HolderKey) -> str | None:
-    """Return the name of the field of a kind that a holder keeps the owners of, and None when the kind has none."""
-    if holder.attribute is not None:
-        return holder.attribute if holder.attribute in schema.attribute_names else None
-    return next(
-        (
-            relationship.name
-            for relationship in schema.relationships
-            if relationship.identifier == holder.identifier and relationship.direction.value == holder.direction
-        ),
-        None,
-    )
-
-
-def given_holder(holder: HolderKey) -> HolderKey:
-    """Return the holder of the owners that a profile or an object template gives to the holder of one of its nodes."""
-    return HolderKey(
-        kind=HolderKind.TARGET_SET,
-        attribute=holder.attribute,
-        identifier=holder.identifier,
-        direction=holder.direction,
-    )
-
-
-def receiving_holder(given: HolderKey) -> HolderKey:
-    """Return the holder of a node that gets the owners that a profile or an object template gives."""
-    if given.attribute is not None:
-        return HolderKey(kind=HolderKind.ATTRIBUTE, attribute=given.attribute)
-    if given.identifier is not None:
-        return HolderKey(kind=HolderKind.FIELD_SET, identifier=given.identifier, direction=given.direction)
-    return NODE_HOLDER
 
 
 @dataclass(frozen=True)
