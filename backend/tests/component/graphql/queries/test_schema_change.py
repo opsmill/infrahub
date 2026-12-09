@@ -9,7 +9,6 @@ from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core.account import ObjectPermission
 from infrahub.core.branch import Branch
-from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.constants import InfrahubKind, PermissionAction, PermissionDecision, SchemaPathType
 from infrahub.core.initialization import create_branch
@@ -27,7 +26,6 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
     build_schema_change_history_reader,
-    build_schema_change_repository,
 )
 from infrahub.core.schema_change.failing_node_filter import (
     FailingNodeOfViewer,
@@ -41,7 +39,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import BranchNotFoundError
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.permissions.manager import PermissionManager
-from tests.adapters.log import FakeLogger
+from tests.component.core.merge.helpers import delete_branch
 from tests.component.core.schema_change.helpers import (
     StepSeed,
     ValidationRecordSeed,
@@ -2559,13 +2557,6 @@ class SeededMerges:
     """The ID of the application of the latest merge of each branch, by the name of the branch."""
 
 
-async def _delete_branch(db: InfrahubDatabase, branch_name: str) -> None:
-    result = await BranchDataDeleter(
-        db=db, batch_size=100, schema_change_records=build_schema_change_repository(db=db), log=FakeLogger()
-    ).delete(branch=await Branch.get_by_name(db=db, name=branch_name))
-    assert result.branch_deleted
-
-
 class TestSchemaChangeMergeApplicationQuery:
     @pytest.fixture(scope="class")
     async def seeded_merges(
@@ -2641,7 +2632,7 @@ class TestSchemaChangeMergeApplicationQuery:
             step_statuses=["applied", "applied"],
             final_validations=[ValidationRecordSeed(field_name="color"), ValidationRecordSeed(field_name="name")],
         )
-        await _delete_branch(db=db, branch_name=BRANCH_MERGED_AND_DELETED)
+        await delete_branch(db=db, branch_name=BRANCH_MERGED_AND_DELETED)
 
         branch_waiting_for_its_rebase = await Branch.get_by_name(db=db, name=BRANCH_WAITING_FOR_ITS_REBASE)
         branch_waiting_for_its_rebase.status = BranchStatus.NEED_UPGRADE_REBASE

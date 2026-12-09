@@ -4,10 +4,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Never, override
 
+from infrahub import config
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
+from infrahub.core.branch.data_deleter import BranchDataDeleter
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, SYSTEM_USER_ID
 from infrahub.core.diff.ipam_diff_parser import IpamDiffParser
 from infrahub.core.diff.merger.merger import DiffMerger
@@ -31,7 +33,11 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection, SchemaChangeValidationResult
-from infrahub.core.schema_change.factory import build_merge_application_repository, build_schema_change_history_reader
+from infrahub.core.schema_change.factory import (
+    build_merge_application_repository,
+    build_schema_change_history_reader,
+    build_schema_change_repository,
+)
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
@@ -43,6 +49,7 @@ from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranc
 from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
+from tests.adapters.log import FakeLogger
 from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.component.core.migrations.schema.metadata_helpers import EdgeFingerprint, branch_edge_fingerprint
 from tests.component.core.schema_change.helpers import load_schema_file
@@ -76,6 +83,17 @@ WIDGET_KIND = "TestingWidget"
 WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 WIDGET_SERIAL: dict[str, Any] = {"name": "serial", "kind": "Text", "optional": True, "branch": "agnostic"}
+
+
+async def delete_branch(*, db: InfrahubDatabase, branch_name: str) -> None:
+    """Delete the branch with its data and its schema change records, as the deletion of a branch does."""
+    result = await BranchDataDeleter(
+        db=db,
+        batch_size=config.SETTINGS.database.query_size_limit,
+        schema_change_records=build_schema_change_repository(db=db),
+        log=FakeLogger(),
+    ).delete(branch=await Branch.get_by_name(db=db, name=branch_name))
+    assert result.branch_deleted
 
 
 def gate_result_without_a_step(

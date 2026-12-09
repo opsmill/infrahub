@@ -87,6 +87,7 @@ from .helpers import (
     NoRepositoryStatusReader,
     SchemaStepApplication,
     components_of_a_merge,
+    delete_branch,
     gate_result_without_a_step,
     orchestrator_with,
 )
@@ -414,6 +415,14 @@ async def held_graph_lock() -> AsyncGenerator[asyncio.Event]:
 
 
 @pytest.fixture
+async def source_branch(db: InfrahubDatabase, default_branch_scope_class: Branch) -> AsyncGenerator[Branch]:
+    """The branch `feature` to merge, deleted after the test so that the next test of the class creates it again."""
+    branch = await create_branch(branch_name="feature", db=db)
+    yield branch
+    await delete_branch(db=db, branch_name=branch.name)
+
+
+@pytest.fixture
 def full_regeneration_after_merge() -> Generator[None]:
     """Skip the diff summary capture; the merge diff here carries no nodes to summarize."""
     original = config.SETTINGS.main.selective_execution_after_merge
@@ -428,11 +437,11 @@ class TestMergeChangelogCollection:
     async def test_collects_once_write_protection_is_lifted(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         cache = MemoryCache()
         merge_write_blocker = MergeWriteBlocker(cache=cache)
         steps: list[str] = []
@@ -440,16 +449,17 @@ class TestMergeChangelogCollection:
         harness = _Harness(
             db=db,
             source_branch=source_branch,
-            destination_branch=default_branch,
+            destination_branch=default_branch_scope_class,
             collector=collector,
             merge_write_blocker=merge_write_blocker,
             cache=cache,
             steps=steps,
         )
 
-        await harness.orchestrator.merge(context=_context(default_branch))
+        await harness.orchestrator.merge(context=_context(default_branch_scope_class))
 
         # The graph merge ran under protection, and the collection ran after it was lifted.
+        assert isinstance(harness.graph_merger, _ProbingGraphMerger)
         assert harness.graph_merger.protection_during_merge == MergeProtection(
             branch=source_branch.name, state=MergeProtectionState.MERGING, applies_schema_changes=False
         )
@@ -457,7 +467,7 @@ class TestMergeChangelogCollection:
         assert harness.steps == ["collect_changelogs", "follow_ups", "dispatch_events"]
 
         assert harness.collector_factory.diff is harness.diff
-        assert harness.collector_factory.branch is default_branch
+        assert harness.collector_factory.branch is default_branch_scope_class
         assert harness.post_merge_dispatcher.dispatched_node_events == [collector.events]
         assert harness.rollback_handler.calls == 0
         assert source_branch.status == BranchStatus.MERGED
@@ -465,17 +475,17 @@ class TestMergeChangelogCollection:
     async def test_collection_failure_propagates_but_branch_is_merged(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         cache = MemoryCache()
         merge_write_blocker = MergeWriteBlocker(cache=cache)
         harness = _Harness(
             db=db,
             source_branch=source_branch,
-            destination_branch=default_branch,
+            destination_branch=default_branch_scope_class,
             collector=_RaisingChangelogCollector(),
             merge_write_blocker=merge_write_blocker,
             cache=cache,
@@ -483,7 +493,7 @@ class TestMergeChangelogCollection:
         )
 
         with pytest.raises(RuntimeError, match="changelog collection failed"):
-            await harness.orchestrator.merge(context=_context(default_branch))
+            await harness.orchestrator.merge(context=_context(default_branch_scope_class))
 
         # Collection occurs after the point of no return, so it does not roll the merge back. It does
         # stop subsequent post-merge work, ensuring the failed flow remains visible and retryable.
@@ -498,25 +508,25 @@ class TestMergeFailingBeforeTheCapture:
     async def test_lifts_the_write_protection_without_a_rollback(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         held_graph_lock: asyncio.Event,
     ) -> None:
         """A merge cancelled while it waits for the graph lock wrote nothing, so it only lifts the write protection."""
-        source_branch = await create_branch(branch_name="feature", db=db)
         cache = _SignallingCache()
         merge_write_blocker = MergeWriteBlocker(cache=cache)
         harness = _Harness(
             db=db,
             source_branch=source_branch,
-            destination_branch=default_branch,
+            destination_branch=default_branch_scope_class,
             collector=_RaisingChangelogCollector(),
             merge_write_blocker=merge_write_blocker,
             cache=cache,
             steps=[],
         )
 
-        merge_task = asyncio.create_task(harness.orchestrator.merge(context=_context(default_branch)))
+        merge_task = asyncio.create_task(harness.orchestrator.merge(context=_context(default_branch_scope_class)))
         await asyncio.wait_for(cache.written.wait(), timeout=30)
         merge_task.cancel()
 
@@ -938,12 +948,12 @@ class TestRecordsOfAFailedMerge:
     async def test_rollback_covers_the_steps_that_started_and_the_application_is_closed(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
         case: FailedMergeRecordsCase,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications = RecordingMergeApplicationStore(order=[])
         merge_applications.stored_application = _stored_application(
             status=case.stored_status, step_ats=case.stored_step_ats
@@ -956,14 +966,14 @@ class TestRecordsOfAFailedMerge:
         harness = self._harness(
             db=db,
             source_branch=source_branch,
-            default_branch=default_branch,
+            default_branch=default_branch_scope_class,
             merge_applications=merge_applications,
             graph_merge_error=errors[0],
             step_error=errors[1],
             ipam_error=errors[2],
             rolled_back=case.rolled_back,
         )
-        context = _context(default_branch, account_id=USER_ID)
+        context = _context(default_branch_scope_class, account_id=USER_ID)
 
         with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
             await harness.orchestrator.merge(context=context)
@@ -996,12 +1006,12 @@ class TestRecordsOfAFailedMerge:
     async def test_merge_whose_application_cannot_be_read_after_a_step_may_have_started_is_left_failed(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
         case: UnreadApplicationCase,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications = RecordingMergeApplicationStore(order=[])
         merge_applications.read_error = RuntimeError(DATABASE_MESSAGE)
         step_error = case.step_error() if case.step_error is not None else None
@@ -1009,7 +1019,7 @@ class TestRecordsOfAFailedMerge:
         harness = self._harness(
             db=db,
             source_branch=source_branch,
-            default_branch=default_branch,
+            default_branch=default_branch_scope_class,
             merge_applications=merge_applications,
             step_error=step_error,
             ipam_error=ipam_error,
@@ -1017,7 +1027,7 @@ class TestRecordsOfAFailedMerge:
         )
 
         with pytest.raises(MergeFailedError, match=f"^{re.escape(case.expected_message)}$") as raised:
-            await harness.orchestrator.merge(context=_context(default_branch))
+            await harness.orchestrator.merge(context=_context(default_branch_scope_class))
 
         assert raised.value.__cause__ is (step_error or ipam_error)
         assert harness.rollback_handler.calls == 0
@@ -1033,19 +1043,19 @@ class TestRecordsOfAFailedMerge:
     async def test_merge_whose_application_cannot_be_read_before_any_step_is_rolled_back_to_open(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
         case: UnreadApplicationCase,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications = RecordingMergeApplicationStore(order=[])
         merge_applications.read_error = RuntimeError(DATABASE_MESSAGE)
         graph_merge_error = case.graph_merge_error() if case.graph_merge_error is not None else None
         harness = self._harness(
             db=db,
             source_branch=source_branch,
-            default_branch=default_branch,
+            default_branch=default_branch_scope_class,
             merge_applications=merge_applications,
             graph_merge_error=graph_merge_error,
             ipam_error=case.ipam_error() if case.ipam_error is not None else None,
@@ -1056,7 +1066,7 @@ class TestRecordsOfAFailedMerge:
             rollback_handler=MergeRollbackHandler(
                 db=db,
                 source_branch=source_branch,
-                destination_branch=default_branch,
+                destination_branch=default_branch_scope_class,
                 diff_merger=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
                 merge_write_blocker=harness.merge_write_blocker,
                 schema_manager=registry.schema,
@@ -1068,7 +1078,7 @@ class TestRecordsOfAFailedMerge:
         )
 
         with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
-            await orchestrator.merge(context=_context(default_branch))
+            await orchestrator.merge(context=_context(default_branch_scope_class))
 
         if isinstance(graph_merge_error, MergeConstraintsViolatedError):
             assert raised.value is graph_merge_error
@@ -1081,22 +1091,22 @@ class TestRecordsOfAFailedMerge:
     async def test_failed_merge_with_no_application_writes_no_record(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications = RecordingMergeApplicationStore(order=[])
         harness = self._harness(
             db=db,
             source_branch=source_branch,
-            default_branch=default_branch,
+            default_branch=default_branch_scope_class,
             merge_applications=merge_applications,
             ipam_error=RuntimeError(DATABASE_MESSAGE),
         )
 
         with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_TEXT)}$"):
-            await harness.orchestrator.merge(context=_context(default_branch))
+            await harness.orchestrator.merge(context=_context(default_branch_scope_class))
 
         assert harness.rollback_handler.step_timestamps == [[]]
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
@@ -1174,11 +1184,11 @@ class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
     async def _merge(
         self,
         db: InfrahubDatabase,
+        source_branch: Branch,
         default_branch: Branch,
         merge_applications: RecordingMergeApplicationStore,
         stored_status: SchemaChangeApplicationStatus = SchemaChangeApplicationStatus.APPLIED,
     ) -> _MergeFailingAfterTheGraphMerge:
-        source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications.stored_application = _stored_application(
             status=stored_status, step_ats=(FIRST_STEP_AT, SECOND_STEP_AT)
         )
@@ -1220,16 +1230,22 @@ class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
     async def test_schema_changes_on_the_default_branch_are_deleted_under_the_schema_lock_before_writes_are_allowed(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        register_core_models_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
         recording_lock_timeline: LockTimeline,
     ) -> None:
         merge_applications = RecordingMergeApplicationStore(order=[], timeline=recording_lock_timeline)
-        merge = await self._merge(db=db, default_branch=default_branch, merge_applications=merge_applications)
+        merge = await self._merge(
+            db=db,
+            source_branch=source_branch,
+            default_branch=default_branch_scope_class,
+            merge_applications=merge_applications,
+        )
 
         with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_TEXT)}$"):
-            await merge.orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
+            await merge.orchestrator.merge(context=_context(default_branch_scope_class, account_id=USER_ID))
 
         assert merge_applications.order == [
             GET_MERGE_APPLICATION,
@@ -1250,8 +1266,9 @@ class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
     async def test_failed_close_of_the_application_leaves_the_merge_failed_for_the_recovery(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        register_core_models_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
         case: FailedCloseOfTheApplicationCase,
     ) -> None:
@@ -1260,13 +1277,14 @@ class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
         merge_applications.close_error = case.close_error
         merge = await self._merge(
             db=db,
-            default_branch=default_branch,
+            source_branch=source_branch,
+            default_branch=default_branch_scope_class,
             merge_applications=merge_applications,
             stored_status=case.stored_status,
         )
 
         with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_NOT_ROLLED_BACK_TEXT)}$") as raised:
-            await merge.orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
+            await merge.orchestrator.merge(context=_context(default_branch_scope_class, account_id=USER_ID))
 
         assert raised.value.__cause__ is merge.failure
         assert merge_applications.calls[1:] == case.expected_record_writes
@@ -1278,7 +1296,7 @@ class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
             cache=merge.cache, db=db, message_bus=BusRecorder(), component_type=ComponentType.API_SERVER
         )
         preview = await build_recovery(
-            db=db, cache=merge.cache, component=component, default_branch=default_branch
+            db=db, cache=merge.cache, component=component, default_branch=default_branch_scope_class
         ).preview()
         assert (preview.outcome, preview.branch) == (RecoveryOutcome.RECOVERABLE, "feature")
 
@@ -1312,15 +1330,17 @@ class TestSchemaStepsOfAMerge:
     async def test_steps_run_with_what_the_checks_before_the_graph_merge_returned(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
-        harness = self._harness(db=db, source_branch=source_branch, default_branch=default_branch, schema_diff=None)
+        harness = self._harness(
+            db=db, source_branch=source_branch, default_branch=default_branch_scope_class, schema_diff=None
+        )
         assert isinstance(harness.graph_merger, _ProbingGraphMerger)
 
-        await harness.orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
+        await harness.orchestrator.merge(context=_context(default_branch_scope_class, account_id=USER_ID))
 
         assert len(harness.graph_merger.merge_ats) == 1
         assert harness.schema_step_applier.applications == [
@@ -1335,19 +1355,19 @@ class TestSchemaStepsOfAMerge:
     async def test_schema_difference_of_the_steps_reaches_the_events_with_the_schema_hash_of_the_default_branch(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         harness = self._harness(
-            db=db, source_branch=source_branch, default_branch=default_branch, schema_diff=COLOR_ADDED
+            db=db, source_branch=source_branch, default_branch=default_branch_scope_class, schema_diff=COLOR_ADDED
         )
 
-        await harness.orchestrator.merge(context=_context(default_branch))
+        await harness.orchestrator.merge(context=_context(default_branch_scope_class))
 
         assert harness.post_merge_dispatcher.dispatched_schema_changes == [
-            (COLOR_ADDED, registry.schema.get_schema_branch(name=default_branch.name).get_hash())
+            (COLOR_ADDED, registry.schema.get_schema_branch(name=default_branch_scope_class.name).get_hash())
         ]
 
     @pytest.mark.parametrize(
@@ -1360,17 +1380,17 @@ class TestSchemaStepsOfAMerge:
     async def test_merge_that_did_not_change_the_schema_of_the_default_branch_reports_no_schema_change(
         self,
         db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
+        default_branch_scope_class: Branch,
+        car_person_schema_scope_class: SchemaBranch,
+        source_branch: Branch,
         full_regeneration_after_merge: None,
         schema_diff: SchemaDiff | None,
     ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
         harness = self._harness(
-            db=db, source_branch=source_branch, default_branch=default_branch, schema_diff=schema_diff
+            db=db, source_branch=source_branch, default_branch=default_branch_scope_class, schema_diff=schema_diff
         )
 
-        await harness.orchestrator.merge(context=_context(default_branch))
+        await harness.orchestrator.merge(context=_context(default_branch_scope_class))
 
         assert harness.post_merge_dispatcher.dispatched_schema_changes == [(None, None)]
 
@@ -1477,4 +1497,5 @@ class TestMergeOfABranchWithASchemaChange:
             schema_events[0].schema_hash
             == registry.schema.get_schema_branch(name=merged.default_branch.name).get_hash()
         )
+        assert schema_events[0].changed_elements is not None
         assert schema_events[0].changed_elements.changed_fields == {WIDGET_KIND: ["color"]}
