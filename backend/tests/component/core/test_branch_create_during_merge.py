@@ -46,8 +46,8 @@ from tests.component.core.merge.helpers import NoRepositoryStatusReader
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.lock import wait_until_waiting
+from tests.helpers.merge_application_doubles import FixedMergeSchemaChangeReader
 from tests.helpers.workflow_override import override_workflow
-from tests.unit.core.merge.helpers import FixedMergeSchemaChangeReader
 
 if TYPE_CHECKING:
     from fast_depends import Provider

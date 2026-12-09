@@ -40,6 +40,13 @@ from infrahub.workflows.catalogue import SCHEMA_APPLY_MIGRATION
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
 from tests.adapters.workflow import ExecutionRecordingWorkflow
 from tests.helpers.log import find_logged_events
+from tests.helpers.merge_application_doubles import (
+    APPLICATION_ID,
+    COMPLETE_MERGE_APPLICATION,
+    CREATE_FINAL_VALIDATION_RECORDS,
+    GET_FAILED_MIGRATION,
+    RecordingMergeApplicationStore,
+)
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     EXECUTE_SCHEMA_UPDATE,
@@ -52,16 +59,11 @@ from tests.unit.core.schema_change.replay.helpers import (
 )
 
 from .helpers import (
-    APPLICATION_ID,
-    COMPLETE_MERGE_APPLICATION,
     COPY_PREVIOUS_METADATA,
-    CREATE_FINAL_VALIDATION_RECORDS,
-    GET_FAILED_MIGRATION,
     READ_HIGHEST_VERSION,
     VALIDATE_CONSTRAINTS,
     CheckpointingVersionReader,
     OrderRecordingMigrationValidator,
-    RecordingMergeApplicationStore,
     RecordingSchemaVertexMetadataStore,
     RegistrySavingStepSchemaUpdateExecutor,
     build_merge_plan,

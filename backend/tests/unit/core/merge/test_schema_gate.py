@@ -19,6 +19,13 @@ from infrahub.core.schema_change.replay.renamed_kind_node_detector import Rename
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import MergeConflictsUnresolvedError, MergeSchemaChangesRefusedError
+from tests.helpers.merge_application_doubles import (
+    APPLICATION_ID,
+    CLOSE_MERGE_APPLICATION,
+    CREATE_MERGE_APPLICATION,
+    DELETE_UNAPPLIED_MERGE_APPLICATIONS,
+    RecordingMergeApplicationStore,
+)
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     FakeBranchDiffReader,
@@ -29,18 +36,13 @@ from tests.unit.core.schema_change.replay.helpers import (
 )
 
 from .helpers import (
-    APPLICATION_ID,
     BUILD_PLAN,
     CHECK_DATA_CONFLICTS,
-    CLOSE_MERGE_APPLICATION,
-    CREATE_MERGE_APPLICATION,
-    DELETE_UNAPPLIED_MERGE_APPLICATIONS,
     READ_VALIDATION_OUTCOMES,
     BeforeMergeCheckRequest,
     FixedBeforeMergeCheck,
     FixedMergeSchemaPlanSource,
     RecordingDataConflictGate,
-    RecordingMergeApplicationStore,
     build_merge_plan,
     planned_steps,
 )

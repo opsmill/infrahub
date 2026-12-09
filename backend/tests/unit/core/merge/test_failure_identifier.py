@@ -16,7 +16,7 @@ from infrahub.services.component import InfrahubComponent
 from infrahub.worker import WORKER_IDENTITY
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
-from tests.unit.core.merge.helpers import RecordingMergeApplicationStore
+from tests.helpers.merge_application_doubles import RecordingMergeApplicationStore
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase

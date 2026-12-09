@@ -29,7 +29,7 @@ from tests.component.core.schema_change.helpers import (
     seed_application_with_steps,
 )
 from tests.helpers.log import find_logged_event
-from tests.unit.core.merge.helpers import (
+from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
     GET_MERGE_APPLICATION,

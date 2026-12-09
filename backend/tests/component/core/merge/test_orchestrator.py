@@ -73,10 +73,7 @@ from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
-from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
-from tests.helpers.schema_load import load_schema_on_branch
-from tests.helpers.workflow_override import override_workflow
-from tests.unit.core.merge.helpers import (
+from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
     GET_MERGE_APPLICATION,
@@ -85,6 +82,9 @@ from tests.unit.core.merge.helpers import (
     MergeStoreCall,
     RecordingMergeApplicationStore,
 )
+from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
+from tests.helpers.schema_load import load_schema_on_branch
+from tests.helpers.workflow_override import override_workflow
 
 from .helpers import (
     FixedMergeSchemaStepApplier,

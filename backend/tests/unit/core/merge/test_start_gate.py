@@ -12,7 +12,8 @@ from infrahub.exceptions import MergeRepositoryImportError
 from infrahub.git.sync_status import RepositoryBranchSyncStatus, RepositoryBranchSyncStatusReader
 from tests.adapters.cache import MemoryCache
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
-from tests.unit.core.merge.helpers import FixedMergeSchemaChangeReader, LockObservingCache
+from tests.helpers.merge_application_doubles import FixedMergeSchemaChangeReader
+from tests.unit.core.merge.helpers import LockObservingCache
 
 BRANCH_NAME = "feature"
 MERGING = f"{BRANCH_NAME}::MERGING::no_schema_change"

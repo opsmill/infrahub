@@ -19,10 +19,10 @@ from infrahub.exceptions import (
     ValidationError,
 )
 from tests.adapters.lock import LockTimeline, RecordingLockRegistry
+from tests.helpers.merge_application_doubles import APPLICATION_ID
 from tests.unit.core.schema_change.replay.helpers import ATTRIBUTES, set_element_property
 
 from .helpers import (
-    APPLICATION_ID,
     CHECK_SCHEMA_CHANGES,
     MERGE_GRAPH,
     UPDATE_BRANCH_DIFF,
