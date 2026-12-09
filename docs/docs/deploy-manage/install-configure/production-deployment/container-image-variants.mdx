@@ -17,7 +17,7 @@ Both images run the same Infrahub version with the same Python dependencies. Onl
 
 Use the Debian image when your deployment or your custom images depend on Debian tools, such as `apt-get` or Debian system groups.
 
-Use the hardened image when a security policy or a registry scan blocks the Debian image. Over the last 20 Enterprise releases, Trivy found about 97% fewer OS vulnerabilities in the hardened image, and about 98% fewer critical and high ones.
+Use the hardened image when a security policy or a registry scan blocks the Debian image. A vulnerability scanner reports far fewer OS vulnerabilities for the hardened image. To compare the two images against your policy, scan both images of the same version with your scanner.
 
 The hardened image is opt-in. The Debian image stays the default, and `latest` points to it. Both images are signed and published with an SBOM; see [Image signing and SBOM](../../../development-resources/sbom.mdx).
 
@@ -35,7 +35,7 @@ The hardened image is opt-in. The Debian image stays the default, and `latest` p
 | Base operating system | Debian (`python:3.14.10-slim`) | Wolfi (`wolfi-base`, glibc) |
 | Package manager | `apt`, `apt-get`, `dpkg` | `apk` |
 | Python | System Python and `pip` under `/usr/local/bin` | Python under `/usr/bin`; no system `pip`; use the bundled `uv` |
-| OS package vulnerabilities | Reference | About 97% fewer (Trivy, last 20 releases) |
+| OS package vulnerabilities | More findings | Far fewer findings |
 | OS packages | Debian slim base, about 120 packages | Wolfi base, about 70 packages |
 | Image tags | `<version>`, `<major.minor>`, `stable`, `preview`, `latest` | The same tags with a `-hardened` suffix; never `latest` |
 
