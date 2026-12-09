@@ -21,7 +21,7 @@ export function LicenseBanner() {
 function publishBannerHeight(banner: HTMLElement) {
   const rootStyle = document.documentElement.style;
   const observer = new ResizeObserver(() => {
-    rootStyle.setProperty(LICENSE_BANNER_HEIGHT_VARIABLE, `${banner.offsetHeight}px`);
+    rootStyle.setProperty(LICENSE_BANNER_HEIGHT_VARIABLE, `${spaceTaken(banner)}px`);
   });
   observer.observe(banner);
 
@@ -29,4 +29,12 @@ function publishBannerHeight(banner: HTMLElement) {
     observer.disconnect();
     rootStyle.removeProperty(LICENSE_BANNER_HEIGHT_VARIABLE);
   };
+}
+
+// The gap the layout puts after the banner is also space the page body loses.
+function spaceTaken(banner: HTMLElement): number {
+  const gap = banner.parentElement
+    ? Number.parseFloat(getComputedStyle(banner.parentElement).rowGap)
+    : 0;
+  return banner.offsetHeight + (Number.isNaN(gap) ? 0 : gap);
 }

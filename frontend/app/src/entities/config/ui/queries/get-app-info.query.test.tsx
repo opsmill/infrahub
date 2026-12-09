@@ -126,7 +126,7 @@ describe("appInfoRefetchIntervalMs", () => {
     },
     {
       case: "a start date and an end date both less than an hour away",
-      appInfo: withDates("2026-12-31T09:40:00Z", "2026-12-31T09:30:00Z"),
+      appInfo: withDates("2026-12-31T09:30:00Z", "2026-12-31T09:40:00Z"),
       wait: 10 * 60 * 1000 + 5 * 1000,
     },
     {
