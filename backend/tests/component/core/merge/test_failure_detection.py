@@ -25,7 +25,6 @@ from tests.component.core.schema_change.helpers import (
     MigrationRecordSeed,
     SeededStepParent,
     StepSeed,
-    read_schema_change_records,
     seed_application_with_steps,
 )
 from tests.helpers.log import find_logged_event
@@ -35,6 +34,7 @@ from tests.helpers.merge_application_doubles import (
     GET_MERGE_APPLICATION,
     RecordingMergeApplicationStore,
 )
+from tests.helpers.schema_change import read_schema_change_records
 
 if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase

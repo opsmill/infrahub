@@ -297,14 +297,8 @@ class TestCoreSchemaUpdate:
         }
         assert by_status["failed"].properties.get("version") is None
         assert applied.properties["created_at"] == applied.properties["applied_at"]
-        assert [edge for edge in applied.edges if edge[0] == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value] == [
-            (SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, older_database.user_change_id)
-        ]
-        applied_operation_ids = {
-            peer_id
-            for edge_type, peer_id in applied.edges
-            if edge_type == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value
-        }
+        assert applied.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [older_database.user_change_id]
+        applied_operation_ids = set(applied.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_OPERATION.value))
         applied_operations = sorted(
             (record for record in records.operations if record.properties["uuid"] in applied_operation_ids),
             key=lambda record: int(str(record.properties["position"])),
@@ -319,22 +313,18 @@ class TestCoreSchemaUpdate:
             for record in applied_operations
         ] == [("node_property", TAG_KIND, "branch", None), ("element_add", TAG_KIND, None, ADDED_ATTRIBUTE)]
         assert applied_operations[0].properties["value"] == '"aware"'
-        [applied_step_id] = [
-            peer_id
-            for edge_type, peer_id in applied.edges
-            if edge_type == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value
-        ]
+        [applied_step_id] = applied.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_STEP.value)
         [applied_step] = [record for record in records.steps if record.properties["uuid"] == applied_step_id]
         [applied_application] = [
             record
             for record in records.applications
-            if (SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_STEP.value, applied_step_id) in record.edges
+            if applied_step_id in record.peers(SchemaChangeEdgeType.SCHEMA_APPLICATION_HAS_STEP.value)
         ]
         assert (applied_application.properties["status"], applied_step.properties["status"]) == ("applied", "applied")
         applied_migrations = [
             record
             for record in records.migrations
-            if (SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value, record.properties["uuid"]) in applied_step.edges
+            if record.properties["uuid"] in applied_step.peers(SchemaChangeEdgeType.SCHEMA_STEP_HAS_MIGRATION.value)
         ]
         assert [
             (

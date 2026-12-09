@@ -41,13 +41,9 @@ from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
 from tests.adapters.message_bus import BusRecorder
 from tests.component.core.migrations.schema.metadata_helpers import branch_edge_fingerprint, get_node_vertex_metadata
-from tests.component.core.schema_change.helpers import (
-    SeededStepParent,
-    StepSeed,
-    read_schema_change_records,
-    seed_application_with_steps,
-)
+from tests.component.core.schema_change.helpers import SeededStepParent, StepSeed, seed_application_with_steps
 from tests.helpers.db_validation import count_branch_edges_at, get_node_metadata
+from tests.helpers.schema_change import read_schema_change_records
 
 from .conftest import FailAtBranchResetRecoverer, build_identifier, build_recovery
 from .helpers import (

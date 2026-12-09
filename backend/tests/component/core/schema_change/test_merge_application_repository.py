@@ -32,11 +32,12 @@ from infrahub.core.schema_change.replay.planner import LeftOutOperation, Planned
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
-from tests.component.core.schema_change.helpers import read_schema_change_records, set_schema_change_status
+from tests.component.core.schema_change.helpers import set_schema_change_status
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     attribute_migration,
     derived_cause,
+    read_schema_change_records,
     seed_schema_change_history,
     stated_cause,
 )
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema_change.merge_application_repository import CreatedMergeApplication
     from infrahub.database import InfrahubDatabase
-    from tests.component.core.schema_change.helpers import StoredRecord
+    from tests.helpers.schema_change import StoredSchemaChangeRecord
 
 MAIN = "main"
 BRANCH = "branch-1"
@@ -177,7 +178,7 @@ def whole_step(*, change: StoredChange, direction: SchemaChangeStepDirection) ->
     return planned_step(change=change, direction=direction, applied=list(enumerate(change.stored.operations)))
 
 
-def operation_ids(records: dict[str, StoredRecord], schema_change_id: str) -> dict[int, str]:
+def operation_ids(records: dict[str, StoredSchemaChangeRecord], schema_change_id: str) -> dict[int, str]:
     """Return the ID of each operation of a schema change, by its position."""
     return {
         _integer(records[operation_id].properties["position"]): operation_id
@@ -185,14 +186,14 @@ def operation_ids(records: dict[str, StoredRecord], schema_change_id: str) -> di
     }
 
 
-def child_ids(records: dict[str, StoredRecord], parent_id: str, edge_type: str) -> list[str]:
+def child_ids(records: dict[str, StoredSchemaChangeRecord], parent_id: str, edge_type: str) -> list[str]:
     """Return the records at the end of the edges of one type that leave a record, in the order of their position."""
     return sorted(
         records[parent_id].peers(edge_type), key=lambda record_id: _integer(records[record_id].properties["position"])
     )
 
 
-def statuses(records: dict[str, StoredRecord], record_ids: Sequence[str]) -> list[object]:
+def statuses(records: dict[str, StoredSchemaChangeRecord], record_ids: Sequence[str]) -> list[object]:
     return [records[record_id].properties["status"] for record_id in record_ids]
 
 
@@ -636,7 +637,9 @@ EXPECTED_VALIDATION_PROPERTIES = [
 ]
 
 
-def validation_properties(records: dict[str, StoredRecord], validation_ids: Sequence[str]) -> list[dict[str, object]]:
+def validation_properties(
+    records: dict[str, StoredSchemaChangeRecord], validation_ids: Sequence[str]
+) -> list[dict[str, object]]:
     return [
         {key: value for key, value in records[record_id].properties.items() if key not in {"uuid", "created_at"}}
         for record_id in validation_ids
@@ -1183,7 +1186,7 @@ async def test_close_merge_application_that_is_not_stored_returns_false_and_chan
 
 
 def without_application_status(
-    records: dict[str, StoredRecord], application_id: str
+    records: dict[str, StoredSchemaChangeRecord], application_id: str
 ) -> dict[str, tuple[str, dict[str, object], tuple[tuple[str, str, str], ...]]]:
     """Return every record with its properties and edges, without what the completion writes on the application."""
     written = {"status", "updated_at", "updated_by"}
@@ -1384,7 +1387,7 @@ async def create_closed_merge(
     return created
 
 
-def records_under(records: dict[str, StoredRecord], application_id: str) -> set[str]:
+def records_under(records: dict[str, StoredSchemaChangeRecord], application_id: str) -> set[str]:
     """Return an application with its steps, their migration records and the validation records under it."""
     step_ids = records[application_id].peers(APPLICATION_HAS_STEP)
     return {

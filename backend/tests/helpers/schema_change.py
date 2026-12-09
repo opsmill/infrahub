@@ -311,11 +311,61 @@ class StoredSchemaChangeRecord:
 
     labels: tuple[str, ...]
     properties: dict[str, object]
-    edges: tuple[tuple[str, str], ...]
-    """Each edge that leaves the record, as its type and the `uuid` of its end, sorted."""
+    edges: tuple[tuple[str, str, str], ...]
+    """Each edge that leaves the record, as its type, the `uuid` of its end and its `cause`, sorted.
 
-    links: tuple[tuple[str, str], ...]
-    """Each migration record that an operation caused, as its `uuid` and the cause, sorted; empty for other records."""
+    The cause is an empty text for an edge that has none.
+    """
+
+    @property
+    def label(self) -> str:
+        (label,) = self.labels
+        return label
+
+    @property
+    def links(self) -> tuple[tuple[str, str], ...]:
+        """Each migration record that an operation caused, as its `uuid` and the cause, sorted; empty for other records."""
+        return tuple(self.causes(SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value))
+
+    def peers(self, edge_type: str) -> list[str]:
+        return [peer_id for stored_type, peer_id, _ in self.edges if stored_type == edge_type]
+
+    def causes(self, edge_type: str) -> list[tuple[str, str]]:
+        """Return each record that this operation caused through the edge type, as its `uuid` and the cause."""
+        return [(peer_id, cause) for stored_type, peer_id, cause in self.edges if stored_type == edge_type]
+
+
+RETURN_STORED_RECORD = """
+        RETURN record.uuid AS uuid, labels(record) AS labels, properties(record) AS properties,
+            [(record)-[edge]->(peer) | [type(edge), peer.uuid, coalesce(edge.cause, "")]] AS edges
+"""
+
+
+def _stored_records(results: Sequence[Any]) -> dict[str, StoredSchemaChangeRecord]:
+    records = {
+        str(result.get("uuid")): StoredSchemaChangeRecord(
+            labels=tuple(sorted(str(label) for label in result.get("labels"))),
+            properties=dict(result.get("properties")),
+            edges=tuple(
+                sorted((str(edge_type), str(peer_id), str(cause)) for edge_type, peer_id, cause in result.get("edges"))
+            ),
+        )
+        for result in results
+    }
+    assert len(records) == len(results), "Two schema change records share a UUID"
+    return records
+
+
+async def read_schema_change_records(*, db: InfrahubDatabase) -> dict[str, StoredSchemaChangeRecord]:
+    """Return every schema change record of every branch, by UUID."""
+    results = await db.execute_query(
+        query=f"""
+        MATCH (record:{SCHEMA_CHANGE_RECORD_LABEL_EXPRESSION})
+        {RETURN_STORED_RECORD}
+        """,
+        name="test_schema_change_records",
+    )
+    return _stored_records(results)
 
 
 async def read_branch_schema_change_records(
@@ -335,23 +385,12 @@ async def read_branch_schema_change_records(
         UNWIND [schema_change, operation, step, application, migration] AS record
         WITH DISTINCT record
         WHERE record IS NOT NULL
-        RETURN record.uuid AS uuid, labels(record) AS labels, properties(record) AS properties,
-            [(record)-[edge]->(peer) | [type(edge), peer.uuid]] AS edges,
-            [(record)-[link:{SchemaChangeEdgeType.SCHEMA_OPERATION_CAUSED_MIGRATION.value}]->(caused)
-                | [caused.uuid, link.cause]] AS links
+        {RETURN_STORED_RECORD}
         """,
         params={"branch": branch},
         name="test_schema_change_records_of_branch",
     )
-    return {
-        str(result.get("uuid")): StoredSchemaChangeRecord(
-            labels=tuple(sorted(str(label) for label in result.get("labels"))),
-            properties=dict(result.get("properties")),
-            edges=tuple(sorted((str(edge_type), str(peer_id)) for edge_type, peer_id in result.get("edges"))),
-            links=tuple(sorted((str(migration_id), str(cause)) for migration_id, cause in result.get("links"))),
-        )
-        for result in results
-    }
+    return _stored_records(results)
 
 
 async def count_schema_operation_migration_links(*, db: InfrahubDatabase) -> int:

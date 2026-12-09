@@ -25,11 +25,7 @@ from infrahub.core.schema_change.repository import (
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
-from tests.component.core.schema_change.helpers import (
-    read_load_step_id,
-    read_schema_change_records,
-    set_schema_change_status,
-)
+from tests.component.core.schema_change.helpers import read_load_step_id, set_schema_change_status
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     MigrationSeed,
@@ -41,6 +37,7 @@ from tests.helpers.schema_change import (
     derived_cause,
     read_applications_with_migrations,
     read_branch_schema_change_records,
+    read_schema_change_records,
     seed_schema_change_history,
     stated_cause,
 )
@@ -51,8 +48,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaItemCause
     from infrahub.core.schema_change.repository import CreatedSchemaChange, SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
-    from tests.component.core.schema_change.helpers import StoredRecord
-    from tests.helpers.schema_change import SeededSchemaChange
+    from tests.helpers.schema_change import SeededSchemaChange, StoredSchemaChangeRecord
 
 BRANCH_NAME = "main"
 OTHER_BRANCH_NAME = "other-branch"
@@ -518,7 +514,7 @@ MIGRATION_LINK_CASES: list[MigrationLinkCase] = [
 ]
 
 
-def _position(record: StoredRecord) -> int:
+def _position(record: StoredSchemaChangeRecord) -> int:
     position = record.properties["position"]
     if not isinstance(position, int):
         raise TypeError(f"The position of a record is {position!r}")
@@ -1159,7 +1155,7 @@ async def _store_applied_schema_change(
     return created
 
 
-def _changed_properties(*, before: StoredRecord, after: StoredRecord) -> dict[str, object]:
+def _changed_properties(*, before: StoredSchemaChangeRecord, after: StoredSchemaChangeRecord) -> dict[str, object]:
     assert before.edges == after.edges
     assert before.properties.keys() == after.properties.keys()
     return {key: value for key, value in after.properties.items() if before.properties[key] != value}

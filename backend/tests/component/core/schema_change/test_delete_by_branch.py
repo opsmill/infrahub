@@ -20,7 +20,6 @@ from tests.component.core.schema_change.helpers import (
     MigrationRecordSeed,
     StepSeed,
     ValidationRecordSeed,
-    read_schema_change_records,
     seed_application_with_steps,
     seed_impact_with_steps,
 )
@@ -36,6 +35,7 @@ from tests.helpers.schema_change import (
     count_schema_operation_migration_links,
     derived_cause,
     read_branch_schema_change_records,
+    read_schema_change_records,
     seed_schema_change_history,
     stated_cause,
 )
@@ -44,8 +44,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.database import InfrahubDatabase
-    from tests.component.core.schema_change.helpers import SeededStepParent, StoredRecord
-    from tests.helpers.schema_change import SeededSchemaChange
+    from tests.component.core.schema_change.helpers import SeededStepParent
+    from tests.helpers.schema_change import SeededSchemaChange, StoredSchemaChangeRecord
 
 MAIN = "main"
 DELETED_BRANCH = "branch-to-delete"
@@ -191,11 +191,9 @@ class TestDeleteSchemaChangesByBranch:
         failed_change = context.history.on_branch(DELETED_BRANCH)[FAILED_POSITION]
         assert deleted_branch_records[failed_change.id].properties["status"] == SchemaChangeStatus.FAILED.value
         first_change = context.history.on_branch(DELETED_BRANCH)[0]
-        assert [
-            edge
-            for edge in deleted_branch_records[first_change.id].edges
-            if edge[0] == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value
-        ] == [(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value, context.main_parent_id)]
+        assert deleted_branch_records[first_change.id].peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value) == [
+            context.main_parent_id
+        ]
         assert await count_schema_change_record_edges_to_root(db=db) == 0
         assert await count_schema_operation_migration_links(db=db) == NBR_LINKS_OF_A_SCHEMA_CHANGE * (
             len(MAIN_CHANGES) + NBR_DELETED_BRANCH_CHANGES + len(OTHER_BRANCH_CHANGES)
@@ -258,7 +256,7 @@ class StepDeletionContext:
     impact: SeededStepParent
     other_branch_merge: SeededStepParent
     other_branch_impact: SeededStepParent
-    records_before: dict[str, StoredRecord]
+    records_before: dict[str, StoredSchemaChangeRecord]
     """Every record of every branch before the deletion, by UUID."""
 
 
@@ -275,7 +273,9 @@ class LoadRecordIds:
         return self.applications | self.steps | self.migrations
 
 
-def _load_record_ids(records: dict[str, StoredRecord], schema_changes: Sequence[SeededSchemaChange]) -> LoadRecordIds:
+def _load_record_ids(
+    records: dict[str, StoredSchemaChangeRecord], schema_changes: Sequence[SeededSchemaChange]
+) -> LoadRecordIds:
     applications = {schema_change.application_id for schema_change in schema_changes}
     steps = {
         step_id
@@ -289,7 +289,7 @@ def _load_record_ids(records: dict[str, StoredRecord], schema_changes: Sequence[
 
 
 def _schema_change_and_operation_ids(
-    records: dict[str, StoredRecord], schema_changes: Sequence[SeededSchemaChange]
+    records: dict[str, StoredSchemaChangeRecord], schema_changes: Sequence[SeededSchemaChange]
 ) -> set[str]:
     ids = {schema_change.id for schema_change in schema_changes}
     for schema_change in schema_changes:
@@ -297,7 +297,7 @@ def _schema_change_and_operation_ids(
     return ids
 
 
-def _schema_changes_linked_to_step(records: dict[str, StoredRecord], step_id: str) -> list[str]:
+def _schema_changes_linked_to_step(records: dict[str, StoredSchemaChangeRecord], step_id: str) -> list[str]:
     return [uuid for uuid, record in records.items() if step_id in record.peers("SCHEMA_CHANGE_HAS_STEP")]
 
 

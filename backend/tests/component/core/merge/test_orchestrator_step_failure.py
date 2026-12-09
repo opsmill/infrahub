@@ -16,7 +16,7 @@ from infrahub.core.schema_change.factory import build_merge_application_reposito
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeFailedError
-from tests.component.core.schema_change.helpers import read_schema_change_records
+from tests.helpers.schema_change import read_schema_change_records
 
 from .helpers import (
     WIDGET_KIND,

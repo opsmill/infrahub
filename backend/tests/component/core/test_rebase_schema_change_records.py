@@ -130,11 +130,7 @@ async def _stored_records(db: InfrahubDatabase, branch: Branch) -> StoredBranchR
     return StoredBranchRecords(
         labels=sorted(label for record in records.values() for label in record.labels),
         parents={
-            uuid: [
-                peer_id
-                for edge_type, peer_id in record.edges
-                if edge_type == SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value
-            ]
+            uuid: record.peers(SchemaChangeEdgeType.SCHEMA_CHANGE_HAS_PARENT.value)
             for uuid, record in records.items()
             if record.labels == (SchemaChangeRecordLabel.SCHEMA_CHANGE.value,)
         },

@@ -104,51 +104,6 @@ class SeededStepParent:
         return ids
 
 
-@dataclass(frozen=True)
-class StoredRecord:
-    """One record vertex as the database holds it."""
-
-    label: str
-    properties: dict[str, object]
-    edges: tuple[tuple[str, str, str], ...]
-    """Each edge that leaves the record, as its type, the `uuid` of its end and its `cause`, sorted.
-
-    The cause is an empty text for an edge that has none.
-    """
-
-    def peers(self, edge_type: str) -> list[str]:
-        return [peer_id for stored_type, peer_id, _ in self.edges if stored_type == edge_type]
-
-    def causes(self, edge_type: str) -> list[tuple[str, str]]:
-        """Return each record that this operation caused through the edge type, as its `uuid` and the cause."""
-        return [(peer_id, cause) for stored_type, peer_id, cause in self.edges if stored_type == edge_type]
-
-
-async def read_schema_change_records(*, db: InfrahubDatabase) -> dict[str, StoredRecord]:
-    """Return every schema change record of every branch, by UUID."""
-    results = await db.execute_query(
-        query="""
-        MATCH (record:SchemaChange|SchemaChangeOperation|SchemaChangeApplication|SchemaChangeStep
-            |SchemaChangeMigration|SchemaChangeValidation|SchemaChangeImpact)
-        RETURN record.uuid AS uuid, labels(record) AS labels, properties(record) AS properties,
-            [(record)-[edge]->(peer) | [type(edge), peer.uuid, coalesce(edge.cause, "")]] AS edges
-        """,
-        name="test_schema_change_records",
-    )
-    records: dict[str, StoredRecord] = {}
-    for result in results:
-        (label,) = result.get("labels")
-        records[str(result.get("uuid"))] = StoredRecord(
-            label=str(label),
-            properties=dict(result.get("properties")),
-            edges=tuple(
-                sorted((str(edge_type), str(peer_id), str(cause)) for edge_type, peer_id, cause in result.get("edges"))
-            ),
-        )
-    assert len(records) == len(results), "Two schema change records share a UUID"
-    return records
-
-
 async def read_load_step_id(*, db: InfrahubDatabase, application_id: str) -> str:
     """Return the ID of the one step of the application of a load."""
     results = await db.execute_query(
