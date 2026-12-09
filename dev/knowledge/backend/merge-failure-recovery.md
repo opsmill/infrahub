@@ -92,8 +92,9 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    The in-process rollback takes the step timestamps from `MergeSchemaStepFailedError` or
    `MergeFinalCheckFailedError`, and otherwise from the stored steps of the application. When it
    cannot read the application after a step may have started (the checks before the graph merge
-   stored an application and the graph merge ended), it does not roll back, and the merge stays
-   protected for a recovery. When no step can have started, it rolls back at the merge timestamp
+   stored an application and the graph merge ended), it does not roll back: it sets the branch to
+   `MERGE_FAILED` and the write protection to `MERGE_FAILED`, as after an incomplete rollback, so the
+   recovery finds the merge. When no step can have started, it rolls back at the merge timestamp
    alone. The recovery reads them from the stored steps (`MergeApplicationRecord.step_timestamps`);
    when no application of the branch has the merge's `merge_started_at`, it rolls back at the
    merge timestamp alone.

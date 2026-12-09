@@ -147,6 +147,7 @@ class MergeRollbackHandler:
                 error=application.reverted_error,
                 user_id=user_id,
             )
+        # A failed close leaves the rollback incomplete for the recovery, and must not replace the error of the merge.
         except Exception:
             self.log.exception("Could not close the application of the merge during merge rollback")
             return False

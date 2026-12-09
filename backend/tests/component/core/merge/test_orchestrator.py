@@ -1311,12 +1311,12 @@ class _OrderRecordingWriteBlocker(MergeWriteBlocker):
 
 
 @dataclass(frozen=True)
-class _MergeFailingAfterItsCompletion:
+class _MergeFailingAfterTheGraphMerge:
     orchestrator: BranchMergeOrchestrator
     cache: MemoryCache
     merge_write_blocker: MergeWriteBlocker
     failure: RuntimeError
-    """The error that fails the merge after its completion."""
+    """The error that fails the merge after the graph merge."""
 
 
 @dataclass(frozen=True)
@@ -1324,6 +1324,8 @@ class FailedCloseOfTheApplicationCase:
     name: str
     expected_record_writes: list[MergeStoreCall]
     """What the merge writes to the store after it read the application."""
+
+    stored_status: SchemaChangeApplicationStatus = SchemaChangeApplicationStatus.APPLIED
 
     undo_error: Exception | None = None
     close_error: Exception | None = None
@@ -1339,7 +1341,16 @@ FAILED_CLOSE_OF_THE_APPLICATION_CASES = [
         ],
     ),
     FailedCloseOfTheApplicationCase(
-        name="write_of_the_status",
+        name="write_of_the_status_of_a_running_application",
+        stored_status=SchemaChangeApplicationStatus.RUNNING,
+        close_error=RuntimeError(DATABASE_MESSAGE),
+        expected_record_writes=[
+            _close(SchemaChangeApplicationStatus.ROLLED_BACK, MERGE_FAILED_TEXT),
+            _close(SchemaChangeApplicationStatus.FAILED, MERGE_FAILED_NOT_ROLLED_BACK_TEXT),
+        ],
+    ),
+    FailedCloseOfTheApplicationCase(
+        name="write_of_the_status_of_an_applied_application",
         close_error=RuntimeError(DATABASE_MESSAGE),
         expected_record_writes=[
             MergeStoreCall(method=UNDO_MERGE_COMPLETION, arguments={"application_id": APPLICATION_ID}),
@@ -1350,15 +1361,19 @@ FAILED_CLOSE_OF_THE_APPLICATION_CASES = [
 ]
 
 
-class TestRollbackOfAMergeThatFailedAfterItsCompletion:
-    """A merge whose completion wrote its schema changes on the default branch fails, and the rollback handler of a merge rolls it back."""
+class TestRollbackOfAMergeThatFailedAfterTheGraphMerge:
+    """A merge fails after the graph merge, and the rollback handler of a merge rolls it back and closes its application."""
 
     async def _merge(
-        self, db: InfrahubDatabase, default_branch: Branch, merge_applications: RecordingMergeApplicationStore
-    ) -> _MergeFailingAfterItsCompletion:
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        merge_applications: RecordingMergeApplicationStore,
+        stored_status: SchemaChangeApplicationStatus = SchemaChangeApplicationStatus.APPLIED,
+    ) -> _MergeFailingAfterTheGraphMerge:
         source_branch = await create_branch(branch_name="feature", db=db)
         merge_applications.stored_application = _stored_application(
-            status=SchemaChangeApplicationStatus.APPLIED, step_ats=(FIRST_STEP_AT, SECOND_STEP_AT)
+            status=stored_status, step_ats=(FIRST_STEP_AT, SECOND_STEP_AT)
         )
         cache = MemoryCache()
         merge_write_blocker = _OrderRecordingWriteBlocker(cache=cache, order=merge_applications.order)
@@ -1388,7 +1403,7 @@ class TestRollbackOfAMergeThatFailedAfterItsCompletion:
             ),
             application_closer=MergeApplicationCloser(merge_applications=merge_applications),
         )
-        return _MergeFailingAfterItsCompletion(
+        return _MergeFailingAfterTheGraphMerge(
             orchestrator=orchestrator_with(harness.orchestrator, rollback_handler=rollback_handler),
             cache=cache,
             merge_write_blocker=merge_write_blocker,
@@ -1436,7 +1451,12 @@ class TestRollbackOfAMergeThatFailedAfterItsCompletion:
         merge_applications = RecordingMergeApplicationStore(order=[])
         merge_applications.undo_error = case.undo_error
         merge_applications.close_error = case.close_error
-        merge = await self._merge(db=db, default_branch=default_branch, merge_applications=merge_applications)
+        merge = await self._merge(
+            db=db,
+            default_branch=default_branch,
+            merge_applications=merge_applications,
+            stored_status=case.stored_status,
+        )
 
         with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_NOT_ROLLED_BACK_TEXT)}$") as raised:
             await merge.orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
