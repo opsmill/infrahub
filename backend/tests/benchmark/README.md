@@ -10,3 +10,24 @@ INFRAHUB_LOG_LEVEL=CRITICAL uv run pytest -v backend/tests/benchmark/test_schema
 Without the CodSpeed runner, `--codspeed` measures wall time locally. CI runs benchmarks through
 the CodSpeed action in simulation mode and uploads results for comparison. CI excludes the
 `intensive` directory unless the pull request has the `ci/run-intensive-benchmarks` label.
+
+## Spans and logs of the benchmarks
+
+CI runs the benchmarks a second time in the CodSpeed telemetry mode (`mode: simulation,telemetry`).
+The telemetry run measures nothing: the CodSpeed runner starts an OTLP receiver, pytest-codspeed runs
+each benchmark once and exports the spans and the `logging` records of the code, and CodSpeed links
+them to the benchmark. The simulation run exports nothing, so the measurements do not change.
+
+- Spans: every span the code starts, such as the `execute_db_query_with_metadata` span of each
+  database query and the spans of the GraphQL resolvers. The plugin sets its own tracer provider, so
+  the run does not need `INFRAHUB_TRACE_ENABLE`.
+- Logs: the records at the `info` level and above. Set `CODSPEED_TELEMETRY_FILTER` to change the
+  levels, for example `info,infrahub=debug`.
+
+The export needs the `telemetry` extra of pytest-codspeed, which the `dev` dependency group installs.
+To view what the benchmarks export, run them in the telemetry mode against any OTLP/HTTP receiver,
+such as an OpenTelemetry Collector that listens on port 4318:
+
+```sh
+CODSPEED_OTEL_ENDPOINT=http://localhost:4318 uv run pytest -v backend/tests/benchmark/test_get_schema.py --dist=no --codspeed --codspeed-mode telemetry
+```
