@@ -26,10 +26,10 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
     from infrahub.core.timestamp import Timestamp
 
-# A rebase cannot state renames that reuse a name as schema changes, but a new branch stores each schema load in order
-# and a merge applies such renames when each one has a load of its own.
+# A rebase cannot state changes that reuse a name as schema changes, but a new branch stores each schema load in order
+# and a merge applies such changes when each one has a load of its own.
 REUSED_NAME_REBASE_ADVICE = (
-    "Make the branch's changes again on a new branch, and make each rename that reuses a name in a separate "
+    "Make the branch's changes again on a new branch, and make each change that reuses a name in a separate "
     "schema load."
 )
 

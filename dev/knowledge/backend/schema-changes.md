@@ -379,9 +379,9 @@ does not commit.
   attribute that takes the name that another attribute of its kind had, as in a swap or a chain, or a
   kind that takes the name of another kind, by a rename or by an addition after the other kind's
   removal, refuses the rebase before any write of the records, with a
-  text that advises making the branch's changes again on a new branch and making each rename that
+  text that advises making the branch's changes again on a new branch and making each change that
   reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`): the difference cannot state
-  such renames as operations, while a branch that makes each one in a load of its own stores them as
+  such changes as operations, while a branch that makes each one in a load of its own stores them as
   separate schema changes, which a merge applies in order. The deletion runs without batches, because `IN TRANSACTIONS` needs an
   auto-commit transaction.
 

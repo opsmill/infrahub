@@ -12,6 +12,7 @@ from tests.helpers.schema.device import INTERFACE
 
 CAR_ID = "car-id"
 INTERFACE_ID = "interface-id"
+TEMPLATE_GENERIC_ID = "template-generic-id"
 INHERITING_KINDS = ["TestingPhysicalInterface", "TestingVirtualInterface"]
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
@@ -26,6 +27,10 @@ def _schema_branch() -> SchemaBranch:
     branch = SchemaBranch(cache={}, name="test")
     branch.set(name=car.kind, schema=car)
     branch.set(name=interface.kind, schema=interface)
+    template_generic = deepcopy(INTERFACE)
+    template_generic.namespace = "Template"
+    template_generic.id = TEMPLATE_GENERIC_ID
+    branch.set(name=template_generic.kind, schema=template_generic)
     return branch
 
 
@@ -90,6 +95,7 @@ KIND_BY_ID_CASES = [
     KindByIdCase(name="node", kind_id=CAR_ID, expected_kind="TestingCar"),
     KindByIdCase(name="generic", kind_id=INTERFACE_ID, expected_kind="TestingInterface"),
     KindByIdCase(name="missing_id", kind_id="missing-id", expected_kind=None),
+    KindByIdCase(name="template_generic", kind_id=TEMPLATE_GENERIC_ID, expected_kind=None),
 ]
 
 
@@ -191,3 +197,7 @@ def test_get_node_or_generic_definition_of_a_field(case: FieldDefinitionCase) ->
 
 def test_get_node_or_generic_definition_of_a_missing_kind_is_empty() -> None:
     assert _schema_branch().get_node_or_generic_definition(name="TestingMissing") == {}
+
+
+def test_get_by_id_finds_a_template_generic() -> None:
+    assert _schema_branch().get_by_id(id=TEMPLATE_GENERIC_ID).kind == "TemplateInterface"

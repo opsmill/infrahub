@@ -326,7 +326,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
                 rf"^The schema changes of the branch {branch.name} could not be built from its schema during its "
                 rf"rebase: The branch renamed the attributes {test_case.expected_attributes} of 'TestingWidget' so "
                 r"that one of them took the name that another one had\. Make the branch's changes again on a new "
-                r"branch, and make each rename that reuses a name in a separate schema load\.$"
+                r"branch, and make each change that reuses a name in a separate schema load\.$"
             ),
         ):
             await _rebase(

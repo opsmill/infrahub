@@ -290,9 +290,7 @@ class SchemaCandidateBuilder:
 
     def _kinds_with_the_attributes_of(self, *, branch_schema: SchemaBranch, kind: str) -> list[str]:
         # The data migration of an attribute of a generic changes the attribute on the nodes of every inheriting kind.
-        if kind in branch_schema.generics:
-            return [kind, *branch_schema.get_generic(name=kind, duplicate=False).used_by]
-        return [kind]
+        return [kind, *branch_schema.get_kinds_inheriting(name=kind)]
 
     def _validate(
         self,

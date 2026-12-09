@@ -195,7 +195,7 @@ class SchemaDifferenceOperationBuilder:
         """Return the kinds of the start schema that a rename changes, each with the names of the end schema."""
         new_kinds = {old_kind: new_name.kind for old_kind, new_name in renames.kinds.items()}
         definitions: list[tuple[MainSchemaTypes, Definition]] = []
-        for kind in [*start_schema.generic_names_without_templates, *start_schema.node_names]:
+        for kind in start_schema.node_and_generic_names:
             node = start_schema.get(name=kind, duplicate=False)
             definition = self._definition(node=node)
             renamed = deepcopy(definition)

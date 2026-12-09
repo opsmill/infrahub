@@ -233,6 +233,10 @@ class SchemaBranch:
         return [g for g in self.generic_names if not g.startswith("Template")]
 
     @property
+    def node_and_generic_names(self) -> list[str]:
+        return self.node_names + self.generic_names_without_templates
+
+    @property
     def profile_names(self) -> list[str]:
         return list(self.profiles.keys())
 
@@ -243,7 +247,7 @@ class SchemaBranch:
     def get_all_kind_id_map(self, nodes_and_generics_only: bool = False) -> dict[str, str | None]:
         kind_id_map = {}
         if nodes_and_generics_only:
-            names = self.node_names + self.generic_names_without_templates
+            names = self.node_and_generic_names
         else:
             names = self.all_names
         for name in names:
@@ -654,14 +658,8 @@ class SchemaBranch:
             del self.generics[template_kind]
 
     def get_by_id(self, id: str, duplicate: bool = True) -> MainSchemaTypes:
-        for name in self.all_names:
-            node = self.get(name=name, duplicate=False)
-            if node.id != id:
-                continue
-            if duplicate is False:
-                return node
-            return self.get(name=name, duplicate=True)
-
+        if (node := self._find_by_id(id=id, names=self.all_names, duplicate=duplicate)) is not None:
+            return node
         raise SchemaNotFoundError(
             branch_name=self.name,
             identifier=id,
@@ -732,11 +730,14 @@ class SchemaBranch:
         return find_element(node=self.get(name=name, duplicate=False), section=section, name=field_name) is not None
 
     def get_node_or_generic_by_id_or_none(self, id: str, duplicate: bool = True) -> NodeSchema | GenericSchema | None:
-        """Return the node or the generic that has this ID, or `None` when the schema holds none."""
-        for name in [*self.node_names, *self.generic_names]:
-            node = self.get_node_or_generic_schema(name=name, duplicate=False)
-            if node.id == id:
-                return node.duplicate() if duplicate else node
+        """Return the node or the generic, other than a template, that has this ID, or `None` when the schema holds none."""
+        node = self._find_by_id(id=id, names=self.node_and_generic_names, duplicate=duplicate)
+        return node if isinstance(node, NodeSchema | GenericSchema) else None
+
+    def _find_by_id(self, id: str, names: list[str], duplicate: bool) -> MainSchemaTypes | None:
+        for name in names:
+            if self.get(name=name, duplicate=False).id == id:
+                return self.get(name=name, duplicate=duplicate)
         return None
 
     def get_kinds_inheriting(self, name: str) -> list[str]:
@@ -775,10 +776,7 @@ class SchemaBranch:
         """Return the kinds whose vertices hold the data of a kind: the kind, the kinds that inherit from it, and their profile and template kinds."""
         if not self.has(name=name):
             return frozenset()
-        schema = self.get(name=name, duplicate=False)
-        node_kinds = [name]
-        if isinstance(schema, GenericSchema):
-            node_kinds.extend(schema.used_by)
+        node_kinds = [name, *self.get_kinds_inheriting(name=name)]
         return frozenset(
             kind
             for node_kind in node_kinds
