@@ -10,6 +10,7 @@ from neo4j.exceptions import TransientError
 
 from infrahub.core.constants import (
     DEFAULT_NAME_MAX_LENGTH,
+    InfrahubKind,
     RelationshipCardinality,
     RelationshipKind,
     SchemaOperationCause,
@@ -24,9 +25,11 @@ from infrahub.core.schema import (
     RelationshipSchema,
     SchemaExtension,
     SchemaRoot,
+    core_models,
 )
 from infrahub.core.schema.derivation import SchemaDerivation, SchemaValueRef
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
+from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
@@ -51,7 +54,6 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
     from infrahub.core.query import QueryType
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.update_coordinator import SchemaUpdateFinalStep
     from infrahub.core.schema_change.applier import AppliedSchema, SchemaProcessor
     from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeSource
@@ -201,6 +203,30 @@ def build_base_schema_root() -> SchemaRoot:
             )
         ],
     )
+
+
+BASE_SCHEMA_CORE_GENERICS = frozenset(
+    {InfrahubKind.NODE, InfrahubKind.GENERICGROUP, InfrahubKind.OBJECTTEMPLATE, InfrahubKind.OBJECTCOMPONENTTEMPLATE}
+)
+"""The core generics that schema processing needs and that give the base kinds their groups and templates."""
+
+
+def build_core_generics_schema_root() -> SchemaRoot:
+    """Return a new copy of the core generics that the base schema needs, without IDs."""
+    core_schema = SchemaRoot(**core_models)
+    return SchemaRoot(
+        generics=[generic for generic in core_schema.generics if generic.kind in BASE_SCHEMA_CORE_GENERICS]
+    )
+
+
+def build_processed_schema(schema_roots: Sequence[SchemaRoot]) -> SchemaBranch:
+    """Return the processed schema that loads these schema files in order, with an ID on every kind, attribute and relationship."""
+    schema = SchemaBranch(cache={}, name="main")
+    for schema_root in schema_roots:
+        schema_root.generate_uuid()
+        schema.load_schema(schema=schema_root)
+    schema.process()
+    return schema
 
 
 def schema_element_id(schema: SchemaBranch, kind: str, element_name: str | None = None) -> str:
