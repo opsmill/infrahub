@@ -22,6 +22,7 @@ from ..model.field_specifiers_map import NodeFieldSpecifierMap
 from ..model.path import (
     ConflictLevel,
     ConflictSelection,
+    DataConflictPath,
     EnrichedDiffConflict,
     EnrichedDiffNode,
     EnrichedDiffRoot,
@@ -614,6 +615,17 @@ class DiffRepository:
             diff_branch_name=diff_branch_name, tracking_id=tracking_id, diff_id=diff_id
         ):
             yield (conflict_path, conflict)
+
+    async def get_data_conflicts_for_diff(
+        self, diff_branch_name: str, tracking_id: TrackingId | None = None
+    ) -> AsyncGenerator[tuple[DataConflictPath, EnrichedDiffConflict]]:
+        """Yield the node and the field of each conflict of the diff that is on a node, with the conflict."""
+        async for conflict_path, conflict in self.get_all_conflicts_for_diff(
+            diff_branch_name=diff_branch_name, tracking_id=tracking_id
+        ):
+            data_path = DataConflictPath.parse(conflict_path)
+            if data_path is not None:
+                yield (data_path, conflict)
 
     async def get_all_conflicts_with_level_for_diff(
         self,

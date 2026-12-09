@@ -50,13 +50,11 @@ async def gather_conflicted_fields(diff_repository: BranchDiffReader, branch_nam
     be skipped (see ``build_merge_constraint_result``).
     """
     conflicted_fields: set[ConflictedField] = set()
-    async for conflict_path, _conflict in diff_repository.get_all_conflicts_for_diff(
+    async for conflict_path, _conflict in diff_repository.get_data_conflicts_for_diff(
         diff_branch_name=branch_name, tracking_id=BranchTrackingId(name=branch_name)
     ):
-        # path_identifier is "data/<node_uuid>/<field>/...".
-        path_parts = conflict_path.split("/")
-        if len(path_parts) >= 3 and path_parts[0] == "data":
-            conflicted_fields.add(ConflictedField(node_id=path_parts[1], field_name=path_parts[2]))
+        if conflict_path.field_name is not None:
+            conflicted_fields.add(ConflictedField(node_id=conflict_path.node_id, field_name=conflict_path.field_name))
     return conflicted_fields
 
 

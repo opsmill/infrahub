@@ -6,7 +6,12 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Sequence
 
     from infrahub.core.branch import Branch
-    from infrahub.core.diff.model.path import EnrichedDiffConflict, NodeDiffFieldSummary, TrackingId
+    from infrahub.core.diff.model.path import (
+        DataConflictPath,
+        EnrichedDiffConflict,
+        NodeDiffFieldSummary,
+        TrackingId,
+    )
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
@@ -29,6 +34,12 @@ class BranchDiffReader(Protocol):
         self, *, diff_branch_name: str, tracking_id: TrackingId
     ) -> AsyncGenerator[tuple[str, EnrichedDiffConflict]]:
         """Yield the path and the conflict of each conflict of the diff."""
+        ...
+
+    def get_data_conflicts_for_diff(
+        self, *, diff_branch_name: str, tracking_id: TrackingId
+    ) -> AsyncGenerator[tuple[DataConflictPath, EnrichedDiffConflict]]:
+        """Yield the node and the field of each conflict of the diff that is on a node, with the conflict."""
         ...
 
     async def get_node_field_summaries(

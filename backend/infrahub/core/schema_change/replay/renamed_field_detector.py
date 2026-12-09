@@ -3,16 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from infrahub.core.constants import PathResourceType
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES
 from infrahub.core.schema_change.enums import SchemaOperationSection
-from infrahub.core.schema_change.replay.conflict_resolutions import (
-    CONFLICT_PATH_FIELD_INDEX,
-    CONFLICT_PATH_SEPARATOR,
-    CONFLICT_PATH_VERTEX_ID_INDEX,
-    ConflictSide,
-)
+from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -172,15 +166,11 @@ class RenamedFieldChangeDetector:
     ) -> dict[str, set[str]]:
         """Return the nodes that have a conflict on a field or under it, by the name of the field."""
         nodes: dict[str, set[str]] = {}
-        async for conflict_path, _ in self.diff_reader.get_all_conflicts_for_diff(
+        async for conflict_path, _ in self.diff_reader.get_data_conflicts_for_diff(
             diff_branch_name=branch.name, tracking_id=tracking_id
         ):
-            path_parts = conflict_path.split(CONFLICT_PATH_SEPARATOR)
-            if len(path_parts) <= CONFLICT_PATH_FIELD_INDEX or path_parts[0] != PathResourceType.DATA.value:
-                continue
-            nodes.setdefault(path_parts[CONFLICT_PATH_FIELD_INDEX], set()).add(
-                path_parts[CONFLICT_PATH_VERTEX_ID_INDEX]
-            )
+            if conflict_path.field_name is not None:
+                nodes.setdefault(conflict_path.field_name, set()).add(conflict_path.node_id)
         return nodes
 
     def _refusal(self, *, rename: _Rename, renamed_by: ConflictSide, node_ids: set[str]) -> RenamedFieldRefusal:

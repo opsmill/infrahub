@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
+from infrahub.core.diff.model.path import DataConflictPath
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.enums import (
     SchemaChangeSource,
@@ -271,6 +272,16 @@ class FakeBranchDiffReader(BranchDiffReader):
         self.conflict_requests.append(DiffRequest(diff_branch_name=diff_branch_name, tracking_id=tracking_id))
         for conflict in self.conflicts:
             yield conflict
+
+    async def get_data_conflicts_for_diff(
+        self, *, diff_branch_name: str, tracking_id: TrackingId
+    ) -> AsyncGenerator[tuple[DataConflictPath, EnrichedDiffConflict]]:
+        async for conflict_path, conflict in self.get_all_conflicts_for_diff(
+            diff_branch_name=diff_branch_name, tracking_id=tracking_id
+        ):
+            data_path = DataConflictPath.parse(conflict_path)
+            if data_path is not None:
+                yield (data_path, conflict)
 
     async def get_node_field_summaries(
         self, *, diff_branch_name: str, tracking_id: TrackingId

@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, assert_never
 
-from infrahub.core.constants import PathResourceType
 from infrahub.core.diff.model.path import BranchTrackingId, ConflictSelection
 from infrahub.core.schema.schema_element import SchemaElementType
 from infrahub.core.schema_change.enums import SchemaOperationSection
@@ -18,10 +17,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema.schema_element import StoredSchemaElement
     from infrahub.core.schema_change.protocols import BranchDiffReader
-
-CONFLICT_PATH_SEPARATOR = "/"
-CONFLICT_PATH_VERTEX_ID_INDEX = 1
-CONFLICT_PATH_FIELD_INDEX = 2
 
 
 class ConflictSide(Enum):
@@ -74,21 +69,16 @@ class SchemaConflictResolutionReader:
         """Return the conflicts on the vertices that `ancestor_schema` holds, sorted, and leave every other conflict out."""
         schema_elements = ancestor_schema.get_schema_element_ids()
         resolutions: list[SchemaPropertyResolution] = []
-        async for conflict_path, conflict in self.diff_reader.get_all_conflicts_for_diff(
+        async for conflict_path, conflict in self.diff_reader.get_data_conflicts_for_diff(
             diff_branch_name=branch.name, tracking_id=BranchTrackingId(name=branch.name)
         ):
-            path_parts = conflict_path.split(CONFLICT_PATH_SEPARATOR)
-            if len(path_parts) <= CONFLICT_PATH_VERTEX_ID_INDEX or path_parts[0] != PathResourceType.DATA.value:
-                continue
-            schema_element = schema_elements.get(path_parts[CONFLICT_PATH_VERTEX_ID_INDEX])
+            schema_element = schema_elements.get(conflict_path.node_id)
             if schema_element is None:
                 continue
             resolutions.append(
                 SchemaPropertyResolution(
                     element=self._element_key(schema_element=schema_element),
-                    property_name=path_parts[CONFLICT_PATH_FIELD_INDEX]
-                    if len(path_parts) > CONFLICT_PATH_FIELD_INDEX
-                    else None,
+                    property_name=conflict_path.field_name,
                     selected=self._selected_side(conflict=conflict),
                 )
             )
