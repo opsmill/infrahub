@@ -21,6 +21,7 @@ SIDE_TEXTS = {ConflictSide.BRANCH: "the branch", ConflictSide.DEFAULT_BRANCH: "t
 WITHOUT_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch without the rename."
 REBASE_ADVICE = "Rebase the branch."
 AFTER_THE_RENAME_ADVICE = "Make the branch's changes again on a new branch created after the rename."
+DIFFERENT_VALUES_ADVICE = "Set the same values on the branch, or rename the kind on the branch."
 
 UNAPPLICABLE_OPERATIONS_ERRORS = (
     ValueError,

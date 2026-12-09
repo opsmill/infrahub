@@ -13,8 +13,13 @@ from infrahub.core.schema_change.operations import (
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.deciders.decider import Decider
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
-from infrahub.core.schema_change.replay.refusals import SIDE_TEXTS, UNAPPLICABLE_OPERATIONS_ERRORS
+from infrahub.core.schema_change.replay.refusals import (
+    DIFFERENT_VALUES_ADVICE,
+    SIDE_TEXTS,
+    UNAPPLICABLE_OPERATIONS_ERRORS,
+)
 from infrahub.core.schema_change.replay.side_replay import AddedKey, Decisions
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -26,6 +31,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
     from infrahub.core.schema_change.replay.side_replay import Replay, SideOperation
     from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
+
+log = get_logger()
 
 ORDER_WEIGHT_KEY = "order_weight"
 
@@ -40,7 +47,6 @@ ADDED_AND_REMOVED_REASONS = {
     ConflictSide.BRANCH: SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH,
     ConflictSide.DEFAULT_BRANCH: SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH,
 }
-DIFFERENT_VALUES_ADVICE = "Set the same values on the branch, or rename the kind on the branch."
 
 
 class AdditionDecider(Decider):
@@ -196,14 +202,21 @@ class AdditionDecider(Decider):
 
         Args:
             added: The added kind or element under its first name, in the names of the target side.
-            holder: The kind or the element that held the name, as the schema that both sides started from names it.
+            holder: The kind or the element that held the name, as the schema that both sides started from names it;
+                an element is described in the kind of the target side.
             reused: The last name of the added kind or element, in the names of the target side.
 
         """
         added_name = self._own_name(key=added)
+        reused_name = self._own_name(key=reused)
+        held = holder.description
+        if holder.section is not None:
+            held = SchemaElementKey(kind=reused.kind, section=holder.section, name=holder.name).description
+        if self._own_name(key=holder) != reused_name:
+            held = f"{held}, which {SIDE_TEXTS[replay.target_side]} renamed to '{reused_name}'"
         made = (
-            f"{SIDE_TEXTS[replay.source_side].capitalize()} added {added.description} while it still had "
-            f"{holder.description}, then renamed '{added_name}' to '{self._own_name(key=reused)}'."
+            f"{SIDE_TEXTS[replay.source_side].capitalize()} added {added.description} while it still had {held}, "
+            f"then renamed '{added_name}' to '{reused_name}'."
         )
         match replay.target_side:
             case ConflictSide.DEFAULT_BRANCH:
@@ -247,8 +260,11 @@ class AdditionDecider(Decider):
             candidate = self.candidate_builder.from_operations(
                 branch_schema=schema, operations=operations, default_branch_schema=schema
             )
-        except UNAPPLICABLE_OPERATIONS_ERRORS:
+        except UNAPPLICABLE_OPERATIONS_ERRORS as exc:
             # The definition of the target side is processed in this schema, so one that cannot be processed differs from it.
+            log.debug(
+                "A kind that both sides added cannot be processed in the schema of the target side", error=str(exc)
+            )
             return f"Both branches added {target.description} with different values. {DIFFERENT_VALUES_ADVICE}"
         differing_properties = self._differing_properties(
             definition=replay.target_schema.get_node_or_generic_definition(
