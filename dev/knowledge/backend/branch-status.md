@@ -15,12 +15,12 @@ How Infrahub enforces read-only constraints on branches based on their lifecycle
 | `NEED_UPGRADE_REBASE` | Graph version older than `GRAPH_VERSION`, set by an upgrade | All, except `BranchMerge` and the merge of a proposed change |
 | `DELETING` | Deletion in progress (internal) | None |
 | `MERGING` | Merge in progress; branch and default branch write-blocked | `BranchCreate` (unless the merge applies schema changes), `BranchDelete` (of uninvolved branches) |
-| `MERGE_FAILED` | A merge died (worker killed mid-merge); branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches) |
+| `MERGE_FAILED` | A merge died (worker killed mid-merge), or its in-process rollback did not complete; branch and default branch stay write-blocked until recovery | `BranchDelete` (of uninvolved branches) |
 | `MERGED` | Successfully merged; permanently read-only | `BranchDelete` only |
 
 `NEED_UPGRADE_REBASE` is not checked by `BranchStatusChecker` or the middleware, so writes are allowed. The `BranchMerge` mutation refuses it (`Cannot merge branch '<name>' with status 'NEED_UPGRADE_REBASE'`), the update of a proposed change to `MERGED` refuses it (`The branch must be upgraded and rebased prior to merging the proposed change`), and the merge flow skips a branch that is not `OPEN`.
 
-`MERGED` is terminal — there is no transition back to `OPEN`. `MERGING` is transient: it becomes `MERGED` on success, reverts to `OPEN` if the merge rolls back, or is flipped to `MERGE_FAILED` if the merge worker dies. `MERGE_FAILED` is cleared only by recovery (it returns the branch to `OPEN`).
+`MERGED` is terminal — there is no transition back to `OPEN`. `MERGING` is transient: it becomes `MERGED` on success, reverts to `OPEN` if the merge rolls back, or is flipped to `MERGE_FAILED` if the merge worker dies or the rollback of the merge does not complete. `MERGE_FAILED` is cleared only by recovery (it returns the branch to `OPEN`).
 
 A branch carries one status, not a history of them: `Branch` is a `StandardNode`, outside branch-aware versioning. A time-travel read (`at=...`) therefore cannot reconstruct which branches existed, or what status they held, at a past time. Select branches by their current state and document the answer as "as the branch list stands now" — a row set filtered partly by the requested time and partly by today's status answers as of neither.
 
@@ -56,7 +56,7 @@ Call `check()` when all statuses must be blocked (e.g., REST endpoints). Call in
 
 While a merge runs, writes are blocked on two branches: the **source branch** (it is heading to `MERGED`) and the **default branch** (the merge target — the block is transient and lifts when the merge completes). Other branches stay writable.
 
-The gate is driven by `MergeWriteBlocker`, which manages the shared `merge:protected` cache key with value `"{branch}::{state}"` (`MergeProtectionState.MERGING` or `MERGE_FAILED`). The merge sets the key before any graph write (`MergeStartGate.block_writes`) and deletes it when the merge completes or rolls back. Every worker sees the same state with a single cache lookup per top-level mutation.
+The gate is driven by `MergeWriteBlocker`, which manages the shared `merge:protected` cache key with value `"{branch}::{state}"` (`MergeProtectionState.MERGING` or `MERGE_FAILED`). The merge sets the key before any graph write (`MergeStartGate.block_writes`), deletes it when the merge completes or rolls back, and sets it to `MERGE_FAILED` when its rollback does not complete. Every worker sees the same state with a single cache lookup per top-level mutation.
 
 The value is `"{branch}::{state}"` or `"{branch}::{state}::{flag}"`, where the flag is `schema_changes` or `no_schema_change`: `MergeStartGate` sets it from `MergeSchemaPlanBuilder.applies_schema_changes`, which is true when the branch, or the default branch after the branch's `branched_from`, holds an applied schema change. The failure detection and the reconciliation of the key write it without a flag.
 

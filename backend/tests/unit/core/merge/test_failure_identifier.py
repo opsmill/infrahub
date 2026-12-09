@@ -8,6 +8,7 @@ import pytest
 from infrahub.components import ComponentType
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
@@ -113,6 +114,7 @@ async def test_should_mark_as_failed_merge(case: IsFailedMergeCase) -> None:
         default_branch=Branch(name="main", status=BranchStatus.OPEN, branched_from=Timestamp().to_string()),
         grace_period_seconds=GRACE_PERIOD_SECONDS,
         merge_applications=RecordingMergeApplicationStore(order=[]),
+        application_closer=MergeApplicationCloser(merge_applications=RecordingMergeApplicationStore(order=[])),
     )
 
     merge_started_at = (

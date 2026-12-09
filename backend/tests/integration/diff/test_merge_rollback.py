@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from infrahub_sdk import InfrahubClient
 
     from infrahub.core.diff.merger.exclusion_plan import MergeExclusionPlan
+    from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
     from infrahub.core.timestamp import Timestamp
     from infrahub.database import InfrahubDatabase
@@ -101,6 +102,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         *,
         step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
+        application: FailedMergeApplication | None,
         user_id: str,
     ) -> bool:
         type(self).edge_count_before_rollback = await count_branch_edges_at(
@@ -111,6 +113,7 @@ class EdgeCountingRollbackHandler(MergeRollbackHandler):
         return await super().rollback(
             step_timestamps=step_timestamps,
             pre_merge_state=pre_merge_state,
+            application=application,
             user_id=user_id,
         )
 

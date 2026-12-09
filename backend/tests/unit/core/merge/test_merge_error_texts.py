@@ -256,7 +256,8 @@ def test_a_failure_that_was_not_rolled_back_tells_an_administrator_to_recover_th
 
     assert error.message == (
         "Failed to merge branch 'branch-1': the schema change 'infradevice_asset_tag_add' (version 3) failed in the "
-        "save of the schema. The merge could not be rolled back. An administrator runs `infrahub recover merge`."
+        "save of the schema. The merge could not be rolled back. An administrator runs `infrahub recover merge`, or "
+        "`infrahub recover merge --force` when it finds nothing to recover."
     )
 
 
@@ -323,7 +324,8 @@ GRAPH_MERGE_FAILURE_CASES: list[GraphMergeFailureCase] = [
         rolled_back=False,
         expected=(
             "Failed to merge branch 'branch-1': the merge of the branch's data failed, and the task log of the merge "
-            "holds its error. The merge could not be rolled back. An administrator runs `infrahub recover merge`."
+            "holds its error. The merge could not be rolled back. An administrator runs `infrahub recover merge`, or "
+            "`infrahub recover merge --force` when it finds nothing to recover."
         ),
     ),
 ]

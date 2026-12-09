@@ -27,6 +27,7 @@ COMPLETE_MERGE_APPLICATION = "complete_merge_application"
 GET_FAILED_MIGRATION = "get_failed_migration"
 GET_MERGE_APPLICATION = "get_merge_application"
 UNDO_MERGE_COMPLETION = "undo_merge_completion"
+CHECKPOINTED_METHODS = frozenset({COMPLETE_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION, UNDO_MERGE_COMPLETION})
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
     def __init__(self, order: list[str], timeline: LockTimeline | None = None) -> None:
         self.order = order
         self.timeline = timeline
-        """Gets a checkpoint named after `complete_merge_application` at each call of it."""
+        """Gets a checkpoint named after `complete_merge_application`, `close_merge_application` or `undo_merge_completion` at each call of one."""
 
         self.failed_migration: SchemaChangeMigration | None = None
         """What `get_failed_migration` returns."""
@@ -70,9 +71,14 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         self.close_error: Exception | None = None
         """What `close_merge_application` raises, after it kept the call."""
 
+        self.undo_error: Exception | None = None
+        """What `undo_merge_completion` raises, after it kept the call."""
+
         self.calls: list[MergeStoreCall] = []
 
     def _record(self, method: str, **arguments: object) -> None:
+        if self.timeline is not None and method in CHECKPOINTED_METHODS:
+            self.timeline.checkpoint(method)
         self.order.append(method)
         self.calls.append(MergeStoreCall(method=method, arguments=arguments))
 
@@ -129,8 +135,6 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         parent_id: str | None,
         user_id: str,
     ) -> bool:
-        if self.timeline is not None:
-            self.timeline.checkpoint(COMPLETE_MERGE_APPLICATION)
         self._record(
             COMPLETE_MERGE_APPLICATION,
             application_id=application_id,
@@ -160,6 +164,8 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
     @override
     async def undo_merge_completion(self, *, application_id: str) -> bool:
         self._record(UNDO_MERGE_COMPLETION, application_id=application_id)
+        if self.undo_error is not None:
+            raise self.undo_error
         return True
 
 

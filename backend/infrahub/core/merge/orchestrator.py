@@ -22,6 +22,7 @@ from infrahub.exceptions import (
 )
 from infrahub.log import get_logger
 
+from .application_closer import FailedMergeApplication
 from .rollback_handler import PreMergeState
 from .write_blocker import MergeProtectionState
 
@@ -79,9 +80,11 @@ REFUSED_AFTER_SCHEMA_CHECKS_ERROR = (
     "The merge was refused before its first write, after the checks of its schema changes passed."
 )
 MERGE_REFUSAL_ERRORS = (MergeRefusedError, MergeConflictsUnresolvedError, MergeConstraintsViolatedError)
-OPEN_APPLICATION_STATUSES = frozenset({SchemaChangeApplicationStatus.RUNNING, SchemaChangeApplicationStatus.APPLIED})
 ROLLED_BACK_ADVICE = "The merge was rolled back and the default branch is unchanged. Fix the cause and merge again."
-NOT_ROLLED_BACK_ADVICE = "The merge could not be rolled back. An administrator runs `infrahub recover merge`."
+NOT_ROLLED_BACK_ADVICE = (
+    "The merge could not be rolled back. An administrator runs `infrahub recover merge`, or "
+    "`infrahub recover merge --force` when it finds nothing to recover."
+)
 
 
 def build_merge_failed_error(*, branch_name: str, error: BaseException, rolled_back: bool) -> MergeFailedError:
@@ -274,9 +277,9 @@ class BranchMergeOrchestrator:
         and a cancellation. Any other error is replaced by an error whose advice depends on the rollback.
 
         The rollback covers the timestamp of each step that started. When the stored application of the merge cannot
-        be read after a step may have started, those timestamps are not known, so the merge is not rolled back and
-        stays protected. When no step can have started, the merge is rolled back without the application, which stays
-        open until the next merge of the branch deletes it.
+        be read after a step may have started, those timestamps are not known, so the merge is not rolled back. When no
+        step can have started, the merge is rolled back without the application, which stays open until the next merge
+        of the branch deletes it. A merge that is not rolled back is left failed for a recovery.
         """
         failure_after_first_write = (
             error if isinstance(error, Exception) and (graph_merged or isinstance(error, MergeFailedError)) else None
@@ -295,6 +298,7 @@ class BranchMergeOrchestrator:
         except Exception:
             if steps_may_have_started:
                 self.log.exception("Could not read the application of the merge; the merge is left for a recovery")
+                await self._leave_for_recovery(user_id=user_id)
                 return self._merge_failed_error(failure=failure_after_first_write, rolled_back=False)
             self.log.exception(
                 "Could not read the application of the merge; no step started, so the merge is rolled back"
@@ -304,16 +308,17 @@ class BranchMergeOrchestrator:
         rolled_back = await self.rollback_handler.rollback(
             step_timestamps=self._started_step_timestamps(error=error, application=application),
             pre_merge_state=pre_merge_state,
-            user_id=user_id,
-        )
-        if application is not None:
-            await self._close_application(
+            application=None
+            if application is None
+            else self._failed_application(
                 application=application,
                 error=error,
                 refused_before_first_write=not graph_merged and isinstance(error, MERGE_REFUSAL_ERRORS),
-                rolled_back=rolled_back,
-                user_id=user_id,
-            )
+            ),
+            user_id=user_id,
+        )
+        if not rolled_back:
+            await self._leave_for_recovery(user_id=user_id)
         return self._merge_failed_error(failure=failure_after_first_write, rolled_back=rolled_back)
 
     def _merge_failed_error(self, *, failure: Exception | None, rolled_back: bool) -> MergeFailedError | None:
@@ -331,45 +336,42 @@ class BranchMergeOrchestrator:
             return ()
         return application.step_timestamps
 
-    async def _close_application(
-        self,
-        *,
-        application: MergeApplicationRecord,
-        error: BaseException,
-        refused_before_first_write: bool,
-        rolled_back: bool,
-        user_id: str,
-    ) -> None:
-        """Close the application of the merge that failed, unless the checks before the merge closed it; raises nothing but cancellation.
-
-        An application that the merge completed loses the schema changes that the completion wrote on the default
-        branch.
-        """
-        if application.application.status not in OPEN_APPLICATION_STATUSES:
-            return
-        if not rolled_back:
-            status = SchemaChangeApplicationStatus.FAILED
-        elif refused_before_first_write:
-            status = SchemaChangeApplicationStatus.REFUSED
-        else:
-            status = SchemaChangeApplicationStatus.ROLLED_BACK
-        text = (
-            REFUSED_AFTER_SCHEMA_CHECKS_ERROR
-            if refused_before_first_write
-            else build_merge_failed_error(
-                branch_name=self.source_branch.name, error=error, rolled_back=rolled_back
-            ).message
-        )
-        application_id = application.application.uuid
-        try:
-            if application.application.status is SchemaChangeApplicationStatus.APPLIED:
-                await self.merge_applications.undo_merge_completion(application_id=application_id)
-            await self.merge_applications.close_merge_application(
-                application_id=application_id, status=status, error=text, user_id=user_id
+    def _failed_application(
+        self, *, application: MergeApplicationRecord, error: BaseException, refused_before_first_write: bool
+    ) -> FailedMergeApplication:
+        """Return the application of the merge with the status and the errors that close it after the rollback."""
+        if refused_before_first_write:
+            return FailedMergeApplication(
+                record=application,
+                reverted_status=SchemaChangeApplicationStatus.REFUSED,
+                reverted_error=REFUSED_AFTER_SCHEMA_CHECKS_ERROR,
+                failed_error=REFUSED_AFTER_SCHEMA_CHECKS_ERROR,
             )
-        # The records are closed while the failure of the merge is handled, and must not replace it with an error of the database.
+        return FailedMergeApplication(
+            record=application,
+            reverted_status=SchemaChangeApplicationStatus.ROLLED_BACK,
+            reverted_error=build_merge_failed_error(
+                branch_name=self.source_branch.name, error=error, rolled_back=True
+            ).message,
+            failed_error=build_merge_failed_error(
+                branch_name=self.source_branch.name, error=error, rolled_back=False
+            ).message,
+        )
+
+    async def _leave_for_recovery(self, user_id: str) -> None:
+        """Set the branch to MERGE_FAILED and the write protection to match, so that a recovery finds the merge; raises nothing but cancellation.
+
+        A recovery finds a branch that is still merging only while a stopped worker holds the merge lock, and this merge
+        releases the lock when it ends.
+        """
+        try:
+            self.source_branch.status = BranchStatus.MERGE_FAILED
+            await self.source_branch.save(db=self.db, user_id=user_id)
+            self._cache_source_branch()
+            await self.merge_write_blocker.set(branch=self.source_branch.name, state=MergeProtectionState.MERGE_FAILED)
+        # The branch is set while the failure of the merge is handled, and must not replace it with an error of the database.
         except Exception:
-            self.log.exception("Could not close the application of the merge that failed")
+            self.log.exception("Could not set the branch of the merge that was not rolled back to MERGE_FAILED")
 
     async def _run_post_merge(
         self,

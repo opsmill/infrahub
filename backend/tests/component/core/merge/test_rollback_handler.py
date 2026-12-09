@@ -7,11 +7,13 @@ from infrahub import lock
 from infrahub.core.branch import Branch
 from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.lock import GLOBAL_SCHEMA_LOCK
 from tests.adapters.cache import MemoryCache
@@ -105,6 +107,7 @@ class TestRollbackAfterASchemaLoad:
             schema_realigner=DestinationSchemaRealigner(
                 db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
             ),
+            application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
         )
 
     async def test_refused_before_writing_leaves_the_schema_state_alone(
@@ -124,7 +127,7 @@ class TestRollbackAfterASchemaLoad:
             source_branch=captured.source_branch,
             destination_branch=captured.cached_main,
             diff_merger=diff_merger,
-        ).rollback(step_timestamps=[], pre_merge_state=captured.pre_merge_state, user_id="")
+        ).rollback(step_timestamps=[], pre_merge_state=captured.pre_merge_state, application=None, user_id="")
 
         assert restored is True
         assert diff_merger.schema_lock_held_during_rollback is True
@@ -151,7 +154,7 @@ class TestRollbackAfterASchemaLoad:
             source_branch=captured.source_branch,
             destination_branch=captured.cached_main,
             diff_merger=diff_merger,
-        ).rollback(step_timestamps=[], pre_merge_state=captured.pre_merge_state, user_id="")
+        ).rollback(step_timestamps=[], pre_merge_state=captured.pre_merge_state, application=None, user_id="")
 
         assert restored is True
         assert diff_merger.schema_lock_held_during_rollback is True

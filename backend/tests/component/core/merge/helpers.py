@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from fast_depends import Provider
 
     from infrahub.core.ipam.model import IpamNodeDetails
+    from infrahub.core.merge.application_closer import FailedMergeApplication
     from infrahub.core.merge.rollback_handler import PreMergeState
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
@@ -388,6 +389,7 @@ class RollbackHandlerOfAStoppedWorker(MergeRollbackHandler):
         *,
         step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
+        application: FailedMergeApplication | None,
         user_id: str,
     ) -> bool:
         raise WorkerStoppedError

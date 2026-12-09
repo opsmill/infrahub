@@ -13,8 +13,8 @@ from infrahub.core.schema_change.factory import build_merge_application_reposito
 from infrahub.core.timestamp import Timestamp
 from infrahub.log import get_logger
 
+from .application_closer import MergeApplicationCloser
 from .merge_locker import get_merge_lock_holder_worker_id
-from .orchestrator import OPEN_APPLICATION_STATUSES
 from .write_blocker import MergeProtectionState, MergeWriteBlocker
 
 if TYPE_CHECKING:
@@ -48,6 +48,7 @@ class MergeFailureIdentifier:
         default_branch: Branch,
         grace_period_seconds: int,
         merge_applications: MergeApplicationStore,
+        application_closer: MergeApplicationCloser,
     ) -> None:
         self.db = db
         self.cache = cache
@@ -56,6 +57,7 @@ class MergeFailureIdentifier:
         self.default_branch = default_branch
         self.grace_period_seconds = grace_period_seconds
         self.merge_applications = merge_applications
+        self.application_closer = application_closer
 
     async def should_mark_as_failed_merge(self, *, branch: Branch, now: Timestamp) -> bool:
         """Decide whether a branch stuck in ``MERGING`` is a dead merge whose worker died mid-flight.
@@ -137,10 +139,10 @@ class MergeFailureIdentifier:
         application = await self.merge_applications.get_merge_application(
             source_branch=branch.name, merge_at=Timestamp(branch.merge_started_at)
         )
-        if application is None or application.application.status not in OPEN_APPLICATION_STATUSES:
+        if application is None:
             return
-        await self.merge_applications.close_merge_application(
-            application_id=application.application.uuid,
+        await self.application_closer.close(
+            application=application,
             status=SchemaChangeApplicationStatus.FAILED,
             error=MERGE_WORKER_STOPPED_ERROR,
             user_id=SYSTEM_USER_ID,
@@ -187,6 +189,7 @@ class MergeFailureIdentifier:
 async def scan_for_failed_merges(db: InfrahubDatabase, service: InfrahubServices) -> str | None:
     """Build the identifier from the running service and run one detection scan."""
     default_branch = await registry.get_branch(db=db, branch=registry.default_branch)
+    merge_applications = build_merge_application_repository(db=db)
     identifier = MergeFailureIdentifier(
         db=db,
         cache=service.cache,
@@ -194,6 +197,7 @@ async def scan_for_failed_merges(db: InfrahubDatabase, service: InfrahubServices
         merge_write_blocker=MergeWriteBlocker(cache=service.cache),
         default_branch=default_branch,
         grace_period_seconds=config.SETTINGS.main.merge_failure_grace_period_seconds,
-        merge_applications=build_merge_application_repository(db=db),
+        merge_applications=merge_applications,
+        application_closer=MergeApplicationCloser(merge_applications=merge_applications),
     )
     return await identifier.scan()

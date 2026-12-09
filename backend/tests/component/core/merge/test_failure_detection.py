@@ -9,6 +9,7 @@ from infrahub_sdk.uuidt import UUIDT
 from infrahub.components import ComponentType
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.merge_locker import MERGE_LOCK_KEY
 from infrahub.core.merge.write_blocker import MergeProtection, MergeProtectionState, MergeWriteBlocker
@@ -77,6 +78,7 @@ class TestFailureDetection:
             default_branch=default_branch,
             grace_period_seconds=GRACE_PERIOD_SECONDS,
             merge_applications=build_merge_application_repository(db=db),
+            application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
         )
 
     @pytest.fixture
@@ -299,6 +301,7 @@ class TestApplicationOfADeadMerge:
             default_branch=default_branch,
             grace_period_seconds=GRACE_PERIOD_SECONDS,
             merge_applications=build_merge_application_repository(db=db),
+            application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
         )
 
         assert await identifier.scan() == branch.name
@@ -402,6 +405,7 @@ class TestApplicationOfADeadMergeThatCannotBeClosed:
             default_branch=default_branch,
             grace_period_seconds=GRACE_PERIOD_SECONDS,
             merge_applications=merge_applications,
+            application_closer=MergeApplicationCloser(merge_applications=merge_applications),
         )
 
         with caplog.at_level("ERROR", logger="infrahub"):

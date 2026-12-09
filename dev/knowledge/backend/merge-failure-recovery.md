@@ -25,6 +25,10 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
   An error of that read or write is logged and does not stop the scan, so the application stays open
   until the recovery closes it.
   Runs from a recurring cron (`tasks/merge_watcher.py`) and once at API-server startup (`server.py`).
+  A merge whose in-process rollback did not complete sets its branch to `MERGE_FAILED` and the write
+  protection to match itself, before the merge flow releases the merge lock, so the recovery finds it
+  without the detection and without `--force` (see
+  [Schema Changes at Merge](schema-change-merge.md#when-a-merge-fails)).
 - **Recovery** (`core/merge/failure_recoverer.py`, `MergeFailureRecoverer`, driven by the
   `infrahub recover merge` CLI in `cli/recover.py`): read the application of the merge and the
   timestamp of each of its steps that started, range-rollback the partial merge, roll the application
@@ -99,10 +103,14 @@ window's locking, write scoping, timestamping, or metadata handling changes.**
    writes the records of the schema changes and the metadata copy of invariant 5, which the range
    rollback does not reverse: the records carry no `branch` property, and the copy writes no edge.
    The copies of the schema changes that a completed merge writes on the default branch are deleted
-   by `MergeApplicationRepository.undo_merge_completion`: by the merge, when it fails after the
-   copies and before `MERGED`, and by the recovery, for an application that is `running`, `applied`
-   or `failed`, whose status does not say whether the copies were written. The recovery then sets the
-   application to `rolled_back`; it leaves a `refused` or `rolled_back` application as it is. IPAM
+   by `MergeApplicationRepository.undo_merge_completion`, which `MergeApplicationCloser` calls before
+   it sets an application to `rolled_back`: by the merge, when it fails after the copies and before
+   `MERGED`, inside its rollback, under the global schema lock and before the write protection is
+   lifted; and by the recovery, for an application that is `applied`, or `failed`, whose status does
+   not say whether the copies were written. A `running` application has no copies, because the
+   completion writes them and the `applied` status in one statement. The recovery sets a `running`,
+   `applied` or `failed` application to `rolled_back`; it leaves a `refused` or `rolled_back`
+   application as it is. IPAM
    reconciliation is deliberately submitted *after* the `MERGED`
    transition (`core/merge/post_merge.py`), so it never runs for a merge that failed before `MERGED` and
    never leaves partial IPAM state for recovery to reverse. Repository (git) merges are also deferred
@@ -172,7 +180,8 @@ hash must always describe the stored schema.
   hash from the stored schema and, when the stored hash differs, saves it with the captured
   `schema_changed_at`, since the range rollback has restored the captured schema.
 - **In-process rollback.** `MergeRollbackHandler` reverts and realigns under the global schema lock,
-  only when the graph merge began writing, then sets the registry from the realigned schema.
+  only when the graph merge began writing, then sets the registry from the realigned schema. It closes
+  the application of the merge under the same lock, before it lifts the write protection.
 - **Out-of-process recovery.** `MergeFailureRecoverer` realigns with the `schema_changed_at`
   persisted on the source branch and refreshes the cached destination branch, but does not set the
   schema registry.
@@ -234,7 +243,9 @@ run again. Closing this needs the schema lock held until the end of the merge.
 | `core/query/rollback.py` | per-phase rollback queries, `RollbackScope` |
 | `core/query/vertex_metadata.py` | `stamp_vertex_metadata` — the Cypher that stamps vertex metadata and keeps the value from before the operation as the previous one |
 | `core/diff/query/merge.py` | `DiffMergeMetadataQuery` — co-writes `previous_*` for the merge diff |
-| `core/merge/orchestrator.py` | `BranchMergeOrchestrator` — publishes the write protection, sets `merge_started_at` at `MERGING`, rolls back with the step timestamps and closes the application, lifts the protection at `MERGED` |
+| `core/merge/orchestrator.py` | `BranchMergeOrchestrator` — publishes the write protection, sets `merge_started_at` at `MERGING`, rolls back with the step timestamps, sets `MERGE_FAILED` when the rollback is incomplete, lifts the protection at `MERGED` |
+| `core/merge/rollback_handler.py` | `MergeRollbackHandler` — the in-process rollback: revert, realignment and close of the application under the global schema lock, then the lift of the protection and `OPEN` |
+| `core/merge/application_closer.py` | `MergeApplicationCloser` — closes the application of a merge that did not end, for the merge, the detection and the recovery |
 | `core/merge/schema_step_applier.py` | `MergeSchemaStepApplier` — gives each step its timestamp and runs the metadata copy before the first schema save |
 | `core/merge/schema_vertex_metadata.py` | `SchemaVertexMetadataCopyQuery` — the copy of the metadata of every schema vertex |
 | `core/schema_change/merge_application_repository.py` | `MergeApplicationRepository` — the application of a merge, its step timestamps, `undo_merge_completion` |

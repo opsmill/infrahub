@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from infrahub import lock
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.registry import registry
+from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.lock import GLOBAL_SCHEMA_LOCK
 from infrahub.log import get_logger
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.log import InfrahubLogger
 
+    from .application_closer import FailedMergeApplication, MergeApplicationCloser
     from .schema_realigner import DestinationSchemaRealigner
     from .write_blocker import MergeWriteBlocker
 
@@ -44,8 +46,8 @@ class MergeRollbackHandler:
 
     The graph revert is the same range rollback out-of-process recovery uses, keyed on the merge
     start. On top of it this handler realigns the destination's stored schema hash and schema
-    registry with the schema stored after the revert, restores the source branch, and lifts the
-    write protection.
+    registry with the schema stored after the revert, closes the application of the merge, restores
+    the source branch, and lifts the write protection.
 
     Returns True only when every sub-step succeeds and the branch is fully restored to OPEN. On any
     sub-step failure it returns False and leaves the partially-recovered state for out-of-process
@@ -61,6 +63,7 @@ class MergeRollbackHandler:
         merge_write_blocker: MergeWriteBlocker,
         schema_manager: SchemaManager,
         schema_realigner: DestinationSchemaRealigner,
+        application_closer: MergeApplicationCloser,
         logger: InfrahubLogger | None = None,
     ) -> None:
         self.db = db
@@ -70,6 +73,7 @@ class MergeRollbackHandler:
         self.merge_write_blocker = merge_write_blocker
         self.schema_manager = schema_manager
         self.schema_realigner = schema_realigner
+        self.application_closer = application_closer
         self.log = logger or get_logger()
 
     async def rollback(
@@ -77,17 +81,20 @@ class MergeRollbackHandler:
         *,
         step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
+        application: FailedMergeApplication | None,
         user_id: str,
     ) -> bool:
-        """Revert a failed merge, then reopen the source branch and lift the write protection.
+        """Revert a failed merge and close its application, then reopen the source branch and lift the write protection.
 
-        The graph revert and the schema realignment run under the global schema lock, so that no schema load writes
-        the destination while its graph is reverted and its stored hash recomputed.
+        The graph revert, the schema realignment and the close of the application run under the global schema lock, so
+        that no schema load writes the destination, or takes a version after the schema changes that the merge wrote
+        on it, while they run. When one of them fails, the application is closed as failed.
 
         Args:
             step_timestamps: The timestamp of each step of the merge that started.
             pre_merge_state: State captured once the merge held the graph lock.
-            user_id: User recorded on the branches the rollback saves.
+            application: The application of the merge, or none when the merge has none or it could not be read.
+            user_id: User recorded on the branches and the application that the rollback saves.
 
         Returns:
             True when the branch is back to OPEN. False when a part of the rollback failed, leaving the branch for
@@ -102,11 +109,12 @@ class MergeRollbackHandler:
                     step_timestamps=step_timestamps,
                     pre_merge_state=pre_merge_state,
                     user_id=user_id,
-                )
+                ) and await self._close_reverted_application(application=application, user_id=user_id)
         except Exception:
             self.log.exception("Schema lock failed during merge rollback")
-            return False
+            reverted = False
         if not reverted:
+            await self._close_failed_application(application=application, user_id=user_id)
             return False
 
         try:
@@ -127,6 +135,37 @@ class MergeRollbackHandler:
         self.log.info(f"Merge rollback completed; branch '{self.source_branch.name}' returned to OPEN")
 
         return True
+
+    async def _close_reverted_application(self, application: FailedMergeApplication | None, user_id: str) -> bool:
+        """Close the application of the reverted merge, and return False when that failed, after logging it."""
+        if application is None:
+            return True
+        try:
+            await self.application_closer.close(
+                application=application.record,
+                status=application.reverted_status,
+                error=application.reverted_error,
+                user_id=user_id,
+            )
+        except Exception:
+            self.log.exception("Could not close the application of the merge during merge rollback")
+            return False
+        return True
+
+    async def _close_failed_application(self, application: FailedMergeApplication | None, user_id: str) -> None:
+        """Close the application of a merge that was not rolled back as failed; raises nothing but cancellation."""
+        if application is None:
+            return
+        try:
+            await self.application_closer.close(
+                application=application.record,
+                status=SchemaChangeApplicationStatus.FAILED,
+                error=application.failed_error,
+                user_id=user_id,
+            )
+        # The recovery closes the application that this close leaves open, and the error of the merge must stay.
+        except Exception:
+            self.log.exception("Could not close the application of the merge that was not rolled back")
 
     async def _revert_destination(
         self,

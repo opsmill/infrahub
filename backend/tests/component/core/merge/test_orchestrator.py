@@ -12,6 +12,7 @@ from fast_depends import dependency_provider as provider
 from infrahub import config, lock
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
+from infrahub.components import ComponentType
 from infrahub.context import InfrahubContext
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
@@ -26,8 +27,10 @@ from infrahub.core.diff.summary_cache import DiffSummaryCache
 from infrahub.core.diff.summary_serializer import DiffSummarySerializer
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.application_closer import FailedMergeApplication, MergeApplicationCloser
 from infrahub.core.merge.builder import build_branch_merge_orchestrator
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate
+from infrahub.core.merge.failure_recoverer import RecoveryOutcome
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.orchestrator import BranchMergeOrchestrator
 from infrahub.core.merge.post_merge import PostMergeDispatcher
@@ -67,7 +70,10 @@ from infrahub.exceptions import (
     MergeRefusedError,
     MergeSchemaStepFailedError,
 )
+from infrahub.lock import GLOBAL_SCHEMA_LOCK
+from infrahub.services.component import InfrahubComponent
 from tests.adapters.cache import MemoryCache
+from tests.adapters.message_bus import BusRecorder
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
@@ -81,6 +87,7 @@ from tests.helpers.merge_application_doubles import (
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
 from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema, widget_file
 
+from .conftest import build_recovery
 from .helpers import (
     FixedMergeSchemaStepApplier,
     NoRepositoryStatusReader,
@@ -102,6 +109,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
     from infrahub.events import InfrahubEvent
+    from tests.adapters.lock import LockTimeline
 
 
 class _ProbingGraphMerger(GraphMerger):
@@ -206,7 +214,10 @@ class _RaisingIpamDiffParser(IpamDiffParser):
 
 
 class _RecordingRollbackHandler(MergeRollbackHandler):
-    def __init__(self, rolled_back: bool = True) -> None:
+    """Rolls nothing back, and closes the application of the merge as the rollback handler does for the outcome it was built with."""
+
+    def __init__(self, application_closer: MergeApplicationCloser, rolled_back: bool = True) -> None:
+        self.application_closer = application_closer
         self.calls = 0
         self.rolled_back = rolled_back
         self.pre_merge_states: list[PreMergeState] = []
@@ -218,11 +229,19 @@ class _RecordingRollbackHandler(MergeRollbackHandler):
         *,
         step_timestamps: Sequence[Timestamp],
         pre_merge_state: PreMergeState,
+        application: FailedMergeApplication | None,
         user_id: str,
     ) -> bool:
         self.calls += 1
         self.pre_merge_states.append(pre_merge_state)
         self.step_timestamps.append(list(step_timestamps))
+        if application is not None:
+            await self.application_closer.close(
+                application=application.record,
+                status=application.reverted_status if self.rolled_back else SchemaChangeApplicationStatus.FAILED,
+                error=application.reverted_error if self.rolled_back else application.failed_error,
+                user_id=user_id,
+            )
         return self.rolled_back
 
 
@@ -348,7 +367,10 @@ class _Harness:
         )
         self.schema_step_applier = schema_step_applier or FixedMergeSchemaStepApplier()
         self.merge_applications = merge_applications or RecordingMergeApplicationStore(order=[])
-        self.rollback_handler = _RecordingRollbackHandler(rolled_back=rolled_back)
+        self.rollback_handler = _RecordingRollbackHandler(
+            application_closer=MergeApplicationCloser(merge_applications=self.merge_applications),
+            rolled_back=rolled_back,
+        )
         self.post_merge_dispatcher = _RecordingPostMergeDispatcher(steps=self.steps)
         self.collector_factory = _RecordingCollectorFactory(collector=collector)
         self.diff = _diff_root(source_branch=source_branch, destination_branch=destination_branch)
@@ -815,7 +837,7 @@ STEP_FAILED_TEXT = (
 STEP_FAILED_NOT_ROLLED_BACK_TEXT = (
     "Failed to merge branch 'feature': the schema change 'testcar_color_add' (version 2) failed in the "
     "migration node.attribute.add on schema/TestCar/color. The merge could not be rolled back. An administrator "
-    "runs `infrahub recover merge`."
+    "runs `infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover."
 )
 GRAPH_MERGE_FAILED_TEXT = (
     "Failed to merge branch 'feature': the merge of the branch's data failed, and the task log of the merge holds "
@@ -823,7 +845,7 @@ GRAPH_MERGE_FAILED_TEXT = (
 )
 MERGE_FAILED_NOT_ROLLED_BACK_TEXT = (
     "Failed to merge branch 'feature'. The merge could not be rolled back. An administrator runs "
-    "`infrahub recover merge`."
+    "`infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover."
 )
 CONSTRAINT_REFUSAL_TEXT = (
     f"Node volt (TestCar: car-1) is not compliant. The error relates to field name='{NODE_VALUE}'."
@@ -1158,11 +1180,13 @@ class TestRecordsOfAFailedMerge:
         ]
         for write in case.expected_record_writes:
             assert NODE_VALUE not in str(write.arguments.get("error", ""))
+        stored_branch_status = (await Branch.get_by_name(db=db, name=source_branch.name)).status
+        assert (stored_branch_status is BranchStatus.MERGE_FAILED) is not case.rolled_back
 
     @pytest.mark.parametrize(
         "case", [pytest.param(case, id=case.name) for case in UNREAD_APPLICATION_AFTER_A_STEP_MAY_HAVE_STARTED_CASES]
     )
-    async def test_merge_whose_application_cannot_be_read_after_a_step_may_have_started_stays_protected(
+    async def test_merge_whose_application_cannot_be_read_after_a_step_may_have_started_is_left_failed(
         self,
         db: InfrahubDatabase,
         default_branch: Branch,
@@ -1191,9 +1215,9 @@ class TestRecordsOfAFailedMerge:
         assert raised.value.__cause__ is (step_error or ipam_error)
         assert harness.rollback_handler.calls == 0
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
-        assert source_branch.status == BranchStatus.MERGING
+        assert (await Branch.get_by_name(db=db, name=source_branch.name)).status is BranchStatus.MERGE_FAILED
         assert await harness.merge_write_blocker.get() == MergeProtection(
-            branch=source_branch.name, state=MergeProtectionState.MERGING, applies_schema_changes=False
+            branch=source_branch.name, state=MergeProtectionState.MERGE_FAILED
         )
 
     @pytest.mark.parametrize(
@@ -1232,6 +1256,7 @@ class TestRecordsOfAFailedMerge:
                 schema_realigner=DestinationSchemaRealigner(
                     db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
                 ),
+                application_closer=MergeApplicationCloser(merge_applications=merge_applications),
             ),
         )
 
@@ -1245,35 +1270,6 @@ class TestRecordsOfAFailedMerge:
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
         assert (await Branch.get_by_name(db=db, name=source_branch.name)).status == BranchStatus.OPEN
         assert await harness.merge_write_blocker.get() is None
-
-    async def test_failure_to_close_the_application_keeps_the_error_of_the_merge(
-        self,
-        db: InfrahubDatabase,
-        default_branch: Branch,
-        car_person_schema: SchemaBranch,
-        full_regeneration_after_merge: None,
-    ) -> None:
-        source_branch = await create_branch(branch_name="feature", db=db)
-        merge_applications = RecordingMergeApplicationStore(order=[])
-        merge_applications.stored_application = _stored_application(
-            status=SchemaChangeApplicationStatus.RUNNING, step_ats=(FIRST_STEP_AT,)
-        )
-        merge_applications.close_error = RuntimeError(DATABASE_MESSAGE)
-        step_error = _step_failure()
-        harness = self._harness(
-            db=db,
-            source_branch=source_branch,
-            default_branch=default_branch,
-            merge_applications=merge_applications,
-            step_error=step_error,
-        )
-
-        with pytest.raises(MergeFailedError, match=f"^{re.escape(STEP_FAILED_TEXT)}$") as raised:
-            await harness.orchestrator.merge(context=_context(default_branch))
-
-        assert raised.value.__cause__ is step_error
-        assert harness.rollback_handler.calls == 1
-        assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION, CLOSE_MERGE_APPLICATION]
 
     async def test_failed_merge_with_no_application_writes_no_record(
         self,
@@ -1297,6 +1293,167 @@ class TestRecordsOfAFailedMerge:
 
         assert harness.rollback_handler.step_timestamps == [[]]
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
+
+
+LIFT_WRITE_PROTECTION = "lift_write_protection"
+
+
+class _OrderRecordingWriteBlocker(MergeWriteBlocker):
+    """Keeps each lift of the write protection in an order that it can share."""
+
+    def __init__(self, cache: MemoryCache, order: list[str]) -> None:
+        super().__init__(cache=cache)
+        self.order = order
+
+    async def delete(self) -> None:
+        self.order.append(LIFT_WRITE_PROTECTION)
+        await super().delete()
+
+
+@dataclass(frozen=True)
+class _MergeFailingAfterItsCompletion:
+    orchestrator: BranchMergeOrchestrator
+    cache: MemoryCache
+    merge_write_blocker: MergeWriteBlocker
+    failure: RuntimeError
+    """The error that fails the merge after its completion."""
+
+
+@dataclass(frozen=True)
+class FailedCloseOfTheApplicationCase:
+    name: str
+    expected_record_writes: list[MergeStoreCall]
+    """What the merge writes to the store after it read the application."""
+
+    undo_error: Exception | None = None
+    close_error: Exception | None = None
+
+
+FAILED_CLOSE_OF_THE_APPLICATION_CASES = [
+    FailedCloseOfTheApplicationCase(
+        name="deletion_of_the_schema_changes_on_the_default_branch",
+        undo_error=RuntimeError(DATABASE_MESSAGE),
+        expected_record_writes=[
+            MergeStoreCall(method=UNDO_MERGE_COMPLETION, arguments={"application_id": APPLICATION_ID}),
+            _close(SchemaChangeApplicationStatus.FAILED, MERGE_FAILED_NOT_ROLLED_BACK_TEXT),
+        ],
+    ),
+    FailedCloseOfTheApplicationCase(
+        name="write_of_the_status",
+        close_error=RuntimeError(DATABASE_MESSAGE),
+        expected_record_writes=[
+            MergeStoreCall(method=UNDO_MERGE_COMPLETION, arguments={"application_id": APPLICATION_ID}),
+            _close(SchemaChangeApplicationStatus.ROLLED_BACK, MERGE_FAILED_TEXT),
+            _close(SchemaChangeApplicationStatus.FAILED, MERGE_FAILED_NOT_ROLLED_BACK_TEXT),
+        ],
+    ),
+]
+
+
+class TestRollbackOfAMergeThatFailedAfterItsCompletion:
+    """A merge whose completion wrote its schema changes on the default branch fails, and the rollback handler of a merge rolls it back."""
+
+    async def _merge(
+        self, db: InfrahubDatabase, default_branch: Branch, merge_applications: RecordingMergeApplicationStore
+    ) -> _MergeFailingAfterItsCompletion:
+        source_branch = await create_branch(branch_name="feature", db=db)
+        merge_applications.stored_application = _stored_application(
+            status=SchemaChangeApplicationStatus.APPLIED, step_ats=(FIRST_STEP_AT, SECOND_STEP_AT)
+        )
+        cache = MemoryCache()
+        merge_write_blocker = _OrderRecordingWriteBlocker(cache=cache, order=merge_applications.order)
+        failure = RuntimeError(DATABASE_MESSAGE)
+        steps: list[str] = []
+        harness = _Harness(
+            db=db,
+            source_branch=source_branch,
+            destination_branch=default_branch,
+            collector=_ProbingChangelogCollector(merge_write_blocker=merge_write_blocker, steps=steps),
+            merge_write_blocker=merge_write_blocker,
+            cache=cache,
+            steps=steps,
+            ipam_diff_parser=_RaisingIpamDiffParser(error=failure),
+            application_id=APPLICATION_ID,
+            merge_applications=merge_applications,
+        )
+        rollback_handler = MergeRollbackHandler(
+            db=db,
+            source_branch=source_branch,
+            destination_branch=default_branch,
+            diff_merger=await get_component_registry().get_component(DiffMerger, db=db, branch=source_branch),
+            merge_write_blocker=merge_write_blocker,
+            schema_manager=registry.schema,
+            schema_realigner=DestinationSchemaRealigner(
+                db=db, schema_reader=DatabaseStoredSchemaReader(db=db, schema_manager=registry.schema)
+            ),
+            application_closer=MergeApplicationCloser(merge_applications=merge_applications),
+        )
+        return _MergeFailingAfterItsCompletion(
+            orchestrator=orchestrator_with(harness.orchestrator, rollback_handler=rollback_handler),
+            cache=cache,
+            merge_write_blocker=merge_write_blocker,
+            failure=failure,
+        )
+
+    async def test_schema_changes_on_the_default_branch_are_deleted_under_the_schema_lock_before_writes_are_allowed(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: SchemaBranch,
+        full_regeneration_after_merge: None,
+        recording_lock_timeline: LockTimeline,
+    ) -> None:
+        merge_applications = RecordingMergeApplicationStore(order=[], timeline=recording_lock_timeline)
+        merge = await self._merge(db=db, default_branch=default_branch, merge_applications=merge_applications)
+
+        with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_TEXT)}$"):
+            await merge.orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
+
+        assert merge_applications.order == [
+            GET_MERGE_APPLICATION,
+            UNDO_MERGE_COMPLETION,
+            CLOSE_MERGE_APPLICATION,
+            LIFT_WRITE_PROTECTION,
+        ]
+        for method in (UNDO_MERGE_COMPLETION, CLOSE_MERGE_APPLICATION):
+            recording_lock_timeline.assert_held_at_checkpoint(GLOBAL_SCHEMA_LOCK, method)
+        assert merge_applications.calls_of(CLOSE_MERGE_APPLICATION) == [
+            _close(SchemaChangeApplicationStatus.ROLLED_BACK, MERGE_FAILED_TEXT).arguments
+        ]
+        assert (await Branch.get_by_name(db=db, name="feature")).status is BranchStatus.OPEN
+
+    @pytest.mark.parametrize(
+        "case", [pytest.param(case, id=case.name) for case in FAILED_CLOSE_OF_THE_APPLICATION_CASES]
+    )
+    async def test_failed_close_of_the_application_leaves_the_merge_failed_for_the_recovery(
+        self,
+        db: InfrahubDatabase,
+        default_branch: Branch,
+        register_core_models_schema: SchemaBranch,
+        full_regeneration_after_merge: None,
+        case: FailedCloseOfTheApplicationCase,
+    ) -> None:
+        merge_applications = RecordingMergeApplicationStore(order=[])
+        merge_applications.undo_error = case.undo_error
+        merge_applications.close_error = case.close_error
+        merge = await self._merge(db=db, default_branch=default_branch, merge_applications=merge_applications)
+
+        with pytest.raises(MergeFailedError, match=f"^{re.escape(MERGE_FAILED_NOT_ROLLED_BACK_TEXT)}$") as raised:
+            await merge.orchestrator.merge(context=_context(default_branch, account_id=USER_ID))
+
+        assert raised.value.__cause__ is merge.failure
+        assert merge_applications.calls[1:] == case.expected_record_writes
+        assert (await Branch.get_by_name(db=db, name="feature")).status is BranchStatus.MERGE_FAILED
+        assert await merge.merge_write_blocker.get() == MergeProtection(
+            branch="feature", state=MergeProtectionState.MERGE_FAILED
+        )
+        component = InfrahubComponent(
+            cache=merge.cache, db=db, message_bus=BusRecorder(), component_type=ComponentType.API_SERVER
+        )
+        preview = await build_recovery(
+            db=db, cache=merge.cache, component=component, default_branch=default_branch
+        ).preview()
+        assert (preview.outcome, preview.branch) == (RecoveryOutcome.RECOVERABLE, "feature")
 
 
 COLOR_ADDED = SchemaDiff(

@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from infrahub.locks.cleaner import StaleLockCleaner
     from infrahub.services.adapters.cache import InfrahubCache
 
+    from .application_closer import MergeApplicationCloser
     from .failure_identifier import MergeFailureIdentifier
     from .schema_realigner import DestinationSchemaRealigner
     from .write_blocker import MergeWriteBlocker
@@ -40,15 +41,6 @@ if TYPE_CHECKING:
 log = get_logger()
 
 MERGE_RECOVERED_ERROR = "The merge did not end, and the merge recovery rolled it back."
-
-RECOVERED_APPLICATION_STATUSES = frozenset(
-    {
-        SchemaChangeApplicationStatus.RUNNING,
-        SchemaChangeApplicationStatus.APPLIED,
-        SchemaChangeApplicationStatus.FAILED,
-    }
-)
-"""The statuses of the application of a merge whose writes the graph can still hold."""
 
 
 class RecoveryOutcome(Enum):
@@ -90,6 +82,7 @@ class MergeFailureRecoverer:
         lock_cleaner: StaleLockCleaner,
         diff_locker: DiffLocker,
         merge_applications: MergeApplicationStore,
+        application_closer: MergeApplicationCloser,
     ) -> None:
         self.db = db
         self.merge_write_blocker = merge_write_blocker
@@ -101,6 +94,7 @@ class MergeFailureRecoverer:
         self.lock_cleaner = lock_cleaner
         self.diff_locker = diff_locker
         self.merge_applications = merge_applications
+        self.application_closer = application_closer
 
     async def preview(self, *, force: bool = False, branch_name: str | None = None) -> RecoveryReport:
         """Report whether a failed merge can be recovered, making no changes.
@@ -327,17 +321,12 @@ class MergeFailureRecoverer:
     async def _roll_application_back(self, application: MergeApplicationRecord | None) -> None:
         """Set the application of the merge and its steps to rolled back, once the graph is reverted.
 
-        The schema changes that the merge wrote on the default branch are deleted first, and the steps are linked
-        again to the schema changes of the branch. An application that the checks before the merge refused, or that
-        an earlier run rolled back, is left as it is.
+        An application that the checks before the merge refused, or that an earlier run rolled back, is left as it is.
         """
-        if application is None or application.application.status not in RECOVERED_APPLICATION_STATUSES:
+        if application is None:
             return
-        application_id = application.application.uuid
-        # The status does not say whether the merge wrote its schema changes on the default branch once it is failed.
-        await self.merge_applications.undo_merge_completion(application_id=application_id)
-        await self.merge_applications.close_merge_application(
-            application_id=application_id,
+        await self.application_closer.close(
+            application=application,
             status=SchemaChangeApplicationStatus.ROLLED_BACK,
             error=application.application.error or MERGE_RECOVERED_ERROR,
             user_id=SYSTEM_USER_ID,

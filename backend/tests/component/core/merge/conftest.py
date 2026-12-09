@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.diff.diff_locker import DiffLocker
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.failure_identifier import MergeFailureIdentifier
 from infrahub.core.merge.failure_recoverer import MergeFailureRecoverer
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
@@ -77,6 +78,7 @@ def build_identifier(
         default_branch=default_branch,
         grace_period_seconds=grace_period_seconds,
         merge_applications=build_merge_application_repository(db=db),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
     )
 
 
@@ -107,4 +109,5 @@ def build_recovery(
         lock_cleaner=StaleLockCleaner(cache=cache, worker_liveness=component),
         diff_locker=DiffLocker(),
         merge_applications=build_merge_application_repository(db=db),
+        application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
     )

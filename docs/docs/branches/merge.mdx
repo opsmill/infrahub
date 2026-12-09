@@ -20,7 +20,7 @@ When a merge starts, Infrahub blocks writes to the branch and to the default bra
 
 A refused merge returns the branch to `OPEN`. The schema and the data of both branches are unchanged.
 
-A merge is not one database transaction. It either completes or is rolled back. If the merge is interrupted, for example because the worker running it stops, Infrahub marks the branch `MERGE_FAILED` until an administrator runs `infrahub recover merge`; see [When a merge fails](#when-a-merge-fails).
+A merge is not one database transaction. It either completes or is rolled back. If the merge is interrupted, for example because the worker running it stops, or cannot be rolled back, Infrahub marks the branch `MERGE_FAILED` until an administrator runs `infrahub recover merge`; see [When a merge fails](#when-a-merge-fails).
 
 ## Schema changes at merge
 
@@ -110,7 +110,7 @@ Failed to merge branch 'add-interface-speed': the final check failed. The valida
 
 For a failed schema change, the message names the schema change by its summary and its version, and the part that failed, for example the save of the schema, or a data migration and its schema path. When the write of the data changes of the branch fails, the message says that the merge of the branch's data failed and that the task log of the merge holds its error, because the error can hold a value of an object or a message of the database.
 
-When the rollback does not complete, the message ends with ``The merge could not be rolled back. An administrator runs `infrahub recover merge`.`` instead; see [Recovering the failed merge](#recovering-the-failed-merge).
+When the rollback does not complete, Infrahub marks the branch `MERGE_FAILED`, and the message ends with ``The merge could not be rolled back. An administrator runs `infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover.`` instead; see [Recovering the failed merge](#recovering-the-failed-merge).
 
 ### View what a merge ran
 

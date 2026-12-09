@@ -41,6 +41,7 @@ from infrahub.git.writeback.store import WritebackIntentStore
 from infrahub.profiles.replay import ProfileReplayRefresher
 from infrahub.workers.dependencies import get_cache, get_client, get_event_service, get_workflow
 
+from .application_closer import MergeApplicationCloser
 from .before_merge_check import UnstoredBeforeMergeCheck
 from .constraints import MergeConstraintValidator
 from .graph_merger import GraphMerger
@@ -176,6 +177,7 @@ async def build_branch_merge_orchestrator(
     event_service = await get_event_service()
     cache = await get_cache()
     merge_write_blocker = MergeWriteBlocker(cache=cache)
+    merge_applications = build_merge_application_repository(db=db)
     diff_summary_serializer = DiffSummarySerializer()
 
     diff_repository = await component_registry.get_component(DiffRepository, db=db, branch=source_branch)
@@ -254,6 +256,7 @@ async def build_branch_merge_orchestrator(
         merge_write_blocker=merge_write_blocker,
         schema_manager=registry.schema,
         schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=schema_reader),
+        application_closer=MergeApplicationCloser(merge_applications=merge_applications),
         logger=logger,
     )
     post_merge_dispatcher = PostMergeDispatcher(
@@ -278,7 +281,7 @@ async def build_branch_merge_orchestrator(
         destination_branch=destination_branch,
         graph_merger=graph_merger,
         schema_step_applier=schema_step_applier,
-        merge_applications=build_merge_application_repository(db=db),
+        merge_applications=merge_applications,
         schema_manager=registry.schema,
         rollback_handler=rollback_handler,
         post_merge_dispatcher=post_merge_dispatcher,

@@ -215,13 +215,34 @@ The migration records are best effort, as for a load.
 
 `BranchMergeOrchestrator._roll_back` reads the application of the merge by the source branch and the
 merge timestamp. When the read fails after a step may have started, which is when the gate stored an
-application and `GraphMerger.merge` returned, the merge is not rolled back and stays protected for a
-recovery. When the read fails before any step can have started, the merge is rolled back at the merge
-timestamp alone, and the application, if the gate stored one, stays `running` until the next merge of
-the branch deletes it. Otherwise the rollback covers the merge timestamp and the timestamp of each step that started, taken
-from the error when it holds them, else from the stored steps. It then closes an application that is
-still `running` or `applied`: after a completion, `undo_merge_completion` first deletes the copies and
-moves the steps and the links of their migration records back to the branch's schema changes.
+application and `GraphMerger.merge` returned, the merge is not rolled back. When the read fails before any
+step can have started, the merge is rolled back at the merge timestamp alone, and the application, if the
+gate stored one, stays `running` until the next merge of the branch deletes it. Otherwise the rollback
+covers the merge timestamp and the timestamp of each step that started, taken from the error when it holds
+them, else from the stored steps.
+
+`MergeRollbackHandler.rollback` runs in this order:
+
+1. Under the global schema lock, it reverts the graph, realigns the schema of the default branch, and
+   closes the application with `MergeApplicationCloser`: as `refused` for a refusal before the first
+   write, as `rolled_back` otherwise. The closer first deletes the copies with `undo_merge_completion`
+   when the application is `applied`, so no schema load takes a version after a copy that the undo deletes.
+2. It lifts the write protection, then sets the branch to `OPEN`.
+
+When the revert, the realignment, the undo or the close fails, the rollback is incomplete: the handler
+closes the application as `failed` and keeps the copies, and the branch keeps its merge status. After an
+incomplete rollback, or a failed read of the application after a step may have started, the merge sets
+the branch to `MERGE_FAILED` and the write protection to `MERGE_FAILED` before it returns, while the merge
+flow still holds the merge lock. `infrahub recover merge` then finds the branch without `--force` and
+closes the application (see [Merge Failure Recovery](merge-failure-recovery.md)). When that status write
+fails too, the branch stays `MERGING` with no merge lock held, and only `infrahub recover merge --force`
+finds it.
+
+`MergeApplicationCloser.close` is the one place that decides how the application of a merge that did not
+end is closed, for the merge, the detection of a stopped worker and the recovery: as `failed`, it closes
+a `running` or `applied` application; as `rolled_back` or `refused`, it also closes a `failed` one, and
+deletes the copies first when the application is `applied` or `failed`. It leaves any other application
+as it is.
 
 The user reads `MergeFailedError`, for a failure after the first write:
 `Failed to merge branch '<name>'[: <reason>]. <advice>`. The reason is given only for a failed graph
@@ -232,7 +253,7 @@ The text of any other error is left out, because it can hold a value of a node o
 database. The
 advice is `The merge was rolled back and the default branch is unchanged. Fix the cause and merge
 again.`, or, when the rollback did not complete,
-``The merge could not be rolled back. An administrator runs `infrahub recover merge`.``
+``The merge could not be rolled back. An administrator runs `infrahub recover merge`, or `infrahub recover merge --force` when it finds nothing to recover.``
 
 An error raised before `GraphMerger.merge` returns, other than the failure of the graph merge itself,
 and a cancellation keep their own text: a refusal reaches the user as it is.

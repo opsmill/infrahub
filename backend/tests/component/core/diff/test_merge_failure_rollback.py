@@ -14,6 +14,7 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
+from infrahub.core.merge.application_closer import MergeApplicationCloser
 from infrahub.core.merge.rollback_handler import MergeRollbackHandler, PreMergeState
 from infrahub.core.merge.schema_realigner import DestinationSchemaRealigner
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
@@ -21,6 +22,7 @@ from infrahub.core.node import Node
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
@@ -134,6 +136,7 @@ class TestRollbackOfAMergeWithSteps:
             merge_write_blocker=MergeWriteBlocker(cache=MemoryCache()),
             schema_manager=registry.schema,
             schema_realigner=DestinationSchemaRealigner(db=db, schema_reader=RegistrySchemaReader()),
+            application_closer=MergeApplicationCloser(merge_applications=build_merge_application_repository(db=db)),
         )
         merge_at = Timestamp()
         pre_merge_state = PreMergeState(
@@ -150,6 +153,7 @@ class TestRollbackOfAMergeWithSteps:
         rolled_back = await rollback_handler.rollback(
             step_timestamps=[first_step_at, second_step_at],
             pre_merge_state=pre_merge_state,
+            application=None,
             user_id=SYSTEM_USER_ID,
         )
 
