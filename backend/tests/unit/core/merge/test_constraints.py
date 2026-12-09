@@ -18,6 +18,7 @@ JANE_ID = "17d3"
 JOHN_MESSAGE = "Node John (TestPerson: 17d2) is not compliant. The error relates to field name='John'."
 JANE_MESSAGE = "Node Jane (TestPerson: 17d3) is not compliant. The error relates to field name='Jane'."
 CHECKER_ERROR = "The checker could not read the nodes"
+ERROR_LABEL = "Error validating attribute.regex.update on TestPerson"
 
 
 def violation(node_id: str, message: str) -> SchemaViolation:
@@ -84,7 +85,9 @@ def test_violation_on_a_field_with_a_diff_conflict_is_left_out() -> None:
     assert result.schema_conflicts == [conflict(node_id=JANE_ID, value=JANE_MESSAGE)]
 
 
-def test_response_with_an_error_gives_one_conflict_with_the_unknown_node_the_kind_of_the_path_and_the_error() -> None:
+def test_response_with_an_error_gives_one_conflict_with_the_unknown_node_the_kind_of_the_path_and_a_fixed_message() -> (
+    None
+):
     result = build_merge_constraint_result(
         responses=[
             SchemaValidatorPathResponseData(
@@ -95,14 +98,14 @@ def test_response_with_an_error_gives_one_conflict_with_the_unknown_node_the_kin
         branch=BRANCH_NAME,
     )
 
-    assert result.schema_conflicts == [conflict(node_id="unknown", value=CHECKER_ERROR)]
+    assert result.schema_conflicts == [conflict(node_id="unknown", value=ERROR_LABEL)]
     assert result.violations == [
         SchemaViolation(
             node_id="unknown",
             node_kind=PERSON_KIND,
-            display_label="Error validating attribute.regex.update on TestPerson",
-            full_display_label="Error validating attribute.regex.update on TestPerson",
-            message=CHECKER_ERROR,
+            display_label=ERROR_LABEL,
+            full_display_label=ERROR_LABEL,
+            message=ERROR_LABEL,
         )
     ]
 

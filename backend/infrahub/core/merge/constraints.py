@@ -8,6 +8,7 @@ from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_NODE_ID, SchemaValidateMigrationData
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -22,6 +23,9 @@ if TYPE_CHECKING:
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
 
     MigrationValidator = Callable[[SchemaValidateMigrationData], Awaitable[list[SchemaValidatorPathResponseData]]]
+
+
+log = get_logger()
 
 
 @dataclass
@@ -67,7 +71,8 @@ def build_merge_constraint_result(
     conflict resolution applied during the merge reconciles that field, so flagging it here would be a
     spurious (and non-resolvable) violation and it is skipped.
 
-    A validation that raised gives one violation, on the kind of its schema path and with its error as the message.
+    A validation that raised gives one violation, on the kind of its schema path, with a message that names the
+    constraint and the kind. The error itself is logged and is not part of the message.
     """
     result = MergeConstraintValidationResult()
     for response in responses:
@@ -75,13 +80,19 @@ def build_merge_constraint_result(
         violations = response.violations
         if response.error is not None:
             error_label = f"Error validating {response.constraint_name} on {response.schema_path.schema_kind}"
+            log.error(
+                "A constraint validation raised an error",
+                constraint_name=response.constraint_name,
+                kind=response.schema_path.schema_kind,
+                error=response.error,
+            )
             violations = [
                 SchemaViolation(
                     node_id=VALIDATION_ERROR_NODE_ID,
                     node_kind=response.schema_path.schema_kind,
                     display_label=error_label,
                     full_display_label=error_label,
-                    message=response.error,
+                    message=error_label,
                 )
             ]
         for violation in violations:
