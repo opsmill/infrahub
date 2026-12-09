@@ -43,7 +43,7 @@ from infrahub.core.merge.builder import (
     build_post_merge_regeneration_dispatcher,
 )
 from infrahub.core.merge.conflict_gate import RefuseEveryConflictGate, RefuseUnresolvedConflictGate
-from infrahub.core.merge.constraints import without_constraints
+from infrahub.core.merge.constraints import report_validation_error, without_constraints
 from infrahub.core.merge.merge_locker import MergeLocker
 from infrahub.core.merge.python_target_sources import (
     UnavailablePythonTargetResolver,
@@ -73,7 +73,7 @@ from infrahub.core.schema_change.factory import (
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
-from infrahub.core.validators.models.validate_migration import VALIDATION_ERROR_NODE_ID, SchemaValidateMigrationData
+from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
 from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.dependencies.registry import get_component_registry
 from infrahub.events.branch_action import (
@@ -258,15 +258,13 @@ async def _validate_rebase_constraints(
 
 
 def _rebase_constraint_error_messages(responses: Sequence[SchemaValidatorPathResponseData]) -> list[str]:
-    """Return one message for each validation that raised and for each node that violates a constraint."""
+    """Return one message for each validation that raised, without its error, and for each node that violates a constraint."""
     error_messages: list[str] = []
     for response in responses:
         path = response.schema_path
         constraint = f"constraint {response.constraint_name} {path.field_name} {path.property_name}"
         if response.error is not None:
-            error_messages.append(
-                f"{response.error} for {constraint} and node {VALIDATION_ERROR_NODE_ID} {path.schema_kind}"
-            )
+            error_messages.append(report_validation_error(response=response))
         error_messages.extend(
             f"{violation.message} for {constraint} and node {violation.node_id} {violation.node_kind}"
             for violation in response.violations

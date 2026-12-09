@@ -58,6 +58,20 @@ async def gather_conflicted_fields(diff_repository: BranchDiffReader, branch_nam
     return conflicted_fields
 
 
+def report_validation_error(response: SchemaValidatorPathResponseData) -> str:
+    """Log the error of a validation that raised, and return a text for the user that names its constraint and kind.
+
+    The returned text holds no part of the error, which can hold a value of a node or a message of the database.
+    """
+    log.error(
+        "A constraint validation raised an error",
+        constraint_name=response.constraint_name,
+        kind=response.schema_path.schema_kind,
+        error=response.error,
+    )
+    return f"Error validating {response.constraint_name} on {response.schema_path.schema_kind}"
+
+
 def build_merge_constraint_result(
     responses: list[SchemaValidatorPathResponseData],
     conflicted_fields: set[ConflictedField],
@@ -77,13 +91,7 @@ def build_merge_constraint_result(
         field_name = response.schema_path.field_name
         violations = response.violations
         if response.error is not None:
-            error_label = f"Error validating {response.constraint_name} on {response.schema_path.schema_kind}"
-            log.error(
-                "A constraint validation raised an error",
-                constraint_name=response.constraint_name,
-                kind=response.schema_path.schema_kind,
-                error=response.error,
-            )
+            error_label = report_validation_error(response=response)
             violations = [
                 SchemaViolation(
                     node_id=VALIDATION_ERROR_NODE_ID,

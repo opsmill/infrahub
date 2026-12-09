@@ -65,7 +65,9 @@ def test_rebase_keeps_branch_side(case: RebaseKeepsBranchSideCase) -> None:
     assert _rebase_keeps_branch_side(conflict_level=case.conflict_level, conflict=conflict) is case.expected
 
 
-def test_rebase_constraint_error_messages_name_the_constraint_and_the_node_of_each_error_and_violation() -> None:
+def test_rebase_constraint_error_messages_name_the_constraint_of_each_error_without_its_text_and_the_node_of_each_violation() -> (
+    None
+):
     responses = [
         SchemaValidatorPathResponseData(
             constraint_name="attribute.regex.update",
@@ -100,7 +102,7 @@ def test_rebase_constraint_error_messages_name_the_constraint_and_the_node_of_ea
     ]
 
     assert _rebase_constraint_error_messages(responses=responses) == [
-        "The checker could not read the nodes for constraint attribute.regex.update name None and node unknown TestPerson",
+        "Error validating attribute.regex.update on TestPerson",
         "The attribute color has no value for constraint attribute.optional.update color optional and node car-1 TestCar",
         "The attribute color has no value for constraint attribute.optional.update color optional and node car-2 TestCar",
     ]
