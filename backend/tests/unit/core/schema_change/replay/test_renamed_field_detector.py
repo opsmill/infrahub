@@ -61,6 +61,18 @@ def build_plan(
     return plan
 
 
+@pytest.fixture(scope="module")
+def default_branch_rename_plan(equivalence_base_schema: SchemaBranch) -> SchemaReplayPlan:
+    """The plan of a default branch that renames the manufacturer, built once for the module, so no test may change it."""
+    return build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+
+
+@pytest.fixture(scope="module")
+def branch_rename_plan(equivalence_base_schema: SchemaBranch) -> SchemaReplayPlan:
+    """The plan of a branch that renames the manufacturer, built once for the module, so no test may change it."""
+    return build_plan(base_schema=equivalence_base_schema, branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+
+
 async def detect(plan: SchemaReplayPlan, diff_reader: FakeBranchDiffReader) -> list[RenamedFieldRefusal]:
     detector = RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
     return await detector.detect(plan=plan, branch=Branch(name=BRANCH_NAME))
@@ -85,9 +97,9 @@ def value_conflict(node_id: str, field_name: str) -> tuple[str, EnrichedDiffConf
 
 
 async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_renamed_is_refused(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = default_branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         field_summaries=[
             NodeDiffFieldSummary(
@@ -120,9 +132,9 @@ async def test_value_that_the_branch_changed_on_a_field_that_the_default_branch_
 
 
 async def test_node_that_the_branch_created_is_not_refused_for_a_field_that_the_default_branch_renamed(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = default_branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID])], created_node_uuids=[ATLANTA_ID]
     )
@@ -134,9 +146,9 @@ async def test_node_that_the_branch_created_is_not_refused_for_a_field_that_the_
 
 
 async def test_only_the_nodes_that_the_branch_changed_are_asked_about_as_created_nodes(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = default_branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         field_summaries=[changed_attribute(DEVICE, "manufacturer", [BOSTON_ID, ATLANTA_ID])],
         created_node_uuids=[ATLANTA_ID, "18a2cd60-ffff-4a6b-9c3d-2e4f6a8b0c1d"],
@@ -148,9 +160,9 @@ async def test_only_the_nodes_that_the_branch_changed_are_asked_about_as_created
 
 
 async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the_node_that_the_branch_created(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = default_branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         field_summaries=[changed_attribute(DEVICE, "manufacturer", [ATLANTA_ID, BOSTON_ID])],
         created_node_uuids=[ATLANTA_ID],
@@ -168,9 +180,9 @@ async def test_refusal_lists_the_node_whose_value_the_branch_changed_and_not_the
 
 
 async def test_created_nodes_are_not_read_when_the_branch_changed_no_field_that_the_default_branch_renamed(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = default_branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         field_summaries=[changed_attribute(DEVICE, "height", [ATLANTA_ID])], created_node_uuids=[ATLANTA_ID]
     )
@@ -183,9 +195,9 @@ async def test_created_nodes_are_not_read_when_the_branch_changed_no_field_that_
 
 
 async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_renamed_is_refused(
-    equivalence_base_schema: SchemaBranch,
+    branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         conflicts=[value_conflict(ATLANTA_ID, "manufacturer")],
         field_summaries=[
@@ -219,9 +231,9 @@ async def test_value_that_the_default_branch_changed_on_a_field_that_the_branch_
 
 
 async def test_refusal_of_a_field_changed_on_eleven_nodes_lists_ten_nodes_and_the_total(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = default_branch_rename_plan
     diff_reader = FakeBranchDiffReader(field_summaries=[changed_attribute(DEVICE, "manufacturer", ELEVEN_NODE_IDS)])
 
     (refusal,) = await detect(plan, diff_reader)
@@ -299,9 +311,9 @@ async def test_change_on_a_field_of_another_kind_with_the_name_of_a_renamed_fiel
 
 
 async def test_conflict_on_a_node_whose_renamed_field_the_branch_did_not_change_is_not_refused(
-    equivalence_base_schema: SchemaBranch,
+    branch_rename_plan: SchemaReplayPlan,
 ) -> None:
-    plan = build_plan(base_schema=equivalence_base_schema, branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]])
+    plan = branch_rename_plan
     diff_reader = FakeBranchDiffReader(
         conflicts=[
             value_conflict(BOSTON_ID, "manufacturer"),

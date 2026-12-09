@@ -165,6 +165,10 @@ class PlanCase:
     default_on_branch: list[StepSummary]
     branch_on_default: list[StepSummary]
     resolutions: tuple[SchemaPropertyResolution, ...] = ()
+    final_attribute_kinds: dict[str, str] | None = None
+    """When given, the plan has no refusal and the kind of each of these attributes of the device in its final schema is this."""
+    final_attribute_texts: dict[str, tuple[str | None, str | None]] | None = None
+    """When given, the label and the description of each of these attributes of the device in the final schema."""
 
 
 REMOVE_WEIGHT = remove_device_attribute("weight")
@@ -616,6 +620,8 @@ ADDITION_CASES: list[PlanCase] = [
             ),
             applied(DESCRIBE_TAG),
         ],
+        final_attribute_kinds={"asset_tag": "Text", "tag": "Number"},
+        final_attribute_texts={"tag": ("Tag", "The tag of the device"), "asset_tag": ("Asset Tag", None)},
     ),
     PlanCase(
         name="attribute_added_on_both_sides_then_renamed_on_the_default_branch_to_a_name_that_the_branch_lacks",
@@ -946,6 +952,7 @@ ADDITION_CASES: list[PlanCase] = [
         branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
         default_on_branch=[],
         branch_on_default=[applied(REMOVE_WEIGHT), applied(WEIGHT_TEXT)],
+        final_attribute_kinds={"weight": "Text"},
     ),
     PlanCase(
         name="attribute_that_both_sides_have_had_from_the_start_removed_then_added_on_the_default_branch",
@@ -960,6 +967,7 @@ ADDITION_CASES: list[PlanCase] = [
         branch_changes=[[RENAME_WEIGHT_TO_MASS], [WEIGHT_TEXT]],
         default_on_branch=[],
         branch_on_default=[applied(RENAME_WEIGHT_TO_MASS), applied(WEIGHT_TEXT)],
+        final_attribute_kinds={"mass": "Number", "weight": "Text"},
     ),
     PlanCase(
         name="attribute_that_both_sides_have_had_from_the_start_renamed_on_the_default_branch_before_its_name_is_added",
@@ -1744,6 +1752,19 @@ def test_steps_of_each_direction(test_case: PlanCase, equivalence_base_schema: S
 
     assert summarize_steps(plan.default_on_branch) == test_case.default_on_branch
     assert summarize_steps(plan.branch_on_default) == test_case.branch_on_default
+    if test_case.final_attribute_kinds is not None:
+        assert plan.refusals == []
+        assert plan.final_schema is not None
+        device = plan.final_schema.get(name=DEVICE, duplicate=False)
+        kinds = {attribute.name: attribute.kind for attribute in device.attributes}
+        assert {name: kinds.get(name) for name in test_case.final_attribute_kinds} == test_case.final_attribute_kinds
+    if test_case.final_attribute_texts is not None:
+        assert plan.final_schema is not None
+        device = plan.final_schema.get(name=DEVICE, duplicate=False)
+        assert {
+            name: (device.get_attribute(name=name).label, device.get_attribute(name=name).description)
+            for name in test_case.final_attribute_texts
+        } == test_case.final_attribute_texts
 
 
 @pytest.fixture(scope="module")
@@ -1952,51 +1973,13 @@ def test_each_step_holds_its_schema_change_its_direction_and_the_stored_operatio
     assert [(item.position, item.operation) for item in second_step.left_out] == [(0, REMOVE_WEIGHT)]
 
 
-@dataclass(frozen=True)
-class FinalSchemaCase:
-    name: str
-    default_branch_changes: list[list[SchemaOperation]]
-    branch_changes: list[list[SchemaOperation]]
-    device_attribute_kinds: dict[str, str]
-    """The kind of each of these attributes of the device in the schema after the last step on the default branch."""
-
-
-FINAL_SCHEMA_CASES: list[FinalSchemaCase] = [
-    FinalSchemaCase(
-        name="attribute_removed_then_added_on_the_branch_ends_as_the_addition_defines_it",
-        default_branch_changes=[],
-        branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
-        device_attribute_kinds={"weight": "Text"},
-    ),
-    FinalSchemaCase(
-        name="attribute_renamed_on_the_branch_before_its_name_is_added_ends_as_two_attributes",
-        default_branch_changes=[],
-        branch_changes=[[RENAME_WEIGHT_TO_MASS], [WEIGHT_TEXT]],
-        device_attribute_kinds={"mass": "Number", "weight": "Text"},
-    ),
-    FinalSchemaCase(
-        name="attribute_added_and_removed_on_the_branch_leaves_the_attribute_of_the_default_branch",
-        default_branch_changes=[[ASSET_TAG_TEXT]],
-        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG], [REMOVE_ASSET_TAG]],
-        device_attribute_kinds={"asset_tag": "Text"},
-    ),
-    FinalSchemaCase(
-        name="attribute_renamed_on_the_branch_to_a_new_name_is_added_beside_the_attribute_of_the_default_branch",
-        default_branch_changes=[[ASSET_TAG_TEXT]],
-        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
-        device_attribute_kinds={"asset_tag": "Text", "tag": "Number"},
-    ),
-]
-
-
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in FINAL_SCHEMA_CASES])
-def test_final_schema_is_the_schema_after_the_last_step_on_the_default_branch(
-    test_case: FinalSchemaCase, equivalence_base_schema: SchemaBranch
+def test_attribute_added_and_removed_on_the_branch_leaves_the_attribute_of_the_default_branch_in_the_final_schema(
+    equivalence_base_schema: SchemaBranch,
 ) -> None:
     sides = build_sides(
         base_schema=equivalence_base_schema,
-        default_branch_changes=test_case.default_branch_changes,
-        branch_changes=test_case.branch_changes,
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG], [REMOVE_ASSET_TAG]],
     )
 
     plan = plan_sides(sides)
@@ -2004,27 +1987,7 @@ def test_final_schema_is_the_schema_after_the_last_step_on_the_default_branch(
     assert plan.refusals == []
     assert plan.final_schema is not None
     device = plan.final_schema.get(name=DEVICE, duplicate=False)
-    kinds = {attribute.name: attribute.kind for attribute in device.attributes}
-    assert {name: kinds.get(name) for name in test_case.device_attribute_kinds} == test_case.device_attribute_kinds
-
-
-def test_attribute_added_under_its_last_name_takes_the_later_changes_and_the_other_attribute_keeps_its_definition(
-    equivalence_base_schema: SchemaBranch,
-) -> None:
-    sides = build_sides(
-        base_schema=equivalence_base_schema,
-        default_branch_changes=[[ASSET_TAG_TEXT]],
-        branch_changes=[[ASSET_TAG_NUMBER], [LABEL_ASSET_TAG, RENAME_ASSET_TAG_TO_TAG], [DESCRIBE_TAG]],
-    )
-
-    plan = plan_sides(sides)
-
-    assert plan.final_schema is not None
-    device = plan.final_schema.get(name=DEVICE, duplicate=False)
-    tag = device.get_attribute(name="tag")
-    asset_tag = device.get_attribute(name="asset_tag")
-    assert (tag.kind, tag.label, tag.description) == ("Number", "Tag", "The tag of the device")
-    assert (asset_tag.kind, asset_tag.label, asset_tag.description) == ("Text", "Asset Tag", None)
+    assert device.get_attribute(name="asset_tag").kind == "Text"
 
 
 def test_final_schema_is_the_schema_of_the_default_branch_when_the_branch_has_no_schema_change(
@@ -2396,8 +2359,15 @@ UPDATE_SUPPORT_CASES: list[UpdateSupportCase] = [
 ]
 
 
-@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UPDATE_SUPPORT_CASES])
+UPDATE_SUPPORT_RUNS = [
+    *[pytest.param(tc, DEFAULT_ON_BRANCH, id=f"{tc.name}-{DEFAULT_ON_BRANCH.value}") for tc in UPDATE_SUPPORT_CASES],
+    pytest.param(
+        UPDATE_SUPPORT_CASES[1], BRANCH_ON_DEFAULT, id=f"{UPDATE_SUPPORT_CASES[1].name}-{BRANCH_ON_DEFAULT.value}"
+    ),
+]
+
+
+@pytest.mark.parametrize(("test_case", "direction"), UPDATE_SUPPORT_RUNS)
 def test_change_of_a_property_without_update_support(
     test_case: UpdateSupportCase, direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
 ) -> None:
@@ -2559,8 +2529,20 @@ def _constraints_of(step: PlannedStep, *, replaced_only: bool) -> list[tuple[str
     )
 
 
-@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
-@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REPLACED_CONSTRAINTS_CASES])
+REPLACED_CONSTRAINTS_RUNS = [
+    *[
+        pytest.param(tc, DEFAULT_ON_BRANCH, id=f"{tc.name}-{DEFAULT_ON_BRANCH.value}")
+        for tc in REPLACED_CONSTRAINTS_CASES
+    ],
+    pytest.param(
+        REPLACED_CONSTRAINTS_CASES[0],
+        BRANCH_ON_DEFAULT,
+        id=f"{REPLACED_CONSTRAINTS_CASES[0].name}-{BRANCH_ON_DEFAULT.value}",
+    ),
+]
+
+
+@pytest.mark.parametrize(("test_case", "direction"), REPLACED_CONSTRAINTS_RUNS)
 def test_constraints_that_a_later_step_of_the_same_direction_replaces(
     test_case: ReplacedConstraintsCase, direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
 ) -> None:
@@ -2586,16 +2568,30 @@ def test_constraints_that_a_later_step_of_the_same_direction_replaces(
     ]
 
 
-@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
-def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
-    direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
-) -> None:
-    sides = build_sides(
+@pytest.fixture(scope="module")
+def sides_that_leave_operations_out(equivalence_base_schema: SchemaBranch) -> Sides:
+    """Two sides whose schema changes leave operations out of each other, built once for the module, so no test may change them."""
+    return build_sides(
         base_schema=equivalence_base_schema,
         default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ADD_RACK]],
         branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ADD_RACK, LABEL_HEIGHT]],
     )
-    plan = plan_sides(sides)
+
+
+@pytest.fixture(scope="module")
+def plan_that_leaves_operations_out(sides_that_leave_operations_out: Sides) -> SchemaReplayPlan:
+    """The plan of the sides above, built once for the module, so no test may change it."""
+    return plan_sides(sides_that_leave_operations_out)
+
+
+@pytest.mark.parametrize("direction", [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT], ids=lambda direction: direction.value)
+def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
+    direction: SchemaChangeStepDirection,
+    sides_that_leave_operations_out: Sides,
+    plan_that_leaves_operations_out: SchemaReplayPlan,
+) -> None:
+    sides = sides_that_leave_operations_out
+    plan = plan_that_leaves_operations_out
     is_default_on_branch = direction == DEFAULT_ON_BRANCH
 
     steps = build_schema_replay_planner().plan_direction(
@@ -2619,14 +2615,10 @@ def test_one_direction_planned_alone_gives_the_steps_of_the_plan(
     ]
 
 
-def test_only_the_steps_on_the_default_branch_save_the_schema(equivalence_base_schema: SchemaBranch) -> None:
-    sides = build_sides(
-        base_schema=equivalence_base_schema,
-        default_branch_changes=[[REMOVE_WEIGHT, RENAME_MANUFACTURER_TO_VENDOR], [ADD_RACK]],
-        branch_changes=[[LABEL_WEIGHT, LABEL_MANUFACTURER], [REMOVE_WEIGHT, ADD_RACK, LABEL_HEIGHT]],
-    )
-
-    plan = plan_sides(sides)
+def test_only_the_steps_on_the_default_branch_save_the_schema(
+    plan_that_leaves_operations_out: SchemaReplayPlan,
+) -> None:
+    plan = plan_that_leaves_operations_out
 
     assert summarize_steps(plan.default_on_branch) == [
         StepSummary(

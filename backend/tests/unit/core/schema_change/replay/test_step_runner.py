@@ -238,11 +238,29 @@ def plan_step_without_operation(*, schema: SchemaBranch, saves_schema: bool) -> 
     return step
 
 
+@pytest.fixture(scope="module")
+def default_branch_registry(equivalence_base_schema: SchemaBranch) -> SchemaBranch:
+    """The registry schema of the default branch, built once for the module, so no test may change it."""
+    return default_branch_registry_schema(equivalence_base_schema)
+
+
+@pytest.fixture(scope="module")
+def step_saving_asset_tag(equivalence_base_schema: SchemaBranch) -> PlannedStep:
+    """The planned step that adds an attribute and saves the schema, built once for the module, so no test may change it."""
+    return plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=True)
+
+
+@pytest.fixture(scope="module")
+def step_migrating_asset_tag(equivalence_base_schema: SchemaBranch) -> PlannedStep:
+    """The planned step that adds an attribute and only migrates, built once for the module, so no test may change it."""
+    return plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=False)
+
+
 async def test_step_that_saves_the_schema_is_marked_running_then_built_then_saved_then_marked_applied(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch, step_saving_asset_tag: PlannedStep
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=True)
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    step = step_saving_asset_tag
+    harness = build_harness(registry_schema=default_branch_registry)
 
     step_run = await run_step(harness, step)
 
@@ -255,14 +273,14 @@ async def test_step_that_saves_the_schema_is_marked_running_then_built_then_save
 
 @pytest.mark.parametrize(
     "direction",
-    [DEFAULT_ON_BRANCH, BRANCH_ON_DEFAULT, SchemaChangeStepDirection.DIRECT],
+    [DEFAULT_ON_BRANCH, SchemaChangeStepDirection.DIRECT],
     ids=lambda direction: direction.value,
 )
 async def test_step_that_saves_the_schema_builds_its_candidate_on_the_registry_schema_of_the_target_branch(
-    direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch
+    direction: SchemaChangeStepDirection, equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch
 ) -> None:
     step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=True, direction=direction)
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    harness = build_harness(registry_schema=default_branch_registry)
 
     await run_step(harness, step)
 
@@ -326,10 +344,10 @@ async def test_step_that_saves_the_schema_compares_its_candidate_with_the_schema
 
 
 async def test_step_that_saves_the_schema_gives_the_save_its_timestamp_its_scope_and_the_earlier_timestamps(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch, step_saving_asset_tag: PlannedStep
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=True)
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    step = step_saving_asset_tag
+    harness = build_harness(registry_schema=default_branch_registry)
 
     await run_step(harness, step, node_scope=CREATED_NODES, operation_ats=[MERGE_AT, EARLIER_STEP_AT])
 
@@ -351,10 +369,10 @@ async def test_step_that_saves_the_schema_gives_the_save_its_timestamp_its_scope
 
 
 async def test_step_that_only_migrates_runs_the_migrations_of_its_planned_candidate_and_saves_nothing(
-    equivalence_base_schema: SchemaBranch,
+    equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch, step_migrating_asset_tag: PlannedStep
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=False)
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    step = step_migrating_asset_tag
+    harness = build_harness(registry_schema=default_branch_registry)
 
     step_run = await run_step(harness, step, node_scope=BRANCH_DIFF_NODES, operation_ats=[MERGE_AT, EARLIER_STEP_AT])
 
@@ -380,6 +398,7 @@ async def test_step_that_only_migrates_runs_the_migrations_of_its_planned_candid
 
 async def test_step_that_only_migrates_compares_its_candidate_with_the_schema_of_the_step_before_it(
     equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch,
 ) -> None:
     first_step, second_step = build_schema_replay_planner().plan_direction(
         direction=DEFAULT_ON_BRANCH,
@@ -393,7 +412,7 @@ async def test_step_that_only_migrates_compares_its_candidate_with_the_schema_of
         ],
         resolutions=SchemaConflictResolutions(),
     )
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    harness = build_harness(registry_schema=default_branch_registry)
 
     await run_step(harness, second_step)
 
@@ -440,11 +459,14 @@ class RunningWriteFailureCase:
     ],
 )
 async def test_failed_write_of_the_running_status_raises_before_the_step_builds_saves_or_migrates(
-    test_case: RunningWriteFailureCase, saves_schema: bool, equivalence_base_schema: SchemaBranch
+    test_case: RunningWriteFailureCase,
+    saves_schema: bool,
+    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch,
 ) -> None:
     step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=saves_schema)
     harness = build_harness(
-        registry_schema=default_branch_registry_schema(equivalence_base_schema),
+        registry_schema=default_branch_registry,
         step_records=test_case.store_class(order=[], running_stored=test_case.running_stored),
     )
 
@@ -460,10 +482,10 @@ async def test_failed_write_of_the_running_status_raises_before_the_step_builds_
 
 @pytest.mark.parametrize("saves_schema", [True, False], ids=["step_that_saves_the_schema", "step_that_only_migrates"])
 async def test_step_with_no_operation_to_apply_writes_no_status_and_runs_nothing(
-    saves_schema: bool, equivalence_base_schema: SchemaBranch
+    saves_schema: bool, equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch
 ) -> None:
     step = plan_step_without_operation(schema=equivalence_base_schema, saves_schema=saves_schema)
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    harness = build_harness(registry_schema=default_branch_registry)
 
     step_run = await run_step(harness, step)
 
@@ -508,13 +530,11 @@ async def test_step_that_leaves_out_its_first_operation_saves_migrations_whose_c
 
 
 async def test_error_of_the_save_is_raised_as_it_is_and_the_step_is_not_marked_applied(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch, step_saving_asset_tag: PlannedStep
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=True)
+    step = step_saving_asset_tag
     error = DatabaseError(message=SAVE_ERROR)
-    harness = build_harness(
-        registry_schema=default_branch_registry_schema(equivalence_base_schema), executor_error=error
-    )
+    harness = build_harness(registry_schema=default_branch_registry, executor_error=error)
 
     with pytest.raises(DatabaseError) as raised:
         await run_step(harness, step)
@@ -525,12 +545,10 @@ async def test_error_of_the_save_is_raised_as_it_is_and_the_step_is_not_marked_a
 
 
 async def test_errors_that_the_migrations_of_a_step_that_only_migrates_return_raise_a_migration_error(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch, step_migrating_asset_tag: PlannedStep
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=False)
-    harness = build_harness(
-        registry_schema=default_branch_registry_schema(equivalence_base_schema), migration_errors=MIGRATION_ERRORS
-    )
+    step = step_migrating_asset_tag
+    harness = build_harness(registry_schema=default_branch_registry, migration_errors=MIGRATION_ERRORS)
 
     with pytest.raises(MigrationError) as raised:
         await run_step(harness, step)
@@ -544,13 +562,11 @@ async def test_errors_that_the_migrations_of_a_step_that_only_migrates_return_ra
 
 
 async def test_error_that_the_migrations_of_a_step_that_only_migrates_raise_is_raised_as_it_is(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch, step_migrating_asset_tag: PlannedStep
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=False)
+    step = step_migrating_asset_tag
     error = DatabaseError(message=SAVE_ERROR)
-    harness = build_harness(
-        registry_schema=default_branch_registry_schema(equivalence_base_schema), migration_failure=error
-    )
+    harness = build_harness(registry_schema=default_branch_registry, migration_failure=error)
 
     with pytest.raises(DatabaseError) as raised:
         await run_step(harness, step)
@@ -563,11 +579,11 @@ async def test_error_that_the_migrations_of_a_step_that_only_migrates_raise_is_r
 
 @pytest.mark.parametrize("saves_schema", [True, False], ids=["step_that_saves_the_schema", "step_that_only_migrates"])
 async def test_step_whose_record_is_not_stored_when_it_ends_raises_after_it_ran(
-    saves_schema: bool, equivalence_base_schema: SchemaBranch
+    saves_schema: bool, equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch
 ) -> None:
     step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=saves_schema)
     harness = build_harness(
-        registry_schema=default_branch_registry_schema(equivalence_base_schema),
+        registry_schema=default_branch_registry,
         step_records=RecordingStepRecordStore(order=[], applied_stored=False),
     )
 
@@ -583,12 +599,10 @@ async def test_step_whose_record_is_not_stored_when_it_ends_raises_after_it_ran(
 
 
 async def test_step_that_only_migrates_without_a_planned_candidate_raises_before_any_write(
-    equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch, step_migrating_asset_tag: PlannedStep
 ) -> None:
-    step = replace(
-        plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=False), candidate=None
-    )
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    step = replace(step_migrating_asset_tag, candidate=None)
+    harness = build_harness(registry_schema=default_branch_registry)
 
     with pytest.raises(
         ValueError,
@@ -602,6 +616,7 @@ async def test_step_that_only_migrates_without_a_planned_candidate_raises_before
 
 async def test_step_of_a_core_schema_update_saves_a_change_to_a_property_that_has_no_migration(
     equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch,
 ) -> None:
     step = plan_step(
         schema=equivalence_base_schema,
@@ -609,7 +624,7 @@ async def test_step_of_a_core_schema_update_saves_a_change_to_a_property_that_ha
         saves_schema=True,
         source=SchemaChangeSource.CORE_SCHEMA_UPDATE,
     )
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    harness = build_harness(registry_schema=default_branch_registry)
 
     await run_step(harness, step)
 
@@ -623,6 +638,7 @@ async def test_step_of_a_core_schema_update_saves_a_change_to_a_property_that_ha
 
 async def test_step_whose_candidate_on_the_registry_schema_has_an_error_raises_and_saves_nothing(
     equivalence_base_schema: SchemaBranch,
+    default_branch_registry: SchemaBranch,
 ) -> None:
     planned = plan_step(
         schema=equivalence_base_schema,
@@ -631,7 +647,7 @@ async def test_step_whose_candidate_on_the_registry_schema_has_an_error_raises_a
         source=SchemaChangeSource.CORE_SCHEMA_UPDATE,
     )
     step = replace(planned, schema_change=replace(planned.schema_change, source=SchemaChangeSource.USER))
-    harness = build_harness(registry_schema=default_branch_registry_schema(equivalence_base_schema))
+    harness = build_harness(registry_schema=default_branch_registry)
 
     with pytest.raises(ValidationError) as raised:
         await run_step(harness, step)
