@@ -21,13 +21,18 @@ them to the benchmark. The simulation run exports nothing, so the measurements d
 - Spans: every span the code starts, such as the `execute_db_query_with_metadata` span of each
   database query and the spans of the GraphQL resolvers. The plugin sets its own tracer provider, so
   the run does not need `INFRAHUB_TRACE_ENABLE`.
-- Logs: the records at the `info` level and above. Set `CODSPEED_TELEMETRY_FILTER` to change the
-  levels, for example `info,infrahub=debug`.
+- Logs: the records at the `info` level and above, except for two loggers set higher: the test
+  setup sets `prefect` to WARNING and Infrahub sets `httpx` to ERROR. The message of an Infrahub
+  record is the text of its structlog event dict, such as
+  `{'branch': 'main', 'event': 'menu_request', ...}`.
+- Set `CODSPEED_TELEMETRY_FILTER` to change the exported levels, for example `info,infrahub=debug`.
+  The plugin lowers the root logger to the lowest level of the filter, so a `debug` level also
+  writes the debug records of every library to the test output; only the export leaves them out.
 
 The export needs the `telemetry` extra of pytest-codspeed, which the `dev` dependency group installs.
 To view what the benchmarks export, run them in the telemetry mode against any OTLP/HTTP receiver,
 such as an OpenTelemetry Collector that listens on port 4318:
 
 ```sh
-CODSPEED_OTEL_ENDPOINT=http://localhost:4318 uv run pytest -v backend/tests/benchmark/test_get_schema.py --dist=no --codspeed --codspeed-mode telemetry
+CODSPEED_OTEL_ENDPOINT=http://localhost:4318 uv run pytest -v backend/tests/benchmark/test_graphql_query.py --dist=no --codspeed --codspeed-mode telemetry
 ```
