@@ -8,7 +8,6 @@ from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.schema_change.repository import AppliedSchemaChanges
 from tests.unit.core.merge.helpers import (
-    BRANCH_FIRST_VERSION,
     BRANCHED_FROM,
     FixedMergeSchemaSource,
     FixedStoredSchemaChangeReader,
@@ -17,6 +16,7 @@ from tests.unit.core.merge.helpers import (
 )
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
+    BRANCH_FIRST_VERSION,
     FakeBranchDiffReader,
     add_element,
     schema_after,

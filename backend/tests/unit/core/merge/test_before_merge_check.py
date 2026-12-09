@@ -10,8 +10,6 @@ from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
-from infrahub.core.schema_change.factory import build_schema_replay_planner
-from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, ValidationOutcome
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
@@ -20,27 +18,19 @@ from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     RecordingMigrationValidator,
     remove_element,
-    schema_after,
     set_element_property,
-    stored_schema_change,
 )
 
-from .helpers import ConcurrencyRecordingMigrationValidator
+from .helpers import ConcurrencyRecordingMigrationValidator, build_merge_plan
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.replay.planner import StoredSchemaChange
     from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
 
 DEVICE = "TestingDevice"
 TAG = "TestingTag"
 USER_ID = "4d0c7e2a-6b19-4f3e-8a52-c1d9e7f30b64"
-BRANCHED_FROM = "2026-12-01T08:00:00.000000Z"
-DEFAULT_BRANCH_FIRST_VERSION = 1
-BRANCH_FIRST_VERSION = 101
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 BOSTON_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 
@@ -85,42 +75,6 @@ def limit_manufacturer(max_length: int) -> SchemaOperation:
     )
 
 
-def schema_changes(
-    operations_by_schema_change: Sequence[Sequence[SchemaOperation]], *, first_version: int
-) -> list[StoredSchemaChange]:
-    return [
-        stored_schema_change(version=version, operations=operations)
-        for version, operations in enumerate(operations_by_schema_change, start=first_version)
-    ]
-
-
-def build_plan(
-    *,
-    base_schema: SchemaBranch,
-    branch_changes: Sequence[Sequence[SchemaOperation]],
-    default_branch_changes: Sequence[Sequence[SchemaOperation]] = (),
-) -> MergeSchemaPlan:
-    """Plan the merge of a branch and a default branch that started from the base schema and made these schema changes."""
-    on_branch = schema_changes(branch_changes, first_version=BRANCH_FIRST_VERSION)
-    on_default_branch = schema_changes(default_branch_changes, first_version=DEFAULT_BRANCH_FIRST_VERSION)
-    resolutions = SchemaConflictResolutions()
-    return MergeSchemaPlan(
-        plan=build_schema_replay_planner().plan(
-            ancestor_schema=base_schema,
-            default_branch_schema=schema_after(schema=base_schema, schema_changes=on_default_branch),
-            branch_schema=schema_after(schema=base_schema, schema_changes=on_branch),
-            default_branch_changes=on_default_branch,
-            branch_changes=on_branch,
-            resolutions=resolutions,
-        ),
-        resolutions=resolutions,
-        ancestor_schema=base_schema,
-        branch_version=on_branch[-1].version if on_branch else None,
-        default_branch_version=on_default_branch[-1].version if on_default_branch else None,
-        branched_from=BRANCHED_FROM,
-    )
-
-
 async def outcomes_of(
     plan: MergeSchemaPlan, validator: RecordingMigrationValidator, branch: Branch
 ) -> dict[str, list[ValidationOutcome]]:
@@ -161,7 +115,7 @@ def passed(
 async def test_each_step_on_the_default_branch_is_validated_on_the_branch_with_its_own_schema_and_gives_its_outcomes(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    plan = build_plan(
+    plan = build_merge_plan(
         base_schema=equivalence_base_schema,
         branch_changes=[[MAKE_PART_NUMBER_UNIQUE], [limit_manufacturer(20)], [LABEL_HEIGHT]],
         default_branch_changes=[[LIMIT_TAG_DESCRIPTION]],
@@ -217,7 +171,7 @@ async def test_each_step_on_the_default_branch_is_validated_on_the_branch_with_i
 
 
 async def test_constraint_that_a_later_step_replaces_is_not_validated(equivalence_base_schema: SchemaBranch) -> None:
-    plan = build_plan(
+    plan = build_merge_plan(
         base_schema=equivalence_base_schema, branch_changes=[[limit_manufacturer(10)], [limit_manufacturer(50)]]
     )
     validator = RecordingMigrationValidator(
@@ -243,7 +197,7 @@ async def test_constraint_that_a_later_step_replaces_is_not_validated(equivalenc
 
 
 async def test_at_most_two_steps_are_validated_at_the_same_time(equivalence_base_schema: SchemaBranch) -> None:
-    plan = build_plan(
+    plan = build_merge_plan(
         base_schema=equivalence_base_schema,
         branch_changes=[
             [limit_manufacturer(10)],
@@ -275,7 +229,7 @@ async def test_at_most_two_steps_are_validated_at_the_same_time(equivalence_base
 async def test_plan_without_a_step_on_the_default_branch_gives_no_outcome_and_validates_nothing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    plan = build_plan(
+    plan = build_merge_plan(
         base_schema=equivalence_base_schema, branch_changes=[], default_branch_changes=[[LIMIT_TAG_DESCRIPTION]]
     )
     validator = RecordingMigrationValidator()
@@ -290,7 +244,7 @@ async def test_plan_without_a_step_on_the_default_branch_gives_no_outcome_and_va
 async def test_plan_with_a_step_that_holds_no_candidate_raises_and_validates_nothing(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    plan = build_plan(
+    plan = build_merge_plan(
         base_schema=equivalence_base_schema,
         branch_changes=[[limit_manufacturer(10)], [LABEL_WEIGHT], [LABEL_HEIGHT]],
         default_branch_changes=[[REMOVE_WEIGHT]],

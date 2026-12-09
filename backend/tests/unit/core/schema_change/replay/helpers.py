@@ -151,6 +151,20 @@ def side_schema_changes(
     ]
 
 
+DEFAULT_BRANCH_FIRST_VERSION = 1
+BRANCH_FIRST_VERSION = 101
+
+
+def schema_changes_of_both_sides(
+    default_branch_changes: Sequence[Sequence[SchemaOperation]], branch_changes: Sequence[Sequence[SchemaOperation]]
+) -> tuple[list[StoredSchemaChange], list[StoredSchemaChange]]:
+    """Return the applied schema changes of the default branch, numbered from 1, and of the branch, numbered from 101."""
+    return (
+        side_schema_changes(default_branch_changes, first_version=DEFAULT_BRANCH_FIRST_VERSION),
+        side_schema_changes(branch_changes, first_version=BRANCH_FIRST_VERSION),
+    )
+
+
 def schema_after(*, schema: SchemaBranch, schema_changes: Sequence[StoredSchemaChange]) -> SchemaBranch:
     """Return the schema that a side holds after its schema changes; `schema` is unchanged."""
     applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
@@ -175,6 +189,19 @@ def plan_schema_changes(
         default_branch_changes=default_branch_changes,
         branch_changes=branch_changes,
         resolutions=SchemaConflictResolutions(),
+    )
+
+
+def plan_two_sides(
+    *,
+    base_schema: SchemaBranch,
+    default_branch_changes: Sequence[Sequence[SchemaOperation]] = (),
+    branch_changes: Sequence[Sequence[SchemaOperation]] = (),
+) -> SchemaReplayPlan:
+    """Plan the merge of a branch and a default branch that started from `base_schema` and made these schema changes."""
+    on_default_branch, on_branch = schema_changes_of_both_sides(default_branch_changes, branch_changes)
+    return plan_schema_changes(
+        base_schema=base_schema, default_branch_changes=on_default_branch, branch_changes=on_branch
     )
 
 

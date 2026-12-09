@@ -23,10 +23,12 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
 from tests.adapters.cache import MemoryCache
 from tests.unit.core.schema_change.replay.helpers import (
+    DEFAULT_BRANCH_FIRST_VERSION,
     RecordingMigrationValidator,
     RecordingStepSchemaUpdateExecutor,
     plan_schema_changes,
     schema_after,
+    schema_changes_of_both_sides,
     side_schema_changes,
 )
 
@@ -58,8 +60,6 @@ if TYPE_CHECKING:
     from tests.adapters.lock import LockTimeline
 
 BRANCHED_FROM = "2026-12-01T08:00:00.000000Z"
-DEFAULT_BRANCH_FIRST_VERSION = 1
-BRANCH_FIRST_VERSION = 101
 
 COPY_PREVIOUS_METADATA = "copy_previous_metadata"
 VALIDATE_CONSTRAINTS = "validate_constraints"
@@ -100,8 +100,7 @@ def build_merge_plan(
     Each side numbers its schema changes from its first version, and the ID and the summary of a schema change are
     made from its version.
     """
-    on_default_branch = side_schema_changes(default_branch_changes, first_version=DEFAULT_BRANCH_FIRST_VERSION)
-    on_branch = side_schema_changes(branch_changes, first_version=BRANCH_FIRST_VERSION)
+    on_default_branch, on_branch = schema_changes_of_both_sides(default_branch_changes, branch_changes)
     return MergeSchemaPlan(
         plan=plan_schema_changes(
             base_schema=base_schema, default_branch_changes=on_default_branch, branch_changes=on_branch

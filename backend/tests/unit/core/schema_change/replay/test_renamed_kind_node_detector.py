@@ -15,10 +15,9 @@ from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     FakeRenamedKindNodeChangeReader,
     KindNodeChangeRequest,
-    plan_schema_changes,
+    plan_two_sides,
     rename_element,
     rename_kind,
-    side_schema_changes,
 )
 
 if TYPE_CHECKING:
@@ -32,8 +31,6 @@ BRANCH_NAME = "branch-1"
 BRANCHED_FROM = "2026-12-08T09:00:00.000000Z"
 TAG = "TestingTag"
 DEVICE = "TestingDevice"
-DEFAULT_BRANCH_FIRST_VERSION = 1
-BRANCH_FIRST_VERSION = 101
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 ELEVEN_NODE_IDS = [f"18a2cd60-{number:04d}-4a6b-9c3d-2e4f6a8b0c1d" for number in range(1, 12)]
 
@@ -47,10 +44,8 @@ def build_plan(
     default_branch_changes: Sequence[Sequence[SchemaOperation]] = (),
     branch_changes: Sequence[Sequence[SchemaOperation]] = (),
 ) -> SchemaReplayPlan:
-    plan = plan_schema_changes(
-        base_schema=base_schema,
-        default_branch_changes=side_schema_changes(default_branch_changes, first_version=DEFAULT_BRANCH_FIRST_VERSION),
-        branch_changes=side_schema_changes(branch_changes, first_version=BRANCH_FIRST_VERSION),
+    plan = plan_two_sides(
+        base_schema=base_schema, default_branch_changes=default_branch_changes, branch_changes=branch_changes
     )
     assert plan.refusals == []
     return plan

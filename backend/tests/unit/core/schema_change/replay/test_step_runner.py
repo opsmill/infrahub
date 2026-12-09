@@ -30,6 +30,7 @@ from tests.unit.core.schema_change.helpers import ApplierCall, derived, stated
 from tests.unit.core.schema_change.replay.helpers import (
     APPLY_OPERATIONS,
     ATTRIBUTES,
+    BRANCH_FIRST_VERSION,
     EXECUTE_SCHEMA_UPDATE,
     MARK_STEP_APPLIED,
     MARK_STEP_RUNNING,
@@ -62,7 +63,6 @@ USER_ID = "4d0c7e2a-6b19-4f3e-8a52-c1d9e7f30b64"
 MERGE_AT = "2026-12-07T10:00:00.000000Z"
 EARLIER_STEP_AT = "2026-12-07T10:00:01.000000Z"
 STEP_AT = "2026-12-07T10:00:02.000000Z"
-BRANCH_FIRST_VERSION = 101
 MIGRATION_ERRORS = ["The migration node.attribute.add failed on 2 nodes", "The migration could not read TestingDevice"]
 SAVE_ERROR = "Unable to save the schema of the branch"
 

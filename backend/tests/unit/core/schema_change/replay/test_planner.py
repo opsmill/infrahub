@@ -29,6 +29,8 @@ from tests.helpers.schema import LOCATION_SCHEMA
 from tests.unit.core.schema_change.helpers import ItemCauses, ItemType, derived, item_causes, stated
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
+    BRANCH_FIRST_VERSION,
+    DEFAULT_BRANCH_FIRST_VERSION,
     RELATIONSHIPS,
     StepSummary,
     add_element,
@@ -40,6 +42,7 @@ from tests.unit.core.schema_change.replay.helpers import (
     rename_element,
     rename_kind,
     schema_after,
+    schema_changes_of_both_sides,
     set_element_property,
     set_kind_property,
     side_schema_changes,
@@ -76,9 +79,6 @@ NATION = "TestingNation"
 SITE = "TestingSite"
 CITY = "TestingCity"
 
-DEFAULT_BRANCH_FIRST_VERSION = 1
-BRANCH_FIRST_VERSION = 101
-
 DEFAULT_ON_BRANCH = SchemaChangeStepDirection.DEFAULT_ON_BRANCH
 BRANCH_ON_DEFAULT = SchemaChangeStepDirection.BRANCH_ON_DEFAULT
 
@@ -102,10 +102,9 @@ def build_sides(
     default_branch_changes: Sequence[Sequence[SchemaOperation]],
     branch_changes: Sequence[Sequence[SchemaOperation]],
 ) -> Sides:
-    default_branch_schema_changes = side_schema_changes(
-        default_branch_changes, first_version=DEFAULT_BRANCH_FIRST_VERSION
+    default_branch_schema_changes, branch_schema_changes = schema_changes_of_both_sides(
+        default_branch_changes, branch_changes
     )
-    branch_schema_changes = side_schema_changes(branch_changes, first_version=BRANCH_FIRST_VERSION)
     return Sides(
         base_schema=base_schema,
         default_branch_schema=schema_after(schema=base_schema, schema_changes=default_branch_schema_changes),
