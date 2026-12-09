@@ -103,7 +103,9 @@ The refusals each end with what the user does. Examples from the deciders:
    branch counts, because the merge carries the branch's other changes of the node. A new value of an
    attribute changes only the attribute's vertex, which both node vertices share, so it never counts.
    The diff cannot answer this: its default branch side covers only the fields that the branch
-   changed.
+   changed. The query reads each edge type that counts through its index on `from` for the default
+   branch, whose `branch` index holds nearly every edge, and through its index on `branch` for the
+   branch, so its cost follows the edges that changed and not the number of nodes of the kind.
 4. The data conflict gate of the entry point refuses the merge for a conflict of the diff:
    `RefuseEveryConflictGate` for a merge without a proposed change, `RefuseUnresolvedConflictGate` for
    the merge of a proposed change.

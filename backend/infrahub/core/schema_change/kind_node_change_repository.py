@@ -26,6 +26,13 @@ _ADDED_ATTRIBUTE_EDGES: Mapping[DatabaseEdgeType, Sequence[RelationshipStatus]] 
     DatabaseEdgeType.HAS_ATTRIBUTE: (RelationshipStatus.ACTIVE,),
 }
 
+_NODE_EDGE_PATTERNS: Mapping[DatabaseEdgeType, str] = {
+    DatabaseEdgeType.IS_PART_OF: "(n)-[e:IS_PART_OF]->()",
+    DatabaseEdgeType.HAS_ATTRIBUTE: "(n)-[e:HAS_ATTRIBUTE]->()",
+    DatabaseEdgeType.IS_RELATED: "(n)-[e:IS_RELATED]-()",
+}
+"""The pattern from a node vertex `n` along each edge type that can count; an `IS_RELATED` edge of a node points either way."""
+
 
 @dataclass(frozen=True)
 class KindNodeChanges:
@@ -43,6 +50,9 @@ class KindNodeChangesQuery(Query):
 
     A node counts when its vertex of that kind has an edge that `changed_on` wrote, after `changed_after` when it is
     given, whose type is a key of `edge_statuses` and whose status is one of that key's statuses.
+
+    Each edge type is read through its index on `from` when `changed_after` is given, and through its index on `branch`
+    otherwise, so the read follows the edges that changed and not the nodes of the kinds.
     """
 
     name = "schema-change-kind-node-changes"
@@ -75,24 +85,37 @@ class KindNodeChangesQuery(Query):
             "active": RelationshipStatus.ACTIVE.value,
             "max_listed": max_listed,
         }
+        # The `branch` index keeps nearly every edge of the default branch, which is the side that gives `changed_after`.
+        if changed_after is not None:
+            seek_property, seek_filter = "from", "e.from > $changed_after AND e.branch = $changed_on"
+        else:
+            seek_property, seek_filter = "branch", "e.branch = $changed_on"
+        edge_reads = [
+            f"""
+            MATCH {_NODE_EDGE_PATTERNS[edge_type]}
+            USING INDEX SEEK e:{edge_type.value}({seek_property})
+            WHERE {seek_filter} AND e.status IN $edge_statuses.{edge_type.value}
+            RETURN DISTINCT n
+            """
+            for edge_type in edge_statuses
+        ]
         query = """
-        MATCH (n:Node)
-        WHERE n.kind IN $kinds
+        CALL () {
+            %(edge_reads)s
+        }
+        WITH DISTINCT n
+        WHERE n:Node AND n.kind IN $kinds
         AND EXISTS {
-            MATCH (n)-[e:IS_PART_OF]->(:Root)
+            MATCH (n)-[e:IS_PART_OF]->()
             WHERE e.branch = $default_branch AND e.status = $active AND e.from <= $branched_from
             AND (e.to IS NULL OR e.to > $branched_from)
         }
-        AND EXISTS {
-            MATCH (n)-[e:IS_PART_OF|HAS_ATTRIBUTE|IS_RELATED]-()
-            WHERE e.branch = $changed_on AND e.status IN $edge_statuses[type(e)]
-            AND ($changed_after IS NULL OR e.from > $changed_after)
-        }
-        WITH DISTINCT n.kind AS kind, n.uuid AS node_id
+        WITH n.kind AS kind, n.uuid AS node_id
         ORDER BY kind, node_id
-        WITH kind, collect(node_id) AS node_ids
-        RETURN kind, node_ids[..$max_listed] AS listed_ids, size(node_ids) AS total
-        """
+        WITH kind, count(*) AS total, collect(node_id)[..$max_listed] AS listed_ids
+        RETURN kind, listed_ids, total
+        ORDER BY kind
+        """ % {"edge_reads": "UNION ALL".join(edge_reads)}
         self.add_to_query(query)
         self.return_labels = ["kind", "listed_ids", "total"]
 
