@@ -26,6 +26,7 @@ from infrahub.core.schema_change.models import (
     StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
+from infrahub.core.schema_change.protocols import MergeApplicationStore
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError
@@ -700,7 +701,7 @@ class _StepLink:
     nbr_operations: int
 
 
-class MergeApplicationRepository:
+class MergeApplicationRepository(MergeApplicationStore):
     """The writes and the reads of the application of a merge: its steps, its validation records and its copies.
 
     The ID of each record is its `uuid`, which is time-ordered. Each write is one statement; outside a transaction,

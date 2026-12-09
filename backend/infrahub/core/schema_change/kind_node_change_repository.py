@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from infrahub.core.constants import RelationshipStatus
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.query import Query, QueryType
+from infrahub.core.schema_change.protocols import RenamedKindNodeChangeReader
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -104,7 +105,7 @@ class KindNodeChangesQuery(Query):
             )
 
 
-class KindNodeChangeRepository:
+class KindNodeChangeRepository(RenamedKindNodeChangeReader):
     """Reads the nodes of some kinds that one side of a merge changed after the branch was created."""
 
     def __init__(self, db: InfrahubDatabase, default_branch: str) -> None:
