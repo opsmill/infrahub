@@ -44,9 +44,9 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
   - A Cypher query that reads owners from a `HAS_OWNER` edge of a `Node`, `Attribute` or `LineageSet` vertex ends the
     edge at `(:Node)`, as the `owner` property of an attribute does (`NodeListGetAttributeQuery`). A query that ends
     it at any vertex returns `NoOwner` as an owner.
-- The creation of the `Root` vertex (`create_root_node`) and the graph migration `m085` create the `NoOwner` vertex. The write query also has a `MERGE` for a
-  database without it. The delete of a branch, the rebase of a branch and a rollback (`GraphRollbacker`) delete each
-  vertex that keeps no edge, but not this vertex.
+- The first start (`create_no_owner_vertex` in `first_time_initialization`) and the graph migration `m085` create the
+  `NoOwner` vertex. The write query also has a `MERGE` for a database without it. The delete of a branch, the rebase of
+  a branch and a rollback (`GraphRollbacker`) delete each vertex that keeps no edge, but not this vertex.
   `verify_graph` reports a graph that has no such vertex or more than one (`GraphCheck.NO_OWNER_VERTEX`).
 - `HAS_OWNER_SOURCE` ends at the object template. Without a `HAS_OWNER` edge, the mark gives no
   state. The delete of the template, and the merge of a branch that deletes it, close the mark. The copied

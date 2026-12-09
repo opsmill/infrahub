@@ -49,6 +49,7 @@ from infrahub.core.initialization import (
     create_branch,
     create_default_branch,
     create_global_branch,
+    create_no_owner_vertex,
     create_root_node,
 )
 from infrahub.core.node import Node
@@ -2421,6 +2422,7 @@ async def delete_all_nodes_in_db(db: InfrahubDatabase) -> None:
 @pytest.fixture
 async def empty_database(db: InfrahubDatabase, delete_all_nodes_in_db: None) -> None:
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
 
 
 @pytest.fixture
@@ -3462,6 +3464,7 @@ async def repository_branch_status_branches(
     registry.delete_all()
     await delete_all_nodes(db=db)
     await create_root_node(db=db)
+    await create_no_owner_vertex(db=db)
     default_branch = await create_default_branch(db=db)
     await create_global_branch(db=db)
 
