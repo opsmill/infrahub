@@ -250,21 +250,6 @@ x-task-manager-config:
   INFRAHUB_TASKMANAGER_DB_DATABASE: ${INFRAHUB_TASKMANAGER_DB_DATABASE:-prefect}
 
 services:
-  message-queue:
-    image: ${MESSAGE_QUEUE_DOCKER_IMAGE:-rabbitmq:4.2.1-management}
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: *broker_username
-      RABBITMQ_DEFAULT_PASS: *broker_password
-    healthcheck:
-      test: rabbitmq-diagnostics -q check_port_connectivity
-      interval: 5s
-      timeout: 30s
-      retries: 10
-      start_period: 3s
-    ports:
-      - 15692:15692
-
   cache:
     image: ${CACHE_DOCKER_IMAGE:-redis:8.4.0}
     restart: unless-stopped
@@ -340,8 +325,6 @@ services:
     depends_on:
       database:
         condition: service_healthy
-      message-queue:
-        condition: service_healthy
       cache:
         condition: service_healthy
       task-manager:
@@ -350,7 +333,8 @@ services:
       <<: [*infrahub_config, *infrahub_sso]
       INFRAHUB_PRODUCTION: ${INFRAHUB_PRODUCTION:-false}
       INFRAHUB_LOG_LEVEL: ${INFRAHUB_LOG_LEVEL:-INFO}
-      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-message-queue}
+      INFRAHUB_BROKER_DRIVER: ${INFRAHUB_BROKER_DRIVER:-redis}
+      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-cache}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_CACHE_ADDRESS:-cache}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_DB_ADDRESS:-database}
       INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}
@@ -390,7 +374,8 @@ services:
       INFRAHUB_SECURITY_SECRET_KEY: ${INFRAHUB_SECURITY_SECRET_KEY:-327f747f-efac-42be-9e73-999f08f86b92"}
       INFRAHUB_ADDRESS: ${INFRAHUB_ADDRESS:-http://infrahub-server:8000}
       INFRAHUB_INTERNAL_ADDRESS: ${INFRAHUB_INTERNAL_ADDRESS:-http://infrahub-server:8000}
-      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-message-queue}
+      INFRAHUB_BROKER_DRIVER: ${INFRAHUB_BROKER_DRIVER:-redis}
+      INFRAHUB_BROKER_ADDRESS: ${INFRAHUB_BROKER_ADDRESS:-cache}
       INFRAHUB_CACHE_ADDRESS: ${INFRAHUB_CACHE_ADDRESS:-cache}
       INFRAHUB_DB_ADDRESS: ${INFRAHUB_DB_ADDRESS:-database}
       INFRAHUB_WORKFLOW_ADDRESS: ${INFRAHUB_WORKFLOW_ADDRESS:-task-manager}
