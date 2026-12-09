@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 from enum import StrEnum
 from typing import TYPE_CHECKING, ForwardRef, Optional, Self, Union, get_origin
 
@@ -42,11 +43,11 @@ class ConstraintItemNeo4j(ConstraintItem):
             return [self.name_main, self.name_exist]
         return [self.name_main]
 
-    @property
+    @builtins.property
     def name_main(self) -> str:
         raise NotImplementedError()
 
-    @property
+    @builtins.property
     def name_exist(self) -> str:
         raise NotImplementedError()
 
@@ -76,11 +77,11 @@ class ConstraintItemNeo4j(ConstraintItem):
 
 
 class ConstraintNodeNeo4j(ConstraintItemNeo4j):
-    @property
+    @builtins.property
     def name_main(self) -> str:
         return f"node_{self.item_name}_{self.property}_type"
 
-    @property
+    @builtins.property
     def name_exist(self) -> str:
         if not self.mandatory:
             raise ValueError()
@@ -100,11 +101,11 @@ class ConstraintNodeNeo4j(ConstraintItemNeo4j):
 
 
 class ConstraintRelNeo4j(ConstraintItemNeo4j):
-    @property
+    @builtins.property
     def name_main(self) -> str:
         return f"rel_{self.item_name}_{self.property}_type"
 
-    @property
+    @builtins.property
     def name_exist(self) -> str:
         if not self.mandatory:
             raise ValueError()
