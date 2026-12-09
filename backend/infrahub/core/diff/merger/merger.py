@@ -74,7 +74,10 @@ class DiffMerger:
         """Write the changes of the source branch's diff on the destination branch.
 
         Args:
-            excluded_kinds: Kinds whose nodes the merge leaves out: it writes no edge and no metadata for them.
+            excluded_kinds: Kinds whose nodes the merge leaves out. It writes no metadata and no edge of a node, of
+                an attribute or of a relationship for a node of these kinds, and no new property edge of a
+                relationship that has a node of these kinds on one end. It can still close a property edge of
+                such a relationship that the destination holds, when the node on the other end has another kind.
 
         """
         tracking_id = BranchTrackingId(name=self.source_branch.name)
