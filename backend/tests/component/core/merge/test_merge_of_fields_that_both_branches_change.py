@@ -23,7 +23,7 @@ from infrahub.core.schema_change.factory import (
     build_schema_change_history_reader,
 )
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.schema_load import SCHEMA_FILE_VERSION, store_default_branch_schema
+from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
 from .helpers import merge_with_the_components_of_a_merge
@@ -59,22 +59,6 @@ CONTACTS: dict[str, Any] = {
 }
 CARS: dict[str, Any] = {"name": "cars", "kind": "Generic", "peer": CAR, "cardinality": "many", "optional": True}
 LINKS: dict[str, Any] = {"name": "links", "kind": "Generic", "peer": PERSON, "cardinality": "many", "optional": True}
-
-
-def _kind(
-    name: str, attributes: list[dict[str, Any]], relationships: list[dict[str, Any]] | None = None
-) -> dict[str, Any]:
-    return {
-        "name": name,
-        "namespace": "Testing",
-        "include_in_menu": False,
-        "attributes": attributes,
-        "relationships": relationships or [],
-    }
-
-
-def _schema_file(*nodes: dict[str, Any]) -> dict[str, Any]:
-    return {"version": SCHEMA_FILE_VERSION, "nodes": list(nodes)}
 
 
 def _attribute_id(branch: Branch, kind: str, name: str) -> str:
@@ -186,10 +170,14 @@ async def _merge_a_removal_that_both_branches_made(
     branch = await create_branch(branch_name=REMOVAL_BRANCH, db=db)
     without_description = {**DESCRIPTION, "state": "absent"}
     await load_schema_file(
-        db=db, branch=branch, schema_file=_schema_file(_kind("Manufacturer", [NAME, without_description, COUNTRY]))
+        db=db,
+        branch=branch,
+        schema_file=schema_file(kind_definition("Manufacturer", attributes=[NAME, without_description, COUNTRY])),
     )
     await load_schema_file(
-        db=db, branch=default_branch, schema_file=_schema_file(_kind("Manufacturer", [NAME, without_description]))
+        db=db,
+        branch=default_branch,
+        schema_file=schema_file(kind_definition("Manufacturer", attributes=[NAME, without_description])),
     )
     await create_and_save(db=db, branch=default_branch, schema=MANUFACTURER, name="peugeot")
     await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
@@ -201,17 +189,23 @@ async def _merge_an_attribute_that_both_branches_add_and_the_branch_removes(
     """Return the ID that the default branch gives `asset_tag`, which each branch adds with another kind."""
     branch = await create_branch(branch_name="same-attribute-removed", db=db)
     await load_schema_file(
-        db=db, branch=branch, schema_file=_schema_file(_kind("Supplier", [NAME, ASSET_TAG_AS_NUMBER]))
+        db=db,
+        branch=branch,
+        schema_file=schema_file(kind_definition("Supplier", attributes=[NAME, ASSET_TAG_AS_NUMBER])),
     )
     await load_schema_file(
-        db=db, branch=default_branch, schema_file=_schema_file(_kind("Supplier", [NAME, ASSET_TAG_AS_TEXT]))
+        db=db,
+        branch=default_branch,
+        schema_file=schema_file(kind_definition("Supplier", attributes=[NAME, ASSET_TAG_AS_TEXT])),
     )
     asset_tag_id = _attribute_id(branch=default_branch, kind=SUPPLIER, name="asset_tag")
     await create_and_save(db=db, branch=default_branch, schema=SUPPLIER, name="globex", asset_tag="S-1")
     await load_schema_file(
         db=db,
         branch=branch,
-        schema_file=_schema_file(_kind("Supplier", [NAME, {**ASSET_TAG_AS_NUMBER, "state": "absent"}])),
+        schema_file=schema_file(
+            kind_definition("Supplier", attributes=[NAME, {**ASSET_TAG_AS_NUMBER, "state": "absent"}])
+        ),
     )
     await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
     return asset_tag_id
@@ -222,11 +216,15 @@ async def _merge_an_attribute_that_both_branches_add_and_the_branch_renames(
 ) -> None:
     branch = await create_branch(branch_name="same-attribute-renamed", db=db)
     await load_schema_file(
-        db=db, branch=branch, schema_file=_schema_file(_kind("Employee", [NAME, ASSET_TAG_AS_NUMBER]))
+        db=db,
+        branch=branch,
+        schema_file=schema_file(kind_definition("Employee", attributes=[NAME, ASSET_TAG_AS_NUMBER])),
     )
     await create_and_save(db=db, branch=branch, schema=EMPLOYEE, name="jim", asset_tag=12)
     await load_schema_file(
-        db=db, branch=default_branch, schema_file=_schema_file(_kind("Employee", [NAME, ASSET_TAG_AS_TEXT]))
+        db=db,
+        branch=default_branch,
+        schema_file=schema_file(kind_definition("Employee", attributes=[NAME, ASSET_TAG_AS_TEXT])),
     )
     await create_and_save(db=db, branch=default_branch, schema=EMPLOYEE, name="joe", asset_tag="P-9")
     renamed = {
@@ -234,7 +232,9 @@ async def _merge_an_attribute_that_both_branches_add_and_the_branch_renames(
         "id": _attribute_id(branch=branch, kind=EMPLOYEE, name="asset_tag"),
         "name": "tag",
     }
-    await load_schema_file(db=db, branch=branch, schema_file=_schema_file(_kind("Employee", [NAME, renamed])))
+    await load_schema_file(
+        db=db, branch=branch, schema_file=schema_file(kind_definition("Employee", attributes=[NAME, renamed]))
+    )
     await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
 
 
@@ -243,14 +243,26 @@ async def _merge_a_relationship_that_both_branches_add_and_the_branch_removes(
 ) -> str:
     """Return the ID that the default branch gives `contacts`; the branch adds a peer through it before it removes it."""
     branch = await create_branch(branch_name="same-relationship", db=db)
-    await load_schema_file(db=db, branch=branch, schema_file=_schema_file(_kind("Vendor", [NAME], [CONTACTS])))
+    await load_schema_file(
+        db=db,
+        branch=branch,
+        schema_file=schema_file(kind_definition("Vendor", attributes=[NAME], relationships=[CONTACTS])),
+    )
     vendor = await NodeManager.get_one(db=db, branch=branch, id=dataset.vendor_id, raise_on_error=True)
     await vendor.get_relationship("contacts").update(db=db, data=[dataset.person_id])
     await vendor.save(db=db)
-    await load_schema_file(db=db, branch=default_branch, schema_file=_schema_file(_kind("Vendor", [NAME], [CONTACTS])))
+    await load_schema_file(
+        db=db,
+        branch=default_branch,
+        schema_file=schema_file(kind_definition("Vendor", attributes=[NAME], relationships=[CONTACTS])),
+    )
     contacts_id = _relationship_id(branch=default_branch, kind=VENDOR, name="contacts")
     await load_schema_file(
-        db=db, branch=branch, schema_file=_schema_file(_kind("Vendor", [NAME], [{**CONTACTS, "state": "absent"}]))
+        db=db,
+        branch=branch,
+        schema_file=schema_file(
+            kind_definition("Vendor", attributes=[NAME], relationships=[{**CONTACTS, "state": "absent"}])
+        ),
     )
     await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
     return contacts_id
@@ -261,17 +273,25 @@ async def _merge_a_relationship_added_under_the_name_of_a_rename_of_the_default_
 ) -> None:
     """The branch adds `links` to the person, the default branch renames `cars` to `links`, then the branch renames `links` to `owners`."""
     branch = await create_branch(branch_name="relationship-under-a-renamed-name", db=db)
-    await load_schema_file(db=db, branch=branch, schema_file=_schema_file(_kind("Interior", [NAME], [CARS, LINKS])))
+    await load_schema_file(
+        db=db,
+        branch=branch,
+        schema_file=schema_file(kind_definition("Interior", attributes=[NAME], relationships=[CARS, LINKS])),
+    )
     interior = await NodeManager.get_one(db=db, branch=branch, id=dataset.interior_id, raise_on_error=True)
     await interior.get_relationship("links").update(db=db, data=[dataset.person_id])
     await interior.save(db=db)
     cars_renamed = {**CARS, "id": _relationship_id(branch=default_branch, kind=INTERIOR, name="cars"), "name": "links"}
     await load_schema_file(
-        db=db, branch=default_branch, schema_file=_schema_file(_kind("Interior", [NAME], [cars_renamed]))
+        db=db,
+        branch=default_branch,
+        schema_file=schema_file(kind_definition("Interior", attributes=[NAME], relationships=[cars_renamed])),
     )
     links_renamed = {**LINKS, "id": _relationship_id(branch=branch, kind=INTERIOR, name="links"), "name": "owners"}
     await load_schema_file(
-        db=db, branch=branch, schema_file=_schema_file(_kind("Interior", [NAME], [CARS, links_renamed]))
+        db=db,
+        branch=branch,
+        schema_file=schema_file(kind_definition("Interior", attributes=[NAME], relationships=[CARS, links_renamed])),
     )
     await _merge(db=db, branch=branch, default_branch=default_branch, dependency_provider=dependency_provider)
 
@@ -316,14 +336,14 @@ class TestMergeOfFieldsThatBothBranchesChange:
         await load_schema_file(
             db=db,
             branch=default_branch,
-            schema_file=_schema_file(
-                _kind("Person", [NAME]),
-                _kind("Car", [NAME]),
-                _kind("Manufacturer", [NAME, DESCRIPTION]),
-                _kind("Supplier", [NAME]),
-                _kind("Employee", [NAME]),
-                _kind("Vendor", [NAME]),
-                _kind("Interior", [NAME], [CARS]),
+            schema_file=schema_file(
+                kind_definition("Person", attributes=[NAME]),
+                kind_definition("Car", attributes=[NAME]),
+                kind_definition("Manufacturer", attributes=[NAME, DESCRIPTION]),
+                kind_definition("Supplier", attributes=[NAME]),
+                kind_definition("Employee", attributes=[NAME]),
+                kind_definition("Vendor", attributes=[NAME]),
+                kind_definition("Interior", attributes=[NAME], relationships=[CARS]),
             ),
         )
         person = await create_and_save(db=db, branch=default_branch, schema=PERSON, name="john")

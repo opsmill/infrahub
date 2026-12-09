@@ -12,7 +12,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import open_relationship_edge_statuses
-from tests.helpers.schema_load import SCHEMA_FILE_VERSION, store_default_branch_schema
+from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
 from .helpers import MergeMigrationCount, merge_with_the_components_of_a_merge, read_merge_migration_counts
@@ -42,26 +42,6 @@ TAGS: dict[str, Any] = {
 }
 
 
-def _kind(
-    name: str,
-    *attributes: dict[str, Any],
-    branch: str = "aware",
-    relationships: tuple[dict[str, Any], ...] = (),
-) -> dict[str, Any]:
-    return {
-        "name": name,
-        "namespace": "Testing",
-        "include_in_menu": False,
-        "branch": branch,
-        "attributes": [NAME, *attributes],
-        "relationships": list(relationships),
-    }
-
-
-def _schema_file(*nodes: dict[str, Any]) -> dict[str, Any]:
-    return {"version": SCHEMA_FILE_VERSION, "nodes": list(nodes)}
-
-
 @dataclass(frozen=True)
 class MigrationScopeDataset:
     """The rack `x1` and the tag `t1`, which the default branch holds before any branch, and no rack has a tag."""
@@ -84,12 +64,12 @@ class TestNodesThatTheMigrationsOfAMergeReach:
         await load_schema_file(
             db=db,
             branch=default_branch_scope_class,
-            schema_file=_schema_file(
-                _kind("Device"),
-                _kind("Scratch", branch="local"),
-                _kind("Site", branch="agnostic"),
-                _kind("Tag"),
-                _kind("Rack", relationships=(TAGS,)),
+            schema_file=schema_file(
+                kind_definition("Device", attributes=[NAME]),
+                kind_definition("Scratch", attributes=[NAME], branch="local"),
+                kind_definition("Site", attributes=[NAME], branch="agnostic"),
+                kind_definition("Tag", attributes=[NAME]),
+                kind_definition("Rack", attributes=[NAME], relationships=(TAGS,)),
             ),
         )
         await create_and_save(db=db, branch=default_branch_scope_class, schema=DEVICE, name="d1")
@@ -111,10 +91,10 @@ class TestNodesThatTheMigrationsOfAMergeReach:
         await load_schema_file(
             db=db,
             branch=branch,
-            schema_file=_schema_file(
-                _kind("Device", {"name": "draft", "branch": "local", **default_value}),
-                _kind("Scratch", {"name": "note", **default_value}, branch="local"),
-                _kind("Site", {"name": "region", **default_value}, branch="agnostic"),
+            schema_file=schema_file(
+                kind_definition("Device", attributes=[NAME, {"name": "draft", "branch": "local", **default_value}]),
+                kind_definition("Scratch", attributes=[NAME, {"name": "note", **default_value}], branch="local"),
+                kind_definition("Site", attributes=[NAME, {"name": "region", **default_value}], branch="agnostic"),
             ),
         )
         await create_and_save(db=db, branch=branch, schema=SITE, name="p3")
@@ -124,7 +104,9 @@ class TestNodesThatTheMigrationsOfAMergeReach:
         await load_schema_file(
             db=db,
             branch=default_branch_scope_class,
-            schema_file=_schema_file(_kind("Site", {"name": "timezone", **default_value}, branch="agnostic")),
+            schema_file=schema_file(
+                kind_definition("Site", attributes=[NAME, {"name": "timezone", **default_value}], branch="agnostic")
+            ),
         )
 
         await merge_with_the_components_of_a_merge(
@@ -136,7 +118,7 @@ class TestNodesThatTheMigrationsOfAMergeReach:
         )
 
         assert await read_merge_migration_counts(db=db, branch_name=branch.name) == [
-            # The load on the default branch reached the site that the branch created, which every branch reads.
+            # The load on the default branch had already reached the site that the branch created, which every branch reads.
             MergeMigrationCount(
                 SchemaChangeStepDirection.DEFAULT_ON_BRANCH, "node.attribute.add", "schema/TestingSite/timezone", 0
             ),
@@ -163,7 +145,11 @@ class TestNodesThatTheMigrationsOfAMergeReach:
     ) -> None:
         branch = await create_branch(branch_name="rack-tags-removed", db=db)
         await load_schema_file(
-            db=db, branch=branch, schema_file=_schema_file(_kind("Rack", relationships=({**TAGS, "state": "absent"},)))
+            db=db,
+            branch=branch,
+            schema_file=schema_file(
+                kind_definition("Rack", attributes=[NAME], relationships=({**TAGS, "state": "absent"},))
+            ),
         )
         rack = await NodeManager.get_one(
             db=db, branch=default_branch_scope_class, id=dataset.rack_id, raise_on_error=True

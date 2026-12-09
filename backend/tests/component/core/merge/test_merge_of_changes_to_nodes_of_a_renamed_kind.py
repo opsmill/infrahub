@@ -28,7 +28,7 @@ from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import active_value_labels
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
-from tests.helpers.schema_load import SCHEMA_FILE_VERSION, store_default_branch_schema
+from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
 from .helpers import merge_with_the_components_of_a_merge
@@ -82,56 +82,38 @@ class TagData:
     owner_two_id: str
 
 
-def _kind(name: str, attributes: list[dict[str, Any]], relationships: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "name": name,
-        "namespace": "Testing",
-        "include_in_menu": False,
-        "attributes": attributes,
-        "relationships": relationships,
-    }
-
-
-def _schema_file(*nodes: dict[str, Any]) -> dict[str, Any]:
-    return {"version": SCHEMA_FILE_VERSION, "nodes": list(nodes)}
-
-
 def _tag_file(attributes: list[dict[str, Any]], relationships: list[dict[str, Any]]) -> dict[str, Any]:
-    return _schema_file(_kind("Owner", [NAME], []), _kind("Tag", attributes, relationships))
+    return schema_file(
+        kind_definition("Owner", attributes=[NAME]),
+        kind_definition("Tag", attributes=attributes, relationships=relationships),
+    )
 
 
 async def _rename_tag_to_label(db: InfrahubDatabase, branch: Branch) -> None:
     """Load the tag kind on `branch` under the name `TestingLabel`, by its ID, with its fields as they are."""
     tag = registry.schema.get_schema_branch(name=branch.name).get(name=TAG, duplicate=False)
-    schema_file = {
-        "version": "1.0",
-        "nodes": [
-            {
-                "id": tag.get_id(),
-                "name": "Label",
-                "namespace": "Testing",
-                "include_in_menu": False,
-                "attributes": [
-                    {"id": a.get_id(), "name": a.name, "kind": a.kind, "optional": a.optional, "unique": a.unique}
-                    for a in tag.attributes
-                    if not a.inherited
-                ],
-                "relationships": [
-                    {
-                        "id": r.get_id(),
-                        "name": r.name,
-                        "peer": r.peer,
-                        "cardinality": r.cardinality.value,
-                        "optional": r.optional,
-                        "identifier": r.identifier,
-                    }
-                    for r in tag.relationships
-                    if r.name in READ_FIELDS
-                ],
-            }
+    label = kind_definition(
+        "Label",
+        id=tag.get_id(),
+        attributes=[
+            {"id": a.get_id(), "name": a.name, "kind": a.kind, "optional": a.optional, "unique": a.unique}
+            for a in tag.attributes
+            if not a.inherited
         ],
-    }
-    await load_schema_file(db=db, branch=branch, schema_file=schema_file)
+        relationships=[
+            {
+                "id": r.get_id(),
+                "name": r.name,
+                "peer": r.peer,
+                "cardinality": r.cardinality.value,
+                "optional": r.optional,
+                "identifier": r.identifier,
+            }
+            for r in tag.relationships
+            if r.name in READ_FIELDS
+        ],
+    )
+    await load_schema_file(db=db, branch=branch, schema_file=schema_file(label))
 
 
 async def _read_tag(db: InfrahubDatabase, branch: Branch, tag_id: str) -> dict[str, Any] | None:
@@ -305,11 +287,11 @@ class TestKindNodeChangeRepository:
         await load_schema_file(
             db=db,
             branch=default_branch,
-            schema_file=_schema_file(
-                _kind("Owner", [NAME], []),
-                _kind("Tag", [NAME], [OWNERS]),
-                _kind("Badge", [NAME], []),
-                _kind("Sticker", [NAME, COLOR], []),
+            schema_file=schema_file(
+                kind_definition("Owner", attributes=[NAME]),
+                kind_definition("Tag", attributes=[NAME], relationships=[OWNERS]),
+                kind_definition("Badge", attributes=[NAME]),
+                kind_definition("Sticker", attributes=[NAME, COLOR]),
             ),
         )
         owner_one = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="owner-one")
@@ -339,15 +321,16 @@ class TestKindNodeChangeRepository:
         await load_schema_file(
             db=db,
             branch=default_branch,
-            schema_file=_schema_file(
-                _kind("Badge", [NAME, COLOR], []), _kind("Sticker", [NAME, {**COLOR, "state": "absent"}], [])
+            schema_file=schema_file(
+                kind_definition("Badge", attributes=[NAME, COLOR]),
+                kind_definition("Sticker", attributes=[NAME, {**COLOR, "state": "absent"}]),
             ),
         )
         node_ids["tag-after"] = (await create_and_save(db=db, branch=default_branch, schema=TAG, name="tag-after")).id
 
         await _update_tag(db, branch, node_ids["tag-branch-peer"], owners=[owner_one.id, owner_two.id])
         await load_schema_file(
-            db=db, branch=branch, schema_file=_schema_file(_kind("Sticker", [NAME, COLOR, SIZE], []))
+            db=db, branch=branch, schema_file=schema_file(kind_definition("Sticker", attributes=[NAME, COLOR, SIZE]))
         )
         created_on_branch = await create_and_save(
             db=db, branch=branch, schema=STICKER, name="sticker-two", size="large"
