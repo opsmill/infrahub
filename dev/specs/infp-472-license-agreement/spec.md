@@ -243,12 +243,12 @@ database can already be migrated when the processes of the new release stop.
 
 - **FR-001**: `backend/infrahub/license/` defines the statuses `not_required`, `valid`, `invalid`, plus
   `unknown` for a license service that failed. Only a replacing service reports `valid` or `invalid`.
-- **FR-002**: A license status holds the status, a `kind` and a `label` that the backend passes through
-  without reading, the start and end of the current evaluation or license in UTC, and a banner (audience
-  `none` by default or `all_users`, a message, an optional link with a label and an address). It rejects
-  an unknown status or audience, a date without a time zone, an end that is not after the start, a banner
-  for an audience without a message, a link without a label or an address, and a message with `{ends_at}`
-  and no end.
+- **FR-002**: A license status holds the status, a `kind` and a `label` that the backend copies to its
+  outputs without deciding anything from them, the start and end of the current evaluation or license in
+  UTC, and a banner (audience `none` by default or `all_users`, a message, an optional link with a label
+  and an address). It rejects an unknown status or audience, a date without a time zone, an end that is
+  not after the start, a banner for an audience without a message, a link without a label or an address,
+  and a message with `{ends_at}` and no end.
 - **FR-003**: The license service sets the banner and its text; Community has no banner rule and no text.
 - **FR-004**: The license service answers "may this process start" without side effects, runs a startup
   step in the API server and task worker only, and answers "what is the status now". The Community default

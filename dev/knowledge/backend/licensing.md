@@ -10,11 +10,11 @@ LDAP and log forwarding. Read this before touching the license service, a licens
 
 ## The license status
 
-`LicenseStatus` is what a service reports. The backend passes `kind` and `label` through without reading
-them. The UI reads `kind` only to recognize an evaluation (`evaluation` or `evaluation_ended`), for which
-it shows its own evaluation notes and status name. A replacing service can therefore add a situation, such
-as a deprecated value or an expired license, without a Community change, unless that situation should show
-the evaluation notes:
+`LicenseStatus` is what a service reports. The backend decides nothing from `kind` or `label`: it copies
+`kind` to the API and telemetry, and `label` to the API and the upgrade output. The UI reads `kind` only to
+recognize an evaluation (`evaluation` or `evaluation_ended`), for which it shows its own evaluation notes
+and status name. A replacing service can therefore add a situation, such as a deprecated value or an
+expired license, without a Community change, unless that situation should show the evaluation notes:
 
 | Field | Meaning |
 |-------|---------|
@@ -37,8 +37,9 @@ when the service fails. The model does not check who built it, because a replaci
 with the same constructor.
 
 The UI builds the banner from `banner` alone. The "License status" entry of the account menu and the
-License page at `/license` show on every deployment, Community included, and read `status`, `kind`,
-`label`, `starts_at` and `ends_at`. Their texts are in `frontend/app/src/entities/license/`.
+License page at `/license` show on every deployment. On an edition that requires a license they read
+`status`, `kind`, `label`, `starts_at` and `ends_at`; on Infrahub Community the page shows the Community
+license instead. Their texts are in `frontend/app/src/entities/license/`.
 
 ## The license service contract
 
