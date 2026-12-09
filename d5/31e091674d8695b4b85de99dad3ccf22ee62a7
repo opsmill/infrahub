@@ -1,0 +1,22 @@
+backend/infrahub/core/merge/schema_gate.py
+  s_dc4d31c8fd0678::t_f12bebcdad0221 60
+  s_dc4d31c8fd0678::t_daab8abdab58aa 40-42
+backend/tests/unit/core/merge/test_schema_gate.py
+  s_dc4d31c8fd0678::t_c65db6c49a9752 504-525
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d531e091674d8695b4b85de99dad3ccf22ee62a7",
+  "prompts": {},
+  "sessions": {
+    "s_dc4d31c8fd0678": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84b965da-9475-4a1f-a54d-dc1994976b88",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
