@@ -42,10 +42,6 @@ class SchemaChangeRecordStore(Protocol):
 
     async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool: ...
 
-    async def mark_failed_if_running(
-        self, *, schema_change_id: str, step_id: str, error: str, user_id: str
-    ) -> bool: ...
-
 
 @dataclass(frozen=True)
 class SchemaChangeRecording:
@@ -121,23 +117,6 @@ class SchemaChangeRecorder:
 
         """
         return await self.repository.mark_failed(
-            schema_change_id=recording.schema_change_id,
-            step_id=recording.step_id,
-            error=error,
-            user_id=user_id,
-        )
-
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool:
-        """Set the schema change, its step and its application to failed with the error, only while the schema change is running.
-
-        It is for a cancelled load, whose migrations keep running and write their own statuses, so it leaves the
-        migration records as they are.
-
-        Returns:
-            Whether the schema change was set to failed; False when it was already recorded as applied or failed.
-
-        """
-        return await self.repository.mark_failed_if_running(
             schema_change_id=recording.schema_change_id,
             step_id=recording.step_id,
             error=error,

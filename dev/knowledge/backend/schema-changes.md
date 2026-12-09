@@ -195,9 +195,8 @@ effort.
    the load fails. When the schema change, its step, its application or the parent is no longer
    stored, for example
    because the branch was deleted during the load, `mark_applied` returns false and `complete`
-   raises `SchemaChangeRecordNotFoundError` (HTTP 422). The three status writes of the repository
-   (`mark_applied`, `mark_failed` and `mark_failed_if_running`) each return whether they changed the
-   records, and the recorder or the runner decides what a false result means.
+   raises `SchemaChangeRecordNotFoundError` (HTTP 422). The two status writes of the repository
+   (`mark_applied` and `mark_failed`) each return whether they changed the records, and the recorder or the runner decides what a false result means.
 4. When the update raises an `Exception`, the coordinator has already rolled back. The runner calls
    `fail` with the text of the error and raises the same exception again.
 5. When the load is cancelled (`asyncio.CancelledError`) after `start` returned, the update runs

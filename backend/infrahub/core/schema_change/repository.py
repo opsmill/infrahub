@@ -238,10 +238,9 @@ class SchemaChangeMarkAppliedQuery(Query):
 class SchemaChangeMarkFailedQuery(Query):
     """Set a schema change, the step of a load and its application to failed, with the error on the step and the application.
 
-    With `close_migration_records`, the migration records of the step are closed: an applied one becomes rolled
-    back, a waiting one cancelled, and a running one failed with the error added to its errors; a failed one stays
-    failed. With `only_if_running`, a schema change that is not running is left as it is and the query returns no
-    row. A schema change, a step or an application that is not stored gives no row either.
+    The migration records of the step are closed: an applied one becomes rolled back, a waiting one cancelled, and a
+    running one failed with the error added to its errors; a failed one stays failed. A schema change, a step or an
+    application that is not stored gives no row.
     """
 
     name = "schema-change-mark-failed"
@@ -255,14 +254,9 @@ class SchemaChangeMarkFailedQuery(Query):
         step_id: str,
         error: str,
         updated_at: str,
-        only_if_running: bool,
-        close_migration_records: bool,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        self.only_if_running = only_if_running
-        self.close_migration_records = close_migration_records
-        self.params["running_schema_change_status"] = SchemaChangeStatus.RUNNING.value
         self.params["schema_change_id"] = schema_change_id
         self.params["step_id"] = step_id
         self.params["error"] = error
@@ -287,8 +281,6 @@ class SchemaChangeMarkFailedQuery(Query):
         """
             % CYPHER_NAMES
         )
-        if self.only_if_running:
-            self.add_to_query("WHERE schema_change.status = $running_schema_change_status")
         self.add_to_query(
             """
         SET schema_change.status = $schema_change_status,
@@ -304,8 +296,7 @@ class SchemaChangeMarkFailedQuery(Query):
         WITH schema_change, step
         """
         )
-        if self.close_migration_records:
-            self.add_to_query(self._close_migration_records_query())
+        self.add_to_query(self._close_migration_records_query())
         self.add_to_query("RETURN schema_change.uuid AS schema_change_id")
         self.return_labels = ["schema_change_id"]
 
@@ -918,31 +909,6 @@ class SchemaChangeRepository:
             step_id=step_id,
             error=error,
             updated_at=Timestamp().to_string(),
-            only_if_running=False,
-            close_migration_records=True,
-            user_id=user_id,
-        )
-        await self._write(query=query)
-        return query.get_data()
-
-    async def mark_failed_if_running(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
-        """Set a schema change, the step of its load and its application to failed, only while the schema change is running, for a cancelled load.
-
-        The migration records are left as they are, because the migrations of a cancelled load keep running and write
-        their own statuses.
-
-        Returns:
-            Whether the schema change was set to failed; False when it is no longer running or is not stored.
-
-        """
-        query = await SchemaChangeMarkFailedQuery.init(
-            db=self.db,
-            schema_change_id=schema_change_id,
-            step_id=step_id,
-            error=error,
-            updated_at=Timestamp().to_string(),
-            only_if_running=True,
-            close_migration_records=False,
             user_id=user_id,
         )
         await self._write(query=query)

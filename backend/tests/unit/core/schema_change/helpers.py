@@ -609,7 +609,6 @@ class FailingMigrationRecordStore:
 CREATE_SCHEMA_CHANGE = "create_schema_change"
 MARK_APPLIED = "mark_applied"
 MARK_FAILED = "mark_failed"
-MARK_FAILED_IF_RUNNING = "mark_failed_if_running"
 GET_HIGHEST_APPLIED_VERSION = "get_highest_applied_version"
 GET_HIGHEST_APPLIED_VERSION_AT = "get_highest_applied_version_at"
 
@@ -624,8 +623,7 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
     """A schema change repository that records each call and returns the records it was given.
 
     `create_schema_change` returns the items of `created` in turn. The version reads return the
-    version given for the branch, or None. `mark_applied` and `mark_failed` return `stored`, and
-    `mark_failed_if_running` returns `running`.
+    version given for the branch, or None. `mark_applied` and `mark_failed` return `stored`.
     """
 
     def __init__(
@@ -633,11 +631,9 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
         created: Sequence[CreatedSchemaChange] = (),
         highest_versions: Mapping[str, AppliedSchemaChangeVersion] | None = None,
         highest_versions_at: Mapping[str, AppliedSchemaChangeVersion] | None = None,
-        running: bool = True,
         stored: bool = True,
     ) -> None:
         self._created = list(created)
-        self.running = running
         self.stored = stored
         self.highest_versions = dict(highest_versions or {})
         self.highest_versions_at = dict(highest_versions_at or {})
@@ -684,17 +680,6 @@ class RecordingSchemaChangeRepository(SchemaChangeRecordStore, AppliedVersionRea
     async def mark_failed(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
         self._record(MARK_FAILED, schema_change_id=schema_change_id, step_id=step_id, error=error, user_id=user_id)
         return self.stored
-
-    @override
-    async def mark_failed_if_running(self, *, schema_change_id: str, step_id: str, error: str, user_id: str) -> bool:
-        self._record(
-            MARK_FAILED_IF_RUNNING,
-            schema_change_id=schema_change_id,
-            step_id=step_id,
-            error=error,
-            user_id=user_id,
-        )
-        return self.running
 
     @override
     async def get_highest_applied_version(self, *, branch: str) -> AppliedSchemaChangeVersion | None:
