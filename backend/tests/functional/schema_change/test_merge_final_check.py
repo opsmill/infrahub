@@ -72,8 +72,8 @@ def _store_the_tag_kind_as_an_older_release_does() -> None:
     schema.process()
 
 
-class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
-    """What a merge validates after its last step, and the nodes that each of its migrations reaches.
+class TestMergeFinalCheck(TestInfrahubApp):
+    """What a merge validates after its last step.
 
     Each scenario creates a branch of its own from the default branch as the scenarios before it left it, and the
     scenarios run in the order written: the version of a schema change counts the schema changes stored before it.
