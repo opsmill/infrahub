@@ -38,11 +38,3 @@ def test_a_validation_returns_its_viewable_nodes_in_their_stored_order_and_count
         ),
         hidden_count=2,
     )
-
-
-def test_a_validation_whose_nodes_the_viewer_cannot_view_returns_no_node_and_its_totals() -> None:
-    stored = StoredFailingNodes(total=3, node_ids=(HIDDEN_TAG_ID, MISSING_ID), details=("", ""))
-
-    of_viewer = VIEWABLE.of_validation(stored=stored)
-
-    assert of_viewer == FailingNodesOfViewer(total=3, nodes=(), hidden_count=2)

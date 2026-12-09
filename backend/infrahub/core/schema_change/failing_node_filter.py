@@ -143,7 +143,7 @@ class FailingNodeViewFilter:
                         db=db, ids=remaining, branch=read_branch, label_names=[DISPLAY_LABEL_ATTRIBUTE_NAME]
                     )
                 except BranchNotFoundError:
-                    # The source branch of a merge can be deleted after the merge, and then holds no node.
+                    # A branch of the scope can be deleted after its validations ran, and then holds no node.
                     continue
                 found.update({node_id: (stored, read_branch) for node_id, stored in stored_labels.items()})
                 remaining = [node_id for node_id in remaining if node_id not in stored_labels]

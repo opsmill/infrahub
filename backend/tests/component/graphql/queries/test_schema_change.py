@@ -2158,6 +2158,20 @@ class TestSchemaChangeValidationsQuery:
             "edges": [self._tag_node(seeded=seeded_failing_nodes, index=index) for index in range(NBR_FAILING_TAGS)],
         }
 
+    async def test_viewer_with_the_view_permission_on_the_default_branch_only_reads_no_node_of_an_applied_merge(
+        self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
+    ) -> None:
+        validations = await self._final_validations(
+            db=db, seeded=seeded_failing_nodes, viewer=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH
+        )
+
+        assert validations["edges"][0]["node"]["failing_nodes"] == {
+            "total": FAILING_TAGS_TOTAL,
+            "count": 0,
+            "hidden_count": NBR_FAILING_TAGS,
+            "edges": [],
+        }
+
     async def test_viewer_who_cannot_view_the_kind_reads_the_total_and_the_hidden_count_and_no_node(
         self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
     ) -> None:
@@ -2478,6 +2492,7 @@ class TestSchemaChangeValidationsQuery:
                 sum(counting_db.query_counts.values()),
             )
 
+        # A missing node costs a read on each other branch of the scope, so both pages hold the deleted tag.
         await count_queries(limit=2)
         counts_of_two_validations, nbr_queries_of_two_validations = await count_queries(limit=2)
         counts_of_four_validations, nbr_queries_of_four_validations = await count_queries(limit=4)
