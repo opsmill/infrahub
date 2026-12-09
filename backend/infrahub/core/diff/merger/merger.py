@@ -249,8 +249,7 @@ class DiffMerger:
 
     @retry_db_transaction(name="bulk_merge_ownership_edges")
     async def _bulk_merge_ownership_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
-        query = await BulkMergeOwnershipEdgesQuery.init(
-            db=self.db,
+        query = BulkMergeOwnershipEdgesQuery(
             branch=self.source_branch,
             at=at,
             target_branch=self.destination_branch,

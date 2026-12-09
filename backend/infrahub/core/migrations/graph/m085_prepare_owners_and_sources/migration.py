@@ -39,7 +39,7 @@ class Migration085(ArbitraryMigration):
             await self._hide_replaced_branch_attribute_owners(migration_input=migration_input)
             nb_closed = await self._close_repository_owner_edges(migration_input=migration_input)
             # before any owner write, so that two writes at the same time cannot each create one
-            query = await NoOwnerVertexCreateQuery.init(db=migration_input.db)
+            query = NoOwnerVertexCreateQuery()
             await query.execute(db=migration_input.db)
             nb_closed += await self._close_link_owner_edges(migration_input=migration_input)
         # reported through the result so the runner prints it against this migration
@@ -51,14 +51,14 @@ class Migration085(ArbitraryMigration):
     async def _hide_replaced_branch_attribute_owners(migration_input: MigrationInput) -> None:
         db = migration_input.db
         for query_class in (HideReplacedBranchAttributeOwnersQuery, HideReplacedBranchAttributeSourcesQuery):
-            query = await query_class.init(db=db, at=migration_input.at, user_id=migration_input.user_id)
+            query = query_class(at=migration_input.at, user_id=migration_input.user_id)
             await query.execute(db=db)
 
     @staticmethod
     async def _close_repository_owner_edges(migration_input: MigrationInput) -> int:
         db = migration_input.db
         # The close ends these owners, so the operator keeps their list from the log.
-        report_query = await RepositoryOwnersReportQuery.init(db=db)
+        report_query = RepositoryOwnersReportQuery()
         await report_query.execute(db=db)
         rows = report_query.get_rows()
         migration_input.console.log(
@@ -69,9 +69,7 @@ class Migration085(ArbitraryMigration):
                 f"  {row.node_kind}.{row.attribute_name}, repository {row.repository_id} ({row.repository_kind}),"
                 f" branch {row.branch}: {row.nb_attributes}"
             )
-        close_query = await CloseRepositoryOwnerEdgesQuery.init(
-            db=db, at=migration_input.at, user_id=migration_input.user_id
-        )
+        close_query = CloseRepositoryOwnerEdgesQuery(at=migration_input.at, user_id=migration_input.user_id)
         await close_query.execute(db=db)
         # The close commits in batches, so its counts are printed before a later query can fail.
         closed_edges = close_query.get_closed_edges()
@@ -81,14 +79,14 @@ class Migration085(ArbitraryMigration):
             migration_input.console.log(f"  repository {repository_id} ({repository_kind}): {nb_edges}")
         # The hide queries read the `to` times that the close sets.
         for query_class in (HideRepositoryOwnersOnBranchesQuery, HideGlobalRepositoryOwnersQuery):
-            query = await query_class.init(db=db, at=migration_input.at, user_id=migration_input.user_id)
+            query = query_class(at=migration_input.at, user_id=migration_input.user_id)
             await query.execute(db=db)
         return nb_closed
 
     @staticmethod
     async def _close_link_owner_edges(migration_input: MigrationInput) -> int:
         db = migration_input.db
-        close_query = await CloseLinkOwnerEdgesQuery.init(db=db, at=migration_input.at, user_id=migration_input.user_id)
+        close_query = CloseLinkOwnerEdgesQuery(at=migration_input.at, user_id=migration_input.user_id)
         await close_query.execute(db=db)
         # The close commits in batches, so its counts are printed before a later query can fail.
         closed_edges = close_query.get_closed_edges()
@@ -98,6 +96,6 @@ class Migration085(ArbitraryMigration):
             migration_input.console.log(f"  relationship {identifier}, branch {branch}: {nb_edges}")
         # The hide queries read the `to` times that the close sets.
         for query_class in (HideLinkOwnersOnBranchesQuery, HideGlobalLinkOwnersQuery):
-            query = await query_class.init(db=db, at=migration_input.at, user_id=migration_input.user_id)
+            query = query_class(at=migration_input.at, user_id=migration_input.user_id)
             await query.execute(db=db)
         return nb_closed

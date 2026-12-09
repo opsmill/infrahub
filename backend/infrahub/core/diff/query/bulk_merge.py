@@ -1101,8 +1101,6 @@ class BulkMergeOwnershipEdgesQuery(Query):
         self.source_branch_name = self.branch.name
         self.excluded_node_uuids = excluded_node_uuids
         self.excluded_owner_holders = excluded_owner_holders
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         self.params = {
             "at": self.at.to_string(),
             "branch_level": self.target_branch.hierarchy_level,

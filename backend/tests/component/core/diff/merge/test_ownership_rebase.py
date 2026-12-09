@@ -99,7 +99,7 @@ async def test_rebase_keeps_the_no_owner_vertex_when_the_branch_closed_its_only_
     db: InfrahubDatabase, default_branch: Branch, dataset: OwnerDataset
 ) -> None:
     tenant_id = dataset.ids["tenant-a"]
-    await (await NoOwnerVertexCreateQuery.init(db=db)).execute(db=db)
+    await NoOwnerVertexCreateQuery().execute(db=db)
     branch = await create_branch(db=db, branch_name="no-owner-closed")
     await set_owners(db=db, branch=branch, node_id=tenant_id, owner_ids=())
     await set_owners(db=db, branch=branch, node_id=tenant_id, owner_ids=dataset.owners(("security",)))
@@ -112,7 +112,7 @@ async def test_rebase_keeps_the_no_owner_vertex_when_the_branch_closed_its_only_
 async def test_branch_delete_keeps_the_no_owner_vertex_when_the_branch_held_its_only_edge(
     db: InfrahubDatabase, default_branch: Branch, dataset: OwnerDataset
 ) -> None:
-    await (await NoOwnerVertexCreateQuery.init(db=db)).execute(db=db)
+    await NoOwnerVertexCreateQuery().execute(db=db)
     branch = await create_branch(db=db, branch_name="no-owner-deleted")
     await set_owners(db=db, branch=branch, node_id=dataset.ids["tenant-a"], owner_ids=())
 

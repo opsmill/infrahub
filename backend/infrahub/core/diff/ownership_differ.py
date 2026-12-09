@@ -146,8 +146,7 @@ class OwnershipDiffer:
         changes: FieldNames = {}
         # The query groups its rows by node, so two batches never give the same holder.
         for node_batch in node_batches:
-            query = await DiffOwnerHoldersQuery.init(
-                db=self.db,
+            query = DiffOwnerHoldersQuery(
                 branch=branch,
                 from_time=from_time,
                 to_time=to_time,

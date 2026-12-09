@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from infrahub import config
 from infrahub.core.branch.enums import TERMINAL_BRANCH_STATUSES
@@ -8,9 +8,6 @@ from infrahub.core.constants import GLOBAL_BRANCH_NAME, InfrahubKind
 from infrahub.core.constants.database import DatabaseEdgeType
 from infrahub.core.ownership.report import OPEN_ATTRIBUTE_EDGE_FILTER
 from infrahub.core.query import Query, QueryType
-
-if TYPE_CHECKING:
-    from infrahub.database import InfrahubDatabase
 
 
 class HideReplacedBranchAttributeOwnersQuery(Query):
@@ -39,7 +36,8 @@ class HideReplacedBranchAttributeOwnersQuery(Query):
     edge_type = DatabaseEdgeType.HAS_OWNER.value
     excluded_labels: tuple[str, ...] = (InfrahubKind.GENERICREPOSITORY,)
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
         # A merged branch or a branch that is being deleted is not read again.
@@ -95,7 +93,8 @@ class CloseRepositoryOwnerEdgesQuery(Query):
     insert_return = False
     insert_limit = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["at"] = self.at.to_string()
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
@@ -141,7 +140,8 @@ class HideRepositoryOwnersOnBranchesQuery(Query):
     insert_return = False
     insert_limit = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["at"] = self.at.to_string()
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
@@ -182,7 +182,8 @@ class HideGlobalRepositoryOwnersQuery(Query):
     insert_return = False
     insert_limit = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["at"] = self.at.to_string()
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
@@ -220,7 +221,8 @@ class CloseLinkOwnerEdgesQuery(Query):
     insert_return = False
     insert_limit = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["at"] = self.at.to_string()
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
@@ -262,7 +264,8 @@ class HideLinkOwnersOnBranchesQuery(Query):
     insert_return = False
     insert_limit = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["at"] = self.at.to_string()
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit
@@ -302,7 +305,8 @@ class HideGlobalLinkOwnersQuery(Query):
     insert_return = False
     insert_limit = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["at"] = self.at.to_string()
         self.params["user_id"] = self.user_id
         self.params["batch_size"] = config.SETTINGS.database.query_size_limit

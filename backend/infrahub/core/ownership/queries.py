@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema import MainSchemaTypes, RelationshipSchema
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.timestamp import Timestamp
-    from infrahub.database import InfrahubDatabase
 
 
 def parent_relationship(schema: MainSchemaTypes) -> RelationshipSchema | None:
@@ -211,8 +210,6 @@ class NodeOwnerStateReadQuery(Query):
         self.attributes = attributes
         self.lineage = lineage
         super().__init__(**kwargs)
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         attached_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="attached")
         self.params.update(branch_params)
@@ -440,122 +437,6 @@ class OwnerStateWriteQuery(Query):
         self.template_id = template_id
         self.keep_deleted_owners = keep_deleted_owners
         super().__init__(**kwargs)
-
-    @property
-    def _holder_is_attribute(self) -> bool:
-        return self.holder.attribute is not None and self.holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
-
-    @property
-    def _set_edge(self) -> str:
-        """Return the type of the edge from the node to the `LineageSet` of the holder."""
-        return "HAS_TARGET_LINEAGE_SET" if self.holder.kind == HolderKind.TARGET_SET else "HAS_LINEAGE_SET"
-
-    def _holders_query(self, branch_filter: str) -> str:
-        """Return the Cypher that binds `h` to each holder of the node `n` that the query writes."""
-        if self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
-            return "WITH n, n AS h"
-        if self._holder_is_attribute:
-            self.params["attribute"] = self.holder.attribute
-            stamp, stamp_params = stamp_vertex_metadata(variable="h", at=self.at, operation_ats=self.operation_ats)
-            self.params.update(stamp_params)
-            return """
-CALL (n) {
-    MATCH (n)-[r:HAS_ATTRIBUTE]->(a:Attribute {name: $attribute})
-    WHERE %(branch_filter)s
-    WITH a, r
-    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    WITH a, head(collect(r)) AS latest
-    WHERE latest.status = "active"
-    RETURN a AS h
-    LIMIT 1
-}
-CALL (h) {
-    WITH h
-    WHERE $branch_level = 1
-    %(stamp)s
-}
-""" % {"branch_filter": branch_filter, "stamp": stamp}
-        key = {
-            "attribute": self.holder.attribute,
-            "identifier": self.holder.identifier,
-            "direction": self.holder.direction,
-        }
-        self.params["set_key"] = {name: value for name, value in key.items() if value is not None}
-        # The set is looked for on all branches and on each vertex of the UUID, so that the node keeps one set after
-        # the merges, also when a kind migration on one branch gives the node a new vertex.
-        return """
-CALL (n) {
-    OPTIONAL MATCH (:Node {uuid: n.uuid})-[:%(set_edge)s]->(s:LineageSet)
-    WHERE %(same_key)s
-    RETURN s
-    ORDER BY elementId(s)
-    LIMIT 1
-}
-CALL (s) {
-    WITH s
-    WHERE s IS NULL AND $has_state
-    CREATE (created:LineageSet)
-    SET created = $set_key
-    RETURN created AS h
-    UNION
-    WITH s
-    WHERE s IS NOT NULL OR NOT $has_state
-    RETURN s AS h
-}
-CALL (n, h) {
-    WITH n, h
-    WHERE h IS NOT NULL AND $has_state
-    OPTIONAL MATCH (n)-[r:%(set_edge)s]->(h)
-    WHERE %(branch_filter)s
-    WITH n, h, r
-    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
-    LIMIT 1
-    WITH n, h, r
-    WHERE r IS NULL OR r.status <> "active"
-    CREATE (n)-[:%(set_edge)s {
-        branch: $branch, branch_level: $branch_level, status: "active", from: $at, from_user_id: $user_id
-    }]->(h)
-}
-""" % {
-            "branch_filter": branch_filter,
-            "set_edge": self._set_edge,
-            "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
-        }
-
-    def _later_edges_query(self) -> str:
-        """Return the Cypher condition that refuses the write when the holder has an edge with a later time.
-
-        It reads only, so that a refused write changes nothing, and comes before the holder query that writes.
-        """
-        if self.closes_later_edges:
-            return ""
-        if self._holder_is_attribute:
-            holder = "(n)-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})"
-            condition = ""
-        elif self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
-            holder = "(n)"
-            condition = ""
-        else:
-            holder = f"(:Node {{uuid: n.uuid}})-[:{self._set_edge}]->(s:LineageSet)"
-            condition = f"AND {lineage_set_key_filter(vertex='s', key='set_key')}"
-        return """AND NOT EXISTS {
-    // A write with a later time can commit before this write reads the holder
-    MATCH %(holder)s-[later_edge:%(edge_types)s]->()
-    WHERE later_edge.branch IN $later_branches AND later_edge.from > $at %(condition)s
-}""" % {"holder": holder, "edge_types": self.closed_edge_types, "condition": condition}
-
-    def _close_later_edges_query(self) -> str:
-        """Return the Cypher that closes the open edges of the write branch that a write with a later time stored."""
-        if not self.closes_later_edges:
-            return ""
-        return """CALL (n, h) {
-    WITH n, h, %(close_branch)s AS w
-    MATCH (h)-[r:%(edge_types)s]->(peer)
-    WHERE r.branch = w.name AND r.status = "active" AND r.to IS NULL AND r.from > $at %(edge_condition)s
-    SET r.to = $at, r.to_user_id = $user_id
-}""" % {"close_branch": self.close_branch, "edge_types": self.closed_edge_types, "edge_condition": self.edge_condition}
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         self.params.update(branch_params)
         inherited_filter, _ = self.branch.get_query_filter_path(at=self.at, variable_name="inherited")
@@ -694,6 +575,120 @@ CALL (h) {
         self.add_to_query(query)
         self.return_labels = ["n.uuid AS node_id"]
 
+    @property
+    def _holder_is_attribute(self) -> bool:
+        return self.holder.attribute is not None and self.holder.kind in {HolderKind.ATTRIBUTE, HolderKind.SOURCES}
+
+    @property
+    def _set_edge(self) -> str:
+        """Return the type of the edge from the node to the `LineageSet` of the holder."""
+        return "HAS_TARGET_LINEAGE_SET" if self.holder.kind == HolderKind.TARGET_SET else "HAS_LINEAGE_SET"
+
+    def _holders_query(self, branch_filter: str) -> str:
+        """Return the Cypher that binds `h` to each holder of the node `n` that the query writes."""
+        if self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
+            return "WITH n, n AS h"
+        if self._holder_is_attribute:
+            self.params["attribute"] = self.holder.attribute
+            stamp, stamp_params = stamp_vertex_metadata(variable="h", at=self.at, operation_ats=self.operation_ats)
+            self.params.update(stamp_params)
+            return """
+CALL (n) {
+    MATCH (n)-[r:HAS_ATTRIBUTE]->(a:Attribute {name: $attribute})
+    WHERE %(branch_filter)s
+    WITH a, r
+    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+    WITH a, head(collect(r)) AS latest
+    WHERE latest.status = "active"
+    RETURN a AS h
+    LIMIT 1
+}
+CALL (h) {
+    WITH h
+    WHERE $branch_level = 1
+    %(stamp)s
+}
+""" % {"branch_filter": branch_filter, "stamp": stamp}
+        key = {
+            "attribute": self.holder.attribute,
+            "identifier": self.holder.identifier,
+            "direction": self.holder.direction,
+        }
+        self.params["set_key"] = {name: value for name, value in key.items() if value is not None}
+        # The set is looked for on all branches and on each vertex of the UUID, so that the node keeps one set after
+        # the merges, also when a kind migration on one branch gives the node a new vertex.
+        return """
+CALL (n) {
+    OPTIONAL MATCH (:Node {uuid: n.uuid})-[:%(set_edge)s]->(s:LineageSet)
+    WHERE %(same_key)s
+    RETURN s
+    ORDER BY elementId(s)
+    LIMIT 1
+}
+CALL (s) {
+    WITH s
+    WHERE s IS NULL AND $has_state
+    CREATE (created:LineageSet)
+    SET created = $set_key
+    RETURN created AS h
+    UNION
+    WITH s
+    WHERE s IS NOT NULL OR NOT $has_state
+    RETURN s AS h
+}
+CALL (n, h) {
+    WITH n, h
+    WHERE h IS NOT NULL AND $has_state
+    OPTIONAL MATCH (n)-[r:%(set_edge)s]->(h)
+    WHERE %(branch_filter)s
+    WITH n, h, r
+    ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
+    LIMIT 1
+    WITH n, h, r
+    WHERE r IS NULL OR r.status <> "active"
+    CREATE (n)-[:%(set_edge)s {
+        branch: $branch, branch_level: $branch_level, status: "active", from: $at, from_user_id: $user_id
+    }]->(h)
+}
+""" % {
+            "branch_filter": branch_filter,
+            "set_edge": self._set_edge,
+            "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
+        }
+
+    def _later_edges_query(self) -> str:
+        """Return the Cypher condition that refuses the write when the holder has an edge with a later time.
+
+        It reads only, so that a refused write changes nothing, and comes before the holder query that writes.
+        """
+        if self.closes_later_edges:
+            return ""
+        if self._holder_is_attribute:
+            holder = "(n)-[:HAS_ATTRIBUTE]->(:Attribute {name: $attribute})"
+            condition = ""
+        elif self.holder in {NODE_HOLDER, NODE_SOURCES_HOLDER}:
+            holder = "(n)"
+            condition = ""
+        else:
+            holder = f"(:Node {{uuid: n.uuid}})-[:{self._set_edge}]->(s:LineageSet)"
+            condition = f"AND {lineage_set_key_filter(vertex='s', key='set_key')}"
+        return """AND NOT EXISTS {
+    // A write with a later time can commit before this write reads the holder
+    MATCH %(holder)s-[later_edge:%(edge_types)s]->()
+    WHERE later_edge.branch IN $later_branches AND later_edge.from > $at %(condition)s
+}""" % {"holder": holder, "edge_types": self.closed_edge_types, "condition": condition}
+
+    def _close_later_edges_query(self) -> str:
+        """Return the Cypher that closes the open edges of the write branch that a write with a later time stored."""
+        if not self.closes_later_edges:
+            return ""
+        return """CALL (n, h) {
+    WITH n, h, %(close_branch)s AS w
+    MATCH (h)-[r:%(edge_types)s]->(peer)
+    WHERE r.branch = w.name AND r.status = "active" AND r.to IS NULL AND r.from > $at %(edge_condition)s
+    SET r.to = $at, r.to_user_id = $user_id
+}""" % {"close_branch": self.close_branch, "edge_types": self.closed_edge_types, "edge_condition": self.edge_condition}
+
 
 class NoOwnerVertexCreateQuery(Query):
     """Create the one vertex that every "no owner" edge ends at, when it does not exist."""
@@ -702,7 +697,8 @@ class NoOwnerVertexCreateQuery(Query):
     type = QueryType.WRITE
     insert_return = False
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["no_owner_uuid"] = NO_OWNER_VERTEX_UUID
         self.add_to_query("MERGE (:NoOwner {uuid: $no_owner_uuid})")
 
@@ -731,13 +727,13 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
     close_branch = """CASE WHEN h:Attribute AND h.branch_support <> "agnostic" THEN $attribute_branch
     ELSE {name: $branch, level: $branch_level, is_global: $write_is_global} END"""
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["attribute_branch"] = {
             "name": self.branch.name,
             "level": self.branch.hierarchy_level,
             "is_global": self.branch.is_global,
         }
-        await super().query_init(db=db, **kwargs)
 
     def _holders_query(self, branch_filter: str) -> str:  # noqa: ARG002
         # Most nodes have no owner, so this check skips their holders.
@@ -767,8 +763,6 @@ class NodeLabelsReadQuery(Query):
     def __init__(self, node_ids: list[str], **kwargs: Any) -> None:
         self.node_ids = node_ids
         super().__init__(**kwargs)
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         self.params.update(branch_params)
         self.params["node_ids"] = self.node_ids

@@ -186,7 +186,7 @@ MERGE (branch_a:Branch {name: "branch_a", branched_from: "2025-01-03T00:00:00"})
         """
         await db.execute_query(query=root_and_branch_query)
         # A real database holds the vertex that every "no owner" edge ends at, and the graph check requires it.
-        no_owner_query = await NoOwnerVertexCreateQuery.init(db=db)
+        no_owner_query = NoOwnerVertexCreateQuery()
         await no_owner_query.execute(db=db)
 
         # Create Boolean vertices for IS_VISIBLE and IS_PROTECTED edges

@@ -74,8 +74,7 @@ class OwnershipRepository:
             self._parent_by_kind = parent_relationships_by_kind(
                 schema_branch=self.db.schema.get_schema_branch(name=self.branch.name)
             )
-        query = await NodeOwnerStateReadQuery.init(
-            db=self.db,
+        query = NodeOwnerStateReadQuery(
             branch=self.branch,
             at=self.at,
             node_ids=node_ids,
@@ -127,8 +126,7 @@ class OwnershipRepository:
 
         """
         query_class = NodeSourcesWriteQuery if holder.kind == HolderKind.SOURCES else OwnerStateWriteQuery
-        query = await query_class.init(
-            db=self.db,
+        query = query_class(
             branch=self.branch,
             at=at,
             user_id=user_id,
@@ -161,8 +159,7 @@ class OwnershipRepository:
         The owner edges include the owners that the node gives to its nodes. A node that is not active keeps its
         edges.
         """
-        query = await NodeOwnerEdgesCloseQuery.init(
-            db=self.db,
+        query = NodeOwnerEdgesCloseQuery(
             branch=self.branch,
             at=at,
             user_id=user_id,
@@ -177,6 +174,6 @@ class OwnershipRepository:
         """Return the labels of each node that is active at the read time."""
         if not node_ids:
             return {}
-        query = await NodeLabelsReadQuery.init(db=self.db, branch=self.branch, at=self.at, node_ids=node_ids)
+        query = NodeLabelsReadQuery(branch=self.branch, at=self.at, node_ids=node_ids)
         await query.execute(db=self.db)
         return query.get_labels()

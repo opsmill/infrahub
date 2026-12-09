@@ -183,7 +183,7 @@ async def test_repository_that_the_branch_replaced_gets_no_deleted_edge(
     branch = await create_branch(db=db, branch_name="branch1")
     await _add_owner_edge(db=db, branch=branch, node_id=car.id, owner_id=branch_owner.id)
 
-    query = await HideReplacedBranchAttributeOwnersQuery.init(db=db)
+    query = HideReplacedBranchAttributeOwnersQuery()
     await query.execute(db=db)
 
     assert await _deleted_edges(db=db) == []

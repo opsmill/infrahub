@@ -12,7 +12,6 @@ from infrahub.core.timestamp import Timestamp
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from infrahub.database import InfrahubDatabase
 
 OWNER_STATE_EDGE_TYPES = (DatabaseEdgeType.HAS_OWNER,)
 
@@ -85,8 +84,6 @@ class DiffOwnerHoldersQuery(Query):
         self.node_uuids = node_uuids
         self.node_kinds = node_kinds
         super().__init__(**kwargs)
-
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
         link_filter, link_params = self.branch.get_query_filter_path(at=self.to_time, variable_name="link")
         self.params.update(link_params)
         self.params.update(
@@ -143,14 +140,13 @@ WITH n, holder_kind, holder,
     CASE WHEN r.to IS NOT NULL AND $from_time <= r.to < $to_time THEN r.to ELSE r.from END AS changed_at
 WHERE (holder:Attribute OR n.branch_support = "aware")
 AND ($node_kinds IS NULL OR n.kind IN $node_kinds)
-RETURN n.uuid AS node_uuid, n.kind AS node_kind, %(id_func)s(n) AS node_db_id, holder_kind,
+RETURN n.uuid AS node_uuid, n.kind AS node_kind, elementId(n) AS node_db_id, holder_kind,
     CASE WHEN holder:Attribute THEN holder.name ELSE holder.attribute END AS attribute_name,
     holder.identifier AS identifier, holder.direction AS direction,
     coalesce(holder.uuid, n.uuid) AS holder_uuid, max(changed_at) AS changed_at
         """ % {
             "patterns": "\n    UNION ALL".join(patterns),
             "link_filter": link_filter,
-            "id_func": db.get_id_function_name(),
         }
         self.add_to_query(query)
         self.return_labels = [

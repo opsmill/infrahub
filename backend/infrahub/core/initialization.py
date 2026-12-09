@@ -237,7 +237,7 @@ async def create_root_node(db: InfrahubDatabase) -> Root:
 
 async def create_no_owner_vertex(db: InfrahubDatabase) -> None:
     # Every "no owner" write ends at this vertex, so it must exist before two writes can each create one.
-    query = await NoOwnerVertexCreateQuery.init(db=db)
+    query = NoOwnerVertexCreateQuery()
     await query.execute(db=db)
 
 

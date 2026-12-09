@@ -71,7 +71,8 @@ class RepositoryOwnersReportQuery(Query):
     name = "ownership_report_repository_owners"
     type = QueryType.READ
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         query = """
 MATCH (repository:%(repository_label)s)<-[r:HAS_OWNER]-(attribute:Attribute)<-[ha:HAS_ATTRIBUTE]-(node:Node)
 WHERE %(open_edge)s AND %(open_attribute_edge)s
@@ -114,7 +115,8 @@ class OtherOwnersReportQuery(Query):
     name = "ownership_report_other_owners"
     type = QueryType.READ
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         self.params["excluded_labels"] = sorted(OWNER_KINDS | {InfrahubKind.GENERICREPOSITORY})
         query = """
 MATCH (owner:Node)<-[r:HAS_OWNER]-(attribute:Attribute)<-[ha:HAS_ATTRIBUTE]-(node:Node)
@@ -150,7 +152,8 @@ class LinkOwnersReportQuery(Query):
     name = "ownership_report_link_owners"
     type = QueryType.READ
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         query = """
 MATCH (link:Relationship)-[r:HAS_OWNER]->(owner:Node)
 WHERE %(open_edge)s
@@ -190,7 +193,8 @@ class ProtectedValuesReportQuery(Query):
     name = "ownership_report_protected_values"
     type = QueryType.READ
 
-    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
         query = """
 MATCH (:Boolean {value: true})<-[r:IS_PROTECTED]-(attribute:Attribute)<-[ha:HAS_ATTRIBUTE]-(node:Node)
 WHERE %(open_edge)s AND %(open_attribute_edge)s
@@ -221,13 +225,13 @@ async def build_ownership_report(db: InfrahubDatabase) -> OwnershipReport:
 
     The report covers every branch.
     """
-    repository_owners = await RepositoryOwnersReportQuery.init(db=db)
+    repository_owners = RepositoryOwnersReportQuery()
     await repository_owners.execute(db=db)
-    other_owners = await OtherOwnersReportQuery.init(db=db)
+    other_owners = OtherOwnersReportQuery()
     await other_owners.execute(db=db)
-    link_owners = await LinkOwnersReportQuery.init(db=db)
+    link_owners = LinkOwnersReportQuery()
     await link_owners.execute(db=db)
-    protected_values = await ProtectedValuesReportQuery.init(db=db)
+    protected_values = ProtectedValuesReportQuery()
     await protected_values.execute(db=db)
     return OwnershipReport(
         repository_owners=repository_owners.get_rows(),
