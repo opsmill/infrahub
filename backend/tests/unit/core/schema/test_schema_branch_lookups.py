@@ -6,12 +6,15 @@ from dataclasses import dataclass
 import pytest
 
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.enums import SchemaOperationSection
 from tests.helpers.schema.car import CAR
 from tests.helpers.schema.device import INTERFACE
 
 CAR_ID = "car-id"
 INTERFACE_ID = "interface-id"
 INHERITING_KINDS = ["TestingPhysicalInterface", "TestingVirtualInterface"]
+ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
+RELATIONSHIPS = SchemaOperationSection.RELATIONSHIPS
 
 
 def _schema_branch() -> SchemaBranch:
@@ -24,6 +27,56 @@ def _schema_branch() -> SchemaBranch:
     branch.set(name=car.kind, schema=car)
     branch.set(name=interface.kind, schema=interface)
     return branch
+
+
+@dataclass(frozen=True, kw_only=True)
+class HasNodeOrGenericCase:
+    name: str
+    kind: str
+    section: SchemaOperationSection | None = None
+    field_name: str | None = None
+    expected: bool
+
+
+HAS_NODE_OR_GENERIC_CASES = [
+    HasNodeOrGenericCase(name="node", kind="TestingCar", expected=True),
+    HasNodeOrGenericCase(name="generic", kind="TestingInterface", expected=True),
+    HasNodeOrGenericCase(name="missing_kind", kind="TestingMissing", expected=False),
+    HasNodeOrGenericCase(name="attribute", kind="TestingCar", section=ATTRIBUTES, field_name="color", expected=True),
+    HasNodeOrGenericCase(
+        name="relationship", kind="TestingCar", section=RELATIONSHIPS, field_name="owner", expected=True
+    ),
+    HasNodeOrGenericCase(
+        name="relationship_name_in_the_attributes",
+        kind="TestingCar",
+        section=ATTRIBUTES,
+        field_name="owner",
+        expected=False,
+    ),
+    HasNodeOrGenericCase(
+        name="attribute_of_a_missing_kind",
+        kind="TestingMissing",
+        section=ATTRIBUTES,
+        field_name="color",
+        expected=False,
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in HAS_NODE_OR_GENERIC_CASES])
+def test_has_node_or_generic(case: HasNodeOrGenericCase) -> None:
+    assert (
+        _schema_branch().has_node_or_generic(name=case.kind, section=case.section, field_name=case.field_name)
+        is case.expected
+    )
+
+
+def test_has_node_or_generic_is_false_for_a_profile() -> None:
+    branch = _schema_branch()
+    branch.manage_profile_schemas()
+
+    assert branch.has(name="ProfileTestingCar")
+    assert not branch.has_node_or_generic(name="ProfileTestingCar")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -74,3 +127,67 @@ KINDS_INHERITING_CASES = [
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in KINDS_INHERITING_CASES])
 def test_get_kinds_inheriting(case: KindsInheritingCase) -> None:
     assert _schema_branch().get_kinds_inheriting(name=case.kind) == case.expected
+
+
+def test_get_node_or_generic_definition_of_a_kind() -> None:
+    definition = _schema_branch().get_node_or_generic_definition(name="TestingCar")
+
+    assert definition["id"] == CAR_ID
+    attributes = definition[ATTRIBUTES.value]
+    assert isinstance(attributes, list)
+    assert [attribute["name"] for attribute in attributes if isinstance(attribute, dict)] == [
+        "name",
+        "description",
+        "color",
+    ]
+
+
+def test_get_node_or_generic_definition_gives_an_attribute_the_parameters_of_its_kind() -> None:
+    branch = _schema_branch()
+    car = branch.get(name="TestingCar")
+    color = car.get_attribute(name="color")
+    color.kind = "Number"
+    branch.set(name=car.kind, schema=car)
+
+    definition = branch.get_node_or_generic_definition(name="TestingCar")
+
+    attributes = definition[ATTRIBUTES.value]
+    assert isinstance(attributes, list)
+    [color_definition] = [
+        attribute for attribute in attributes if isinstance(attribute, dict) and attribute["name"] == "color"
+    ]
+    assert color_definition["parameters"] == {
+        "id": None,
+        "state": "present",
+        "min_value": None,
+        "max_value": None,
+        "excluded_values": None,
+    }
+
+
+@dataclass(frozen=True, kw_only=True)
+class FieldDefinitionCase:
+    name: str
+    section: SchemaOperationSection
+    field_name: str
+    expected_name: str | None
+
+
+FIELD_DEFINITION_CASES = [
+    FieldDefinitionCase(name="attribute", section=ATTRIBUTES, field_name="color", expected_name="color"),
+    FieldDefinitionCase(name="relationship", section=RELATIONSHIPS, field_name="owner", expected_name="owner"),
+    FieldDefinitionCase(name="missing_attribute", section=ATTRIBUTES, field_name="missing", expected_name=None),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in FIELD_DEFINITION_CASES])
+def test_get_node_or_generic_definition_of_a_field(case: FieldDefinitionCase) -> None:
+    definition = _schema_branch().get_node_or_generic_definition(
+        name="TestingCar", section=case.section, field_name=case.field_name
+    )
+
+    assert definition.get("name") == case.expected_name
+
+
+def test_get_node_or_generic_definition_of_a_missing_kind_is_empty() -> None:
+    assert _schema_branch().get_node_or_generic_definition(name="TestingMissing") == {}

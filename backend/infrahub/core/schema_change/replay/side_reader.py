@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
     from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineage, SchemaNameLineageBuilder
     from infrahub.core.schema_change.replay.planner import StoredSchemaChange
-    from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
 
 DIRECTION_SIDES: dict[SchemaChangeStepDirection, tuple[ConflictSide, ConflictSide]] = {
     SchemaChangeStepDirection.DEFAULT_ON_BRANCH: (ConflictSide.DEFAULT_BRANCH, ConflictSide.BRANCH),
@@ -38,9 +37,8 @@ class _ElementName(NamedTuple):
 class SchemaReplaySideReader:
     """Reads the schema changes of one side, the kind and the element that each operation acts on, and what both sides renamed."""
 
-    def __init__(self, lineage_builder: SchemaNameLineageBuilder, schema_reader: ReplaySchemaReader) -> None:
+    def __init__(self, lineage_builder: SchemaNameLineageBuilder) -> None:
         self.lineage_builder = lineage_builder
-        self.schema_reader = schema_reader
 
     def read(
         self,
@@ -155,7 +153,7 @@ class SchemaReplaySideReader:
         if operation.kind in kinds_before:
             return kinds_before[operation.kind]
         origin = names_before.origin(current=SchemaElementKey(kind=operation.kind, section=None, name=None))
-        if origin is not None and self.schema_reader.holds_kind(schema=base_schema, kind=origin.kind):
+        if origin is not None and base_schema.has_node_or_generic(name=origin.kind):
             return origin
         return added_kinds.get(operation.kind)
 
@@ -183,7 +181,9 @@ class SchemaReplaySideReader:
             origin = names_before.origin(
                 current=SchemaElementKey(kind=operation.kind, section=operation.section, name=operation.element_name)
             )
-            if origin is not None and self.schema_reader.holds(schema=base_schema, key=origin):
+            if origin is not None and base_schema.has_node_or_generic(
+                name=origin.kind, section=origin.section, field_name=origin.name
+            ):
                 return origin
         return added_elements.get(element_name)
 

@@ -110,6 +110,21 @@ class Replay:
             for operation in self.operations
         )
 
+    def is_named_by_target(self, *, key: SchemaElementKey, change_index: int) -> bool:
+        """Return whether the target side holds this kind or element under a name that it gave after the schema that both sides started from.
+
+        The target side gave the name when it added the kind or the element, or renamed an element to that name. A
+        renamed element counts while the source side still holds it after its schema change at `change_index`.
+        """
+        if not self.target_schema.has_node_or_generic(name=key.kind, section=key.section, field_name=key.name):
+            return False
+        origin = self.target_lineage.origin(current=key)
+        if origin is None:
+            return True
+        if key.name is None or origin.name == key.name:
+            return False
+        return self.own_names[change_index].after.current(origin=origin) is not None
+
     def renamed_kind_inheriting(self, *, generic: SchemaElementKey) -> tuple[SchemaElementKey, SchemaElementKey] | None:
         """Return the first kind, by its first name, that the target side renamed and that inherits from this generic there.
 

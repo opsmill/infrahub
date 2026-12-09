@@ -10,15 +10,13 @@ from infrahub.core.schema_change.replay.side_replay import AddedKey, Decisions
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
-    from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
     from infrahub.core.schema_change.replay.side_replay import Replay, SideOperation
 
 
 class TakenNameDecider(Decider):
     """Refuses each rename of an attribute or a relationship to a name that the target side gave another element of the kind."""
 
-    def __init__(self, schema_reader: ReplaySchemaReader, refusal_writer: ReplayRefusalWriter) -> None:
-        self.schema_reader = schema_reader
+    def __init__(self, refusal_writer: ReplayRefusalWriter) -> None:
         self.refusal_writer = refusal_writer
 
     def decide(self, *, replay: Replay, decided: Decisions) -> Decisions:
@@ -55,7 +53,7 @@ class TakenNameDecider(Decider):
         if kind_on_target is None:
             return None
         taken = SchemaElementKey(kind=kind_on_target.kind, section=operation.operation.section, name=new_name)
-        if not self.schema_reader.is_named_by_target(replay=replay, key=taken, change_index=operation.change_index):
+        if not replay.is_named_by_target(key=taken, change_index=operation.change_index):
             return None
         if replay.target_lineage.origin(current=taken) == operation.element:
             return None

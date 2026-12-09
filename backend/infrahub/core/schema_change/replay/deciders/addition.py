@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
     from infrahub.core.schema_change.operations import KindName
     from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
-    from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
     from infrahub.core.schema_change.replay.side_replay import Replay, SideOperation
     from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 
@@ -54,12 +53,10 @@ class AdditionDecider(Decider):
         self,
         candidate_builder: SchemaCandidateBuilder,
         target_namer: SchemaReplayTargetNamer,
-        schema_reader: ReplaySchemaReader,
         refusal_writer: ReplayRefusalWriter,
     ) -> None:
         self.candidate_builder = candidate_builder
         self.target_namer = target_namer
-        self.schema_reader = schema_reader
         self.refusal_writer = refusal_writer
 
     def decide(self, *, replay: Replay, decided: Decisions) -> Decisions:
@@ -76,9 +73,7 @@ class AdditionDecider(Decider):
             ):
                 continue
             first_name = self._name_on_target(replay=replay, addition=addition, renames=[])
-            if first_name is None or not self.schema_reader.is_named_by_target(
-                replay=replay, key=first_name, change_index=addition.change_index
-            ):
+            if first_name is None or not replay.is_named_by_target(key=first_name, change_index=addition.change_index):
                 continue
             later = [
                 operation
@@ -95,9 +90,7 @@ class AdditionDecider(Decider):
             if last_name is None:
                 continue
             last_kind_name = self._last_kind_name(renames=renames)
-            if renames and not self.schema_reader.is_named_by_target(
-                replay=replay, key=last_name, change_index=renames[-1].change_index
-            ):
+            if renames and not replay.is_named_by_target(key=last_name, change_index=renames[-1].change_index):
                 for operation in renames:
                     left_out[operation.place] = SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION
                 if last_kind_name is not None:
@@ -193,8 +186,12 @@ class AdditionDecider(Decider):
         except UNAPPLICABLE_OPERATIONS_ERRORS as exc:
             return self.refusal_writer.unapplicable_operations(error=exc)
         differing_properties = self._differing_properties(
-            definition=self.schema_reader.definition(schema=replay.target_schema, key=target),
-            other=self.schema_reader.definition(schema=candidate.schema, key=target),
+            definition=replay.target_schema.get_node_or_generic_definition(
+                name=target.kind, section=target.section, field_name=target.name
+            ),
+            other=candidate.schema.get_node_or_generic_definition(
+                name=target.kind, section=target.section, field_name=target.name
+            ),
         )
         if not differing_properties:
             return None

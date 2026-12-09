@@ -80,6 +80,8 @@ from infrahub.core.schema.derivation import (
 from infrahub.core.schema.derived_kinds import get_object_template_kind, get_profile_kind
 from infrahub.core.schema.path_rewrite_derivation import changed_fields_named_by, path_property_derivations
 from infrahub.core.schema.schema_element import SchemaElementType, StoredSchemaElement
+from infrahub.core.schema_change.enums import SchemaOperationSection
+from infrahub.core.schema_change.schema_elements import find_element
 from infrahub.core.validators import CONSTRAINT_VALIDATOR_MAP
 from infrahub.core.validators.schema_branch.display_label_validator import DisplayLabelValidator
 from infrahub.core.validators.schema_branch.hierarchical_nodes_restricted_words_validator import (
@@ -129,6 +131,8 @@ from .schema_branch_display import DisplayLabels
 from .schema_branch_hfid import HFIDs
 
 if TYPE_CHECKING:
+    from pydantic import JsonValue
+
     from infrahub.core.validators.schema_branch.interface import SchemaBranchValidator
 
 log = get_logger()
@@ -717,6 +721,16 @@ class SchemaBranch:
         except SchemaNotFoundError:
             return False
 
+    def has_node_or_generic(
+        self, name: str, section: SchemaOperationSection | None = None, field_name: str | None = None
+    ) -> bool:
+        """Return whether the schema holds this node or generic, and its attribute or relationship when `section` and `field_name` are given."""
+        if name not in self.nodes and name not in self.generics:
+            return False
+        if section is None or field_name is None:
+            return True
+        return find_element(node=self.get(name=name, duplicate=False), section=section, name=field_name) is not None
+
     def get_node_or_generic_by_id_or_none(self, id: str, duplicate: bool = True) -> NodeSchema | GenericSchema | None:
         """Return the node or the generic that has this ID, or `None` when the schema holds none."""
         for name in [*self.node_names, *self.generic_names]:
@@ -730,6 +744,32 @@ class SchemaBranch:
         if name not in self.generics:
             return []
         return list(self.get_generic(name=name, duplicate=False).used_by)
+
+    def get_node_or_generic_definition(
+        self, name: str, section: SchemaOperationSection | None = None, field_name: str | None = None
+    ) -> dict[str, JsonValue]:
+        """Return the processed definition of a node or a generic, or of its attribute or relationship, empty when the schema does not hold it.
+
+        Each attribute in the definition of a kind has the parameters of its own kind, as a schema read from the
+        database holds them: a schema in memory keeps the parameters of the first kind of an attribute whose kind was
+        changed.
+        """
+        if not self.has_node_or_generic(name=name):
+            return {}
+        node = self.get(name=name, duplicate=False)
+        if section is None or field_name is None:
+            definition: dict[str, JsonValue] = node.model_dump(mode="json")
+            definition[SchemaOperationSection.ATTRIBUTES.value] = [
+                get_attribute_schema_class_for_kind(kind=attribute.kind)
+                .model_validate(attribute.model_dump())
+                .model_dump(mode="json")
+                for attribute in node.attributes
+            ]
+            return definition
+        element = find_element(node=node, section=section, name=field_name)
+        if element is None:
+            return {}
+        return element.model_dump(mode="json")
 
     def get_dependent_kinds(self, name: str) -> frozenset[str]:
         """Return the kinds whose vertices hold the data of a kind: the kind, the kinds that inherit from it, and their profile and template kinds."""

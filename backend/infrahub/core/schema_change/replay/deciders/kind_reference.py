@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
     from infrahub.core.schema_change.replay.side_replay import Replay
 
 INHERITED_KEY = "inherited"
@@ -49,9 +48,6 @@ class KindReferenceDecider(Decider):
     The side that renamed the kind moved the references that it held, so its schema changes leave such a value naming
     a kind that the schema no longer has.
     """
-
-    def __init__(self, schema_reader: ReplaySchemaReader) -> None:
-        self.schema_reader = schema_reader
 
     def decide(self, *, replay: Replay, decided: Decisions) -> Decisions:
         renamed_kinds = {
@@ -98,7 +94,7 @@ class KindReferenceDecider(Decider):
         references: list[_KindReference] = []
         for kind in sorted({*schema.nodes, *schema.generics}):
             holder = SchemaElementKey(kind=kind, section=None, name=None)
-            definition = self.schema_reader.definition(schema=schema, key=holder)
+            definition = schema.get_node_or_generic_definition(name=holder.kind)
             references.extend(
                 self._references_of(
                     holder=holder, definition=definition, property_names=KIND_PROPERTIES_REFERRING_TO_KINDS
@@ -145,5 +141,7 @@ class KindReferenceDecider(Decider):
         holder = replay.target_lineage.origin(current=reference.holder)
         if holder is None:
             return False
-        definition = self.schema_reader.definition(schema=replay.base_schema, key=holder)
+        definition = replay.base_schema.get_node_or_generic_definition(
+            name=holder.kind, section=holder.section, field_name=holder.name
+        )
         return origin.kind in self._kinds_named(value=definition.get(reference.property_name))

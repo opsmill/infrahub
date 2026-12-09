@@ -33,7 +33,6 @@ from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
 from infrahub.core.schema_change.replay.refusals import ReplayRefusalWriter
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
-from infrahub.core.schema_change.replay.schema_reader import ReplaySchemaReader
 from infrahub.core.schema_change.replay.side_reader import SchemaReplaySideReader
 from infrahub.core.schema_change.replay.step_builder import SchemaReplayStepBuilder
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
@@ -63,24 +62,22 @@ def build_schema_candidate_builder() -> SchemaCandidateBuilder:
 def build_schema_replay_planner() -> SchemaReplayPlanner:
     candidate_builder = build_schema_candidate_builder()
     target_namer = SchemaReplayTargetNamer(name_mover=SchemaOperationNameMover())
-    schema_reader = ReplaySchemaReader()
     refusal_writer = ReplayRefusalWriter()
     return SchemaReplayPlanner(
-        side_reader=SchemaReplaySideReader(lineage_builder=SchemaNameLineageBuilder(), schema_reader=schema_reader),
+        side_reader=SchemaReplaySideReader(lineage_builder=SchemaNameLineageBuilder()),
         # An earlier decider wins where two decide the same operation or schema change.
         deciders=[
             AdditionDecider(
                 candidate_builder=candidate_builder,
                 target_namer=target_namer,
-                schema_reader=schema_reader,
                 refusal_writer=refusal_writer,
             ),
             RemovalDecider(),
             RenameDecider(),
-            TakenNameDecider(schema_reader=schema_reader, refusal_writer=refusal_writer),
+            TakenNameDecider(refusal_writer=refusal_writer),
             ConflictDecider(),
             NumberPoolDecider(),
-            KindReferenceDecider(schema_reader=schema_reader),
+            KindReferenceDecider(),
             RenamedKindFieldDecider(),
         ],
         step_builder=SchemaReplayStepBuilder(
