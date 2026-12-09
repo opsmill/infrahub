@@ -20,7 +20,9 @@ them to the benchmark. The simulation run exports nothing, so the measurements d
 
 - Spans: every span the code starts, such as the `execute_db_query_with_metadata` span of each
   database query and the spans of the GraphQL resolvers. The plugin sets its own tracer provider, so
-  the run does not need `INFRAHUB_TRACE_ENABLE`.
+  the run does not need `INFRAHUB_TRACE_ENABLE`. `aio_benchmark` starts one parent span per
+  measured call, named after the called function, such as `graphql`, so its duration is the
+  duration of the whole call, such as one GraphQL query.
 - Logs: the records at the `info` level and above, except for two loggers set higher: the test
   setup sets `prefect` to WARNING and Infrahub sets `httpx` to ERROR. The message of an Infrahub
   record is the text of its structlog event dict, such as
