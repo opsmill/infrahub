@@ -94,7 +94,11 @@ def _car_attribute_names(schema: SchemaBranch) -> set[str]:
 
 
 async def test_schema_update_with_a_node_scope_migrates_only_the_nodes_of_the_scope(
-    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, person_john_main: Node
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_internal_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    person_john_main: Node,
 ) -> None:
     await store_schema_ids(db=db, default_branch=default_branch)
     await _create_car(db=db, branch=default_branch, name="accord", owner=person_john_main)
@@ -133,7 +137,11 @@ async def test_schema_update_with_a_node_scope_migrates_only_the_nodes_of_the_sc
 
 
 async def test_schema_update_given_an_earlier_timestamp_keeps_the_metadata_from_before_that_timestamp(
-    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, car_accord_main: Node
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_internal_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    car_accord_main: Node,
 ) -> None:
     await store_schema_ids(db=db, default_branch=default_branch)
     before = await get_node_vertex_metadata(db=db, node_uuid=car_accord_main.id)
@@ -155,7 +163,11 @@ async def test_schema_update_given_an_earlier_timestamp_keeps_the_metadata_from_
 
 
 async def test_migration_runner_writes_no_schema_and_changes_no_registry_schema_and_no_branch_hash(
-    db: InfrahubDatabase, default_branch: Branch, car_person_schema: SchemaBranch, car_accord_main: Node
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_internal_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+    car_accord_main: Node,
 ) -> None:
     await store_schema_ids(db=db, default_branch=default_branch)
     default_branch.update_schema_hash()
