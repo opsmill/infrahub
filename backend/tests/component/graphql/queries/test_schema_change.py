@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -2686,7 +2687,7 @@ class TestSchemaChangeMergeApplicationQuery:
     async def test_query_returns_the_application_of_a_merged_branch_after_the_branch_is_deleted(
         self, db: InfrahubDatabase, session_admin_scope_class: AccountSession, seeded_merges: SeededMerges
     ) -> None:
-        with pytest.raises(BranchNotFoundError, match=rf"^Branch: {BRANCH_MERGED_AND_DELETED} not found\.$"):
+        with pytest.raises(BranchNotFoundError, match=rf"^Branch: {re.escape(BRANCH_MERGED_AND_DELETED)} not found\.$"):
             await Branch.get_by_name(db=db, name=BRANCH_MERGED_AND_DELETED)
 
         application = await _merge_application(

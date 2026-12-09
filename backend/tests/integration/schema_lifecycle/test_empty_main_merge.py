@@ -209,6 +209,72 @@ def _schema_differences(diff: SchemaDiff) -> list[SchemaDifference]:
     return differences
 
 
+MERGED_SCHEMA_PATHS: list[str] = [
+    "TestingContinent",
+    "TestingContinent/relationships/children",
+    "TestingContinent/relationships/member_of_groups",
+    "TestingContinent/relationships/parent",
+    "TestingContinent/relationships/subscriber_of_groups",
+    "TestingCountry",
+    "TestingCountry/attributes/code",
+    "TestingCountry/attributes/slug",
+    "TestingCountry/relationships/children",
+    "TestingCountry/relationships/member_of_groups",
+    "TestingCountry/relationships/parent",
+    "TestingCountry/relationships/subscriber_of_groups",
+    "TestingDevice",
+    "TestingDevice/attributes/airflow",
+    "TestingDevice/attributes/height",
+    "TestingDevice/attributes/manufacturer",
+    "TestingDevice/attributes/name",
+    "TestingDevice/attributes/part_number",
+    "TestingDevice/attributes/weight",
+    "TestingDevice/relationships/member_of_groups",
+    "TestingDevice/relationships/subscriber_of_groups",
+    "TestingInterface",
+    "TestingInterface/attributes/enabled",
+    "TestingInterface/attributes/name",
+    "TestingInterface/relationships/device",
+    "TestingInterface/relationships/member_of_groups",
+    "TestingInterface/relationships/subscriber_of_groups",
+    "TestingInterfaceHolder",
+    "TestingInterfaceHolder/relationships/interfaces",
+    "TestingInterfaceHolder/relationships/member_of_groups",
+    "TestingInterfaceHolder/relationships/subscriber_of_groups",
+    "TestingLocation",
+    "TestingLocation/attributes/code",
+    "TestingLocation/attributes/description",
+    "TestingLocation/attributes/name",
+    "TestingLocation/attributes/shortname",
+    "TestingLocation/relationships/children",
+    "TestingLocation/relationships/member_of_groups",
+    "TestingLocation/relationships/parent",
+    "TestingLocation/relationships/subscriber_of_groups",
+    "TestingPhysicalInterface",
+    "TestingPhysicalInterface/attributes/phys_type",
+    "TestingPhysicalInterface/relationships/member_of_groups",
+    "TestingPhysicalInterface/relationships/sfp",
+    "TestingPhysicalInterface/relationships/subscriber_of_groups",
+    "TestingSfp",
+    "TestingSfp/attributes/part_number",
+    "TestingSfp/attributes/phys_type",
+    "TestingSfp/attributes/serial_number",
+    "TestingSfp/relationships/interface",
+    "TestingSfp/relationships/member_of_groups",
+    "TestingSfp/relationships/subscriber_of_groups",
+    "TestingSite",
+    "TestingSite/attributes/slug",
+    "TestingSite/relationships/children",
+    "TestingSite/relationships/member_of_groups",
+    "TestingSite/relationships/parent",
+    "TestingSite/relationships/subscriber_of_groups",
+    "TestingVirtualInterface",
+    "TestingVirtualInterface/relationships/member_of_groups",
+    "TestingVirtualInterface/relationships/subscriber_of_groups",
+]
+"""Each kind, attribute and relationship that the merge saves on the default branch, whose ID differs from the branch."""
+
+
 class TestProposedChangeOnEmptyMain(TestInfrahubApp):
     """Test adding schema and data on branch and merging it into a fresh default branch."""
 
@@ -426,9 +492,9 @@ class TestProposedChangeOnEmptyMain(TestInfrahubApp):
         branch_schema_branch = await registry.schema.load_schema_from_db(db=db, branch=branch)
         default_schema_branch = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
         schema_differences = _schema_differences(branch_schema_branch.diff(other=default_schema_branch))
-        assert len(schema_differences) > 0
-        assert [difference for difference in schema_differences if difference.property_name != "id"] == []
-        assert {difference.action for difference in schema_differences} == {"changed"}
+        assert sorted(schema_differences, key=lambda difference: difference.path) == [
+            SchemaDifference(path=path, property_name="id", action="changed") for path in MERGED_SCHEMA_PATHS
+        ]
 
         # verify data on main
         node_uuids = [n.id for n in branch_data.values()]

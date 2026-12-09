@@ -174,9 +174,7 @@ async def test_run_turns_a_response_into_its_outcome(case: OutcomeCase) -> None:
     assert await run_one(response=case.response) == case.expected
 
 
-async def test_run_stores_the_full_total_and_the_first_nodes_up_to_the_limit_of_a_validation_that_fails_on_more() -> (
-    None
-):
+async def test_run_stores_the_total_and_the_nodes_up_to_the_limit_of_a_validation_that_fails_on_more() -> None:
     node_ids = [f"node-{index:04d}" for index in range(NBR_FAILING_NODES_OVER_THE_STORED_LIMIT)]
 
     outcome = await run_one(
