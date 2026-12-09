@@ -38,10 +38,10 @@ class UnstoredBeforeMergeCheck(BeforeMergeCheck):
         Each step is validated on every node that the branch reads, against the schema that the step gives, without
         the constraints that a later step replaces. A step with no constraint to validate gives no outcome.
 
+        Any error that a validation raises is raised as it is, and the validations that have not started do not start.
+
         Raises:
             ValueError: When a step holds no candidate, as a refused step does, before any validation runs.
-
-        Any error that a validation raises is raised as it is, and the validations that have not started do not start.
 
         """
         candidates = [self._candidate(step=step) for step in plan.plan.branch_on_default]

@@ -138,7 +138,11 @@ class KindNodeChangeRepository(RenamedKindNodeChangeReader):
     async def get_nodes_changed_on_default_branch(
         self, *, kinds: Sequence[str], branched_from: Timestamp, max_listed: int
     ) -> list[KindNodeChanges]:
-        """Return the nodes that the default branch deleted, gave an attribute, or whose peers it added or removed, after `branched_from`."""
+        """Return the nodes that the default branch deleted, gave an attribute or gave a peer, after `branched_from`.
+
+        A peer that the default branch removed is not read: the removal sets the end of the active edge, and the read
+        selects edges by their start.
+        """
         return await self._read(
             kinds=kinds,
             branched_from=branched_from,
