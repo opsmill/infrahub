@@ -90,6 +90,7 @@ WHERE profile.uuid IN $profile_ids
 CALL (profile) {
     MATCH (profile)-[r:IS_PART_OF]->(:Root)
     WHERE %(branch_filter)s
+    WITH r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     RETURN r.status = "active" AS is_active
     LIMIT 1
@@ -105,6 +106,7 @@ WITH DISTINCT profile, attr
 CALL (profile, attr) {
     OPTIONAL MATCH (profile)-[r:HAS_ATTRIBUTE]->(attr)
     WHERE %(branch_filter)s
+    WITH r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     RETURN r.status = "active" AS r1_is_active
 }
@@ -114,6 +116,7 @@ CALL (profile, attr) {
 CALL (attr) {
     OPTIONAL MATCH (attr)-[r:HAS_VALUE]->(av)
     WHERE %(branch_filter)s
+    WITH r, av
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     RETURN av, r.status = "active" AS r2_is_active
     LIMIT 1
@@ -140,7 +143,7 @@ WITH profile, collect(attribute_details) AS attributes
 // start from their names, because the profile also links to each node and template that uses it
 // --------------
 OPTIONAL MATCH (profile)-[r:IS_RELATED]-(rel:Relationship)
-USING INDEX rel:Relationship(name)
+%(index_hint)s
 WHERE rel.name IN $relationship_names
 AND %(branch_filter)s
 WITH DISTINCT profile, attributes, rel
@@ -195,7 +198,10 @@ WITH profile, attributes, CASE
 END AS relationship_details
 WITH profile, attributes, collect(relationship_details) AS relationships
 RETURN profile.uuid AS profile_uuid, attributes, relationships
-        """ % {"branch_filter": branch_filter}
+        """ % {
+            "branch_filter": branch_filter,
+            "index_hint": db.dialect.index_hint(variable="rel", label="Relationship", prop="name"),
+        }
         self.add_to_query(relationships_query)
 
     def get_profile_data(self) -> list[ProfileData]:

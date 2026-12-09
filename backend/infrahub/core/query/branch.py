@@ -49,8 +49,8 @@ AND NOT EXISTS {
 CALL (n) {
     MATCH (n)-[:IS_RELATED {branch: $global_branch_name}]-(rel:Relationship)
     DETACH DELETE rel
-} IN TRANSACTIONS OF %(batch_size)s ROWS
-        """ % {"batch_size": self.batch_size}
+} %(batch_clause)s
+        """ % {"batch_clause": db.dialect.transaction_clause(str(self.batch_size), in_transaction=db.is_transaction)}
         self.params["branch_name"] = self.branch_name
         self.params["global_branch_name"] = GLOBAL_BRANCH_NAME
         self.add_to_query(query)
@@ -84,8 +84,8 @@ AND NOT EXISTS {
 CALL (n) {
     MATCH (n)-[:HAS_ATTRIBUTE {branch: $global_branch_name}]-(attr:Attribute)
     DETACH DELETE attr
-} IN TRANSACTIONS OF %(batch_size)s ROWS
-        """ % {"batch_size": self.batch_size}
+} %(batch_clause)s
+        """ % {"batch_clause": db.dialect.transaction_clause(str(self.batch_size), in_transaction=db.is_transaction)}
         self.params["branch_name"] = self.branch_name
         self.params["global_branch_name"] = GLOBAL_BRANCH_NAME
         self.add_to_query(query)
@@ -128,8 +128,8 @@ AND NOT EXISTS {
 }
 CALL (attr) {
     DETACH DELETE attr
-} IN TRANSACTIONS OF %(batch_size)s ROWS
-        """ % {"batch_size": self.batch_size}
+} %(batch_clause)s
+        """ % {"batch_clause": db.dialect.transaction_clause(str(self.batch_size), in_transaction=db.is_transaction)}
         self.params["branch_name"] = self.branch_name
         self.params["global_branch_name"] = GLOBAL_BRANCH_NAME
         self.add_to_query(query)
@@ -214,11 +214,14 @@ class RebaseBranchQuery(Query):
         edge_reads = [
             """
     MATCH (s)-[r:%(edge_type)s]->(d)
-    USING INDEX SEEK r:%(edge_type)s(branch)
+    %(index_hint)s
     WHERE r.branch = $branch_name
     RETURN r, s, d
 """
-            % {"edge_type": edge_type.value}
+            % {
+                "edge_type": edge_type.value,
+                "index_hint": db.dialect.index_hint(variable="r", label=edge_type.value, prop="branch", seek=True),
+            }
             for edge_type in DatabaseEdgeType
         ]
 

@@ -521,7 +521,7 @@ def memgraph(load_settings_before_session: None) -> Generator[dict[int, int] | N
         yield None
         return
 
-    memgraph_image = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:1.19-memgraph-2.19-no-ml")
+    memgraph_image = os.getenv("MEMGRAPH_DOCKER_IMAGE", "memgraph/memgraph-mage:3.14.0")
 
     container = (
         DockerContainer(image=memgraph_image, init=True)

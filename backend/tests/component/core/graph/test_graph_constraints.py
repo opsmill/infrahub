@@ -771,7 +771,7 @@ async def test_constraint_manager_database_memgraph(db: InfrahubDatabase, defaul
     await gm.add()
     constraints = await gm.list()
 
-    assert constraints == [
+    expected_constraints = [
         ConstraintInfo(item_name="n_a", item_label="Node", property="branch_support"),
         ConstraintInfo(item_name="n_a", item_label="Node", property="kind"),
         ConstraintInfo(item_name="n_a", item_label="Node", property="namespace"),
@@ -792,6 +792,9 @@ async def test_constraint_manager_database_memgraph(db: InfrahubDatabase, defaul
         ConstraintInfo(item_name="n_a", item_label="AttributeIPHost", property="version"),
         ConstraintInfo(item_name="n_a", item_label="Boolean", property="value"),
     ]
+    assert sorted((item.item_name, item.item_label, item.property) for item in constraints) == sorted(
+        (item.item_name, item.item_label, item.property) for item in expected_constraints
+    )
 
     await gm.drop()
 

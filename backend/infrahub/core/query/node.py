@@ -302,7 +302,7 @@ class NodeCreateAllQuery(NodeQuery):
         rel_edge_prop_str = "{ branch: rel.branch, branch_level: rel.branch_level, status: rel.status, from: $at, from_user_id: $user_id }"
         rel_edge_prop_str_hierarchy = (
             "{ branch: rel.branch, branch_level: rel.branch_level, "
-            "status: rel.status, hierarchy: rel.hierarchical, from: $at, from_user_id: $user_id }"
+            "status: rel.status, from: $at, from_user_id: $user_id }"
         )
         stamp_pool, stamp_params = stamp_vertex_metadata("pool", at=at, operation_ats=self.operation_ats)
         self.params.update(stamp_params)
@@ -312,7 +312,7 @@ class NodeCreateAllQuery(NodeQuery):
                 UNWIND attr.pool_prop AS prop
                 // Without the hint, Neo4j can plan a read of the whole uuid index instead of a seek
                 MATCH (pool:Node:%(number_pool)s { uuid: prop.peer_id })
-                USING INDEX SEEK pool:Node(uuid)
+                %(pool_index_hint)s
                 // -------------------
                 // Lock the NumberPool vertex, so concurrent writes do not deadlock adding IS_RESERVED
                 // -------------------
@@ -321,7 +321,11 @@ class NodeCreateAllQuery(NodeQuery):
                 CREATE (pool)-[reserved:IS_RESERVED $pool_rel_prop]->(a)
                 SET reserved.allocated_values = CASE WHEN prop.allocated_value IS NULL THEN [] ELSE [prop.allocated_value] END
                 %(stamp_pool)s
-            }""" % {"number_pool": InfrahubKind.NUMBERPOOL, "stamp_pool": stamp_pool}
+            }""" % {
+            "number_pool": InfrahubKind.NUMBERPOOL,
+            "stamp_pool": stamp_pool,
+            "pool_index_hint": db.dialect.index_hint(variable="pool", label="Node", prop="uuid", seek=True),
+        }
 
         rel_vertex_prop_str = "{ uuid: rel.uuid, name: rel.name, branch_support: rel.branch_support"
         if self.branch.is_default or self.branch.is_global:
@@ -497,8 +501,8 @@ class NodeCreateAllQuery(NodeQuery):
                 )
             )
             // r.status is a tie-breaker when there are nodes with the same UUID added/deleted at the same time
-            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             WITH dest_node, r
+            ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
             WITH dest_node, r
             WHERE r.status = "active"
@@ -512,8 +516,9 @@ class NodeCreateAllQuery(NodeQuery):
         %(dest_node_subquery)s
         CALL (n, rel, dest_node) {
             CREATE (rl:Relationship %(rel_vertex)s)
-            CREATE (n)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
-            CREATE (dest_node)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (n)-[src_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (dest_node)-[dst_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            SET src_rel.hierarchy = rel.hierarchical, dst_rel.hierarchy = rel.hierarchical
             MERGE (ip:Boolean { value: rel.is_protected })
             WITH rl, ip
             LIMIT 1
@@ -540,8 +545,9 @@ class NodeCreateAllQuery(NodeQuery):
         %(dest_node_subquery)s
         CALL (n, rel, dest_node) {
             CREATE (rl:Relationship %(rel_vertex)s)
-            CREATE (n)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
-            CREATE (dest_node)<-[:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
+            CREATE (n)-[src_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (dest_node)<-[dst_rel:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
+            SET src_rel.hierarchy = rel.hierarchical, dst_rel.hierarchy = rel.hierarchical
             MERGE (ip:Boolean { value: rel.is_protected })
             WITH rl, ip
             LIMIT 1
@@ -568,8 +574,9 @@ class NodeCreateAllQuery(NodeQuery):
         %(dest_node_subquery)s
         CALL (n, rel, dest_node) {
             CREATE (rl:Relationship %(rel_vertex)s)
-            CREATE (n)<-[:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
-            CREATE (dest_node)-[:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            CREATE (n)<-[src_rel:IS_RELATED %(rel_edge_hierarchy)s ]-(rl)
+            CREATE (dest_node)-[dst_rel:IS_RELATED %(rel_edge_hierarchy)s ]->(rl)
+            SET src_rel.hierarchy = rel.hierarchical, dst_rel.hierarchy = rel.hierarchical
             MERGE (ip:Boolean { value: rel.is_protected })
             WITH rl, ip
             LIMIT 1
@@ -680,6 +687,7 @@ WHERE r.status = "active"
         # set the to time/user_id if the active IS_PART_OF edge is on this branch
         query = """
 MATCH (root:Root)
+WITH n, r, root
 LIMIT 1
 CREATE (n)-[delete_edge:IS_PART_OF { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]->(root)
 WITH r
@@ -802,13 +810,12 @@ class NodeListGetAttributeQuery(Query):
 CALL (a) {
     OPTIONAL MATCH (a)-[rel_source:HAS_SOURCE]-(source)
     WHERE all(r IN [rel_source] WHERE ( %(branch_filter)s ))
-    RETURN source, rel_source
+    WITH source, rel_source
     ORDER BY rel_source.branch_level DESC, rel_source.from DESC, rel_source.status ASC
     LIMIT 1
+    RETURN CASE WHEN rel_source.status = "active" THEN source ELSE NULL END AS source,
+        CASE WHEN rel_source.status = "active" THEN rel_source ELSE NULL END AS rel_source
 }
-WITH *,
-    CASE WHEN rel_source.status = "active" THEN source ELSE NULL END AS source,
-    CASE WHEN rel_source.status = "active" THEN rel_source ELSE NULL END AS rel_source
         """ % {"branch_filter": branch_filter_str}
         self.add_to_query(source_query)
         self.return_labels.extend(["source", "rel_source"])
@@ -820,13 +827,12 @@ WITH *,
 CALL (a) {
     OPTIONAL MATCH (a)-[rel_owner:HAS_OWNER]-(owner)
     WHERE all(r IN [rel_owner] WHERE ( %(branch_filter)s ))
-    RETURN owner, rel_owner
+    WITH owner, rel_owner
     ORDER BY rel_owner.branch_level DESC, rel_owner.from DESC, rel_owner.status ASC
     LIMIT 1
+    RETURN CASE WHEN rel_owner.status = "active" THEN owner ELSE NULL END AS owner,
+        CASE WHEN rel_owner.status = "active" THEN rel_owner ELSE NULL END AS rel_owner
 }
-WITH *,
-    CASE WHEN rel_owner.status = "active" THEN owner ELSE NULL END AS owner,
-    CASE WHEN rel_owner.status = "active" THEN rel_owner ELSE NULL END AS rel_owner
         """ % {"branch_filter": branch_filter_str}
         self.add_to_query(owner_query)
         self.return_labels.extend(["owner", "rel_owner"])
@@ -1221,8 +1227,8 @@ WITH *, rel.updated_at AS updated_at, rel.updated_by AS updated_by
 CALL (rel) {
     // don't use IS_RELATED edges to handle the case when at least one of the
     // peers is a migrated-kind node
-    MATCH (rel)-[r:!IS_RELATED]->(property)
-    WHERE %(branch_filter)s
+    MATCH (rel)-[r]->(property)
+    WHERE type(r) <> "IS_RELATED" AND %(branch_filter)s
     %(time_details)s
     WITH collect(from_details) AS from_details_list, collect(to_details) AS to_details_list
     WITH from_details_list + to_details_list AS details_list

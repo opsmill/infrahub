@@ -668,6 +668,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        database: [neo4j, memgraph]
         shard:
           - "graphql"
           - "core-diff"
@@ -678,7 +679,7 @@ jobs:
       group: huge-runners
     timeout-minutes: 45
     env:
-      INFRAHUB_DB_TYPE: neo4j
+      INFRAHUB_DB_TYPE: ${{ matrix.database }}
       PYTEST_XDIST_WORKER_COUNT: 2
     steps:
       - name: "Check out repository code"
@@ -714,7 +715,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           disable_search: true
-          flags: backend-component-${{ matrix.shard }}
+          flags: backend-component-${{ matrix.database }}-${{ matrix.shard }}
       - name: Upload component test results
         if: ${{ !cancelled() && steps.component_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
@@ -724,7 +725,7 @@ jobs:
           report_type: test_results
           files: pytest-junit.xml
           disable_search: true
-          name: backend-component-${{ matrix.shard }}
+          name: backend-component-${{ matrix.database }}-${{ matrix.shard }}
       # - name: Generate tracing spans
       #   if: always() && github.event.pull_request.head.repo.fork == false && github.actor != 'dependabot[bot]'
       #   uses: inception-health/otel-upload-test-artifact-action@v1
@@ -744,6 +745,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        database: [neo4j, memgraph]
         # Shard contents live in INTEGRATION_TEST_SHARDS in tasks/backend.py; keep this
         # list in sync with it (the catch-all shard runs everything not named there).
         shard: [a, b]
@@ -751,7 +753,7 @@ jobs:
       group: "huge-runners"
     timeout-minutes: 30
     env:
-      INFRAHUB_DB_TYPE: neo4j
+      INFRAHUB_DB_TYPE: ${{ matrix.database }}
     steps:
       - name: "Check out repository code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -789,7 +791,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.xml
           disable_search: true
-          flags: backend-integration-${{ matrix.shard }}
+          flags: backend-integration-${{ matrix.database }}-${{ matrix.shard }}
       - name: Upload integration test results
         if: ${{ !cancelled() && steps.integration_tests.outcome != 'skipped' }}
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
@@ -799,7 +801,7 @@ jobs:
           report_type: test_results
           files: pytest-junit.xml
           disable_search: true
-          name: backend-integration-${{ matrix.shard }}
+          name: backend-integration-${{ matrix.database }}-${{ matrix.shard }}
 
   backend-tests-functional:
     if: |
@@ -936,53 +938,6 @@ jobs:
           files: pytest-junit.xml
           disable_search: true
           name: backend-docker-integration-${{ matrix.shard }}
-
-  # ---------------------------------------------------
-  # DISABLING Memgraph for now :(
-  # Tests where too flaky in 2.19 and completely broken in 2.20.1
-  # ---------------------------------------------------
-  # backend-tests-memgraph:
-  #   if: |
-  #     always() && !cancelled() &&
-  #     !contains(needs.*.result, 'failure') &&
-  #     !contains(needs.*.result, 'cancelled') &&
-  #     needs.files-changed.outputs.backend == 'true'
-  #   needs: ["prepare-environment", "files-changed", "yaml-lint", "python-lint"]
-  #   runs-on:
-  #     group: huge-runners
-  #   timeout-minutes: 45
-  #   strategy:
-  #     fail-fast: false
-  #     matrix:
-  #       include:
-  #         - name: backend-tests-unit-memgraph
-  #           env:
-  #             INFRAHUB_DB_TYPE: memgraph
-  #   name: ${{ matrix.name }}
-  #   env: ${{ matrix.env }}
-  #   steps:
-  #     - name: "Check out repository code"
-  #       uses: "actions/checkout@v7"
-  #       with:
-  #         submodules: true
-  #     - name: Set up Python
-  #       uses: actions/setup-python@v7
-  #       with:
-  #         python-version: ${{ needs.prepare-environment.outputs.PYTHON_VERSION }}
-  #     - name: "Setup git credentials"
-  #       run: "git config --global user.name 'Infrahub' && \
-  #             git config --global user.email 'infrahub@opsmill.com' && \
-  #             git config --global --add safe.directory '*' && \
-  #             git config --global credential.usehttppath true && \
-  #             git config --global credential.helper '/usr/bin/env infrahub-git-credential'"
-  #     - name: Install uv
-  #       uses: astral-sh/setup-uv@v7
-  #       with:
-  #         version: ${{ needs.prepare-environment.outputs.UV_VERSION }}
-  #     - name: Install dependencies
-  #       run: "uv sync --all-groups"
-  #     - name: "Unit Tests"
-  #       run: "uv run invoke backend.test-unit"
 
   backend-validate-generated:
     if: |

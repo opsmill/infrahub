@@ -8,7 +8,7 @@ from infrahub.core.graph.schema import GRAPH_SCHEMA
 from infrahub.core.manager import NodeManager
 from infrahub.core.query import QueryType
 from infrahub.core.schema import NodeSchema
-from infrahub.database import DatabaseType, InfrahubDatabase
+from infrahub.database import InfrahubDatabase
 
 from .models import TelemetryDatabaseData, TelemetryDatabaseServerData, TelemetryDatabaseSystemInfoData
 from .queries import CountNodesByKindsQuery, CountNodesWithOutputQuery, NodesWithOutputCount
@@ -195,7 +195,7 @@ async def gather_database_information(db: InfrahubDatabase) -> TelemetryDatabase
         system_info = None
         database_type = db.db_type.value
 
-        if db.db_type == DatabaseType.NEO4J:
+        if db.dialect.supports_server_information:
             server_info = await get_server_info(db=dbs)
             system_info = await safe_metric(get_system_info(db=dbs), metric="database.system_info")
 

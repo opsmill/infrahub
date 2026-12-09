@@ -37,6 +37,8 @@ export INFRAHUB_API_CORS_ALLOW_ORIGINS='["http://localhost:8080"]' # Allow front
 
 The exported environment variables are very important and must be set before moving to another step. Without these, you will likely face some errors or issues later.
 
+For Memgraph development, set `INFRAHUB_DB_TYPE=memgraph`. Test containers default to `memgraph/memgraph-mage:3.14.0`. Some existing migrations are not compatible with Memgraph, including schema migrations used when modifying a schema on a fresh installation. Keep Memgraph in transactional storage mode and persist `/var/lib/memgraph` when the data must survive container replacement.
+
 ## Required services
 
 Infrahub uses several external services to work:

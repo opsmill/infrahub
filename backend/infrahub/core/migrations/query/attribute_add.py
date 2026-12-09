@@ -110,6 +110,7 @@ class AttributeAddQuery(MigrationSelectionQuery):
             attr_value_label += f":{GraphAttributeValueIndexedNode.get_default_label()}"
             match_query = """
             MERGE (av:%(attr_value_label)s { value: $attr_value, is_default: true })
+            WITH av
             LIMIT 1
             """ % {"attr_value_label": attr_value_label}
         else:
@@ -117,6 +118,7 @@ class AttributeAddQuery(MigrationSelectionQuery):
             self.params["attr_value_key"] = get_attribute_value_key(self.params["attr_value"])
             match_query = """
             MERGE (av:%(attr_value_label)s { value_key: $attr_value_key, value: $attr_value, is_default: true })
+            WITH av
             LIMIT 1
             """ % {"attr_value_label": attr_value_label}
 
