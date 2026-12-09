@@ -11,6 +11,7 @@ import { Link } from "@/shared/components/ui/link";
 import { QSP } from "@/shared/config/qsp";
 
 import type { EventType } from "@/entities/events/domain/model/event";
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import { EventAttributes } from "@/entities/events/ui/node-events/event-attributes";
 import { EventRelationships } from "@/entities/events/ui/node-events/event-relationships";
 import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
@@ -130,7 +131,7 @@ export const EventDetails = (props: EventType) => {
                 { name: QSP.BRANCH, value: branch },
               ])}
             >
-              <NodeLabel id={account_id} />
+              <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
             </Link>
           }
         />

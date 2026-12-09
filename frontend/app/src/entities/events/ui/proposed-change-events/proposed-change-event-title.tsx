@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { NodeLabel } from "@/entities/nodes/object/ui/node-label";
+import { EventAccountLabel } from "@/entities/events/ui/event-account-label";
 import {
   PROPOSED_CHANGE_APPROVALS_REVOKED,
   PROPOSED_CHANGE_THREAD,
@@ -34,11 +34,12 @@ type Event = keyof typeof PROPOSED_CHANGE_EVENTS_MAPPING | typeof PROPOSED_CHANG
 interface ProposedChangeEventTitleProps {
   event: Event;
   account_id?: string | null;
+  occurred_at: string;
   related_nodes?: Array<{ id: string }>;
 }
 
 export const ProposedChangeEventTitle = (props: ProposedChangeEventTitleProps) => {
-  const { event, account_id } = props;
+  const { event, account_id, occurred_at } = props;
 
   if (event === PROPOSED_CHANGE_APPROVALS_REVOKED) {
     return (
@@ -52,7 +53,7 @@ export const ProposedChangeEventTitle = (props: ProposedChangeEventTitleProps) =
     return (
       <div className="flex flex-col gap-2">
         <div className="flex gap-1 text-sm">
-          <NodeLabel id={account_id} kind="CoreAccount" />{" "}
+          <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />{" "}
           <span className="text-foreground-muted">created a thread</span>
         </div>
 
@@ -63,7 +64,7 @@ export const ProposedChangeEventTitle = (props: ProposedChangeEventTitleProps) =
 
   return (
     <div className="flex flex-wrap items-center gap-1 text-sm">
-      <NodeLabel id={account_id} kind="CoreAccount" />
+      <EventAccountLabel accountId={account_id} occurredAt={occurred_at} />
 
       {PROPOSED_CHANGE_EVENTS_MAPPING[event] && PROPOSED_CHANGE_EVENTS_MAPPING[event]()}
     </div>

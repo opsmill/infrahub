@@ -9,11 +9,26 @@ type NodeLabelProps = {
   id?: string | null;
   kind?: string;
   branch?: string | null;
+  atDate?: Date | null;
+  knownToExistAt?: Date | null;
   className?: string;
 };
 
-export const NodeLabel = ({ id, kind = NODE_OBJECT, branch, className }: NodeLabelProps) => {
-  const { isPending, error, data } = useNodeLabel({ objectId: id, kind, enabled: !!id, branch });
+export const NodeLabel = ({
+  id,
+  kind = NODE_OBJECT,
+  branch,
+  atDate,
+  knownToExistAt,
+  className,
+}: NodeLabelProps) => {
+  const { isPending, error, data } = useNodeLabel({
+    objectId: id,
+    kind,
+    enabled: !!id,
+    branch,
+    atDate,
+  });
 
   if (isPending) {
     return <Skeleton className="h-3 w-14" />;
@@ -23,12 +38,22 @@ export const NodeLabel = ({ id, kind = NODE_OBJECT, branch, className }: NodeLab
     return <div className="italic">No id provided</div>;
   }
 
-  // The data is an empty object when the query returns no node, e.g. for a deleted account.
-  const label = error ? null : getNodeLabel(data);
+  if (!error && !data && knownToExistAt) {
+    // A node deleted since still has its label in the history at a time it existed.
+    return (
+      <NodeLabel
+        id={id}
+        kind={kind}
+        branch={branch}
+        atDate={knownToExistAt}
+        className={className}
+      />
+    );
+  }
 
-  if (!label) {
+  if (error || !data) {
     return <div className={classNames("italic", className)}>{id}</div>;
   }
 
-  return <div className={classNames("contents", className)}>{label}</div>;
+  return <div className={classNames("contents", className)}>{getNodeLabel(data)}</div>;
 };
