@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import pytest
+
 from infrahub.core import registry
 from infrahub.core.branch import Branch
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
@@ -24,6 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo
+    from infrahub.core.schema import SchemaRoot
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
@@ -89,6 +92,14 @@ async def _create_car(db: InfrahubDatabase, branch: Branch, name: str, owner: No
     return car
 
 
+@pytest.fixture
+async def car_person_schema(
+    default_branch: Branch, register_internal_models_schema: SchemaBranch, car_person_schema_unregistered: SchemaRoot
+) -> SchemaBranch:
+    """The car and person schema, registered over the internal schema that a schema update stores its kinds with."""
+    return registry.schema.register_schema(schema=car_person_schema_unregistered, branch=default_branch.name)
+
+
 def _car_attribute_names(schema: SchemaBranch) -> set[str]:
     return {attribute.name for attribute in schema.get(name=CAR_KIND).attributes}
 
@@ -96,7 +107,6 @@ def _car_attribute_names(schema: SchemaBranch) -> set[str]:
 async def test_schema_update_with_a_node_scope_migrates_only_the_nodes_of_the_scope(
     db: InfrahubDatabase,
     default_branch: Branch,
-    register_internal_models_schema: SchemaBranch,
     car_person_schema: SchemaBranch,
     person_john_main: Node,
 ) -> None:
@@ -139,7 +149,6 @@ async def test_schema_update_with_a_node_scope_migrates_only_the_nodes_of_the_sc
 async def test_schema_update_given_an_earlier_timestamp_keeps_the_metadata_from_before_that_timestamp(
     db: InfrahubDatabase,
     default_branch: Branch,
-    register_internal_models_schema: SchemaBranch,
     car_person_schema: SchemaBranch,
     car_accord_main: Node,
 ) -> None:
@@ -165,7 +174,6 @@ async def test_schema_update_given_an_earlier_timestamp_keeps_the_metadata_from_
 async def test_migration_runner_writes_no_schema_and_changes_no_registry_schema_and_no_branch_hash(
     db: InfrahubDatabase,
     default_branch: Branch,
-    register_internal_models_schema: SchemaBranch,
     car_person_schema: SchemaBranch,
     car_accord_main: Node,
 ) -> None:

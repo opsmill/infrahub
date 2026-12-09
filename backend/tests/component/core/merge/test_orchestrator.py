@@ -1007,6 +1007,8 @@ class TestRecordsOfAFailedMerge:
             assert NODE_VALUE not in str(write.arguments.get("error", ""))
         stored_branch_status = (await Branch.get_by_name(db=db, name=source_branch.name)).status
         assert (stored_branch_status is BranchStatus.MERGE_FAILED) is not case.rolled_back
+        assert harness.steps == []
+        assert harness.post_merge_dispatcher.dispatched_node_events == []
 
     @pytest.mark.parametrize(
         "case", [pytest.param(case, id=case.name) for case in UNREAD_APPLICATION_AFTER_A_STEP_MAY_HAVE_STARTED_CASES]
@@ -1422,8 +1424,6 @@ class MergedSchemaChange:
     """The UUID of each diff node of the branch that stores the schema, read before the merge."""
 
     events: list[InfrahubEvent]
-    held_workflows: list[str]
-    """The name of each workflow that the merge submitted, in order; none of them ran."""
 
 
 class TestMergeOfABranchWithASchemaChange:
@@ -1482,7 +1482,6 @@ class TestMergeOfABranchWithASchemaChange:
             widget_of_the_branch_id=widget_of_the_branch.id,
             schema_vertices_in_the_diff=schema_vertices_in_the_diff,
             events=merge_components.event_service.events,
-            held_workflows=[held_workflow.workflow.name for held_workflow in merge_components.held],
         )
 
     async def test_merge_emits_no_node_event_for_a_vertex_that_stores_the_schema(
