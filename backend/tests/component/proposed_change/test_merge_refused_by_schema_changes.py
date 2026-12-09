@@ -23,22 +23,16 @@ from infrahub.core.schema_change.factory import build_merge_application_reposito
 from infrahub.database.validation import verify_graph
 from infrahub.proposed_change.constants import ProposedChangeState
 from infrahub.proposed_change.tasks import _build_schema_integrity_validator_recorder, merge_proposed_change
-from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
-from tests.adapters.cache import MemoryCache
-from tests.adapters.event import MemoryInfrahubEvent
-from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.component.core.merge.helpers import (
     WIDGET_COLOR,
     WIDGET_KIND,
     WIDGET_NAME,
+    components_of_a_merge,
     widget_file,
 )
 from tests.component.core.merge.memory_kinds_schema_reader import stored_schema_with_memory_kinds
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.component import build_worker_component
 from tests.helpers.db_query_failer import DatabaseErrorQueryInfrahubDatabase
-from tests.helpers.dependency_override import override_dependency
-from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -164,31 +158,18 @@ async def _merge_proposed_change(
     )
     validator_before = await _read_validator_result(db=db, proposed_change_id=proposed_change_id)
 
-    cache = MemoryCache()
-    event_service = MemoryInfrahubEvent()
-    component = await build_worker_component(db=db, cache=cache)
-    workflow = HoldingWorkflowExecution()
-    with (
-        override_dependency(
-            build_database,
-            lambda singleton=True: database_of_the_merge,  # noqa: ARG005
-            dependency_provider=dependency_provider,
-        ),
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-        override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
-        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
-        override_workflow(workflow, dependency_provider=dependency_provider),
-        workflow.hold(),
-        stored_schema_with_memory_kinds(),
+    async with components_of_a_merge(
+        db=db, dependency_provider=dependency_provider, database_of_the_merge=database_of_the_merge
     ):
-        state = await merge_proposed_change(
-            proposed_change_id=proposed_change_id,
-            proposed_change_name=proposed_change.name.value,
-            context=InfrahubContext.init(
-                branch=default_branch, account=AccountSession(account_id=USER_ID, auth_type=AuthType.NONE)
-            ),
-            return_state=True,
-        )
+        with stored_schema_with_memory_kinds():
+            state = await merge_proposed_change(
+                proposed_change_id=proposed_change_id,
+                proposed_change_name=proposed_change.name.value,
+                context=InfrahubContext.init(
+                    branch=default_branch, account=AccountSession(account_id=USER_ID, auth_type=AuthType.NONE)
+                ),
+                return_state=True,
+            )
     return MergeAttempt(
         proposed_change_id=proposed_change_id,
         proposed_change_state_before=proposed_change.state.value.value,

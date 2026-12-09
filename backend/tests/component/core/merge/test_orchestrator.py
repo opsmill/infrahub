@@ -67,13 +67,8 @@ from infrahub.exceptions import (
     MergeRefusedError,
     MergeSchemaStepFailedError,
 )
-from infrahub.workers.dependencies import build_cache, build_component, build_database, build_event_service
 from tests.adapters.cache import MemoryCache
-from tests.adapters.event import MemoryInfrahubEvent
-from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.component import build_worker_component
-from tests.helpers.dependency_override import override_dependency
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
@@ -85,12 +80,12 @@ from tests.helpers.merge_application_doubles import (
 )
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
 from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema
-from tests.helpers.workflow_override import override_workflow
 
 from .helpers import (
     FixedMergeSchemaStepApplier,
     NoRepositoryStatusReader,
     SchemaStepApplication,
+    components_of_a_merge,
     gate_result_without_a_step,
     orchestrator_with,
 )
@@ -1463,19 +1458,8 @@ class TestMergeOfABranchWithASchemaChange:
             - set(data_nodes_in_the_diff)
         )
 
-        cache = MemoryCache()
-        event_service = MemoryInfrahubEvent()
-        component = await build_worker_component(db=db, cache=cache)
-        workflow = HoldingWorkflowExecution()
         source_branch = await Branch.get_by_name(db=db, name=branch.name)
-        with (
-            override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-            override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-            override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
-            override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
-            override_workflow(workflow, dependency_provider=dependency_provider),
-            workflow.hold() as held,
-        ):
+        async with components_of_a_merge(db=db, dependency_provider=dependency_provider) as merge_components:
             orchestrator = await build_branch_merge_orchestrator(
                 db=db,
                 source_branch=source_branch,
@@ -1490,8 +1474,8 @@ class TestMergeOfABranchWithASchemaChange:
             widget_of_the_default_branch_id=widget_of_the_default_branch.id,
             widget_of_the_branch_id=widget_of_the_branch.id,
             schema_vertices_in_the_diff=schema_vertices_in_the_diff,
-            events=event_service.events,
-            held_workflows=[held_workflow.workflow.name for held_workflow in held],
+            events=merge_components.event_service.events,
+            held_workflows=[held_workflow.workflow.name for held_workflow in merge_components.held],
         )
 
     async def test_merge_applies_the_schema_change_of_the_branch_to_the_default_branch(

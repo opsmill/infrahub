@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Never, override
 
@@ -46,7 +47,7 @@ from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import AsyncIterator, Callable, Sequence
 
     from fast_depends import Provider
 
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.database import InfrahubDatabase
     from infrahub.services.component import InfrahubComponent
+    from tests.adapters.workflow import HeldWorkflow
 
 FAILURE_TEXT = "This merge fails on purpose"
 WIDGET_KIND = "TestingWidget"
@@ -156,6 +158,43 @@ class CompletedMerge:
     """The timestamp of each step of the merge, in the order of the steps."""
 
 
+@dataclass(frozen=True)
+class MergeComponents:
+    """The doubles that a merge is built with, and the workflows that the merge submitted."""
+
+    cache: MemoryCache
+    """The cache that holds the write protection of the merge."""
+
+    event_service: MemoryInfrahubEvent
+    component: InfrahubComponent
+    held: list[HeldWorkflow]
+    """The workflows that the merge submitted, in order; none of them ran."""
+
+
+@asynccontextmanager
+async def components_of_a_merge(
+    *, db: InfrahubDatabase, dependency_provider: Provider, database_of_the_merge: InfrahubDatabase | None = None
+) -> AsyncIterator[MergeComponents]:
+    """Build a merge on a memory cache, event service and component, and hold the workflows that it submits.
+
+    The merge reads its database from `database_of_the_merge` when it is given, and from `db` otherwise.
+    """
+    cache = MemoryCache()
+    event_service = MemoryInfrahubEvent()
+    component = await build_worker_component(db=db, cache=cache)
+    workflow = HoldingWorkflowExecution()
+    merge_db = database_of_the_merge or db
+    with (
+        override_dependency(build_database, lambda singleton=True: merge_db, dependency_provider=dependency_provider),  # noqa: ARG005
+        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
+        override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
+        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
+        override_workflow(workflow, dependency_provider=dependency_provider),
+        workflow.hold() as held,
+    ):
+        yield MergeComponents(cache=cache, event_service=event_service, component=component, held=held)
+
+
 async def merge_with_the_components_of_a_merge(
     *, db: InfrahubDatabase, branch: Branch, default_branch: Branch, dependency_provider: Provider, user_id: str
 ) -> CompletedMerge:
@@ -168,19 +207,8 @@ async def merge_with_the_components_of_a_merge(
 
     """
     diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=branch)
-    cache = MemoryCache()
-    event_service = MemoryInfrahubEvent()
-    component = await build_worker_component(db=db, cache=cache)
-    workflow = HoldingWorkflowExecution()
     source_branch = await Branch.get_by_name(db=db, name=branch.name)
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-        override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
-        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
-        override_workflow(workflow, dependency_provider=dependency_provider),
-        workflow.hold(),
-    ):
+    async with components_of_a_merge(db=db, dependency_provider=dependency_provider):
         orchestrator = await build_branch_merge_orchestrator(
             db=db,
             source_branch=source_branch,
@@ -551,18 +579,7 @@ async def fail_merge_with_the_components_of_a_merge(
     source_branch = await Branch.get_by_name(db=db, name=branch_name)
     diff_repository = await get_component_registry().get_component(DiffRepository, db=db, branch=source_branch)
     failure_point = FailurePoint(db=db, default_branch_name=default_branch.name)
-    cache = MemoryCache()
-    event_service = MemoryInfrahubEvent()
-    component = await build_worker_component(db=db, cache=cache)
-    workflow = HoldingWorkflowExecution()
-    with (
-        override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider),  # noqa: ARG005
-        override_dependency(build_cache, lambda: cache, dependency_provider=dependency_provider),
-        override_dependency(build_event_service, lambda: event_service, dependency_provider=dependency_provider),
-        override_dependency(build_component, lambda: component, dependency_provider=dependency_provider),
-        override_workflow(workflow, dependency_provider=dependency_provider),
-        workflow.hold(),
-    ):
+    async with components_of_a_merge(db=db, dependency_provider=dependency_provider) as merge_components:
         orchestrator = fail_at(
             await build_branch_merge_orchestrator(
                 db=db,
@@ -580,7 +597,12 @@ async def fail_merge_with_the_components_of_a_merge(
             )
         # A stopped worker ends the merge with an error that is not an `Exception`, and the test asserts the error.
         except BaseException as exc:  # noqa: BLE001
-            return FailedMerge(error=exc, failure_point=failure_point, cache=cache, component=component)
+            return FailedMerge(
+                error=exc,
+                failure_point=failure_point,
+                cache=merge_components.cache,
+                component=merge_components.component,
+            )
     raise ValueError(f"The merge of the branch {branch_name} did not fail")
 
 
