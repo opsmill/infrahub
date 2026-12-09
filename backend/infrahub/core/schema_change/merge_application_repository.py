@@ -23,9 +23,9 @@ from infrahub.core.schema_change.models import (
     SchemaChangeMigration,
     SchemaChangeStep,
     SchemaChangeValidation,
+    StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import build_schema_change_summary
-from infrahub.core.schema_change.record_serializer import StoredLeftOutOperation
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import retry_db_transaction
 from infrahub.exceptions import BranchNotFoundError
@@ -763,13 +763,11 @@ class MergeApplicationRepository:
                 status=SchemaChangeStepStatus.WAITING if step.operations else SchemaChangeStepStatus.SKIPPED,
                 summary=step.schema_change.summary,
                 source_schema_change_id=step.schema_change.schema_change_id,
-                left_out_operations=self.serializer.left_out_operations_to_text(
-                    left_out=[
-                        StoredLeftOutOperation(
-                            position=left_out.position, operation=left_out.operation, reason=left_out.reason
-                        )
-                        for left_out in step.left_out
-                    ]
+                left_out_operations=tuple(
+                    StoredLeftOutOperation(
+                        position=left_out.position, operation=left_out.operation, reason=left_out.reason
+                    )
+                    for left_out in step.left_out
                 ),
                 created_at=created_at,
                 updated_at=created_at,
@@ -1071,9 +1069,7 @@ class MergeApplicationRepository:
 
     def _stored_positions(self, step: SchemaChangeStep, nbr_applied: int) -> list[int]:
         """Return the stored position of each operation that a step applied: the positions from 0 without those it left out."""
-        left_out = {
-            entry.position for entry in self.serializer.left_out_operations_from_text(text=step.left_out_operations)
-        }
+        left_out = {entry.position for entry in step.left_out_operations}
         return [position for position in range(nbr_applied + len(left_out)) if position not in left_out]
 
     async def delete_unapplied_merge_applications(self, *, source_branch: str, batch_size: int) -> int:

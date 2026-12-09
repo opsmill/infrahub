@@ -881,7 +881,7 @@ def _stored_application(
                 status=SchemaChangeStepStatus.WAITING if step_at is None else SchemaChangeStepStatus.APPLIED,
                 summary=f"schema_change_{position}",
                 source_schema_change_id=f"schema-change-{position}",
-                left_out_operations="[]",
+                left_out_operations=(),
                 created_at=RECORD_AT,
                 updated_at=RECORD_AT,
                 at=step_at,

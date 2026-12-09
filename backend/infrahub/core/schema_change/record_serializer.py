@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict
 
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
@@ -31,6 +30,7 @@ from infrahub.core.schema_change.models import (
     SchemaChangeValidation,
     SchemaChangeValidationSummary,
     SchemaOperationMigrationLink,
+    StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
 
@@ -63,15 +63,6 @@ class ValidationCreateParameter(TypedDict):
 
     properties: RecordProperties
     causes: list[MigrationCauseProperties]
-
-
-@dataclass(frozen=True)
-class StoredLeftOutOperation:
-    """One operation of a schema change that a step did not apply, with its position in that schema change."""
-
-    position: int
-    operation: SchemaOperation
-    reason: SchemaChangeLeftOutReason
 
 
 class SchemaChangeRecordSerializer:
@@ -252,7 +243,7 @@ class SchemaChangeRecordSerializer:
                 "at": record.at,
                 "summary": record.summary,
                 "source_schema_change_id": record.source_schema_change_id,
-                "left_out_operations": record.left_out_operations,
+                "left_out_operations": self.left_out_operations_to_text(left_out=record.left_out_operations),
                 "error": record.error,
                 "created_at": record.created_at,
                 "updated_at": record.updated_at,
@@ -263,7 +254,8 @@ class SchemaChangeRecordSerializer:
         """Build a step from the properties of its vertex.
 
         Raises:
-            ValueError: When a property is missing or holds a value of another type.
+            ValueError: When a property is missing or holds a value of another type, or when the left-out operations
+                cannot be read.
 
         """
         reader = _PropertyReader(record=SchemaChangeStep.__name__, properties=properties)
@@ -275,7 +267,7 @@ class SchemaChangeRecordSerializer:
             at=reader.optional_text("at"),
             summary=reader.text("summary"),
             source_schema_change_id=reader.text("source_schema_change_id"),
-            left_out_operations=reader.text("left_out_operations"),
+            left_out_operations=self.left_out_operations_from_text(text=reader.text("left_out_operations")),
             error=reader.optional_text("error"),
             created_at=reader.text("created_at"),
             updated_at=reader.text("updated_at"),

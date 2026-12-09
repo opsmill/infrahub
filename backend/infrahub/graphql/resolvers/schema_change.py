@@ -22,7 +22,6 @@ from infrahub.core.schema_change.constants import (
 from infrahub.core.schema_change.failing_node_filter import FailingNodeScope, FailingNodeViewFilter
 from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
-from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError, PermissionDeniedError, ValidationError
 from infrahub.log import get_logger
@@ -41,6 +40,7 @@ if TYPE_CHECKING:
         SchemaChangeMigration,
         SchemaChangeStep,
         SchemaChangeValidationSummary,
+        StoredLeftOutOperation,
     )
     from infrahub.graphql.initialization import GraphqlContext
     from infrahub.graphql.loaders.schema_change import SchemaChangeLoaders
@@ -254,9 +254,7 @@ class SchemaChangeStepNodeValue:
     status: str
     at: datetime | None
     summary: str
-    stored_left_out_operations: str
-    """The JSON text that the step stores, which the resolver of the left-out operations reads."""
-
+    left_out_operations: tuple[StoredLeftOutOperation, ...]
     error: str | None
     application: SchemaChangeApplicationNodeValue
     loaders: SchemaChangeLoaders
@@ -277,7 +275,7 @@ def _step_to_graphql(
         status=step.status.value,
         at=_to_datetime(step.at),
         summary=step.summary,
-        stored_left_out_operations=step.left_out_operations,
+        left_out_operations=step.left_out_operations,
         error=step.error,
         application=application,
         loaders=application.loaders,
@@ -565,15 +563,7 @@ def schema_change_step_left_out_operations_resolver(
     parent: SchemaChangeStepNodeValue,
     info: GraphQLResolveInfo,  # noqa: ARG001
 ) -> list[dict[str, Any]]:
-    """Resolve the operations that a step did not apply, each with its reason.
-
-    Raises:
-        ValueError: When the left-out operations that the step stores cannot be read.
-
-    """
-    left_out_operations = SchemaChangeRecordSerializer().left_out_operations_from_text(
-        text=parent.stored_left_out_operations
-    )
+    """Resolve the operations that a step did not apply, each with its reason."""
     return [
         {
             "reason": left_out.reason.value,
@@ -583,7 +573,7 @@ def schema_change_step_left_out_operations_resolver(
                 loaders=parent.loaders,
             ),
         }
-        for left_out in left_out_operations
+        for left_out in parent.left_out_operations
     ]
 
 

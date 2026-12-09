@@ -7,9 +7,17 @@ import pytest
 from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT
-from infrahub.core.schema_change.enums import SchemaChangeMigrationStatus, SchemaChangeStatus
+from infrahub.core.schema_change.enums import (
+    SchemaChangeLeftOutReason,
+    SchemaChangeMigrationStatus,
+    SchemaChangeStatus,
+    SchemaOperationSection,
+    SchemaOperationType,
+)
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
 from infrahub.core.schema_change.history_reader import SchemaOperationKey
+from infrahub.core.schema_change.models import StoredLeftOutOperation
+from infrahub.core.schema_change.operations import SchemaOperation
 from tests.component.core.schema_change.helpers import (
     SEEDED_FAILING_NODE_DETAIL,
     SEEDED_FAILING_NODE_ID,
@@ -63,6 +71,20 @@ LEFT_OUT_OPERATIONS = (
     '[{"position": 0, "operation": {"operation_type": "element_property", "kind": "TestCar", '
     '"section": "attributes", "element_name": "color", "property_name": "label", "value": "Color 0"}, '
     '"reason": "already_exists_on_default_branch"}]'
+)
+LEFT_OUT_OPERATION_RECORDS = (
+    StoredLeftOutOperation(
+        position=0,
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_PROPERTY,
+            kind="TestCar",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="color",
+            property_name="label",
+            value="Color 0",
+        ),
+        reason=SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH,
+    ),
 )
 
 
@@ -660,7 +682,9 @@ class TestSchemaChangeHistoryReader:
 
         def describe(
             page: SchemaChangeStepPage,
-        ) -> tuple[int, list[tuple[str, int, str, str, str | None, str, str, str, str | None]]]:
+        ) -> tuple[
+            int, list[tuple[str, int, str, str, str | None, str, str, tuple[StoredLeftOutOperation, ...], str | None]]
+        ]:
             return page.count, [
                 (
                     step.uuid,
@@ -689,7 +713,7 @@ class TestSchemaChangeHistoryReader:
                         merge_at.add(minutes=1).to_string(),
                         SEEDED_SUMMARY,
                         main_change.id,
-                        "[]",
+                        (),
                         None,
                     ),
                     (
@@ -700,7 +724,7 @@ class TestSchemaChangeHistoryReader:
                         merge_at.add(minutes=2).to_string(),
                         SEEDED_SUMMARY,
                         applied_4.id,
-                        "[]",
+                        (),
                         SEEDED_FAILURE_ERROR,
                     ),
                 ],
@@ -716,7 +740,7 @@ class TestSchemaChangeHistoryReader:
                         applied_4.at.to_string(),
                         SEEDED_SUMMARY,
                         applied_4.id,
-                        "[]",
+                        (),
                         None,
                     )
                 ],
@@ -734,7 +758,7 @@ class TestSchemaChangeHistoryReader:
                         None,
                         SEEDED_SUMMARY,
                         applied_5.id,
-                        LEFT_OUT_OPERATIONS,
+                        LEFT_OUT_OPERATION_RECORDS,
                         None,
                     )
                 ],

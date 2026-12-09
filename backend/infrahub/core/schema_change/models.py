@@ -9,6 +9,7 @@ if TYPE_CHECKING:
         SchemaChangeApplicationStatus,
         SchemaChangeApplicationType,
         SchemaChangeImpactType,
+        SchemaChangeLeftOutReason,
         SchemaChangeMigrationStatus,
         SchemaChangeSource,
         SchemaChangeStatus,
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
         SchemaOperationSection,
         SchemaOperationType,
     )
+    from infrahub.core.schema_change.operations import SchemaOperation
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,15 @@ class SchemaChangeApplication:
 
 
 @dataclass(frozen=True)
+class StoredLeftOutOperation:
+    """One operation of a schema change that a step did not apply, with its position in that schema change."""
+
+    position: int
+    operation: SchemaOperation
+    reason: SchemaChangeLeftOutReason
+
+
+@dataclass(frozen=True)
 class SchemaChangeStep:
     """One schema change inside an application or an impact, identified inside its parent by `position`."""
 
@@ -103,8 +114,8 @@ class SchemaChangeStep:
     source_schema_change_id: str
     """The ID of the schema change whose operations the step read."""
 
-    left_out_operations: str
-    """JSON text of a list of `{position, operation, reason}`, one for each operation that the step did not apply."""
+    left_out_operations: tuple[StoredLeftOutOperation, ...]
+    """One entry for each operation of the schema change that the step did not apply."""
 
     created_at: str
     updated_at: str

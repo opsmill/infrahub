@@ -7,7 +7,7 @@ from infrahub_sdk.uuidt import UUIDT
 
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.query import Query, QueryType
-from infrahub.core.schema_change.constants import NO_LEFT_OUT_OPERATIONS, SCHEMA_OPERATION_FORMAT_VERSION
+from infrahub.core.schema_change.constants import SCHEMA_OPERATION_FORMAT_VERSION
 from infrahub.core.schema_change.cypher_names import CYPHER_NAMES
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
@@ -843,7 +843,7 @@ class SchemaChangeRepository:
             at=created_at,
             summary=schema_change.summary,
             source_schema_change_id=schema_change.uuid,
-            left_out_operations=NO_LEFT_OUT_OPERATIONS,
+            left_out_operations=(),
             created_at=created_at,
             updated_at=created_at,
         )

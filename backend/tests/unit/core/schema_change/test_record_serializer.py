@@ -30,9 +30,10 @@ from infrahub.core.schema_change.models import (
     SchemaChangeStep,
     SchemaChangeValidation,
     SchemaChangeValidationSummary,
+    StoredLeftOutOperation,
 )
 from infrahub.core.schema_change.operations import SchemaOperation
-from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer, StoredLeftOutOperation
+from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
 
 if TYPE_CHECKING:
     from infrahub.core.query import CypherValue
@@ -48,6 +49,18 @@ SECOND_FAILING_NODE_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 LEFT_OUT_OPERATIONS = (
     '[{"position": 1, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
     '"section": "attributes", "element_name": "color"}, "reason": "already_removed_on_default_branch"}]'
+)
+LEFT_OUT_OPERATION_RECORDS = (
+    StoredLeftOutOperation(
+        position=1,
+        operation=SchemaOperation(
+            operation_type=SchemaOperationType.ELEMENT_REMOVE,
+            kind="TestCar",
+            section=SchemaOperationSection.ATTRIBUTES,
+            element_name="color",
+        ),
+        reason=SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH,
+    ),
 )
 
 RUNNING_SCHEMA_CHANGE = SchemaChange(
@@ -369,7 +382,7 @@ STEP_CASES = [
             at=CREATED_AT,
             summary="testcar_color_update",
             source_schema_change_id=SCHEMA_CHANGE_ID,
-            left_out_operations="[]",
+            left_out_operations=(),
             created_at=CREATED_AT,
             updated_at=UPDATED_AT,
         ),
@@ -391,7 +404,7 @@ STEP_CASES = [
             status=SchemaChangeStepStatus.WAITING,
             summary="testcar_color_update",
             source_schema_change_id=SCHEMA_CHANGE_ID,
-            left_out_operations="[]",
+            left_out_operations=(),
             created_at=CREATED_AT,
             updated_at=UPDATED_AT,
         ),
@@ -412,7 +425,7 @@ STEP_CASES = [
             status=SchemaChangeStepStatus.CONFLICT,
             summary="testcar_color_update",
             source_schema_change_id=SCHEMA_CHANGE_ID,
-            left_out_operations="[]",
+            left_out_operations=(),
             error="NULL",
             created_at=CREATED_AT,
             updated_at=UPDATED_AT,
@@ -427,7 +440,7 @@ STEP_CASES = [
         },
     ),
     StepCase(
-        name="skipped_step_with_its_left_out_operations_as_one_json_text",
+        name="skipped_step_with_its_left_out_operations_stored_as_one_json_text",
         record=SchemaChangeStep(
             uuid=UUID,
             position=2,
@@ -435,7 +448,7 @@ STEP_CASES = [
             status=SchemaChangeStepStatus.SKIPPED,
             summary="testcar_color_update",
             source_schema_change_id=SCHEMA_CHANGE_ID,
-            left_out_operations=LEFT_OUT_OPERATIONS,
+            left_out_operations=LEFT_OUT_OPERATION_RECORDS,
             created_at=CREATED_AT,
             updated_at=UPDATED_AT,
         ),
@@ -480,6 +493,17 @@ INVALID_STEP_CASES = [
         },
         error=r"^The property left_out_operations of a SchemaChangeStep is not a text$",
     ),
+    InvalidPropertiesCase(
+        name="left_out_operations_whose_text_is_not_a_json_list",
+        properties={
+            **STEP_PROPERTIES,
+            "position": 0,
+            "direction": "direct",
+            "status": "running",
+            "left_out_operations": "{}",
+        },
+        error=r"^The left-out operations of a SchemaChangeStep are not a list$",
+    ),
 ]
 
 
@@ -499,20 +523,7 @@ class LeftOutOperationsCase:
 LEFT_OUT_OPERATIONS_CASES = [
     LeftOutOperationsCase(name="step_that_applies_every_operation", text="[]", expected=()),
     LeftOutOperationsCase(
-        name="operation_without_value",
-        text=LEFT_OUT_OPERATIONS,
-        expected=(
-            StoredLeftOutOperation(
-                position=1,
-                operation=SchemaOperation(
-                    operation_type=SchemaOperationType.ELEMENT_REMOVE,
-                    kind="TestCar",
-                    section=SchemaOperationSection.ATTRIBUTES,
-                    element_name="color",
-                ),
-                reason=SchemaChangeLeftOutReason.ALREADY_REMOVED_ON_DEFAULT_BRANCH,
-            ),
-        ),
+        name="operation_without_value", text=LEFT_OUT_OPERATIONS, expected=LEFT_OUT_OPERATION_RECORDS
     ),
     LeftOutOperationsCase(
         name="operations_with_a_text_a_null_and_a_definition_as_values_in_the_stored_order",
