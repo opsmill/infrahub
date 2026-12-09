@@ -32,7 +32,7 @@ from infrahub.core.schema_change.replay.planner import LeftOutOperation, Planned
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
-from tests.component.core.schema_change.helpers import set_schema_change_status
+from tests.component.core.schema_change.helpers import set_schema_change_status, store_applied_schema_change
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     attribute_migration,
@@ -120,23 +120,16 @@ class StoredChange:
         return self.stored.schema_change_id
 
 
-async def store_applied_schema_change(
+async def store_change(
     *, db: InfrahubDatabase, branch: str, operations: Sequence[SchemaOperation], version: int, parent_id: str | None
 ) -> StoredChange:
-    repository = build_schema_change_repository(db=db)
-    at = Timestamp()
-    created = await repository.create_schema_change(
-        branch=branch, operations=operations, at=at, user_id=SYSTEM_USER_ID, source=SchemaChangeSource.USER
-    )
-    applied = await repository.mark_applied(
-        schema_change_id=created.schema_change_id,
-        step_id=created.step_id,
+    created = await store_applied_schema_change(
+        repository=build_schema_change_repository(db=db),
+        branch=branch,
+        operations=operations,
         version=version,
         parent_id=parent_id,
-        applied_at=at,
-        user_id=SYSTEM_USER_ID,
     )
-    assert applied is True
     records = await read_schema_change_records(db=db)
     return StoredChange(
         stored=StoredSchemaChange(
@@ -256,23 +249,21 @@ class MergeScenario:
 
 async def create_merge_scenario(db: InfrahubDatabase) -> MergeScenario:
     """Store the schema changes of both branches and the application of the merge, with its steps not started."""
-    main_before = await store_applied_schema_change(
-        db=db, branch=MAIN, operations=[SET_CAR_LABEL], version=1, parent_id=None
-    )
-    main_after = await store_applied_schema_change(
+    main_before = await store_change(db=db, branch=MAIN, operations=[SET_CAR_LABEL], version=1, parent_id=None)
+    main_after = await store_change(
         db=db,
         branch=MAIN,
         operations=[set_model_property(element_name="model", property_name="name", value="hw_model")],
         version=2,
         parent_id=main_before.id,
     )
-    model_change = await store_applied_schema_change(
+    model_change = await store_change(
         db=db, branch=BRANCH, operations=MODEL_OPERATIONS, version=2, parent_id=main_before.id
     )
-    seats_change = await store_applied_schema_change(
+    seats_change = await store_change(
         db=db, branch=BRANCH, operations=[REMOVE_NBR_SEATS], version=3, parent_id=model_change.id
     )
-    label_change = await store_applied_schema_change(
+    label_change = await store_change(
         db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=4, parent_id=seats_change.id
     )
     created = await build_merge_application_repository(db=db).create_merge_application(
@@ -455,9 +446,7 @@ async def test_create_merge_application_stores_a_running_application_and_one_ste
 async def test_create_merge_application_with_a_schema_change_that_is_not_stored_raises_and_stores_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
-    stored = await store_applied_schema_change(
-        db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
-    )
+    stored = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
     missing = StoredChange(
         stored=StoredSchemaChange(
             schema_change_id=MISSING_ID,
@@ -930,7 +919,7 @@ async def test_complete_merge_application_copies_no_staged_schema_change_and_num
     staged_on_branch = history.on_branch(BRANCH)[0]
     for staged in (staged_on_main, staged_on_branch):
         await set_schema_change_status(db=db, schema_change_id=staged.id, status="staged")
-    applied_on_branch = await store_applied_schema_change(
+    applied_on_branch = await store_change(
         db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=2, parent_id=history.on_branch(MAIN)[0].id
     )
     repository = build_merge_application_repository(db=db)
@@ -1288,9 +1277,7 @@ class TestGetFailedMigration:
         self, db: InfrahubDatabase, empty_database_scope_class: None
     ) -> FailedMigrationData:
         changes = [
-            await store_applied_schema_change(
-                db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
-            )
+            await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
             for _ in MIGRATION_STATUSES_BY_STEP
         ]
         created = await build_merge_application_repository(db=db).create_merge_application(
@@ -1402,12 +1389,8 @@ def records_under(records: dict[str, StoredSchemaChangeRecord], application_id: 
 async def test_delete_unapplied_merge_applications_deletes_the_merges_of_the_branch_that_were_not_applied(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
-    change = await store_applied_schema_change(
-        db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
-    )
-    other_change = await store_applied_schema_change(
-        db=db, branch=OTHER_BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
-    )
+    change = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
+    other_change = await store_change(db=db, branch=OTHER_BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
     merges = {
         status: await create_closed_merge(db=db, source_branch=BRANCH, at=at, status=status, change=change)
         for status, at in (
@@ -1457,9 +1440,7 @@ async def test_delete_unapplied_merge_applications_deletes_the_merges_of_the_bra
 async def test_delete_unapplied_merge_applications_of_a_branch_without_one_deletes_nothing(
     db: InfrahubDatabase, empty_database: None
 ) -> None:
-    change = await store_applied_schema_change(
-        db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
-    )
+    change = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
     await create_closed_merge(
         db=db, source_branch=BRANCH, at=MERGE_AT, status=SchemaChangeApplicationStatus.APPLIED, change=change
     )
@@ -1502,13 +1483,11 @@ NO_MERGE_CASES: list[NoMergeCase] = [
 class TestGetMergeApplication:
     @pytest.fixture(scope="class")
     async def stored_merges(self, db: InfrahubDatabase, empty_database_scope_class: None) -> StoredMerges:
-        change = await store_applied_schema_change(
-            db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
-        )
-        second_change = await store_applied_schema_change(
+        change = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
+        second_change = await store_change(
             db=db, branch=BRANCH, operations=[REMOVE_COLOR], version=2, parent_id=change.id
         )
-        other_change = await store_applied_schema_change(
+        other_change = await store_change(
             db=db, branch=OTHER_BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None
         )
         earlier = await create_closed_merge(

@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from infrahub.core.branch import Branch
+    from infrahub.core.schema_change.operations import SchemaOperation
+    from infrahub.core.schema_change.repository import CreatedSchemaChange, SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
 
 SEEDED_RESOLUTIONS_HASH = "d41d8cd98f00b204e9800998ecf8427e"
@@ -102,6 +104,30 @@ class SeededStepParent:
         for step in self.steps:
             ids.update([step.id, *step.migration_ids, *step.validation_ids])
         return ids
+
+
+async def store_applied_schema_change(
+    *,
+    repository: SchemaChangeRepository,
+    branch: str,
+    operations: Sequence[SchemaOperation],
+    version: int,
+    parent_id: str | None = None,
+) -> CreatedSchemaChange:
+    """Store a schema change of the branch with these operations and mark it applied at this version."""
+    at = Timestamp()
+    created = await repository.create_schema_change(
+        branch=branch, operations=operations, at=at, user_id=SYSTEM_USER_ID, source=SchemaChangeSource.USER
+    )
+    assert await repository.mark_applied(
+        schema_change_id=created.schema_change_id,
+        step_id=created.step_id,
+        version=version,
+        parent_id=parent_id,
+        applied_at=at,
+        user_id=SYSTEM_USER_ID,
+    )
+    return created
 
 
 async def read_load_step_id(*, db: InfrahubDatabase, application_id: str) -> str:

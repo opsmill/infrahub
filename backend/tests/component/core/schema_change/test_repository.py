@@ -25,7 +25,11 @@ from infrahub.core.schema_change.repository import (
 )
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import QueryError
-from tests.component.core.schema_change.helpers import read_load_step_id, set_schema_change_status
+from tests.component.core.schema_change.helpers import (
+    read_load_step_id,
+    set_schema_change_status,
+    store_applied_schema_change,
+)
 from tests.helpers.schema_change import (
     BranchHistorySeed,
     MigrationSeed,
@@ -43,10 +47,7 @@ from tests.helpers.schema_change import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from infrahub.core.models import SchemaItemCause
-    from infrahub.core.schema_change.repository import CreatedSchemaChange, SchemaChangeRepository
     from infrahub.database import InfrahubDatabase
     from tests.helpers.schema_change import SeededSchemaChange, StoredSchemaChangeRecord
 
@@ -1137,24 +1138,6 @@ def _operations_after_a_rename() -> list[SchemaOperation]:
     ]
 
 
-async def _store_applied_schema_change(
-    *, repository: SchemaChangeRepository, branch: str, operations: Sequence[SchemaOperation], version: int
-) -> CreatedSchemaChange:
-    at = Timestamp()
-    created = await repository.create_schema_change(
-        branch=branch, operations=operations, at=at, user_id=SYSTEM_USER_ID, source=SchemaChangeSource.USER
-    )
-    assert await repository.mark_applied(
-        schema_change_id=created.schema_change_id,
-        step_id=created.step_id,
-        version=version,
-        parent_id=None,
-        applied_at=at,
-        user_id=SYSTEM_USER_ID,
-    )
-    return created
-
-
 def _changed_properties(*, before: StoredSchemaChangeRecord, after: StoredSchemaChangeRecord) -> dict[str, object]:
     assert before.edges == after.edges
     assert before.properties.keys() == after.properties.keys()
@@ -1165,19 +1148,19 @@ async def test_move_operation_names_rewrites_the_operations_and_the_summary_of_t
     db: InfrahubDatabase, empty_database: None
 ) -> None:
     repository = build_schema_change_repository(db=db)
-    moved = await _store_applied_schema_change(
+    moved = await store_applied_schema_change(
         repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=1
     )
-    left_out = await _store_applied_schema_change(
+    left_out = await store_applied_schema_change(
         repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=2
     )
-    staged = await _store_applied_schema_change(
+    staged = await store_applied_schema_change(
         repository=repository, branch=OTHER_BRANCH_NAME, operations=_operations_before_a_rename(), version=3
     )
     await set_schema_change_status(
         db=db, schema_change_id=staged.schema_change_id, status=SchemaChangeStatus.STAGED.value
     )
-    on_main = await _store_applied_schema_change(
+    on_main = await store_applied_schema_change(
         repository=repository, branch=BRANCH_NAME, operations=_operations_before_a_rename(), version=1
     )
     before = await read_schema_change_records(db=db)
