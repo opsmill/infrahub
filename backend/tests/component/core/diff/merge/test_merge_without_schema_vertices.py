@@ -16,10 +16,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
-from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
-from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -27,6 +24,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.dependencies.registry import get_component_registry
 from tests.helpers.schema import CAR_SCHEMA, save_schema
+from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -103,12 +101,7 @@ async def _load_operations(db: InfrahubDatabase, branch: Branch, operations: Seq
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
     )
     assert candidate.validation.errors == []
-    coordinator = SchemaUpdateCoordinator(
-        db=db,
-        schema_manager=registry.schema,
-        rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-    )
+    coordinator = build_direct_coordinator(db=db)
     await coordinator.execute(
         branch=branch,
         origin_schema=branch_schema,

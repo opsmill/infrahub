@@ -18,6 +18,16 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 
+def build_direct_coordinator(db: InfrahubDatabase) -> SchemaUpdateCoordinator:
+    """Build the coordinator that saves a schema update and runs its migrations in this process."""
+    return SchemaUpdateCoordinator(
+        db=db,
+        schema_manager=registry.schema,
+        rollbacker=GraphRollbacker(db=db),
+        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
+    )
+
+
 async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: SchemaRoot) -> None:
     """Load a schema on a branch the way the schema load endpoint does, running its migrations in this process."""
     branch_schema = registry.schema.get_schema_branch(name=branch.name)
@@ -29,12 +39,7 @@ async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: Sc
     )
     runner = build_schema_change_application_runner(
         db=db,
-        executor=SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-        ),
+        executor=build_direct_coordinator(db=db),
         default_branch_name=registry.default_branch,
     )
     await runner.run(

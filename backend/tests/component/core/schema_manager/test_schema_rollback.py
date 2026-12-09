@@ -28,6 +28,7 @@ from infrahub.database.validation import verify_graph
 from tests.adapters.workflow import WorkflowRecorder
 from tests.component.core.migrations.schema.metadata_helpers import VertexMetadata, get_node_vertex_metadata
 from tests.component.core.migrations.schema.selection_dataset import changed_node_ids
+from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -75,15 +76,6 @@ def build_car_attribute_update(branch: Branch, attribute_name: str) -> CarAttrib
         candidate_schema=candidate_schema,
         diff=diff,
         migrations=validation_result.migrations,
-    )
-
-
-def build_direct_coordinator(db: InfrahubDatabase) -> SchemaUpdateCoordinator:
-    return SchemaUpdateCoordinator(
-        db=db,
-        schema_manager=registry.schema,
-        rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
     )
 
 
@@ -217,12 +209,7 @@ class TestSchemaUpdateAndRollback:
         # Steps 3 & 4: Apply schema update and run migrations using SchemaUpdateCoordinator
         schema_update_at = Timestamp()
 
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-        )
+        coordinator = build_direct_coordinator(db=db)
         await coordinator.execute(
             branch=default_branch,
             origin_schema=original_schema_copy,
@@ -357,12 +344,7 @@ class TestSchemaUpdateAndRollback:
         diff = original_schema_branch.diff(other=candidate_schema)
         assert "TestingParent" in diff.removed
 
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-        )
+        coordinator = build_direct_coordinator(db=db)
         with pytest.raises(ValueError, match="Unable to find the generic"):
             await coordinator.execute(
                 branch=default_branch,
@@ -421,12 +403,7 @@ class TestSchemaUpdateAndRollback:
             final_step_calls.append("final_step")
             raise RuntimeError(FINAL_STEP_ERROR)
 
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-        )
+        coordinator = build_direct_coordinator(db=db)
         with pytest.raises(RuntimeError, match=rf"^{FINAL_STEP_ERROR}$"):
             await coordinator.execute(
                 branch=default_branch,

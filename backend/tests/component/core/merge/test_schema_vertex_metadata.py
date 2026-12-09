@@ -17,8 +17,6 @@ from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
-from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -26,6 +24,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema import CAR_SCHEMA, save_schema
+from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -206,12 +205,7 @@ class TestSchemaVertexMetadataCopy:
         )
         assert candidate.validation.errors == []
         save_at = Timestamp()
-        coordinator = SchemaUpdateCoordinator(
-            db=db,
-            schema_manager=registry.schema,
-            rollbacker=GraphRollbacker(db=db),
-            migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-        )
+        coordinator = build_direct_coordinator(db=db)
         await coordinator.execute(
             branch=default_branch,
             origin_schema=origin_schema,

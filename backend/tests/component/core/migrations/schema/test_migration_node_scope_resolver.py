@@ -24,9 +24,6 @@ from infrahub.core.migrations.schema.node_scope import (
 from infrahub.core.migrations.shared import MigrationInput
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
-from infrahub.core.rollback import GraphRollbacker
-from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
-from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -44,6 +41,7 @@ from tests.component.core.migrations.schema.selection_dataset import (
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
 from tests.helpers.schema import CAR_SCHEMA, save_schema
+from tests.helpers.schema_load import build_direct_coordinator
 
 if TYPE_CHECKING:
     from infrahub.core.branch import Branch
@@ -216,12 +214,7 @@ async def _load_operation(db: InfrahubDatabase, branch: Branch, operation: Schem
         default_branch_schema=registry.schema.get_schema_branch(name=registry.default_branch),
     )
     assert candidate.validation.errors == []
-    coordinator = SchemaUpdateCoordinator(
-        db=db,
-        schema_manager=registry.schema,
-        rollbacker=GraphRollbacker(db=db),
-        migration_runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.DIRECT),
-    )
+    coordinator = build_direct_coordinator(db=db)
     await coordinator.execute(
         branch=branch,
         origin_schema=branch_schema,
