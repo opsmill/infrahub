@@ -83,26 +83,37 @@ async def run_license_startup(service: LicenseService, db: InfrahubDatabase) -> 
         log.exception("The license service failed its startup step; continuing the startup")
 
 
-# A service that keeps failing would otherwise log the same traceback on every request.
-_reported_failure_types: set[type[Exception]] = set()
+# A service that keeps failing would otherwise log the same error on every request.
+_reported_failure_types: list[type[Exception]] = []
+_reported_answer_types: list[type] = []
+
+
+def _is_first_report[T](reported: list[T], item: T) -> bool:
+    """Record `item` and return True, or return False when it is already recorded."""
+    # Compared by identity, because a class whose metaclass defines equality without a hash cannot be hashed.
+    if any(seen is item for seen in reported):
+        return False
+    reported.append(item)
+    return True
 
 
 async def read_license_status(
     service: LicenseService, db: InfrahubDatabase, now: datetime | None = None
 ) -> LicenseStatus:
-    """Return the service's license state, reporting an error it raises as unknown, logged once per exception type."""
+    """Return the service's license state, reporting an error or a wrong answer as unknown, logged once per type."""
     try:
         status = await service.status(db=db, now=now)
     # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
     except Exception as exc:
-        if type(exc) not in _reported_failure_types:
-            _reported_failure_types.add(type(exc))
+        if _is_first_report(_reported_failure_types, type(exc)):
             log.exception("The license service failed; reporting the license state as unknown")
         return UNKNOWN_STATUS
     if not isinstance(status, LicenseStatus):
-        log.error(
-            "The license service returned something other than a license status; reporting the license state as unknown",
-            returned_type=type(status).__name__,
-        )
+        if _is_first_report(_reported_answer_types, type(status)):
+            log.error(
+                "The license service returned something other than a license status; "
+                "reporting the license state as unknown",
+                returned_type=type(status).__name__,
+            )
         return UNKNOWN_STATUS
     return status

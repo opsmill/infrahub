@@ -1984,7 +1984,7 @@ export interface components {
              * @description First instant after it, in UTC; null when none
              */
             ends_at: string | null;
-            /** @description Banner the UI shows for the license; the UI follows this field, not `status` */
+            /** @description Banner the UI shows for the license */
             banner: components["schemas"]["BannerAPI"];
         };
         /**

@@ -1,10 +1,10 @@
 # Implementation Plan: License agreement hook, Community side
 
-**Spec**: [spec.md](spec.md) · **Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) · **Branch**: `ds-licensing-8-polish` (draft #10872, base `develop`)
+**Spec**: [spec.md](spec.md) · **Source**: [design doc](https://app.notion.com/p/3ef228b830258130b788d4e2d9c2d357) · **Branch**: `ds-licensing-8-polish` (#10872, base `develop`)
 
 ## Summary
 
-Reduce the license-key draft on this branch to the stage 1 hook: four states plus `unknown`, a
+Reduce the license-key draft on this branch to the stage 1 hook: the license statuses `not_required`, `valid`, `invalid` and `unknown`, a
 replaceable license service with a side-effect-free start check, a startup step, and a status query, the
 `INFRAHUB_LICENSE_AGREEMENT` setting as text Community never reads, the license object on `/api/info`, the
 upgrade lines, the telemetry block, a Root save that keeps properties the model does not declare, Compose
@@ -37,7 +37,8 @@ GraphQL change, no CI change.
   `starts_at: datetime | None`, `ends_at: datetime | None`, `banner: Banner`, all set by the service.
   `__post_init__` converts plain text to the enum, requires timezone-aware dates and stores them in UTC,
   rejects an end that is not after the start, and rejects a message with `{ends_at}` when there is no end.
-  Community never reads `kind` or `label`.
+  The backend decides nothing from `kind` or `label` and only copies them to its outputs; the UI reads `kind`
+  to recognize an evaluation.
 
 ### `backend/infrahub/license/service.py`
 
@@ -56,8 +57,9 @@ entry point:
 
 - `license_allows_start(service) -> bool`: an exception, or an answer that is not a boolean, counts as allowed and is logged.
 - `async run_license_startup(service, db) -> None`: an exception is logged, never raised.
-- `async read_license_status(service, db, now=None) -> LicenseStatus`: an exception gives
-  `LicenseStatus(status=UNKNOWN)`, logged once per exception type (the existing `_reported_failure_types`).
+- `async read_license_status(service, db, now=None) -> LicenseStatus`: an exception, or an answer that is
+  not a `LicenseStatus`, gives `LicenseStatus(status=UNKNOWN)`, logged once per exception type or answer
+  type.
 
 Why three methods: the upgrade output has to know whether the agreement is accepted without writing to the
 database, while the first API server or task worker started with `eval` records the evaluation start. A
@@ -147,8 +149,7 @@ when allowed; any exception is logged and the section skipped; output with `mark
 ends_at: str | None)`; `TelemetryData.license:
 TelemetryLicenseData | None = None`. The gatherer takes the license service and reads the status with the
 database it already holds; the block is set only when `license_block` returns one. The payload serializer
-drops a `None` license so Community snapshots are unchanged (check how `model_dump` is called; use
-`exclude` for that one key if needed). `TELEMETRY_VERSION` unchanged. Docs: `docs/docs/faq/faq.mdx`,
+drops a `None` license (`exclude_if` on the field), so Community snapshots are unchanged. `TELEMETRY_VERSION` unchanged. Docs: `docs/docs/faq/faq.mdx`,
 `docs/docs/deploy-manage/run-observe/telemetry.mdx`, `dev/knowledge/backend/telemetry.md`.
 
 ### Compose and test containers
@@ -191,8 +192,8 @@ their tests. `test_license_startup_log.py` and the reporting tests are rewritten
   does the same; telemetry gatherer with a replaced service.
 - The evaluation arithmetic, the record of the evaluation start and its concurrency are tested in the
   replacing edition.
-- Telemetry: the payload is dumped with `model_dump(mode="json", exclude_none=...)` only for the `license`
-  key (`exclude={"license"}` when it is `None`), because the checksum covers the dumped dictionary.
+- Telemetry: `TelemetryData.license` is left out of the dump when it is `None` (`exclude_if` on the field),
+  because the checksum covers the dumped dictionary.
 
 ## Constitution check
 

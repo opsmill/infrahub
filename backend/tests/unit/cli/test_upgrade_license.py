@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -8,20 +9,25 @@ from typing import TYPE_CHECKING
 
 import pytest
 import typer
+from neo4j import AsyncGraphDatabase
+from typer.testing import CliRunner
 
-from infrahub.cli import upgrade
+from infrahub import config
+from infrahub.cli import app, upgrade
+from infrahub.cli.context import CliContext
 from infrahub.cli.db import CoreSchemaStatus
 from infrahub.cli.upgrade import _print_license_section, _upgrade_check, _upgrade_execute, console
+from infrahub.core.root import Root
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
+from infrahub.database import InfrahubDatabase
 from infrahub.license.models import LicenseStatus, LicenseValidity
 from infrahub.license.service import LicenseServiceCommunity
 from tests.adapters.license import FailingLicenseService, RecordingLicenseService
 from tests.helpers.log import infrahub_log_payloads
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Coroutine
+    from collections.abc import AsyncIterator, Callable, Coroutine, Generator
 
-    from infrahub.database import InfrahubDatabase
     from infrahub.license.service import LicenseService
 
 ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
@@ -215,3 +221,53 @@ async def test_license_section_that_cannot_be_built_is_logged_and_skipped(
     assert [(payload["level"], payload["event"], payload["exc_info"]) for payload in infrahub_log_payloads(caplog)] == [
         ("error", "The license section of the upgrade output could not be built; skipping it", True)
     ]
+
+
+# Loggers whose level the upgrade command sets for the whole process.
+UPGRADE_COMMAND_LOGGERS = ("infrahub", "neo4j", "prefect")
+
+
+@pytest.fixture
+def upgrade_command_with_nothing_to_do(
+    monkeypatch: pytest.MonkeyPatch, upgrade_steps_with_nothing_to_do: None
+) -> Generator[None]:
+    """Replace the settings load and the database setup of the command, and restore the state the command changes."""
+
+    async def init_db(retry: int) -> InfrahubDatabase:
+        # The command runs in its own event loop, so the driver is built there; it never connects.
+        return InfrahubDatabase(driver=AsyncGraphDatabase.driver("bolt://127.0.0.1:9", auth=("neo4j", "unused")))
+
+    async def validate_prerequisites(db: InfrahubDatabase) -> bool:
+        return True
+
+    async def get_root_node(db: InfrahubDatabase) -> Root:
+        return Root(graph_version=1, default_branch="main")
+
+    monkeypatch.setattr(config, "load_and_exit", lambda **_: None)
+    monkeypatch.setattr(CliContext, "init_db", staticmethod(init_db))
+    monkeypatch.setattr(upgrade, "initialize_registry", _returning(None))
+    monkeypatch.setattr(upgrade, "initialize_lock", lambda: None)
+    monkeypatch.setattr(upgrade, "build_component_registry", lambda: None)
+    monkeypatch.setattr(upgrade, "validate_prerequisites", validate_prerequisites)
+    monkeypatch.setattr(upgrade, "get_root_node", get_root_node)
+    monkeypatch.setenv("PREFECT_SERVER_ANALYTICS_ENABLED", "true")
+    saved_levels = {name: logging.getLogger(name).level for name in UPGRADE_COMMAND_LOGGERS}
+    yield
+    for name, level in saved_levels.items():
+        logging.getLogger(name).setLevel(level)
+
+
+@pytest.mark.usefixtures("upgrade_command_with_nothing_to_do")
+def test_upgrade_check_command_exits_with_zero_whatever_the_license_reports(
+    license_section_case: LicenseSectionCase, monkeypatch: pytest.MonkeyPatch, prompts: list[str]
+) -> None:
+    monkeypatch.setattr(upgrade, "get_license_service", lambda: license_section_case.service)
+
+    result = CliRunner().invoke(app, ["upgrade", "--check", "infrahub.toml"])
+
+    assert result.exception is None
+    assert result.exit_code == 0
+    assert _printed_words(result.stdout) == _with_section(
+        before=CHECK_OUTPUT_BEFORE_LICENSE, section=license_section_case.section, after=CHECK_OUTPUT_CLOSING_LINE
+    )
+    assert prompts == []

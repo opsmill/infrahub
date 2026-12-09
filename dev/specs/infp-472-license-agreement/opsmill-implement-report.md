@@ -60,10 +60,20 @@ Review mode: command (/code-review)
 
 - The state `unknown` reports a failed license service; the design lists four states.
 - The start question is split in `may_start` (no side effect) and `on_startup`, so `infrahub upgrade` never writes the evaluation start.
-- The 30-day arithmetic and the Root record are Community helpers; a replacing service decides when to call them. On 2026-12-07 they moved to the replacing edition with the accepted values, the banner rule and the startup log line.
+- The 30-day arithmetic and the Root record are Community helpers; a replacing service decides when to call them.
 - Root updates use `SET n += $node_prop` and never write the evaluation start, so a stale whole-node save cannot clear it.
 - The startup error names the variable and has no link: which agreement it links is not decided.
 
 ## Suggested next steps
 
 Push, update draft #10872, review it with `reviewing-pull-requests`, watch CI. The private repository's CI has to set `INFRAHUB_TESTING_LICENSE_AGREEMENT` before its submodule moves to this change.
+
+## Erratum (2026-12-08)
+
+- On 2026-12-07 the 30-day arithmetic, the Root record, the accepted values, the banner rule and the
+  startup log line moved to the replacing edition, and the license object became generic. See
+  [plan.md](plan.md) for the current design.
+- These tests in the evidence table are no longer on the branch: `tests/unit/license/test_status.py` and
+  `tests/component/license/test_evaluation_start.py`. The Root save part of the latter is now
+  `backend/tests/component/core/test_root.py`. The other listed files were rewritten for the generic
+  license object, so their counts differ.
