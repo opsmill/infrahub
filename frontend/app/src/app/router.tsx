@@ -198,6 +198,10 @@ export const router = createBrowserRouter([
                 lazy: () => import("@/pages/global-preferences"),
               },
               {
+                path: "/license",
+                lazy: () => import("@/pages/license"),
+              },
+              {
                 path: SEARCH_RESULTS_PATH,
                 lazy: () => import("@/pages/search"),
               },

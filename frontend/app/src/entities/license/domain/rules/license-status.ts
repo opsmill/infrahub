@@ -5,15 +5,15 @@ import { supportedTimezone } from "@/shared/utils/date";
 
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
-// The texts wait for a product review, so every label of the license status entry and dialog lives here.
+// The texts wait for a product review, so every label of the license status entry and page lives here.
 export const LICENSE_STATUS_TEXT = {
   menuEntry: "License status",
-  dialogTitle: "License",
-  edition: "Edition",
-  status: "Status",
+  pageTitle: "License",
+  period: "License period",
   startDate: "Start date",
   endDate: "End date",
   deploymentId: "Deployment ID",
+  agreementLink: "License agreement",
 } as const;
 
 // Shown when the API returns no label for the situation.
@@ -23,6 +23,17 @@ const STATUS_TEXT: Record<LicenseInfo["status"], string> = {
   invalid: "Not valid",
   unknown: "Could not be determined",
 };
+
+// shortcut: keyed on the evaluation kinds the Infrahub Enterprise license service names today, move the texts to the license service once it can send them.
+const EVALUATION_KINDS = new Set(["evaluation", "evaluation_ended"]);
+
+const EVALUATION_TEXT = {
+  expiredLabel: "Evaluation expired",
+  runningNote:
+    "During the evaluation period, you can run Infrahub Enterprise with all its features.",
+  expiredNote:
+    "Infrahub continues to run after the evaluation expires, but using it in a production environment requires a license from OpsMill.",
+} as const;
 
 type FormatDay = (date: string) => string;
 
@@ -37,21 +48,16 @@ interface LicenseStatusBadge {
   tone: "neutral" | "warning";
 }
 
-interface LicenseStatusRow {
+interface LicenseStateTag {
   label: string;
-  value: string;
-  isCopyable?: boolean;
+  tone: "success" | "warning" | "neutral";
+  note: string | null;
 }
 
-interface LicenseStatusSource {
-  license: LicenseInfo;
-  edition: string;
-  deploymentId: string;
-}
-
-/** Returns whether the account menu offers the license status, which a deployment that needs no license does not. */
-export function showsLicenseStatus(license: LicenseInfo): boolean {
-  return license.status !== "not_required";
+interface LicensePeriod {
+  start: string | null;
+  end: { day: string; timing: string } | null;
+  progress: { elapsedMs: number; lengthMs: number } | null;
 }
 
 /** Returns the badge next to the license status entry, or `null` when nothing needs attention. */
@@ -77,50 +83,81 @@ export function licenseStatusBadge(
   }
 }
 
+/** Returns the name of the situation, the tone of its badge on the license page and what the situation allows, when it needs saying. */
+export function licenseStateTag(license: LicenseInfo): LicenseStateTag {
+  const label = statusText(license);
+  const note = evaluationNote(license);
+  switch (license.status) {
+    case "valid":
+      return { label, tone: "success", note };
+    case "invalid":
+      return { label, tone: "warning", note };
+    default:
+      return { label, tone: "neutral", note };
+  }
+}
+
 /**
- * Returns the rows of the license dialog, with a date row only when the API returns that date.
+ * Returns each date of the license or evaluation that the API returns, or `null` when it returns neither.
  * The days left or since the end are calendar days in the viewer's time zone, the one `formatDay` uses.
  */
-export function licenseStatusRows(
-  { license, edition, deploymentId }: LicenseStatusSource,
+export function licensePeriod(
+  license: LicenseInfo,
   formatDay: FormatDay,
   clock: ViewerClock
-): LicenseStatusRow[] {
-  const rows: LicenseStatusRow[] = [
-    { label: LICENSE_STATUS_TEXT.edition, value: edition },
-    { label: LICENSE_STATUS_TEXT.status, value: statusText(license) },
-  ];
-
-  if (license.starts_at !== null) {
-    rows.push({ label: LICENSE_STATUS_TEXT.startDate, value: formatDay(license.starts_at) });
-  }
-  if (license.ends_at !== null) {
-    rows.push({
-      label: LICENSE_STATUS_TEXT.endDate,
-      value: endValue(license.ends_at, formatDay, clock),
-    });
+): LicensePeriod | null {
+  const { starts_at, ends_at } = license;
+  if (starts_at === null && ends_at === null) {
+    return null;
   }
 
-  rows.push({ label: LICENSE_STATUS_TEXT.deploymentId, value: deploymentId, isCopyable: true });
-  return rows;
+  const endedWord = isExpiredEvaluation(license) ? "expired" : "ended";
+  return {
+    start: starts_at === null ? null : formatDay(starts_at),
+    end:
+      ends_at === null
+        ? null
+        : { day: formatDay(ends_at), timing: endTiming(ends_at, clock, endedWord) },
+    progress: starts_at === null || ends_at === null ? null : progress(starts_at, ends_at, clock),
+  };
 }
 
-function statusText({ label, status }: LicenseInfo): string {
-  return label ?? STATUS_TEXT[status];
+function progress(startsAt: string, endsAt: string, { now }: ViewerClock) {
+  const startMs = Date.parse(startsAt);
+  const lengthMs = Date.parse(endsAt) - startMs;
+  return { elapsedMs: Math.min(Math.max(now.getTime() - startMs, 0), lengthMs), lengthMs };
 }
 
-function endValue(endsAt: string, formatDay: FormatDay, clock: ViewerClock): string {
-  return `${formatDay(endsAt)} (${endTiming(endsAt, clock)})`;
+function statusText(license: LicenseInfo): string {
+  if (isExpiredEvaluation(license)) {
+    return EVALUATION_TEXT.expiredLabel;
+  }
+  return license.label ?? STATUS_TEXT[license.status];
 }
 
-function endTiming(endsAt: string, clock: ViewerClock): string {
+function isEvaluation({ kind }: LicenseInfo): boolean {
+  return kind !== null && EVALUATION_KINDS.has(kind);
+}
+
+function isExpiredEvaluation(license: LicenseInfo): boolean {
+  return isEvaluation(license) && license.status === "invalid";
+}
+
+function evaluationNote(license: LicenseInfo): string | null {
+  if (!isEvaluation(license)) {
+    return null;
+  }
+  return license.status === "invalid" ? EVALUATION_TEXT.expiredNote : EVALUATION_TEXT.runningNote;
+}
+
+function endTiming(endsAt: string, clock: ViewerClock, endedWord: "ended" | "expired"): string {
   const daysLeft = daysUntil(endsAt, clock);
   if (daysLeft !== null) {
     return daysLeft === 0 ? "ends today" : `${dayCount(daysLeft)} left`;
   }
 
   const daysAgo = calendarDaysBetween(endsAt, clock.now, clock.timezone);
-  return daysAgo === 0 ? "ended today" : `ended ${dayCount(daysAgo)} ago`;
+  return daysAgo === 0 ? `${endedWord} today` : `${endedWord} ${dayCount(daysAgo)} ago`;
 }
 
 /** Calendar days from today to the end date, 0 on the end date itself, or `null` once `endsAt` has passed. */

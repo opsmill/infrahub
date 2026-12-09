@@ -402,6 +402,16 @@ default_menu = [
                 section=MenuSection.INTERNAL,
                 order_weight=2500,
             ),
+            MenuItemDefinition(
+                namespace="Builtin",
+                name="License",
+                label="License",
+                path="/license",
+                icon="mdi:file-key-outline",
+                protected=True,
+                section=MenuSection.INTERNAL,
+                order_weight=3000,
+            ),
         ],
     ),
 ]

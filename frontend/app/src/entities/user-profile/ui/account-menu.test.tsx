@@ -210,7 +210,7 @@ describe("AccountMenu license status", () => {
     vi.useRealTimers();
   });
 
-  test("offers no license status when the deployment needs no license", async () => {
+  test("offers the license page without a badge when the deployment needs no license", async () => {
     // GIVEN
     const license = generateLicenseInfo({ status: "not_required" });
 
@@ -218,7 +218,7 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(component.getByRole("menuitem", { name: /License status/ }).query()).toBeNull();
+    expect(await entryText(component)).toBe("License status");
   });
 
   test("shows the days left while the license is valid, counted from the viewer's clock", async () => {
@@ -234,7 +234,7 @@ describe("AccountMenu license status", () => {
     expect(await entryText(component)).toBe("License status27 days left");
   });
 
-  test("shows the label of the situation in a badge when the license is not valid", async () => {
+  test("shows that the evaluation expired in a badge once it is not valid", async () => {
     // GIVEN
     const license = generateEndedEvaluation();
 
@@ -242,7 +242,7 @@ describe("AccountMenu license status", () => {
     const component = await openMenu(license);
 
     // THEN
-    expect(await entryText(component)).toBe("License statusEvaluation ended");
+    expect(await entryText(component)).toBe("License statusEvaluation expired");
   });
 
   test.each([
@@ -256,16 +256,14 @@ describe("AccountMenu license status", () => {
     expect(await entryText(component)).toBe("License status");
   });
 
-  test("opens the license dialog from the entry", async () => {
-    // GIVEN
+  test("links the entry to the license page", async () => {
+    // WHEN
     const component = await openMenu(generateEndedEvaluation());
 
-    // WHEN
-    await component.getByRole("menuitem", { name: /License status/ }).click();
-
     // THEN
-    const dialog = component.getByRole("dialog", { name: "License" });
-    await expect.element(dialog.getByText("Deployment ID", { exact: true })).toBeVisible();
+    await expect
+      .element(component.getByRole("menuitem", { name: /License status/ }))
+      .toHaveAttribute("href", expect.stringContaining("/license"));
   });
 
   test("offers the license status to a visitor who is not signed in", async () => {
