@@ -107,7 +107,7 @@ class RebaseSchemaChangeUpdater:
 
         Raises:
             RebaseSchemaChangeRecordsError: When the difference between the two schemas cannot be stated as schema
-                changes, before any write, or when a write of the records fails.
+                changes, before any write, when a stored record cannot be read, or when a write of the records fails.
 
         """
         if branch.graph_version is None or branch.graph_version < self.records_graph_version:
@@ -151,16 +151,21 @@ class RebaseSchemaChangeUpdater:
     async def _move_operation_names(
         self, *, branch: Branch, default_branch: Branch, previous_branched_from: Timestamp, rebase_at: Timestamp
     ) -> None:
-        applied = await self.store.list_applied_schema_changes(
-            ranges=[
-                AppliedSchemaChangeRange(
-                    branch=default_branch.name,
-                    applied_after=previous_branched_from,
-                    applied_at_or_before=rebase_at,
-                ),
-                AppliedSchemaChangeRange(branch=branch.name),
-            ]
-        )
+        try:
+            applied = await self.store.list_applied_schema_changes(
+                ranges=[
+                    AppliedSchemaChangeRange(
+                        branch=default_branch.name,
+                        applied_after=previous_branched_from,
+                        applied_at_or_before=rebase_at,
+                    ),
+                    AppliedSchemaChangeRange(branch=branch.name),
+                ]
+            )
+        except ValueError as exc:
+            raise RebaseSchemaChangeRecordsError(
+                f"The schema change records of the branch {branch.name} could not be read during its rebase: {exc}"
+            ) from exc
         lineage = self.lineage_builder.build(schema_changes=applied[default_branch.name].schema_changes)
         branch_schema_changes = applied[branch.name].schema_changes
         if not lineage.renamed() or not branch_schema_changes:

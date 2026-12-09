@@ -31,6 +31,7 @@ from tests.unit.core.schema_change.helpers import (
     LIST_APPLIED_SCHEMA_CHANGES,
     MOVE_OPERATION_NAMES,
     REPLACE_WITH_UPGRADE_SCHEMA_CHANGE,
+    UNREADABLE_STORE_ERROR,
     FailingDifferenceBuilder,
     FailingRebaseSchemaChangeStore,
     RecordingRebaseSchemaChangeStore,
@@ -38,6 +39,7 @@ from tests.unit.core.schema_change.helpers import (
     RecordingStoredSchemaReader,
     SchemaChangeRepositoryCall,
     StoredSchemaRead,
+    UnreadableRebaseSchemaChangeStore,
 )
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
@@ -371,6 +373,24 @@ async def test_update_writes_nothing_when_no_stored_operation_names_what_the_def
 
     assert setup.store.calls == [LIST_CALL]
     assert setup.schema_reader.reads == test_case.expected_reads
+
+
+async def test_update_raises_the_error_of_an_unreadable_record_as_a_rebase_error_chained_to_it(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    setup = _build_updater(store=UnreadableRebaseSchemaChangeStore(), stored_schema=equivalence_base_schema)
+
+    with pytest.raises(
+        RebaseSchemaChangeRecordsError,
+        match=(
+            r"^The schema change records of the branch feature could not be read during its rebase: "
+            rf"{UNREADABLE_STORE_ERROR}$"
+        ),
+    ) as exc_info:
+        await _update(setup, graph_version=RECORDS_GRAPH_VERSION, default_branch_schema=equivalence_base_schema)
+
+    assert isinstance(exc_info.value.__cause__, ValueError)
+    assert setup.store.calls == [LIST_CALL]
 
 
 @pytest.mark.parametrize(

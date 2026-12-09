@@ -550,6 +550,7 @@ class CombinedLoad:
 CREATE_MIGRATION_RECORDS = "create_migration_records"
 SET_MIGRATION_RECORDS_STATUS = "set_migration_records_status"
 FAILING_STORE_ERROR = "Unable to connect to the database"
+UNREADABLE_STORE_ERROR = "The applied schema change 4f2a has no version"
 
 
 @dataclass(frozen=True)
@@ -831,6 +832,17 @@ class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
             branch=branch, operation_groups=operation_groups, version=version, parent_id=parent_id, at=at
         )
         raise DatabaseError(message=FAILING_STORE_ERROR)
+
+
+class UnreadableRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
+    """A store of the records of a rebase that records each call, and raises a value error from its read."""
+
+    @override
+    async def list_applied_schema_changes(
+        self, *, ranges: Sequence[AppliedSchemaChangeRange]
+    ) -> dict[str, AppliedSchemaChanges]:
+        await super().list_applied_schema_changes(ranges=ranges)
+        raise ValueError(UNREADABLE_STORE_ERROR)
 
 
 @dataclass(frozen=True)
