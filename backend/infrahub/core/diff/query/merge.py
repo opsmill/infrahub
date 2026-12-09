@@ -142,8 +142,8 @@ OR exists((field)-[{branch: $target_branch, to: $at}]-())
 CALL (field) {
     // ignore HAS_ATTRIBUTE and IS_RELATED b/c these show when an Attribute/Relationship was created/deleted
     // not when it was updated
-    MATCH ()-[edge:!HAS_ATTRIBUTE&!IS_RELATED {branch: $source_branch}]-(field)
-    WHERE edge.from <= $at
+    MATCH ()-[edge {branch: $source_branch}]-(field)
+    WHERE type(edge) <> "HAS_ATTRIBUTE" AND type(edge) <> "IS_RELATED" AND edge.from <= $at
     // Collect both from and to timestamps as potential "change times"
     WITH edge,
          edge.from AS from_time,
@@ -166,6 +166,11 @@ CALL (field) {
 // Save current field values for rollback, then update field metadata
 WITH n, field, change_user_id, change_time
 WHERE change_user_id IS NOT NULL
+WITH n, field, change_user_id, change_time, change_user_id STARTS WITH "__" AS is_system
+ORDER BY change_time DESC, is_system ASC
+WITH field, collect(DISTINCT n) AS owners,
+    head(collect({user_id: change_user_id, time: change_time})) AS latest_change
+WITH field, owners, latest_change.user_id AS change_user_id, latest_change.time AS change_time
 // --------------------
 // make sure not to set the previous_updated_at multiple times
 // --------------------
@@ -177,6 +182,7 @@ CALL (field, change_user_id) {
 }
 
 // Aggregate to find the latest change across all fields for Node-level metadata
+UNWIND owners AS n
 WITH n, change_user_id, change_time, change_user_id STARTS WITH "__" AS is_system
 ORDER BY change_time DESC, is_system ASC
 WITH n, collect(change_user_id)[0] AS node_updated_by

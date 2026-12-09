@@ -168,6 +168,7 @@ class NodeDuplicateQuery(MigrationSelectionQuery):
             }
             for previous_kind, new_node in self.kind_updates_map.items()
         }
+        self.params.update({f"duplicate_kind_{index}": kind for index, kind in enumerate(self.kind_updates_map)})
 
         self.params["current_time"] = self.at.to_string()
         self.params["branch"] = self.branch.name
@@ -200,9 +201,7 @@ class NodeDuplicateQuery(MigrationSelectionQuery):
         )
         self.params.update(stamp_params)
         query = """
-        CREATE (new_node:Node:$(target.new_labels) {
-            uuid: active_node.uuid, kind: target.new_kind, namespace: target.new_namespace, branch_support: target.new_branch_support
-        })
+        %(create_node)s
         WITH active_node, new_node
         // Set metadata on new Node vertex
         CALL (active_node, new_node) {
@@ -267,5 +266,8 @@ class NodeDuplicateQuery(MigrationSelectionQuery):
             "sub_query_out_args": sub_query_out_args,
             "sub_query_in_args": sub_query_in_args,
             "stamp_node": stamp_node,
+            "create_node": db.dialect.duplicate_node_creation(
+                kind_labels={kind: node.labels for kind, node in self.kind_updates_map.items()}
+            ),
         }
         self.add_to_query(query)

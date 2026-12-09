@@ -537,16 +537,19 @@ class AccountTokenValidateQuery(Query):
 MATCH (token_node:%(token_node_kind)s)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: $token_attr_name})
     -[r2:HAS_VALUE]->(av:AttributeValueIndexed { value: $token_value })
 WHERE all(r in [r1, r2] WHERE (%(branch_filter)s))
+WITH token_node, r1, r2
 ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
 LIMIT 1
-WITH token_node
+WITH token_node, r1, r2
 WHERE r1.status = "active" AND r2.status = "active"
+WITH token_node
 // --------------
 // get the expiration time
 // --------------
 OPTIONAL MATCH (token_node)-[r1:HAS_ATTRIBUTE]->(:Attribute {name: "expiration"})
     -[r2:HAS_VALUE]->(av)
 WHERE all(r in [r1, r2] WHERE (%(branch_filter)s))
+WITH token_node, r1, r2, av
 ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
 LIMIT 1
 WITH token_node, CASE
@@ -558,10 +561,12 @@ END AS expiration
 // --------------
 MATCH (token_node)-[r1:IS_RELATED]-(:Relationship {name: $token_relationship_name})-[r2:IS_RELATED]-(account_node:%(account_node_kind)s)
 WHERE all(r in [r1, r2] WHERE (%(branch_filter)s))
+WITH expiration, account_node, r1, r2
 ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
 LIMIT 1
-WITH expiration, account_node
+WITH expiration, account_node, r1, r2
 WHERE r1.status = "active" AND r2.status = "active"
+WITH expiration, account_node
         """ % {
             "branch_filter": branch_filter,
             "token_node_kind": InfrahubKind.ACCOUNTTOKEN,
