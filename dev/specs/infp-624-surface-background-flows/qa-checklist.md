@@ -1,6 +1,6 @@
 # QA Checklist — View Internal and Scheduled Background Flows in the Tasks View
 
-**Generated**: 2026-12-04 17:20
+**Generated**: 2026-12-09 10:30
 **Feature**: dev/specs/infp-624-surface-background-flows
 **Source**: speckit.opsmill.qa
 
@@ -77,9 +77,9 @@ work, and the details and logs of an internal run open.
 **Steps**:
 
 - [ ] Open the **Scheduled tasks** tab of the Tasks page.
-- [ ] Observe: one row for each scheduled task, with **Schedule** (in words, such as "Every 5
-  minutes", next to its cron expression),
-  **Latest run**, **Latest run time**, **Failed (24h)** and **Cancelled (24h)**. Daily flows
+- [ ] Observe: one row for each scheduled task, with **Task**, **Schedule** (its cron expression
+  and the same schedule in words, such as "Every minute" or "Every day at 02:20 UTC"),
+  **Latest run**, **Latest run time**, **Failed (24h)** and **Cancelled (24h)**. Daily tasks
   (`anonymous_telemetry_send`, `webhook-configure`) can show "No run yet" on a new stack.
 - [ ] Select the `clean-up-deadlocks` row.
 - [ ] Observe: the **Tasks** tab opens with the tags **Workflow is clean-up-deadlocks**,
@@ -113,8 +113,12 @@ the list, and adding a state filter keeps the flow and period limits.
 
 ## Edge Cases
 
+- [ ] Set **Type** to **All**: the "Create branch" task and the internal runs appear together,
+  and the info icon next to **Filter** goes away.
+- [ ] Select **Columns** and hide **Progress**: the column goes away and stays hidden after a
+  reload. The **Task** column cannot be hidden.
 - [ ] **Workflow** filter with part of a name (`clean-up`): no run matches, because the filter
-  takes the exact flow name.
+  takes the exact workflow name.
 - [ ] Type text in **Filter tasks...**: only tasks whose title contains it remain, and no tag
   appears for the search. **Clear filters** also clears the search text.
 - [ ] A type with no runs (for example **User** on a new stack): "No tasks" with "No task matches
