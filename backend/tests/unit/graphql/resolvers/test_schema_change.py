@@ -57,7 +57,7 @@ SCOPE_CASES: list[ScopeCase] = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in SCOPE_CASES])
-def test_failing_nodes_of_an_application_are_read_and_checked_on_the_default_branch_its_branch_and_its_source_branch(
+async def test_failing_nodes_of_an_application_are_read_and_checked_on_the_default_branch_its_branch_and_its_source_branch(
     case: ScopeCase,
 ) -> None:
     application = build_schema_change_application_node(
