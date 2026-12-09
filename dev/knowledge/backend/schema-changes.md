@@ -468,9 +468,12 @@ records:
 `failing_nodes` gives the stored node IDs with the current kind, display label and detail of each
 node that the viewer can view, `total` (which can exceed the number stored), `count` and
 `hidden_count`. A node is read on the branch of the application, then on the default branch and,
-for a merge, on the merged branch, because the rollback of a merge deletes from the default branch
-the nodes that the merged branch created. A merged branch that was deleted is not read. The viewer
-needs the view permission on the kind on each of these branches. Every other stored node, on a
+for a merge, on the merged branch when the default branch does not hold it, because the rollback of
+a merge deletes from the default branch the nodes that the merged branch created. A merged branch
+that was deleted is not read. The viewer needs the view permission on the kind on the default
+branch, on the branch of the application and on the branch that holds the node. So for a merge, a
+node that the default branch holds needs the permission on the default branch only, and a node
+that only the merged branch holds needs it on the merged branch too. Every other stored node, on a
 kind that the viewer cannot view or on no branch that is read, is counted in `hidden_count` and
 not returned. `FailingNodeViewFilter` (`core/schema_change/failing_node_filter.py`) applies this
 rule; the resolver only pages its result.
