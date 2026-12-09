@@ -20,7 +20,7 @@ export function LicenseStatusMenuItem() {
     <>
       <MenuSeparator />
 
-      <MenuItem href={constructPath("/license")}>
+      <MenuItem href={constructPath("/license")} textValue={LICENSE_STATUS_TEXT.menuEntry}>
         <FileKeyIcon /> {LICENSE_STATUS_TEXT.menuEntry}
         {badge && (
           <Badge variant={badge.tone === "warning" ? "warning" : "gray"} className="ml-auto">

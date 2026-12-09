@@ -93,12 +93,13 @@ describe("useGetAppInfo", () => {
 
 describe("appInfoRefetchIntervalMs", () => {
   const NOW = Date.parse("2026-12-31T09:20:00Z");
-  const withEnd = (ends_at: string | null) => ({
+  const withDates = (starts_at: string | null, ends_at: string | null) => ({
     version: "1.13.0",
     deployment_id: "abc-123-def",
     storage_encryption_enabled: false,
-    license: generateLicenseInfo({ ends_at }),
+    license: generateLicenseInfo({ starts_at, ends_at }),
   });
+  const withEnd = (ends_at: string | null) => withDates(null, ends_at);
 
   test.each([
     { case: "no app info yet", appInfo: undefined, wait: ONE_HOUR_MS },
@@ -116,6 +117,21 @@ describe("appInfoRefetchIntervalMs", () => {
     {
       case: "an end date 10 minutes away",
       appInfo: withEnd("2026-12-31T09:30:00Z"),
+      wait: 10 * 60 * 1000 + 5 * 1000,
+    },
+    {
+      case: "a start date 10 minutes away",
+      appInfo: withDates("2026-12-31T09:30:00Z", "2027-01-30T09:30:00Z"),
+      wait: 10 * 60 * 1000 + 5 * 1000,
+    },
+    {
+      case: "a start date and an end date both less than an hour away",
+      appInfo: withDates("2026-12-31T09:40:00Z", "2026-12-31T09:30:00Z"),
+      wait: 10 * 60 * 1000 + 5 * 1000,
+    },
+    {
+      case: "a start date that has passed and an end date 10 minutes away",
+      appInfo: withDates("2026-12-01T09:30:00Z", "2026-12-31T09:30:00Z"),
       wait: 10 * 60 * 1000 + 5 * 1000,
     },
   ])("waits the right time with $case", ({ appInfo, wait }) => {

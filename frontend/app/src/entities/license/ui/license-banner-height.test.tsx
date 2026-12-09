@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { AuthContext, type AuthContextType } from "@/entities/authentication/ui/auth-provider";
 import { getAppInfo } from "@/entities/config/domain/use-cases/get-app-info";
+import { useGetAppInfo } from "@/entities/config/ui/queries/get-app-info.query";
 import type { LicenseInfo } from "@/entities/license/domain/model/license";
 
 import { render } from "../../../../tests/components/render";
@@ -24,6 +25,11 @@ function mockLicense(license: LicenseInfo) {
     storage_encryption_enabled: false,
     license,
   });
+}
+
+function LicenseRead() {
+  const { data } = useGetAppInfo();
+  return data ? <span>license read</span> : null;
 }
 
 function bannerHeightVariable() {
@@ -77,14 +83,15 @@ describe("LicenseBanner height", () => {
     mockLicense(generateEvaluation());
 
     // WHEN
-    await render(
+    const component = await render(
       <AuthContext value={SIGNED_IN}>
         <LicenseBanner />
+        <LicenseRead />
       </AuthContext>
     );
 
     // THEN
-    await vi.waitFor(() => expect(getAppInfo).toHaveBeenCalled());
+    await expect.element(component.getByText("license read")).toBeVisible();
     expect(bannerHeightVariable()).toBe("");
   });
 });
