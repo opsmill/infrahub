@@ -164,7 +164,7 @@ class MyQuery(Query):
 
 Pagination (`LIMIT`/`OFFSET`) is automatically appended based on constructor parameters, with the bounds bound as the `$query_limit` and `$query_offset` parameters rather than written into the text, so every page of a query shares one cached plan (`Query.render()` returns the text together with the parameters it needs, leaving `self.params` untouched); a query that keeps automatic pagination must not use those two parameter names for anything else. Pass `limit` and `offset` through to `super().__init__()`: `render()` appends the clause from the base `self.limit`/`self.offset`, so a subclass that keeps its own copies gets no clause.
 
-Automatic pagination is only correct over a total order: end the query with an `ORDER BY` on a unique key (add `elementId(n)` as a tiebreaker when the sort property is not unique). Neo4j does not guarantee disjoint pages otherwise, so chunked reads can skip or repeat rows. An `ORDER BY` holds only for the clause right after it, so sort in the clause the limit applies to, not several clauses earlier.
+For automatic pagination, set `order_by` on `Query` to a unique key (add `elementId(n)` as a tiebreaker when the sort property is not unique). `Query.render()` appends `ORDER BY` after `RETURN` and before the automatic `SKIP`/`LIMIT`. Without a total order, pages can skip or repeat rows. For pagination in the query text, sort directly before the relevant `SKIP`/`LIMIT`; later clauses can change an earlier order.
 
 To write pagination directly in your query, set `insert_limit = False`:
 
@@ -422,7 +422,7 @@ shape and let it do the typing, rather than indexing the raw record and casting:
 |---|---|
 | A scalar | `get_as_type("uuid", str)` |
 | A scalar that may be absent | `get_as_optional_type("description", str)` |
-| A string (shorthand, returns `str | None`) | `get_as_str("node_uuid")` |
+| A string (shorthand, returns `str \| None`) | `get_as_str("node_uuid")` |
 | A `collect(...)` list | `get_as_list_of_type("related_uuids", str)` |
 | A whole node or relationship | `get("n")` |
 
@@ -441,7 +441,6 @@ def get_data(self) -> Generator[NodeWithPeers, None, None]:
             peer_uuids=tuple(result.get_as_list_of_type("peer_uuids", str)),
         )
 ```
-
 
 For a query expected to yield at most one row, return `MyQueryResult | None` from a
 `self.get_result()` check instead of a generator.

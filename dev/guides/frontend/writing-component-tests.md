@@ -79,8 +79,9 @@ does:
   nothing if the component only destructures `isPending` — the test is indistinguishable from the one
   above it. Check the component actually reads what you varied.
 - **A call count alone.** `expect(checkEncryption).toHaveBeenCalledTimes(1)` passes when the request
-  names the wrong artifact or branch. Assert the arguments with `toHaveBeenCalledWith`. When the call
-  loads data, make the mock return it and assert what the user then sees.
+  names the wrong artifact or branch. Assert both the exact arguments with `toHaveBeenCalledWith` and
+  the count with `toHaveBeenCalledTimes(1)`. When the call loads data, make the mock return it and assert
+  what the user then sees.
 
 A behavior change needs a test that exercises the new behavior, not the old default: replacing a
 hardcoded `"main"` with a `is_default` lookup is only covered by a case whose default branch *isn't*
