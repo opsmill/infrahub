@@ -501,6 +501,28 @@ def test_refusal_text_lists_each_refused_step_then_each_refusal_of_the_merge_as_
     )
 
 
+def test_refusal_text_has_one_line_for_two_steps_with_the_same_description_and_refusal() -> None:
+    refusal = (
+        "Both branches renamed the attribute 'comment' of 'InfraDevice': the branch to 'remark', the default branch "
+        "to 'notes'. Make the branch's changes again on a new branch without the rename."
+    )
+
+    text = build_refusal_text(
+        steps=[
+            planned_step(
+                schema_change_id="schema-change-1", version=4, summary="infradevice_comment_update", refusal=refusal
+            ),
+            planned_step(
+                schema_change_id="schema-change-2", version=4, summary="infradevice_comment_update", refusal=refusal
+            ),
+        ],
+        refusals=[],
+        validations={},
+    )
+
+    assert text == f"Schema change 'infradevice_comment_update' (version 4): {refusal}"
+
+
 def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the_user_to_fix_the_nodes() -> None:
     text = build_refusal_text(
         steps=[

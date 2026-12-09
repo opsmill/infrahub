@@ -37,9 +37,9 @@ def build_refusal_text(
 ) -> str:
     """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
 
-    Each line names its schema change. A validation is described by what the schema change did, the total of
-    failing nodes and the causes, and a last line tells the user to fix the nodes. The text holds no value of a
-    node and no error of a validation.
+    Each line names its schema change, and lines with the same text are listed once. A validation is described by
+    what the schema change did, the total of failing nodes and the causes, and a last line tells the user to fix
+    the nodes. The text holds no value of a node and no error of a validation.
 
     Args:
         steps: The planned steps in their order; a step is listed when it holds a refusal.
@@ -57,7 +57,7 @@ def build_refusal_text(
     ]
     if validation_lines:
         lines.extend([*validation_lines, MERGE_REFUSED_BY_VALIDATIONS_ADVICE])
-    return "\n".join(lines)
+    return "\n".join(dict.fromkeys(lines))
 
 
 def _describe_step(step: PlannedStep) -> str:
