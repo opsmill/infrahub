@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -35,9 +35,9 @@ from tests.unit.core.schema_change.helpers import (
     FailingRebaseSchemaChangeStore,
     RecordingRebaseSchemaChangeStore,
     RecordingSchemaChangeRepository,
-    RecordingSchemaLoader,
+    RecordingStoredSchemaReader,
     SchemaChangeRepositoryCall,
-    TransientFailingDatabase,
+    StoredSchemaRead,
 )
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
@@ -55,7 +55,6 @@ if TYPE_CHECKING:
 
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.replay.planner import StoredSchemaChange
-    from infrahub.database import InfrahubDatabase
 
 MAIN = "main"
 FEATURE = "feature"
@@ -104,52 +103,57 @@ LIST_CALL = SchemaChangeRepositoryCall(
 )
 
 
+ANCESTOR_SCHEMA_READ = StoredSchemaRead(branch=MAIN, at=PREVIOUS_BRANCHED_FROM.to_string())
+REBASED_SCHEMA_READ = StoredSchemaRead(branch=FEATURE, at=None)
+
+
 @dataclass
 class UpdaterSetup:
-    """An updater with the store and the readers that it was built with, and the sessions that it asked a store for."""
+    """An updater with the store and the readers that it was built with."""
 
     updater: RebaseSchemaChangeUpdater
     store: RecordingRebaseSchemaChangeStore
     versions: RecordingSchemaChangeRepository
-    sessions: list[InfrahubDatabase] = field(default_factory=list)
+    schema_reader: RecordingStoredSchemaReader
 
 
 def _build_updater(
     *,
     store: RecordingRebaseSchemaChangeStore,
+    stored_schema: SchemaBranch,
     difference_builder: SchemaDifferenceOperationBuilder | None = None,
 ) -> UpdaterSetup:
+    """Build an updater whose schema reader returns `stored_schema` for every branch and time."""
     versions = RecordingSchemaChangeRepository(
         highest_versions={FEATURE: AppliedSchemaChangeVersion(schema_change_id=FEATURE_SCHEMA_CHANGE_ID, version=9)},
         highest_versions_at={MAIN: AppliedSchemaChangeVersion(schema_change_id=MAIN_SCHEMA_CHANGE_ID, version=2)},
     )
-    sessions: list[InfrahubDatabase] = []
-
-    def records_for_session(session: InfrahubDatabase) -> RecordingRebaseSchemaChangeStore:
-        sessions.append(session)
-        return store
-
+    schema_reader = RecordingStoredSchemaReader(schema=stored_schema)
     updater = RebaseSchemaChangeUpdater(
-        records_for_session=records_for_session,
-        version_resolver_for_session=lambda _: SchemaChangeVersionResolver(
-            repository=versions, default_branch_name=MAIN
-        ),
+        store=store,
+        version_resolver=SchemaChangeVersionResolver(repository=versions, default_branch_name=MAIN),
+        schema_reader=schema_reader,
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
         difference_builder=difference_builder
         or SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
-        default_branch_name=MAIN,
         records_graph_version=RECORDS_GRAPH_VERSION,
     )
-    return UpdaterSetup(updater=updater, store=store, versions=versions, sessions=sessions)
+    return UpdaterSetup(updater=updater, store=store, versions=versions, schema_reader=schema_reader)
 
 
 def _branch(*, graph_version: int | None) -> Branch:
     return Branch(name=FEATURE, branched_from=REBASE_AT.to_string(), graph_version=graph_version)
 
 
-def _session() -> InfrahubDatabase:
-    return TransientFailingDatabase(failing_query_name="no-query-fails", nbr_failures=0)
+async def _update(setup: UpdaterSetup, *, graph_version: int | None, default_branch_schema: SchemaBranch) -> None:
+    await setup.updater.update(
+        branch=_branch(graph_version=graph_version),
+        default_branch=Branch(name=MAIN),
+        previous_branched_from=PREVIOUS_BRANCHED_FROM,
+        rebase_at=REBASE_AT,
+        default_branch_schema=default_branch_schema,
+    )
 
 
 def _replace_call(*, operation_groups: Sequence[Sequence[SchemaOperation]]) -> SchemaChangeRepositoryCall:
@@ -197,44 +201,25 @@ async def test_update_replaces_the_schema_changes_of_a_branch_whose_graph_versio
     equivalence_base_schema: SchemaBranch, graph_version: int | None
 ) -> None:
     setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION]))
+        store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
+        stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
-    ancestor_loader = RecordingSchemaLoader(schema=equivalence_base_schema)
-    rebased_loader = RecordingSchemaLoader(schema=_renamed_then_retyped_schema(equivalence_base_schema))
-    session = _session()
 
-    await setup.updater.update(
-        db=session,
-        branch=_branch(graph_version=graph_version),
-        previous_branched_from=PREVIOUS_BRANCHED_FROM,
-        rebase_at=REBASE_AT,
-        default_branch_schema=equivalence_base_schema,
-        load_ancestor_schema=ancestor_loader,
-        load_rebased_schema=rebased_loader,
-    )
+    await _update(setup, graph_version=graph_version, default_branch_schema=equivalence_base_schema)
 
     assert setup.store.calls == [_replace_call(operation_groups=[[RENAME_DESCRIPTION], [CHANGE_KIND_OF_DETAILS]])]
     assert setup.versions.calls == [
         SchemaChangeRepositoryCall(method=GET_HIGHEST_APPLIED_VERSION_AT, arguments={"branch": MAIN, "at": REBASE_AT})
     ]
-    assert setup.sessions == [session]
-    assert (ancestor_loader.nbr_calls, rebased_loader.nbr_calls) == (0, 1)
+    assert setup.schema_reader.reads == [REBASED_SCHEMA_READ]
 
 
 async def test_update_replaces_the_schema_changes_with_none_when_the_rebased_schema_equals_the_schema_of_the_default_branch(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    setup = _build_updater(store=RecordingRebaseSchemaChangeStore())
+    setup = _build_updater(store=RecordingRebaseSchemaChangeStore(), stored_schema=equivalence_base_schema.duplicate())
 
-    await setup.updater.update(
-        db=_session(),
-        branch=_branch(graph_version=84),
-        previous_branched_from=PREVIOUS_BRANCHED_FROM,
-        rebase_at=REBASE_AT,
-        default_branch_schema=equivalence_base_schema,
-        load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-        load_rebased_schema=RecordingSchemaLoader(schema=equivalence_base_schema.duplicate()),
-    )
+    await _update(setup, graph_version=84, default_branch_schema=equivalence_base_schema)
 
     assert setup.store.calls == [_replace_call(operation_groups=[])]
 
@@ -246,21 +231,11 @@ async def test_update_moves_the_names_of_the_stored_operations_of_any_other_bran
     equivalence_base_schema: SchemaBranch, graph_version: int
 ) -> None:
     setup = _build_updater(
-        store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION]))
+        store=RecordingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
+        stored_schema=equivalence_base_schema,
     )
-    ancestor_loader = RecordingSchemaLoader(schema=equivalence_base_schema)
-    rebased_loader = RecordingSchemaLoader(schema=equivalence_base_schema)
-    session = _session()
 
-    await setup.updater.update(
-        db=session,
-        branch=_branch(graph_version=graph_version),
-        previous_branched_from=PREVIOUS_BRANCHED_FROM,
-        rebase_at=REBASE_AT,
-        default_branch_schema=equivalence_base_schema,
-        load_ancestor_schema=ancestor_loader,
-        load_rebased_schema=rebased_loader,
-    )
+    await _update(setup, graph_version=graph_version, default_branch_schema=equivalence_base_schema)
 
     assert setup.store.calls == [
         LIST_CALL,
@@ -270,8 +245,7 @@ async def test_update_moves_the_names_of_the_stored_operations_of_any_other_bran
         ),
     ]
     assert setup.versions.calls == []
-    assert setup.sessions == [session]
-    assert (ancestor_loader.nbr_calls, rebased_loader.nbr_calls) == (1, 0)
+    assert setup.schema_reader.reads == [ANCESTOR_SCHEMA_READ]
 
 
 @dataclass(frozen=True)
@@ -336,18 +310,11 @@ async def test_update_finds_each_stored_operation_by_the_names_that_the_branch_g
                 MAIN: [stored_schema_change(version=9, operations=test_case.main_operations)],
                 FEATURE: side_schema_changes(test_case.branch_schema_changes, first_version=3),
             }
-        )
+        ),
+        stored_schema=equivalence_base_schema,
     )
 
-    await setup.updater.update(
-        db=_session(),
-        branch=_branch(graph_version=RECORDS_GRAPH_VERSION),
-        previous_branched_from=PREVIOUS_BRANCHED_FROM,
-        rebase_at=REBASE_AT,
-        default_branch_schema=equivalence_base_schema,
-        load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-        load_rebased_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-    )
+    await _update(setup, graph_version=RECORDS_GRAPH_VERSION, default_branch_schema=equivalence_base_schema)
 
     assert setup.store.calls == [
         LIST_CALL,
@@ -362,20 +329,24 @@ async def test_update_finds_each_stored_operation_by_the_names_that_the_branch_g
 class NothingToMoveCase:
     name: str
     applied: dict[str, list[StoredSchemaChange]]
+    expected_reads: list[StoredSchemaRead]
 
 
 NOTHING_TO_MOVE_CASES: list[NothingToMoveCase] = [
     NothingToMoveCase(
         name="default_branch_renamed_nothing",
         applied=_applied_on_both_branches(main_operations=[LABEL_OF_MANUFACTURER]),
+        expected_reads=[],
     ),
     NothingToMoveCase(
         name="default_branch_applied_no_schema_change",
         applied={FEATURE: [stored_schema_change(version=3, operations=[LABEL_OF_DESCRIPTION])]},
+        expected_reads=[],
     ),
     NothingToMoveCase(
         name="branch_holds_no_schema_change",
         applied={MAIN: [stored_schema_change(version=5, operations=[RENAME_DESCRIPTION])]},
+        expected_reads=[],
     ),
     NothingToMoveCase(
         name="branch_names_nothing_that_the_default_branch_renamed",
@@ -383,6 +354,7 @@ NOTHING_TO_MOVE_CASES: list[NothingToMoveCase] = [
             MAIN: [stored_schema_change(version=5, operations=[RENAME_DESCRIPTION])],
             FEATURE: [stored_schema_change(version=3, operations=[LABEL_OF_MANUFACTURER])],
         },
+        expected_reads=[ANCESTOR_SCHEMA_READ],
     ),
 ]
 
@@ -391,21 +363,14 @@ NOTHING_TO_MOVE_CASES: list[NothingToMoveCase] = [
 async def test_update_writes_nothing_when_no_stored_operation_names_what_the_default_branch_renamed(
     equivalence_base_schema: SchemaBranch, test_case: NothingToMoveCase
 ) -> None:
-    setup = _build_updater(store=RecordingRebaseSchemaChangeStore(applied=test_case.applied))
-    rebased_loader = RecordingSchemaLoader(schema=equivalence_base_schema)
-
-    await setup.updater.update(
-        db=_session(),
-        branch=_branch(graph_version=RECORDS_GRAPH_VERSION),
-        previous_branched_from=PREVIOUS_BRANCHED_FROM,
-        rebase_at=REBASE_AT,
-        default_branch_schema=equivalence_base_schema,
-        load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-        load_rebased_schema=rebased_loader,
+    setup = _build_updater(
+        store=RecordingRebaseSchemaChangeStore(applied=test_case.applied), stored_schema=equivalence_base_schema
     )
 
+    await _update(setup, graph_version=RECORDS_GRAPH_VERSION, default_branch_schema=equivalence_base_schema)
+
     assert setup.store.calls == [LIST_CALL]
-    assert rebased_loader.nbr_calls == 0
+    assert setup.schema_reader.reads == test_case.expected_reads
 
 
 @pytest.mark.parametrize(
@@ -419,7 +384,8 @@ async def test_update_raises_the_error_of_a_record_write_as_a_rebase_error_chain
     equivalence_base_schema: SchemaBranch, graph_version: int, failed_write: str
 ) -> None:
     setup = _build_updater(
-        store=FailingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION]))
+        store=FailingRebaseSchemaChangeStore(applied=_applied_on_both_branches(main_operations=[RENAME_DESCRIPTION])),
+        stored_schema=_renamed_then_retyped_schema(equivalence_base_schema),
     )
 
     with pytest.raises(
@@ -429,15 +395,7 @@ async def test_update_raises_the_error_of_a_record_write_as_a_rebase_error_chain
             rf"{FAILING_STORE_ERROR}$"
         ),
     ) as exc_info:
-        await setup.updater.update(
-            db=_session(),
-            branch=_branch(graph_version=graph_version),
-            previous_branched_from=PREVIOUS_BRANCHED_FROM,
-            rebase_at=REBASE_AT,
-            default_branch_schema=equivalence_base_schema,
-            load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-            load_rebased_schema=RecordingSchemaLoader(schema=_renamed_then_retyped_schema(equivalence_base_schema)),
-        )
+        await _update(setup, graph_version=graph_version, default_branch_schema=equivalence_base_schema)
 
     assert isinstance(exc_info.value.__cause__, DatabaseError)
     assert setup.store.calls[-1].method == failed_write
@@ -534,10 +492,12 @@ async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error
     difference_builder = (
         FailingDifferenceBuilder(error=test_case.difference_error) if test_case.difference_error is not None else None
     )
-    setup = _build_updater(store=RecordingRebaseSchemaChangeStore(), difference_builder=difference_builder)
     rebased_schema = schema_after(
         schema=equivalence_base_schema,
         schema_changes=side_schema_changes(test_case.schema_changes, first_version=1),
+    )
+    setup = _build_updater(
+        store=RecordingRebaseSchemaChangeStore(), stored_schema=rebased_schema, difference_builder=difference_builder
     )
 
     with pytest.raises(
@@ -547,15 +507,7 @@ async def test_update_raises_a_difference_that_cannot_be_built_as_a_rebase_error
             rf"{re.escape(test_case.expected_text)}$"
         ),
     ) as exc_info:
-        await setup.updater.update(
-            db=_session(),
-            branch=_branch(graph_version=84),
-            previous_branched_from=PREVIOUS_BRANCHED_FROM,
-            rebase_at=REBASE_AT,
-            default_branch_schema=equivalence_base_schema,
-            load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
-            load_rebased_schema=RecordingSchemaLoader(schema=rebased_schema),
-        )
+        await _update(setup, graph_version=84, default_branch_schema=equivalence_base_schema)
 
     assert isinstance(exc_info.value.__cause__, test_case.expected_cause)
     assert setup.store.calls == []

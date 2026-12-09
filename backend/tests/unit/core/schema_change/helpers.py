@@ -31,6 +31,7 @@ from infrahub.core.schema_change.application_runner import ApplicationRecorder, 
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
+from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
 from infrahub.core.schema_change.recorder import SchemaChangeRecording, SchemaChangeRecordStore
 from infrahub.core.schema_change.repository import AppliedSchemaChanges
@@ -832,15 +833,22 @@ class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
         raise DatabaseError(message=FAILING_STORE_ERROR)
 
 
-@dataclass
-class RecordingSchemaLoader:
-    """Returns one schema each time it is awaited, and counts the calls."""
+@dataclass(frozen=True)
+class StoredSchemaRead:
+    branch: str
+    at: str | None
 
-    schema: SchemaBranch
-    nbr_calls: int = 0
 
-    async def __call__(self) -> SchemaBranch:
-        self.nbr_calls += 1
+class RecordingStoredSchemaReader(StoredSchemaReader):
+    """Returns the schema it was built with, and keeps the branch and the time of each read."""
+
+    def __init__(self, schema: SchemaBranch) -> None:
+        self.schema = schema
+        self.reads: list[StoredSchemaRead] = []
+
+    @override
+    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
+        self.reads.append(StoredSchemaRead(branch=branch.name, at=None if at is None else at.to_string()))
         return self.schema
 
 

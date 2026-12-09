@@ -350,7 +350,11 @@ last one of the default branch, and the `upgrade` schema changes of a rebase sta
 
 `core/schema_change/rebase_updater.py::RebaseSchemaChangeUpdater.update` runs in the transaction of
 the rebase, after `Branch.rebase` moves `branched_from`, so the records and `branched_from` change
-together. A failure raises `RebaseSchemaChangeRecordsError`, and the transaction does not commit.
+together. The rebase flow builds the updater inside that transaction, with the schema change
+repository, the version resolver and a `StoredSchemaReader` on the transaction, so the updater reads
+the rebased schema of the branch and the schema of the default branch at the old `branched_from`
+through the same transaction. A failure raises `RebaseSchemaChangeRecordsError`, and the transaction
+does not commit.
 
 - A branch whose graph version is `SCHEMA_CHANGE_RECORDS_GRAPH_VERSION` or higher: the operations of
   its applied schema changes that name a kind, an attribute or a relationship that the default branch

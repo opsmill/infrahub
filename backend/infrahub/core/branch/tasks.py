@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from opentelemetry import trace
@@ -59,6 +58,7 @@ from infrahub.core.merge.recompute_coalescing import (
 from infrahub.core.merge.regeneration_dispatcher import submit_blanket_regeneration
 from infrahub.core.merge.repository_merge_dispatcher import list_git_merge_targets
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
+from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.migrations.exceptions import MigrationFailureError
 from infrahub.core.migrations.runner import MigrationRunner
@@ -274,7 +274,6 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
     database = await get_database()
     merge_write_blocker = MergeWriteBlocker(cache=await get_cache())
     barrier = await build_default_branch_barrier(db=database)
-    schema_change_updater = build_rebase_schema_change_updater(default_branch_name=registry.default_branch)
 
     medium_context = context.model_copy(update={"priority": WorkflowPriority.MEDIUM})
     low_context = context.model_copy(update={"priority": WorkflowPriority.LOW})
@@ -393,16 +392,17 @@ async def rebase_branch(branch: str, context: InfrahubContext, send_events: bool
             async with db.start_transaction() as dbt:
                 await user_branch.rebase(db=dbt, user_id=user_id, at=rebase_at)
                 log.info("Branch graph rebased")
-                await schema_change_updater.update(
+                schema_change_updater = build_rebase_schema_change_updater(
                     db=dbt,
+                    default_branch_name=base_branch.name,
+                    schema_reader=DatabaseStoredSchemaReader(db=dbt, schema_manager=registry.schema),
+                )
+                await schema_change_updater.update(
                     branch=user_branch,
+                    default_branch=base_branch,
                     previous_branched_from=initial_from_time,
                     rebase_at=rebase_at,
                     default_branch_schema=registry.schema.get_schema_branch(name=base_branch.name),
-                    load_ancestor_schema=partial(
-                        registry.schema.load_schema_from_db, db=dbt, branch=base_branch, at=initial_from_time
-                    ),
-                    load_rebased_schema=partial(registry.schema.load_schema_from_db, db=dbt, branch=user_branch),
                 )
                 await _retire_agnostic_fields_of_base_changes(
                     db=dbt,

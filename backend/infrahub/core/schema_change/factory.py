@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
@@ -47,7 +46,7 @@ if TYPE_CHECKING:
     from infrahub.core.schema.manager import SchemaManager
     from infrahub.core.schema.migration_runner import SchemaUpdateMigrationRunner
     from infrahub.core.schema_change.application_runner import SchemaUpdateExecutor
-    from infrahub.core.schema_change.protocols import BranchDiffReader
+    from infrahub.core.schema_change.protocols import BranchDiffReader, StoredSchemaReader
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.database import InfrahubDatabase
 
@@ -136,16 +135,17 @@ def build_schema_change_version_resolver(db: InfrahubDatabase, default_branch_na
     )
 
 
-def build_rebase_schema_change_updater(default_branch_name: str) -> RebaseSchemaChangeUpdater:
+def build_rebase_schema_change_updater(
+    db: InfrahubDatabase, default_branch_name: str, schema_reader: StoredSchemaReader
+) -> RebaseSchemaChangeUpdater:
+    repository = build_schema_change_repository(db=db)
     return RebaseSchemaChangeUpdater(
-        records_for_session=build_schema_change_repository,
-        version_resolver_for_session=partial(
-            build_schema_change_version_resolver, default_branch_name=default_branch_name
-        ),
+        store=repository,
+        version_resolver=SchemaChangeVersionResolver(repository=repository, default_branch_name=default_branch_name),
+        schema_reader=schema_reader,
         name_mover=SchemaOperationNameMover(),
         lineage_builder=SchemaNameLineageBuilder(),
         difference_builder=SchemaDifferenceOperationBuilder(operation_builder=SchemaOperationBuilder()),
-        default_branch_name=default_branch_name,
         records_graph_version=SCHEMA_CHANGE_RECORDS_GRAPH_VERSION,
     )
 

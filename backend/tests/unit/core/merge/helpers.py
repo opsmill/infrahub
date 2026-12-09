@@ -16,7 +16,7 @@ from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource, StoredSchemaChangeReader
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
-from infrahub.core.schema_change.protocols import MergeSchemaPlanSource, StoredSchemaReader
+from infrahub.core.schema_change.protocols import MergeSchemaPlanSource
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.core.timestamp import Timestamp
@@ -380,25 +380,6 @@ class RecordingDiffMerger(DiffMerger):
         self.graph_merges.append(GraphMergeCall(at=at, user_id=user_id, excluded_kinds=tuple(excluded_kinds)))
         if self.error is not None:
             raise self.error
-
-
-@dataclass(frozen=True)
-class StoredSchemaRead:
-    branch: str
-    at: str | None
-
-
-class RecordingStoredSchemaReader(StoredSchemaReader):
-    """Returns the schema it was built with, and keeps the branch and the time of each read."""
-
-    def __init__(self, schema: SchemaBranch) -> None:
-        self.schema = schema
-        self.reads: list[StoredSchemaRead] = []
-
-    @override
-    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
-        self.reads.append(StoredSchemaRead(branch=branch.name, at=None if at is None else at.to_string()))
-        return self.schema
 
 
 class FixedMergeSchemaSource(MergeSchemaSource):

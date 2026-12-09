@@ -7,13 +7,8 @@ from infrahub.core.merge.schema_plan_builder import MergeSchemaPlanBuilder
 from infrahub.core.schema_change.factory import build_schema_replay_planner
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.schema_change.repository import AppliedSchemaChanges
-from tests.unit.core.merge.helpers import (
-    BRANCHED_FROM,
-    FixedMergeSchemaSource,
-    FixedStoredSchemaChangeReader,
-    RecordingStoredSchemaReader,
-    StoredSchemaRead,
-)
+from tests.unit.core.merge.helpers import BRANCHED_FROM, FixedMergeSchemaSource, FixedStoredSchemaChangeReader
+from tests.unit.core.schema_change.helpers import RecordingStoredSchemaReader, StoredSchemaRead
 from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     BRANCH_FIRST_VERSION,
