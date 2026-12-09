@@ -4,77 +4,83 @@ interface CsvTableProps {
   content: string;
 }
 
-const parseRows = (
-  text: string,
-  literalQuotes: Set<number>
-): { rows: string[][]; unclosedQuoteIndex: number | null } => {
+const isSpace = (char: string | undefined) => char === " " || char === "\t";
+
+const endsValueAt = (text: string, index: number) => {
+  let next = index;
+  while (isSpace(text[next])) next++;
+  return next >= text.length || text[next] === "," || text[next] === "\n";
+};
+
+export const parseCSV = (csv: string): string[][] => {
+  const text = csv.trim().replace(/\r\n?/g, "\n");
   const rows: string[][] = [];
   let values: string[] = [];
   let current = "";
-  let quotedLength: number | null = null;
+  let isQuotedValue = false;
+  let rowHasQuotedValue = false;
   let openQuoteIndex: number | null = null;
+  let textBeforeQuote = "";
 
   const endValue = () => {
-    // Spaces and line breaks inside quotes belong to the value, only the padding around it is dropped.
-    values.push(
-      quotedLength === null
-        ? current.trim()
-        : current.slice(0, quotedLength) + current.slice(quotedLength).trimEnd()
-    );
+    // Spaces and line breaks inside quotes belong to the value.
+    values.push(isQuotedValue ? current : current.trim());
     current = "";
-    quotedLength = null;
+    isQuotedValue = false;
   };
 
   const endRow = () => {
     endValue();
-    if (values.length > 1 || values[0] !== "") rows.push(values);
+    if (values.length > 1 || values[0] !== "" || rowHasQuotedValue) rows.push(values);
     values = [];
+    rowHasQuotedValue = false;
   };
 
-  for (let index = 0; index < text.length; index++) {
+  // A quote that never closes a whole value is a normal character, so the scan resumes right after it.
+  const readOpeningQuoteAsText = (quoteIndex: number) => {
+    current = `${textBeforeQuote}"`;
+    openQuoteIndex = null;
+    return quoteIndex + 1;
+  };
+
+  let index = 0;
+  while (index < text.length || openQuoteIndex !== null) {
+    if (index >= text.length && openQuoteIndex !== null) {
+      index = readOpeningQuoteAsText(openQuoteIndex);
+      continue;
+    }
+
     const char = text[index];
     if (openQuoteIndex !== null) {
       if (char === '"' && text[index + 1] === '"') {
         current += char;
         index++;
-      } else if (char === '"') {
+      } else if (char === '"' && endsValueAt(text, index + 1)) {
         openQuoteIndex = null;
-        quotedLength = current.length;
+        isQuotedValue = true;
+        rowHasQuotedValue = true;
+      } else if (char === '"') {
+        index = readOpeningQuoteAsText(openQuoteIndex);
+        continue;
       } else {
         current += char;
       }
-    } else if (
-      char === '"' &&
-      quotedLength === null &&
-      current.trim() === "" &&
-      !literalQuotes.has(index)
-    ) {
-      // A quote opens a quoted value only at its start, so a stray quote such as 55" stays literal.
+    } else if (char === '"' && !isQuotedValue && current.trim() === "") {
+      textBeforeQuote = current;
       current = "";
       openQuoteIndex = index;
     } else if (char === ",") {
       endValue();
     } else if (char === "\n") {
       endRow();
-    } else {
+    } else if (!isQuotedValue) {
       current += char;
     }
+    index++;
   }
-
   endRow();
-  return { rows, unclosedQuoteIndex: openQuoteIndex };
-};
 
-export const parseCSV = (csv: string): string[][] => {
-  const text = csv.trim().replace(/\r\n?/g, "\n");
-  const literalQuotes = new Set<number>();
-  let { rows, unclosedQuoteIndex } = parseRows(text, literalQuotes);
-  // An unclosed quote would otherwise take in every following row, so it is read as a literal character instead.
-  while (unclosedQuoteIndex !== null) {
-    literalQuotes.add(unclosedQuoteIndex);
-    ({ rows, unclosedQuoteIndex } = parseRows(text, literalQuotes));
-  }
-  const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  const columnCount = rows[0]?.length ?? 0;
   return rows.map((row) =>
     row.length < columnCount ? [...row, ...Array(columnCount - row.length).fill("")] : row
   );
@@ -86,7 +92,7 @@ export function CsvTable({ content }: CsvTableProps) {
   const rows = parseCSV(content);
 
   if (!rows[0]) {
-    return <div className="text-neutral-400 text-sm">No data available</div>;
+    return <div className="text-neutral-400 text-sm">This CSV file is empty.</div>;
   }
 
   const headers = rows[0];
