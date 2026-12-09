@@ -276,6 +276,7 @@ WEIGHT_TEXT = device_attribute("weight", "Text")
 VENDOR_TEXT = device_attribute("vendor", "Text")
 RENAME_MANUFACTURER_TO_VENDOR = rename_device_attribute("manufacturer", "vendor")
 RENAME_WEIGHT_TO_MASS = rename_device_attribute("weight", "mass")
+RENAME_ASSET_TAG_TO_WEIGHT = rename_device_attribute("asset_tag", "weight")
 ADD_RACK = add_kind(
     kind=RACK, definition={"name": "Rack", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]}
 )
@@ -284,6 +285,8 @@ ADD_CABINET = add_kind(
     definition={"name": "Cabinet", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
 )
 RENAME_RACK_TO_CABINET = rename_kind(kind=RACK, namespace="Testing", name="Cabinet")
+RENAME_RACK_TO_TAG = rename_kind(kind=RACK, namespace="Testing", name="Tag")
+RENAME_TAG_TO_MARKER = rename_kind(kind=TAG, namespace="Testing", name="Marker")
 TAG_SUMMARY_TEXT = add_element(
     kind=TAG, section=ATTRIBUTES, definition={"name": "summary", "kind": "Text", "optional": True}
 )
@@ -396,6 +399,38 @@ LABELS_ADDED_ON_THE_BRANCH_AND_GIVEN_BY_A_RENAME_ON_THE_DEFAULT_BRANCH_REFUSAL =
 LABELS_GIVEN_BY_A_RENAME_ON_THE_BRANCH_AND_ADDED_ON_THE_DEFAULT_BRANCH_REFUSAL = (
     "The branch renamed the relationship 'spare_sfps' of 'TestingDevice' to 'labels', and the default branch added the "
     "relationship 'labels' of 'TestingDevice'. Make the branch's changes again on a new branch without the rename."
+)
+ASSET_TAG_RENAMED_ON_THE_BRANCH_TO_THE_NAME_OF_WEIGHT_REFUSAL = (
+    "The branch added the attribute 'asset_tag' of 'TestingDevice' while it still had the attribute 'weight' of "
+    "'TestingDevice', then renamed 'asset_tag' to 'weight'. Make the branch's changes again on a new branch, and "
+    "rename or remove 'weight' before adding 'asset_tag'."
+)
+ASSET_TAG_RENAMED_ON_THE_DEFAULT_BRANCH_TO_THE_NAME_OF_WEIGHT_REFUSAL = (
+    "The default branch added the attribute 'asset_tag' of 'TestingDevice' while it still had the attribute 'weight' "
+    "of 'TestingDevice', then renamed 'asset_tag' to 'weight'. Remove 'asset_tag' on the branch, or rename it on the "
+    "branch."
+)
+RACK_RENAMED_ON_THE_BRANCH_TO_THE_NAME_OF_TAG_REFUSAL = (
+    "The branch added the kind 'TestingRack' while it still had the kind 'TestingTag', then renamed 'TestingRack' to "
+    "'TestingTag'. Make the branch's changes again on a new branch, and rename or remove 'TestingTag' before adding "
+    "'TestingRack'."
+)
+ADD_RACK_IN_A_CABINET = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [{"name": "cabinet", "peer": CABINET, "kind": "Generic", "optional": True}],
+    },
+)
+RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_THAT_THE_DEFAULT_BRANCH_CANNOT_HOLD_REFUSAL = (
+    "Both branches added the kind 'TestingRack' with different values. Set the same values on the branch, or rename "
+    "the kind on the branch."
+)
+RACK_ADDED_WITH_DIFFERENT_RELATIONSHIPS_REFUSAL = (
+    "Both branches added the kind 'TestingRack' with different values of: relationships. Set the same values on the "
+    "branch, or rename the kind on the branch."
 )
 
 ADDITION_CASES: list[PlanCase] = [
@@ -753,6 +788,78 @@ ADDITION_CASES: list[PlanCase] = [
         branch_on_default=[applied(ADD_CABINET), left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION)],
     ),
     PlanCase(
+        name="attribute_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_branch_freed_after_adding_it_is_refused",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[ASSET_TAG_TEXT], [RENAME_WEIGHT_TO_MASS], [RENAME_ASSET_TAG_TO_WEIGHT]],
+        default_on_branch=[applied(ASSET_TAG_TEXT)],
+        branch_on_default=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT],
+                operation_positions=[0],
+                refusal=ASSET_TAG_RENAMED_ON_THE_BRANCH_TO_THE_NAME_OF_WEIGHT_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_WEIGHT_TO_MASS], operation_positions=[0], checked=False),
+            StepSummary(operations=[RENAME_ASSET_TAG_TO_WEIGHT], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_renamed_on_the_default_branch_to_a_name_that_it_freed_after_adding_it_is_refused",
+        default_branch_changes=[[ASSET_TAG_TEXT], [RENAME_WEIGHT_TO_MASS], [RENAME_ASSET_TAG_TO_WEIGHT]],
+        branch_changes=[[ASSET_TAG_TEXT]],
+        default_on_branch=[
+            StepSummary(
+                operations=[ASSET_TAG_TEXT],
+                operation_positions=[0],
+                refusal=ASSET_TAG_RENAMED_ON_THE_DEFAULT_BRANCH_TO_THE_NAME_OF_WEIGHT_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_WEIGHT_TO_MASS], operation_positions=[0], checked=False),
+            StepSummary(operations=[RENAME_ASSET_TAG_TO_WEIGHT], operation_positions=[0], checked=False),
+        ],
+        branch_on_default=[applied(ASSET_TAG_TEXT)],
+    ),
+    PlanCase(
+        name="attribute_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_branch_freed_before_adding_it",
+        default_branch_changes=[[ASSET_TAG_TEXT]],
+        branch_changes=[[RENAME_WEIGHT_TO_MASS, ASSET_TAG_TEXT], [RENAME_ASSET_TAG_TO_WEIGHT]],
+        default_on_branch=[applied(ASSET_TAG_TEXT)],
+        branch_on_default=[
+            applied(RENAME_WEIGHT_TO_MASS, WEIGHT_TEXT),
+            left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
+        ],
+    ),
+    PlanCase(
+        name="kind_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_branch_freed_after_adding_it_is_refused",
+        default_branch_changes=[[ADD_RACK]],
+        branch_changes=[[ADD_RACK], [RENAME_TAG_TO_MARKER], [RENAME_RACK_TO_TAG]],
+        default_on_branch=[applied(ADD_RACK)],
+        branch_on_default=[
+            StepSummary(
+                operations=[ADD_RACK],
+                operation_positions=[0],
+                refusal=RACK_RENAMED_ON_THE_BRANCH_TO_THE_NAME_OF_TAG_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_TAG_TO_MARKER], operation_positions=[0], checked=False),
+            StepSummary(operations=[RENAME_RACK_TO_TAG], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="kind_added_on_both_sides_with_a_definition_that_the_other_side_cannot_hold_is_refused",
+        default_branch_changes=[[ADD_RACK]],
+        branch_changes=[[ADD_CABINET, ADD_RACK_IN_A_CABINET]],
+        default_on_branch=[
+            StepSummary(
+                operations=[ADD_RACK], operation_positions=[0], refusal=RACK_ADDED_WITH_DIFFERENT_RELATIONSHIPS_REFUSAL
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[ADD_CABINET, ADD_RACK_IN_A_CABINET],
+                operation_positions=[0, 1],
+                refusal=RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_THAT_THE_DEFAULT_BRANCH_CANNOT_HOLD_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
         name="attribute_that_the_default_branch_also_added_is_added_on_the_branch_to_a_kind_that_the_branch_removes",
         default_branch_changes=[[TAG_SUMMARY_TEXT]],
         branch_changes=[[TAG_SUMMARY_NUMBER], [REMOVE_TAG]],
@@ -793,7 +900,6 @@ ADDITION_CASES: list[PlanCase] = [
 
 RENAME_MANUFACTURER_TO_MAKER = rename_device_attribute("manufacturer", "maker")
 RENAME_MAKER_TO_VENDOR = rename_device_attribute("maker", "vendor")
-RENAME_TAG_TO_MARKER = rename_kind(kind=TAG, namespace="Testing", name="Marker")
 RENAME_TAG_TO_LABEL = rename_kind(kind=TAG, namespace="Testing", name="Label")
 RENAME_LABEL_TO_MARKER = rename_kind(kind=LABEL, namespace="Testing", name="Marker")
 

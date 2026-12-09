@@ -7,12 +7,13 @@ from infrahub.core.schema_change.operations import (
     ADD_OPERATION_TYPES,
     INSTANCE_ID_KEY,
     NUMBER_POOL_ID_KEY,
+    REMOVE_OPERATION_TYPES,
     read_kind_name,
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
 from infrahub.core.schema_change.replay.deciders.decider import Decider
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
-from infrahub.core.schema_change.replay.refusals import UNAPPLICABLE_OPERATIONS_ERRORS
+from infrahub.core.schema_change.replay.refusals import SIDE_TEXTS, UNAPPLICABLE_OPERATIONS_ERRORS
 from infrahub.core.schema_change.replay.side_replay import AddedKey, Decisions
 
 if TYPE_CHECKING:
@@ -39,6 +40,7 @@ ADDED_AND_REMOVED_REASONS = {
     ConflictSide.BRANCH: SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH,
     ConflictSide.DEFAULT_BRANCH: SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_DEFAULT_BRANCH,
 }
+DIFFERENT_VALUES_ADVICE = "Set the same values on the branch, or rename the kind on the branch."
 
 
 class AdditionDecider(Decider):
@@ -91,6 +93,13 @@ class AdditionDecider(Decider):
                 continue
             last_kind_name = self._last_kind_name(renames=renames)
             if renames and not replay.is_named_by_target(key=last_name, change_index=renames[-1].change_index):
+                holder = self._holder_at_addition(replay=replay, addition=addition, name=last_name)
+                if holder is not None:
+                    refusals.setdefault(
+                        addition.change_index,
+                        self._reused_name_refusal(replay=replay, added=first_name, holder=holder, reused=last_name),
+                    )
+                    continue
                 for operation in renames:
                     left_out[operation.place] = SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION
                 if last_kind_name is not None:
@@ -153,6 +162,61 @@ class AdditionDecider(Decider):
             return None
         return SchemaElementKey(kind=kind_on_target.kind, section=operation.section, name=last_name)
 
+    def _holder_at_addition(
+        self, *, replay: Replay, addition: SideOperation, name: SchemaElementKey
+    ) -> SchemaElementKey | None:
+        """Return the kind or the element that the target side holds under a name at the step that adds another one under it.
+
+        The source side renames or removes it only after that step, so the target side still holds it there.
+
+        Args:
+            name: The last name of the added kind or element, in the names of the target side.
+
+        Returns:
+            The kind or the element as the schema that both sides started from names it, or `None` when the source
+            side renamed or removed it before the addition, or when the target side holds nothing under that name.
+
+        """
+        if not replay.target_schema.has_node_or_generic(name=name.kind, section=name.section, field_name=name.name):
+            return None
+        holder = replay.target_lineage.origin(current=name)
+        if holder is None or any(
+            operation.place < addition.place
+            and operation.subject == holder
+            and (operation.operation.is_rename or operation.operation.operation_type in REMOVE_OPERATION_TYPES)
+            for operation in replay.operations
+        ):
+            return None
+        return holder
+
+    def _reused_name_refusal(
+        self, *, replay: Replay, added: SchemaElementKey, holder: SchemaElementKey, reused: SchemaElementKey
+    ) -> str:
+        """Return the refusal of an addition whose last name another kind or element of its side still held when it was added.
+
+        Args:
+            added: The added kind or element under its first name, in the names of the target side.
+            holder: The kind or the element that held the name, as the schema that both sides started from names it.
+            reused: The last name of the added kind or element, in the names of the target side.
+
+        """
+        added_name = self._own_name(key=added)
+        made = (
+            f"{SIDE_TEXTS[replay.source_side].capitalize()} added {added.description} while it still had "
+            f"{holder.description}, then renamed '{added_name}' to '{self._own_name(key=reused)}'."
+        )
+        match replay.target_side:
+            case ConflictSide.DEFAULT_BRANCH:
+                return (
+                    f"{made} Make the branch's changes again on a new branch, and rename or remove "
+                    f"'{self._own_name(key=holder)}' before adding '{added_name}'."
+                )
+            case ConflictSide.BRANCH:
+                return f"{made} Remove '{added_name}' on the branch, or rename it on the branch."
+
+    def _own_name(self, *, key: SchemaElementKey) -> str:
+        return key.kind if key.name is None else key.name
+
     def _kind_addition_refusal(
         self,
         *,
@@ -183,8 +247,9 @@ class AdditionDecider(Decider):
             candidate = self.candidate_builder.from_operations(
                 branch_schema=schema, operations=operations, default_branch_schema=schema
             )
-        except UNAPPLICABLE_OPERATIONS_ERRORS as exc:
-            return self.refusal_writer.unapplicable_operations(error=exc)
+        except UNAPPLICABLE_OPERATIONS_ERRORS:
+            # The definition of the target side is processed in this schema, so one that cannot be processed differs from it.
+            return f"Both branches added {target.description} with different values. {DIFFERENT_VALUES_ADVICE}"
         differing_properties = self._differing_properties(
             definition=replay.target_schema.get_node_or_generic_definition(
                 name=target.kind, section=target.section, field_name=target.name
@@ -197,7 +262,7 @@ class AdditionDecider(Decider):
             return None
         return (
             f"Both branches added {target.description} with different values of: {', '.join(differing_properties)}. "
-            "Set the same values on the branch, or rename the kind on the branch."
+            f"{DIFFERENT_VALUES_ADVICE}"
         )
 
     def _differing_properties(self, *, definition: dict[str, JsonValue], other: dict[str, JsonValue]) -> list[str]:
