@@ -145,6 +145,8 @@ Older Git servers and directory servers are the most likely to be affected. Test
 
 ### Certificates
 
+The hardened image trusts fewer public root certificate authorities than the Debian image. Roots such as DigiCert Global Root CA, Baltimore CyberTrust Root and GlobalSign Root CA are absent. If a server's certificate chains only to one of these roots, add that root to a CA bundle, as described in [Trust a private CA](./private-ca.mdx).
+
 Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx).
 
 `update-ca-certificates` works on both images.
