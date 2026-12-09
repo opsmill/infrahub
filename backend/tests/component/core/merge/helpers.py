@@ -442,6 +442,7 @@ def step_applier_with(
         schema_manager=applier.schema_manager,
         source_branch=applier.source_branch,
         destination_branch=applier.destination_branch,
+        clock=applier.clock,
     )
 
 

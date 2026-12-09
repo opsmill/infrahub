@@ -12,7 +12,7 @@ from infrahub.exceptions import MergeFinalCheckFailedError, MergeSchemaStepFaile
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from infrahub.context import InfrahubContext
     from infrahub.core.branch import Branch
@@ -65,6 +65,7 @@ class MergeSchemaStepApplier:
         schema_manager: SchemaManager,
         source_branch: Branch,
         destination_branch: Branch,
+        clock: Callable[[], Timestamp],
     ) -> None:
         self.step_runner = step_runner
         self.validation_runner = validation_runner
@@ -75,6 +76,7 @@ class MergeSchemaStepApplier:
         self.schema_manager = schema_manager
         self.source_branch = source_branch
         self.destination_branch = destination_branch
+        self.clock = clock
 
     async def apply(
         self, *, gate_result: MergeSchemaGateResult, merge_at: Timestamp, context: InfrahubContext, user_id: str
@@ -176,7 +178,7 @@ class MergeSchemaStepApplier:
 
     def _timestamp_after(self, *, earlier: Timestamp) -> Timestamp:
         """Return the current time, or the microsecond after `earlier` when the clock does not read later than it."""
-        now = Timestamp()
+        now = self.clock()
         return now if now > earlier else earlier.add(microseconds=1)
 
     async def _copy_metadata(self, *, step_timestamps: Sequence[Timestamp]) -> None:

@@ -72,7 +72,7 @@ from .helpers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.models import SchemaDiff
@@ -125,6 +125,19 @@ PART_NUMBER_HAS_DUPLICATES = SchemaValidatorPathResponseData(
 )
 MIGRATION_FAILURE = "Neo.ClientError.Statement.SyntaxError near part_number='PN-1'"
 SAVE_FAILURE = "Unable to connect to bolt://database:7687"
+
+
+class AdvancingClock:
+    """Reads `start` first, then a time `interval_seconds` later at each reading; an interval of 0 always reads `start`."""
+
+    def __init__(self, *, start: Timestamp, interval_seconds: int) -> None:
+        self.next_reading = start
+        self.interval_seconds = interval_seconds
+
+    def __call__(self) -> Timestamp:
+        reading = self.next_reading
+        self.next_reading = reading.add(seconds=self.interval_seconds)
+        return reading
 
 
 @dataclass(frozen=True)
@@ -221,12 +234,14 @@ def build_harness(
     *,
     default_branch_schema: SchemaBranch,
     behaviour: DoubleBehaviour = EVERY_CALL_SUCCEEDS,
-    merge_at: str = MERGE_AT,
+    clock: Callable[[], Timestamp] | None = None,
     application_id: str | None = APPLICATION_ID,
 ) -> ApplierHarness:
     """Build the step applier of the merge of a branch whose plan is `plan`, with a registry that holds `default_branch_schema`.
 
     Args:
+        clock: What the applier reads the current time from; by default, a clock that reads one second after the merge
+            timestamp, then one second later at each reading.
         application_id: The application that the checks before the merge stored; none for a plan with no step.
 
     """
@@ -274,6 +289,7 @@ def build_harness(
             schema_manager=schema_manager,
             source_branch=source_branch,
             destination_branch=destination_branch,
+            clock=clock or AdvancingClock(start=Timestamp(MERGE_AT).add(seconds=1), interval_seconds=1),
         ),
         gate_result=MergeSchemaGateResult(
             plan=plan, application_id=application_id, step_ids=step_ids_of(plan) if application_id else ()
@@ -293,7 +309,7 @@ def build_harness(
             account=AccountSession(auth_type=AuthType.JWT, authenticated=True, account_id=USER_ID),
         ),
         destination_branch=destination_branch,
-        merge_at=Timestamp(merge_at),
+        merge_at=Timestamp(MERGE_AT),
     )
 
 
@@ -303,7 +319,7 @@ def harness_of(
     default_branch_changes: Sequence[Sequence[SchemaOperation]] = (),
     branch_changes: Sequence[Sequence[SchemaOperation]] = (),
     behaviour: DoubleBehaviour = EVERY_CALL_SUCCEEDS,
-    merge_at: str = MERGE_AT,
+    clock: Callable[[], Timestamp] | None = None,
 ) -> ApplierHarness:
     """Build the step applier of the merge of a branch and a default branch that started from the base schema and made these schema changes."""
     plan = build_merge_plan(
@@ -316,7 +332,7 @@ def harness_of(
             base_schema=base_schema, default_branch_changes=default_branch_changes
         ),
         behaviour=behaviour,
-        merge_at=merge_at,
+        clock=clock,
     )
 
 
@@ -436,22 +452,56 @@ async def test_each_step_gets_a_later_timestamp_the_earlier_timestamps_and_the_n
     assert (first_save.user_id, first_save.context) == (USER_ID, harness.context)
 
 
-async def test_step_that_starts_when_the_clock_reads_no_later_than_the_step_before_it_gets_the_next_microsecond(
-    equivalence_base_schema: SchemaBranch,
+@dataclass(frozen=True)
+class StepClockCase:
+    name: str
+    clock_start: str
+    clock_interval_seconds: int
+    expected_step_timestamps: list[str]
+
+
+STEP_CLOCK_CASES: list[StepClockCase] = [
+    StepClockCase(
+        name="clock_that_reads_later_at_each_step_gives_each_step_its_reading",
+        clock_start="2026-12-02T10:00:05.000000Z",
+        clock_interval_seconds=1,
+        expected_step_timestamps=["2026-12-02T10:00:05.000000Z", "2026-12-02T10:00:06.000000Z"],
+    ),
+    StepClockCase(
+        name="clock_that_stops_after_the_merge_timestamp_gives_the_second_step_the_next_microsecond",
+        clock_start="2026-12-02T10:00:05.000000Z",
+        clock_interval_seconds=0,
+        expected_step_timestamps=["2026-12-02T10:00:05.000000Z", "2026-12-02T10:00:05.000001Z"],
+    ),
+    StepClockCase(
+        name="clock_that_reads_the_merge_timestamp_gives_each_step_the_next_microsecond",
+        clock_start=MERGE_AT,
+        clock_interval_seconds=0,
+        expected_step_timestamps=["2026-12-02T10:00:00.000001Z", "2026-12-02T10:00:00.000002Z"],
+    ),
+    StepClockCase(
+        name="clock_that_reads_earlier_than_the_merge_timestamp_gives_each_step_the_next_microsecond",
+        clock_start="2026-12-02T09:59:00.000000Z",
+        clock_interval_seconds=1,
+        expected_step_timestamps=["2026-12-02T10:00:00.000001Z", "2026-12-02T10:00:00.000002Z"],
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in STEP_CLOCK_CASES])
+async def test_step_gets_the_reading_of_the_clock_or_the_microsecond_after_the_step_before_it(
+    equivalence_base_schema: SchemaBranch, test_case: StepClockCase
 ) -> None:
     harness = harness_of(
         equivalence_base_schema,
         default_branch_changes=[[ADD_ASSET_TAG]],
         branch_changes=[[MAKE_PART_NUMBER_UNIQUE]],
-        merge_at="2099-01-01T00:00:00.000000Z",
+        clock=AdvancingClock(start=Timestamp(test_case.clock_start), interval_seconds=test_case.clock_interval_seconds),
     )
 
     await harness.apply()
 
-    assert harness.step_timestamps == [
-        Timestamp("2099-01-01T00:00:00.000001Z"),
-        Timestamp("2099-01-01T00:00:00.000002Z"),
-    ]
+    assert harness.step_timestamps == [Timestamp(at) for at in test_case.expected_step_timestamps]
 
 
 async def test_step_without_an_operation_is_not_run_and_gets_no_copy(equivalence_base_schema: SchemaBranch) -> None:

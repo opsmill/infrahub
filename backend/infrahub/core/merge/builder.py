@@ -32,6 +32,7 @@ from infrahub.core.schema_change.factory import (
 )
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutionReader
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, WorkflowMigrationValidator
+from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
 from infrahub.core.validators.tasks import schema_validate_migrations
@@ -153,6 +154,7 @@ def build_merge_schema_step_applier(
         schema_manager=schema_manager,
         source_branch=source_branch,
         destination_branch=destination_branch,
+        clock=Timestamp,
     )
 
 
