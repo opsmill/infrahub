@@ -1,0 +1,52 @@
+backend/infrahub/graphql/types/schema_change.py
+  s_a52b20b1117238::t_55b4b03424bef4 353,355,361,380-382
+  s_a52b20b1117238::t_78b90f8291f8b2 383
+schema/schema.graphql
+  s_a52b20b1117238::t_55b4b03424bef4 9749,9753,9757,9774-9776
+backend/infrahub/graphql/queries/schema_change.py
+  s_a52b20b1117238::t_59bd1dddcb13fb 7,11,65-66,116,121-123
+backend/tests/component/core/schema_change/test_merge_application_repository.py
+  s_a52b20b1117238::t_a955f21a2d3cb8 9,1588,1590,1597,1615-1653
+  s_a52b20b1117238::t_f8e65d12de4f15 1601
+backend/tests/unit/core/schema_change/test_failing_node_filter.py
+  s_a52b20b1117238::t_429cff9bce46a0 1-48
+dev/knowledge/backend/schema-changes.md
+  s_a52b20b1117238::t_9437494ce38ff1 457-458
+  s_a52b20b1117238::t_bb1f239017aa30 446-452
+backend/infrahub/core/schema_change/failing_node_filter.py
+  s_a52b20b1117238::t_150494fd9cf818 1-79,81-165
+  s_a52b20b1117238::t_f8e65d12de4f15 80
+backend/tests/unit/graphql/resolvers/test_schema_change.py
+  s_a52b20b1117238::t_429cff9bce46a0 1-80
+backend/tests/component/graphql/queries/test_schema_change.py
+  s_a52b20b1117238::t_98149e01a3117b 33-39,1575,2032-2033,2041-2053,2055,2193-2195,2201,2210-2211,2234-2235,2249-2251,2259,2263,2265-2266,2269-2280,2282-2283,2285-2286,2298,2301-2315,2415,2481,2483,2485-2490
+  s_a52b20b1117238::t_81cfc0ac2cc189 1564,1573,1582,1786-1787,1896-1900,1991-2017,2028,2064,2071,2318-2324,2326-2350
+  s_a52b20b1117238::t_13cee4c686ad5e 1769-1770
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_a52b20b1117238::t_729f51e62c8f10 18768,18770,18773,18788
+backend/infrahub/core/schema_change/merge_application_repository.py
+  s_a52b20b1117238::t_daac987035236e 1103
+  s_a52b20b1117238::t_e8b2df8c066483 8,31,1099,1102,1107,1111-1116
+  s_a52b20b1117238::t_e81202fd4c9bab 1117
+backend/infrahub/graphql/loaders/schema_change.py
+  s_a52b20b1117238::t_2e48d3e609914d 23-27
+  s_a52b20b1117238::t_4f66c50f14c1ad 151-152,170,174-177
+backend/infrahub/graphql/resolvers/schema_change.py
+  s_a52b20b1117238::t_9d420d5cb218e4 22,27,36,46,93,114-116,130,209,217-219,221,224,229,242,266,339-344,347-350,353-354,422,528,547,550
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "12194d45c5fa678ce3790fdbde8d5559ec58e473",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
