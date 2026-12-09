@@ -55,25 +55,21 @@ from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdat
 from infrahub.core.schema.submitted_ids.repository import SchemaElementRepository
 from infrahub.core.schema.submitted_ids.resolver import SubmittedSchemaIdResolver
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator, WorkflowMigrations
-from infrahub.core.schema_change.enums import SchemaChangeSource
 from infrahub.core.schema_change.factory import build_schema_candidate_builder, build_schema_change_application_runner
 from infrahub.core.schema_change.validation_refusal import ValidationRefusalRenderer
-from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.models.validate_migration import (
     SchemaValidateMigrationData,
     SchemaValidatorPathResponseData,
 )
 from infrahub.database import InfrahubDatabase  # noqa: TC001
-from infrahub.events import EventMeta
-from infrahub.events.schema_action import SchemaUpdatedEvent, build_changed_elements_payload
 from infrahub.exceptions import BranchStatusError, ValidationError
 from infrahub.log import get_log_data, get_logger
 from infrahub.permissions import define_global_permission_from_branch
 from infrahub.schema.export.models import SchemaExportDocument, SchemaExportMode
 from infrahub.schema.export.runner import SchemaExportRunner  # noqa: TC001
+from infrahub.schema.load_applier import SchemaLoadApplier
 from infrahub.schema.read_schema import build_read_schema
 from infrahub.types import ATTRIBUTE_PYTHON_TYPES
-from infrahub.worker import WORKER_IDENTITY
 from infrahub.workflows.catalogue import SCHEMA_VALIDATE_MIGRATION
 from infrahub.workflows.constants import WorkflowPriority
 
@@ -554,36 +550,23 @@ async def load_schema(
 
         log.info("Schema has diff, will need to be updated", diff=result.diff.all, branch=branch.name)
 
-        updated_hash = await runner.run(
+        applier = SchemaLoadApplier(
+            runner=runner,
+            branch_registry=registry,
+            schema_hash_refresher=service.component,
+            event_service=service.event,
+        )
+        updated_hash = await applier.apply(
             branch=stored_branch,
             origin_schema=origin_schema,
             candidate=candidate,
-            at=Timestamp(),
-            user_id=account_session.account_id,
-            source=SchemaChangeSource.USER,
+            account_id=account_session.account_id,
+            context=context,
+            request_id=get_log_data().get("request_id", ""),
             # The caller blocks on this request: a priority stamped into the
             # context puts the migration task tree in the interactive lane.
             migrations_run=WorkflowMigrations(context=context.model_copy(update={"priority": WorkflowPriority.HIGH})),
         )
-        registry.refresh_cached_branch(stored_branch)
-
-    await service.component.refresh_schema_hash(branches=[branch.name])
-
-    log_data = get_log_data()
-    request_id = log_data.get("request_id", "")
-    event = SchemaUpdatedEvent(
-        branch_name=branch.name,
-        schema_hash=stored_branch.active_schema_hash.main,
-        changed_elements=build_changed_elements_payload(result.diff),
-        meta=EventMeta(
-            initiator_id=WORKER_IDENTITY,
-            request_id=request_id,
-            account_id=account_session.account_id,
-            branch=stored_branch,
-            context=context.to_event_context(),
-        ),
-    )
-    await service.event.send(event=event)
 
     return SchemaUpdate(hash=updated_hash, previous_hash=original_hash, diff=result.diff, warnings=warnings)
 

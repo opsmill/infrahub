@@ -206,9 +206,16 @@ effort.
    `applied` through `complete`, or `failed` through `fail` after the coordinator's rollback, so a
    merge replays a cancelled load that ended `applied`. The wait ignores further cancellations and
    runs in an anyio `CancelScope(shield=True)`, because an anyio cancel scope cancels again at
-   every await. The caller of the API load keeps the schema lock until the update ends. When the
-   update raised, the caller receives the cancellation instead of the error, so the runner logs
+   every await (`infrahub/cancellation.py::finish_despite_cancellation`). When the update raised,
+   the caller receives the cancellation instead of the error, so the runner logs
    `The schema load failed after it was cancelled` with the error.
+6. The API load (`api/schema.py`) calls the runner through `schema/load_applier.py::SchemaLoadApplier`,
+   which runs the runner, then the refresh of the worker's cached branch and schema hash and the send
+   of `SchemaUpdatedEvent`, in one task protected the same way, under the schema lock. A request
+   cancelled after the load's validation therefore does not stop the load, and a load that ends
+   `applied` still refreshes and sends its event before the cancellation is raised. When the load or
+   the work after it raised, the applier logs `The schema load failed after its request was cancelled`
+   with the error and the branch.
 
 A failure of `fail` itself is logged when it is one of `RECORD_WRITE_ERRORS`
 (`core/schema_change/record_errors.py`: a `DatabaseError`, a `QueryError`, a `QueryTimeoutError` or
@@ -318,8 +325,9 @@ A schema change and its application stay `running` when:
 - `fail` raises a record write error after its retries; the runner logs it and raises the error of
   the load;
 - the process stops during the load, before `complete` or `fail` runs;
-- the load is cancelled while `start` creates the schema change, so the runner has no recording to
-  mark `failed`.
+- a core schema update (`cli/db.py::update_core_schema`) is cancelled while `start` creates the
+  schema change, so the runner has no recording to mark `failed`. A cancellation of an API load does
+  not reach `start`, because the applier shields the whole load.
 
 The coordinator rolls back only on an `Exception`, and `asyncio.CancelledError` is not one. A
 cancellation does not reach the coordinator during a load, because the runner shields the update.
