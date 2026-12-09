@@ -88,7 +88,7 @@ async def test_api_server_starts_and_reports_unknown_when_the_license_service_fa
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     # A failure type logged by an earlier test in the process is not logged again.
-    monkeypatch.setattr(license_service_module, "_reported_failure_types", set())
+    monkeypatch.setattr(license_service_module, "_reported_failure_types", [])
     use_license_service(FailingLicenseService())
 
     with caplog.at_level("INFO", logger="infrahub"), client:

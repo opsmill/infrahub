@@ -24,15 +24,15 @@ def set_registry_default_branch() -> None:
 @pytest.fixture(autouse=True)
 def unreported_license_failures() -> Generator[None]:
     """Start with no license service failure reported and put the records back, so log assertions hold in any order."""
-    saved_failures = set(license_service._reported_failure_types)
-    saved_answers = set(license_service._reported_answer_types)
+    saved_failures = list(license_service._reported_failure_types)
+    saved_answers = list(license_service._reported_answer_types)
     license_service._reported_failure_types.clear()
     license_service._reported_answer_types.clear()
     yield
     license_service._reported_failure_types.clear()
-    license_service._reported_failure_types.update(saved_failures)
+    license_service._reported_failure_types.extend(saved_failures)
     license_service._reported_answer_types.clear()
-    license_service._reported_answer_types.update(saved_answers)
+    license_service._reported_answer_types.extend(saved_answers)
 
 
 @pytest.fixture

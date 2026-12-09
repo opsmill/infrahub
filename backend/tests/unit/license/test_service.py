@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -171,6 +172,49 @@ async def test_read_license_status_logs_each_type_of_wrong_answer_once(
     assert [
         (payload["level"], payload["returned_type"]) for payload in find_logged_events(caplog, event=WRONG_ANSWER_EVENT)
     ] == [("error", "str"), ("error", "NoneType")]
+
+
+class UnhashableMeta(type):
+    """Builds classes that cannot be hashed, as a metaclass that defines equality without a hash does."""
+
+    def __hash__(cls) -> int:
+        raise TypeError(f"unhashable type: '{type(cls).__name__}'")
+
+
+class UnhashableAnswer(metaclass=UnhashableMeta):
+    pass
+
+
+class UnhashableError(RuntimeError, metaclass=UnhashableMeta):
+    pass
+
+
+@dataclass
+class UnhashableTypeCase:
+    name: str
+    service: LicenseService
+    event: str
+
+
+UNHASHABLE_TYPE_CASES = [
+    UnhashableTypeCase(
+        name="failure", service=FailingLicenseService(error_type=UnhashableError), event=STATUS_FAILURE_EVENT
+    ),
+    UnhashableTypeCase(
+        name="wrong_answer", service=WrongAnswerLicenseService(answer=UnhashableAnswer()), event=WRONG_ANSWER_EVENT
+    ),
+]
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in UNHASHABLE_TYPE_CASES])
+async def test_read_license_status_logs_an_unhashable_type_once(
+    case: UnhashableTypeCase, unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        statuses = [await read_license_status(service=case.service, db=unconnected_db) for _ in range(2)]
+
+    assert statuses == [UNKNOWN, UNKNOWN]
+    assert len(find_logged_events(caplog, event=case.event)) == 1
 
 
 @pytest.mark.parametrize("start_answer", [None, 0, ""], ids=["none", "zero", "empty_text"])
