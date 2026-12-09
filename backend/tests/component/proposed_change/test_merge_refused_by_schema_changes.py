@@ -480,9 +480,11 @@ class TestMergeOfAProposedChangeWithSchemaChanges:
         )
         assert widget.get_attribute(name="name").max_length == LAST_MAX_LENGTH_OF_THE_RAISED_LIMIT
         widgets = await NodeManager.query(db=db, schema=WIDGET_KIND, branch=widget_branches.default_branch)
-        assert {node.get_attribute("name").value for node in widgets} == {
-            NAME_OF_THIRTY_CHARACTERS,
-            NAME_LONGER_THAN_THE_BRANCH_ALLOWS,
-            NAME_CREATED_ON_BOTH_BRANCHES,
-            "sprocket",
-        }
+        assert sorted(node.get_attribute("name").value for node in widgets) == sorted(
+            [
+                NAME_OF_THIRTY_CHARACTERS,
+                NAME_LONGER_THAN_THE_BRANCH_ALLOWS,
+                NAME_CREATED_ON_BOTH_BRANCHES,
+                "sprocket",
+            ]
+        )
