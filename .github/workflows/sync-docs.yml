@@ -14,11 +14,37 @@ on:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # Two syncs never push to infrahub-docs at the same time.
+    concurrency:
+      group: sync-docs-infrahub
+      cancel-in-progress: false
     steps:
       - name: Checkout source repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source-repo
+
+      - name: Check that no higher release was published since this release
+        # A release with a higher version can be published while this release runs. Its
+        # documentation must not be replaced with the documentation of this release.
+        id: recheck
+        if: github.event_name == 'release'
+        working-directory: source-repo
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git fetch --quiet --force --tags origin
+          HIGHEST_TAG=$(git tag --list 'infrahub-v*' | grep -E '^infrahub-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ -z "$HIGHEST_TAG" ]; then
+            echo "::error::No infrahub-v* release tag found."
+            exit 1
+          fi
+          if [ "$HIGHEST_TAG" = "$RELEASE_TAG" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$HIGHEST_TAG is higher than $RELEASE_TAG. The documentation is not copied."
+          fi
 
       - name: Checkout target repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,6 +54,7 @@ jobs:
           path: target-repo
 
       - name: Sync folders
+        if: steps.recheck.outputs.publish != 'false'
         run: |
           # Remove existing files in target repo
           rm -rf target-repo/docs/docs/*

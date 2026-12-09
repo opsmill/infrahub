@@ -80,6 +80,9 @@ jobs:
           from packaging.version import InvalidVersion, Version
 
           current = Version(os.environ["VERSION"])
+          if current.is_prerelease or current.is_devrelease:
+              print("false")
+              sys.exit(0)
           released = []
           for tag in sys.stdin.read().split():
               try:
@@ -94,9 +97,9 @@ jobs:
           ')
           echo "is_highest_version=$IS_HIGHEST" >> "$GITHUB_OUTPUT"
           if [ "$IS_HIGHEST" = "true" ]; then
-            echo "::notice::$VERSION is the highest released version. The sync-docs job publishes the documentation, unless this is a pre-release."
+            echo "::notice::$VERSION is the highest released version. The sync-docs job publishes the documentation."
           else
-            echo "::notice::$VERSION is not the highest released version. The sync-docs job does not publish the documentation."
+            echo "::notice::$VERSION is a pre-release or is not the highest released version. The sync-docs job does not publish the documentation."
           fi
 
       - name: "Publish guard: resolved version must match the release tag"
