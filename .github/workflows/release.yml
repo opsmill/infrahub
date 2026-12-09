@@ -168,3 +168,11 @@ jobs:
     if: github.event.release.prerelease == false
     uses: ./.github/workflows/update-sdk-compatibility-docs.yml
     secrets: inherit
+
+  sync-docs:
+    needs: check_release
+    # Publish the documentation only for the latest release that is not a pre-release.
+    # A patch release for an older minor version must not replace the newer documentation.
+    if: github.event.release.prerelease == false && needs.check_release.outputs.latest_tag == github.event.release.tag_name
+    uses: ./.github/workflows/sync-docs.yml
+    secrets: inherit

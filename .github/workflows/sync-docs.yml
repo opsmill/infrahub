@@ -2,16 +2,11 @@
 # yamllint disable rule:truthy rule:line-length
 name: Sync Folders
 
+# The documentation is published to infrahub-docs only when a release is published:
+# release.yml calls this workflow for the latest release that is not a pre-release.
+# Run it manually (workflow_dispatch) to publish a documentation fix between two releases.
 on:
-  push:
-    branches:
-      - stable
-    paths:
-      - 'docs/docs/**'
-      - 'docs/sidebars.ts'
-      - 'docs/sidebar-releases.ts'
-      - 'docs/plugins/**'
-      - 'docs/src/components/ReleaseFeed/**'
+  workflow_call:
   workflow_dispatch:
 
 jobs:

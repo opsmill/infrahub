@@ -245,6 +245,8 @@ Incorporating these blocks into your documentation makes it more interactive and
 
 Infrahub documentation is synced and ultimately published via the [`infrahub-docs`](https://github.com/opsmill/infrahub-docs) repository. This is done via the GitHub action `.github/workflows/sync-docs.yml`.
 
+The sync runs when a release is published. The release workflow (`.github/workflows/release.yml`) starts it for the latest release that is not a pre-release. A documentation change merged to `stable` is therefore published with the next release. To publish a documentation fix before the next release, run the `Sync Folders` workflow manually from the `stable` branch.
+
 Please note the following important points:
 
 - Today, spelling (the `.vale` directory) is authoritative in the `infrahub` repository, not the `infrahub-docs` repository. If you need to add a spelling exception in another repository (i.e. `infrahub-demo-dc`), you have to add the exception to the `infrahub` repository.
