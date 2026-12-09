@@ -1,0 +1,19 @@
+dev/knowledge/backend/merge-schema-checks.md
+  s_a52b20b1117238::t_ddc536bdb8c2b8 114-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd42a04cbb03c6695937c5684880e5c5e40abf04",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}

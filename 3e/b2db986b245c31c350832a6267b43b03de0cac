@@ -1,0 +1,31 @@
+changelog/+schema-load-cancelled-request.fixed.md
+  s_a52b20b1117238::t_dfb068317e8810 1
+changelog/+merge-rollback-incomplete-status.fixed.md
+  s_a52b20b1117238::t_de06183bc01da5 1
+changelog/+upgrade-rebase-schema-changes.changed.md
+  s_a52b20b1117238::t_dfb068317e8810 1
+changelog/+constraint-violation-empty-value-detail.fixed.md
+  s_a52b20b1117238::t_de06183bc01da5 1
+changelog/+merge-schema-change-refusals.changed.md
+  s_a52b20b1117238::t_dfb068317e8810 1
+changelog/+merge-constraint-check-error-text.changed.md
+  s_a52b20b1117238::t_de06183bc01da5 1
+changelog/+merge-failed-after-first-write-message.changed.md
+  s_a52b20b1117238::t_dfb068317e8810 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3eb2db986b245c31c350832a6267b43b03de0cac",
+  "prompts": {},
+  "sessions": {
+    "s_a52b20b1117238": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21ba9904-58a8-4fb2-b1ee-4c6dd7f5757c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Aaron McCarty <aaron@opsmill.com>"
+    }
+  }
+}
