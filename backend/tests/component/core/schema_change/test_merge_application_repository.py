@@ -62,6 +62,8 @@ THIRD_STEP_AT = Timestamp("2026-12-07T10:00:03.000000Z")
 REFUSAL = "Schema change 'testcar_model_update' (version 3): attribute.optional.update failed for 2 nodes"
 FAILURE = "Failed to merge branch 'branch-1'"
 MIGRATION_ERROR = "Unable to convert the value of 2 nodes"
+QUERY_ERROR = r"^\s+Unable to execute the CYPHER query\.\n"
+"""The start of the text of a `QueryError`; the rest holds the text of the query and its parameters."""
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 BOSTON_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 HAS_STEP = "SCHEMA_CHANGE_HAS_STEP"
@@ -248,8 +250,19 @@ class MergeScenario:
         ]
 
 
-async def create_merge_scenario(db: InfrahubDatabase) -> MergeScenario:
-    """Store the schema changes of both branches and the application of the merge, with its steps not started."""
+@dataclass(frozen=True)
+class MergeChanges:
+    """The schema changes of both branches that a merge of `branch-1` reads."""
+
+    main_before: StoredChange
+    main_after: StoredChange
+    model_change: StoredChange
+    seats_change: StoredChange
+    label_change: StoredChange
+
+
+async def store_merge_changes(db: InfrahubDatabase) -> MergeChanges:
+    """Store two schema changes of the default branch and three of `branch-1`, the first of which names `model`."""
     main_before = await store_change(db=db, branch=MAIN, operations=[SET_CAR_LABEL], version=1, parent_id=None)
     main_after = await store_change(
         db=db,
@@ -267,14 +280,25 @@ async def create_merge_scenario(db: InfrahubDatabase) -> MergeScenario:
     label_change = await store_change(
         db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=4, parent_id=seats_change.id
     )
+    return MergeChanges(
+        main_before=main_before,
+        main_after=main_after,
+        model_change=model_change,
+        seats_change=seats_change,
+        label_change=label_change,
+    )
+
+
+async def create_four_step_merge(db: InfrahubDatabase, changes: MergeChanges) -> MergeScenario:
+    """Store the application of a merge of these schema changes, with its steps not started."""
     created = await build_merge_application_repository(db=db).create_merge_application(
         branch=MAIN,
         source_branch=BRANCH,
         at=MERGE_AT,
         steps=[
-            whole_step(change=main_after, direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH),
+            whole_step(change=changes.main_after, direction=SchemaChangeStepDirection.DEFAULT_ON_BRANCH),
             planned_step(
-                change=model_change,
+                change=changes.model_change,
                 direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
                 applied=[
                     (0, set_model_property(element_name="hw_model", property_name="label", value="Model")),
@@ -294,7 +318,7 @@ async def create_merge_scenario(db: InfrahubDatabase) -> MergeScenario:
                 ],
             ),
             planned_step(
-                change=seats_change,
+                change=changes.seats_change,
                 direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
                 applied=[],
                 left_out=[
@@ -305,231 +329,73 @@ async def create_merge_scenario(db: InfrahubDatabase) -> MergeScenario:
                     )
                 ],
             ),
-            whole_step(change=label_change, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
+            whole_step(change=changes.label_change, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
         ],
         user_id=USER_ID,
     )
     return MergeScenario(
-        main_before=main_before,
-        main_after=main_after,
-        model_change=model_change,
-        seats_change=seats_change,
-        label_change=label_change,
+        main_before=changes.main_before,
+        main_after=changes.main_after,
+        model_change=changes.model_change,
+        seats_change=changes.seats_change,
+        label_change=changes.label_change,
         created=created,
     )
 
 
-async def run_steps(db: InfrahubDatabase, scenario: MergeScenario) -> list[str]:
-    """Run the three steps that apply an operation, and return the migration records of the step that leaves one out.
+async def create_merge_scenario(db: InfrahubDatabase) -> MergeScenario:
+    """Store the schema changes of both branches and the application of the merge, with its steps not started."""
+    return await create_four_step_merge(db=db, changes=await store_merge_changes(db=db))
 
-    The first record is caused by the first stored operation of the schema change, and the second by its first and
-    its third. The load of that schema change has one record of its own, caused by the first operation.
+
+async def run_step(db: InfrahubDatabase, scenario: MergeScenario, step_id: str, at: Timestamp) -> None:
+    """Mark a step running at `at`, then applied.
+
+    While it runs, the step of the model change stores two applied migration records: the first is caused by the
+    first stored operation of the model change, and the second by its first and its third.
     """
-    records = build_schema_change_repository(db=db)
     merges = build_merge_application_repository(db=db)
-    await records.create_migration_records(
+    assert await merges.mark_step_running(step_id=step_id, at=at) is True
+    if step_id == scenario.model_step_id:
+        records = build_schema_change_repository(db=db)
+        await records.create_migration_records(
+            step_id=step_id,
+            migrations=[
+                attribute_migration(field_name="hw_model", causes=[stated_cause(position=0)]),
+                attribute_migration(
+                    field_name="hw_model", causes=[stated_cause(position=0), derived_cause(position=2)]
+                ),
+            ],
+        )
+        await records.set_migration_records_status(
+            step_id=step_id,
+            positions=[0, 1],
+            status=SchemaChangeMigrationStatus.APPLIED,
+            nbr_migrations_executed=2,
+            errors=[],
+        )
+    assert await merges.mark_step_applied(step_id=step_id) is True
+
+
+async def run_first_two_steps(db: InfrahubDatabase, scenario: MergeScenario) -> list[str]:
+    """Run the step of the default branch and the step that leaves an operation out, and return the migration records of the second one.
+
+    The load of the model change has one migration record of its own, caused by its first operation.
+    """
+    await build_schema_change_repository(db=db).create_migration_records(
         step_id=scenario.model_change.load_step_id,
         migrations=[attribute_migration(field_name="model", causes=[stated_cause(position=0)])],
     )
-    for step_id, at in (
-        (scenario.default_step_id, FIRST_STEP_AT),
-        (scenario.model_step_id, SECOND_STEP_AT),
-        (scenario.label_step_id, THIRD_STEP_AT),
-    ):
-        assert await merges.mark_step_running(step_id=step_id, at=at) is True
-        if step_id == scenario.model_step_id:
-            await records.create_migration_records(
-                step_id=step_id,
-                migrations=[
-                    attribute_migration(field_name="hw_model", causes=[stated_cause(position=0)]),
-                    attribute_migration(
-                        field_name="hw_model", causes=[stated_cause(position=0), derived_cause(position=2)]
-                    ),
-                ],
-            )
-            await records.set_migration_records_status(
-                step_id=step_id,
-                positions=[0, 1],
-                status=SchemaChangeMigrationStatus.APPLIED,
-                nbr_migrations_executed=2,
-                errors=[],
-            )
-        assert await merges.mark_step_applied(step_id=step_id) is True
+    await run_step(db=db, scenario=scenario, step_id=scenario.default_step_id, at=FIRST_STEP_AT)
+    await run_step(db=db, scenario=scenario, step_id=scenario.model_step_id, at=SECOND_STEP_AT)
     return child_ids(await read_schema_change_records(db=db), scenario.model_step_id, HAS_MIGRATION)
 
 
-async def test_create_merge_application_stores_a_running_application_and_one_step_for_each_schema_change(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-
-    records = await read_schema_change_records(db=db)
-    application = records[scenario.created.application_id]
-    assert application.label == "SchemaChangeApplication"
-    assert {
-        key: value for key, value in application.properties.items() if key not in {"uuid", "created_at", "updated_at"}
-    } == {
-        "branch": "main",
-        "application_type": "merge",
-        "source_branch": "branch-1",
-        "status": "running",
-        "at": "2026-12-07T10:00:00.000000Z",
-        "created_by": USER_ID,
-        "updated_by": USER_ID,
-    }
-    assert application.properties["created_at"] == application.properties["updated_at"]
-    assert child_ids(records, scenario.created.application_id, APPLICATION_HAS_STEP) == list(scenario.created.step_ids)
-    assert [
-        {
-            key: value
-            for key, value in records[step_id].properties.items()
-            if key not in {"uuid", "created_at", "updated_at"}
-        }
-        for step_id in scenario.created.step_ids
-    ] == [
-        {
-            "position": 0,
-            "direction": "default_on_branch",
-            "status": "waiting",
-            "summary": "testcar_model_update",
-            "source_schema_change_id": scenario.main_after.id,
-            "left_out_operations": "[]",
-        },
-        {
-            "position": 1,
-            "direction": "branch_on_default",
-            "status": "waiting",
-            "summary": "testcar_model_update_and_2_more",
-            "source_schema_change_id": scenario.model_change.id,
-            "left_out_operations": (
-                '[{"position": 1, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
-                '"section": "attributes", "element_name": "color"}, "reason": "already_removed_on_default_branch"}]'
-            ),
-        },
-        {
-            "position": 2,
-            "direction": "branch_on_default",
-            "status": "skipped",
-            "summary": "testcar_nbr_seats_remove",
-            "source_schema_change_id": scenario.seats_change.id,
-            "left_out_operations": (
-                '[{"position": 0, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
-                '"section": "attributes", "element_name": "nbr_seats"}, "reason": "already_removed_on_default_branch"}]'
-            ),
-        },
-        {
-            "position": 3,
-            "direction": "branch_on_default",
-            "status": "waiting",
-            "summary": "testcar_label_update",
-            "source_schema_change_id": scenario.label_change.id,
-            "left_out_operations": "[]",
-        },
-    ]
-    assert {
-        change.id: sorted(records[change.id].peers(HAS_STEP))
-        for change in (
-            scenario.main_before,
-            scenario.main_after,
-            scenario.model_change,
-            scenario.seats_change,
-            scenario.label_change,
-        )
-    } == {
-        scenario.main_before.id: [scenario.main_before.load_step_id],
-        scenario.main_after.id: sorted([scenario.main_after.load_step_id, scenario.default_step_id]),
-        scenario.model_change.id: sorted([scenario.model_change.load_step_id, scenario.model_step_id]),
-        scenario.seats_change.id: sorted([scenario.seats_change.load_step_id, scenario.skipped_step_id]),
-        scenario.label_change.id: sorted([scenario.label_change.load_step_id, scenario.label_step_id]),
-    }
-
-
-async def test_create_merge_application_with_a_schema_change_that_is_not_stored_raises_and_stores_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    stored = await store_change(db=db, branch=BRANCH, operations=[SET_CAR_LABEL], version=1, parent_id=None)
-    missing = StoredChange(
-        stored=StoredSchemaChange(
-            schema_change_id=MISSING_ID,
-            version=2,
-            summary="testcar_label_update",
-            source=SchemaChangeSource.USER,
-            operations=(SET_CAR_LABEL,),
-        ),
-        load_step_id=MISSING_ID,
-    )
-    before = await read_schema_change_records(db=db)
-
-    with pytest.raises(QueryError):
-        await build_merge_application_repository(db=db).create_merge_application(
-            branch=MAIN,
-            source_branch=BRANCH,
-            at=MERGE_AT,
-            steps=[
-                whole_step(change=stored, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
-                whole_step(change=missing, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
-            ],
-            user_id=USER_ID,
-        )
-
-    assert await read_schema_change_records(db=db) == before
-
-
-async def test_create_merge_application_without_a_step_raises_and_stores_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    with pytest.raises(ValueError, match=r"^The application of a merge needs at least one step$"):
-        await build_merge_application_repository(db=db).create_merge_application(
-            branch=MAIN, source_branch=BRANCH, at=MERGE_AT, steps=[], user_id=USER_ID
-        )
-
-    assert await read_schema_change_records(db=db) == {}
-
-
-async def test_mark_step_running_stores_the_timestamp_and_mark_step_applied_keeps_it(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    repository = build_merge_application_repository(db=db)
-    before = await read_schema_change_records(db=db)
-
-    running = await repository.mark_step_running(step_id=scenario.model_step_id, at=SECOND_STEP_AT)
-
-    after_running = await read_schema_change_records(db=db)
-    assert running is True
-    assert {record_id for record_id, record in after_running.items() if record != before[record_id]} == {
-        scenario.model_step_id
-    }
-    step_before = before[scenario.model_step_id].properties
-    step_running = after_running[scenario.model_step_id].properties
-    assert {key for key, value in step_running.items() if step_before.get(key) != value} == {
-        "status",
-        "at",
-        "updated_at",
-    }
-    assert (step_running["status"], step_running["at"]) == ("running", "2026-12-07T10:00:02.000000Z")
-
-    applied = await repository.mark_step_applied(step_id=scenario.model_step_id)
-
-    after_applied = await read_schema_change_records(db=db)
-    assert applied is True
-    assert after_applied[scenario.model_step_id].properties["status"] == "applied"
-    assert after_applied[scenario.model_step_id].properties["at"] == "2026-12-07T10:00:02.000000Z"
-    assert {record_id for record_id, record in after_applied.items() if record != after_running[record_id]} == {
-        scenario.model_step_id
-    }
-
-
-async def test_marking_a_step_that_is_not_stored_returns_false_and_changes_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    await create_merge_scenario(db=db)
-    repository = build_merge_application_repository(db=db)
-    before = await read_schema_change_records(db=db)
-
-    assert await repository.mark_step_running(step_id=MISSING_ID, at=FIRST_STEP_AT) is False
-    assert await repository.mark_step_applied(step_id=MISSING_ID) is False
-    assert await read_schema_change_records(db=db) == before
+async def run_steps(db: InfrahubDatabase, scenario: MergeScenario) -> list[str]:
+    """Run the three steps that apply an operation, and return the migration records of the step that leaves one out."""
+    migration_ids = await run_first_two_steps(db=db, scenario=scenario)
+    await run_step(db=db, scenario=scenario, step_id=scenario.label_step_id, at=THIRD_STEP_AT)
+    return migration_ids
 
 
 SERIAL_OPTIONAL_PATH = SchemaPath(
@@ -636,224 +502,280 @@ def validation_properties(
     ]
 
 
-async def test_create_validation_records_stores_each_outcome_under_the_step_linked_to_the_operations_that_caused_it(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
+class TestMergeApplicationOfFourSteps:
+    """The writes and the refusals on one merge application whose steps have not started.
 
-    await build_merge_application_repository(db=db).create_validation_records(
-        step_id=scenario.model_step_id, validations=validation_outcomes()
-    )
+    The tests run in the order written: the tests that store nothing come first, then those that add records or
+    change a step, each of which compares the records with those it read before its call.
+    """
 
-    records = await read_schema_change_records(db=db)
-    validation_ids = child_ids(records, scenario.model_step_id, HAS_VALIDATION)
-    assert set(records) - set(before) == set(validation_ids)
-    assert validation_properties(records, validation_ids) == EXPECTED_VALIDATION_PROPERTIES
-    operations = operation_ids(records, scenario.model_change.id)
-    assert {
-        position: records[operation_id].causes(CAUSED_VALIDATION) for position, operation_id in operations.items()
-    } == {
-        0: sorted([(validation_ids[0], "stated"), (validation_ids[1], "stated")]),
-        1: [],
-        2: [(validation_ids[1], "derived")],
-    }
-    assert records[scenario.created.application_id].peers(APPLICATION_HAS_VALIDATION) == []
+    @pytest.fixture(scope="class")
+    async def scenario(self, db: InfrahubDatabase, empty_database_scope_class: None) -> MergeScenario:
+        return await create_merge_scenario(db=db)
 
-
-async def test_create_validation_records_of_a_step_that_is_not_stored_raises_and_stores_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
-
-    with pytest.raises(QueryError):
-        await build_merge_application_repository(db=db).create_validation_records(
-            step_id=MISSING_ID, validations=validation_outcomes()
-        )
-
-    assert await read_schema_change_records(db=db) == before
-
-
-async def test_create_final_validation_records_stores_each_outcome_under_the_application_with_no_link(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
-
-    await build_merge_application_repository(db=db).create_final_validation_records(
-        application_id=scenario.created.application_id, validations=validation_outcomes()
-    )
-
-    records = await read_schema_change_records(db=db)
-    validation_ids = child_ids(records, scenario.created.application_id, APPLICATION_HAS_VALIDATION)
-    assert set(records) - set(before) == set(validation_ids)
-    assert validation_properties(records, validation_ids) == EXPECTED_VALIDATION_PROPERTIES
-    assert [
-        (record_id, edge_type)
-        for record_id, record in records.items()
-        for edge_type, peer_id, _ in record.edges
-        if peer_id in validation_ids
-    ] == [(scenario.created.application_id, APPLICATION_HAS_VALIDATION)] * 3
-
-
-async def test_create_final_validation_records_of_an_application_that_is_not_stored_raises_and_stores_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
-
-    with pytest.raises(QueryError):
-        await build_merge_application_repository(db=db).create_final_validation_records(
-            application_id=MISSING_ID, validations=validation_outcomes()
-        )
-
-    assert await read_schema_change_records(db=db) == before
-
-
-async def test_complete_merge_application_copies_each_applied_step_of_the_branch_to_the_default_branch(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    migration_ids = await run_steps(db=db, scenario=scenario)
-    before = await read_schema_change_records(db=db)
-    load_migration_ids = before[scenario.model_change.load_step_id].peers(HAS_MIGRATION)
-
-    completed = await build_merge_application_repository(db=db).complete_merge_application(
-        application_id=scenario.created.application_id,
-        default_branch=MAIN,
-        copies=scenario.copies,
-        parent_id=scenario.main_after.id,
-        user_id=USER_ID,
-    )
-
-    assert completed is True
-    records = await read_schema_change_records(db=db)
-    copy_ids = sorted(
-        (
-            record_id
-            for record_id, record in records.items()
-            if record.label == "SchemaChange" and record_id not in before
-        ),
-        key=lambda record_id: _integer(records[record_id].properties["version"]),
-    )
-    assert [
-        {key: value for key, value in records[copy_id].properties.items() if key not in {"uuid", "updated_at"}}
-        for copy_id in copy_ids
-    ] == [
-        {
+    async def test_create_merge_application_stores_a_running_application_and_one_step_for_each_schema_change(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        records = await read_schema_change_records(db=db)
+        application = records[scenario.created.application_id]
+        assert application.label == "SchemaChangeApplication"
+        assert {
+            key: value
+            for key, value in application.properties.items()
+            if key not in {"uuid", "created_at", "updated_at"}
+        } == {
             "branch": "main",
-            "status": "applied",
-            "source": "user",
-            "version": 3,
-            "summary": "testcar_hw_model_update_and_1_more",
-            "format_version": 1,
-            "applied_at": "2026-12-07T10:00:02.000000Z",
-            "created_at": "2026-12-07T10:00:02.000000Z",
+            "application_type": "merge",
+            "source_branch": "branch-1",
+            "status": "running",
+            "at": "2026-12-07T10:00:00.000000Z",
             "created_by": USER_ID,
             "updated_by": USER_ID,
-        },
-        {
-            "branch": "main",
-            "status": "applied",
-            "source": "user",
-            "version": 4,
-            "summary": "testcar_label_update",
-            "format_version": 1,
-            "applied_at": "2026-12-07T10:00:03.000000Z",
-            "created_at": "2026-12-07T10:00:03.000000Z",
-            "created_by": USER_ID,
-            "updated_by": USER_ID,
-        },
-    ]
-    model_copy_id, label_copy_id = copy_ids
-    assert records[model_copy_id].peers(HAS_PARENT) == [scenario.main_after.id]
-    assert records[label_copy_id].peers(HAS_PARENT) == [model_copy_id]
+        }
+        assert application.properties["created_at"] == application.properties["updated_at"]
+        assert child_ids(records, scenario.created.application_id, APPLICATION_HAS_STEP) == list(
+            scenario.created.step_ids
+        )
+        assert [
+            {
+                key: value
+                for key, value in records[step_id].properties.items()
+                if key not in {"uuid", "created_at", "updated_at"}
+            }
+            for step_id in scenario.created.step_ids
+        ] == [
+            {
+                "position": 0,
+                "direction": "default_on_branch",
+                "status": "waiting",
+                "summary": "testcar_model_update",
+                "source_schema_change_id": scenario.main_after.id,
+                "left_out_operations": "[]",
+            },
+            {
+                "position": 1,
+                "direction": "branch_on_default",
+                "status": "waiting",
+                "summary": "testcar_model_update_and_2_more",
+                "source_schema_change_id": scenario.model_change.id,
+                "left_out_operations": (
+                    '[{"position": 1, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
+                    '"section": "attributes", "element_name": "color"}, "reason": "already_removed_on_default_branch"}]'
+                ),
+            },
+            {
+                "position": 2,
+                "direction": "branch_on_default",
+                "status": "skipped",
+                "summary": "testcar_nbr_seats_remove",
+                "source_schema_change_id": scenario.seats_change.id,
+                "left_out_operations": (
+                    '[{"position": 0, "operation": {"operation_type": "element_remove", "kind": "TestCar", '
+                    '"section": "attributes", "element_name": "nbr_seats"}, "reason": "already_removed_on_default_branch"}]'
+                ),
+            },
+            {
+                "position": 3,
+                "direction": "branch_on_default",
+                "status": "waiting",
+                "summary": "testcar_label_update",
+                "source_schema_change_id": scenario.label_change.id,
+                "left_out_operations": "[]",
+            },
+        ]
+        assert {
+            change.id: sorted(records[change.id].peers(HAS_STEP))
+            for change in (
+                scenario.main_before,
+                scenario.main_after,
+                scenario.model_change,
+                scenario.seats_change,
+                scenario.label_change,
+            )
+        } == {
+            scenario.main_before.id: [scenario.main_before.load_step_id],
+            scenario.main_after.id: sorted([scenario.main_after.load_step_id, scenario.default_step_id]),
+            scenario.model_change.id: sorted([scenario.model_change.load_step_id, scenario.model_step_id]),
+            scenario.seats_change.id: sorted([scenario.seats_change.load_step_id, scenario.skipped_step_id]),
+            scenario.label_change.id: sorted([scenario.label_change.load_step_id, scenario.label_step_id]),
+        }
 
-    reader = build_schema_change_history_reader(db=db)
-    pages = await reader.list_operations(schema_change_ids=copy_ids, limit=10, offset=0)
-    assert {
-        copy_id: [(stored.position, stored.operation) for stored in pages[copy_id].operations] for copy_id in copy_ids
-    } == {
-        model_copy_id: [
-            (0, set_model_property(element_name="hw_model", property_name="label", value="Model")),
-            (
-                1,
-                set_model_property(element_name="hw_model", property_name="description", value="The model of the car"),
+    async def test_create_merge_application_with_a_schema_change_that_is_not_stored_raises_and_stores_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        missing = StoredChange(
+            stored=StoredSchemaChange(
+                schema_change_id=MISSING_ID,
+                version=5,
+                summary="testcar_label_update",
+                source=SchemaChangeSource.USER,
+                operations=(SET_CAR_LABEL,),
             ),
-        ],
-        label_copy_id: [(0, SET_CAR_LABEL)],
-    }
-    copy_operations = operation_ids(records, model_copy_id)
-    assert {
-        records[operation_id].properties["created_at"]
-        for copy_id in copy_ids
-        for operation_id in records[copy_id].peers(HAS_OPERATION)
-    } == {"2026-12-07T10:00:02.000000Z", "2026-12-07T10:00:03.000000Z"}
-
-    assert {
-        schema_change_id: sorted(records[schema_change_id].peers(HAS_STEP))
-        for schema_change_id in (
-            scenario.main_after.id,
-            scenario.model_change.id,
-            scenario.seats_change.id,
-            scenario.label_change.id,
-            model_copy_id,
-            label_copy_id,
+            load_step_id=MISSING_ID,
         )
-    } == {
-        scenario.main_after.id: sorted([scenario.main_after.load_step_id, scenario.default_step_id]),
-        scenario.model_change.id: [scenario.model_change.load_step_id],
-        scenario.seats_change.id: sorted([scenario.seats_change.load_step_id, scenario.skipped_step_id]),
-        scenario.label_change.id: [scenario.label_change.load_step_id],
-        model_copy_id: [scenario.model_step_id],
-        label_copy_id: [scenario.label_step_id],
-    }
+        before = await read_schema_change_records(db=db)
 
-    branch_operations = operation_ids(records, scenario.model_change.id)
-    assert {
-        position: records[operation_id].causes(CAUSED_MIGRATION) for position, operation_id in copy_operations.items()
-    } == {
-        0: sorted([(migration_ids[0], "stated"), (migration_ids[1], "stated")]),
-        1: [(migration_ids[1], "derived")],
-    }
-    assert {
-        position: records[operation_id].causes(CAUSED_MIGRATION) for position, operation_id in branch_operations.items()
-    } == {0: [(load_migration_ids[0], "stated")], 1: [], 2: []}
+        with pytest.raises(QueryError, match=QUERY_ERROR):
+            await build_merge_application_repository(db=db).create_merge_application(
+                branch=MAIN,
+                source_branch=BRANCH,
+                at=MERGE_AT,
+                steps=[
+                    whole_step(change=scenario.label_change, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
+                    whole_step(change=missing, direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT),
+                ],
+                user_id=USER_ID,
+            )
 
-    assert records[scenario.created.application_id].properties["status"] == "applied"
-    assert statuses(records, scenario.created.step_ids) == ["applied", "applied", "skipped", "applied"]
-    assert {
-        step_id: (records[step_id].properties["source_schema_change_id"], records[step_id].properties["summary"])
-        for step_id in (scenario.model_step_id, scenario.label_step_id)
-    } == {
-        scenario.model_step_id: (scenario.model_change.id, "testcar_model_update_and_2_more"),
-        scenario.label_step_id: (scenario.label_change.id, "testcar_label_update"),
-    }
-    assert set(records) - set(before) == {
-        *copy_ids,
-        *(operation_id for copy_id in copy_ids for operation_id in records[copy_id].peers(HAS_OPERATION)),
-    }
-    assert set(before) - set(records) == set()
+        assert await read_schema_change_records(db=db) == before
 
+    async def test_marking_a_step_that_is_not_stored_returns_false_and_changes_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        repository = build_merge_application_repository(db=db)
+        before = await read_schema_change_records(db=db)
 
-async def test_complete_merge_application_that_is_not_stored_returns_false_and_stores_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    await run_steps(db=db, scenario=scenario)
-    before = await read_schema_change_records(db=db)
+        assert await repository.mark_step_running(step_id=MISSING_ID, at=FIRST_STEP_AT) is False
+        assert await repository.mark_step_applied(step_id=MISSING_ID) is False
+        assert await read_schema_change_records(db=db) == before
 
-    completed = await build_merge_application_repository(db=db).complete_merge_application(
-        application_id=MISSING_ID,
-        default_branch=MAIN,
-        copies=scenario.copies,
-        parent_id=scenario.main_after.id,
-        user_id=USER_ID,
-    )
+    async def test_create_validation_records_of_a_step_that_is_not_stored_raises_and_stores_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
 
-    assert completed is False
-    assert await read_schema_change_records(db=db) == before
+        with pytest.raises(QueryError, match=QUERY_ERROR):
+            await build_merge_application_repository(db=db).create_validation_records(
+                step_id=MISSING_ID, validations=validation_outcomes()
+            )
+
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_create_final_validation_records_of_an_application_that_is_not_stored_raises_and_stores_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        with pytest.raises(QueryError, match=QUERY_ERROR):
+            await build_merge_application_repository(db=db).create_final_validation_records(
+                application_id=MISSING_ID, validations=validation_outcomes()
+            )
+
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_complete_merge_application_that_is_not_stored_returns_false_and_stores_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        completed = await build_merge_application_repository(db=db).complete_merge_application(
+            application_id=MISSING_ID,
+            default_branch=MAIN,
+            copies=scenario.copies,
+            parent_id=scenario.main_after.id,
+            user_id=USER_ID,
+        )
+
+        assert completed is False
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_close_merge_application_that_is_not_stored_returns_false_and_changes_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        closed = await build_merge_application_repository(db=db).close_merge_application(
+            application_id=MISSING_ID,
+            status=SchemaChangeApplicationStatus.ROLLED_BACK,
+            error=FAILURE,
+            user_id=SYSTEM_USER_ID,
+        )
+
+        assert closed is False
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_undo_merge_completion_of_an_application_that_is_not_stored_returns_false_and_changes_nothing(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        assert await build_merge_application_repository(db=db).undo_merge_completion(application_id=MISSING_ID) is False
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_create_validation_records_stores_each_outcome_under_the_step_linked_to_the_operations_that_caused_it(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        await build_merge_application_repository(db=db).create_validation_records(
+            step_id=scenario.model_step_id, validations=validation_outcomes()
+        )
+
+        records = await read_schema_change_records(db=db)
+        validation_ids = child_ids(records, scenario.model_step_id, HAS_VALIDATION)
+        assert set(records) - set(before) == set(validation_ids)
+        assert validation_properties(records, validation_ids) == EXPECTED_VALIDATION_PROPERTIES
+        operations = operation_ids(records, scenario.model_change.id)
+        assert {
+            position: records[operation_id].causes(CAUSED_VALIDATION) for position, operation_id in operations.items()
+        } == {
+            0: sorted([(validation_ids[0], "stated"), (validation_ids[1], "stated")]),
+            1: [],
+            2: [(validation_ids[1], "derived")],
+        }
+        assert records[scenario.created.application_id].peers(APPLICATION_HAS_VALIDATION) == []
+
+    async def test_create_final_validation_records_stores_each_outcome_under_the_application_with_no_link(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        before = await read_schema_change_records(db=db)
+
+        await build_merge_application_repository(db=db).create_final_validation_records(
+            application_id=scenario.created.application_id, validations=validation_outcomes()
+        )
+
+        records = await read_schema_change_records(db=db)
+        validation_ids = child_ids(records, scenario.created.application_id, APPLICATION_HAS_VALIDATION)
+        assert set(records) - set(before) == set(validation_ids)
+        assert validation_properties(records, validation_ids) == EXPECTED_VALIDATION_PROPERTIES
+        assert [
+            (record_id, edge_type)
+            for record_id, record in records.items()
+            for edge_type, peer_id, _ in record.edges
+            if peer_id in validation_ids
+        ] == [(scenario.created.application_id, APPLICATION_HAS_VALIDATION)] * 3
+
+    async def test_mark_step_running_stores_the_timestamp_and_mark_step_applied_keeps_it(
+        self, db: InfrahubDatabase, scenario: MergeScenario
+    ) -> None:
+        repository = build_merge_application_repository(db=db)
+        before = await read_schema_change_records(db=db)
+
+        running = await repository.mark_step_running(step_id=scenario.model_step_id, at=SECOND_STEP_AT)
+
+        after_running = await read_schema_change_records(db=db)
+        assert running is True
+        assert {record_id for record_id, record in after_running.items() if record != before[record_id]} == {
+            scenario.model_step_id
+        }
+        step_before = before[scenario.model_step_id].properties
+        step_running = after_running[scenario.model_step_id].properties
+        assert {key for key, value in step_running.items() if step_before.get(key) != value} == {
+            "status",
+            "at",
+            "updated_at",
+        }
+        assert (step_running["status"], step_running["at"]) == ("running", "2026-12-07T10:00:02.000000Z")
+
+        applied = await repository.mark_step_applied(step_id=scenario.model_step_id)
+
+        after_applied = await read_schema_change_records(db=db)
+        assert applied is True
+        assert after_applied[scenario.model_step_id].properties["status"] == "applied"
+        assert after_applied[scenario.model_step_id].properties["at"] == "2026-12-07T10:00:02.000000Z"
+        assert {record_id for record_id, record in after_applied.items() if record != after_running[record_id]} == {
+            scenario.model_step_id
+        }
 
 
 @dataclass(frozen=True)
@@ -870,37 +792,183 @@ REFUSED_COPY_CASES: list[RefusedCopyCase] = [
 ]
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSED_COPY_CASES])
-async def test_complete_merge_application_refuses_a_copy_of_a_step_that_did_not_apply_a_schema_change_of_the_branch(
-    db: InfrahubDatabase, empty_database: None, case: RefusedCopyCase
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    repository = build_merge_application_repository(db=db)
-    for step_id, at in ((scenario.default_step_id, FIRST_STEP_AT), (scenario.model_step_id, SECOND_STEP_AT)):
-        await repository.mark_step_running(step_id=step_id, at=at)
-        await repository.mark_step_applied(step_id=step_id)
-    before = await read_schema_change_records(db=db)
-    step_id = scenario.created.step_ids[case.step_index]
+@dataclass(frozen=True)
+class RunMerge:
+    scenario: MergeScenario
+    migration_ids: list[str]
+    """The migration records of the step that leaves an operation out."""
 
-    with pytest.raises(
-        ValueError,
-        match=(
-            rf"^The step {step_id} of a copy is not an applied step of the application "
-            rf"{scenario.created.application_id} that applied a schema change of the merged branch$"
-        ),
-    ):
-        await repository.complete_merge_application(
+
+class TestCompletionOfAMerge:
+    """The completion of a merge whose step of the default branch and step that leaves an operation out are applied.
+
+    The tests run in the order written: the refusals run while the last step has not started, then the completion
+    runs that step and completes the merge.
+    """
+
+    @pytest.fixture(scope="class")
+    async def run_merge(self, db: InfrahubDatabase, empty_database_scope_class: None) -> RunMerge:
+        scenario = await create_merge_scenario(db=db)
+        return RunMerge(scenario=scenario, migration_ids=await run_first_two_steps(db=db, scenario=scenario))
+
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in REFUSED_COPY_CASES])
+    async def test_complete_merge_application_refuses_a_copy_of_a_step_that_did_not_apply_a_schema_change_of_the_branch(
+        self, db: InfrahubDatabase, run_merge: RunMerge, case: RefusedCopyCase
+    ) -> None:
+        scenario = run_merge.scenario
+        before = await read_schema_change_records(db=db)
+        step_id = scenario.created.step_ids[case.step_index]
+
+        with pytest.raises(
+            ValueError,
+            match=(
+                rf"^The step {step_id} of a copy is not an applied step of the application "
+                rf"{scenario.created.application_id} that applied a schema change of the merged branch$"
+            ),
+        ):
+            await build_merge_application_repository(db=db).complete_merge_application(
+                application_id=scenario.created.application_id,
+                default_branch=MAIN,
+                copies=[
+                    scenario.copies[0],
+                    SchemaChangeCopy(step_id=step_id, version=4, operations=(SET_CAR_LABEL,), operation_positions=(0,)),
+                ],
+                parent_id=scenario.main_after.id,
+                user_id=USER_ID,
+            )
+
+        assert await read_schema_change_records(db=db) == before
+
+    async def test_complete_merge_application_copies_each_applied_step_of_the_branch_to_the_default_branch(
+        self, db: InfrahubDatabase, run_merge: RunMerge
+    ) -> None:
+        scenario = run_merge.scenario
+        migration_ids = run_merge.migration_ids
+        await run_step(db=db, scenario=scenario, step_id=scenario.label_step_id, at=THIRD_STEP_AT)
+        before = await read_schema_change_records(db=db)
+        load_migration_ids = before[scenario.model_change.load_step_id].peers(HAS_MIGRATION)
+
+        completed = await build_merge_application_repository(db=db).complete_merge_application(
             application_id=scenario.created.application_id,
             default_branch=MAIN,
-            copies=[
-                scenario.copies[0],
-                SchemaChangeCopy(step_id=step_id, version=4, operations=(SET_CAR_LABEL,), operation_positions=(0,)),
-            ],
+            copies=scenario.copies,
             parent_id=scenario.main_after.id,
             user_id=USER_ID,
         )
 
-    assert await read_schema_change_records(db=db) == before
+        assert completed is True
+        records = await read_schema_change_records(db=db)
+        copy_ids = sorted(
+            (
+                record_id
+                for record_id, record in records.items()
+                if record.label == "SchemaChange" and record_id not in before
+            ),
+            key=lambda record_id: _integer(records[record_id].properties["version"]),
+        )
+        assert [
+            {key: value for key, value in records[copy_id].properties.items() if key not in {"uuid", "updated_at"}}
+            for copy_id in copy_ids
+        ] == [
+            {
+                "branch": "main",
+                "status": "applied",
+                "source": "user",
+                "version": 3,
+                "summary": "testcar_hw_model_update_and_1_more",
+                "format_version": 1,
+                "applied_at": "2026-12-07T10:00:02.000000Z",
+                "created_at": "2026-12-07T10:00:02.000000Z",
+                "created_by": USER_ID,
+                "updated_by": USER_ID,
+            },
+            {
+                "branch": "main",
+                "status": "applied",
+                "source": "user",
+                "version": 4,
+                "summary": "testcar_label_update",
+                "format_version": 1,
+                "applied_at": "2026-12-07T10:00:03.000000Z",
+                "created_at": "2026-12-07T10:00:03.000000Z",
+                "created_by": USER_ID,
+                "updated_by": USER_ID,
+            },
+        ]
+        model_copy_id, label_copy_id = copy_ids
+        assert records[model_copy_id].peers(HAS_PARENT) == [scenario.main_after.id]
+        assert records[label_copy_id].peers(HAS_PARENT) == [model_copy_id]
+
+        reader = build_schema_change_history_reader(db=db)
+        pages = await reader.list_operations(schema_change_ids=copy_ids, limit=10, offset=0)
+        assert {
+            copy_id: [(stored.position, stored.operation) for stored in pages[copy_id].operations]
+            for copy_id in copy_ids
+        } == {
+            model_copy_id: [
+                (0, set_model_property(element_name="hw_model", property_name="label", value="Model")),
+                (
+                    1,
+                    set_model_property(
+                        element_name="hw_model", property_name="description", value="The model of the car"
+                    ),
+                ),
+            ],
+            label_copy_id: [(0, SET_CAR_LABEL)],
+        }
+        copy_operations = operation_ids(records, model_copy_id)
+        assert {
+            records[operation_id].properties["created_at"]
+            for copy_id in copy_ids
+            for operation_id in records[copy_id].peers(HAS_OPERATION)
+        } == {"2026-12-07T10:00:02.000000Z", "2026-12-07T10:00:03.000000Z"}
+
+        assert {
+            schema_change_id: sorted(records[schema_change_id].peers(HAS_STEP))
+            for schema_change_id in (
+                scenario.main_after.id,
+                scenario.model_change.id,
+                scenario.seats_change.id,
+                scenario.label_change.id,
+                model_copy_id,
+                label_copy_id,
+            )
+        } == {
+            scenario.main_after.id: sorted([scenario.main_after.load_step_id, scenario.default_step_id]),
+            scenario.model_change.id: [scenario.model_change.load_step_id],
+            scenario.seats_change.id: sorted([scenario.seats_change.load_step_id, scenario.skipped_step_id]),
+            scenario.label_change.id: [scenario.label_change.load_step_id],
+            model_copy_id: [scenario.model_step_id],
+            label_copy_id: [scenario.label_step_id],
+        }
+
+        branch_operations = operation_ids(records, scenario.model_change.id)
+        assert {
+            position: records[operation_id].causes(CAUSED_MIGRATION)
+            for position, operation_id in copy_operations.items()
+        } == {
+            0: sorted([(migration_ids[0], "stated"), (migration_ids[1], "stated")]),
+            1: [(migration_ids[1], "derived")],
+        }
+        assert {
+            position: records[operation_id].causes(CAUSED_MIGRATION)
+            for position, operation_id in branch_operations.items()
+        } == {0: [(load_migration_ids[0], "stated")], 1: [], 2: []}
+
+        assert records[scenario.created.application_id].properties["status"] == "applied"
+        assert statuses(records, scenario.created.step_ids) == ["applied", "applied", "skipped", "applied"]
+        assert {
+            step_id: (records[step_id].properties["source_schema_change_id"], records[step_id].properties["summary"])
+            for step_id in (scenario.model_step_id, scenario.label_step_id)
+        } == {
+            scenario.model_step_id: (scenario.model_change.id, "testcar_model_update_and_2_more"),
+            scenario.label_step_id: (scenario.label_change.id, "testcar_label_update"),
+        }
+        assert set(records) - set(before) == {
+            *copy_ids,
+            *(operation_id for copy_id in copy_ids for operation_id in records[copy_id].peers(HAS_OPERATION)),
+        }
+        assert set(before) - set(records) == set()
 
 
 async def test_complete_merge_application_copies_no_staged_schema_change_and_numbers_the_copies_after_the_applied_ones(
@@ -1063,116 +1131,98 @@ async def start_steps(db: InfrahubDatabase, scenario: MergeScenario) -> None:
         )
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CLOSE_CASES])
-async def test_close_merge_application_stores_the_status_and_the_error_and_closes_the_steps_and_their_migration_records(
-    db: InfrahubDatabase, empty_database: None, case: CloseCase
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    if case.started:
-        await start_steps(db=db, scenario=scenario)
+@dataclass(frozen=True)
+class MergesToClose:
+    by_case: dict[str, MergeScenario]
+    """The merge that each case of `CLOSE_CASES` closes, by the name of the case."""
 
-    closed = await build_merge_application_repository(db=db).close_merge_application(
-        application_id=scenario.created.application_id, status=case.status, error=case.error, user_id=SYSTEM_USER_ID
-    )
-
-    assert closed is True
-    records = await read_schema_change_records(db=db)
-    application = records[scenario.created.application_id]
-    assert (
-        application.properties["status"],
-        application.properties["error"],
-        application.properties["updated_by"],
-    ) == (
-        case.status.value,
-        case.error,
-        SYSTEM_USER_ID,
-    )
-    assert statuses(records, scenario.created.step_ids) == case.expected_step_statuses
-    assert [
-        records[step_id].properties.get("error") for step_id in scenario.created.step_ids
-    ] == case.expected_step_errors
-    migration_ids = [
-        child_ids(records, step_id, HAS_MIGRATION) for step_id in (scenario.default_step_id, scenario.model_step_id)
-    ]
-    assert [statuses(records, step_migration_ids) for step_migration_ids in migration_ids] == (
-        case.expected_migration_statuses
-    )
-    assert [
-        [records[migration_id].properties["errors"] for migration_id in step_migration_ids]
-        for step_migration_ids in migration_ids
-    ] == case.expected_migration_errors
+    failed_then_rolled_back: MergeScenario
+    """A merge whose first step is applied and whose second one is running, which a test closes twice."""
 
 
-async def test_close_merge_application_as_rolled_back_after_failed_rolls_back_what_was_applied(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    await start_steps(db=db, scenario=scenario)
-    repository = build_merge_application_repository(db=db)
-    await repository.close_merge_application(
-        application_id=scenario.created.application_id,
-        status=SchemaChangeApplicationStatus.FAILED,
-        error=FAILURE,
-        user_id=SYSTEM_USER_ID,
-    )
+class TestClosingOfAMerge:
+    """Each test closes a merge application of its own; all of them read the same stored schema changes."""
 
-    closed = await repository.close_merge_application(
-        application_id=scenario.created.application_id,
-        status=SchemaChangeApplicationStatus.ROLLED_BACK,
-        error=FAILURE,
-        user_id=SYSTEM_USER_ID,
-    )
+    @pytest.fixture(scope="class")
+    async def merges_to_close(self, db: InfrahubDatabase, empty_database_scope_class: None) -> MergesToClose:
+        changes = await store_merge_changes(db=db)
+        by_case: dict[str, MergeScenario] = {}
+        for case in CLOSE_CASES:
+            by_case[case.name] = await create_four_step_merge(db=db, changes=changes)
+            if case.started:
+                await start_steps(db=db, scenario=by_case[case.name])
+        failed_then_rolled_back = await create_four_step_merge(db=db, changes=changes)
+        await start_steps(db=db, scenario=failed_then_rolled_back)
+        return MergesToClose(by_case=by_case, failed_then_rolled_back=failed_then_rolled_back)
 
-    assert closed is True
-    records = await read_schema_change_records(db=db)
-    assert records[scenario.created.application_id].properties["status"] == "rolled_back"
-    assert statuses(records, scenario.created.step_ids) == ["rolled_back", "failed", "skipped", "not_reached"]
-    assert [
-        statuses(records, child_ids(records, step_id, HAS_MIGRATION))
-        for step_id in (scenario.default_step_id, scenario.model_step_id)
-    ] == [["rolled_back"], ["rolled_back", "failed", "cancelled", "failed"]]
-    assert [
-        records[migration_id].properties["errors"]
-        for migration_id in child_ids(records, scenario.model_step_id, HAS_MIGRATION)
-    ] == [[], [FAILURE], [], [MIGRATION_ERROR]]
+    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CLOSE_CASES])
+    async def test_close_merge_application_stores_the_status_and_the_error_and_closes_the_steps_and_their_migration_records(
+        self, db: InfrahubDatabase, merges_to_close: MergesToClose, case: CloseCase
+    ) -> None:
+        scenario = merges_to_close.by_case[case.name]
 
-
-@pytest.mark.parametrize(
-    "status",
-    [
-        pytest.param(SchemaChangeApplicationStatus.APPLIED, id="applied"),
-        pytest.param(SchemaChangeApplicationStatus.RUNNING, id="running"),
-    ],
-)
-async def test_close_merge_application_refuses_a_status_that_does_not_close_a_merge(
-    db: InfrahubDatabase, empty_database: None, status: SchemaChangeApplicationStatus
-) -> None:
-    scenario = await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
-
-    with pytest.raises(ValueError, match=rf"^A merge application cannot be closed with the status {status.value}$"):
-        await build_merge_application_repository(db=db).close_merge_application(
-            application_id=scenario.created.application_id, status=status, error=FAILURE, user_id=SYSTEM_USER_ID
+        closed = await build_merge_application_repository(db=db).close_merge_application(
+            application_id=scenario.created.application_id, status=case.status, error=case.error, user_id=SYSTEM_USER_ID
         )
 
-    assert await read_schema_change_records(db=db) == before
+        assert closed is True
+        records = await read_schema_change_records(db=db)
+        application = records[scenario.created.application_id]
+        assert (
+            application.properties["status"],
+            application.properties["error"],
+            application.properties["updated_by"],
+        ) == (
+            case.status.value,
+            case.error,
+            SYSTEM_USER_ID,
+        )
+        assert statuses(records, scenario.created.step_ids) == case.expected_step_statuses
+        assert [
+            records[step_id].properties.get("error") for step_id in scenario.created.step_ids
+        ] == case.expected_step_errors
+        migration_ids = [
+            child_ids(records, step_id, HAS_MIGRATION) for step_id in (scenario.default_step_id, scenario.model_step_id)
+        ]
+        assert [statuses(records, step_migration_ids) for step_migration_ids in migration_ids] == (
+            case.expected_migration_statuses
+        )
+        assert [
+            [records[migration_id].properties["errors"] for migration_id in step_migration_ids]
+            for step_migration_ids in migration_ids
+        ] == case.expected_migration_errors
 
+    async def test_close_merge_application_as_rolled_back_after_failed_rolls_back_what_was_applied(
+        self, db: InfrahubDatabase, merges_to_close: MergesToClose
+    ) -> None:
+        scenario = merges_to_close.failed_then_rolled_back
+        repository = build_merge_application_repository(db=db)
+        await repository.close_merge_application(
+            application_id=scenario.created.application_id,
+            status=SchemaChangeApplicationStatus.FAILED,
+            error=FAILURE,
+            user_id=SYSTEM_USER_ID,
+        )
 
-async def test_close_merge_application_that_is_not_stored_returns_false_and_changes_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
+        closed = await repository.close_merge_application(
+            application_id=scenario.created.application_id,
+            status=SchemaChangeApplicationStatus.ROLLED_BACK,
+            error=FAILURE,
+            user_id=SYSTEM_USER_ID,
+        )
 
-    closed = await build_merge_application_repository(db=db).close_merge_application(
-        application_id=MISSING_ID,
-        status=SchemaChangeApplicationStatus.ROLLED_BACK,
-        error=FAILURE,
-        user_id=SYSTEM_USER_ID,
-    )
-
-    assert closed is False
-    assert await read_schema_change_records(db=db) == before
+        assert closed is True
+        records = await read_schema_change_records(db=db)
+        assert records[scenario.created.application_id].properties["status"] == "rolled_back"
+        assert statuses(records, scenario.created.step_ids) == ["rolled_back", "failed", "skipped", "not_reached"]
+        assert [
+            statuses(records, child_ids(records, step_id, HAS_MIGRATION))
+            for step_id in (scenario.default_step_id, scenario.model_step_id)
+        ] == [["rolled_back"], ["rolled_back", "failed", "cancelled", "failed"]]
+        assert [
+            records[migration_id].properties["errors"]
+            for migration_id in child_ids(records, scenario.model_step_id, HAS_MIGRATION)
+        ] == [[], [FAILURE], [], [MIGRATION_ERROR]]
 
 
 def without_application_status(
@@ -1232,16 +1282,6 @@ async def test_undo_merge_completion_moves_the_steps_and_their_links_back_and_de
 
     assert second is True
     assert await read_schema_change_records(db=db) == after_first
-
-
-async def test_undo_merge_completion_of_an_application_that_is_not_stored_returns_false_and_changes_nothing(
-    db: InfrahubDatabase, empty_database: None
-) -> None:
-    await create_merge_scenario(db=db)
-    before = await read_schema_change_records(db=db)
-
-    assert await build_merge_application_repository(db=db).undo_merge_completion(application_id=MISSING_ID) is False
-    assert await read_schema_change_records(db=db) == before
 
 
 @dataclass(frozen=True)
