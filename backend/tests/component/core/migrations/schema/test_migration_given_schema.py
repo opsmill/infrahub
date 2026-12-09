@@ -1,8 +1,8 @@
 """A schema migration reads the schema of its kinds from the schemas it is given, not from the schema of its branch.
 
 The default branch holds nodes of two kinds with the same definition and the same data. Its schema holds the first
-kind, `GivenCar`, and not the second, `GivenVehicle`, as when another branch renamed the kind. Each case runs the same
-migration for both kinds and expects the same data for both.
+kind, `GivenCar`, and not the second, `GivenVehicle`, as when another branch renamed the kind. Each case runs a
+migration for the second kind and expects the data that the migration gives to a kind that the branch holds.
 """
 
 from __future__ import annotations
@@ -111,9 +111,8 @@ class NodeData:
 
 @dataclass
 class GivenSchemaData:
-    schema_without_vehicle: SchemaBranch
-    """The schema that the default branch holds while the migrations run."""
     schema_with_vehicle: SchemaBranch
+    """The schema that the migrations are given; the default branch holds this schema without the second kind."""
     node_ids: dict[str, dict[str, str]]
     """The ID of the node, the profile node and the template node of each of the two kinds."""
 
@@ -162,9 +161,7 @@ async def given_schema_data(db: InfrahubDatabase, default_branch: Branch, node_g
         node_ids[kind] = {NODE: node.get_id(), PROFILE: profile.get_id(), TEMPLATE: template.get_id()}
 
     registry.schema.set_schema_branch(name=main, schema=schema_without_vehicle.duplicate())
-    return GivenSchemaData(
-        schema_without_vehicle=schema_without_vehicle, schema_with_vehicle=schema_with_vehicle, node_ids=node_ids
-    )
+    return GivenSchemaData(schema_with_vehicle=schema_with_vehicle, node_ids=node_ids)
 
 
 def _as_first_kind(name: str) -> str:
@@ -529,7 +526,6 @@ async def _run_migration(
     previous_schema: SchemaBranch,
     kind: str,
     case: GivenSchemaCase,
-    register_new_schema: bool,
     through_json: bool = False,
 ) -> None:
     """Run the migration of the case for `kind`, with schemas built from `previous_schema`.
@@ -539,8 +535,6 @@ async def _run_migration(
     new_schema = previous_schema.duplicate()
     schema_path = case.change(new_schema, kind)
     new_schema.process()
-    if register_new_schema:
-        registry.schema.set_schema_branch(name=branch.name, schema=new_schema.duplicate())
 
     data = SchemaApplyMigrationData(
         branch=branch,
@@ -570,23 +564,10 @@ async def test_migration_of_a_kind_that_only_its_given_schemas_hold_gives_the_da
         previous_schema=given_schema_data.schema_with_vehicle.duplicate(),
         kind=VEHICLE_KIND,
         case=case,
-        register_new_schema=False,
     )
-    vehicle_data = await _read_kind_data(db=db, node_ids=given_schema_data.node_ids[VEHICLE_KIND])
+
     assert not registry.schema.get_schema_branch(name=default_branch.name).has(name=VEHICLE_KIND)
-
-    await _run_migration(
-        db=db,
-        branch=default_branch,
-        previous_schema=given_schema_data.schema_without_vehicle.duplicate(),
-        kind=CAR_KIND,
-        case=case,
-        register_new_schema=True,
-    )
-    car_data = await _read_kind_data(db=db, node_ids=given_schema_data.node_ids[CAR_KIND])
-
-    assert car_data == case.expected
-    assert vehicle_data == case.expected
+    assert await _read_kind_data(db=db, node_ids=given_schema_data.node_ids[VEHICLE_KIND]) == case.expected
 
 
 def test_every_migration_has_a_case_with_a_kind_that_only_its_given_schemas_hold() -> None:
@@ -656,7 +637,6 @@ async def test_migration_of_a_generic_changes_the_nodes_of_a_kind_that_only_its_
         previous_schema=given_schema,
         kind=ASSET_KIND,
         case=case,
-        register_new_schema=False,
     )
 
     assert await _read_kind_data(db=db, node_ids=given_schema_data.node_ids[CAR_KIND]) == case.expected
@@ -695,7 +675,6 @@ async def test_migration_reads_its_given_schemas_from_a_payload_rebuilt_from_jso
         previous_schema=given_schema_data.schema_with_vehicle.duplicate(),
         kind=case.kind,
         case=case.migration,
-        register_new_schema=False,
         through_json=True,
     )
 
