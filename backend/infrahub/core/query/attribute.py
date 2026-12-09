@@ -95,6 +95,7 @@ CREATE (a)-[r:%(rel_label)s { branch: $branch, branch_level: $branch_level, stat
 // ---------
 WITH a
 WHERE $branch_level = 1
+WITH a
 LIMIT 1
 SET a.updated_at = $at, a.updated_by = $user_id
         """ % {"rel_label": self.attr._rel_to_value_label, "labels": ":".join(labels), "props": ", ".join(prop_list)}
@@ -154,6 +155,7 @@ CREATE (a)-[r:%(flag_type)s { branch: $branch, branch_level: $branch_level, stat
 // ---------
 WITH a
 WHERE $branch_level = 1
+WITH a
 LIMIT 1
 SET a.updated_at = $at, a.updated_by = $user_id
         """ % {"flag_type": self.flag_name.upper()}
@@ -176,11 +178,28 @@ class AttributeDeleteQuery(AttributeQuery):
         branch_filter, branch_params = self.branch.get_query_filter_path(at=self.at)
         self.params.update(branch_params)
 
+        create_deleted_edges = "\n".join(
+            f"""
+CALL (a, property_type, attr_peer, direction) {{
+    WITH a, property_type, attr_peer, direction
+    WHERE property_type = "{label}" AND direction = "{direction}"
+    CREATE (a){left}[r:{label} {{ branch: $branch, branch_level: $branch_level, status: "deleted",
+        from: $at, from_user_id: $user_id }}]{right}(attr_peer)
+}}
+"""
+            for label, direction, left, right in (
+                ("HAS_ATTRIBUTE", "in", "<-", "-"),
+                ("HAS_VALUE", "out", "-", "->"),
+                ("IS_PROTECTED", "out", "-", "->"),
+                ("HAS_SOURCE", "out", "-", "->"),
+            )
+        )
         query = """
 MATCH (a:Attribute { uuid: $attr_uuid })
 CALL (a) {
     WITH a
     WHERE $branch_level = 1
+    WITH a
     LIMIT 1
     SET a.updated_at = $at, a.updated_by = $user_id
 }
@@ -216,20 +235,7 @@ CALL (property_edge) {
     SET property_edge.to = $at, property_edge.to_user_id = $user_id
 }
 WITH a, property_edge, property_type, attr_peer, direction
-CALL (a, property_type, attr_peer, direction) {
-    WITH direction
-    WHERE direction = "out"
-    CREATE (a)
-        -[r:$(property_type) { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]
-        ->(attr_peer)
-}
-CALL (a, property_type, attr_peer, direction) {
-    WITH direction
-    WHERE direction = "in"
-    CREATE (a)
-        <-[r:$(property_type) { branch: $branch, branch_level: $branch_level, status: "deleted", from: $at, from_user_id: $user_id }]
-        -(attr_peer)
-}
+%(create_deleted_edges)s
 WITH CASE
     WHEN property_type = "HAS_VALUE" THEN attr_peer.value
     ELSE NULL
@@ -238,7 +244,7 @@ WITH property_value
 RETURN property_value
 ORDER BY property_value ASC
 LIMIT 1
-        """ % {"branch_filter": branch_filter}
+        """ % {"branch_filter": branch_filter, "create_deleted_edges": create_deleted_edges}
         self.add_to_query(query)
         self.return_labels = ["property_value"]
 

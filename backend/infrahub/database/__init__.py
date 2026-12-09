@@ -42,6 +42,7 @@ from infrahub.log import get_logger
 from infrahub.utils import InfrahubStringEnum
 
 from .connection_metrics import instrument_connection_pool
+from .dialect import get_database_dialect
 from .load_signal_registry import get_reference_query_load_tracker
 from .metrics import (
     CONNECTION_POOL_USAGE,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema import MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.database.dialect import DatabaseDialect
     from infrahub.workflows.constants import WorkflowPriority
 
 validated_database: dict[str, bool] = {}
@@ -177,6 +179,7 @@ class InfrahubDatabase:
         transaction: AsyncTransaction | None = None,
         queries_names_to_config: dict[str, QueryConfig] | None = None,
         writer_read_priorities: frozenset[WorkflowPriority] = frozenset(),
+        dialect: DatabaseDialect | None = None,
     ) -> None:
         self._mode: InfrahubDatabaseMode = mode
         self._driver: AsyncDriver = driver
@@ -201,6 +204,7 @@ class InfrahubDatabase:
             self.db_type = db_type
         else:
             self.db_type = config.SETTINGS.database.db_type
+        self.dialect = dialect if dialect is not None else get_database_dialect(self.db_type)
 
     @property
     def is_session(self) -> bool:
@@ -252,6 +256,7 @@ class InfrahubDatabase:
             session_mode=session_mode,
             queries_names_to_config=self.queries_names_to_config,
             writer_read_priorities=self._writer_read_priorities,
+            dialect=self.dialect,
             **context,
         )
 
@@ -269,6 +274,7 @@ class InfrahubDatabase:
             session_mode=self._session_mode,
             queries_names_to_config=self.queries_names_to_config,
             writer_read_priorities=self._writer_read_priorities,
+            dialect=self.dialect,
             **context,
         )
 
@@ -435,26 +441,15 @@ class InfrahubDatabase:
             if name:
                 span.set_attribute("query_name", name)
 
-            runtime = self.default_neo4j_runtime
-
-            if self.db_type == DatabaseType.NEO4J:
-                query_config = self.queries_names_to_config.get(name, None)
-
-                if query_config and query_config.neo4j_runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}:
-                    runtime = query_config.neo4j_runtime
-
-                if (
-                    type
-                    and type == QueryType.READ
-                    and runtime not in {Neo4jRuntime.DEFAULT, Neo4jRuntime.UNDEFINED}
-                    and not (self.is_transaction and runtime == Neo4jRuntime.PARALLEL)
-                ):
-                    query = f"CYPHER runtime = {runtime.value}\n" + query
-                else:
-                    runtime = Neo4jRuntime.DEFAULT
-
-                if query_config and query_config.profile_memory:
-                    query = "PROFILE\n" + query
+            query_config = self.queries_names_to_config.get(name)
+            query, runtime = self.dialect.prepare_query(
+                query=query,
+                runtime=self.default_neo4j_runtime,
+                query_runtime=query_config.neo4j_runtime if query_config else None,
+                profile_memory=query_config.profile_memory if query_config else False,
+                is_read=type == QueryType.READ,
+                in_transaction=self.is_transaction,
+            )
 
             labels = {
                 "type": type.value if type else self._session_mode.value,
@@ -561,37 +556,20 @@ class InfrahubDatabase:
             raise DatabaseError(message="Unable to connect to the database") from exc
 
     def render_list_comprehension(self, items: str, item_name: str) -> str:
-        if self.db_type == DatabaseType.MEMGRAPH:
-            return f"extract(i in {items} | i.{item_name})"
-        return f"[i IN {items} | i.{item_name}]"
+        return self.dialect.list_projection(items=items, expression=f"i.{item_name}")
 
     def render_list_comprehension_with_list(self, items: str, item_names: list[str]) -> str:
         item_names_str = ",".join([f"i.{name}" for name in item_names])
-        if self.db_type == DatabaseType.MEMGRAPH:
-            return f"extract(i in {items} | [{item_names_str}])"
-        return f"[i IN {items} | [{item_names_str}]]"
+        return self.dialect.list_projection(items=items, expression=f"[{item_names_str}]")
 
     def render_uuid_generation(self, node_label: str, node_attr: str, index: int = 1) -> str:
-        generate_uuid_query = f"SET {node_label}.{node_attr} = randomUUID()"
-        if self.db_type == DatabaseType.MEMGRAPH:
-            generate_uuid_query = f"""
-            CALL uuid_generator.get() YIELD uuid AS uuid{index}
-            SET {node_label}.{node_attr} = uuid{index}
-            """
-        return generate_uuid_query
+        return self.dialect.uuid_generation(node_label=node_label, node_attr=node_attr, index=index)
 
     def get_id_function_name(self) -> str:
-        if self.db_type == DatabaseType.NEO4J:
-            return "elementId"
-        return "ID"
+        return self.dialect.id_function_name()
 
     def to_database_id(self, db_id: str | int) -> str | int:
-        if self.db_type == DatabaseType.NEO4J:
-            return db_id
-        try:
-            return int(db_id)
-        except ValueError:
-            return db_id
+        return self.dialect.database_id(db_id)
 
 
 async def create_database(driver: AsyncDriver, database_name: str) -> None:
