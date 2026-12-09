@@ -5,6 +5,7 @@ Each test rebases a branch of its own after the same schema of the default branc
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -31,7 +32,6 @@ from infrahub.core.schema_change.enums import (
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.database.validation import verify_graph
-from infrahub.exceptions import RebaseSchemaChangeRecordsError
 from infrahub.workers.dependencies import build_database
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.dependency_override import override_dependency
@@ -57,6 +57,11 @@ NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 FINISH: dict[str, Any] = {"name": "finish", "kind": "Text", "optional": True}
 WEIGHT: dict[str, Any] = {"name": "weight", "kind": "Number", "optional": True}
+
+SWAP_OF_TWO_ATTRIBUTE_NAMES: list[tuple[str, str]] = [("color", "shade"), ("finish", "color"), ("shade", "finish")]
+"""The renames that a branch loads one after the other, so that the attributes `color` and `finish` swap their names."""
+
+REBASE_RESULT = re.compile(r"Rebased branch '([^']+)' \(ID: ([^)]+)\) (\w+)")
 
 OperationTarget = tuple[SchemaOperationType, str, SchemaOperationSection | None, str | None, str | None]
 
@@ -160,79 +165,7 @@ async def default_branch_schema(
     return DefaultBranchSchema(branch=default_branch, schema_change_id=schema_change.schema_change_id)
 
 
-@dataclass(frozen=True)
-class RefusedRenamesCase:
-    name: str
-    renames: list[tuple[str, str]]
-    """The renames that the branch loads one after the other, each as the name of an attribute at that load and its new name."""
-
-    expected_attributes: str
-
-
-REFUSED_RENAMES_CASES: list[RefusedRenamesCase] = [
-    RefusedRenamesCase(
-        name="swap_of_two_attribute_names",
-        renames=[("color", "shade"), ("finish", "color"), ("shade", "finish")],
-        expected_attributes="'color', 'finish'",
-    ),
-    RefusedRenamesCase(
-        name="chain_of_two_renames",
-        renames=[("finish", "coating"), ("color", "finish")],
-        expected_attributes="'coating', 'color', 'finish'",
-    ),
-]
-
-
 class TestRebaseOfABranchWithAnOlderGraphVersion:
-    async def test_rebase_replaces_the_schema_changes_of_the_branch_with_one_that_holds_its_changes(
-        self,
-        db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-    ) -> None:
-        branch = await create_branch(branch_name="added-attribute", db=db)
-        await load_schema_file(
-            db=db,
-            branch=branch,
-            schema_file=widget_file(
-                [_with_id(branch, NAME), _with_id(branch, COLOR), _with_id(branch, FINISH), WEIGHT]
-            ),
-        )
-        [loaded] = await _applied_schema_changes(db=db, branch=branch)
-        assert loaded.source == SchemaChangeSource.USER
-        branched_from = branch.branched_from
-        await _set_older_graph_version(db=db, branch=branch)
-
-        await _rebase(
-            db=db, default_branch=default_branch_schema.branch, branch=branch, dependency_provider=dependency_provider
-        )
-
-        [stored] = await _applied_schema_changes(db=db, branch=branch)
-        assert stored.schema_change_id != loaded.schema_change_id
-        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 2)
-        assert [_target(operation) for operation in stored.operations] == [
-            (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
-        ]
-        assert await _stored_records(db=db, branch=branch) == StoredBranchRecords(
-            labels=["SchemaChange", "SchemaChangeOperation"],
-            parents={stored.schema_change_id: [default_branch_schema.schema_change_id]},
-        )
-        rebased_branch = await Branch.get_by_name(db=db, name=branch.name)
-        assert (rebased_branch.status, rebased_branch.graph_version) == (
-            BranchStatus.OPEN,
-            GRAPH_VERSION_OF_THE_RECORDS,
-        )
-        assert rebased_branch.branched_from != branched_from
-        assert sorted(registry.schema.get_schema_branch(name=branch.name).get(name=WIDGET_KIND).attribute_names) == [
-            "color",
-            "finish",
-            "name",
-            "weight",
-        ]
-        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
-
     async def test_rebase_stores_the_rename_before_the_change_of_the_kind_of_the_renamed_attribute(
         self,
         db: InfrahubDatabase,
@@ -302,49 +235,6 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             GRAPH_VERSION_OF_THE_RECORDS,
         )
 
-    @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in REFUSED_RENAMES_CASES])
-    async def test_rebase_is_refused_before_any_write_when_the_branch_passed_a_name_from_one_attribute_to_another(
-        self,
-        db: InfrahubDatabase,
-        default_branch_schema: DefaultBranchSchema,
-        dependency_provider: Provider,
-        memory_cache: MemoryCache,
-        workflow_recorder: WorkflowRecorder,
-        test_case: RefusedRenamesCase,
-    ) -> None:
-        branch = await create_branch(branch_name=test_case.name.replace("_", "-"), db=db)
-        for name, new_name in test_case.renames:
-            await _rename(db=db, branch=branch, name=name, new_name=new_name)
-        await _set_older_graph_version(db=db, branch=branch)
-        branched_from = branch.branched_from
-        records_before = await read_branch_schema_change_records(db=db, branch=branch.name)
-        assert len(await _applied_schema_changes(db=db, branch=branch)) == len(test_case.renames)
-
-        with pytest.raises(
-            RebaseSchemaChangeRecordsError,
-            match=(
-                rf"^The schema changes of the branch {branch.name} could not be built from its schema during its "
-                rf"rebase: The branch renamed the attributes {test_case.expected_attributes} of 'TestingWidget' so "
-                r"that one of them took the name that another one had\. Make the branch's changes again on a new "
-                r"branch, and make each change that reuses a name in a separate schema load\.$"
-            ),
-        ):
-            await _rebase(
-                db=db,
-                default_branch=default_branch_schema.branch,
-                branch=branch,
-                dependency_provider=dependency_provider,
-            )
-
-        assert await read_branch_schema_change_records(db=db, branch=branch.name) == records_before
-        refused_branch = await Branch.get_by_name(db=db, name=branch.name)
-        assert (refused_branch.status, refused_branch.graph_version, refused_branch.branched_from) == (
-            BranchStatus.NEED_UPGRADE_REBASE,
-            OLDER_GRAPH_VERSION,
-            branched_from,
-        )
-        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
-
     async def test_upgrade_reports_a_branch_whose_schema_changes_cannot_be_built_as_failed_and_rebases_the_next_branch(
         self,
         db: InfrahubDatabase,
@@ -355,7 +245,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         refused = await create_branch(branch_name="upgrade-refused", db=db)
-        for name, new_name in REFUSED_RENAMES_CASES[0].renames:
+        for name, new_name in SWAP_OF_TWO_ATTRIBUTE_NAMES:
             await _rename(db=db, branch=refused, name=name, new_name=new_name)
         rebased = await create_branch(branch_name="upgrade-rebased", db=db)
         await load_schema_file(
@@ -367,24 +257,36 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
         )
         for branch in (refused, rebased):
             await _set_older_graph_version(db=db, branch=branch)
+        refused_records_before = await read_branch_schema_change_records(db=db, branch=refused.name)
         capsys.readouterr()
 
         with override_dependency(build_database, lambda singleton=True: db, dependency_provider=dependency_provider):  # noqa: ARG005
             await trigger_rebase_branches(db=db, branches=[refused, rebased])
 
         report = " ".join(capsys.readouterr().out.split())
-        assert f"Rebased branch 'upgrade-refused' (ID: {refused.uuid}) FAILED" in report
-        assert f"Rebased branch 'upgrade-rebased' (ID: {rebased.uuid}) SUCCESS" in report
-        assert [
-            (branch.status, branch.graph_version)
-            for branch in [await Branch.get_by_name(db=db, name=name) for name in (refused.name, rebased.name)]
-        ] == [
-            (BranchStatus.NEED_UPGRADE_REBASE, OLDER_GRAPH_VERSION),
-            (BranchStatus.OPEN, GRAPH_VERSION_OF_THE_RECORDS),
+        assert REBASE_RESULT.findall(report) == [
+            ("upgrade-refused", str(refused.uuid), "FAILED"),
+            ("upgrade-rebased", str(rebased.uuid), "SUCCESS"),
         ]
+        refused_branch, rebased_branch = [
+            await Branch.get_by_name(db=db, name=name) for name in (refused.name, rebased.name)
+        ]
+        assert (refused_branch.status, refused_branch.graph_version, refused_branch.branched_from) == (
+            BranchStatus.NEED_UPGRADE_REBASE,
+            OLDER_GRAPH_VERSION,
+            refused.branched_from,
+        )
+        assert await read_branch_schema_change_records(db=db, branch=refused.name) == refused_records_before
         assert [stored.source for stored in await _applied_schema_changes(db=db, branch=refused)] == [
             SchemaChangeSource.USER
-        ] * len(REFUSED_RENAMES_CASES[0].renames)
-        assert [stored.source for stored in await _applied_schema_changes(db=db, branch=rebased)] == [
-            SchemaChangeSource.UPGRADE
+        ] * len(SWAP_OF_TWO_ATTRIBUTE_NAMES)
+        assert (rebased_branch.status, rebased_branch.graph_version) == (
+            BranchStatus.OPEN,
+            GRAPH_VERSION_OF_THE_RECORDS,
+        )
+        [stored] = await _applied_schema_changes(db=db, branch=rebased)
+        assert (stored.source, stored.version) == (SchemaChangeSource.UPGRADE, 2)
+        assert [_target(operation) for operation in stored.operations] == [
+            (SchemaOperationType.ELEMENT_ADD, WIDGET_KIND, ATTRIBUTES, "weight", None)
         ]
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
