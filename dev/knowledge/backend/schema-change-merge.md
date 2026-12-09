@@ -37,6 +37,18 @@ the application of a merge, its steps, its validation records and its copies.
 Any error after the capture of step 2 goes to the rollback of the merge (see
 [When a merge fails](#when-a-merge-fails)).
 
+The nodes and the schema of the default branch match before the merge timestamp and after the
+timestamp of the last step, not between them. `DiffMerger.merge_graph` writes the nodes of the branch
+at the merge timestamp, with the attributes, relationships and kinds of the branch's schema, and each
+step writes its schema and its migrations at its own later timestamp. A read at a time between the
+two, such as a GraphQL query with `at`, which resolves nodes with the schema of that time, finds:
+
+- a node of the branch that holds an attribute, or belongs to a kind, that the schema of that time
+  does not have yet;
+- a node of the default branch that a later step has not migrated yet.
+
+A merge that is rolled back leaves no state at any of these times.
+
 ## The plan
 
 `MergeSchemaPlanBuilder.build` reads, in one query, the applied schema changes of the branch and those
