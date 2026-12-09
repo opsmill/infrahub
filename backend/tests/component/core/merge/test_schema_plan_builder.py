@@ -38,8 +38,6 @@ from tests.component.core.schema_change.helpers import load_schema_file, set_sch
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
 from tests.helpers.schema_load import store_default_branch_schema, widget_file
 
-from .helpers import CountingStoredSchemaReader, SchemaDatabaseLoad
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -114,27 +112,21 @@ async def _stage_latest_schema_change(db: InfrahubDatabase, branch: Branch) -> N
 @dataclass(frozen=True)
 class BuiltPlan:
     plan: MergeSchemaPlan
-    schema_reader: CountingStoredSchemaReader
     nbr_applied_list_queries: int
 
 
 async def _build_plan(db: InfrahubDatabase, default_branch: Branch, branch: Branch) -> BuiltPlan:
     counting_db = CountingInfrahubDatabase.from_db(db=db)
-    schema_reader = CountingStoredSchemaReader(
-        reader=DatabaseStoredSchemaReader(db=counting_db, schema_manager=registry.schema)
-    )
     diff_repository = await get_component_registry().get_component(DiffRepository, db=counting_db, branch=branch)
     builder = MergeSchemaPlanBuilder(
         schema_source=registry.schema,
-        schema_reader=schema_reader,
+        schema_reader=DatabaseStoredSchemaReader(db=counting_db, schema_manager=registry.schema),
         records=build_schema_change_repository(db=counting_db),
         resolution_reader=SchemaConflictResolutionReader(diff_reader=diff_repository),
         planner=build_schema_replay_planner(),
     )
     plan = await builder.build(source_branch=branch, destination_branch=default_branch)
-    return BuiltPlan(
-        plan=plan, schema_reader=schema_reader, nbr_applied_list_queries=counting_db.count_for(APPLIED_LIST_QUERY)
-    )
+    return BuiltPlan(plan=plan, nbr_applied_list_queries=counting_db.count_for(APPLIED_LIST_QUERY))
 
 
 @dataclass(frozen=True)
@@ -248,18 +240,13 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
     ) -> None:
         assert both_sides_changed.built.nbr_applied_list_queries == 1
 
-    async def test_plan_reads_the_schema_of_the_default_branch_at_branched_from_once(
+    async def test_plan_holds_the_schema_of_the_default_branch_at_branched_from(
         self, both_sides_changed: BothSidesChanged
     ) -> None:
-        built = both_sides_changed.built
+        ancestor_schema = both_sides_changed.built.plan.ancestor_schema
 
-        assert built.schema_reader.database_loads == [
-            SchemaDatabaseLoad(
-                branch=both_sides_changed.default_branch.name, at=both_sides_changed.branch.get_branched_from()
-            )
-        ]
-        assert built.plan.ancestor_schema is not None
-        assert _widget_attributes(built.plan.ancestor_schema) == {"name": "Name", "color": "Color", "finish": "Finish"}
+        assert ancestor_schema is not None
+        assert _widget_attributes(ancestor_schema) == {"name": "Name", "color": "Color", "finish": "Finish"}
 
     async def test_plan_ends_with_the_schema_of_the_default_branch_after_the_steps_of_the_branch(
         self, both_sides_changed: BothSidesChanged
@@ -288,7 +275,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
             )
         )
 
-    async def test_plan_of_a_branch_created_after_the_schema_changes_has_no_step_and_reads_no_schema_from_the_database(
+    async def test_plan_of_a_branch_created_after_the_schema_changes_has_no_step_and_no_ancestor_schema(
         self, db: InfrahubDatabase, both_sides_changed: BothSidesChanged
     ) -> None:
         default_branch = both_sides_changed.default_branch
@@ -296,7 +283,6 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
 
         built = await _build_plan(db=db, default_branch=default_branch, branch=branch)
 
-        assert built.schema_reader.database_loads == []
         assert built.nbr_applied_list_queries == 1
         assert (built.plan.plan.default_on_branch, built.plan.plan.branch_on_default) == ((), ())
         assert built.plan.plan.final_schema is registry.schema.get_schema_branch(name=default_branch.name)

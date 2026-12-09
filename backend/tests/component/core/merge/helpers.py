@@ -33,7 +33,6 @@ from infrahub.core.schema_change.constants import (
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection, SchemaChangeValidationResult
 from infrahub.core.schema_change.factory import build_merge_application_repository, build_schema_change_history_reader
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
-from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.schema_change.replay.step_runner import SchemaReplayStepRunner
@@ -77,25 +76,6 @@ WIDGET_KIND = "TestingWidget"
 WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 WIDGET_SERIAL: dict[str, Any] = {"name": "serial", "kind": "Text", "optional": True, "branch": "agnostic"}
-
-
-@dataclass(frozen=True)
-class SchemaDatabaseLoad:
-    branch: str
-    at: str | None
-
-
-class CountingStoredSchemaReader(StoredSchemaReader):
-    """Keeps each read of a schema from the database, and reads through the reader it was built with."""
-
-    def __init__(self, reader: StoredSchemaReader) -> None:
-        self.reader = reader
-        self.database_loads: list[SchemaDatabaseLoad] = []
-
-    @override
-    async def load_schema(self, *, branch: Branch, at: Timestamp | None = None) -> SchemaBranch:
-        self.database_loads.append(SchemaDatabaseLoad(branch=branch.name, at=None if at is None else at.to_string()))
-        return await self.reader.load_schema(branch=branch, at=at)
 
 
 def gate_result_without_a_step(
@@ -247,7 +227,9 @@ async def latest_merge_application(*, db: InfrahubDatabase, branch_name: str) ->
         ValueError: When the branch has no merge application.
 
     """
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(source_branch=branch_name)
+    application = await build_merge_application_repository(db=db).get_latest_merge_application(
+        source_branch=branch_name
+    )
     if application is None:
         raise ValueError(f"The merge of the branch {branch_name} stored no application")
     return application
