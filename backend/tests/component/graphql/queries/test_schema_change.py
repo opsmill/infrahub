@@ -2151,7 +2151,7 @@ class TestSchemaChangeValidationsQuery:
             "edges": [self._tag_node(seeded=seeded_failing_nodes, index=index) for index in range(NBR_FAILING_TAGS)],
         }
 
-    async def test_viewer_with_the_view_permission_on_the_default_branch_only_reads_no_node_of_an_applied_merge(
+    async def test_viewer_with_the_view_permission_on_the_default_branch_only_reads_the_nodes_of_a_merge_that_the_default_branch_holds(
         self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
     ) -> None:
         validations = await self._final_validations(
@@ -2160,9 +2160,9 @@ class TestSchemaChangeValidationsQuery:
 
         assert validations["edges"][0]["node"]["failing_nodes"] == {
             "total": FAILING_TAGS_TOTAL,
-            "count": 0,
-            "hidden_count": NBR_FAILING_TAGS,
-            "edges": [],
+            "count": NBR_FAILING_TAGS,
+            "hidden_count": 0,
+            "edges": [self._tag_node(seeded=seeded_failing_nodes, index=index) for index in range(10)],
         }
 
     async def test_viewer_who_cannot_view_the_kind_reads_the_total_and_the_hidden_count_and_no_node(
@@ -2307,8 +2307,15 @@ class TestSchemaChangeValidationsQuery:
         on_the_viewer_branch_only = await self._filter_nodes_read_on_the_viewer_branch(
             db=db, seeded=seeded, viewer=VIEWER_OF_OTHER_BRANCHES, permission_branches=(seeded.viewer_branch.name,)
         )
+        of_viewer_on_the_default_branch_only = await self._filter_nodes_read_on_the_viewer_branch(
+            db=db,
+            seeded=seeded,
+            viewer=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH,
+            permission_branches=(seeded.default_branch.name, seeded.viewer_branch.name),
+        )
 
         assert on_both_branches == FailingNodesOfViewer(total=3, nodes=(), hidden_count=3)
+        assert of_viewer_on_the_default_branch_only == FailingNodesOfViewer(total=3, nodes=(), hidden_count=3)
         assert on_the_viewer_branch_only == FailingNodesOfViewer(
             total=3,
             nodes=(
@@ -2322,7 +2329,7 @@ class TestSchemaChangeValidationsQuery:
             hidden_count=2,
         )
 
-    async def test_failing_nodes_of_a_rolled_back_merge_are_read_on_its_source_branch_and_a_node_on_no_branch_is_hidden(
+    async def test_node_of_a_rolled_back_merge_that_only_the_merged_branch_holds_needs_the_view_permission_on_both_branches(
         self, db: InfrahubDatabase, seeded_failing_nodes: SeededFailingNodes
     ) -> None:
         seeded = seeded_failing_nodes
@@ -2332,6 +2339,9 @@ class TestSchemaChangeValidationsQuery:
         )
         of_viewer_of_tags_on_the_default_branch = await self._final_validations(
             db=db, seeded=seeded, viewer=VIEWER_OF_TAGS_ON_THE_DEFAULT_BRANCH, source_branch=ROLLED_BACK_BRANCH
+        )
+        of_viewer_of_other_branches = await self._final_validations(
+            db=db, seeded=seeded, viewer=VIEWER_OF_OTHER_BRANCHES, source_branch=ROLLED_BACK_BRANCH
         )
 
         assert of_viewer_of_tags["edges"][0]["node"]["failing_nodes"] == {
@@ -2350,6 +2360,12 @@ class TestSchemaChangeValidationsQuery:
             ],
         }
         assert of_viewer_of_tags_on_the_default_branch["edges"][0]["node"]["failing_nodes"] == {
+            "total": 2,
+            "count": 0,
+            "hidden_count": 2,
+            "edges": [],
+        }
+        assert of_viewer_of_other_branches["edges"][0]["node"]["failing_nodes"] == {
             "total": 2,
             "count": 0,
             "hidden_count": 2,

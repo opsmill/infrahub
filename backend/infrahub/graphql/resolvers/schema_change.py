@@ -215,13 +215,13 @@ class SchemaChangeApplicationNodeValue:
 
         The validations read the branch of the application, which holds the data of the default branch too, so the
         viewer needs the permission on both; they are one branch for a merge. The rollback of a merge deletes from
-        the default branch the nodes that the merged branch created, so for a merge the nodes are also read, and the
-        permission checked, on the merged branch.
+        the default branch the nodes that the merged branch created, so for a merge a node that the default branch
+        does not hold is read on the merged branch, where the viewer then needs the permission too.
         """
-        source_branches = [self.source_branch] if self.source_branch is not None else []
         return FailingNodeScope(
             branch=self.branch,
-            permission_branches=tuple(dict.fromkeys([self.default_branch, self.branch, *source_branches])),
+            permission_branches=tuple(dict.fromkeys([self.default_branch, self.branch])),
+            fallback_branches=(self.source_branch,) if self.source_branch is not None else (),
         )
 
 

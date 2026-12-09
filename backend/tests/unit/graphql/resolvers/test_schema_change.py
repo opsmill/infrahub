@@ -37,7 +37,9 @@ SCOPE_CASES: list[ScopeCase] = [
         application_type=SchemaChangeApplicationType.MERGE,
         branch=DEFAULT_BRANCH,
         source_branch="branch-1",
-        expected=FailingNodeScope(branch=DEFAULT_BRANCH, permission_branches=(DEFAULT_BRANCH, "branch-1")),
+        expected=FailingNodeScope(
+            branch=DEFAULT_BRANCH, permission_branches=(DEFAULT_BRANCH,), fallback_branches=("branch-1",)
+        ),
     ),
     ScopeCase(
         name="load_on_a_branch",
@@ -57,7 +59,7 @@ SCOPE_CASES: list[ScopeCase] = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in SCOPE_CASES])
-async def test_failing_nodes_of_an_application_are_read_and_checked_on_the_default_branch_its_branch_and_its_source_branch(
+async def test_failing_nodes_of_an_application_are_checked_on_the_default_branch_and_its_branch_and_read_last_on_its_source_branch(
     case: ScopeCase,
 ) -> None:
     application = build_schema_change_application_node(

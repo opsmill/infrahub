@@ -28,7 +28,13 @@ class FailingNodeScope:
     """The branch whose data the validation read."""
 
     permission_branches: tuple[str, ...]
-    """The branches on which the viewer needs the view permission; a node that `branch` does not hold is read on them."""
+    """The branches on which the viewer needs the view permission for every node.
+
+    A node that `branch` does not hold is read on them."""
+
+    fallback_branches: tuple[str, ...] = ()
+    """The branches on which a node that no other branch of the scope holds is read; the viewer then needs the view
+    permission on the branch that holds it too."""
 
 
 @dataclass(frozen=True)
@@ -99,10 +105,10 @@ class FailingNodeViewFilter:
     ) -> dict[str, FailingNodesOfViewer]:
         """Return what the viewer may read of the failing nodes of each validation, by the ID of the validation.
 
-        A node is read on the branch of the scope first, then on each of its permission branches until a branch
-        holds it, so a node is only read on a branch where the permission is checked. Its kind is the one it has on
-        the branch that holds it. The viewer can view a kind with the view permission on it on every permission
-        branch of the scope.
+        A node is read on the branch of the scope first, then on each of its permission branches and then on each
+        of its fallback branches until a branch holds it, so a node is only read on a branch where the permission is
+        checked. Its kind is the one it has on the branch that holds it. The viewer can view a node with the view
+        permission on its kind on every permission branch of the scope and on the branch that holds it.
         """
         viewable = await self._viewable(
             node_ids=list(dict.fromkeys(node_id for nodes in stored.values() for node_id in nodes.node_ids)),
@@ -112,7 +118,8 @@ class FailingNodeViewFilter:
 
     async def _viewable(self, node_ids: Sequence[str], scope: FailingNodeScope) -> ViewableFailingNodes:
         found = await self._read_stored_labels(
-            node_ids=node_ids, branches=list(dict.fromkeys([scope.branch, *scope.permission_branches]))
+            node_ids=node_ids,
+            branches=list(dict.fromkeys([scope.branch, *scope.permission_branches, *scope.fallback_branches])),
         )
         viewable_kinds: dict[tuple[str, str], bool] = {}
         nodes: dict[str, ViewableFailingNode] = {}
@@ -120,7 +127,9 @@ class FailingNodeViewFilter:
             kind_on_branch = (stored.kind, read_branch)
             if kind_on_branch not in viewable_kinds:
                 viewable_kinds[kind_on_branch] = self._can_view(
-                    kind=stored.kind, schema_branch=read_branch, permission_branches=scope.permission_branches
+                    kind=stored.kind,
+                    schema_branch=read_branch,
+                    permission_branches=list(dict.fromkeys([*scope.permission_branches, read_branch])),
                 )
             if viewable_kinds[kind_on_branch]:
                 nodes[node_id] = ViewableFailingNode(kind=stored.kind, display_label=stored.display_label)
