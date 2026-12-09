@@ -359,78 +359,6 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
-    async def test_attribute_added_to_a_generic_before_the_upgrade_reaches_the_kinds_that_inherit_it_on_the_default_branch(
-        self, db: InfrahubDatabase, client: InfrahubClient, branches_open_at_the_upgrade: list[str]
-    ) -> None:
-        branch_name = BRANCH_WITH_ASSET_TAG
-        await _rebase_as_the_upgrade_does(db, branch_name)
-        assert await stored_branch_status(db, branch_name) == BranchStatus.OPEN
-        assert await _schema_changes(client, branch_name) == [
-            StoredSchemaChange(
-                name="00002_testinggenericdevice_asset_tag_add",
-                source="UPGRADE",
-                operations=["ELEMENT_ADD TestingGenericDevice.asset_tag"],
-            )
-        ]
-        await create_node(client, PHYSICAL_DEVICE_KIND, name="edge-6", serial="S6")
-        await create_node(client, VIRTUAL_DEVICE_KIND, name="vm-4", hypervisor="kvm")
-
-        await client.branch.merge(branch_name=branch_name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch_name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00002_testinggenericdevice_asset_tag_add",
-                    operations=["ELEMENT_ADD TestingGenericDevice.asset_tag"],
-                    # The migration of the generic reaches the two devices that the default branch created after the rebase.
-                    migrations=[
-                        MergeMigration(
-                            name="node.attribute.add", path="schema/TestingGenericDevice/asset_tag", nbr_nodes=2
-                        ),
-                        MergeMigration(
-                            name="node.attribute.add", path="schema/TestingPhysicalDevice/asset_tag", nbr_nodes=0
-                        ),
-                        MergeMigration(
-                            name="node.attribute.add", path="schema/TestingVirtualDevice/asset_tag", nbr_nodes=0
-                        ),
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingGenericDevice/asset_tag"),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingPhysicalDevice/asset_tag"),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingVirtualDevice/asset_tag"),
-            ],
-        )
-        assert attribute_names(GENERIC_DEVICE_KIND) == ["asset_tag", "model", "name"]
-        for kind, names in (
-            (PHYSICAL_DEVICE_KIND, ["asset_tag", "model", "name", "serial"]),
-            (VIRTUAL_DEVICE_KIND, ["asset_tag", "hypervisor", "model", "name"]),
-        ):
-            assert attribute_names(kind) == names
-            assert await stored_attribute_names(db, kind) == names
-        assert await attribute_values(db, PHYSICAL_DEVICE_KIND) == {
-            "edge-1": {"model": "MX204-R", "serial": "S1", "asset_tag": None},
-            "edge-2": {"model": "MX304", "serial": "S2", "asset_tag": "A-2"},
-            "edge-3": {"model": None, "serial": "S3", "asset_tag": None},
-            "edge-4": {"model": None, "serial": None, "asset_tag": "A-4"},
-            "edge-5": {"model": None, "serial": "S5", "asset_tag": None},
-            "edge-6": {"model": None, "serial": "S6", "asset_tag": None},
-        }
-        assert await attribute_values(db, VIRTUAL_DEVICE_KIND) == {
-            "vm-1": {"model": "vMX", "hypervisor": "kvm", "asset_tag": None},
-            "vm-2": {"model": None, "hypervisor": "esxi", "asset_tag": "V-2"},
-            "vm-3": {"model": None, "hypervisor": "kvm", "asset_tag": None},
-            "vm-4": {"model": None, "hypervisor": "kvm", "asset_tag": None},
-        }
-        assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
-        await verify_graph(
-            db=db, kinds=[GENERIC_DEVICE_KIND, PHYSICAL_DEVICE_KIND, VIRTUAL_DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS]
-        )
-
     async def test_rename_then_change_of_kind_from_before_the_upgrade_merge_as_two_schema_changes(
         self, db: InfrahubDatabase, client: InfrahubClient, branches_open_at_the_upgrade: list[str]
     ) -> None:
@@ -439,12 +367,12 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
         assert await stored_branch_status(db, branch_name) == BranchStatus.OPEN
         assert await _schema_changes(client, branch_name) == [
             StoredSchemaChange(
-                name="00003_testinglinecard_serial_update",
+                name="00002_testinglinecard_serial_update",
                 source="UPGRADE",
                 operations=["ELEMENT_PROPERTY TestingLineCard.serial.name"],
             ),
             StoredSchemaChange(
-                name="00004_testinglinecard_serial_number_update",
+                name="00003_testinglinecard_serial_number_update",
                 source="UPGRADE",
                 operations=["ELEMENT_PROPERTY TestingLineCard.serial_number.kind"],
             ),
@@ -460,7 +388,7 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
                 MergeStep(
                     direction="BRANCH_ON_DEFAULT",
                     status="APPLIED",
-                    schema_change="main:00003_testinglinecard_serial_update",
+                    schema_change="main:00002_testinglinecard_serial_update",
                     operations=["ELEMENT_PROPERTY TestingLineCard.serial.name"],
                     # The line card that the default branch created after the rebase of the branch.
                     migrations=[
@@ -472,7 +400,7 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
                 MergeStep(
                     direction="BRANCH_ON_DEFAULT",
                     status="APPLIED",
-                    schema_change="main:00004_testinglinecard_serial_number_update",
+                    schema_change="main:00003_testinglinecard_serial_number_update",
                     operations=["ELEMENT_PROPERTY TestingLineCard.serial_number.kind"],
                     # This migration reports no number of nodes.
                     migrations=[

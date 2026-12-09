@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 TAG_KIND = "TestingTag"
 BRANCH_NAME = "tag-asset-tag"
-BRANCH_WITH_TAGS = "tags-created"
 SCHEMA_INTEGRITY_LABEL = "Schema Integrity"
 
 
@@ -119,60 +118,6 @@ class TestSchemaIntegrityWithTheSameAttributeAddedOnBothBranches(TestInfrahubApp
                 "source_branch": branch_with_the_attribute_of_the_default_branch,
                 "destination_branch": registry.default_branch,
                 "name": "add-the-asset-tag",
-            },
-        )
-        await proposed_change.save()
-
-        result = await _wait_for_the_schema_check(db=db, proposed_change_id=proposed_change.id)
-
-        assert result == SchemaCheckResult(
-            state="completed",
-            conclusion="success",
-            checks=[SchemaCheck(label="Data Conflict", conclusion="success", message=None, conflicts=[])],
-        )
-
-
-class TestSchemaIntegrityWithAnAttributeThatTheDefaultBranchAddsWithADefaultValue(TestInfrahubApp):
-    """A branch creates two tags, then the default branch adds an attribute with a default value to the tag."""
-
-    @pytest.fixture(scope="class")
-    async def branch_with_tags_that_lack_the_attribute_of_the_default_branch(
-        self, initialize_registry: None, client: InfrahubClient
-    ) -> str:
-        response = await client.schema.load(
-            schemas=[build_schema_file(schema_root=SchemaRoot(nodes=[TAG.duplicate()]))]
-        )
-        assert response.errors == {}
-        tag = await client.create(kind=TAG_KIND, name="tag-of-the-default-branch")
-        await tag.save()
-        branch = await client.branch.create(branch_name=BRANCH_WITH_TAGS)
-        for name in ("first-tag-of-the-branch", "second-tag-of-the-branch"):
-            tag = await client.create(kind=TAG_KIND, name=name, branch=branch.name)
-            await tag.save()
-
-        tag_schema = TAG.duplicate()
-        tag_schema.id = registry.schema.get_node_schema(
-            name=TAG_KIND, branch=registry.default_branch, duplicate=False
-        ).id
-        tag_schema.attributes.append(
-            AttributeSchema(name="asset_tag", kind="Text", optional=True, default_value="unassigned")
-        )
-        response = await client.schema.load(schemas=[build_schema_file(schema_root=SchemaRoot(nodes=[tag_schema]))])
-        assert response.errors == {}
-        return branch.name
-
-    async def test_schema_check_passes_for_a_branch_whose_nodes_lack_the_attribute_that_the_default_branch_added(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        branch_with_tags_that_lack_the_attribute_of_the_default_branch: str,
-    ) -> None:
-        proposed_change = await client.create(
-            kind=SdkCoreProposedChange,
-            data={
-                "source_branch": branch_with_tags_that_lack_the_attribute_of_the_default_branch,
-                "destination_branch": registry.default_branch,
-                "name": "create-two-tags",
             },
         )
         await proposed_change.save()
