@@ -9726,7 +9726,7 @@ type InfrahubSchemaChangeApplication {
     offset: Int
   ): InfrahubSchemaChangeValidations!
   id: ID!
-  """Branch that was merged. Null for a load."""
+  """Branch that was merged. Null for a load and a rebase."""
   source_branch: String
   status: SchemaChangeApplicationStatus!
   steps(
@@ -9945,7 +9945,7 @@ type InfrahubSchemaChangeStep {
   """
   at: DateTime
   direction: SchemaChangeStepDirection!
-  """The refusal reason of a CONFLICT step, or the error of a FAILED step."""
+  """The error of a FAILED step."""
   error: String
   id: ID!
   """

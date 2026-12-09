@@ -18735,7 +18735,7 @@ export type InfrahubSchemaChangeApplication = {
   /** The validations that a merge runs once after its last step, on the difference between the default branch's schema at `branched_from` and after the last step, which holds the schema changes of both branches. Empty for a load, and for a merge that did not reach its last step. */
   final_validations: InfrahubSchemaChangeValidations;
   id: Scalars['ID']['output'];
-  /** Branch that was merged. Null for a load. */
+  /** Branch that was merged. Null for a load and a rebase. */
   source_branch: Maybe<Scalars['String']['output']>;
   status: SchemaChangeApplicationStatus;
   steps: InfrahubSchemaChangeSteps;
@@ -18945,7 +18945,7 @@ export type InfrahubSchemaChangeStep = {
   /** Timestamp of the graph writes of the step. Null until the step starts, and in an impact. */
   at: Maybe<Scalars['DateTime']['output']>;
   direction: SchemaChangeStepDirection;
-  /** The refusal reason of a CONFLICT step, or the error of a FAILED step. */
+  /** The error of a FAILED step. */
   error: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   /** The operations of the schema change that the step did not apply, each with its reason. */

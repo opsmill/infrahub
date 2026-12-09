@@ -483,7 +483,7 @@ class InfrahubSchemaChangeStep(ObjectType):
         description="The operations of the schema change that the step did not apply, each with its reason.",
         resolver=schema_change_step_left_out_operations_resolver,
     )
-    error = String(required=False, description="The refusal reason of a CONFLICT step, or the error of a FAILED step.")
+    error = String(required=False, description="The error of a FAILED step.")
     migrations = Field(
         InfrahubSchemaChangeMigrations,
         required=True,
@@ -535,7 +535,7 @@ class InfrahubSchemaChangeApplication(ObjectType):
         required=True,
         description="Branch that the schema changes were applied to. For a merge: the default branch.",
     )
-    source_branch = String(required=False, description="Branch that was merged. Null for a load.")
+    source_branch = String(required=False, description="Branch that was merged. Null for a load and a rebase.")
     branched_from = DateTime(
         required=False,
         description="The `branched_from` of the branch before a rebase. Null for a load and a merge.",
