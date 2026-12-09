@@ -78,4 +78,22 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
           git add .
-          if ! (git diff --quiet && git diff --staged --quiet); then git commit -m "Sync docs from infrahub repo" && git push; fi
+          if git diff --quiet && git diff --staged --quiet; then
+            echo "No documentation change to push."
+            exit 0
+          fi
+          git commit -m "Sync docs from infrahub repo"
+          # The sync workflows of other repositories also push to infrahub-docs, so a push can be rejected.
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              break
+            fi
+            echo "::warning::The push to infrahub-docs was rejected (attempt $attempt of 3). Rebasing on the remote branch and trying again."
+            sleep $((attempt * 5))
+            git pull --rebase
+          done
+          echo "::error::The push to infrahub-docs failed 3 times."
+          exit 1
