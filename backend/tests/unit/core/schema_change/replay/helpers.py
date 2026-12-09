@@ -171,11 +171,14 @@ def schema_changes_of_both_sides(
 _SCHEMAS_AFTER_OPERATIONS: weakref.WeakKeyDictionary[SchemaBranch, dict[str, SchemaBranch]] = (
     weakref.WeakKeyDictionary()
 )
-"""The processed schema after each list of operations applied to a schema, by the hash of the schema and the operations."""
+"""The processed schema after each list of operations, by the schema it was applied to, then by that schema's hash and the operations.
+
+Each entry depends only on its key, and callers receive only a copy of it.
+"""
 
 
 def _schema_after_operations(*, schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> SchemaBranch:
-    # Processing the full schema is most of the time of these tests, and the same input always gives the same schema.
+    # Processing the schema is most of the time of these tests, and the same input always gives the same schema.
     key = "\n".join([schema.get_hash(), *(operation.model_dump_json(exclude_unset=True) for operation in operations)])
     schemas_after = _SCHEMAS_AFTER_OPERATIONS.setdefault(schema, {})
     if key not in schemas_after:

@@ -13,9 +13,8 @@ from tests.unit.core.schema_change.helpers import (
 def equivalence_base_schema() -> SchemaBranch:
     """The processed internal schema, core generics and base schema, with an ID on every kind, attribute and relationship.
 
-    The core generics are those that the base kinds need: the whole core schema gives the base kinds the same
-    definitions and takes about three times as long to process at each schema change. Built once for the session, so
-    no test may change it.
+    The core generics are those that the base kinds need, because the whole core schema gives the base kinds the same
+    definitions and is slower to process at each schema change. Built once for the session, so no test may change it.
     """
     return build_processed_schema(
         [SchemaRoot(**internal_schema), build_core_generics_schema_root(), build_base_schema_root()]
