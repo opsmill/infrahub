@@ -255,7 +255,7 @@ uv run invoke backend.test-unit
 uv run --directory python_testcontainers pytest --rootdir=. -c pyproject.toml -vs tests
 ```
 
-CI runs this as a Python 3.10–3.14 matrix; one interpreter is enough locally.
+CI runs this as a Python 3.11–3.15 matrix; one interpreter is enough locally.
 
 ---
 
