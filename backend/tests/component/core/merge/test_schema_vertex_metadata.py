@@ -1,7 +1,7 @@
 """The copy of the metadata of the schema vertices, and what a rollback restores on them after a schema save.
 
-The tests of the class share one default branch, on which the metadata is copied, a schema change is saved and then
-rolled back.
+The tests of the first class share one default branch, on which the metadata is copied inside a transaction, a schema
+change is saved and then rolled back. The second class copies the metadata of a new default branch in batches.
 """
 
 from __future__ import annotations
@@ -138,17 +138,6 @@ async def _data_vertex_metadata(db: InfrahubDatabase) -> dict[str, VertexMetadat
     )
 
 
-async def _clear_previous_metadata(db: InfrahubDatabase) -> None:
-    await db.execute_query(
-        query="""
-        MATCH (vertex)
-        WHERE vertex.previous_updated_at IS NOT NULL OR vertex.previous_updated_by IS NOT NULL
-        REMOVE vertex.previous_updated_at, vertex.previous_updated_by
-        """,
-        name="test_clear_previous_metadata",
-    )
-
-
 async def _vertex_id(db: InfrahubDatabase, uuid: str) -> str:
     results = await db.execute_query(
         query="MATCH (vertex:Node {uuid: $uuid}) RETURN elementId(vertex) AS vertex_id",
@@ -194,7 +183,8 @@ class TestSchemaVertexMetadataCopy:
         tag_vertex_id = await _vertex_id(db=db, uuid=origin_schema.get(name=TAG_KIND, duplicate=False).get_id())
         before_copy = await _schema_vertex_metadata(db=db)
 
-        await SchemaVertexMetadataRepository(db=db).copy_previous_metadata()
+        async with db.start_transaction() as transaction:
+            await SchemaVertexMetadataRepository(db=transaction).copy_previous_metadata()
         after_copy = await _schema_vertex_metadata(db=db)
         data_after_copy = await _data_vertex_metadata(db=db)
 
@@ -281,11 +271,30 @@ class TestSchemaVertexMetadataCopy:
     ) -> None:
         await verify_graph(db=db)
 
-    async def test_copy_in_several_batches_keeps_the_metadata_of_every_schema_vertex(
-        self, db: InfrahubDatabase, rolled_back_save: RolledBackSave
+    @pytest.mark.parametrize("in_transaction", [False, True], ids=["in_batches", "inside_a_transaction"])
+    async def test_copy_starts_from_the_vertices_of_the_schema_kinds_and_scans_no_other_node(
+        self, db: InfrahubDatabase, rolled_back_save: RolledBackSave, in_transaction: bool
     ) -> None:
-        await _clear_previous_metadata(db=db)
-        cleared = await _schema_vertex_metadata(db=db)
+        query = SchemaVertexMetadataCopyQuery(batch_size=SMALL_BATCH_SIZE, in_transaction=in_transaction)
+
+        operators = await explain_plan_operators(db=db, query=query)
+
+        scans = [operator.split(": ", maxsplit=1) for operator in operators if "Scan" in operator.split(":")[0]]
+        assert len(scans) > 0
+        assert ["ByLabel" in operator_type for operator_type, _ in scans] == [True] * len(scans)
+        scanned_labels = {label for _, details in scans for label in details.removeprefix("schema_vertex:").split("|")}
+        assert scanned_labels == set(INTERNAL_SCHEMA_NODE_KINDS)
+
+
+class TestSchemaVertexMetadataCopyInBatches:
+    async def test_copy_in_several_batches_keeps_the_metadata_of_every_schema_vertex(
+        self,
+        db: InfrahubDatabase,
+        default_branch_scope_class: Branch,
+        register_core_models_schema_scope_class: SchemaBranch,
+    ) -> None:
+        await save_schema(db=db, schema=CAR_SCHEMA)
+        before_copy = await _schema_vertex_metadata(db=db)
         nbr_schema_vertices = len(
             await _read_metadata(
                 db=db,
@@ -300,36 +309,7 @@ class TestSchemaVertexMetadataCopy:
         copied = await _schema_vertex_metadata(db=db)
         assert nbr_schema_vertices > SMALL_BATCH_SIZE
         assert nbr_schema_vertices % SMALL_BATCH_SIZE != 0
-        assert [metadata.previous for metadata in cleared.values()] == [(None, None)] * len(cleared)
+        assert [metadata.previous for metadata in before_copy.values()] == [(None, None)] * len(before_copy)
         assert {vertex_id: metadata.previous for vertex_id, metadata in copied.items()} == {
-            vertex_id: metadata.current for vertex_id, metadata in rolled_back_save.before_copy.items()
+            vertex_id: metadata.current for vertex_id, metadata in before_copy.items()
         }
-
-    async def test_copy_inside_a_transaction_keeps_the_metadata_of_every_schema_vertex(
-        self, db: InfrahubDatabase, rolled_back_save: RolledBackSave
-    ) -> None:
-        await _clear_previous_metadata(db=db)
-        cleared = await _schema_vertex_metadata(db=db)
-
-        async with db.start_transaction() as transaction:
-            await SchemaVertexMetadataRepository(db=transaction).copy_previous_metadata()
-
-        copied = await _schema_vertex_metadata(db=db)
-        assert [metadata.previous for metadata in cleared.values()] == [(None, None)] * len(cleared)
-        assert {vertex_id: metadata.previous for vertex_id, metadata in copied.items()} == {
-            vertex_id: metadata.current for vertex_id, metadata in rolled_back_save.before_copy.items()
-        }
-
-    @pytest.mark.parametrize("in_transaction", [False, True], ids=["in_batches", "inside_a_transaction"])
-    async def test_copy_starts_from_the_vertices_of_the_schema_kinds_and_scans_no_other_node(
-        self, db: InfrahubDatabase, rolled_back_save: RolledBackSave, in_transaction: bool
-    ) -> None:
-        query = SchemaVertexMetadataCopyQuery(batch_size=SMALL_BATCH_SIZE, in_transaction=in_transaction)
-
-        operators = await explain_plan_operators(db=db, query=query)
-
-        scans = [operator.split(": ", maxsplit=1) for operator in operators if "Scan" in operator.split(":")[0]]
-        assert len(scans) > 0
-        assert ["ByLabel" in operator_type for operator_type, _ in scans] == [True] * len(scans)
-        scanned_labels = {label for _, details in scans for label in details.removeprefix("schema_vertex:").split("|")}
-        assert scanned_labels == set(INTERNAL_SCHEMA_NODE_KINDS)

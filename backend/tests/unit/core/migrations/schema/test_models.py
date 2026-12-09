@@ -15,6 +15,8 @@ from infrahub.core.timestamp import Timestamp
 from tests.unit.core.migrations.schema.helpers import full_schema_branch
 
 MIGRATION_AT = "2026-03-04T05:06:07.123456Z"
+STEP_ID = "18a2cd5c-3f0b-4c41-9d3e-6a1d7c2b9e10"
+USER_ID = "2b6f3e4a-91c7-4d1e-8a52-0c3d9f7e6b21"
 
 CAR_NAME_UNIQUE = SchemaPath(
     path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestingCar", field_name="name", property_name="unique"
@@ -63,6 +65,26 @@ def test_migration_flow_payload_writes_each_migration_whole_and_reads_its_causes
     ]
 
 
+def test_migration_flow_payload_reads_its_timestamp_user_and_step_back() -> None:
+    data = SchemaApplyMigrationData(
+        branch=Branch(name="main", uuid=uuid4()),
+        new_schema=full_schema_branch(),
+        previous_schema=full_schema_branch(),
+        migrations=[],
+        at=Timestamp(MIGRATION_AT),
+        user_id=USER_ID,
+        step_id=STEP_ID,
+    )
+
+    payload = data.model_dump_json()
+
+    written = json.loads(payload)
+    assert (written["at"], written["user_id"], written["step_id"]) == (MIGRATION_AT, USER_ID, STEP_ID)
+    rebuilt = SchemaApplyMigrationData.model_validate_json(payload)
+    assert (rebuilt.at, rebuilt.user_id, rebuilt.step_id) == (Timestamp(MIGRATION_AT), USER_ID, STEP_ID)
+    assert rebuilt.model_dump(mode="json") == written
+
+
 WINDOW_START = "2026-03-01T00:00:00.000001Z"
 EARLIER_STEP_AT = "2026-03-04T05:06:06.000000Z"
 
@@ -74,7 +96,7 @@ class NodeScopePayloadCase:
     expected_payload: dict[str, Any] | None
 
 
-NODE_SCOPE_PAYLOAD_CASES = [
+NODE_SCOPE_PAYLOAD_CASES: list[NodeScopePayloadCase] = [
     NodeScopePayloadCase(name="no_scope", node_scope=None, expected_payload=None),
     NodeScopePayloadCase(
         name="nodes_created_in_a_window",
