@@ -24,7 +24,6 @@ from infrahub.exceptions import (
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
-    from infrahub.core.models import HashableModel
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -114,19 +113,15 @@ class SchemaDifferenceOperationBuilder:
             groups.append(difference.operations)
         return [group for group in groups if group]
 
-    def _kinds(self, schema: SchemaBranch) -> list[MainSchemaTypes]:
-        return [
-            schema.get(name=kind, duplicate=False)
-            for kind in [*schema.generic_names_without_templates, *schema.node_names]
-        ]
-
     def _find_renames(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> _Renames:
-        end_kinds_by_id = {node.id: node for node in self._kinds(schema=end_schema) if node.id is not None}
         renames = _Renames()
-        for start_node in self._kinds(schema=start_schema):
-            end_node = end_kinds_by_id.get(start_node.id) if start_node.id is not None else None
+        for kind, kind_id in start_schema.get_all_kind_id_map(nodes_and_generics_only=True).items():
+            if kind_id is None:
+                continue
+            end_node = end_schema.get_node_or_generic_by_id_or_none(id=kind_id, duplicate=False)
             if end_node is None:
                 continue
+            start_node = start_schema.get(name=kind, duplicate=False)
             if end_node.kind != start_node.kind:
                 renames.kinds[start_node.kind] = KindName(name=end_node.name, namespace=end_node.namespace)
             for section in SchemaOperationSection:
@@ -138,11 +133,11 @@ class SchemaDifferenceOperationBuilder:
 
     def _reused_kinds(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> list[str]:
         """Return the kinds of the end schema that hold the name of another kind of the start schema, sorted."""
-        start_kinds = {node.kind: node for node in self._kinds(schema=start_schema)}
+        start_ids = start_schema.get_all_kind_id_map(nodes_and_generics_only=True)
         return sorted(
-            end_node.kind
-            for end_node in self._kinds(schema=end_schema)
-            if end_node.kind in start_kinds and not self._is_same(start_kinds[end_node.kind], end_node)
+            kind
+            for kind, kind_id in end_schema.get_all_kind_id_map(nodes_and_generics_only=True).items()
+            if kind in start_ids and not self._is_same(start_ids[kind], kind_id)
         )
 
     def _find_element_renames(
@@ -200,7 +195,8 @@ class SchemaDifferenceOperationBuilder:
         """Return the kinds of the start schema that a rename changes, each with the names of the end schema."""
         new_kinds = {old_kind: new_name.kind for old_kind, new_name in renames.kinds.items()}
         definitions: list[tuple[MainSchemaTypes, Definition]] = []
-        for node in self._kinds(schema=start_schema):
+        for kind in [*start_schema.generic_names_without_templates, *start_schema.node_names]:
+            node = start_schema.get(name=kind, duplicate=False)
             definition = self._definition(node=node)
             renamed = deepcopy(definition)
             if node.kind in renames.kinds:
@@ -265,12 +261,10 @@ class SchemaDifferenceOperationBuilder:
         return self._schema_file(definitions=definitions)
 
     def _same_kind(self, *, schema: SchemaBranch, node: MainSchemaTypes) -> MainSchemaTypes | None:
-        if node.id is not None:
-            for candidate in self._kinds(schema=schema):
-                if candidate.id == node.id:
-                    return candidate
+        if node.id is not None and (same := schema.get_node_or_generic_by_id_or_none(id=node.id, duplicate=False)):
+            return same
         named = schema.get(name=node.kind, duplicate=False)
-        return named if self._is_same(named, node) else None
+        return named if self._is_same(named.id, node.id) else None
 
     def _definition(self, *, node: MainSchemaTypes, start_node: MainSchemaTypes | None = None) -> Definition:
         """Return a kind as a schema file states it: its ID, the values that are set, and the elements that it defines itself.
@@ -324,11 +318,11 @@ class SchemaDifferenceOperationBuilder:
         if element.id is not None and (same := find_element_by_id(node=node, section=section, element_id=element.id)):
             return same
         named = find_element(node=node, section=section, name=element.name)
-        return named if named is not None and self._is_same(named, element) else None
+        return named if named is not None and self._is_same(named.id, element.id) else None
 
-    def _is_same(self, first: HashableModel, second: HashableModel) -> bool:
-        """Return whether two kinds or elements are the same one: their IDs match, or one of them has no ID to compare."""
-        return first.id is None or second.id is None or first.id == second.id
+    def _is_same(self, first_id: str | None, second_id: str | None) -> bool:
+        """Return whether two kinds or elements with these IDs are the same one, which holds when either has no ID."""
+        return first_id is None or second_id is None or first_id == second_id
 
     def _state_removed_choices(
         self,

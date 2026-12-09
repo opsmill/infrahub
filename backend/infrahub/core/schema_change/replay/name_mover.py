@@ -82,7 +82,7 @@ class SchemaOperationNameMover:
     def _generics_by_kind(self, *, ancestor_schema: SchemaBranch) -> dict[str, list[str]]:
         generics_by_kind: dict[str, list[str]] = {}
         for generic_name in ancestor_schema.generic_names:
-            for kind in ancestor_schema.get_generic(name=generic_name, duplicate=False).used_by:
+            for kind in ancestor_schema.get_kinds_inheriting(name=generic_name):
                 generics_by_kind.setdefault(kind, []).append(generic_name)
         return generics_by_kind
 

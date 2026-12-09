@@ -717,6 +717,20 @@ class SchemaBranch:
         except SchemaNotFoundError:
             return False
 
+    def get_node_or_generic_by_id_or_none(self, id: str, duplicate: bool = True) -> NodeSchema | GenericSchema | None:
+        """Return the node or the generic that has this ID, or `None` when the schema holds none."""
+        for name in [*self.node_names, *self.generic_names]:
+            node = self.get_node_or_generic_schema(name=name, duplicate=False)
+            if node.id == id:
+                return node.duplicate() if duplicate else node
+        return None
+
+    def get_kinds_inheriting(self, name: str) -> list[str]:
+        """Return the kinds that inherit from this generic, empty when the schema holds no generic of this name."""
+        if name not in self.generics:
+            return []
+        return list(self.get_generic(name=name, duplicate=False).used_by)
+
     def get_dependent_kinds(self, name: str) -> frozenset[str]:
         """Return the kinds whose vertices hold the data of a kind: the kind, the kinds that inherit from it, and their profile and template kinds."""
         if not self.has(name=name):

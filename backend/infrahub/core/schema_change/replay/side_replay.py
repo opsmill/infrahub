@@ -120,12 +120,8 @@ class Replay:
         generic_on_target = self.target_lineage.current(origin=generic)
         if generic_on_target is None:
             return None
+        inheriting = self.target_schema.get_kinds_inheriting(name=generic_on_target.kind)
         for origin, renamed in sorted(self.target_lineage.renamed().items(), key=lambda item: item[0].kind):
-            if (
-                origin.section is None
-                and renamed.kind in self.target_schema.nodes
-                and generic_on_target.kind
-                in self.target_schema.get_node(name=renamed.kind, duplicate=False).inherit_from
-            ):
+            if origin.section is None and renamed.kind in inheriting:
                 return origin, renamed
         return None

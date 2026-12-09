@@ -147,9 +147,9 @@ class RenamedFieldChangeDetector:
 
     def _kinds_holding(self, *, schema: SchemaBranch | None, kind: str) -> set[str]:
         """Return the kind and, for a generic that the schema holds, the kinds that inherit its fields."""
-        if schema is None or kind not in schema.generics:
+        if schema is None:
             return {kind}
-        return {kind, *schema.get_generic(name=kind, duplicate=False).used_by}
+        return {kind, *schema.get_kinds_inheriting(name=kind)}
 
     def _changed_nodes(
         self, *, summaries: Sequence[NodeDiffFieldSummary], kinds: set[str], rename: _Rename
