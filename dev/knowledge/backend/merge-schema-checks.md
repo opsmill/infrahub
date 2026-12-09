@@ -112,8 +112,8 @@ branch's schema allows.
 - Merge: the check of the data diff before the first write names the attributes and relationships as the branch
   does, so it finds no constraint for a field that the default branch renamed; a node of the branch also holds such
   a field under its old name until the steps migrate it. A node of the branch whose value of such a unique
-  attribute duplicates the value of a node of the default branch fails the final check, which validates the rename
-  on every node, and the merge is rolled back instead of refused. Which other constraints of a renamed field the
+  attribute duplicates the value of a node of the default branch fails the final check, which validates the uniqueness
+  constraint of the kind that the rename changes on every node, and the merge is rolled back instead of refused. Which other constraints of a renamed field the
   final check validates is not known.
 
 ## Schema Integrity result after a refused merge

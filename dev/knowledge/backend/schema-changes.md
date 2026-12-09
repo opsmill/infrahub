@@ -213,9 +213,12 @@ effort.
    which runs the runner, then the refresh of the worker's cached branch and schema hash and the send
    of `SchemaUpdatedEvent`, in one task protected the same way, under the schema lock. A request
    cancelled after the load's validation therefore does not stop the load, and a load that ends
-   `applied` still refreshes and sends its event before the cancellation is raised. When the load or
-   the work after it raised, the applier logs `The schema load failed after its request was cancelled`
-   with the error and the branch.
+   `applied` still refreshes and sends its event before the cancellation is raised. The schema lock
+   is held until that work ends, so a send that does not return holds the lock. When the request was
+   cancelled and the load or the work after it raised, the applier logs
+   `The schema load failed after its request was cancelled` with the error and the branch. The
+   runner's own message of step 5 therefore applies only to a load that the runner is called for
+   directly, such as the update of the core schema.
 
 A failure of `fail` itself is logged when it is one of `RECORD_WRITE_ERRORS`
 (`core/schema_change/record_errors.py`: a `DatabaseError`, a `QueryError`, a `QueryTimeoutError` or
