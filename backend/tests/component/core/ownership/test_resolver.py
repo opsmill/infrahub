@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 import pytest
+from structlog.testing import capture_logs
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
@@ -189,6 +190,17 @@ class TestOwnershipResolver:
 
         assert len(one_by_one) == len(node_ids)
         assert resolved == one_by_one
+
+    async def test_walk_that_stops_at_the_depth_limit_logs_a_warning(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: ResolverDataset
+    ) -> None:
+        node_ids = [dataset.ids[SITE_AT_DEPTH_LIMIT], dataset.ids[SITE_BEYOND_DEPTH_LIMIT]]
+
+        with capture_logs() as records:
+            await _resolver(db=db, branch=default_branch_scope_class).resolve(node_ids=node_ids)
+
+        warned = [record["node_id"] for record in records if record["log_level"] == "warning" and "node_id" in record]
+        assert warned == [dataset.ids[SITE_BEYOND_DEPTH_LIMIT]]
 
     async def test_resolve_follows_the_parent_of_the_branch(
         self, db: InfrahubDatabase, default_branch_scope_class: Branch, dataset: ResolverDataset

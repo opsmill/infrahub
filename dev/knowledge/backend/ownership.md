@@ -272,7 +272,7 @@ The resolver does not resolve the owners that apply to a field, or the owners th
 gives.
 
 - The walk stops after `MAX_INHERITANCE_DEPTH` parents. A node with more parents and no state below the limit
-  gets no inherited owner.
+  gets no inherited owner, and the resolver logs a warning with the ID of the node.
 - A deleted owner stays in the list.
 - `state` is always what the item itself stores, whatever the origin of the owners that apply.
 

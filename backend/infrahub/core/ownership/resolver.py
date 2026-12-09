@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.log import get_logger
+
 from .constants import MAX_INHERITANCE_DEPTH
 from .models import NODE_HOLDER
 from .resolution import resolve_node_ownership
@@ -11,6 +13,8 @@ if TYPE_CHECKING:
 
     from .models import ResolvedOwnership, StoredNodeOwnership
     from .repository import OwnershipRepository
+
+log = get_logger()
 
 MAX_NODES_FOR_LINEAGE_WALK = 10
 """The most nodes that one read resolves with a walk to the parents for each node, in place of one read for each level."""
@@ -25,15 +29,22 @@ class OwnershipResolver:
     async def resolve(self, node_ids: Iterable[str]) -> dict[str, ResolvedOwnership]:
         """Return the owners that apply to each node that is active at the read time of the repository.
 
-        A node with more parents above it than the depth limit, and no state below the limit, gets no inherited owner.
+        A node with more parents above it than the depth limit, and no state below the limit, gets no inherited owner
+        and a warning in the log.
         """
         requested = list(dict.fromkeys(node_ids))
         stored = await self._read_with_parents(node_ids=requested)
-        return {
-            node_id: resolve_node_ownership(lineage=_lineage(node_id=node_id, stored=stored), profiles=stored)
-            for node_id in requested
-            if node_id in stored
-        }
+        resolved: dict[str, ResolvedOwnership] = {}
+        for node_id in (node_id for node_id in requested if node_id in stored):
+            lineage = _lineage(node_id=node_id, stored=stored)
+            resolved[node_id] = resolve_node_ownership(lineage=lineage, profiles=stored)
+            if resolved[node_id].origin is None and len(lineage) > MAX_INHERITANCE_DEPTH and lineage[-1].parent_id:
+                log.warning(
+                    "The owner walk stopped at the depth limit with parents left",
+                    node_id=node_id,
+                    depth_limit=MAX_INHERITANCE_DEPTH,
+                )
+        return resolved
 
     async def _read_with_parents(self, node_ids: list[str]) -> dict[str, StoredNodeOwnership]:
         """Read the nodes with the parents and the profiles that can give them owners.
