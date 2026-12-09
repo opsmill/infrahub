@@ -18,7 +18,6 @@ from .shared import (
     CARD_KIND,
     POWER_SLOT_KIND,
     RACK_KIND,
-    SLOT_KIND,
     MergeApplication,
     MergeMigration,
     MergeStep,
@@ -33,7 +32,6 @@ from .shared import (
     stored_attribute_names,
     stored_branch_status,
     with_attribute,
-    with_renamed_attribute,
 )
 
 if TYPE_CHECKING:
@@ -42,7 +40,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
     from infrahub.services import InfrahubServices
 
-DATA_SLOT_KIND = "TestingDataSlot"
 TEXT: dict[str, Any] = {"kind": "Text", "optional": True}
 NUMBER: dict[str, Any] = {"kind": "Number", "optional": True}
 
@@ -52,11 +49,6 @@ class DefaultBranchDataset:
     """The nodes that the default branch holds before any scenario: one rack with two power slots that hold a card each."""
 
     card_ids: list[str]
-
-
-def _unique_attribute_names(kind: str) -> list[str]:
-    schema = registry.schema.get(name=kind, branch=registry.default_branch, duplicate=False)
-    return sorted(attribute.name for attribute in schema.attributes if attribute.unique)
 
 
 class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp):
@@ -238,199 +230,3 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
         assert await attribute_values(db, RACK_KIND) == {"rack-1": {}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_unique_attribute_renamed_on_a_generic_keeps_its_values_on_a_kind_that_the_default_branch_added(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        branch = await client.branch.create(branch_name="slot-serial-renamed")
-        await load_kinds(
-            client,
-            branch_name=branch.name,
-            generics=[
-                with_renamed_attribute(
-                    kind_with("Slot", {"name": "serial", "kind": "Text", "unique": True}),
-                    branch_name=branch.name,
-                    name="serial",
-                    new_name="serial_number",
-                )
-            ],
-        )
-        await load_kinds(
-            client,
-            {"name": "DataSlot", "namespace": "Testing", "inherit_from": [SLOT_KIND]},
-            branch_name=registry.default_branch,
-        )
-        await create_node(client, DATA_SLOT_KIND, name="data-1", serial="S3")
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="APPLIED",
-                    schema_change="main:00004_testingdataslot_add",
-                    operations=["NODE_ADD TestingDataSlot"],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00005_testingslot_serial_update",
-                    operations=["ELEMENT_PROPERTY TestingSlot.serial.name"],
-                    migrations=[
-                        # The data slot that the default branch created; the migration of the generic covers its kinds.
-                        MergeMigration(
-                            name="attribute.name.update", path="schema/TestingSlot/serial_number/name", nbr_nodes=1
-                        ),
-                        MergeMigration(
-                            name="node.uniqueness_constraints.update",
-                            path="schema/TestingDataSlot/uniqueness_constraints",
-                            nbr_nodes=0,
-                        ),
-                        MergeMigration(
-                            name="node.uniqueness_constraints.update",
-                            path="schema/TestingPowerSlot/uniqueness_constraints",
-                            nbr_nodes=0,
-                        ),
-                        MergeMigration(
-                            name="node.uniqueness_constraints.update",
-                            path="schema/TestingSlot/uniqueness_constraints",
-                            nbr_nodes=0,
-                        ),
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="attribute.name.update", path="schema/TestingSlot/serial_number/name"),
-                MergeValidation(
-                    constraint_name="node.uniqueness_constraints.update",
-                    path="schema/TestingPowerSlot/uniqueness_constraints",
-                ),
-                MergeValidation(
-                    constraint_name="node.uniqueness_constraints.update",
-                    path="schema/TestingSlot/uniqueness_constraints",
-                ),
-            ],
-        )
-        for kind in (SLOT_KIND, POWER_SLOT_KIND, DATA_SLOT_KIND):
-            assert attribute_names(kind) == ["name", "serial_number"]
-            assert await stored_attribute_names(db, kind) == ["name", "serial_number"]
-            assert _unique_attribute_names(kind) == ["serial_number"]
-        assert await attribute_values(db, POWER_SLOT_KIND) == {
-            "slot-1": {"serial_number": "S1"},
-            "slot-2": {"serial_number": "S2"},
-        }
-        assert await attribute_values(db, DATA_SLOT_KIND) == {"data-1": {"serial_number": "S3"}}
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[SLOT_KIND, POWER_SLOT_KIND, DATA_SLOT_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_attribute_added_under_the_name_that_another_attribute_had_before_its_rename_leaves_both_attributes(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        vendor: dict[str, Any] = {"name": "vendor", **TEXT}
-        branch = await client.branch.create(branch_name="vendor-renamed-then-added")
-        await load_kinds(
-            client,
-            with_renamed_attribute(kind_with("Card", vendor), branch_name=branch.name, name="vendor", new_name="maker"),
-            branch_name=branch.name,
-        )
-        await load_kinds(client, kind_with("Card", vendor), branch_name=branch.name)
-        await create_node(client, CARD_KIND, name="card-5", vendor="initech", asset_tag="A-5")
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00006_testingcard_vendor_update",
-                    operations=["ELEMENT_PROPERTY TestingCard.vendor.name"],
-                    # The card that the default branch created after the branch was created.
-                    migrations=[
-                        MergeMigration(name="attribute.name.update", path="schema/TestingCard/maker/name", nbr_nodes=1)
-                    ],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00007_testingcard_vendor_add",
-                    operations=["ELEMENT_ADD TestingCard.vendor"],
-                    migrations=[
-                        MergeMigration(name="node.attribute.add", path="schema/TestingCard/vendor", nbr_nodes=1)
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="attribute.name.update", path="schema/TestingCard/maker/name"),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingCard/vendor"),
-            ],
-        )
-        assert attribute_names(CARD_KIND) == ["asset_tag", "maker", "model", "name", "vendor"]
-        assert await stored_attribute_names(db, CARD_KIND) == ["asset_tag", "maker", "model", "name", "vendor"]
-        assert await attribute_values(db, CARD_KIND) == {
-            "card-1": {"maker": "acme", "model": "X1", "asset_tag": "unassigned", "vendor": None},
-            "card-2": {"maker": "globex", "model": "X2", "asset_tag": "unassigned", "vendor": None},
-            "card-3": {"maker": None, "model": None, "asset_tag": "unassigned", "vendor": None},
-            "card-4": {"maker": None, "model": None, "asset_tag": "unassigned", "vendor": None},
-            "card-5": {"maker": "initech", "model": None, "asset_tag": "A-5", "vendor": None},
-        }
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_attribute_removed_then_added_with_another_kind_ends_with_the_kind_of_the_addition_and_no_value(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        branch = await client.branch.create(branch_name="model-removed-then-added")
-        await load_kinds(
-            client, kind_with("Card", {"name": "model", "state": "absent", **TEXT}), branch_name=branch.name
-        )
-        await load_kinds(client, kind_with("Card", {"name": "model", **NUMBER}), branch_name=branch.name)
-        await create_node(client, CARD_KIND, name="card-6", model="X6", asset_tag="A-6")
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00008_testingcard_model_remove",
-                    operations=["ELEMENT_REMOVE TestingCard.model"],
-                    # The card that the default branch created after the branch was created.
-                    migrations=[
-                        MergeMigration(name="node.attribute.remove", path="schema/TestingCard/model", nbr_nodes=1)
-                    ],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00009_testingcard_model_add",
-                    operations=["ELEMENT_ADD TestingCard.model"],
-                    migrations=[
-                        MergeMigration(name="node.attribute.add", path="schema/TestingCard/model", nbr_nodes=1)
-                    ],
-                ),
-            ],
-            # The default branch ends with the attribute under its name, so the two steps read as one change of kind.
-            final_validations=[
-                MergeValidation(constraint_name="attribute.kind.update", path="schema/TestingCard/model/kind")
-            ],
-        )
-        card = registry.schema.get(name=CARD_KIND, branch=registry.default_branch, duplicate=False)
-        assert card.get_attribute(name="model").kind == "Number"
-        assert attribute_names(CARD_KIND) == ["asset_tag", "maker", "model", "name", "vendor"]
-        assert await stored_attribute_names(db, CARD_KIND) == ["asset_tag", "maker", "model", "name", "vendor"]
-        assert {name: values["model"] for name, values in (await attribute_values(db, CARD_KIND)).items()} == {
-            "card-1": None,
-            "card-2": None,
-            "card-3": None,
-            "card-4": None,
-            "card-5": None,
-            "card-6": None,
-        }
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

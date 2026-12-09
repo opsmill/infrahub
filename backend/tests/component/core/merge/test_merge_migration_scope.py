@@ -9,18 +9,13 @@ import pytest
 
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.schema_change.constants import SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT
 from infrahub.core.schema_change.enums import SchemaChangeStepDirection
-from infrahub.core.schema_change.factory import (
-    build_merge_application_repository,
-    build_schema_change_history_reader,
-)
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import open_relationship_edge_statuses
 from tests.helpers.schema_load import SCHEMA_FILE_VERSION, store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .helpers import merge_with_the_components_of_a_merge
+from .helpers import MergeMigrationCount, merge_with_the_components_of_a_merge, read_merge_migration_counts
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -73,35 +68,6 @@ class MigrationScopeDataset:
 
     rack_id: str
     tag_id: str
-
-
-@dataclass(frozen=True)
-class MergeMigrationCount:
-    direction: SchemaChangeStepDirection
-    migration_name: str
-    path: str
-    nbr_nodes: int | None
-
-
-async def _migration_counts_of_the_merge(db: InfrahubDatabase, branch: Branch) -> list[MergeMigrationCount]:
-    """Return the number of nodes of each migration of the latest merge of a branch, in the order of its steps."""
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(
-        source_branch=branch.name
-    )
-    assert application is not None
-    pages = await build_schema_change_history_reader(db=db).list_migrations(
-        step_ids=[step.uuid for step in application.steps], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
-    )
-    return [
-        MergeMigrationCount(
-            direction=step.direction,
-            migration_name=migration.migration_name,
-            path=f"{migration.schema_kind}.{migration.field_name}",
-            nbr_nodes=migration.nbr_migrations_executed,
-        )
-        for step in application.steps
-        for migration in pages[step.uuid].migrations
-    ]
 
 
 class TestNodesThatTheMigrationsOfAMergeReach:
@@ -169,22 +135,22 @@ class TestNodesThatTheMigrationsOfAMergeReach:
             user_id=USER_ID,
         )
 
-        assert await _migration_counts_of_the_merge(db=db, branch=branch) == [
+        assert await read_merge_migration_counts(db=db, branch_name=branch.name) == [
             # The load on the default branch reached the site that the branch created, which every branch reads.
             MergeMigrationCount(
-                SchemaChangeStepDirection.DEFAULT_ON_BRANCH, "node.attribute.add", "TestingSite.timezone", 0
+                SchemaChangeStepDirection.DEFAULT_ON_BRANCH, "node.attribute.add", "schema/TestingSite/timezone", 0
             ),
             # Every device: no merge copies the data that only its branch holds.
             MergeMigrationCount(
-                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "TestingDevice.draft", 2
+                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "schema/TestingDevice/draft", 2
             ),
             # Every node of a kind whose data only its branch holds.
             MergeMigrationCount(
-                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "TestingScratch.note", 2
+                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "schema/TestingScratch/note", 2
             ),
             # The site that the default branch created after the branch was created.
             MergeMigrationCount(
-                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "TestingSite.region", 1
+                SchemaChangeStepDirection.BRANCH_ON_DEFAULT, "node.attribute.add", "schema/TestingSite/region", 1
             ),
         ]
 

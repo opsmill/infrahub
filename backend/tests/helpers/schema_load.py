@@ -13,6 +13,8 @@ from infrahub.core.schema_change.factory import build_schema_candidate_builder, 
 from infrahub.core.timestamp import Timestamp
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from infrahub.core.branch import Branch
     from infrahub.core.schema import SchemaRoot
     from infrahub.database import InfrahubDatabase
@@ -35,6 +37,29 @@ def build_schema_file(schema_root: SchemaRoot) -> dict[str, Any]:
     """Return the schema root as the file that a schema load submits."""
     schema_root.version = SCHEMA_FILE_VERSION
     return schema_root.model_dump(exclude_unset=True)
+
+
+def kind_definition(
+    name: str,
+    *,
+    attributes: Sequence[dict[str, Any]] = (),
+    relationships: Sequence[dict[str, Any]] = (),
+    **properties: Any,
+) -> dict[str, Any]:
+    """Return a node or a generic of the `Testing` namespace, out of the menu, with these fields and other properties."""
+    return {
+        "name": name,
+        "namespace": "Testing",
+        "include_in_menu": False,
+        "attributes": list(attributes),
+        "relationships": list(relationships),
+        **properties,
+    }
+
+
+def schema_file(*nodes: dict[str, Any], generics: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+    """Return a schema file that holds these nodes and generics, as a schema load submits it."""
+    return {"version": SCHEMA_FILE_VERSION, "generics": list(generics), "nodes": list(nodes)}
 
 
 def widget_file(attributes: list[dict[str, Any]], description: str | None = None) -> dict[str, Any]:

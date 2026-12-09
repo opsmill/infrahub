@@ -33,7 +33,6 @@ from .shared import (
     read_merge_application,
     stored_attribute_names,
     stored_branch_status,
-    with_renamed_attribute,
 )
 
 if TYPE_CHECKING:
@@ -46,8 +45,6 @@ DEVICE_KIND = "TestingDevice"
 MODULE_KIND = "TestingModule"
 CABLE_KIND = "TestingCable"
 LINK_KIND = "TestingLink"
-SCRATCH_KIND = "TestingScratch"
-SITE_KIND = "TestingSite"
 TAG_KIND = "BuiltinTag"
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 TEXT: dict[str, Any] = {"kind": "Text", "optional": True}
@@ -56,15 +53,12 @@ THIRTY_CHARACTERS = "a comment of thirty characters"
 DEVICE = kind_with("Device", NAME, {"name": "model", **TEXT}, {"name": "serial", **TEXT}, {"name": "comment", **TEXT})
 MODULE = kind_with("Module", NAME)
 CABLE = kind_with("Cable", NAME, {"name": "color", **TEXT})
-SCRATCH = {**kind_with("Scratch", NAME), "branch": "local"}
-SITE = {**kind_with("Site", NAME), "branch": "agnostic"}
 
 
 @dataclass(frozen=True)
 class DefaultBranchDataset:
-    """The nodes that the default branch holds before any scenario: one device, one cable, one scratch and one site."""
+    """The nodes that the default branch holds before any scenario: one device and one cable."""
 
-    device_id: str
     cable_id: str
 
 
@@ -76,25 +70,6 @@ def _store_the_tag_kind_as_an_older_release_does() -> None:
     tag.branch = BranchSupportType.AGNOSTIC
     schema.set(name=TAG_KIND, schema=tag)
     schema.process()
-
-
-async def _devices_with_an_indexed_value(db: InfrahubDatabase, attribute_name: str) -> dict[str, bool]:
-    """Return, for each device of the default branch that holds a value for the attribute, whether the value is stored with an index."""
-    results = await db.execute_query(
-        query="""
-        MATCH (device:TestingDevice)-[has_attribute:HAS_ATTRIBUTE]->(:Attribute {name: $attribute_name})
-            -[has_value:HAS_VALUE]->(value:AttributeValue)
-        WHERE all(edge IN [has_attribute, has_value]
-            WHERE edge.branch = $branch AND edge.status = "active" AND edge.to IS NULL)
-            AND value.value <> "NULL"
-        MATCH (device)-[has_name:HAS_ATTRIBUTE]->(:Attribute {name: "name"})-[name_value:HAS_VALUE]->(name:AttributeValue)
-        WHERE all(edge IN [has_name, name_value] WHERE edge.status = "active" AND edge.to IS NULL)
-        RETURN DISTINCT name.value AS name, value:AttributeValueIndexed AS is_indexed
-        """,
-        params={"attribute_name": attribute_name, "branch": registry.default_branch},
-        name="test_devices_with_an_indexed_value",
-    )
-    return {str(result.get("name")): bool(result.get("is_indexed")) for result in results}
 
 
 class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
@@ -110,13 +85,11 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
     ) -> DefaultBranchDataset:
         _store_the_tag_kind_as_an_older_release_does()
         await store_default_branch_schema(db=db)
-        await load_kinds(client, DEVICE, MODULE, CABLE, SCRATCH, SITE, branch_name=registry.default_branch)
+        await load_kinds(client, DEVICE, MODULE, CABLE, branch_name=registry.default_branch)
 
-        device_id = await create_node(client, DEVICE_KIND, name="d1", model="9300", serial="SN-1")
+        await create_node(client, DEVICE_KIND, name="d1", model="9300", serial="SN-1")
         cable_id = await create_node(client, CABLE_KIND, name="c1", color="red")
-        await create_node(client, SCRATCH_KIND, name="s1")
-        await create_node(client, SITE_KIND, name="p1")
-        return DefaultBranchDataset(device_id=device_id, cable_id=cable_id)
+        return DefaultBranchDataset(cable_id=cable_id)
 
     async def test_unique_attribute_that_the_branch_added_with_a_default_value_fails_the_merge_on_the_devices_of_the_default_branch(
         self,
@@ -246,284 +219,6 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
-    async def test_value_that_a_node_of_each_branch_holds_for_an_attribute_made_unique_then_renamed_fails_the_merge(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        serial: dict[str, Any] = {"name": "serial", "unique": True, **TEXT}
-        branch = await client.branch.create(branch_name="serial-unique-renamed")
-        await load_kinds(client, kind_with("Device", serial), branch_name=branch.name)
-        await load_kinds(
-            client,
-            with_renamed_attribute(
-                kind_with("Device", serial), branch_name=branch.name, name="serial", new_name="serial_number"
-            ),
-            branch_name=branch.name,
-        )
-        await create_node(client, DEVICE_KIND, branch_name=branch.name, name="b1", serial_number="SN-9")
-        await create_node(client, DEVICE_KIND, name="d5", serial="SN-9")
-        devices_before = await attribute_values(db, DEVICE_KIND)
-
-        messages = await merge_refusal(client, branch.name)
-
-        error = (
-            "Failed to merge branch 'serial-unique-renamed': the final check failed. The validation "
-            "attribute.unique.update of the attribute 'serial_number' of 'TestingDevice' failed for 2 nodes. The "
-            "validation node.uniqueness_constraints.update of the kind 'TestingDevice' failed for 2 nodes. The merge "
-            "was rolled back and the default branch is unchanged. Fix the cause and merge again."
-        )
-        assert messages == [error]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="ROLLED_BACK",
-            steps=[
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="ROLLED_BACK",
-                    schema_change="serial-unique-renamed:00004_testingdevice_serial_update",
-                    operations=["ELEMENT_PROPERTY TestingDevice.serial.unique"],
-                    migrations=[
-                        MergeMigration(
-                            name="attribute.unique.update",
-                            path="schema/TestingDevice/serial/unique",
-                            nbr_nodes=0,
-                            status="ROLLED_BACK",
-                        ),
-                        MergeMigration(
-                            name="node.uniqueness_constraints.update",
-                            path="schema/TestingDevice/uniqueness_constraints",
-                            nbr_nodes=0,
-                            status="ROLLED_BACK",
-                        ),
-                    ],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="ROLLED_BACK",
-                    schema_change="serial-unique-renamed:00005_testingdevice_serial_update",
-                    operations=["ELEMENT_PROPERTY TestingDevice.serial.name"],
-                    migrations=[
-                        # The device that the default branch created after the branch was created.
-                        MergeMigration(
-                            name="attribute.name.update",
-                            path="schema/TestingDevice/serial_number/name",
-                            nbr_nodes=1,
-                            status="ROLLED_BACK",
-                        ),
-                        MergeMigration(
-                            name="node.uniqueness_constraints.update",
-                            path="schema/TestingDevice/uniqueness_constraints",
-                            nbr_nodes=0,
-                            status="ROLLED_BACK",
-                        ),
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(
-                    constraint_name="attribute.name.update", path="schema/TestingDevice/serial_number/name"
-                ),
-                MergeValidation(
-                    constraint_name="attribute.unique.update",
-                    path="schema/TestingDevice/serial_number/unique",
-                    result="FAILED",
-                    nbr_failing_nodes=2,
-                ),
-                MergeValidation(
-                    constraint_name="node.uniqueness_constraints.update",
-                    path="schema/TestingDevice/uniqueness_constraints",
-                    result="FAILED",
-                    nbr_failing_nodes=2,
-                ),
-            ],
-            error=error,
-        )
-        assert attribute_names(DEVICE_KIND) == ["comment", "model", "name", "serial"]
-        assert await stored_attribute_names(db, DEVICE_KIND) == ["comment", "model", "name", "serial"]
-        assert await attribute_values(db, DEVICE_KIND) == devices_before
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_unique_default_value_that_the_default_branch_added_fails_the_merge_on_the_nodes_that_the_branch_created(
-        self,
-        db: InfrahubDatabase,
-        client: InfrahubClient,
-        service: InfrahubServices,
-        default_branch_dataset: DefaultBranchDataset,
-    ) -> None:
-        asset_tag: dict[str, Any] = {"name": "asset_tag", "default_value": "unassigned", **TEXT}
-        branch = await client.branch.create(branch_name="modules-created")
-        for name in ("m1", "m2"):
-            await create_node(client, MODULE_KIND, branch_name=branch.name, name=name)
-        await load_kinds(client, kind_with("Module", asset_tag), branch_name=registry.default_branch)
-        await load_kinds(
-            client, kind_with("Module", {**asset_tag, "unique": True}), branch_name=registry.default_branch
-        )
-
-        messages = await merge_refusal(client, branch.name)
-
-        error = (
-            "Failed to merge branch 'modules-created': the final check failed. The validation "
-            "node.uniqueness_constraints.update of the kind 'TestingModule' failed for 2 nodes. The merge was rolled "
-            "back and the default branch is unchanged. Fix the cause and merge again."
-        )
-        assert messages == [error]
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="ROLLED_BACK",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="ROLLED_BACK",
-                    schema_change="main:00004_testingmodule_asset_tag_add",
-                    operations=["ELEMENT_ADD TestingModule.asset_tag"],
-                    # The two modules that the branch created.
-                    migrations=[
-                        MergeMigration(
-                            name="node.attribute.add",
-                            path="schema/TestingModule/asset_tag",
-                            nbr_nodes=2,
-                            status="ROLLED_BACK",
-                        )
-                    ],
-                ),
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="ROLLED_BACK",
-                    schema_change="main:00005_testingmodule_asset_tag_update",
-                    operations=["ELEMENT_PROPERTY TestingModule.asset_tag.unique"],
-                    migrations=[
-                        MergeMigration(
-                            name="attribute.unique.update",
-                            path="schema/TestingModule/asset_tag/unique",
-                            nbr_nodes=0,
-                            status="ROLLED_BACK",
-                        ),
-                        MergeMigration(
-                            name="node.uniqueness_constraints.update",
-                            path="schema/TestingModule/uniqueness_constraints",
-                            nbr_nodes=0,
-                            status="ROLLED_BACK",
-                        ),
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingModule/asset_tag"),
-                MergeValidation(
-                    constraint_name="node.uniqueness_constraints.update",
-                    path="schema/TestingModule/uniqueness_constraints",
-                    result="FAILED",
-                    nbr_failing_nodes=2,
-                ),
-            ],
-            error=error,
-        )
-        assert attribute_names(MODULE_KIND) == ["asset_tag", "name"]
-        assert await attribute_values(db, MODULE_KIND) == {}
-        assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
-        assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[MODULE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
-    async def test_schema_changes_of_the_default_branch_reach_the_devices_that_the_branch_created_and_the_attribute_that_it_renamed(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        model: dict[str, Any] = {"name": "model", **TEXT}
-        branch = await client.branch.create(branch_name="model-renamed")
-        await load_kinds(
-            client,
-            with_renamed_attribute(
-                kind_with("Device", model), branch_name=branch.name, name="model", new_name="hardware_model"
-            ),
-            branch_name=branch.name,
-        )
-        for name, hardware_model in (("b2", "100"), ("b3", "200"), ("b4", "300")):
-            await create_node(client, DEVICE_KIND, branch_name=branch.name, name=name, hardware_model=hardware_model)
-        await load_kinds(
-            client,
-            kind_with("Device", {"name": "location", "default_value": "unknown", **TEXT}),
-            branch_name=registry.default_branch,
-        )
-        await load_kinds(
-            client, kind_with("Device", {**model, "kind": "TextArea"}), branch_name=registry.default_branch
-        )
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="APPLIED",
-                    schema_change="main:00006_testingdevice_location_add",
-                    operations=["ELEMENT_ADD TestingDevice.location"],
-                    # The three devices that the branch created.
-                    migrations=[
-                        MergeMigration(name="node.attribute.add", path="schema/TestingDevice/location", nbr_nodes=3)
-                    ],
-                ),
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="APPLIED",
-                    schema_change="main:00007_testingdevice_model_update",
-                    operations=["ELEMENT_PROPERTY TestingDevice.model.kind"],
-                    # This migration reports no number of nodes; the stored values below show the four that it changed.
-                    migrations=[
-                        MergeMigration(
-                            name="attribute.kind.update", path="schema/TestingDevice/hardware_model/kind", nbr_nodes=0
-                        )
-                    ],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00008_testingdevice_model_update",
-                    operations=["ELEMENT_PROPERTY TestingDevice.model.name"],
-                    # The default branch created no device after the branch was created.
-                    migrations=[
-                        MergeMigration(
-                            name="attribute.name.update", path="schema/TestingDevice/hardware_model/name", nbr_nodes=0
-                        )
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(
-                    constraint_name="attribute.kind.update", path="schema/TestingDevice/hardware_model/kind"
-                ),
-                MergeValidation(
-                    constraint_name="attribute.name.update", path="schema/TestingDevice/hardware_model/name"
-                ),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingDevice/location"),
-            ],
-        )
-        device = registry.schema.get(name=DEVICE_KIND, branch=registry.default_branch, duplicate=False)
-        assert device.get_attribute(name="hardware_model").kind == "TextArea"
-        assert await _devices_with_an_indexed_value(db, "hardware_model") == {
-            "d1": False,
-            "b2": False,
-            "b3": False,
-            "b4": False,
-        }
-        assert {
-            name: (values["hardware_model"], values["location"])
-            for name, values in (await attribute_values(db, DEVICE_KIND)).items()
-        } == {
-            "d1": ("9300", "unknown"),
-            "d2": (None, "unknown"),
-            "d3": (None, "unknown"),
-            "d4": (None, "unknown"),
-            "d5": (None, "unknown"),
-            "b2": ("100", "unknown"),
-            "b3": ("200", "unknown"),
-            "b4": ("300", "unknown"),
-        }
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
     async def test_attribute_that_the_default_branch_removed_leaves_the_nodes_of_a_kind_that_the_branch_renamed(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
     ) -> None:
@@ -546,7 +241,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
                 MergeStep(
                     direction="DEFAULT_ON_BRANCH",
                     status="APPLIED",
-                    schema_change="main:00009_testingcable_color_remove",
+                    schema_change="main:00004_testingcable_color_remove",
                     operations=["ELEMENT_REMOVE TestingCable.color"],
                     # The cable from before the branch, whose kind the branch changed, and the one that the branch created.
                     migrations=[
@@ -556,7 +251,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
                 MergeStep(
                     direction="BRANCH_ON_DEFAULT",
                     status="APPLIED",
-                    schema_change="main:00010_testingcable_rename",
+                    schema_change="main:00005_testingcable_rename",
                     operations=["NODE_RENAME TestingCable"],
                     # The cable that the default branch created after the branch was created.
                     migrations=[MergeMigration(name="node.name.update", path="schema/TestingLink/name", nbr_nodes=1)],
@@ -582,7 +277,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
     ) -> None:
         branch = await client.branch.create(branch_name="open-during-the-core-schema-update")
-        await create_node(client, MODULE_KIND, branch_name=branch.name, name="m3", asset_tag="M-3")
+        await create_node(client, MODULE_KIND, branch_name=branch.name, name="m3")
         await update_core_schema(db=db, candidate_builder=build_schema_candidate_builder(), initialize=False)
 
         await client.branch.merge(branch_name=branch.name)
@@ -593,13 +288,13 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
                 MergeStep(
                     direction="DEFAULT_ON_BRANCH",
                     status="APPLIED",
-                    schema_change="main:00011_builtintag_branch_update",
+                    schema_change="main:00006_builtintag_branch_update",
                     operations=["NODE_PROPERTY BuiltinTag.branch"],
                 )
             ],
         )
         tag = registry.schema.get(name=TAG_KIND, branch=registry.default_branch, duplicate=False)
         assert tag.branch == BranchSupportType.AWARE
-        assert await attribute_values(db, MODULE_KIND) == {"m3": {"asset_tag": "M-3"}}
+        assert await attribute_values(db, MODULE_KIND) == {"m3": {}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[MODULE_KIND, TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

@@ -22,10 +22,16 @@ from infrahub.core.merge.schema_gate import MergeSchemaGateResult
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
 from infrahub.core.merge.schema_step_applier import MergeSchemaStepApplier
 from infrahub.core.node import Node
+from infrahub.core.path import SchemaPath
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
-from infrahub.core.schema_change.factory import build_merge_application_repository
+from infrahub.core.schema_change.constants import (
+    SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT,
+    SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
+)
+from infrahub.core.schema_change.enums import SchemaChangeStepDirection, SchemaChangeValidationResult
+from infrahub.core.schema_change.factory import build_merge_application_repository, build_schema_change_history_reader
 from infrahub.core.schema_change.merge_application_repository import MergeApplicationRepository
 from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
@@ -56,9 +62,9 @@ if TYPE_CHECKING:
     from infrahub.core.merge.rollback_handler import PreMergeState
     from infrahub.core.migrations.schema.node_scope import MigrationNodeScope
     from infrahub.core.models import SchemaDiff, SchemaUpdateMigrationInfo, SchemaUpdateValidationResult
-    from infrahub.core.path import SchemaPath
     from infrahub.core.schema.schema_branch import SchemaBranch
-    from infrahub.core.schema_change.merge_application_repository import SchemaChangeCopy
+    from infrahub.core.schema_change.merge_application_repository import MergeApplicationRecord, SchemaChangeCopy
+    from infrahub.core.schema_change.models import SchemaChangeMigration, SchemaChangeValidationSummary
     from infrahub.core.schema_change.record_serializer import SchemaChangeRecordSerializer
     from infrahub.core.schema_change.replay.step_runner import StepSchemaUpdateExecutor
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -221,11 +227,7 @@ async def merge_with_the_components_of_a_merge(
                 branch=default_branch, account=AccountSession(account_id=user_id, auth_type=AuthType.NONE)
             )
         )
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(
-        source_branch=branch.name
-    )
-    if application is None:
-        raise ValueError(f"The merge of the branch {branch.name} stored no application")
+    application = await _latest_merge_application(db=db, branch_name=branch.name)
     return CompletedMerge(merge_at=Timestamp(application.application.at), step_timestamps=application.step_timestamps)
 
 
@@ -236,6 +238,99 @@ async def roll_back_completed_merge(*, db: InfrahubDatabase, default_branch: Bra
         ats=[merge.merge_at, *merge.step_timestamps],
         scope=RollbackScope.SINCE_TIMESTAMP,
     )
+
+
+async def _latest_merge_application(*, db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
+    application = await build_merge_application_repository(db=db).get_latest_merge_application(
+        source_branch=branch_name
+    )
+    if application is None:
+        raise ValueError(f"The merge of the branch {branch_name} stored no application")
+    return application
+
+
+def _schema_path(record: SchemaChangeMigration | SchemaChangeValidationSummary) -> str:
+    return SchemaPath(
+        path_type=record.path_type,
+        schema_kind=record.schema_kind,
+        field_name=record.field_name,
+        property_name=record.property_name,
+    ).get_path()
+
+
+@dataclass(frozen=True)
+class MergeMigrationCount:
+    direction: SchemaChangeStepDirection
+    migration_name: str
+    path: str
+    """The schema path as the API returns it, such as `schema/<kind>/<field>/<property>`."""
+
+    nbr_nodes: int | None
+
+
+async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str) -> list[MergeMigrationCount]:
+    """Return the number of nodes of each migration of the latest merge of a branch, in the order of its steps.
+
+    Raises:
+        ValueError: When the branch has no merge application.
+
+    """
+    application = await _latest_merge_application(db=db, branch_name=branch_name)
+    pages = await build_schema_change_history_reader(db=db).list_migrations(
+        step_ids=[step.uuid for step in application.steps], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
+    )
+    return [
+        MergeMigrationCount(
+            direction=step.direction,
+            migration_name=migration.migration_name,
+            path=_schema_path(migration),
+            nbr_nodes=migration.nbr_migrations_executed,
+        )
+        for step in application.steps
+        for migration in pages[step.uuid].migrations
+    ]
+
+
+@dataclass(frozen=True)
+class FinalValidation:
+    constraint_name: str
+    path: str
+    """The schema path as the API returns it, such as `schema/<kind>/<field>/<property>`."""
+
+    result: SchemaChangeValidationResult
+    failing_node_ids: tuple[str, ...] = ()
+    """The IDs of the failing nodes that the record stores, sorted."""
+
+
+async def read_final_validations(*, db: InfrahubDatabase, branch_name: str) -> list[FinalValidation]:
+    """Return the validations of the final check of the latest merge of a branch, in the order of their position.
+
+    Raises:
+        ValueError: When the branch has no merge application.
+
+    """
+    application = await _latest_merge_application(db=db, branch_name=branch_name)
+    reader = build_schema_change_history_reader(db=db)
+    pages = await reader.list_parent_validations(
+        parent_ids=[application.application.uuid], limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT, offset=0
+    )
+    validations = pages[application.application.uuid].validations
+    failing_nodes = await reader.get_failing_nodes(
+        validation_ids=[
+            validation.uuid for validation in validations if validation.result == SchemaChangeValidationResult.FAILED
+        ]
+    )
+    return [
+        FinalValidation(
+            constraint_name=validation.constraint_name,
+            path=_schema_path(validation),
+            result=validation.result,
+            failing_node_ids=tuple(sorted(failing_nodes[validation.uuid].node_ids))
+            if validation.uuid in failing_nodes
+            else (),
+        )
+        for validation in validations
+    ]
 
 
 class FailurePoint:
