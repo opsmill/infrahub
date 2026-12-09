@@ -32,13 +32,13 @@ describe("DataViewer", () => {
     const component = await render(<DataViewer data={data} contentType="text/csv" />);
 
     // THEN
-    await expect
-      .element(component.getByRole("cell", { name: "1 Main St Springfield", exact: true }))
-      .toBeVisible();
+    const addressCell = component.getByRole("cell", { name: "1 Main St Springfield", exact: true });
+    await expect.element(addressCell).toBeVisible();
+    expect(addressCell.element().textContent).toBe("1 Main St\nSpringfield");
     await expect
       .element(component.getByRole("cell", { name: "John Doe", exact: true }))
       .toBeVisible();
-    expect(component.container.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(component.getByRole("row").elements()).toHaveLength(3);
   });
 
   test("renders an svg with zoom controls", async () => {

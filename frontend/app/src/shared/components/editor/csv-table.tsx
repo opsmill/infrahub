@@ -4,38 +4,83 @@ interface CsvTableProps {
   content: string;
 }
 
-const parseCSV = (csv: string): string[][] => {
-  const text = csv.trim();
+const parseRows = (
+  text: string,
+  literalQuotes: Set<number>
+): { rows: string[][]; unclosedQuoteIndex: number | null } => {
   const rows: string[][] = [];
   let values: string[] = [];
   let current = "";
-  let inQuotes = false;
+  let quotedLength: number | null = null;
+  let openQuoteIndex: number | null = null;
+
+  const endValue = () => {
+    // Spaces and line breaks inside quotes belong to the value, only the padding around it is dropped.
+    values.push(
+      quotedLength === null
+        ? current.trim()
+        : current.slice(0, quotedLength) + current.slice(quotedLength).trimEnd()
+    );
+    current = "";
+    quotedLength = null;
+  };
+
+  const endRow = () => {
+    endValue();
+    if (values.length > 1 || values[0] !== "") rows.push(values);
+    values = [];
+  };
 
   for (let index = 0; index < text.length; index++) {
     const char = text[index];
-    if (inQuotes && char === '"' && text[index + 1] === '"') {
-      current += char;
-      index++;
-    } else if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      values.push(current.trim());
+    if (openQuoteIndex !== null) {
+      if (char === '"' && text[index + 1] === '"') {
+        current += char;
+        index++;
+      } else if (char === '"') {
+        openQuoteIndex = null;
+        quotedLength = current.length;
+      } else {
+        current += char;
+      }
+    } else if (
+      char === '"' &&
+      quotedLength === null &&
+      current.trim() === "" &&
+      !literalQuotes.has(index)
+    ) {
+      // A quote opens a quoted value only at its start, so a stray quote such as 55" stays literal.
       current = "";
-    } else if (char === "\n" && !inQuotes) {
-      values.push(current.trim());
-      rows.push(values);
-      values = [];
-      current = "";
+      openQuoteIndex = index;
+    } else if (char === ",") {
+      endValue();
+    } else if (char === "\n") {
+      endRow();
     } else {
       current += char;
     }
   }
-  values.push(current.trim());
-  rows.push(values);
-  return rows;
+
+  endRow();
+  return { rows, unclosedQuoteIndex: openQuoteIndex };
 };
 
-const cellStyle = "whitespace-nowrap border border-stone-600 px-4 py-3";
+export const parseCSV = (csv: string): string[][] => {
+  const text = csv.trim().replace(/\r\n?/g, "\n");
+  const literalQuotes = new Set<number>();
+  let { rows, unclosedQuoteIndex } = parseRows(text, literalQuotes);
+  // An unclosed quote would otherwise take in every following row, so it is read as a literal character instead.
+  while (unclosedQuoteIndex !== null) {
+    literalQuotes.add(unclosedQuoteIndex);
+    ({ rows, unclosedQuoteIndex } = parseRows(text, literalQuotes));
+  }
+  const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  return rows.map((row) =>
+    row.length < columnCount ? [...row, ...Array(columnCount - row.length).fill("")] : row
+  );
+};
+
+const cellStyle = "whitespace-pre border border-stone-600 px-4 py-3";
 
 export function CsvTable({ content }: CsvTableProps) {
   const rows = parseCSV(content);
