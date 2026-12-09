@@ -1406,7 +1406,7 @@ jobs:
         uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: simulation
+          mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed"
 
       - name: Run non-intensive benchmarks
@@ -1415,5 +1415,5 @@ jobs:
         uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          mode: simulation
+          mode: simulation,telemetry
           run: "uv run pytest -vvv backend/tests/benchmark/ --codspeed --ignore=backend/tests/benchmark/intensive"

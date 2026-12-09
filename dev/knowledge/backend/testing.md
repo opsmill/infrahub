@@ -99,8 +99,10 @@ Performance testing using `pytest-codspeed`. CI integration with CodSpeed tracks
 - Uses CodSpeed benchmark fixtures
 - Special `aio_benchmark` fixture for async functions
 - Results tracked in CodSpeed CI
+- A second, unmeasured CI run in the CodSpeed telemetry mode exports the spans and logs of each
+  benchmark to CodSpeed
 
-See `backend/tests/benchmark/README.md` for local execution. Synchronous tests use the
+See `backend/tests/benchmark/README.md` for local execution and the telemetry run. Synchronous tests use the
 `aio_benchmark` fixture to run asynchronous functions on the event loop.
 
 A change that adds or alters a database query, or changes how much work a request does, comes with
