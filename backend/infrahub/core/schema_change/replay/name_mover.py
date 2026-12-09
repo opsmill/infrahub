@@ -35,6 +35,19 @@ class OwnSideNames:
     after: SchemaNameLineage
     """Holds the names inside the value of the operation."""
 
+    @classmethod
+    def around(cls, *, lineage: SchemaNameLineage, schema_change_id: str) -> OwnSideNames:
+        """Return the names around one schema change, from the lineage of the side that holds it.
+
+        Raises:
+            ValueError: When the lineage does not hold the schema change.
+
+        """
+        return cls(
+            before=lineage.before(schema_change_id=schema_change_id),
+            after=lineage.through(schema_change_id=schema_change_id),
+        )
+
 
 class SchemaOperationNameMover:
     """Rewrites operations to the names that a lineage gave to the kinds and elements they name."""

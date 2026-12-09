@@ -356,7 +356,11 @@ together. A failure raises `RebaseSchemaChangeRecordsError`, and the transaction
   its applied schema changes that name a kind, an attribute or a relationship that the default branch
   renamed after the old `branched_from` and at or before the rebase get the new name
   (`SchemaOperationNameMover`), with the summary built from them (`move_operation_names`). Only the
-  kind, the element name, the value and the previous value of an operation change.
+  kind, the element name, the value and the previous value of an operation change. Each operation is
+  matched by the name that its kind and element had at the old `branched_from`, read through the
+  renames of the branch's earlier schema changes, as the merge planner does (`OwnSideNames.around`):
+  an element of a kind that the branch renamed is still moved, and a name that the branch gave to
+  another element keeps that element.
 - A branch with a lower graph version, or none, which was open at the upgrade: its schema changes are
   deleted with their loads, and `replace_with_upgrade_schema_change` stores one or two applied schema
   changes with the source `upgrade`, with no step and no application, built from the difference

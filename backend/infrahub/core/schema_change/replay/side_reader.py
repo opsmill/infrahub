@@ -64,10 +64,10 @@ class SchemaReplaySideReader:
         """
         ordered = tuple(sorted(changes, key=lambda schema_change: schema_change.version))
         source_lineage = self.lineage_builder.build(schema_changes=ordered)
-        names_before = [
-            source_lineage.before(schema_change_id=schema_change.schema_change_id) for schema_change in ordered
-        ]
-        names_after = [*names_before[1:], source_lineage] if ordered else []
+        own_names = tuple(
+            OwnSideNames.around(lineage=source_lineage, schema_change_id=schema_change.schema_change_id)
+            for schema_change in ordered
+        )
         source_side, target_side = DIRECTION_SIDES[direction]
         return Replay(
             direction=direction,
@@ -76,13 +76,12 @@ class SchemaReplaySideReader:
             base_schema=base_schema,
             target_schema=target_schema,
             changes=ordered,
-            own_names=tuple(
-                OwnSideNames(before=before, after=after)
-                for before, after in zip(names_before, names_after, strict=True)
-            ),
+            own_names=own_names,
             source_lineage=source_lineage,
             target_lineage=self.lineage_builder.build(schema_changes=target_changes),
-            operations=self._side_operations(changes=ordered, names_before=names_before, base_schema=base_schema),
+            operations=self._side_operations(
+                changes=ordered, names_before=[names.before for names in own_names], base_schema=base_schema
+            ),
             resolutions=resolutions,
         )
 

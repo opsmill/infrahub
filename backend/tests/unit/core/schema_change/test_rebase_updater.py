@@ -275,6 +275,90 @@ async def test_update_moves_the_names_of_the_stored_operations_of_any_other_bran
 
 
 @dataclass(frozen=True)
+class BranchRenamedTooCase:
+    name: str
+    branch_schema_changes: list[list[SchemaOperation]]
+    """The schema changes that the branch applied, one after the other, from version 3."""
+
+    main_operations: list[SchemaOperation]
+    expected_moved: dict[str, list[SchemaOperation]]
+    """The operations of each schema change of the branch that the rebase rewrites, by the ID of the schema change."""
+
+
+BRANCH_RENAMED_TOO_CASES: list[BranchRenamedTooCase] = [
+    BranchRenamedTooCase(
+        name="element_of_a_kind_that_the_branch_renamed",
+        branch_schema_changes=[
+            [rename_kind(kind=TestKind.TAG, namespace="Testing", name="Label")],
+            [
+                set_element_property(
+                    kind="TestingLabel", section=ATTRIBUTES, name="description", property_name="label", value="Notes"
+                )
+            ],
+        ],
+        main_operations=[RENAME_DESCRIPTION],
+        expected_moved={
+            "schema-change-4": [
+                set_element_property(
+                    kind="TestingLabel", section=ATTRIBUTES, name="details", property_name="label", value="Notes"
+                )
+            ]
+        },
+    ),
+    BranchRenamedTooCase(
+        name="element_name_that_the_branch_gave_to_another_element",
+        branch_schema_changes=[
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="reference")],
+            [rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="manufacturer", new_name="part_number")],
+            [
+                set_element_property(
+                    kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", property_name="label", value="Vendor"
+                )
+            ],
+        ],
+        main_operations=[rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="part_number", new_name="sku")],
+        expected_moved={
+            "schema-change-3": [
+                rename_element(kind=TestKind.DEVICE, section=ATTRIBUTES, name="sku", new_name="reference")
+            ]
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in BRANCH_RENAMED_TOO_CASES])
+async def test_update_finds_each_stored_operation_by_the_names_that_the_branch_gave_before_it(
+    equivalence_base_schema: SchemaBranch, test_case: BranchRenamedTooCase
+) -> None:
+    setup = _build_updater(
+        store=RecordingRebaseSchemaChangeStore(
+            applied={
+                MAIN: [stored_schema_change(version=9, operations=test_case.main_operations)],
+                FEATURE: side_schema_changes(test_case.branch_schema_changes, first_version=3),
+            }
+        )
+    )
+
+    await setup.updater.update(
+        db=_session(),
+        branch=_branch(graph_version=RECORDS_GRAPH_VERSION),
+        previous_branched_from=PREVIOUS_BRANCHED_FROM,
+        rebase_at=REBASE_AT,
+        default_branch_schema=equivalence_base_schema,
+        load_ancestor_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
+        load_rebased_schema=RecordingSchemaLoader(schema=equivalence_base_schema),
+    )
+
+    assert setup.store.calls == [
+        LIST_CALL,
+        SchemaChangeRepositoryCall(
+            method=MOVE_OPERATION_NAMES,
+            arguments={"branch": FEATURE, "operations_by_schema_change": test_case.expected_moved},
+        ),
+    ]
+
+
+@dataclass(frozen=True)
 class NothingToMoveCase:
     name: str
     applied: dict[str, list[StoredSchemaChange]]

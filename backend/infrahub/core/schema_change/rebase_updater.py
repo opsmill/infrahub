@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.schema_change.difference_builder import SCHEMA_DIFFERENCE_ERRORS
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
+from infrahub.core.schema_change.replay.name_mover import OwnSideNames
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
 from infrahub.exceptions import (
     RebaseSchemaChangeRecordsError,
@@ -191,10 +192,14 @@ class RebaseSchemaChangeUpdater:
             return
 
         ancestor_schema = await load_ancestor_schema()
+        branch_lineage = self.lineage_builder.build(schema_changes=branch_schema_changes)
         moved_operations: dict[str, list[SchemaOperation]] = {}
         for schema_change in branch_schema_changes:
             operations = self.name_mover.move(
-                operations=schema_change.operations, lineage=lineage, ancestor_schema=ancestor_schema
+                operations=schema_change.operations,
+                lineage=lineage,
+                ancestor_schema=ancestor_schema,
+                own_names=OwnSideNames.around(lineage=branch_lineage, schema_change_id=schema_change.schema_change_id),
             )
             if operations != list(schema_change.operations):
                 moved_operations[schema_change.schema_change_id] = operations

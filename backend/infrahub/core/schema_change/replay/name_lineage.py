@@ -127,6 +127,18 @@ class SchemaNameLineage:
         index = self._schema_change_ids.index(schema_change_id)
         return SchemaNameLineage(schema_change_ids=self._schema_change_ids[:index], names=self._names[: index + 1])
 
+    def through(self, *, schema_change_id: str) -> SchemaNameLineage:
+        """Return the lineage of the schema changes up to this one, this one included.
+
+        Raises:
+            ValueError: When the lineage does not hold the schema change.
+
+        """
+        if schema_change_id not in self._schema_change_ids:
+            raise ValueError(f"The schema change {schema_change_id!r} is not part of this name lineage")
+        index = self._schema_change_ids.index(schema_change_id)
+        return SchemaNameLineage(schema_change_ids=self._schema_change_ids[: index + 1], names=self._names[: index + 2])
+
     def current(self, *, origin: SchemaElementKey) -> SchemaElementKey | None:
         """Return the names now of a kind or an element named as the side started, or `None` when the side removed it."""
         names = self._names[-1]
