@@ -109,6 +109,10 @@ branch's schema allows.
   value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
   value on a node where the diff holds a conflict on that field. The refusal names the field and the nodes, and
   says what to do.
+- Merge: the check of the data diff before the first write names the attributes and relationships as the branch
+  does, so it finds no constraint for a field that the default branch renamed; a node of the branch also holds such
+  a field under its old name until the steps migrate it. A value that breaks a constraint of that field, such as a
+  duplicate of a unique attribute, fails the final check, and the merge is rolled back instead of refused.
 
 ## Schema Integrity result after a refused merge
 
