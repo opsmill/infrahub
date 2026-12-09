@@ -28,8 +28,8 @@ from tests.functional.schema_change.shared import (
     MergeStep,
     MergeValidation,
     read_merge_application,
-    store_default_branch_schema,
 )
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 if TYPE_CHECKING:

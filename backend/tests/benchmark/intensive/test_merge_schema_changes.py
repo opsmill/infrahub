@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from infrahub.core.registry import registry
-from infrahub.core.timestamp import Timestamp
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 from .merge_part_timer import MERGE_PARTS, STEP, CallTimer, MergeReport
@@ -94,11 +94,7 @@ class TestBenchmarkMergeSchemaChanges(TestInfrahubApp):
     @pytest.fixture(scope="class")
     async def stored_default_branch_schema(self, db: InfrahubDatabase, initialize_registry: None) -> None:
         """Store the schema of the default branch, as an instance does when it first starts."""
-        default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
-        schema = registry.schema.get_schema_branch(name=default_branch.name)
-        await registry.schema.load_schema_to_db(schema=schema, db=db, branch=default_branch, at=Timestamp())
-        default_branch.update_schema_hash()
-        await default_branch.save(db=db)
+        await store_default_branch_schema(db=db)
 
     @pytest.fixture(scope="class")
     def scenario_numbers(self) -> itertools.count[int]:

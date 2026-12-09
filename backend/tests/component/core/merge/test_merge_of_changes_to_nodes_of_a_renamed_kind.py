@@ -18,9 +18,10 @@ from infrahub.database.validation import verify_graph
 from infrahub.exceptions import MergeSchemaChangesRefusedError
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import active_value_labels
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .helpers import merge_with_the_components_of_a_merge, store_default_branch_schema
+from .helpers import merge_with_the_components_of_a_merge
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

@@ -18,9 +18,8 @@ from infrahub.workers.dependencies import build_database
 from tests.helpers.db_query_failer import DatabaseErrorQueryInfrahubDatabase
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema.tag import TAG
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
-
-from .shared import store_default_branch_schema
 
 if TYPE_CHECKING:
     from fast_depends import Provider

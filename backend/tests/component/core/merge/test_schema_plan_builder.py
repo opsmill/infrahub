@@ -33,10 +33,10 @@ from infrahub.core.schema_change.replay.conflict_resolutions import (
 )
 from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
-from infrahub.core.timestamp import Timestamp
 from infrahub.dependencies.registry import get_component_registry
 from tests.component.core.schema_change.helpers import load_schema_file, set_schema_change_status
 from tests.helpers.db_query_counter import CountingInfrahubDatabase
+from tests.helpers.schema_load import store_default_branch_schema
 
 from .helpers import CountingStoredSchemaReader, SchemaDatabaseLoad
 
@@ -161,13 +161,7 @@ class TestPlanOfABranchWhenBothSidesChangedTheSchema:
     ) -> Branch:
         """Store the whole schema of the default branch in the database, then load the widget kind as its first schema change."""
         default_branch = default_branch_scope_class
-        await registry.schema.load_schema_to_db(
-            schema=register_core_models_schema_scope_class, branch=default_branch, db=db, at=Timestamp()
-        )
-        stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
-        registry.schema.set_schema_branch(name=default_branch.name, schema=stored_schema)
-        default_branch.update_schema_hash()
-        await default_branch.save(db=db)
+        await store_default_branch_schema(db=db, default_branch=default_branch)
         await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([NAME, COLOR, FINISH]))
         return default_branch
 

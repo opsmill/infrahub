@@ -46,3 +46,20 @@ async def load_schema_on_branch(db: InfrahubDatabase, branch: Branch, schema: Sc
         source=SchemaChangeSource.USER,
         migrations_run=DirectMigrations(),
     )
+
+
+async def store_default_branch_schema(*, db: InfrahubDatabase, default_branch: Branch | None = None) -> None:
+    """Write the schema that the registry holds for the default branch to the database, then register it as stored.
+
+    The test application keeps the core schema in memory only, and a merge reads the schema that the default branch
+    had when the branch was created from the database.
+    """
+    default_branch = default_branch or registry.get_branch_from_registry(branch=registry.default_branch)
+    await registry.schema.load_schema_to_db(
+        schema=registry.schema.get_schema_branch(name=default_branch.name), branch=default_branch, db=db, at=Timestamp()
+    )
+    registry.schema.set_schema_branch(
+        name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
+    )
+    default_branch.update_schema_hash()
+    await default_branch.save(db=db)

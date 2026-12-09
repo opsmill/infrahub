@@ -21,9 +21,10 @@ from infrahub.core.schema.generic_schema import GenericSchema
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import NodeNotFoundError, SchemaNotFoundError
 from tests.component.core.schema_change.helpers import load_schema_file
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.node_creation import create_and_save
 
-from .helpers import merge_with_the_components_of_a_merge, roll_back_completed_merge, store_default_branch_schema
+from .helpers import merge_with_the_components_of_a_merge, roll_back_completed_merge
 
 if TYPE_CHECKING:
     from fast_depends import Provider

@@ -14,6 +14,7 @@ from infrahub.database.validation import verify_graph
 from infrahub.workers.dependencies import build_database
 from tests.helpers.db_query_failer import DatabaseErrorQueryInfrahubDatabase
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.integration.schema_lifecycle.shared import (
     CAR_KIND,
     MANUFACTURER_KIND_01,
@@ -35,7 +36,6 @@ from .shared import (
     merge_refusal,
     read_merge_application,
     relationship_names,
-    store_default_branch_schema,
     stored_attribute_names,
     stored_branch_status,
     stored_relationship_identifiers,

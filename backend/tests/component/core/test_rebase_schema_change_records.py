@@ -30,13 +30,13 @@ from infrahub.core.schema_change.enums import (
 )
 from infrahub.core.schema_change.factory import build_schema_change_repository
 from infrahub.core.schema_change.repository import AppliedSchemaChangeRange
-from infrahub.core.timestamp import Timestamp
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import RebaseSchemaChangeRecordsError
 from infrahub.workers.dependencies import build_database
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.dependency_override import override_dependency
 from tests.helpers.schema_change import read_branch_schema_change_records
+from tests.helpers.schema_load import store_default_branch_schema
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -163,13 +163,7 @@ async def default_branch_schema(
 ) -> DefaultBranchSchema:
     """Store the whole schema of the default branch in the database, as an installed instance holds it, then load the widget kind."""
     default_branch = default_branch_scope_class
-    await registry.schema.load_schema_to_db(
-        schema=register_core_models_schema_scope_class, branch=default_branch, db=db, at=Timestamp()
-    )
-    stored_schema = await registry.schema.load_schema_from_db(db=db, branch=default_branch)
-    registry.schema.set_schema_branch(name=default_branch.name, schema=stored_schema)
-    default_branch.update_schema_hash()
-    await default_branch.save(db=db)
+    await store_default_branch_schema(db=db, default_branch=default_branch)
 
     await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([NAME, COLOR, FINISH]))
     [schema_change] = await _applied_schema_changes(db=db, branch=default_branch)

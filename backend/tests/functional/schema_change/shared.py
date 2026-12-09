@@ -20,7 +20,6 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
 from infrahub.core.schema_change.factory import build_schema_change_history_reader
-from infrahub.core.timestamp import Timestamp
 from tests.helpers.schema import RACK_SCHEMA
 from tests.helpers.schema.rack import CARD, SLOT
 from tests.helpers.schema_change import ApplicationWithMigrations, read_applications_with_migrations
@@ -233,19 +232,6 @@ async def merge_refusal(client: InfrahubClient, branch_name: str) -> list[str]:
 async def stored_branch_status(db: InfrahubDatabase, branch_name: str) -> BranchStatus:
     async with db.start_session() as session:
         return (await Branch.get_by_name(db=session, name=branch_name)).status
-
-
-async def store_default_branch_schema(db: InfrahubDatabase) -> None:
-    """Store the schema that the registry holds for the default branch, as an instance does when it first starts.
-
-    The test application keeps the core schema in memory only, and a merge that is rolled back sets the schema of
-    the default branch from the database.
-    """
-    default_branch = registry.get_branch_from_registry(branch=registry.default_branch)
-    schema = registry.schema.get_schema_branch(name=default_branch.name)
-    await registry.schema.load_schema_to_db(schema=schema, db=db, branch=default_branch, at=Timestamp())
-    default_branch.update_schema_hash()
-    await default_branch.save(db=db)
 
 
 MERGE_APPLICATIONS_QUERY = f"""

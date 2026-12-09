@@ -17,6 +17,7 @@ from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from infrahub.proposed_change.constants import ProposedChangeState
 from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 from .shared import (
@@ -28,7 +29,6 @@ from .shared import (
     kind_with,
     load_kinds,
     read_merge_application,
-    store_default_branch_schema,
     stored_branch_status,
     with_attribute_property,
 )

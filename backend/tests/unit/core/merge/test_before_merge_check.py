@@ -7,7 +7,6 @@ import pytest
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaPathType
 from infrahub.core.merge.before_merge_check import UnstoredBeforeMergeCheck
-from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, ValidationOutcome
@@ -24,6 +23,7 @@ from tests.unit.core.schema_change.replay.helpers import (
 from .helpers import ConcurrencyRecordingMigrationValidator, build_merge_plan
 
 if TYPE_CHECKING:
+    from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData

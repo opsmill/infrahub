@@ -84,7 +84,7 @@ from tests.helpers.merge_application_doubles import (
     RecordingMergeApplicationStore,
 )
 from tests.helpers.schema.wheeled_car import CAR_ONLY_SCHEMA, WHEELED_CAR_SCHEMA
-from tests.helpers.schema_load import load_schema_on_branch
+from tests.helpers.schema_load import load_schema_on_branch, store_default_branch_schema
 from tests.helpers.workflow_override import override_workflow
 
 from .helpers import (
@@ -1438,14 +1438,7 @@ class TestMergeOfABranchWithASchemaChange:
         dependency_provider: Provider,
     ) -> MergedSchemaChange:
         default_branch = default_branch_scope_class
-        await registry.schema.load_schema_to_db(
-            schema=register_core_models_schema_scope_class, branch=default_branch, db=db, at=Timestamp()
-        )
-        registry.schema.set_schema_branch(
-            name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
-        )
-        default_branch.update_schema_hash()
-        await default_branch.save(db=db)
+        await store_default_branch_schema(db=db, default_branch=default_branch)
         await load_schema_file(db=db, branch=default_branch, schema_file=_widget_file([WIDGET_NAME]))
         widget_of_the_default_branch = await Node.init(db=db, schema=WIDGET_KIND, branch=default_branch)
         await widget_of_the_default_branch.new(db=db, name="sprocket")

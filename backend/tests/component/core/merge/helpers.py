@@ -42,6 +42,7 @@ from tests.component.core.migrations.schema.metadata_helpers import EdgeFingerpr
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.component import build_worker_component
 from tests.helpers.dependency_override import override_dependency
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.workflow_override import override_workflow
 
 if TYPE_CHECKING:
@@ -153,22 +154,6 @@ class CompletedMerge:
     merge_at: Timestamp
     step_timestamps: tuple[Timestamp, ...]
     """The timestamp of each step of the merge, in the order of the steps."""
-
-
-async def store_default_branch_schema(*, db: InfrahubDatabase, default_branch: Branch) -> None:
-    """Write the schema that the registry holds for the default branch to the database, then register it as stored.
-
-    A merge of a branch with schema changes reads the schema that the default branch had when the branch was
-    created from the database.
-    """
-    await registry.schema.load_schema_to_db(
-        schema=registry.schema.get_schema_branch(name=default_branch.name), branch=default_branch, db=db, at=Timestamp()
-    )
-    registry.schema.set_schema_branch(
-        name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
-    )
-    default_branch.update_schema_hash()
-    await default_branch.save(db=db)
 
 
 async def merge_with_the_components_of_a_merge(

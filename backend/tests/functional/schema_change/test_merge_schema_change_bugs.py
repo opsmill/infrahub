@@ -11,6 +11,7 @@ from infrahub.core.registry import registry
 from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from tests.helpers.schema.rack import CARD, POWER_SLOT, RACK, SLOT
+from tests.helpers.schema_load import store_default_branch_schema
 from tests.helpers.test_app import TestInfrahubApp
 
 from .shared import (
@@ -29,7 +30,6 @@ from .shared import (
     load_kinds,
     merge_refusal,
     read_merge_application,
-    store_default_branch_schema,
     stored_attribute_names,
     stored_branch_status,
     with_attribute,
