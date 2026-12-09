@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import weakref
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, override
@@ -167,14 +168,29 @@ def schema_changes_of_both_sides(
     )
 
 
-def schema_after(*, schema: SchemaBranch, schema_changes: Sequence[StoredSchemaChange]) -> SchemaBranch:
-    """Return the schema that a side holds after its schema changes; `schema` is unchanged."""
-    applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
-    for schema_change in schema_changes:
-        schema = applier.apply(
-            target_schema=schema, operations=schema_change.operations, default_branch_schema=schema
+_SCHEMAS_AFTER_OPERATIONS: weakref.WeakKeyDictionary[SchemaBranch, dict[str, SchemaBranch]] = (
+    weakref.WeakKeyDictionary()
+)
+"""The processed schema after each list of operations applied to a schema, by the hash of the schema and the operations."""
+
+
+def _schema_after_operations(*, schema: SchemaBranch, operations: Sequence[SchemaOperation]) -> SchemaBranch:
+    # Processing the full schema is most of the time of these tests, and the same input always gives the same schema.
+    key = "\n".join([schema.get_hash(), *(operation.model_dump_json(exclude_unset=True) for operation in operations)])
+    schemas_after = _SCHEMAS_AFTER_OPERATIONS.setdefault(schema, {})
+    if key not in schemas_after:
+        applier = SchemaChangeApplier(processor=SchemaBranchProcessor())
+        schemas_after[key] = applier.apply(
+            target_schema=schema, operations=operations, default_branch_schema=schema
         ).schema
-    return schema
+    return schemas_after[key]
+
+
+def schema_after(*, schema: SchemaBranch, schema_changes: Sequence[StoredSchemaChange]) -> SchemaBranch:
+    """Return a new copy of the schema that a side holds after its schema changes; `schema` is unchanged."""
+    for schema_change in schema_changes:
+        schema = _schema_after_operations(schema=schema, operations=schema_change.operations)
+    return schema.duplicate()
 
 
 def plan_schema_changes(
