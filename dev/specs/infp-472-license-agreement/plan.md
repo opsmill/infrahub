@@ -57,8 +57,9 @@ entry point:
 
 - `license_allows_start(service) -> bool`: an exception, or an answer that is not a boolean, counts as allowed and is logged.
 - `async run_license_startup(service, db) -> None`: an exception is logged, never raised.
-- `async read_license_status(service, db, now=None) -> LicenseStatus`: an exception gives
-  `LicenseStatus(status=UNKNOWN)`, logged once per exception type (the existing `_reported_failure_types`).
+- `async read_license_status(service, db, now=None) -> LicenseStatus`: an exception, or an answer that is
+  not a `LicenseStatus`, gives `LicenseStatus(status=UNKNOWN)`, logged once per exception type or answer
+  type.
 
 Why three methods: the upgrade output has to know whether the agreement is accepted without writing to the
 database, while the first API server or task worker started with `eval` records the evaluation start. A

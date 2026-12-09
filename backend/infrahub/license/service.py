@@ -83,14 +83,15 @@ async def run_license_startup(service: LicenseService, db: InfrahubDatabase) -> 
         log.exception("The license service failed its startup step; continuing the startup")
 
 
-# A service that keeps failing would otherwise log the same traceback on every request.
+# A service that keeps failing would otherwise log the same error on every request.
 _reported_failure_types: set[type[Exception]] = set()
+_reported_answer_types: set[type] = set()
 
 
 async def read_license_status(
     service: LicenseService, db: InfrahubDatabase, now: datetime | None = None
 ) -> LicenseStatus:
-    """Return the service's license state, reporting an error it raises as unknown, logged once per exception type."""
+    """Return the service's license state, reporting an error or a wrong answer as unknown, logged once per type."""
     try:
         status = await service.status(db=db, now=now)
     # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
@@ -100,9 +101,12 @@ async def read_license_status(
             log.exception("The license service failed; reporting the license state as unknown")
         return UNKNOWN_STATUS
     if not isinstance(status, LicenseStatus):
-        log.error(
-            "The license service returned something other than a license status; reporting the license state as unknown",
-            returned_type=type(status).__name__,
-        )
+        if type(status) not in _reported_answer_types:
+            _reported_answer_types.add(type(status))
+            log.error(
+                "The license service returned something other than a license status; "
+                "reporting the license state as unknown",
+                returned_type=type(status).__name__,
+            )
         return UNKNOWN_STATUS
     return status

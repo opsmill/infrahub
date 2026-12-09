@@ -65,9 +65,9 @@ a defect in the service into a logged error, so that only an explicit refusal st
 - an exception, or an answer that is not a boolean, from `may_start` counts as allowed. Only `False`
   stops the process, with an error that names `INFRAHUB_LICENSE_AGREEMENT`;
 - an exception from `on_startup` is logged and the startup continues;
-- an exception, or an answer that is not a `LicenseStatus`, from `status` gives `unknown`. An exception
-  is logged the first time each exception type is raised in the process, so a service that keeps
-  failing does not log on every request.
+- an exception, or an answer that is not a `LicenseStatus`, from `status` gives `unknown`. Each exception
+  type and each type of wrong answer is logged the first time it occurs in the process, so a service
+  that keeps failing does not log on every request.
 
 Getting the service never raises either. When building it raises, the error is logged once and a
 stand-in serves the rest of the process: it allows every start, does nothing at startup and reports
