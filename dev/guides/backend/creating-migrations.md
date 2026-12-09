@@ -16,6 +16,10 @@ Create a migration when you need to:
 
 Schema definition changes that can be resolved by normal schema migrations (renames, type changes) do not need a graph migration.
 
+Test new graph and schema migrations against both Neo4j and Memgraph. Fresh installations start at
+the current graph version, so they do not execute older graph migrations. Schema changes can still
+invoke existing schema migrations, not all of which are compatible with Memgraph.
+
 When a bug's root cause is a migration that failed to materialize or transform data (e.g. on an
 inheritance change), fix the migration layer — do not compensate by lazily repairing state in
 runtime paths like `Node.save()`, even when that is the smaller diff. A runtime repair leaves the

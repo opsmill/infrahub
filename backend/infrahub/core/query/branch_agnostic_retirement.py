@@ -152,7 +152,10 @@ class RetireBranchAgnosticFieldsQuery(Query):
         self.params["batch_size"] = self.batch_size
         self.params["user_id"] = self.user_id
 
-        self.add_to_query(_RETIRE_UNRETAINED_FIELDS_OF_BRANCH)
+        query = db.dialect.adapt_transactions(
+            _RETIRE_UNRETAINED_FIELDS_OF_BRANCH, batch_size="$batch_size", in_transaction=db.is_transaction
+        )
+        self.add_to_query(query)
         self.update_return_labels(["edges_closed"])
 
     def closed_edge_count(self) -> int:

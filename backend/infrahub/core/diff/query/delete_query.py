@@ -32,6 +32,15 @@ class EnrichedDiffDeleteQuery(Query):
         if diff_filters:
             diff_filter = "WHERE " + " AND ".join(diff_filters)
 
+        single_query = """
+MATCH (d_root:DiffRoot)
+%(diff_filter)s
+OPTIONAL MATCH (d_root)-[*]->(diff_thing:DiffRoot|DiffNode|DiffAttribute|DiffRelationship|DiffRelationshipElement|DiffProperty|DiffConflict)
+WITH DISTINCT d_root, diff_thing
+DETACH DELETE diff_thing
+WITH DISTINCT d_root
+DETACH DELETE d_root
+            """ % {"diff_filter": diff_filter}
         query = """
 MATCH (d_root:DiffRoot)
 %(diff_filter)s
@@ -43,4 +52,6 @@ CALL (diff_thing) {
 } IN TRANSACTIONS
 DETACH DELETE d_root
         """ % {"diff_filter": diff_filter}
-        self.add_to_query(query=query)
+        self.add_to_query(
+            query=db.dialect.select_batched_query(batched=query, single=single_query, in_transaction=db.is_transaction)
+        )

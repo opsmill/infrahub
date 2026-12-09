@@ -209,7 +209,7 @@ class RelationshipQuery(Query):
             WHERE source_e.from <= $at AND (source_e.to IS NULL OR source_e.to > $at)
             OPTIONAL MATCH (s)-[delete_edge:IS_PART_OF {status: "deleted", branch_level: 1}]->(:Root)
             WHERE delete_edge.from <= $at
-            WITH *, s WHERE delete_edge IS NULL
+            WITH * WHERE delete_edge IS NULL
             """
         else:
             source_filter, source_filter_params = source_branch.get_query_filter_path(
@@ -224,7 +224,7 @@ class RelationshipQuery(Query):
                 ORDER BY r.from DESC
                 LIMIT 1
             }
-            WITH *, s WHERE s_is_active = TRUE
+            WITH * WHERE s_is_active = TRUE
                 """ % {"source_filter": source_filter}
             self.params.update(source_filter_params)
         self.add_to_query(source_query_match)
@@ -235,9 +235,9 @@ class RelationshipQuery(Query):
             destination_query_match = """
             MATCH (d:Node { uuid: $destination_id })-[dest_e:IS_PART_OF {branch_level: 1, status: "active"}]->(:Root)
             WHERE dest_e.from <= $at AND (dest_e.to IS NULL OR dest_e.to > $at)
-            OPTIONAL MATCH (d)-[delete_edge:IS_PART_OF {status: "deleted", branch_level: 1}]->(:Root)
-            WHERE delete_edge.from <= $at
-            WITH *, d WHERE delete_edge IS NULL
+            OPTIONAL MATCH (d)-[dest_delete_edge:IS_PART_OF {status: "deleted", branch_level: 1}]->(:Root)
+            WHERE dest_delete_edge.from <= $at
+            WITH * WHERE dest_delete_edge IS NULL
             """
         else:
             destination_filter, destination_filter_params = destination_branch.get_query_filter_path(
@@ -252,7 +252,7 @@ class RelationshipQuery(Query):
                 ORDER BY r.from DESC
                 LIMIT 1
             }
-            WITH *, d WHERE d_is_active = TRUE
+            WITH * WHERE d_is_active = TRUE
             """ % {"destination_filter": destination_filter}
             self.params.update(destination_filter_params)
         self.add_to_query(destination_query_match)
@@ -448,12 +448,14 @@ CALL (rl) {
     CALL (peer, rl) {
         MATCH (peer)-[r_rel:IS_RELATED]-(rl)
         WHERE r_rel.branch_level = 1
+        WITH peer, r_rel
         ORDER BY r_rel.from DESC, r_rel.status ASC
         LIMIT 1
         WITH peer, r_rel
         WHERE r_rel.status = "active" AND r_rel.to IS NULL
         MATCH (peer)-[r_part:IS_PART_OF]->(:Root)
         WHERE r_part.branch_level = 1
+        WITH peer, r_part
         ORDER BY r_part.from DESC, r_part.status ASC
         LIMIT 1
         WITH peer, r_part
@@ -483,12 +485,14 @@ CALL (rl) {
             AND r_%(prop_name)s.from <= $at AND (r_%(prop_name)s.to IS NULL OR r_%(prop_name)s.to > $at)
             WITH *
             WHERE $prop_%(prop_name)s IS NULL OR prop_%(prop_name)s IS NOT NULL
+            WITH *
             LIMIT 1
                 """ % {"prop_name": prop_name}
             else:
                 node_query = """
             OPTIONAL MATCH (prop_%(prop_name)s:Node {uuid: $prop_%(prop_name)s })-[r_%(prop_name)s:IS_PART_OF]->(:Root)
             WHERE all(r in [r_%(prop_name)s] WHERE %(branch_filter)s)
+            WITH *
             ORDER BY r_%(prop_name)s.branch_level DESC, r_%(prop_name)s.from DESC, r_%(prop_name)s.status ASC
             LIMIT 1
             WITH *
@@ -580,6 +584,7 @@ class RelationshipDeleteQuery(RelationshipQuery):
         rel_match_query = """
         MATCH (s)%(arrows_l1)s[r1:IS_RELATED]%(arrows_l2)s(rl:Relationship { uuid: $rel_id })%(arrows_r1)s[r2:IS_RELATED]%(arrows_r2)s(d)
         WHERE all(edge in [r1, r2] WHERE %(rel_filter)s)
+        WITH s, rl, d, r1, r2
         ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
         LIMIT 1
         WITH s, rl, d, r1 AS source_edge, r2 AS destination_edge
@@ -633,15 +638,11 @@ class RelationshipDeleteQuery(RelationshipQuery):
 
         OPTIONAL MATCH (rl)-[edge:IS_PROTECTED|HAS_OWNER|HAS_SOURCE]->(peer)
         WHERE %(rel_filter)s
+        WITH rl, edge, peer
         ORDER BY type(edge), edge.branch_level DESC, edge.from DESC, edge.status ASC
         WITH rl, type(edge) AS edge_type, head(collect(edge)) AS edge, head(collect(peer)) AS peer
 
-        CALL (rl, edge, edge_type, peer) {
-            WITH edge
-            WHERE edge.branch <> $branch
-            AND edge.status = "active"
-            CREATE (rl)-[deleted_edge:$(edge_type) $rel_prop]->(peer)
-        }
+        %(create_deleted_edges)s
         CALL (edge) {
             WITH edge
             WHERE edge.branch = $branch
@@ -653,6 +654,14 @@ class RelationshipDeleteQuery(RelationshipQuery):
             "r1": r1,
             "r2": r2,
             "rel_filter": rel_filter,
+            "create_deleted_edges": "\n".join(
+                f"""CALL (rl, edge, edge_type, peer) {{
+            WITH rl, edge, edge_type, peer
+            WHERE edge.branch <> $branch AND edge.status = "active" AND edge_type = "{edge_type}"
+            CREATE (rl)-[:{edge_type} $rel_prop]->(peer)
+        }}"""
+                for edge_type in ("IS_PROTECTED", "HAS_OWNER", "HAS_SOURCE")
+            ),
         }
 
         self.params["at"] = self.at.to_string()

@@ -117,7 +117,7 @@ CALL (edge, src, dst) {
     WITH src, dst%(restore)s
 } IN TRANSACTIONS OF 500 ROWS
 """ % {"restore": _render_restore_metadata_pipeline()}
-        self.add_to_query(query=query)
+        self.add_to_query(query=db.dialect.rollback_query(query=query, property_name="to", delete=False))
 
 
 class RollbackDeleteEdgesQuery(Query):
@@ -170,4 +170,4 @@ CALL (edge, src, dst) {
     DELETE endpoint
 } IN TRANSACTIONS OF 500 ROWS
 """ % {"restore": _render_restore_metadata_pipeline()}
-        self.add_to_query(query=query)
+        self.add_to_query(query=db.dialect.rollback_query(query=query, property_name="from", delete=True))

@@ -1,6 +1,5 @@
 from typing import Any
 
-from infrahub import config
 from infrahub.core.query import Query, QueryType
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
@@ -28,8 +27,7 @@ class DeleteAfterTimeQuery(Query):
         }
         """
         self.add_to_query(query_1)
-        if config.SETTINGS.database.db_type is config.DatabaseType.NEO4J:
-            query_2 = """
+        neo4j_query = """
             // ---------------------
             // Delete edges with from time after timestamp timestamp
             // ---------------------
@@ -44,8 +42,7 @@ class DeleteAfterTimeQuery(Query):
                 DELETE maybe_orphan
             }
             """
-        else:
-            query_2 = """
+        memgraph_query = """
             // ---------------------
             // Delete edges with from time after timestamp timestamp
             // ---------------------
@@ -55,4 +52,4 @@ class DeleteAfterTimeQuery(Query):
                 DELETE r
             }
             """
-        self.add_to_query(query_2)
+        self.add_to_query(db.dialect.select_query(neo4j=neo4j_query, memgraph=memgraph_query))

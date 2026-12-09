@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.diff.model.field_specifiers_map import NodeFieldSpecifierMap
     from infrahub.database import InfrahubDatabase
+    from infrahub.database.dialect import DatabaseDialect
 
 
 class DiffQuery(Query):
@@ -358,7 +359,7 @@ RETURN q, diff_rel, p
             + entry_clause
             + """
 WITH q, diff_rel, p
-MATCH (q)<-[diff_rel]-(p)
+%(rematch_edge)s
 WHERE p.branch_support = $branch_aware
 AND (
     (
@@ -475,7 +476,10 @@ CALL (p, q, diff_rel, row_from_time) {
     RETURN diff_path
 }
 """
-            % {"id_func": db.get_id_function_name()}
+            % {
+                "id_func": db.get_id_function_name(),
+                "rematch_edge": db.dialect.bound_edge_match("(q)<-[diff_rel]-(p)"),
+            }
         )
         self.add_to_query(nodes_path_query)
         self.add_to_query(self.get_previous_base_path_query(db=db))
@@ -1015,7 +1019,9 @@ AND (
         self.return_labels = ["collect(DISTINCT p.uuid) AS node_uuids"]
 
 
-def _window_edge_reads(pattern: str, edge_types: tuple[DatabaseEdgeType, ...], tail: str) -> str:
+def _window_edge_reads(
+    pattern: str, edge_types: tuple[DatabaseEdgeType, ...], tail: str, dialect: DatabaseDialect
+) -> str:
     """Return one read per edge type through its `from` index, then its `to` index, joined with `UNION ALL`.
 
     Args:
@@ -1031,14 +1037,14 @@ def _window_edge_reads(pattern: str, edge_types: tuple[DatabaseEdgeType, ...], t
             (
                 f"""
     MATCH {match}
-    USING INDEX SEEK diff_rel:{edge_type.value}(from)
+    {dialect.index_hint(variable="diff_rel", label=edge_type.value, prop="from", seek=True)}
     WHERE diff_rel.from >= $from_time AND diff_rel.from < $to_time
     AND (diff_rel.to IS NULL OR diff_rel.to > $to_time)
     {tail}
             """,
                 f"""
     MATCH {match}
-    USING INDEX SEEK diff_rel:{edge_type.value}(to)
+    {dialect.index_hint(variable="diff_rel", label=edge_type.value, prop="to", seek=True)}
     WHERE diff_rel.to >= $from_time AND diff_rel.to < $to_time
     {tail}
             """,
@@ -1054,6 +1060,7 @@ class DiffFieldNodesQuery(DiffChangedNodesQuery):
         self.params.update(self.get_params())
         # without the hints the planner can read every node of the graph instead of the edges in the window
         edge_reads = _window_edge_reads(
+            dialect=db.dialect,
             pattern="(p:Node)-[diff_rel:%(edge_type)s {branch: $branch_name}]-(q)",
             edge_types=(DatabaseEdgeType.HAS_ATTRIBUTE, DatabaseEdgeType.IS_RELATED),
             tail="""AND q.branch_support = $branch_aware
@@ -1080,6 +1087,7 @@ class DiffPropertyNodesQuery(DiffChangedNodesQuery):
         # without the hints the planner reads every attribute and relationship of the graph instead of the edges in
         # the window
         edge_reads = _window_edge_reads(
+            dialect=db.dialect,
             pattern="(p:Attribute|Relationship)-[diff_rel:%(edge_type)s {branch: $branch_name}]->()",
             edge_types=(
                 DatabaseEdgeType.IS_PROTECTED,

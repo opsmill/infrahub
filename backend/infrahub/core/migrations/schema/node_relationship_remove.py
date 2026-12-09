@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE, RelationshipStatus
+from infrahub.core.graph.schema import GraphRelationshipRelationships
 from infrahub.core.migrations.schema.phases import MigrationPhase
 from infrahub.core.query import QueryType
 from infrahub.core.query.agnostic_field_closure import CLOSE_UNRETAINED_AGNOSTIC_FIELDS
@@ -162,8 +163,8 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
         MATCH (rel)-[edge]-(peer)
         WITH DISTINCT rel, type(edge) AS edge_type, peer
         CALL (rel, edge_type, peer) {
-            MATCH (rel)-[r:$(edge_type)]-(peer)
-            WHERE %(branch_filter)s
+            MATCH (rel)-[r%(dynamic_edge_type)s]-(peer)
+            WHERE %(edge_type_filter)s %(branch_filter)s
             RETURN r AS active_edge
             ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
@@ -177,8 +178,7 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
         CALL (edge_start, edge_end, active_edge) {
             WITH edge_start, edge_end, active_edge
             WHERE active_edge.branch <> $branch_name
-            CREATE (edge_start)-[new_edge:$(type(active_edge))]->(edge_end)
-            SET new_edge = $rel_prop, new_edge.hierarchy = active_edge.hierarchy
+            %(create_deleted_edge)s
         }
         // ----------------------------------------------------------
         // Edge created on this branch: close it in place
@@ -220,6 +220,15 @@ class NodeRelationshipRemoveMigrationQuery(RelationshipMigrationQuery):
             "stamp_rel": stamp_rel,
             "stamp_active_node": stamp_active_node,
             "stamp_peer": stamp_peer,
+            "dynamic_edge_type": db.dialect.relationship_type("edge_type"),
+            "edge_type_filter": db.dialect.relationship_type_filter(variable="r", expression="edge_type"),
+            "create_deleted_edge": db.dialect.create_typed_edge(
+                start="edge_start",
+                end="edge_end",
+                expression="type(active_edge)",
+                edge_types=list(GraphRelationshipRelationships.model_fields),
+                updates="SET new_edge = $rel_prop, new_edge.hierarchy = active_edge.hierarchy",
+            ),
         }
         self.add_to_query(query)
 

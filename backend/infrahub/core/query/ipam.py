@@ -206,8 +206,10 @@ def _build_allocated_values_in_windows_query(
             AND ns_part_of.status = "active"
             AND ns_part_of.from <= $windows_at
             AND (ns_part_of.to IS NULL OR ns_part_of.to > oldest_origin_at)
-            AND any(window IN branch_windows WHERE %(ns_part_of_visible)s
-                AND NOT EXISTS { MATCH (ns)-[r:IS_PART_OF]->(:Root) WHERE %(competitor_visible)s AND %(outranks_ns_part_of)s })
+        WITH ns, ns_part_of, branch_windows, oldest_origin_at, default_branch_name
+        WHERE any(window IN branch_windows WHERE %(ns_part_of_visible)s
+                AND none(r IN [(ns)-[candidate:IS_PART_OF]->(:Root) | candidate]
+                    WHERE %(competitor_visible)s AND %(outranks_ns_part_of)s))
         WITH DISTINCT ns, branch_windows, oldest_origin_at, default_branch_name
         OPTIONAL CALL (ns, branch_windows, oldest_origin_at, default_branch_name) {
             MATCH (ns)-[namespace_edge:IS_RELATED]-(ns_rel:Relationship)-[child_edge:IS_RELATED]-(child:%(node_label)s)-[attribute_edge:HAS_ATTRIBUTE]->(an:Attribute {name: "%(attribute_name)s"})-[value_edge:HAS_VALUE]->(av:%(value_label)s),
@@ -1313,10 +1315,12 @@ class IPPrefixReconcileQuery(Query):
         // ------------------
         MATCH (ip_namespace:Node:%(namespace_kind)s {uuid: $namespace_id})-[r:IS_PART_OF]->(root:Root)
         WHERE %(branch_filter)s
+        WITH ip_namespace, r
         ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
         LIMIT 1
-        WITH ip_namespace
+        WITH ip_namespace, r
         WHERE r.status = "active"
+        WITH ip_namespace
         """ % {"branch_filter": branch_filter, "namespace_kind": self.params["namespace_kind"]}
         self.add_to_query(namespace_query)
 
@@ -1328,6 +1332,7 @@ class IPPrefixReconcileQuery(Query):
             // ------------------
             OPTIONAL MATCH (ip_node:Node:%(ip_kind)s {uuid: $node_uuid})-[r:IS_PART_OF]->(:Root)
             WHERE %(branch_filter)s
+            WITH ip_namespace, ip_node, r
             ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             LIMIT 1
             WITH ip_namespace, ip_node
@@ -1350,6 +1355,7 @@ class IPPrefixReconcileQuery(Query):
             AND aipn.prefixlen = $prefixlen
             AND aipn.version = $ip_version
             AND all(r IN [r1, r2, r3] WHERE (%(branch_filter)s))
+            WITH ip_namespace, ip_node, r1, r2, r3
             ORDER BY r3.branch_level DESC, r3.from DESC, r3.status ASC,
                 r2.branch_level DESC, r2.from DESC, r2.status ASC,
                 r1.branch_level DESC, r1.from DESC, r1.status ASC
@@ -1364,6 +1370,7 @@ class IPPrefixReconcileQuery(Query):
             OPTIONAL MATCH (ip_namespace)-[r1:IS_RELATED]-(nsr:Relationship)-[r2:IS_RELATED]-(ip_node)
             WHERE nsr.name IN ["ip_namespace__ip_prefix", "ip_namespace__ip_address"]
             AND all(r IN [r1, r2] WHERE (%(branch_filter)s))
+            WITH ip_namespace, ip_node, r1, r2
             ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC,
                 r2.branch_level DESC, r2.from DESC, r2.status ASC
             LIMIT 1
@@ -1555,8 +1562,7 @@ class IPPrefixReconcileQuery(Query):
                  -(maybe_new_child:%(ip_prefix_kind)s|%(ip_address_kind)s)-[:HAS_ATTRIBUTE]
                  ->(a:Attribute)-[:HAS_VALUE]->(av:%(ip_prefix_attribute_kind)s|%(ip_address_attribute_kind)s)
             )
-            USING INDEX av:%(ip_prefix_attribute_kind)s(binary_address)
-            USING INDEX av:%(ip_address_attribute_kind)s(binary_address)
+            %(index_hints)s
             WHERE $is_prefix  // only prefix nodes can have children
             AND ns_rel.name IN ["ip_namespace__ip_prefix", "ip_namespace__ip_address"]
             AND a.name in ["prefix", "address"]
@@ -1632,7 +1638,7 @@ class IPPrefixReconcileQuery(Query):
                 has_more_specific_parent = FALSE, potential_parent IN ips |
                 CASE
                     WHEN has_more_specific_parent THEN has_more_specific_parent  // keep it True once set
-                    WHEN potential_parent IS NULL OR ips[ind][0] IS NULL THEN has_more_specific_parent
+                    WHEN potential_parent IS NULL OR potential_parent[1] IS NULL OR ips[ind][0] IS NULL OR ips[ind][1] IS NULL THEN has_more_specific_parent
                     WHEN potential_parent[0] = ips[ind][0] THEN has_more_specific_parent  // skip comparison to self
                     WHEN $ip_address_kind in labels(potential_parent[0]) THEN has_more_specific_parent  // address cannot be a parent
                     WHEN $ip_prefix_attribute_kind IN labels(ips[ind][1]) AND (potential_parent[1]).prefixlen >= (ips[ind][1]).prefixlen THEN has_more_specific_parent  // prefix with same or greater prefixlen for prefix cannot be parent
@@ -1657,6 +1663,11 @@ class IPPrefixReconcileQuery(Query):
             "branch_filter": branch_filter,
             "ip_prefix_attribute_kind": PREFIX_ATTRIBUTE_LABEL,
             "ip_address_attribute_kind": ADDRESS_ATTRIBUTE_LABEL,
+            "index_hints": (
+                db.dialect.index_hint(variable="av", label=PREFIX_ATTRIBUTE_LABEL, prop="binary_address")
+                + "\n"
+                + db.dialect.index_hint(variable="av", label=ADDRESS_ATTRIBUTE_LABEL, prop="binary_address")
+            ),
         }
         self.add_to_query(get_new_children_query)
         self.order_by = ["ip_node.uuid"]

@@ -432,6 +432,7 @@ class SchemaChangeDeleteByBranchQuery(Query):
         """
             % CYPHER_NAMES
         )
+        query = db.dialect.adapt_transactions(query, batch_size="$batch_size", in_transaction=db.is_transaction)
         self.add_to_query(query)
         self.return_labels = ["nbr_deleted"]
 

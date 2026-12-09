@@ -1,10 +1,15 @@
+import os
 from uuid import UUID
 
 import pytest
 
 from infrahub.core import registry
 from infrahub.core.branch import Branch
-from infrahub.core.initialization import first_time_initialization, get_root_node, reset_deployment_id
+from infrahub.core.initialization import (
+    first_time_initialization,
+    get_root_node,
+    reset_deployment_id,
+)
 from infrahub.core.preferences.repository import PreferenceRepository
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
 from infrahub.core.schema.definitions.deprecated import deprecated_models
@@ -14,6 +19,18 @@ from infrahub.database import InfrahubDatabase
 async def test_first_time_initialization(db: InfrahubDatabase, default_branch: Branch) -> None:
     await first_time_initialization(db=db)
     assert True
+
+
+@pytest.mark.skipif(os.getenv("INFRAHUB_DB_TYPE") != "memgraph", reason="Must use Memgraph to run this test")
+async def test_memgraph_configuration_preserves_storage_mode(db: InfrahubDatabase) -> None:
+    before = await db.execute_query(query="SHOW STORAGE INFO")
+    await db.dialect.configure(db=db)
+    after = await db.execute_query(query="SHOW STORAGE INFO")
+
+    before_mode = next(record["value"] for record in before if record["storage info"] == "global_storage_mode")
+    after_mode = next(record["value"] for record in after if record["storage info"] == "global_storage_mode")
+    assert before_mode == "IN_MEMORY_TRANSACTIONAL"
+    assert after_mode == before_mode
 
 
 async def test_first_time_initialization_does_not_seed_preferences(

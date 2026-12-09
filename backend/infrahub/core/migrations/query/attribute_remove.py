@@ -142,12 +142,12 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
         CALL (peer_node, rb, active_attr, created_by_this_load) {
             WITH peer_node, rb, active_attr, created_by_this_load
             WHERE NOT created_by_this_load AND startNode(rb) = peer_node
-            CREATE (active_attr)<-[:$(type(rb)) $rel_props ]-(peer_node)
+            %(create_inbound_edge)s
         }
         CALL (peer_node, rb, active_attr, created_by_this_load) {
             WITH peer_node, rb, active_attr, created_by_this_load
             WHERE NOT created_by_this_load AND endNode(rb) = peer_node
-            CREATE (active_attr)-[:$(type(rb)) $rel_props ]->(peer_node)
+            %(create_outbound_edge)s
         }
         FOREACH (i in CASE WHEN rb.branch = $branch_name THEN [1] ELSE [] END |
             SET rb.to = $at, rb.to_user_id = $user_id
@@ -174,5 +174,19 @@ class AttributeRemoveQuery(MigrationSelectionQuery):
             "close_unretained_agnostic_fields": CLOSE_UNRETAINED_AGNOSTIC_FIELDS,
             "stamp_attr": stamp_attr,
             "stamp_node": stamp_node,
+            "create_inbound_edge": db.dialect.create_typed_edge(
+                start="peer_node",
+                end="active_attr",
+                expression="type(rb)",
+                edge_types=list(GraphAttributeRelationships.model_fields),
+                updates="SET new_edge = $rel_props",
+            ),
+            "create_outbound_edge": db.dialect.create_typed_edge(
+                start="active_attr",
+                end="peer_node",
+                expression="type(rb)",
+                edge_types=list(GraphAttributeRelationships.model_fields),
+                updates="SET new_edge = $rel_props",
+            ),
         }
         self.add_to_query(query)

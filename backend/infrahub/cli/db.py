@@ -36,7 +36,6 @@ from infrahub.core.diff.repository.deserializer import EnrichedDiffDeserializer
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.diff.unfrozen_deleter import UnfrozenDiffDeleter, UnfrozenDiffDeletionPlanner
 from infrahub.core.graph import GRAPH_VERSION
-from infrahub.core.graph.constraints import ConstraintManagerBase, ConstraintManagerMemgraph, ConstraintManagerNeo4j
 from infrahub.core.graph.index import node_indexes, rel_indexes
 from infrahub.core.graph.schema import (
     GRAPH_SCHEMA,
@@ -69,9 +68,6 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.core.utils import count_nodes, delete_all_nodes
 from infrahub.core.validators.models.validate_migration import SchemaValidateMigrationData
 from infrahub.core.validators.tasks import schema_validate_migrations
-from infrahub.database import DatabaseType
-from infrahub.database.memgraph import IndexManagerMemgraph
-from infrahub.database.neo4j import IndexManagerNeo4j
 from infrahub.dependencies.registry import build_component_registry
 from infrahub.exceptions import ValidationError
 from infrahub.lock import initialize_lock
@@ -105,7 +101,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.candidate import SchemaCandidate, SchemaCandidateBuilder
     from infrahub.database import InfrahubDatabase
-    from infrahub.database.index import IndexManagerBase
 
 
 app = AsyncTyper()
@@ -734,14 +729,7 @@ async def constraint(
     context: CliContext = ctx.obj
     dbdriver = await context.init_db(retry=1)
 
-    manager: ConstraintManagerBase | None = None
-    if dbdriver.db_type == DatabaseType.NEO4J:
-        manager = ConstraintManagerNeo4j.from_graph_schema(db=dbdriver, schema=GRAPH_SCHEMA)
-    elif dbdriver.db_type == DatabaseType.MEMGRAPH:
-        manager = ConstraintManagerMemgraph.from_graph_schema(db=dbdriver, schema=GRAPH_SCHEMA)
-    else:
-        print(f"Database type not supported : {dbdriver.db_type}")
-        raise typer.Exit(1)
+    manager = dbdriver.dialect.constraint_manager(db=dbdriver, schema=GRAPH_SCHEMA)
 
     if action == ConstraintAction.ADD:
         await manager.add()
@@ -777,9 +765,7 @@ async def index(
 
     context: CliContext = ctx.obj
     dbdriver = await context.init_db(retry=1)
-    if dbdriver.db_type is DatabaseType.MEMGRAPH:
-        index_manager: IndexManagerBase = IndexManagerMemgraph(db=dbdriver)
-    index_manager = IndexManagerNeo4j(db=dbdriver)
+    index_manager = dbdriver.dialect.index_manager(db=dbdriver)
 
     index_manager.init(nodes=node_indexes, rels=rel_indexes)
 

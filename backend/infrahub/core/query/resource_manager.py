@@ -468,6 +468,7 @@ class NumberPoolGetReserved(Query):
             MATCH (pool)-[r:IS_RESERVED]->(attr)
             WHERE ($identifier IS NULL OR r.identifier = $identifier)
             AND r.from <= $at AND (r.to IS NULL OR r.to > $at)
+            WITH r
             ORDER BY r.from DESC, r.status ASC
             RETURN r.status = "active" AS is_active, r.identifier AS identifier
             LIMIT 1
@@ -477,6 +478,7 @@ class NumberPoolGetReserved(Query):
         CALL (attr) {
             MATCH (attr)-[r:HAS_VALUE]->(av)
             WHERE %(branch_filter)s
+            WITH r, av
             ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
             RETURN av.value AS value, r.status = "active" AS is_active
             LIMIT 1
