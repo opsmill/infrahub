@@ -167,7 +167,7 @@ async def test_graph_merge_leaves_out_the_kinds_that_store_the_schema(equivalenc
 async def test_refusal_of_the_schema_changes_is_raised_as_it_is_before_the_data_diff_is_validated(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
-    refusal = MergeSchemaChangesRefusedError(steps=[], refusals=["The branch changed a renamed field."], validations={})
+    refusal = MergeSchemaChangesRefusedError("The branch changed a renamed field.")
     harness = build_harness(equivalence_base_schema, gate_error=refusal)
 
     with pytest.raises(MergeSchemaChangesRefusedError, match=r"^The branch changed a renamed field\.$") as exc_info:

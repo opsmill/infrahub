@@ -3,9 +3,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from neo4j.exceptions import Neo4jError
+
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeValidationResult
-from infrahub.exceptions import MergeSchemaChangesRefusedError
+from infrahub.exceptions import (
+    DatabaseError,
+    MergeSchemaChangesRefusedError,
+    QueryError,
+    QueryTimeoutError,
+    describe_schema_change,
+)
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -21,6 +30,45 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
+
+log = get_logger()
+
+MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
+
+
+def build_refusal_text(
+    *,
+    steps: Sequence[PlannedStep],
+    refusals: Sequence[str],
+    validations: Mapping[str, Sequence[ValidationOutcome]],
+) -> str:
+    """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
+
+    Each line names its schema change. A validation is described by what the schema change did, the total of
+    failing nodes and the causes, and a last line tells the user to fix the nodes. The text holds no value of a
+    node and no error of a validation.
+
+    Args:
+        steps: The planned steps in their order; a step is listed when it holds a refusal.
+        refusals: The refusals that belong to no step.
+        validations: The outcomes of the validations of each schema change, by the ID of the schema change.
+
+    """
+    lines = [f"Schema change {_describe_step(step=step)}: {step.refusal}" for step in steps if step.refusal is not None]
+    lines.extend(refusals)
+    validation_lines = [
+        f"Schema change {_describe_step(step=step)}: {outcome.describe(operations=step.schema_change.operations)}"
+        for step in steps
+        for outcome in validations.get(step.schema_change.schema_change_id, ())
+        if outcome.error is not None or outcome.failing_nodes_total > 0
+    ]
+    if validation_lines:
+        lines.extend([*validation_lines, MERGE_REFUSED_BY_VALIDATIONS_ADVICE])
+    return "\n".join(lines)
+
+
+def _describe_step(step: PlannedStep) -> str:
+    return describe_schema_change(summary=step.schema_change.summary, version=step.schema_change.version)
 
 
 @dataclass(frozen=True)
@@ -141,15 +189,26 @@ class MergeSchemaGate:
         """Store the application of the merge as refused, then raise the refusal.
 
         Raises:
-            MergeSchemaChangesRefusedError: Always, with the text that the application stores as its error.
+            MergeSchemaChangesRefusedError: Always, with the text that the application stores as its error; a
+                database error while storing the application is logged and does not replace it.
 
         """
-        refusal = MergeSchemaChangesRefusedError(steps=steps, refusals=refusals, validations=validations)
-        application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
-        await self.records.close_merge_application(
-            application_id=application.application_id,
-            status=SchemaChangeApplicationStatus.REFUSED,
-            error=refusal.message,
-            user_id=user_id,
+        refusal = MergeSchemaChangesRefusedError(
+            build_refusal_text(steps=steps, refusals=refusals, validations=validations)
         )
+        try:
+            application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
+            await self.records.close_merge_application(
+                application_id=application.application_id,
+                status=SchemaChangeApplicationStatus.REFUSED,
+                error=refusal.message,
+                user_id=user_id,
+            )
+        # The user can only act on the refusal, so a failure to store the record of it must not replace it.
+        except (DatabaseError, QueryTimeoutError, QueryError, Neo4jError):
+            log.exception(
+                "merge.schema_gate.refusal_not_stored",
+                source_branch=self.source_branch.name,
+                destination_branch=self.destination_branch.name,
+            )
         raise refusal

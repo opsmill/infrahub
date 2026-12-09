@@ -5,13 +5,12 @@ from typing import TYPE_CHECKING, Any
 from infrahub.log import suppress_traceback_in_logs
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
     from pathlib import Path
 
     from infrahub.core.diff.model.diff import SchemaConflict
     from infrahub.core.path import SchemaPath
     from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
-    from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.timestamp import Timestamp
     from infrahub.core.validators.model import SchemaViolation
@@ -830,60 +829,22 @@ def _with_full_stop(text: str) -> str:
     return text if text.endswith(".") else f"{text}."
 
 
-def _describe_schema_change(summary: str, version: int | None) -> str:
+def describe_schema_change(summary: str, version: int | None) -> str:
     if version is None:
         return f"'{summary}'"
     return f"'{summary}' (version {version})"
 
 
-MERGE_REFUSED_BY_VALIDATIONS_ADVICE = "Fix the nodes that fail these validations, and merge again."
 GRAPH_MERGE_FAILED_REASON = "the merge of the branch's data failed, and the task log of the merge holds its error"
 
 
 @suppress_traceback_in_logs
 class MergeSchemaChangesRefusedError(MergeRefusedError):
-    """Raised when the schema changes of a branch refuse its merge before any write to the default branch."""
+    """Raised when the schema changes of a branch refuse its merge before any write to the default branch.
 
-    def __init__(
-        self,
-        steps: Sequence[PlannedStep],
-        refusals: Sequence[str],
-        validations: Mapping[str, Sequence[ValidationOutcome]],
-    ) -> None:
-        """Build the refusal text, one line for each refused step, each other refusal and each validation that did not pass.
-
-        Each line names its schema change. A validation is described by what the schema change did, the total of
-        failing nodes and the causes, and a last line tells the user to fix the nodes. The text holds no value of a
-        node and no error of a validation.
-
-        Args:
-            steps: The planned steps in their order; a step is listed when it holds a refusal.
-            refusals: The refusals that belong to no step.
-            validations: The outcomes of the validations of each schema change, by the ID of the schema change.
-
-        Raises:
-            ValueError: When no step is refused, no other refusal is given and every validation passed.
-
-        """
-        lines = [
-            f"Schema change {self._describe_step(step=step)}: {step.refusal}"
-            for step in steps
-            if step.refusal is not None
-        ]
-        lines.extend(refusals)
-        validation_lines = [
-            f"Schema change {self._describe_step(step=step)}: "
-            f"{outcome.describe(operations=step.schema_change.operations)}"
-            for step in steps
-            for outcome in validations.get(step.schema_change.schema_change_id, ())
-            if outcome.error is not None or outcome.failing_nodes_total > 0
-        ]
-        if validation_lines:
-            lines.extend([*validation_lines, MERGE_REFUSED_BY_VALIDATIONS_ADVICE])
-        super().__init__("\n".join(lines))
-
-    def _describe_step(self, step: PlannedStep) -> str:
-        return _describe_schema_change(summary=step.schema_change.summary, version=step.schema_change.version)
+    Its message lists each refusal and each validation that did not pass; it holds no value of a node and no error
+    of a validation.
+    """
 
 
 class MergeSchemaStepFailedError(Error):
@@ -921,7 +882,7 @@ class MergeSchemaStepFailedError(Error):
         if schema_change_summary is None:
             self.message = f"{failed_part} failed"
         else:
-            schema_change = _describe_schema_change(summary=schema_change_summary, version=version)
+            schema_change = describe_schema_change(summary=schema_change_summary, version=version)
             self.message = f"the schema change {schema_change} failed in {failed_part}"
             if schema_path is not None:
                 self.message += f" on {schema_path.get_path()}"

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 from uuid import uuid4
 
-from infrahub.core.constants import SYSTEM_USER_ID
+from infrahub.core.constants import SYSTEM_USER_ID, SchemaPathType
 from infrahub.core.diff.coordinator import DiffCoordinator
 from infrahub.core.diff.diff_locker import DiffLocker
 from infrahub.core.diff.merger.merger import DiffMerger
@@ -16,8 +16,16 @@ from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.schema_gate import MergeSchemaGate
 from infrahub.core.merge.schema_plan_builder import MergeSchemaPlan, MergeSchemaSource, StoredSchemaChangeReader
 from infrahub.core.merge.schema_step_applier import SchemaVertexMetadataStore
+from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.enums import (
+    SchemaChangeSource,
+    SchemaChangeStepDirection,
+    SchemaChangeValidationResult,
+)
 from infrahub.core.schema_change.protocols import MergeSchemaPlanSource
 from infrahub.core.schema_change.replay.conflict_resolutions import SchemaConflictResolutions
+from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
+from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.schema_change.version_resolver import AppliedVersionReader
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
@@ -38,11 +46,10 @@ if TYPE_CHECKING:
     from infrahub.core.diff.model.path import NodeDiffFieldSummary
     from infrahub.core.merge.constraints import MergeConstraintValidationResult
     from infrahub.core.merge.schema_gate import MergeSchemaGateResult
-    from infrahub.core.models import SchemaUpdateConstraintInfo
+    from infrahub.core.models import SchemaItemCause, SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
-    from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
     from infrahub.core.schema_change.repository import (
         AppliedSchemaChangeRange,
         AppliedSchemaChanges,
@@ -63,6 +70,21 @@ READ_HIGHEST_VERSION = "read_highest_version"
 BUILD_PLAN = "build_plan"
 CHECK_DATA_CONFLICTS = "check_data_conflicts"
 READ_VALIDATION_OUTCOMES = "read_validation_outcomes"
+NODE_VALUE = "SN-48213"
+DATABASE_MESSAGE = "Neo.ClientError.Statement.SyntaxError at bolt://database:7687"
+SERIAL_OPTIONAL_PATH = SchemaPath(
+    path_type=SchemaPathType.ATTRIBUTE, schema_kind="InfraDevice", field_name="serial", property_name="optional"
+)
+SERIAL_UNIQUE_PATH = SchemaPath(
+    path_type=SchemaPathType.ATTRIBUTE, schema_kind="InfraDevice", field_name="serial", property_name="unique"
+)
+DEVICE_UNIQUENESS_PATH = SchemaPath(
+    path_type=SchemaPathType.NODE,
+    schema_kind="InfraDevice",
+    field_name="uniqueness_constraints",
+    property_name="uniqueness_constraints",
+)
+ASSET_TAG_PATH = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="InfraDevice", field_name="asset_tag")
 
 
 class ConcurrencyRecordingMigrationValidator(RecordingMigrationValidator):
@@ -420,3 +442,73 @@ class LockObservingCache(MemoryCache):
         if key == self.observed_key:
             self.locks_held_at_each_write.append(self.timeline.currently_held())
         return await super().set(key=key, value=value, expires=expires, not_exists=not_exists)
+
+
+def failed_outcome(
+    *, constraint_name: str, path: SchemaPath, total: int, causes: tuple[SchemaItemCause, ...] = ()
+) -> ValidationOutcome:
+    return ValidationOutcome(
+        constraint_name=constraint_name,
+        schema_path=path,
+        result=SchemaChangeValidationResult.FAILED,
+        error=None,
+        failing_nodes_total=total,
+        failing_node_ids=tuple(f"node-{index}" for index in range(total)),
+        failing_node_details=tuple(f"serial='{NODE_VALUE}'" for _ in range(total)),
+        causes=causes,
+    )
+
+
+def errored_outcome(*, constraint_name: str, path: SchemaPath) -> ValidationOutcome:
+    return ValidationOutcome(
+        constraint_name=constraint_name,
+        schema_path=path,
+        result=SchemaChangeValidationResult.ERROR,
+        error=DATABASE_MESSAGE,
+        failing_nodes_total=0,
+        failing_node_ids=(),
+        failing_node_details=(),
+        causes=(),
+    )
+
+
+def passed_outcome(*, constraint_name: str, path: SchemaPath) -> ValidationOutcome:
+    return ValidationOutcome(
+        constraint_name=constraint_name,
+        schema_path=path,
+        result=SchemaChangeValidationResult.PASSED,
+        error=None,
+        failing_nodes_total=0,
+        failing_node_ids=(),
+        failing_node_details=(),
+        causes=(),
+    )
+
+
+def planned_step(
+    *,
+    schema_change_id: str,
+    version: int,
+    summary: str,
+    refusal: str | None = None,
+    operations: tuple[SchemaOperation, ...] = (),
+) -> PlannedStep:
+    return PlannedStep(
+        direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
+        schema_change=StoredSchemaChange(
+            schema_change_id=schema_change_id,
+            version=version,
+            summary=summary,
+            source=SchemaChangeSource.USER,
+            operations=operations,
+        ),
+        operations=(),
+        operation_positions=(),
+        left_out=(),
+        origin_schema=None,
+        candidate=None,
+        replaced_constraints=frozenset(),
+        refusal=refusal,
+        checked=True,
+        saves_schema=True,
+    )

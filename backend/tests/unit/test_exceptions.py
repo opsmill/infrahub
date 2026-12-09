@@ -112,9 +112,7 @@ ERROR_PICKLE_CASES = [
     ),
     ErrorPickleCase(
         name="merge_refused_by_schema_changes",
-        error=MergeSchemaChangesRefusedError(
-            steps=[], refusals=["The default branch renamed the attribute 'model' of TestCar."], validations={}
-        ),
+        error=MergeSchemaChangesRefusedError("The default branch renamed the attribute 'model' of TestCar."),
     ),
     ErrorPickleCase(
         name="merge_failed_with_a_reason",
@@ -444,9 +442,7 @@ MERGE_REFUSAL_CASES = [
     ),
     MergeRefusalCase(
         name="refused_by_schema_changes",
-        build=lambda: MergeSchemaChangesRefusedError(
-            steps=[], refusals=["The default branch renamed the attribute 'model' of TestCar."], validations={}
-        ),
+        build=lambda: MergeSchemaChangesRefusedError("The default branch renamed the attribute 'model' of TestCar."),
     ),
     MergeRefusalCase(
         name="repository_import_failed",

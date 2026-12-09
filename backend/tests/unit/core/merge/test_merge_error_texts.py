@@ -1,123 +1,32 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import pytest
 
-from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.merge.orchestrator import build_merge_failed_error
-from infrahub.core.models import SchemaItemCause
-from infrahub.core.path import SchemaPath
-from infrahub.core.schema_change.enums import (
-    SchemaChangeSource,
-    SchemaChangeStepDirection,
-    SchemaChangeValidationResult,
-)
-from infrahub.core.schema_change.replay.planner import PlannedStep, StoredSchemaChange
-from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import (
     GRAPH_MERGE_FAILED_REASON,
     MergeFailedError,
     MergeFinalCheckFailedError,
     MergeRefusedError,
-    MergeSchemaChangesRefusedError,
     MergeSchemaStepFailedError,
 )
-from tests.unit.core.schema_change.replay.helpers import ATTRIBUTES, add_element, set_element_property
-
-if TYPE_CHECKING:
-    from infrahub.core.schema_change.operations import SchemaOperation
+from tests.unit.core.merge.helpers import (
+    ASSET_TAG_PATH,
+    DATABASE_MESSAGE,
+    DEVICE_UNIQUENESS_PATH,
+    NODE_VALUE,
+    SERIAL_OPTIONAL_PATH,
+    SERIAL_UNIQUE_PATH,
+    errored_outcome,
+    failed_outcome,
+)
 
 BRANCH_NAME = "branch-1"
-NODE_VALUE = "SN-48213"
-DATABASE_MESSAGE = "Neo.ClientError.Statement.SyntaxError at bolt://database:7687"
-SERIAL_OPTIONAL_PATH = SchemaPath(
-    path_type=SchemaPathType.ATTRIBUTE, schema_kind="InfraDevice", field_name="serial", property_name="optional"
-)
-SERIAL_UNIQUE_PATH = SchemaPath(
-    path_type=SchemaPathType.ATTRIBUTE, schema_kind="InfraDevice", field_name="serial", property_name="unique"
-)
-DEVICE_UNIQUENESS_PATH = SchemaPath(
-    path_type=SchemaPathType.NODE,
-    schema_kind="InfraDevice",
-    field_name="uniqueness_constraints",
-    property_name="uniqueness_constraints",
-)
-ASSET_TAG_PATH = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="InfraDevice", field_name="asset_tag")
 FIRST_STEP_AT = Timestamp("2026-12-07T10:00:00.000001Z")
 SECOND_STEP_AT = Timestamp("2026-12-07T10:00:00.000002Z")
-
-
-def failed_outcome(
-    *, constraint_name: str, path: SchemaPath, total: int, causes: tuple[SchemaItemCause, ...] = ()
-) -> ValidationOutcome:
-    return ValidationOutcome(
-        constraint_name=constraint_name,
-        schema_path=path,
-        result=SchemaChangeValidationResult.FAILED,
-        error=None,
-        failing_nodes_total=total,
-        failing_node_ids=tuple(f"node-{index}" for index in range(total)),
-        failing_node_details=tuple(f"serial='{NODE_VALUE}'" for _ in range(total)),
-        causes=causes,
-    )
-
-
-def errored_outcome(*, constraint_name: str, path: SchemaPath) -> ValidationOutcome:
-    return ValidationOutcome(
-        constraint_name=constraint_name,
-        schema_path=path,
-        result=SchemaChangeValidationResult.ERROR,
-        error=DATABASE_MESSAGE,
-        failing_nodes_total=0,
-        failing_node_ids=(),
-        failing_node_details=(),
-        causes=(),
-    )
-
-
-def passed_outcome(*, constraint_name: str, path: SchemaPath) -> ValidationOutcome:
-    return ValidationOutcome(
-        constraint_name=constraint_name,
-        schema_path=path,
-        result=SchemaChangeValidationResult.PASSED,
-        error=None,
-        failing_nodes_total=0,
-        failing_node_ids=(),
-        failing_node_details=(),
-        causes=(),
-    )
-
-
-def planned_step(
-    *,
-    schema_change_id: str,
-    version: int,
-    summary: str,
-    refusal: str | None = None,
-    operations: tuple[SchemaOperation, ...] = (),
-) -> PlannedStep:
-    return PlannedStep(
-        direction=SchemaChangeStepDirection.BRANCH_ON_DEFAULT,
-        schema_change=StoredSchemaChange(
-            schema_change_id=schema_change_id,
-            version=version,
-            summary=summary,
-            source=SchemaChangeSource.USER,
-            operations=operations,
-        ),
-        operations=(),
-        operation_positions=(),
-        left_out=(),
-        origin_schema=None,
-        candidate=None,
-        replaced_constraints=frozenset(),
-        refusal=refusal,
-        checked=True,
-        saves_schema=True,
-    )
 
 
 def raised_from(error: Exception, cause: Exception) -> Exception:
@@ -360,121 +269,3 @@ def test_any_other_failure_gives_no_reason(cause: Exception) -> None:
         "Failed to merge branch 'branch-1'. The merge was rolled back and the default branch is unchanged. Fix the "
         "cause and merge again."
     )
-
-
-def test_a_refusal_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_whole() -> None:
-    error = MergeSchemaChangesRefusedError(
-        steps=[
-            planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update"),
-            planned_step(
-                schema_change_id="schema-change-2",
-                version=5,
-                summary="infradevice_asset_tag_add",
-                refusal=(
-                    "Both branches added the attribute 'asset_tag' of 'InfraDevice'. Remove it on the branch, or "
-                    "rename it on the branch."
-                ),
-            ),
-            planned_step(
-                schema_change_id="schema-change-3",
-                version=6,
-                summary="infradevice_rack_remove",
-                refusal=(
-                    "The default branch removed the attribute 'rack' of 'InfraDevice', which the branch changed. "
-                    "Remove it on the branch as well."
-                ),
-            ),
-        ],
-        refusals=["The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."],
-        validations={},
-    )
-
-    assert error.message == (
-        "Schema change 'infradevice_asset_tag_add' (version 5): Both branches added the attribute 'asset_tag' of "
-        "'InfraDevice'. Remove it on the branch, or rename it on the branch.\n"
-        "Schema change 'infradevice_rack_remove' (version 6): The default branch removed the attribute 'rack' of "
-        "'InfraDevice', which the branch changed. Remove it on the branch as well.\n"
-        "The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."
-    )
-    assert isinstance(error, MergeRefusedError)
-
-
-def test_a_refusal_describes_each_validation_that_did_not_pass_then_tells_the_user_to_fix_the_nodes() -> None:
-    error = MergeSchemaChangesRefusedError(
-        steps=[
-            planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update"),
-            planned_step(schema_change_id="schema-change-2", version=5, summary="infradevice_asset_tag_add"),
-            planned_step(schema_change_id="schema-change-3", version=6, summary="infradevice_rack_remove"),
-        ],
-        refusals=[],
-        validations={
-            "schema-change-3": [
-                errored_outcome(constraint_name="node.uniqueness_constraints.update", path=DEVICE_UNIQUENESS_PATH)
-            ],
-            "schema-change-1": [
-                passed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH),
-                failed_outcome(constraint_name="attribute.optional.update", path=SERIAL_OPTIONAL_PATH, total=12),
-            ],
-            "schema-change-2": [passed_outcome(constraint_name="attribute.unique.update", path=ASSET_TAG_PATH)],
-        },
-    )
-
-    assert error.message == (
-        "Schema change 'infradevice_serial_update' (version 4): The validation attribute.optional.update of the "
-        "attribute 'serial' of 'InfraDevice' failed for 12 nodes.\n"
-        "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
-        "the kind 'InfraDevice' could not run.\n"
-        "Fix the nodes that fail these validations, and merge again."
-    )
-
-
-def test_a_refusal_names_the_causes_of_a_validation_by_the_operations_of_its_schema_change() -> None:
-    error = MergeSchemaChangesRefusedError(
-        steps=[
-            planned_step(
-                schema_change_id="schema-change-1",
-                version=4,
-                summary="infradevice_serial_update_and_1_more",
-                operations=(
-                    add_element(
-                        kind="InfraDevice",
-                        section=ATTRIBUTES,
-                        definition={"name": "asset_tag", "kind": "Text", "optional": True},
-                    ),
-                    set_element_property(
-                        kind="InfraDevice", section=ATTRIBUTES, name="serial", property_name="optional", value=False
-                    ),
-                ),
-            )
-        ],
-        refusals=[],
-        validations={
-            "schema-change-1": [
-                failed_outcome(
-                    constraint_name="attribute.optional.update",
-                    path=SERIAL_OPTIONAL_PATH,
-                    total=1,
-                    causes=(SchemaItemCause(operation_position=1, cause=SchemaOperationCause.STATED),),
-                )
-            ]
-        },
-    )
-
-    assert error.message == (
-        "Schema change 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
-        "of the attribute 'serial' of 'InfraDevice' failed for 1 node. Cause: the change of 'optional' on the "
-        "attribute 'serial' of 'InfraDevice'.\n"
-        "Fix the nodes that fail these validations, and merge again."
-    )
-    assert NODE_VALUE not in error.message
-
-
-def test_a_refusal_with_nothing_to_list_cannot_be_built() -> None:
-    with pytest.raises(ValueError, match=r"^Could not build validation error message$"):
-        MergeSchemaChangesRefusedError(
-            steps=[planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update")],
-            refusals=[],
-            validations={
-                "schema-change-1": [passed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH)]
-            },
-        )

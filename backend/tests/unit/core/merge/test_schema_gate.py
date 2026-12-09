@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from infrahub.core.branch import Branch
-from infrahub.core.constants import SchemaPathType
+from infrahub.core.constants import SchemaOperationCause, SchemaPathType
 from infrahub.core.diff.model.path import NodeDiffFieldSummary
-from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult
+from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult, build_refusal_text
+from infrahub.core.models import SchemaItemCause
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeValidationResult
 from infrahub.core.schema_change.factory import build_planned_kind_renames
@@ -19,7 +20,7 @@ from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFie
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import RenamedKindNodeChangeDetector
 from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
 from infrahub.core.timestamp import Timestamp
-from infrahub.exceptions import MergeConflictsUnresolvedError, MergeSchemaChangesRefusedError
+from infrahub.exceptions import DatabaseError, MergeConflictsUnresolvedError, MergeSchemaChangesRefusedError
 from tests.helpers.merge_application_doubles import (
     APPLICATION_ID,
     CLOSE_MERGE_APPLICATION,
@@ -31,20 +32,30 @@ from tests.unit.core.schema_change.replay.helpers import (
     ATTRIBUTES,
     FakeBranchDiffReader,
     FakeRenamedKindNodeChangeReader,
+    add_element,
     rename_element,
     rename_kind,
     set_element_property,
 )
 
 from .helpers import (
+    ASSET_TAG_PATH,
     BUILD_PLAN,
     CHECK_DATA_CONFLICTS,
+    DEVICE_UNIQUENESS_PATH,
+    NODE_VALUE,
     READ_VALIDATION_OUTCOMES,
+    SERIAL_OPTIONAL_PATH,
+    SERIAL_UNIQUE_PATH,
     BeforeMergeCheckRequest,
     FixedBeforeMergeCheck,
     FixedMergeSchemaPlanSource,
     RecordingDataConflictGate,
     build_merge_plan,
+    errored_outcome,
+    failed_outcome,
+    passed_outcome,
+    planned_step,
     planned_steps,
 )
 
@@ -448,3 +459,145 @@ async def test_refusal_logs_no_traceback(
 
     assert len(harness.store.calls_of(CLOSE_MERGE_APPLICATION)) == 1
     assert [record.getMessage() for record in caplog.records if record.exc_info] == []
+
+
+def test_refusal_text_lists_each_refused_step_then_each_refusal_of_the_merge_as_a_whole() -> None:
+    text = build_refusal_text(
+        steps=[
+            planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update"),
+            planned_step(
+                schema_change_id="schema-change-2",
+                version=5,
+                summary="infradevice_asset_tag_add",
+                refusal=(
+                    "Both branches added the attribute 'asset_tag' of 'InfraDevice'. Remove it on the branch, or "
+                    "rename it on the branch."
+                ),
+            ),
+            planned_step(
+                schema_change_id="schema-change-3",
+                version=6,
+                summary="infradevice_rack_remove",
+                refusal=(
+                    "The default branch removed the attribute 'rack' of 'InfraDevice', which the branch changed. "
+                    "Remove it on the branch as well."
+                ),
+            ),
+        ],
+        refusals=["The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."],
+        validations={},
+    )
+
+    assert text == (
+        "Schema change 'infradevice_asset_tag_add' (version 5): Both branches added the attribute 'asset_tag' of "
+        "'InfraDevice'. Remove it on the branch, or rename it on the branch.\n"
+        "Schema change 'infradevice_rack_remove' (version 6): The default branch removed the attribute 'rack' of "
+        "'InfraDevice', which the branch changed. Remove it on the branch as well.\n"
+        "The default branch renamed the attribute 'model' of 'InfraDevice', whose value the branch changed."
+    )
+
+
+def test_refusal_text_describes_each_validation_that_did_not_pass_then_tells_the_user_to_fix_the_nodes() -> None:
+    text = build_refusal_text(
+        steps=[
+            planned_step(schema_change_id="schema-change-1", version=4, summary="infradevice_serial_update"),
+            planned_step(schema_change_id="schema-change-2", version=5, summary="infradevice_asset_tag_add"),
+            planned_step(schema_change_id="schema-change-3", version=6, summary="infradevice_rack_remove"),
+        ],
+        refusals=[],
+        validations={
+            "schema-change-3": [
+                errored_outcome(constraint_name="node.uniqueness_constraints.update", path=DEVICE_UNIQUENESS_PATH)
+            ],
+            "schema-change-1": [
+                passed_outcome(constraint_name="attribute.unique.update", path=SERIAL_UNIQUE_PATH),
+                failed_outcome(constraint_name="attribute.optional.update", path=SERIAL_OPTIONAL_PATH, total=12),
+            ],
+            "schema-change-2": [passed_outcome(constraint_name="attribute.unique.update", path=ASSET_TAG_PATH)],
+        },
+    )
+
+    assert text == (
+        "Schema change 'infradevice_serial_update' (version 4): The validation attribute.optional.update of the "
+        "attribute 'serial' of 'InfraDevice' failed for 12 nodes.\n"
+        "Schema change 'infradevice_rack_remove' (version 6): The validation node.uniqueness_constraints.update of "
+        "the kind 'InfraDevice' could not run.\n"
+        "Fix the nodes that fail these validations, and merge again."
+    )
+
+
+def test_refusal_text_names_the_causes_of_a_validation_by_the_operations_of_its_schema_change() -> None:
+    text = build_refusal_text(
+        steps=[
+            planned_step(
+                schema_change_id="schema-change-1",
+                version=4,
+                summary="infradevice_serial_update_and_1_more",
+                operations=(
+                    add_element(
+                        kind="InfraDevice",
+                        section=ATTRIBUTES,
+                        definition={"name": "asset_tag", "kind": "Text", "optional": True},
+                    ),
+                    set_element_property(
+                        kind="InfraDevice", section=ATTRIBUTES, name="serial", property_name="optional", value=False
+                    ),
+                ),
+            )
+        ],
+        refusals=[],
+        validations={
+            "schema-change-1": [
+                failed_outcome(
+                    constraint_name="attribute.optional.update",
+                    path=SERIAL_OPTIONAL_PATH,
+                    total=1,
+                    causes=(SchemaItemCause(operation_position=1, cause=SchemaOperationCause.STATED),),
+                )
+            ]
+        },
+    )
+
+    assert text == (
+        "Schema change 'infradevice_serial_update_and_1_more' (version 4): The validation attribute.optional.update "
+        "of the attribute 'serial' of 'InfraDevice' failed for 1 node. Cause: the change of 'optional' on the "
+        "attribute 'serial' of 'InfraDevice'.\n"
+        "Fix the nodes that fail these validations, and merge again."
+    )
+    assert NODE_VALUE not in text
+
+
+async def test_check_stores_nothing_when_a_validation_did_not_pass_and_names_neither_a_node_nor_an_error(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_merge_plan(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[LABEL_HEIGHT]],
+        branch_changes=[[MAKE_PART_NUMBER_UNIQUE]],
+    )
+    nothing_to_list = replace(PART_NUMBER_HAS_DUPLICATES, failing_nodes_total=0, failing_node_ids=())
+    harness = build_harness(plan, outcomes={BRANCH_SCHEMA_CHANGE_ID: [nothing_to_list]})
+
+    with pytest.raises(ValueError, match=r"^Could not build validation error message$"):
+        await harness.check()
+
+    assert writes_after_the_deletion(harness) == []
+
+
+async def test_check_raises_the_refusal_and_logs_the_error_when_the_write_of_the_refused_application_fails(
+    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture
+) -> None:
+    harness = refused_by_a_validation(equivalence_base_schema)
+    harness.store.close_error = DatabaseError(message="Unable to connect to the database")
+
+    with caplog.at_level(logging.DEBUG), pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+        await harness.check()
+
+    assert exc_info.value.message == FAILED_VALIDATION_REFUSAL
+    logged = [
+        record.getMessage()
+        for record in caplog.records
+        if "merge.schema_gate.refusal_not_stored" in record.getMessage()
+    ]
+    assert len(logged) == 1
+    assert "'exc_info': True" in logged[0]
