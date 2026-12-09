@@ -6,27 +6,27 @@ import EnterpriseBadge from "../../../../src/components/EnterpriseBadge";
 
 # Container image variants <EnterpriseBadge />
 
-Infrahub Enterprise is published as two container images built from the same application source:
+Infrahub Enterprise has two container images:
 
 - The **default image**, built on Debian.
 - The **hardened image**, built on [Wolfi](https://github.com/wolfi-dev), a minimal Linux distribution designed for containers.
 
-Both images run the same Infrahub version and contain the same Infrahub Python dependencies. They differ in the operating system underneath: the OS packages they install, the package manager you use to extend them, and the number of OS vulnerabilities a scanner reports for them.
+Both images run the same Infrahub version with the same Python dependencies. Only the operating system differs.
 
 ## Choose the image
 
-Use the default Debian image when your deployment depends on Debian tools or packages, or when you build custom images on top of Infrahub with `apt-get`, Debian command names, or Debian system groups. It is the image that the `latest` tag points to.
+Use the Debian image when your deployment or your custom images depend on Debian tools, such as `apt-get` or Debian system groups.
 
-Use the hardened image when a registry or security policy blocks the Debian image because of its OS vulnerabilities, or when you want the smallest OS attack surface and do not depend on Debian-specific tooling. Across the last 20 Enterprise releases, the hardened image had about 97% fewer Trivy findings for OS packages than the Debian image of the same release, and about 98% fewer critical and high findings.
+Use the hardened image when a security policy or a registry scan blocks the Debian image. Over the last 20 Enterprise releases, Trivy found about 97% fewer OS vulnerabilities in the hardened image, and about 98% fewer critical and high ones.
 
-The hardened image is opt-in. OpsMill continues to publish the Debian image alongside it, and `latest` always resolves to the Debian image. Both images are signed and published with an SBOM; see [Image signing and SBOM](../../../development-resources/sbom.mdx).
+The hardened image is opt-in. The Debian image stays the default, and `latest` points to it. Both images are signed and published with an SBOM; see [Image signing and SBOM](../../../development-resources/sbom.mdx).
 
 ## What the two images share
 
 - The same Infrahub application and the same Python dependencies, installed in `/.venv`.
 - The same entrypoint, `tini -g --`.
-- The same data and configuration. A deployment that switches image does not change its schema, database, or settings.
-- Both Enterprise images run as non-root. The default user is `infrahub` (uid 1000). The image also supports running as an arbitrary uid in group 0, which OpenShift can assign. This was tested with a simulated uid, not on a real OpenShift cluster.
+- The same data and configuration. Switching image keeps your schema, database, and settings.
+- Both Enterprise images run as non-root. The default user is `infrahub` (uid 1000). The image also supports running as an arbitrary uid in group 0, which OpenShift can assign. OpenShift is not tested on a real cluster.
 
 ## Differences between the images
 
@@ -35,11 +35,11 @@ The hardened image is opt-in. OpsMill continues to publish the Debian image alon
 | Base operating system | Debian (`python:3.14.10-slim`) | Wolfi (`wolfi-base`, glibc) |
 | Package manager | `apt`, `apt-get`, `dpkg` | `apk` |
 | Python | System Python and `pip` under `/usr/local/bin` | Python under `/usr/bin`; no system `pip`; use the bundled `uv` |
-| OS package vulnerabilities | Baseline | Far fewer; measured about 97% fewer with Trivy over the last 20 releases |
+| OS package vulnerabilities | Reference | About 97% fewer (Trivy, last 20 releases) |
 | OS footprint | Full Debian userland | Only the OS packages Infrahub uses |
 | Image tags | `<version>`, `<major.minor>`, `stable`, `preview`, `latest` | The same tags with a `-hardened` suffix; never `latest` |
 
-The findings in Infrahub's own Python dependencies are the same on both images, because the application is identical. The difference is in the OS packages. Vulnerability counts change with the scanner, its database, and the date of the scan.
+Both images have the same findings for Infrahub's Python dependencies. Counts change with the scanner, its database, and the scan date.
 
 ## Use the hardened image
 
@@ -61,7 +61,7 @@ docker pull registry.opsmill.io/opsmill/infrahub-enterprise:stable-hardened
 
 ### Helm
 
-Set the image flavor. The chart appends `-hardened` to the image tag it resolves, so upgrading the chart alone keeps the image on the hardened variant:
+Set `infrahubImageFlavor` to `hardened`. The chart adds `-hardened` to the image tag, also after a chart upgrade:
 
 ```yaml title="values.yaml"
 infrahub:
@@ -73,7 +73,7 @@ For the AVD variant of the image, set `infrahubImageFlavor: avd-hardened`.
 
 ### Tags
 
-Each stable release publishes the full version, its major and minor version, and the `stable` tag. The hardened variant repeats each tag with a suffix:
+Each stable release publishes the full version, its major and minor version, and the `stable` tag. The hardened image has the same tags with a `-hardened` suffix:
 
 | Variant | Release tags | Example |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ Each stable release publishes the full version, its major and minor version, and
 | Debian with AVD | `<version>-avd`, `<major.minor>-avd`, `stable-avd` or `preview-avd` | `1.12.5-avd`, `1.12-avd`, `stable-avd` |
 | Hardened with AVD | `<version>-avd-hardened`, `<major.minor>-avd-hardened`, `stable-avd-hardened` or `preview-avd-hardened` | `1.12.5-avd-hardened`, `1.12-avd-hardened`, `stable-avd-hardened` |
 
-`latest` points to the Debian image only. A pre-release publishes the full version and `preview` instead of `stable`, with the same `-hardened` and `-avd` suffixes, and does not publish the `<major.minor>` tags.
+A pre-release publishes the full version and `preview` instead of `stable`, with the same `-hardened` and `-avd` suffixes, and does not publish the `<major.minor>` tags.
 
 ## Extend the hardened image
 
@@ -107,7 +107,7 @@ RUN uv pip install --python /.venv/bin/python confluent-kafka
 USER infrahub
 ```
 
-To build a Python package that compiles against a system library, install the Python development package that matches the interpreter in the image, as the image's own build does. This provides the headers for that exact Python build and does not pull a different interpreter:
+To compile a Python package against a system library, install the Python headers that match the interpreter in the image:
 
 ```dockerfile
 USER root
@@ -132,13 +132,17 @@ The operating system change affects some connections and tools. Test these befor
 
 ### TLS
 
-The hardened image allows TLS 1.2 only with ECDHE key exchange and AES-GCM or ChaCha20 ciphers. TLS 1.0 and 1.1 are not available. Git, LDAP, and `curl` follow this policy. As a result, they cannot connect to a TLS 1.2 server that offers only DHE, only RSA key exchange, or only CBC ciphers. Python HTTP calls set their own cipher list and lose only DHE.
+The hardened image allows TLS 1.2 only with ECDHE key exchange and AES-GCM or ChaCha20 ciphers. TLS 1.0 and 1.1 are not available. Git, LDAP, and `curl` follow this policy. As a result, they cannot connect to a TLS 1.2 server that offers only DHE, only RSA key exchange, or only CBC ciphers. Python HTTP clients use their own cipher list, so only DHE is unavailable to them.
 
 Older Git servers and directory servers are the most likely to be affected. Test Git repository sync and LDAP login against your servers before you switch.
 
 ### Certificates
 
-Configure a private CA through a bundle file, as described in [Trust a private CA](./private-ca.mdx). `update-ca-certificates` works on both images. Do not configure trust through the `/etc/ssl/certs` directory: the hardened image includes the `ca-certificates.crt` bundle there but no hashed certificate links, so a client that reads the directory instead of the bundle fails verification.
+Configure a private CA with a bundle file. See [Trust a private CA](./private-ca.mdx).
+
+`update-ca-certificates` works on both images.
+
+Do not point a client at the `/etc/ssl/certs` directory: the hardened image has the `ca-certificates.crt` bundle there but no hashed certificate links, so a client that reads the directory fails verification.
 
 ### Python hashes
 
