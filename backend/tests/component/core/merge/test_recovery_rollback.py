@@ -60,6 +60,8 @@ from .helpers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fast_depends import Provider
 
     from infrahub.core.schema.schema_branch import SchemaBranch
@@ -82,8 +84,10 @@ class _MidMergeFailingDiffMerger(DiffMerger):
     no in-process rollback for recovery to clean up.
     """
 
-    async def _bulk_merge_relationship_property_edges(self, at: Timestamp, plan: MergeExclusionPlan) -> None:
-        await super()._bulk_merge_relationship_property_edges(at=at, plan=plan)
+    async def _bulk_merge_relationship_property_edges(
+        self, at: Timestamp, plan: MergeExclusionPlan, excluded_kinds: Sequence[str]
+    ) -> None:
+        await super()._bulk_merge_relationship_property_edges(at=at, plan=plan, excluded_kinds=excluded_kinds)
         raise ValueError("mid-merge failure injected")
 
 
