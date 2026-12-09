@@ -22,20 +22,20 @@ async def context_recorder(context: InfrahubContext) -> None:
 
 CONTEXT_PROBE = WorkflowDefinition(
     name="context_probe",
-    module="tests.unit.services.adapters.workflow.test_local_stamping",
+    module="tests.component.services.adapters.workflow.test_local_stamping",
     function="context_probe",
 )
 
 CONTEXT_PROBE_HIGH_DEFAULT = WorkflowDefinition(
     name="context_probe_high_default",
-    module="tests.unit.services.adapters.workflow.test_local_stamping",
+    module="tests.component.services.adapters.workflow.test_local_stamping",
     function="context_probe",
     default_priority=WorkflowPriority.HIGH,
 )
 
 CONTEXT_RECORDER = WorkflowDefinition(
     name="context_recorder",
-    module="tests.unit.services.adapters.workflow.test_local_stamping",
+    module="tests.component.services.adapters.workflow.test_local_stamping",
     function="context_recorder",
 )
 
