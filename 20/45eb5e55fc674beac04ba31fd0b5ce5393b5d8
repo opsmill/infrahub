@@ -1,0 +1,21 @@
+frontend/app/src/shared/api/graphql/generated/types.ts
+  s_7a04ed70ee19bc::t_14b7336a592bc4 2185-2186,2564-2568,2823-2827,9498-9499,9533-9537,9606-9610,9679-9683,9822-9823,9857-9861,9930-9934,10003-10007,10150-10151,10190-10191,10225-10226,10260-10261,27738-27743,28000-28004,28219-28223,33350-33354,33415-33420,33494-33498,33606-33610,33671-33676,33750-33754
+docs/docs/reference/dotinfrahub.mdx
+  s_7a04ed70ee19bc::t_39f6e0ec57a7fa 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2045eb5e55fc674beac04ba31fd0b5ce5393b5d8",
+  "prompts": {},
+  "sessions": {
+    "s_7a04ed70ee19bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a358b6-d848-43e6-bc26-e59edbe38259",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}

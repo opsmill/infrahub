@@ -1,0 +1,108 @@
+dev/guidelines/backend/testing.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 85-88,250-251
+frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 29,310-576
+backend/infrahub/menu/models.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 85-89,103,133,152,214,239,257,274
+frontend/biome.jsonc
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 111-121
+dev/specs/008-menu-collapsed-default/quickstart.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-30
+backend/tests/unit/event/test_limits.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 6,104-136
+dev/guidelines/constants.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 10-15
+backend/tests/component/menu/test_legacy_schema.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-34
+dev/specs/008-menu-collapsed-default/tasks.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-120
+schema/openapi.json
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 6941-6946
+backend/tests/protocols.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 179
+dev/specs/008-menu-collapsed-default/contracts/menu-file-and-api.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-59
+frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.test.tsx
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 2,11,32,36,141-398
+docs/docs/menu/nested-menus.mdx
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 149,155-182
+  s_7a04ed70ee19bc::t_861dabf9b08e90 183
+.agents/skills/creating-changelog-entries/SKILL.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 110-112
+.agents/rules/testing-python.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 78
+frontend/app/src/entities/navigation/ui/sidebar/sidebar-menu-section-object.tsx
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 11,30-42,44-54,165
+dev/specs/008-menu-collapsed-default/opsmill-implement-report.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-99
+backend/tests/component/menu/test_repository.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1,6-7,9,83-144
+dev/specs/008-menu-collapsed-default/critiques/critique-20261127.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-136
+backend/tests/unit/menu/test_models.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 52-87
+dev/guides/frontend/writing-unit-tests.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 307,386
+dev/specs/008-menu-collapsed-default/research.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-42
+schema/schema.graphql
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 4637-4643,4675-4681,4719-4722,4759-4762,4795-4798,4831-4834,21380-21384,21445-21450,21534-21538,21644-21648,21709-21714,21798-21802
+AGENTS.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 142,145-147
+changelog/+menu-collapsed.added.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1
+backend/infrahub/core/protocols.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 179
+dev/guidelines/frontend/url-construction.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 67-84
+dev/specs/008-menu-collapsed-default/spec.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-116
+dev/specs/008-menu-collapsed-default/plan.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-98
+dev/guidelines/frontend/styling.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 120-122
+frontend/app/src/entities/ipam/ip-namespaces/ui/ip-namespace-card.tsx
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 19
+frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 354-355,357,360,362,364
+frontend/app/src/entities/diff/ui/checks/data-conflict.tsx
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 78,88
+frontend/app/tests/fake/menu.ts
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 19
+backend/infrahub/core/schema/definitions/core/menu.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 73-79
+frontend/app/AGENTS.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 51
+dev/guides/frontend/writing-component-tests.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 346,496
+dev/specs/008-menu-collapsed-default/data-model.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-31
+frontend/pnpm-workspace.yaml
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 35-36
+backend/infrahub/graphql/analyzer.py
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 798,837-838
+docs/docs/reference/menu.mdx
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 39-45
+dev/specs/008-menu-collapsed-default/checklists/requirements.md
+  s_7a04ed70ee19bc::t_6ccfaad1c84446 1-36
+frontend/app/src/shared/api/rest/types.generated.ts
+  s_7a04ed70ee19bc::t_5e005e7c161ef2 2447-2452
+frontend/pnpm-lock.yaml
+  s_7a04ed70ee19bc::t_ddb294f32b806a 53,4796-4797,11517,12791
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b53c856fc3afc7eec0626906a86306bcac66acb4",
+  "prompts": {},
+  "sessions": {
+    "s_7a04ed70ee19bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62a358b6-d848-43e6-bc26-e59edbe38259",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Pol Michel <polmichel29@gmail.com>"
+    }
+  }
+}
