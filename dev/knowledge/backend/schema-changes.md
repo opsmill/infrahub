@@ -369,11 +369,16 @@ does not commit.
   deleted with their loads, and `replace_with_upgrade_schema_change` stores one or two applied schema
   changes with the source `upgrade`, with no step and no application, built from the difference
   between the schema of the default branch and the rebased schema of the branch
-  (`SchemaDifferenceOperationBuilder`): the first holds the renames, the second every other operation.
+  (`SchemaDifferenceOperationBuilder`): the first holds the renames, with the removal of each attribute
+  or relationship whose name another attribute or relationship of its kind holds in the rebased schema,
+  through a rename or through an addition after the removal, the second every other operation. Two
+  kinds, attributes or relationships are the same when their IDs match, and are compared by name only
+  when one of them has no ID.
   The first takes `resolve_first` as its version and parent, the second the next version with the
   first as its parent; both are created and applied at the rebase time by the system user. An
   attribute that takes the name that another attribute of its kind had, as in a swap or a chain, or a
-  kind that takes the name of another kind, refuses the rebase before any write of the records, with a
+  kind that takes the name of another kind, by a rename or by an addition after the other kind's
+  removal, refuses the rebase before any write of the records, with a
   text that advises making the branch's changes again on a new branch and making each rename that
   reuses a name in a separate schema load (`REUSED_NAME_REBASE_ADVICE`): the difference cannot state
   such renames as operations, while a branch that makes each one in a load of its own stores them as

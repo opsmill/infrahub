@@ -24,6 +24,7 @@ from infrahub.exceptions import (
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
+    from infrahub.core.models import HashableModel
     from infrahub.core.schema import AttributeSchema, MainSchemaTypes
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
@@ -58,11 +59,11 @@ class _Renames:
     """The new name of each renamed element that a kind defines itself, by the kind in the start schema, then by the ID of the element."""
 
     freed_elements: dict[tuple[str, SchemaOperationSection], set[str]] = field(default_factory=dict)
-    """The ID of each element that the end schema lacks and whose name a renamed element of the same kind takes, by the kind in the start schema."""
+    """The ID of each element that the end schema lacks and whose name another element of the kind holds there, by the kind in the start schema."""
 
     @property
     def is_empty(self) -> bool:
-        return not self.kinds and not self.elements
+        return not self.kinds and not self.elements and not self.freed_elements
 
 
 class SchemaDifferenceOperationBuilder:
@@ -80,14 +81,14 @@ class SchemaDifferenceOperationBuilder:
         """Return the operations that turn `start_schema` into `end_schema`, as one or two schema changes to apply in order.
 
         The first group holds the renames of kinds, attributes and relationships, with the references to a renamed
-        kind and the removal of an element whose name a rename takes. The second group holds every other operation,
-        and names each kind and element as it is after the first group. A group that would hold no operation is left
-        out, so two equal schemas give no group. Neither schema is changed.
+        kind and the removal of an element whose name another element of its kind takes. The second group holds every
+        other operation, and names each kind and element as it is after the first group. A group that would hold no
+        operation is left out, so two equal schemas give no group. Neither schema is changed.
 
         Raises:
             SchemaAttributeRenameChainError: When an attribute of a kind takes the name that another attribute of
                 the kind had, as in a swap or a chain of renames.
-            SchemaNameReusedError: When a kind takes the name that another kind had.
+            SchemaNameReusedError: When a kind takes the name that another kind had, by a rename or by an addition.
             SchemaNotFoundError: When a schema file built from one schema names a kind that the other does not hold.
             ValueError: When a schema file built from the end schema cannot be laid over the start schema.
             ValidationError: When processing refuses a schema file laid over the start schema.
@@ -131,11 +132,18 @@ class SchemaDifferenceOperationBuilder:
             for section in SchemaOperationSection:
                 self._find_element_renames(renames=renames, section=section, start_node=start_node, end_node=end_node)
 
-        if reused_kinds := sorted(
-            new_name.kind for new_name in renames.kinds.values() if new_name.kind in renames.kinds
-        ):
+        if reused_kinds := self._reused_kinds(start_schema=start_schema, end_schema=end_schema):
             raise SchemaNameReusedError(kind=reused_kinds[0])
         return renames
+
+    def _reused_kinds(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> list[str]:
+        """Return the kinds of the end schema that hold the name of another kind of the start schema, sorted."""
+        start_kinds = {node.kind: node for node in self._kinds(schema=start_schema)}
+        return sorted(
+            end_node.kind
+            for end_node in self._kinds(schema=end_schema)
+            if end_node.kind in start_kinds and not self._is_same(start_kinds[end_node.kind], end_node)
+        )
 
     def _find_element_renames(
         self,
@@ -164,13 +172,15 @@ class SchemaDifferenceOperationBuilder:
 
         if section == SchemaOperationSection.ATTRIBUTES:
             self._refuse_a_name_passed_between_attributes(kind=end_node.kind, names=names)
-        if not defined_renames:
-            return
+        if defined_renames:
+            renames.elements[start_node.kind, section] = defined_renames
 
-        renames.elements[start_node.kind, section] = defined_renames
-        taken_names = set(defined_renames.values())
-        freed = {element_id for element_id, name in lost_elements.items() if name in taken_names}
-        if freed:
+        taken_names = {
+            element.name
+            for element in section_elements(node=end_node, section=section)
+            if element.id is not None and not element.inherited
+        }
+        if freed := {element_id for element_id, name in lost_elements.items() if name in taken_names}:
             renames.freed_elements[start_node.kind, section] = freed
 
     def _refuse_a_name_passed_between_attributes(self, *, kind: str, names: list[tuple[str, str]]) -> None:
@@ -254,12 +264,13 @@ class SchemaDifferenceOperationBuilder:
             )
         return self._schema_file(definitions=definitions)
 
-    def _same_kind(self, *, schema: SchemaBranch, node: MainSchemaTypes) -> MainSchemaTypes:
+    def _same_kind(self, *, schema: SchemaBranch, node: MainSchemaTypes) -> MainSchemaTypes | None:
         if node.id is not None:
             for candidate in self._kinds(schema=schema):
                 if candidate.id == node.id:
                     return candidate
-        return schema.get(name=node.kind, duplicate=False)
+        named = schema.get(name=node.kind, duplicate=False)
+        return named if self._is_same(named, node) else None
 
     def _definition(self, *, node: MainSchemaTypes, start_node: MainSchemaTypes | None = None) -> Definition:
         """Return a kind as a schema file states it: its ID, the values that are set, and the elements that it defines itself.
@@ -310,10 +321,14 @@ class SchemaDifferenceOperationBuilder:
     def _same_element(
         self, *, node: MainSchemaTypes, section: SchemaOperationSection, element: AttributeSchema | RelationshipSchema
     ) -> AttributeSchema | RelationshipSchema | None:
-        same = None
-        if element.id is not None:
-            same = find_element_by_id(node=node, section=section, element_id=element.id)
-        return same or find_element(node=node, section=section, name=element.name)
+        if element.id is not None and (same := find_element_by_id(node=node, section=section, element_id=element.id)):
+            return same
+        named = find_element(node=node, section=section, name=element.name)
+        return named if named is not None and self._is_same(named, element) else None
+
+    def _is_same(self, first: HashableModel, second: HashableModel) -> bool:
+        """Return whether two kinds or elements are the same one: their IDs match, or one of them has no ID to compare."""
+        return first.id is None or second.id is None or first.id == second.id
 
     def _state_removed_choices(
         self,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 import pytest
 
@@ -9,7 +10,7 @@ from infrahub.core.schema_change.candidate_comparer import SchemaCandidateCompar
 from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder
-from infrahub.exceptions import SchemaAttributeRenameChainError
+from infrahub.exceptions import SchemaAttributeRenameChainError, SchemaNameReusedError
 from tests.constants import TestKind
 from tests.unit.core.schema_change.helpers import BASE_NAMESPACE, DEVICE_SPARE_SFPS_RELATIONSHIP, TAG_STATUS_ATTRIBUTE
 from tests.unit.core.schema_change.replay.helpers import (
@@ -28,7 +29,7 @@ from tests.unit.core.schema_change.replay.helpers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
@@ -424,3 +425,114 @@ def test_build_refuses_attribute_renames_that_pass_a_name_from_one_attribute_to_
 
     assert exc_info.value.kind == TestKind.DEVICE
     assert exc_info.value.attributes == test_case.expected_attributes
+
+
+def _schema_without_kind(*, schema: SchemaBranch, kind: str) -> SchemaBranch:
+    """Return the schema after a load that removes a kind, without the kind, as the database stores it."""
+    removed = _schema_after_loads(schema=schema, loads=[[remove_kind(kind=kind)]])
+    removed.delete(name=kind)
+    return removed
+
+
+def _with_new_id(*, schema: SchemaBranch, kind: str, attribute_name: str | None = None) -> SchemaBranch:
+    """Give a kind, or one of its attributes, the new ID that storing a kind or an attribute added by a load gives it."""
+    node = schema.get(name=kind)
+    holder = node if attribute_name is None else node.get_attribute(name=attribute_name)
+    holder.id = str(uuid4())
+    schema.set(name=kind, schema=node)
+    return schema
+
+
+def test_build_removes_an_attribute_before_it_adds_another_attribute_with_its_name(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    end_schema = _with_new_id(
+        schema=_schema_after_loads(
+            schema=equivalence_base_schema,
+            loads=[
+                [remove_element(kind=TestKind.TAG, section=ATTRIBUTES, name="description")],
+                [
+                    add_element(
+                        kind=TestKind.TAG,
+                        section=ATTRIBUTES,
+                        definition={"name": "description", "kind": "TextArea", "optional": True},
+                    )
+                ],
+            ],
+        ),
+        kind=TestKind.TAG,
+        attribute_name="description",
+    )
+
+    groups = _build(start_schema=equivalence_base_schema, end_schema=end_schema)
+
+    assert [[_target(operation) for operation in group] for group in groups] == [
+        [(SchemaOperationType.ELEMENT_REMOVE, TestKind.TAG, ATTRIBUTES, "description", None)],
+        [(SchemaOperationType.ELEMENT_ADD, TestKind.TAG, ATTRIBUTES, "description", None)],
+    ]
+    rebuilt_schema = _schema_after_loads(schema=equivalence_base_schema, loads=groups)
+    assert SchemaCandidateComparer().differing_kinds(direct_load_schema=end_schema, applied_schema=rebuilt_schema) == []
+
+
+def _kind_renamed_to_a_removed_kind(schema: SchemaBranch) -> SchemaBranch:
+    return _schema_after_loads(
+        schema=_schema_without_kind(schema=schema, kind=TestKind.TAG),
+        loads=[
+            [
+                rename_kind(kind=TestKind.SFP, namespace="Testing", name="Tag"),
+                set_element_property(
+                    kind=TestKind.DEVICE,
+                    section=RELATIONSHIPS,
+                    name=DEVICE_SPARE_SFPS_RELATIONSHIP,
+                    property_name="peer",
+                    value=TestKind.TAG,
+                ),
+                set_element_property(
+                    kind=TestKind.PHYSICAL_INTERFACE,
+                    section=RELATIONSHIPS,
+                    name="sfp",
+                    property_name="peer",
+                    value=TestKind.TAG,
+                ),
+            ]
+        ],
+    )
+
+
+def _kind_added_with_the_name_of_a_removed_kind(schema: SchemaBranch) -> SchemaBranch:
+    return _with_new_id(
+        schema=_schema_after_loads(
+            schema=_schema_without_kind(schema=schema, kind=TestKind.TAG),
+            loads=[
+                [
+                    add_kind(
+                        kind=TestKind.TAG,
+                        definition={
+                            "name": "Tag",
+                            "namespace": "Testing",
+                            "attributes": [{"name": "name", "kind": "Text", "unique": True}],
+                        },
+                    )
+                ]
+            ],
+        ),
+        kind=TestKind.TAG,
+    )
+
+
+@pytest.mark.parametrize(
+    "end_schema_of",
+    [
+        pytest.param(_kind_renamed_to_a_removed_kind, id="renamed_kind"),
+        pytest.param(_kind_added_with_the_name_of_a_removed_kind, id="added_kind"),
+    ],
+)
+def test_build_refuses_a_kind_that_takes_the_name_of_a_removed_kind(
+    equivalence_base_schema: SchemaBranch, end_schema_of: Callable[[SchemaBranch], SchemaBranch]
+) -> None:
+    end_schema = end_schema_of(equivalence_base_schema)
+
+    with pytest.raises(SchemaNameReusedError) as exc_info:
+        _build(start_schema=equivalence_base_schema, end_schema=end_schema)
+
+    assert exc_info.value.kind == TestKind.TAG
