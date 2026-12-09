@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from neo4j.exceptions import ClientError, DatabaseError
 
@@ -24,8 +24,8 @@ class FailingQueryInfrahubDatabase(InfrahubDatabase):
         self.failing_query_names = failing_query_names
 
     @classmethod
-    def from_db(cls, db: InfrahubDatabase, failing_query_names: set[str]) -> FailingQueryInfrahubDatabase:
-        """Build a failing database on the driver of an existing one."""
+    def from_db(cls, db: InfrahubDatabase, failing_query_names: set[str], **kwargs: Any) -> Self:
+        """Build a failing database on the driver of an existing one; `kwargs` go to the constructor of the class."""
         return cls(
             mode=InfrahubDatabaseMode.DRIVER,
             driver=db._driver,
@@ -33,6 +33,7 @@ class FailingQueryInfrahubDatabase(InfrahubDatabase):
             default_neo4j_runtime=db.default_neo4j_runtime,
             queries_names_to_config=db.queries_names_to_config,
             failing_query_names=frozenset(failing_query_names),
+            **kwargs,
         )
 
     def get_context(self) -> dict[str, Any]:
@@ -68,15 +69,7 @@ class DatabaseErrorQueryInfrahubDatabase(FailingQueryInfrahubDatabase):
         cls, db: InfrahubDatabase, failing_query_names: set[str], error_message: str
     ) -> DatabaseErrorQueryInfrahubDatabase:
         """Build a failing database on the driver of an existing one."""
-        return cls(
-            mode=InfrahubDatabaseMode.DRIVER,
-            driver=db._driver,
-            db_type=db.db_type,
-            default_neo4j_runtime=db.default_neo4j_runtime,
-            queries_names_to_config=db.queries_names_to_config,
-            failing_query_names=frozenset(failing_query_names),
-            error_message=error_message,
-        )
+        return cls.from_db(db=db, failing_query_names=failing_query_names, error_message=error_message)
 
     def get_context(self) -> dict[str, Any]:
         ctx = super().get_context()
