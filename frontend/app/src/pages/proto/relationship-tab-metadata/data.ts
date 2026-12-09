@@ -32,8 +32,9 @@ export type LinkInfo = {
 
 export type Scenario = {
   name: string;
-  /** The owners of the relationship itself; the API returns them once for all peers. */
+  /** The owners and sources of the relationship itself, returned once for all peers. */
   ownership: Ownership;
+  sources: Source[];
   link: (index: number) => LinkInfo;
 };
 
@@ -76,16 +77,18 @@ function link(index: number, source: Source | null): LinkInfo {
 
 const MIXED_SOURCES = [REPO_EDGE, REPO_EDGE, ADMIN, null, TEMPLATE_EDGE, PROFILE_EDGE];
 
-/** Mocked: the API does not return the owners of a relationship yet, and the tab does not query link metadata. */
+/** Mocked: the API does not return the owners or sources of a relationship yet, and the tab does not query link metadata. */
 export const SCENARIOS: Scenario[] = [
   {
     name: "No owner, no source",
     ownership: { state: "inherit", owners: [], origin: null },
+    sources: [],
     link: (index) => link(index, null),
   },
   {
-    name: "Owners set on the relationship",
+    name: "Owners and sources set on the relationship",
     ownership: { state: "own", owners: [NETOPS, SECURITY], origin: { type: "field" } },
+    sources: [REPO_EDGE, ADMIN],
     link: (index) => link(index, REPO_EDGE),
   },
   {
@@ -95,20 +98,23 @@ export const SCENARIOS: Scenario[] = [
       owners: [ANA, NETOPS, CI_BOT, SECURITY, PLATFORM],
       origin: { type: "node" },
     },
+    sources: [REPO_EDGE, ADMIN, PROFILE_EDGE, TEMPLATE_EDGE],
     link: (index) => link(index, MIXED_SOURCES[index % MIXED_SOURCES.length]!),
   },
   {
-    name: "One owner from a template",
+    name: "Owner and source from a template",
     ownership: {
       state: "inherit",
       owners: [PLATFORM],
       origin: { type: "template", label: "Edge router template" },
     },
+    sources: [TEMPLATE_EDGE],
     link: (index) => link(index, TEMPLATE_EDGE),
   },
   {
     name: "No owner set on purpose",
     ownership: { state: "none", owners: [], origin: null },
+    sources: [ADMIN],
     link: (index) => link(index, ADMIN),
   },
 ];

@@ -176,14 +176,42 @@ export function ownersRow(ownership: Ownership, self: string): Row {
 }
 
 export function sourceRow(source: Source | null): Row {
+  return { name: "Source", value: source ? <SourceName source={source} /> : "-" };
+}
+
+function SourceName({ source, fill = false }: { source: Source; fill?: boolean }) {
+  if (isSpecialSource(source)) return <SpecialBadge special={source} />;
+  return <Name label={source.label} to={source.url} fill={fill} />;
+}
+
+const SOURCE_SCHEMA_KIND: Record<Source["kind"], string | null> = {
+  account: ACCOUNT_OBJECT,
+  repository: "CoreRepository",
+  "number-pool": "CoreNumberPool",
+  profile: null,
+  template: null,
+};
+
+/** Profiles and templates carry their icon in their badge. */
+function SourceIcon({ source }: { source: Source }) {
+  const { schema } = useSchema(SOURCE_SCHEMA_KIND[source.kind] ?? undefined);
+  if (!SOURCE_SCHEMA_KIND[source.kind]) return null;
+  return <Icon icon={getSchemaIcon(schema)} className="shrink-0 text-foreground-muted" />;
+}
+
+export function sourcesRow(sources: Source[]): Row {
+  if (sources.length < 2) return sourceRow(sources[0] ?? null);
   return {
-    name: "Source",
-    value: !source ? (
-      "-"
-    ) : isSpecialSource(source) ? (
-      <SpecialBadge special={source} />
-    ) : (
-      <Name label={source.label} to={source.url} />
+    name: "Sources",
+    value: <span>{sources.length} sources</span>,
+    detail: (
+      <DetailCard>
+        {sources.map((source) => (
+          <CardItem key={source.id} leading={<SourceIcon source={source} />}>
+            <SourceName source={source} fill />
+          </CardItem>
+        ))}
+      </DetailCard>
     ),
   };
 }

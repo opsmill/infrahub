@@ -9,7 +9,7 @@ import { getSchemaIcon } from "@/entities/schema/domain/rules/get-schema-icon";
 import { useSchema } from "@/entities/schema/ui/hooks/useSchema";
 
 import type { LinkInfo, Scenario } from "./data";
-import { ownersRow, sourceRow, Table, useDateRows } from "./popover-kit";
+import { ownersRow, sourceRow, sourcesRow, Table, useDateRows } from "./popover-kit";
 import { PopoverHeader } from "./shared";
 
 const ScenarioContext = React.createContext<Scenario | null>(null);
@@ -35,9 +35,9 @@ function SchemaKindIcon({ kind }: { kind: string }) {
   return <Icon icon={getSchemaIcon(schema)} />;
 }
 
-/** The owners of the relationship: the only metadata the API returns for all peers at once. */
+/** The owners and sources of the relationship, which apply to all its peers at once. */
 export function RelationshipMetadataContent({ relationship }: { relationship: RelationshipRef }) {
-  const { ownership } = useScenario();
+  const { ownership, sources } = useScenario();
   return (
     <div className="w-80 max-w-full">
       <PopoverHeader
@@ -45,7 +45,7 @@ export function RelationshipMetadataContent({ relationship }: { relationship: Re
         icon={<SchemaKindIcon kind={relationship.peerKind} />}
         onEdit={onEditPrototype}
       />
-      <Table rows={[ownersRow(ownership, "relationship")]} />
+      <Table rows={[ownersRow(ownership, "relationship"), sourcesRow(sources)]} />
     </div>
   );
 }
