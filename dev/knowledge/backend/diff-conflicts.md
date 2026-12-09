@@ -33,16 +33,17 @@ owner edge and then gives the holder the list of owners of the branch (`OwnerDif
 branch added would stay otherwise. The default branch can delete the node after the last diff
 update, so the merge skips the list of a node that is not active, and logs a warning.
 
-The diff reads the owners and the sources of an attribute as lists, like the owners of a node:
-`DiffQueryParser` skips the `HAS_OWNER` and `HAS_SOURCE` paths of attributes, and
-`OwnershipDiffer` adds one `HAS_OWNER` property and one `HAS_SOURCE` property with the whole list
-to the attribute. The `HAS_OWNER` and `HAS_SOURCE` properties of a relationship link keep one
-peer ID. `DiffCalculator` reads the owner changes of the branch before
-the queries of the default branch, and adds each changed node to their scope. So a node that the
-default branch deletes gives a node conflict, also when the branch changed only its owners or
-sources. `OwnershipDiffer` also reads the owner changes of the default branch for each node that
-the branch deletes. So a node that the branch deletes gives a node conflict when the default
-branch changed its owners or sources, also when the node had no owner at the start of the branch.
+The diff reads the owners and the sources of an attribute as lists, like the owners of a node: the
+queries that list the changes of the diff do not read the `HAS_OWNER` edges of attributes,
+`DiffQueryParser` skips the `HAS_SOURCE` paths of attributes, and `OwnershipDiffer` adds one
+`HAS_OWNER` property and one `HAS_SOURCE` property with the whole list to the attribute. A
+relationship link has no owner, and its `HAS_SOURCE` property keeps one peer ID. `DiffCalculator`
+reads the owner changes of the branch before the queries of the default branch, and adds each
+changed node to their scope. So a node that the default branch deletes gives a node conflict, also
+when the branch changed only its owners or sources. `OwnershipDiffer` also reads the owner changes
+of the default branch for each node that the branch deletes. So a node that the branch deletes gives
+a node conflict when the default branch changed its owners or sources, also when the node had no
+owner at the start of the branch.
 
 A holder can lose the `HAS_OWNER_SOURCE` mark of a copy from an object template and keep its
 owners. The diff shows this holder as an update with the same list at both ends, because the merge

@@ -24,7 +24,7 @@ class OwnerOrigin(StrEnum):
 
 
 class HolderKind(StrEnum):
-    """The vertex that holds a set of owners."""
+    """The vertex that holds a list of owners, or `SOURCES` for a list of sources on any vertex that can hold one."""
 
     NODE = "node"
     ATTRIBUTE = "attribute"
