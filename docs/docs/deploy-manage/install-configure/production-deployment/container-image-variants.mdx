@@ -36,7 +36,7 @@ The hardened image is opt-in. The Debian image stays the default, and `latest` p
 | Package manager | `apt`, `apt-get`, `dpkg` | `apk` |
 | Python | System Python and `pip` under `/usr/local/bin` | Python under `/usr/bin`; no system `pip`; use the bundled `uv` |
 | OS package vulnerabilities | Reference | About 97% fewer (Trivy, last 20 releases) |
-| OS footprint | Full Debian userland | Only the OS packages Infrahub uses |
+| OS packages | Debian slim base, about 120 packages | Wolfi base, about 70 packages |
 | Image tags | `<version>`, `<major.minor>`, `stable`, `preview`, `latest` | The same tags with a `-hardened` suffix; never `latest` |
 
 Both images have the same findings for Infrahub's Python dependencies. Counts change with the scanner, its database, and the scan date.
@@ -61,13 +61,20 @@ docker pull registry.opsmill.io/opsmill/infrahub-enterprise:stable-hardened
 
 ### Helm
 
-Set `infrahubImageFlavor` to `hardened`. The chart adds `-hardened` to the image tag, also after a chart upgrade:
+Set two values: `infrahubImageFlavor` for the Infrahub server and the task workers, and `prefectTag` for the Prefect server. The Prefect server comes from a separate chart, which does not read `infrahubImageFlavor`. Without `prefectTag`, it runs the Debian image.
 
 ```yaml title="values.yaml"
 infrahub:
   global:
     infrahubImageFlavor: hardened
+  prefect-server:
+    global:
+      prefect:
+        image:
+          prefectTag: <version>-hardened
 ```
+
+Replace `<version>` with the Infrahub version that the chart deploys, its `appVersion`. `infrahubImageFlavor` follows the chart version, but `prefectTag` does not: update it at each chart upgrade.
 
 For the AVD variant of the image, set `infrahubImageFlavor: avd-hardened`.
 
