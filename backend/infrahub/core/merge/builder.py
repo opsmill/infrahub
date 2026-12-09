@@ -22,6 +22,7 @@ from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdat
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.factory import (
     build_merge_application_repository,
+    build_planned_kind_renames,
     build_renamed_field_change_detector,
     build_renamed_kind_node_change_detector,
     build_schema_change_repository,
@@ -198,6 +199,7 @@ async def build_branch_merge_orchestrator(
         determiner=build_constraint_validator_determiner(db=db, branch=source_branch),
         constraint_info_merger=build_constraint_info_merger(),
         migration_validator=schema_validate_migrations,
+        kind_renames=build_planned_kind_renames(),
     )
     graph_merger = GraphMerger(
         source_branch=source_branch,

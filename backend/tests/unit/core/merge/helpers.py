@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
-    from infrahub.core.schema_change.replay.planner import PlannedStep
+    from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
     from infrahub.core.schema_change.repository import (
         AppliedSchemaChangeRange,
@@ -339,19 +339,19 @@ class FixedMergeSchemaGate(MergeSchemaGate):
 
 
 class FixedMergeConstraintValidator(MergeConstraintValidator):
-    """Returns the result it was built with, and keeps the schema of each validation; it reads nothing."""
+    """Returns the result it was built with, and keeps the plan of each validation; it reads nothing."""
 
     def __init__(self, order: list[str], timeline: LockTimeline, result: MergeConstraintValidationResult) -> None:
         self.order = order
         self.timeline = timeline
         self.result = result
-        self.candidate_schemas: list[SchemaBranch] = []
+        self.plans: list[SchemaReplayPlan] = []
 
     @override
-    async def validate(self, candidate_schema: SchemaBranch) -> MergeConstraintValidationResult:
+    async def validate(self, plan: SchemaReplayPlan) -> MergeConstraintValidationResult:
         self.order.append(VALIDATE_DATA_DIFF)
         self.timeline.checkpoint(VALIDATE_DATA_DIFF)
-        self.candidate_schemas.append(candidate_schema)
+        self.plans.append(plan)
         return self.result
 
 

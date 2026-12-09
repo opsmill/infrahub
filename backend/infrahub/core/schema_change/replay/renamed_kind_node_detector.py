@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_RENAMED_FIELD_REFUSAL_MAX_LISTED_NODES
@@ -14,8 +14,8 @@ if TYPE_CHECKING:
     from infrahub.core.branch import Branch
     from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
     from infrahub.core.schema_change.protocols import RenamedKindNodeChangeReader
-    from infrahub.core.schema_change.replay.name_lineage import SchemaElementKey, SchemaNameLineageBuilder
-    from infrahub.core.schema_change.replay.planner import PlannedStep, SchemaReplayPlan
+    from infrahub.core.schema_change.replay.kind_renames import PlannedKindRenames
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 
 
 @dataclass(frozen=True)
@@ -45,11 +45,9 @@ class RenamedKindNodeChangeDetector:
     vertex.
     """
 
-    def __init__(
-        self, node_change_reader: RenamedKindNodeChangeReader, lineage_builder: SchemaNameLineageBuilder
-    ) -> None:
+    def __init__(self, node_change_reader: RenamedKindNodeChangeReader, kind_renames: PlannedKindRenames) -> None:
         self.node_change_reader = node_change_reader
-        self.lineage_builder = lineage_builder
+        self.kind_renames = kind_renames
 
     async def detect(self, *, plan: SchemaReplayPlan, branch: Branch) -> list[RenamedKindNodeRefusal]:
         """Return one refusal for each renamed kind whose nodes the other side changed.
@@ -57,8 +55,8 @@ class RenamedKindNodeChangeDetector:
         The kinds that the default branch renamed come first, then those that the branch renamed, each in the order of
         their names. The nodes are not read when no side renamed a kind.
         """
-        renamed_on_default_branch = self._kind_renames(steps=plan.default_on_branch, as_applied=True)
-        renamed_on_branch = self._kind_renames(steps=plan.branch_on_default, as_applied=False)
+        renamed_on_default_branch = self.kind_renames.renamed_by_default_branch(plan=plan)
+        renamed_on_branch = self.kind_renames.renamed_by_branch(plan=plan)
         branched_from = Timestamp(branch.get_branched_from())
         refusals: list[RenamedKindNodeRefusal] = []
         if renamed_on_default_branch:
@@ -81,27 +79,6 @@ class RenamedKindNodeChangeDetector:
             )
             refusals.extend(self._refusals(renames=renamed_on_branch, changes=changes, renamed_by=ConflictSide.BRANCH))
         return refusals
-
-    def _kind_renames(self, *, steps: Sequence[PlannedStep], as_applied: bool) -> dict[str, str]:
-        """Return the last name of each kind that the schema changes of these steps renamed, by its name before them.
-
-        Args:
-            as_applied: Whether a kind has the name of the schema that the steps are applied to, or the name that the
-                side of the schema changes gave it before them.
-
-        """
-        schema_changes = [
-            replace(step.schema_change, operations=step.operations) if as_applied else step.schema_change
-            for step in sorted(steps, key=lambda step: step.schema_change.version)
-        ]
-        renamed: dict[SchemaElementKey, SchemaElementKey] = self.lineage_builder.build(
-            schema_changes=schema_changes
-        ).renamed()
-        return {
-            kind.kind: new.kind
-            for kind, new in sorted(renamed.items(), key=lambda item: item[0].kind)
-            if kind.section is None
-        }
 
     def _refusals(
         self, *, renames: dict[str, str], changes: Sequence[KindNodeChanges], renamed_by: ConflictSide

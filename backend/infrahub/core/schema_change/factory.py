@@ -27,6 +27,7 @@ from infrahub.core.schema_change.replay.deciders.removal import RemovalDecider
 from infrahub.core.schema_change.replay.deciders.rename import RenameDecider
 from infrahub.core.schema_change.replay.deciders.renamed_kind_field import RenamedKindFieldDecider
 from infrahub.core.schema_change.replay.deciders.taken_name import TakenNameDecider
+from infrahub.core.schema_change.replay.kind_renames import PlannedKindRenames
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.name_mover import SchemaOperationNameMover
 from infrahub.core.schema_change.replay.planner import SchemaReplayPlanner
@@ -93,12 +94,16 @@ def build_renamed_field_change_detector(diff_reader: BranchDiffReader) -> Rename
     return RenamedFieldChangeDetector(diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder())
 
 
+def build_planned_kind_renames() -> PlannedKindRenames:
+    return PlannedKindRenames(lineage_builder=SchemaNameLineageBuilder())
+
+
 def build_renamed_kind_node_change_detector(
     db: InfrahubDatabase, default_branch_name: str
 ) -> RenamedKindNodeChangeDetector:
     return RenamedKindNodeChangeDetector(
         node_change_reader=KindNodeChangeRepository(db=db, default_branch=default_branch_name),
-        lineage_builder=SchemaNameLineageBuilder(),
+        kind_renames=build_planned_kind_renames(),
     )
 
 

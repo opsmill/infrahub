@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from infrahub.core.diff.model.diff import SchemaConflict
@@ -14,8 +14,9 @@ if TYPE_CHECKING:
 
     from infrahub.core.branch import Branch
     from infrahub.core.models import SchemaUpdateConstraintInfo
-    from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.protocols import BranchDiffReader
+    from infrahub.core.schema_change.replay.kind_renames import PlannedKindRenames
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
     from infrahub.core.validators.constraint_merge import ConstraintInfoMerger
     from infrahub.core.validators.determiner import ConstraintValidatorDeterminer
     from infrahub.core.validators.models.validate_migration import SchemaValidatorPathResponseData
@@ -132,20 +133,31 @@ class MergeConstraintValidator:
         determiner: ConstraintValidatorDeterminer,
         constraint_info_merger: ConstraintInfoMerger,
         migration_validator: MigrationValidator,
+        kind_renames: PlannedKindRenames,
     ) -> None:
         self.branch = branch
         self.diff_repository = diff_repository
         self.determiner = determiner
         self.constraint_info_merger = constraint_info_merger
         self.migration_validator = migration_validator
+        self.kind_renames = kind_renames
 
-    async def validate(self, candidate_schema: SchemaBranch) -> MergeConstraintValidationResult:
-        """Check the constraints that the data diff of the branch raises against `candidate_schema`.
+    async def validate(self, plan: SchemaReplayPlan) -> MergeConstraintValidationResult:
+        """Check the constraints that the data diff of the branch raises against the schema that the plan ends with.
 
         The constraints read the destination as it was when the branch was created or last rebased.
+
+        Raises:
+            ValueError: When the plan holds no schema for the default branch.
+
         """
+        candidate_schema = plan.final_schema
+        if candidate_schema is None:
+            raise ValueError("The plan of a merge that its checks accepted holds no schema for the default branch")
+        # The diff names a kind as the branch does, while the schema of the plan has the default branch's names.
+        renamed_kinds = self.kind_renames.renamed_by_default_branch(plan=plan)
         node_field_summaries = [
-            summary
+            replace(summary, kind=renamed_kinds.get(summary.kind, summary.kind))
             for summary in await self.diff_repository.get_node_field_summaries(
                 diff_branch_name=self.branch.name, tracking_id=BranchTrackingId(name=self.branch.name)
             )

@@ -58,7 +58,9 @@ validation.
     time. A validation that fails or raises refuses the merge with `MergeSchemaChangesRefusedError`.
     The schema changes of the default branch are not validated here.
   - `MergeConstraintValidator` validates the constraints that the data diff raises, with their node
-    lists, against the schema that the plan ends with, in the branch view (`is_isolated=True`). It
+    lists, against the schema that the plan ends with, in the branch view (`is_isolated=True`). The
+    data diff names a kind as the branch does, so the check first gives each kind that the default
+    branch renamed its name in that schema (`PlannedKindRenames`). It
     leaves out the diff nodes of `SchemaNode`, `SchemaGeneric`, `SchemaAttribute` and
     `SchemaRelationship`, and skips a violation on a field that has a diff conflict. A violation
     refuses the merge with `MergeConstraintsViolatedError`.
@@ -107,10 +109,6 @@ branch's schema allows.
   value on a node that the branch did not create, and when the branch renamed it and the default branch changed its
   value on a node where the diff holds a conflict on that field. The refusal names the field and the nodes, and
   says what to do.
-- The data diff names a kind as the branch does, and `ConstraintValidatorDeterminer` skips a kind that the schema
-  does not hold. So the check of the data diff before the merge does not validate the branch's changes on a kind
-  that the default branch renamed; the final check validates them after the last step, and a failure there rolls
-  the merge back.
 
 ## Schema Integrity result after a refused merge
 

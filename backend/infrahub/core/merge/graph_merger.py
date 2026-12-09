@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from infrahub.core.diff.merger.merger import DiffMerger
     from infrahub.core.merge.constraints import MergeConstraintValidator
     from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult
-    from infrahub.core.schema.schema_branch import SchemaBranch
+    from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
     from infrahub.core.timestamp import Timestamp
     from infrahub.log import InfrahubLogger
 
@@ -86,10 +86,7 @@ class GraphMerger:
             # freshly-recomputed diff, so a violation introduced after a proposed change's pipeline ran
             # (e.g. another branch merging the same unique value) is still caught.
             gate_result = await self.schema_gate.check(merge_at=at, user_id=user_id)
-            final_schema = gate_result.plan.plan.final_schema
-            if final_schema is None:
-                raise ValueError("The plan of a merge that its checks accepted holds no schema for the default branch")
-            await self._validate_constraints(candidate_schema=final_schema)
+            await self._validate_constraints(plan=gate_result.plan.plan)
 
             try:
                 await self.diff_merger.merge_graph(at=at, user_id=user_id, excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS)
@@ -99,13 +96,14 @@ class GraphMerger:
                 raise MergeFailedError(branch_name=self.source_branch.name, reason=GRAPH_MERGE_FAILED_REASON) from exc
         return gate_result
 
-    async def _validate_constraints(self, candidate_schema: SchemaBranch) -> None:
+    async def _validate_constraints(self, plan: SchemaReplayPlan) -> None:
         """Raise if the data changes of the branch would violate a constraint of the schema that the merge ends with.
 
         Raises:
+            ValueError: When the plan holds no schema for the default branch.
             MergeConstraintsViolatedError: When the merged state would violate a constraint.
 
         """
-        result = await self.constraint_validator.validate(candidate_schema=candidate_schema)
+        result = await self.constraint_validator.validate(plan=plan)
         if result.violations:
             raise MergeConstraintsViolatedError(violations=result.violations, schema_conflicts=result.schema_conflicts)

@@ -12,6 +12,7 @@ from infrahub.core.diff.model.path import NodeDiffFieldSummary
 from infrahub.core.merge.schema_gate import MergeSchemaGate, MergeSchemaGateResult
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeValidationResult
+from infrahub.core.schema_change.factory import build_planned_kind_renames
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
 from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.renamed_field_detector import RenamedFieldChangeDetector
@@ -177,7 +178,7 @@ def build_harness(
                 diff_reader=diff_reader, lineage_builder=SchemaNameLineageBuilder()
             ),
             renamed_kind_detector=RenamedKindNodeChangeDetector(
-                node_change_reader=node_change_reader, lineage_builder=SchemaNameLineageBuilder()
+                node_change_reader=node_change_reader, kind_renames=build_planned_kind_renames()
             ),
             conflict_gate=conflict_gate,
             before_merge_check=before_merge_check,

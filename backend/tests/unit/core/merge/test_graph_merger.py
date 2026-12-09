@@ -136,18 +136,16 @@ async def test_merge_checks_the_schema_changes_then_the_data_diff_then_merges_th
     assert harness.timeline.currently_held() == set()
 
 
-async def test_data_diff_is_validated_against_the_schema_that_the_last_planned_step_leaves(
+async def test_data_diff_is_validated_against_the_plan_that_the_checks_of_the_schema_changes_accepted(
     equivalence_base_schema: SchemaBranch,
 ) -> None:
     harness = build_harness(equivalence_base_schema)
-    final_schema = harness.gate_result.plan.plan.final_schema
     assert len(planned_steps(harness.gate_result.plan)) == 1
-    assert final_schema is not equivalence_base_schema
 
     await harness.merge()
 
-    assert len(harness.constraint_validator.candidate_schemas) == 1
-    assert harness.constraint_validator.candidate_schemas[0] is final_schema
+    assert len(harness.constraint_validator.plans) == 1
+    assert harness.constraint_validator.plans[0] is harness.gate_result.plan.plan
 
 
 async def test_graph_merge_leaves_out_the_kinds_that_store_the_schema(equivalence_base_schema: SchemaBranch) -> None:

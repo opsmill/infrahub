@@ -175,7 +175,6 @@ The query returns `null` when the branch has no merge application, for example b
 ### Limits of the schema checks at merge
 
 - The **Schema Integrity** check of a Proposed Change does not run the checks of the merge. It combines the schema of the branch with the schema of the default branch, and checks it against the default branch as it was when the branch was created or last rebased. So the check can fail while the merge succeeds, and pass while the merge is refused, for example when both branches added the same attribute, with the same definition, to a kind.
-- The check of the data changes of the branch, the last check before the merge writes, does not check the changes that the branch made to objects of a kind that the default branch renamed. Infrahub checks those objects after the last schema change, so the merge fails after its first write and is rolled back instead of being refused.
 
 ## Before the merge starts: repository imports
 

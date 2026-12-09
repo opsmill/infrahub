@@ -27,7 +27,7 @@ from infrahub.core.merge.stored_schema_reader import DatabaseStoredSchemaReader
 from infrahub.core.node import Node
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema.schema_branch import SchemaBranch
-from infrahub.core.schema_change.factory import build_renamed_field_change_detector
+from infrahub.core.schema_change.factory import build_planned_kind_renames, build_renamed_field_change_detector
 from infrahub.core.timestamp import Timestamp
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.determiner import build_constraint_validator_determiner
@@ -129,6 +129,7 @@ class TestDiffCoordinatorLocks:
                     determiner=build_constraint_validator_determiner(db=session_db, branch=diff_branch),
                     constraint_info_merger=build_constraint_info_merger(),
                     migration_validator=schema_validate_migrations,
+                    kind_renames=build_planned_kind_renames(),
                 ),
             )
 

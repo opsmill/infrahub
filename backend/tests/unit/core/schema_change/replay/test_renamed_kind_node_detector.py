@@ -3,9 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from infrahub.core.branch import Branch
+from infrahub.core.schema_change.factory import build_planned_kind_renames
 from infrahub.core.schema_change.kind_node_change_repository import KindNodeChanges
 from infrahub.core.schema_change.replay.conflict_resolutions import ConflictSide
-from infrahub.core.schema_change.replay.name_lineage import SchemaNameLineageBuilder
 from infrahub.core.schema_change.replay.renamed_kind_node_detector import (
     RenamedKindNodeChangeDetector,
     RenamedKindNodeRefusal,
@@ -52,7 +52,7 @@ def build_plan(
 
 
 async def detect(plan: SchemaReplayPlan, reader: FakeRenamedKindNodeChangeReader) -> list[RenamedKindNodeRefusal]:
-    detector = RenamedKindNodeChangeDetector(node_change_reader=reader, lineage_builder=SchemaNameLineageBuilder())
+    detector = RenamedKindNodeChangeDetector(node_change_reader=reader, kind_renames=build_planned_kind_renames())
     return await detector.detect(plan=plan, branch=Branch(name=BRANCH_NAME, branched_from=BRANCHED_FROM))
 
 

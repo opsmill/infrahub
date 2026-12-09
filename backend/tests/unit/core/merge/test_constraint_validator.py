@@ -11,6 +11,8 @@ from infrahub.core.diff.model.path import NodeDiffFieldSummary
 from infrahub.core.merge.constraints import MergeConstraintValidationResult, MergeConstraintValidator
 from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.path import SchemaPath
+from infrahub.core.schema_change.factory import build_planned_kind_renames
+from infrahub.core.schema_change.replay.planner import SchemaReplayPlan
 from infrahub.core.validators.constraint_merge import build_constraint_info_merger
 from infrahub.core.validators.model import SchemaViolation
 from infrahub.core.validators.models.validate_migration import (
@@ -18,13 +20,15 @@ from infrahub.core.validators.models.validate_migration import (
     SchemaValidatorPathResponseData,
 )
 from tests.unit.core.merge.helpers import DataDiffConstraintRequest, RecordingConstraintDeterminer
-from tests.unit.core.schema_change.replay.helpers import FakeBranchDiffReader
+from tests.unit.core.schema_change.replay.helpers import FakeBranchDiffReader, plan_two_sides, rename_kind
 
 if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
 
 BRANCH_NAME = "feature"
 DEVICE_KIND = "TestingDevice"
+HOST_KIND = "TestingHost"
+TAG_KIND = "TestingTag"
 ATLANTA_ID = "17d2"
 REGEX_CONSTRAINT = "attribute.regex.update"
 NAME_REGEX_PATH = SchemaPath(
@@ -59,6 +63,23 @@ def field_summary(kind: str) -> NodeDiffFieldSummary:
     return NodeDiffFieldSummary(kind=kind, attribute_node_uuids={"name": {ATLANTA_ID}})
 
 
+def plan_without_a_step(final_schema: SchemaBranch | None) -> SchemaReplayPlan:
+    return SchemaReplayPlan(default_on_branch=(), branch_on_default=(), final_schema=final_schema)
+
+
+def build_validator(
+    *, source_branch: Branch, determiner: RecordingConstraintDeterminer, kinds: list[str]
+) -> MergeConstraintValidator:
+    return MergeConstraintValidator(
+        branch=source_branch,
+        diff_repository=FakeBranchDiffReader(field_summaries=[field_summary(kind) for kind in kinds]),
+        determiner=determiner,
+        constraint_info_merger=build_constraint_info_merger(),
+        migration_validator=RecordingMigrationValidation(responses=[]),
+        kind_renames=build_planned_kind_renames(),
+    )
+
+
 @pytest.fixture
 def source_branch() -> Branch:
     return Branch(name=BRANCH_NAME)
@@ -83,9 +104,10 @@ async def test_diff_nodes_of_the_schema_kinds_give_no_constraint(
         determiner=determiner,
         constraint_info_merger=build_constraint_info_merger(),
         migration_validator=migration_validation,
+        kind_renames=build_planned_kind_renames(),
     )
 
-    result = await validator.validate(candidate_schema=equivalence_base_schema)
+    result = await validator.validate(plan=plan_without_a_step(equivalence_base_schema))
 
     assert determiner.requests == [
         DataDiffConstraintRequest(schema_branch=equivalence_base_schema, kinds=[DEVICE_KIND])
@@ -111,9 +133,10 @@ async def test_constraints_of_the_data_diff_are_validated_on_the_branch_view_aga
         determiner=determiner,
         constraint_info_merger=build_constraint_info_merger(),
         migration_validator=migration_validation,
+        kind_renames=build_planned_kind_renames(),
     )
 
-    result = await validator.validate(candidate_schema=equivalence_base_schema)
+    result = await validator.validate(plan=plan_without_a_step(equivalence_base_schema))
 
     assert len(migration_validation.messages) == 1
     message = migration_validation.messages[0]
@@ -133,3 +156,36 @@ async def test_constraints_of_the_data_diff_are_validated_on_the_branch_view_aga
             branch=BRANCH_NAME,
         )
     ]
+
+
+async def test_diff_nodes_of_a_kind_that_the_default_branch_renamed_are_checked_under_the_name_that_the_plan_gives(
+    equivalence_base_schema: SchemaBranch, source_branch: Branch
+) -> None:
+    plan = plan_two_sides(
+        base_schema=equivalence_base_schema,
+        default_branch_changes=[[rename_kind(kind=DEVICE_KIND, namespace="Testing", name="Host")]],
+    )
+    determiner = RecordingConstraintDeterminer()
+    validator = build_validator(source_branch=source_branch, determiner=determiner, kinds=[DEVICE_KIND, TAG_KIND])
+
+    await validator.validate(plan=plan)
+
+    assert plan.final_schema is not None
+    assert determiner.requests == [
+        DataDiffConstraintRequest(schema_branch=plan.final_schema, kinds=[HOST_KIND, TAG_KIND])
+    ]
+    assert determiner.requests[0].schema_branch is plan.final_schema
+
+
+async def test_plan_without_a_schema_for_the_default_branch_is_not_validated(
+    equivalence_base_schema: SchemaBranch, source_branch: Branch
+) -> None:
+    determiner = RecordingConstraintDeterminer()
+    validator = build_validator(source_branch=source_branch, determiner=determiner, kinds=[DEVICE_KIND])
+
+    with pytest.raises(
+        ValueError, match=r"^The plan of a merge that its checks accepted holds no schema for the default branch$"
+    ):
+        await validator.validate(plan=plan_without_a_step(None))
+
+    assert determiner.requests == []
