@@ -68,6 +68,9 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
         self.read_error: Exception | None = None
         """What `get_merge_application` raises, after it kept the call."""
 
+        self.create_error: Exception | None = None
+        """What `create_merge_application` raises, after it kept the call."""
+
         self.close_error: Exception | None = None
         """What `close_merge_application` raises, after it kept the call."""
 
@@ -102,6 +105,8 @@ class RecordingMergeApplicationStore(MergeApplicationStore):
             steps=tuple(steps),
             user_id=user_id,
         )
+        if self.create_error is not None:
+            raise self.create_error
         return CreatedMergeApplication(
             application_id=APPLICATION_ID, step_ids=tuple(f"step-{position}" for position in range(len(steps)))
         )

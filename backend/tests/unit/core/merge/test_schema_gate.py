@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import pytest
+from structlog.testing import capture_logs
 
 from infrahub.core.branch import Branch
 from infrahub.core.constants import SchemaOperationCause, SchemaPathType
@@ -584,20 +585,29 @@ async def test_check_stores_nothing_when_a_validation_did_not_pass_and_names_nei
     assert writes_after_the_deletion(harness) == []
 
 
-async def test_check_raises_the_refusal_and_logs_the_error_when_the_write_of_the_refused_application_fails(
-    equivalence_base_schema: SchemaBranch, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    ("failing_write", "event"),
+    [
+        pytest.param(CREATE_MERGE_APPLICATION, "merge.schema_gate.refused_application_not_created", id="create"),
+        pytest.param(CLOSE_MERGE_APPLICATION, "merge.schema_gate.refused_application_not_closed", id="close"),
+    ],
+)
+async def test_check_raises_the_refusal_and_logs_the_error_when_a_write_of_the_refused_application_fails(
+    failing_write: str, event: str, equivalence_base_schema: SchemaBranch
 ) -> None:
     harness = refused_by_a_validation(equivalence_base_schema)
-    harness.store.close_error = DatabaseError(message="Unable to connect to the database")
+    error = DatabaseError(message="Unable to connect to the database")
+    if failing_write == CREATE_MERGE_APPLICATION:
+        harness.store.create_error = error
+    else:
+        harness.store.close_error = error
 
-    with caplog.at_level(logging.DEBUG), pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+    with capture_logs() as logs, pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
         await harness.check()
 
     assert exc_info.value.message == FAILED_VALIDATION_REFUSAL
-    logged = [
-        record.getMessage()
-        for record in caplog.records
-        if "merge.schema_gate.refusal_not_stored" in record.getMessage()
-    ]
-    assert len(logged) == 1
-    assert "'exc_info': True" in logged[0]
+    assert [(entry["event"], entry["exc_info"]) for entry in logs] == [(event, True)]
+    assert len(harness.store.calls_of(CREATE_MERGE_APPLICATION)) == 1
+    assert len(harness.store.calls_of(CLOSE_MERGE_APPLICATION)) == (
+        1 if failing_write == CLOSE_MERGE_APPLICATION else 0
+    )

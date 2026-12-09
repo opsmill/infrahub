@@ -120,8 +120,11 @@ stores the application as `refused` with the text of the error, its steps `not_r
 failed validation is a sentence with its constraint, the element it checks, its total of failing
 nodes and its causes, and the text then ends with
 `Fix the nodes that fail these validations, and merge again.`. The text holds no value of a node
-and no error of a validation. The gate builds the text. When a database error stops the gate from storing the
-refused application, the gate logs the error with its traceback and still raises the refusal. A refusal of item 4 raises the error of the gate as it is and stores no
+and no error of a validation. The gate builds the text. A database error while the gate stores the refused
+application is logged with its traceback (`merge.schema_gate.refused_application_not_created` or
+`merge.schema_gate.refused_application_not_closed`) and does not replace the refusal. When the close fails, or the
+create fails part way, the application stays `running`; the next check of the same source branch deletes it, as it
+deletes any application that is not applied. A refusal of item 4 raises the error of the gate as it is and stores no
 application.
 
 Which constraints the gate runs, and in which view, is in

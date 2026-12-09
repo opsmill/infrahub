@@ -3,17 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from neo4j.exceptions import Neo4jError
-
 from infrahub.core.schema_change.constants import SCHEMA_CHANGE_UNAPPLIED_MERGE_DELETE_BATCH_SIZE
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeValidationResult
-from infrahub.exceptions import (
-    DatabaseError,
-    MergeSchemaChangesRefusedError,
-    QueryError,
-    QueryTimeoutError,
-    describe_schema_change,
-)
+from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
+from infrahub.exceptions import MergeSchemaChangesRefusedError, describe_schema_change
 from infrahub.log import get_logger
 
 if TYPE_CHECKING:
@@ -196,19 +189,26 @@ class MergeSchemaGate:
         refusal = MergeSchemaChangesRefusedError(
             build_refusal_text(steps=steps, refusals=refusals, validations=validations)
         )
+        # The user can only act on the refusal, so a failure to store the record of it must not replace it.
         try:
             application = await self._create_application(steps=steps, merge_at=merge_at, user_id=user_id)
+        except RECORD_WRITE_ERRORS:
+            log.exception("merge.schema_gate.refused_application_not_created", **self._branch_names())
+            raise refusal from None
+        try:
             await self.records.close_merge_application(
                 application_id=application.application_id,
                 status=SchemaChangeApplicationStatus.REFUSED,
                 error=refusal.message,
                 user_id=user_id,
             )
-        # The user can only act on the refusal, so a failure to store the record of it must not replace it.
-        except (DatabaseError, QueryTimeoutError, QueryError, Neo4jError):
+        except RECORD_WRITE_ERRORS:
             log.exception(
-                "merge.schema_gate.refusal_not_stored",
-                source_branch=self.source_branch.name,
-                destination_branch=self.destination_branch.name,
+                "merge.schema_gate.refused_application_not_closed",
+                application_id=application.application_id,
+                **self._branch_names(),
             )
         raise refusal
+
+    def _branch_names(self) -> dict[str, str]:
+        return {"source_branch": self.source_branch.name, "destination_branch": self.destination_branch.name}
