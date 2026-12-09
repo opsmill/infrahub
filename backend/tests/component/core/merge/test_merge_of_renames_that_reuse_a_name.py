@@ -188,6 +188,8 @@ class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
 
 @dataclass(frozen=True)
 class MergedReuses:
+    """The default branch after the merge of both branches, and the widgets."""
+
     default_branch: Branch
     widget_ids: dict[str, str]
     """The ID of each widget, by its name."""

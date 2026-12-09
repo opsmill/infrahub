@@ -57,6 +57,18 @@ def kind_definition(
     }
 
 
+def attribute_id(branch: Branch, kind: str, name: str) -> str:
+    """Return the ID that the schema of a branch in the registry gives an attribute of a kind."""
+    return (
+        registry.schema.get_schema_branch(name=branch.name).get(name=kind, duplicate=False).get_attribute(name).get_id()
+    )
+
+
+def renamed_attribute(branch: Branch, kind: str, attribute: dict[str, Any], new_name: str) -> dict[str, Any]:
+    """Return the definition of an attribute with another name, identified by the ID that the schema of the branch gives it."""
+    return {**attribute, "id": attribute_id(branch=branch, kind=kind, name=attribute["name"]), "name": new_name}
+
+
 def schema_file(*nodes: dict[str, Any], generics: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
     """Return a schema file that holds these nodes and generics, as a schema load submits it."""
     return {"version": SCHEMA_FILE_VERSION, "generics": list(generics), "nodes": list(nodes)}

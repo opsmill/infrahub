@@ -13,7 +13,12 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import active_value_labels
-from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
+from tests.helpers.schema_load import (
+    kind_definition,
+    renamed_attribute,
+    schema_file,
+    store_default_branch_schema,
+)
 from tests.node_creation import create_and_save
 
 from .helpers import merge_with_the_components_of_a_merge
@@ -57,17 +62,6 @@ async def _store_the_device_and_the_slot_kinds(db: InfrahubDatabase, default_bra
     return device.id
 
 
-def _renamed(branch: Branch, kind: str, attribute: dict[str, Any], new_name: str) -> dict[str, Any]:
-    """Return the attribute with another name, identified by the ID that the schema of the branch gives it."""
-    attribute_id = (
-        registry.schema.get_schema_branch(name=branch.name)
-        .get(name=kind, duplicate=False)
-        .get_attribute(name=attribute["name"])
-        .get_id()
-    )
-    return {**attribute, "id": attribute_id, "name": new_name}
-
-
 class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
     """The branch renames `model` to `hardware_model` and creates `b2`, then the default branch changes the kind of `model` to `TextArea`."""
 
@@ -91,7 +85,7 @@ class TestMergeOfAKindChangeOfTheDefaultBranchToAnAttributeThatTheBranchRenamed:
             db=db,
             branch=branch,
             schema_file=schema_file(
-                kind_definition("Device", attributes=[NAME, _renamed(branch, DEVICE, MODEL, "hardware_model")])
+                kind_definition("Device", attributes=[NAME, renamed_attribute(branch, DEVICE, MODEL, "hardware_model")])
             ),
         )
         created_on_branch = await create_and_save(db=db, branch=branch, schema=DEVICE, name="b2", hardware_model="100")
@@ -169,7 +163,9 @@ class TestMergeOfARenameOnAGenericToAKindThatOnlyTheDefaultBranchAdded:
             db=db,
             branch=branch,
             schema_file=schema_file(
-                generics=[kind_definition("Slot", attributes=[NAME, _renamed(branch, SLOT, SERIAL, "serial_number")])]
+                generics=[
+                    kind_definition("Slot", attributes=[NAME, renamed_attribute(branch, SLOT, SERIAL, "serial_number")])
+                ]
             ),
         )
         await load_schema_file(

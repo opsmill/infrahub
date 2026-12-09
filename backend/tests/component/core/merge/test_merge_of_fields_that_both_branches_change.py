@@ -18,15 +18,18 @@ from infrahub.core.schema_change.enums import (
     SchemaChangeStepStatus,
     SchemaOperationType,
 )
-from infrahub.core.schema_change.factory import (
-    build_merge_application_repository,
-    build_schema_change_history_reader,
-)
+from infrahub.core.schema_change.factory import build_schema_change_history_reader
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
+from tests.helpers.schema_load import (
+    attribute_id,
+    kind_definition,
+    renamed_attribute,
+    schema_file,
+    store_default_branch_schema,
+)
 from tests.node_creation import create_and_save
 
-from .helpers import merge_with_the_components_of_a_merge
+from .helpers import latest_merge_application, merge_with_the_components_of_a_merge
 
 if TYPE_CHECKING:
     from fast_depends import Provider
@@ -59,12 +62,6 @@ CONTACTS: dict[str, Any] = {
 }
 CARS: dict[str, Any] = {"name": "cars", "kind": "Generic", "peer": CAR, "cardinality": "many", "optional": True}
 LINKS: dict[str, Any] = {"name": "links", "kind": "Generic", "peer": PERSON, "cardinality": "many", "optional": True}
-
-
-def _attribute_id(branch: Branch, kind: str, name: str) -> str:
-    return (
-        registry.schema.get_schema_branch(name=branch.name).get(name=kind, duplicate=False).get_attribute(name).get_id()
-    )
 
 
 def _relationship_id(branch: Branch, kind: str, name: str) -> str:
@@ -110,10 +107,7 @@ async def _applied_branch_steps(db: InfrahubDatabase, branch_name: str) -> list[
 
     An applied step of the branch reads the copy that the default branch got, which holds only the operations that it applied.
     """
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(
-        source_branch=branch_name
-    )
-    assert application is not None
+    application = await latest_merge_application(db=db, branch_name=branch_name)
     steps = [
         step
         for step in application.steps
@@ -198,7 +192,7 @@ async def _merge_an_attribute_that_both_branches_add_and_the_branch_removes(
         branch=default_branch,
         schema_file=schema_file(kind_definition("Supplier", attributes=[NAME, ASSET_TAG_AS_TEXT])),
     )
-    asset_tag_id = _attribute_id(branch=default_branch, kind=SUPPLIER, name="asset_tag")
+    asset_tag_id = attribute_id(branch=default_branch, kind=SUPPLIER, name="asset_tag")
     await create_and_save(db=db, branch=default_branch, schema=SUPPLIER, name="globex", asset_tag="S-1")
     await load_schema_file(
         db=db,
@@ -227,11 +221,7 @@ async def _merge_an_attribute_that_both_branches_add_and_the_branch_renames(
         schema_file=schema_file(kind_definition("Employee", attributes=[NAME, ASSET_TAG_AS_TEXT])),
     )
     await create_and_save(db=db, branch=default_branch, schema=EMPLOYEE, name="joe", asset_tag="P-9")
-    renamed = {
-        **ASSET_TAG_AS_NUMBER,
-        "id": _attribute_id(branch=branch, kind=EMPLOYEE, name="asset_tag"),
-        "name": "tag",
-    }
+    renamed = renamed_attribute(branch, EMPLOYEE, ASSET_TAG_AS_NUMBER, "tag")
     await load_schema_file(
         db=db, branch=branch, schema_file=schema_file(kind_definition("Employee", attributes=[NAME, renamed]))
     )

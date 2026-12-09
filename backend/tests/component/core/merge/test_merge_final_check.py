@@ -9,21 +9,20 @@ import pytest
 from fast_depends import dependency_provider as provider
 
 from infrahub.core.initialization import create_branch
-from infrahub.core.registry import registry
 from infrahub.core.schema_change.enums import (
     SchemaChangeStepDirection,
     SchemaChangeStepStatus,
     SchemaChangeValidationResult,
 )
-from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.exceptions import MergeFailedError
 from tests.component.core.schema_change.helpers import load_schema_file
-from tests.helpers.schema_load import kind_definition, schema_file, store_default_branch_schema
+from tests.helpers.schema_load import kind_definition, renamed_attribute, schema_file, store_default_branch_schema
 from tests.node_creation import create_and_save
 
 from .helpers import (
     FinalValidation,
     MergeMigrationCount,
+    latest_merge_application,
     merge_with_the_components_of_a_merge,
     read_final_validations,
     read_merge_migration_counts,
@@ -79,13 +78,7 @@ async def _fail_a_unique_attribute_that_the_branch_renamed(
     await load_schema_file(
         db=db, branch=branch, schema_file=schema_file(kind_definition("Device", attributes=[NAME, unique_serial]))
     )
-    serial_id = (
-        registry.schema.get_schema_branch(name=branch.name)
-        .get(name=DEVICE, duplicate=False)
-        .get_attribute(name="serial")
-        .get_id()
-    )
-    serial_number = {**unique_serial, "id": serial_id, "name": "serial_number"}
+    serial_number = renamed_attribute(branch, DEVICE, unique_serial, "serial_number")
     await load_schema_file(
         db=db, branch=branch, schema_file=schema_file(kind_definition("Device", attributes=[NAME, serial_number]))
     )
@@ -162,10 +155,7 @@ class TestMergeWhoseFinalCheckFails:
     async def test_unique_attribute_that_the_branch_renamed_passes_each_step_and_fails_the_final_check(
         self, db: InfrahubDatabase, failed_final_checks: FailedFinalChecks
     ) -> None:
-        application = await build_merge_application_repository(db=db).get_latest_merge_application(
-            source_branch=RENAME_BRANCH
-        )
-        assert application is not None
+        application = await latest_merge_application(db=db, branch_name=RENAME_BRANCH)
 
         assert failed_final_checks.errors[RENAME_BRANCH] == (
             "Failed to merge branch 'serial-unique-renamed': the final check failed. The validation "

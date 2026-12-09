@@ -227,7 +227,7 @@ async def merge_with_the_components_of_a_merge(
                 branch=default_branch, account=AccountSession(account_id=user_id, auth_type=AuthType.NONE)
             )
         )
-    application = await _latest_merge_application(db=db, branch_name=branch.name)
+    application = await latest_merge_application(db=db, branch_name=branch.name)
     return CompletedMerge(merge_at=Timestamp(application.application.at), step_timestamps=application.step_timestamps)
 
 
@@ -240,10 +240,14 @@ async def roll_back_completed_merge(*, db: InfrahubDatabase, default_branch: Bra
     )
 
 
-async def _latest_merge_application(*, db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
-    application = await build_merge_application_repository(db=db).get_latest_merge_application(
-        source_branch=branch_name
-    )
+async def latest_merge_application(*, db: InfrahubDatabase, branch_name: str) -> MergeApplicationRecord:
+    """Return the latest merge application of a branch.
+
+    Raises:
+        ValueError: When the branch has no merge application.
+
+    """
+    application = await build_merge_application_repository(db=db).get_latest_merge_application(source_branch=branch_name)
     if application is None:
         raise ValueError(f"The merge of the branch {branch_name} stored no application")
     return application
@@ -275,7 +279,7 @@ async def read_merge_migration_counts(*, db: InfrahubDatabase, branch_name: str)
         ValueError: When the branch has no merge application.
 
     """
-    application = await _latest_merge_application(db=db, branch_name=branch_name)
+    application = await latest_merge_application(db=db, branch_name=branch_name)
     pages = await build_schema_change_history_reader(db=db).list_migrations(
         step_ids=[step.uuid for step in application.steps], limit=SCHEMA_CHANGE_MIGRATIONS_MAX_LIMIT, offset=0
     )
@@ -309,7 +313,7 @@ async def read_final_validations(*, db: InfrahubDatabase, branch_name: str) -> l
         ValueError: When the branch has no merge application.
 
     """
-    application = await _latest_merge_application(db=db, branch_name=branch_name)
+    application = await latest_merge_application(db=db, branch_name=branch_name)
     reader = build_schema_change_history_reader(db=db)
     pages = await reader.list_parent_validations(
         parent_ids=[application.application.uuid], limit=SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT, offset=0
