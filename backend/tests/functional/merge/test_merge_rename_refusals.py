@@ -57,7 +57,7 @@ async def _rename_attribute(
 async def _assert_merge_is_stored_as_refused(
     db: InfrahubDatabase, service: InfrahubServices, *, branch_name: str, refusal: str
 ) -> None:
-    """Check that a refused merge left its branch open, stored its refusal, started no step and holds no write block."""
+    """Check that a refused merge left its branch open, stored its refusal, did not reach its one step and holds no write block."""
     async with db.start_session() as session:
         saved_branch = await Branch.get_by_name(db=session, name=branch_name)
         application = await build_merge_application_repository(db=session).get_latest_merge_application(
@@ -67,8 +67,7 @@ async def _assert_merge_is_stored_as_refused(
     assert application is not None
     assert application.application.status is SchemaChangeApplicationStatus.REFUSED
     assert application.application.error == refusal
-    assert len(application.steps) > 0
-    assert {step.status for step in application.steps} == {SchemaChangeStepStatus.NOT_REACHED}
+    assert [step.status for step in application.steps] == [SchemaChangeStepStatus.NOT_REACHED]
     assert await MergeWriteBlocker(cache=service.cache).get() is None
 
 

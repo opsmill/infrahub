@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -311,10 +312,9 @@ async def test_check_stores_a_refused_application_and_raises_for_a_step_that_the
 ) -> None:
     harness = refused_by_the_plan(equivalence_base_schema)
 
-    with pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(RENAMED_ON_BOTH_BRANCHES_REFUSAL)}$"):
         await harness.check()
 
-    assert exc_info.value.message == RENAMED_ON_BOTH_BRANCHES_REFUSAL
     assert writes_after_the_deletion(harness) == refused_application_calls(
         harness, error=RENAMED_ON_BOTH_BRANCHES_REFUSAL
     )
@@ -328,10 +328,9 @@ async def test_check_stores_a_refused_application_and_raises_for_a_value_changed
 ) -> None:
     harness = refused_by_a_renamed_field(equivalence_base_schema)
 
-    with pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(RENAMED_FIELD_REFUSAL)}$"):
         await harness.check()
 
-    assert exc_info.value.message == RENAMED_FIELD_REFUSAL
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=RENAMED_FIELD_REFUSAL)
     assert harness.conflict_gate.checked == []
     assert harness.before_merge_check.requests == []
@@ -342,10 +341,9 @@ async def test_check_stores_a_refused_application_and_raises_for_a_changed_node_
 ) -> None:
     harness = refused_by_a_changed_node_of_a_renamed_kind(equivalence_base_schema)
 
-    with pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(RENAMED_KIND_NODE_REFUSAL)}$"):
         await harness.check()
 
-    assert exc_info.value.message == RENAMED_KIND_NODE_REFUSAL
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=RENAMED_KIND_NODE_REFUSAL)
     assert len(harness.node_change_reader.requests) == 1
     assert harness.conflict_gate.checked == []
@@ -363,11 +361,10 @@ async def test_refusal_of_the_conflict_gate_runs_no_validation_and_stores_no_app
         plan, conflict_error=conflict_error, outcomes={BRANCH_SCHEMA_CHANGE_ID: [PART_NUMBER_HAS_DUPLICATES]}
     )
 
-    with pytest.raises(MergeConflictsUnresolvedError) as exc_info:
+    with pytest.raises(MergeConflictsUnresolvedError, match=rf"^{re.escape(CONFLICT_REFUSAL)}$") as exc_info:
         await harness.check()
 
     assert exc_info.value is conflict_error
-    assert exc_info.value.message == CONFLICT_REFUSAL
     assert harness.order == [DELETE_UNAPPLIED_MERGE_APPLICATIONS, BUILD_PLAN, CHECK_DATA_CONFLICTS]
     assert harness.before_merge_check.requests == []
 
@@ -377,10 +374,9 @@ async def test_check_stores_a_refused_application_and_raises_for_a_validation_th
 ) -> None:
     harness = refused_by_a_validation(equivalence_base_schema)
 
-    with pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+    with pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(FAILED_VALIDATION_REFUSAL)}$"):
         await harness.check()
 
-    assert exc_info.value.message == FAILED_VALIDATION_REFUSAL
     assert writes_after_the_deletion(harness) == refused_application_calls(harness, error=FAILED_VALIDATION_REFUSAL)
     assert harness.order == [
         DELETE_UNAPPLIED_MERGE_APPLICATIONS,
@@ -439,23 +435,30 @@ async def test_check_creates_the_application_and_returns_the_ids_of_its_steps_wh
 
 
 @pytest.mark.parametrize(
-    "refused",
+    ("refused", "refusal_text"),
     [
-        refused_by_the_plan,
-        refused_by_a_renamed_field,
-        refused_by_a_changed_node_of_a_renamed_kind,
-        refused_by_a_validation,
+        pytest.param(refused_by_the_plan, RENAMED_ON_BOTH_BRANCHES_REFUSAL, id="refused_by_the_plan"),
+        pytest.param(refused_by_a_renamed_field, RENAMED_FIELD_REFUSAL, id="refused_by_a_renamed_field"),
+        pytest.param(
+            refused_by_a_changed_node_of_a_renamed_kind,
+            RENAMED_KIND_NODE_REFUSAL,
+            id="refused_by_a_changed_node_of_a_renamed_kind",
+        ),
+        pytest.param(refused_by_a_validation, FAILED_VALIDATION_REFUSAL, id="refused_by_a_validation"),
     ],
-    ids=lambda case: case.__name__,
 )
 async def test_refusal_logs_no_traceback(
     refused: Callable[[SchemaBranch], GateHarness],
+    refusal_text: str,
     equivalence_base_schema: SchemaBranch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     harness = refused(equivalence_base_schema)
 
-    with caplog.at_level(logging.DEBUG), pytest.raises(MergeSchemaChangesRefusedError):
+    with (
+        caplog.at_level(logging.DEBUG),
+        pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(refusal_text)}$"),
+    ):
         await harness.check()
 
     assert len(harness.store.calls_of(CLOSE_MERGE_APPLICATION)) == 1
@@ -602,10 +605,12 @@ async def test_check_raises_the_refusal_and_logs_the_error_when_a_write_of_the_r
     else:
         harness.store.close_error = error
 
-    with capture_logs() as logs, pytest.raises(MergeSchemaChangesRefusedError) as exc_info:
+    with (
+        capture_logs() as logs,
+        pytest.raises(MergeSchemaChangesRefusedError, match=rf"^{re.escape(FAILED_VALIDATION_REFUSAL)}$"),
+    ):
         await harness.check()
 
-    assert exc_info.value.message == FAILED_VALIDATION_REFUSAL
     assert [(entry["event"], entry["exc_info"]) for entry in logs] == [(event, True)]
     assert len(harness.store.calls_of(CREATE_MERGE_APPLICATION)) == 1
     assert len(harness.store.calls_of(CLOSE_MERGE_APPLICATION)) == (

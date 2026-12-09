@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -536,7 +537,7 @@ async def test_error_of_the_save_is_raised_as_it_is_and_the_step_is_not_marked_a
     error = DatabaseError(message=SAVE_ERROR)
     harness = build_harness(registry_schema=default_branch_registry, executor_error=error)
 
-    with pytest.raises(DatabaseError) as raised:
+    with pytest.raises(DatabaseError, match=rf"^{re.escape(SAVE_ERROR)}$") as raised:
         await run_step(harness, step)
 
     assert raised.value is error
@@ -568,7 +569,7 @@ async def test_error_that_the_migrations_of_a_step_that_only_migrates_raise_is_r
     error = DatabaseError(message=SAVE_ERROR)
     harness = build_harness(registry_schema=default_branch_registry, migration_failure=error)
 
-    with pytest.raises(DatabaseError) as raised:
+    with pytest.raises(DatabaseError, match=rf"^{re.escape(SAVE_ERROR)}$") as raised:
         await run_step(harness, step)
 
     assert raised.value is error
@@ -577,11 +578,38 @@ async def test_error_that_the_migrations_of_a_step_that_only_migrates_raise_is_r
     assert harness.step_records.applied_writes == []
 
 
-@pytest.mark.parametrize("saves_schema", [True, False], ids=["step_that_saves_the_schema", "step_that_only_migrates"])
+@dataclass(frozen=True)
+class UnstoredStepRecordCase:
+    name: str
+    saves_schema: bool
+    expected_order: list[str]
+    expected_schema_updates: int
+    expected_migration_messages: int
+
+
+UNSTORED_STEP_RECORD_CASES: list[UnstoredStepRecordCase] = [
+    UnstoredStepRecordCase(
+        name="step_that_saves_the_schema",
+        saves_schema=True,
+        expected_order=[MARK_STEP_RUNNING, APPLY_OPERATIONS, EXECUTE_SCHEMA_UPDATE, MARK_STEP_APPLIED],
+        expected_schema_updates=1,
+        expected_migration_messages=0,
+    ),
+    UnstoredStepRecordCase(
+        name="step_that_only_migrates",
+        saves_schema=False,
+        expected_order=[MARK_STEP_RUNNING, MARK_STEP_APPLIED],
+        expected_schema_updates=0,
+        expected_migration_messages=1,
+    ),
+]
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in UNSTORED_STEP_RECORD_CASES])
 async def test_step_whose_record_is_not_stored_when_it_ends_raises_after_it_ran(
-    saves_schema: bool, equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch
+    test_case: UnstoredStepRecordCase, equivalence_base_schema: SchemaBranch, default_branch_registry: SchemaBranch
 ) -> None:
-    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=saves_schema)
+    step = plan_step(schema=equivalence_base_schema, operations=[ADD_ASSET_TAG], saves_schema=test_case.saves_schema)
     harness = build_harness(
         registry_schema=default_branch_registry,
         step_records=RecordingStepRecordStore(order=[], applied_stored=False),
@@ -593,9 +621,9 @@ async def test_step_whose_record_is_not_stored_when_it_ends_raises_after_it_ran(
     ):
         await run_step(harness, step)
 
-    assert harness.order[0] == MARK_STEP_RUNNING
-    assert harness.order[-1] == MARK_STEP_APPLIED
-    assert len(harness.executor.updates) + len(harness.apply_migration_messages) == 1
+    assert harness.order == test_case.expected_order
+    assert len(harness.executor.updates) == test_case.expected_schema_updates
+    assert len(harness.apply_migration_messages) == test_case.expected_migration_messages
 
 
 async def test_step_that_only_migrates_without_a_planned_candidate_raises_before_any_write(
@@ -649,10 +677,9 @@ async def test_step_whose_candidate_on_the_registry_schema_has_an_error_raises_a
     step = replace(planned, schema_change=replace(planned.schema_change, source=SchemaChangeSource.USER))
     harness = build_harness(registry_schema=default_branch_registry)
 
-    with pytest.raises(ValidationError) as raised:
+    with pytest.raises(ValidationError, match=r"^'not_supported': TestingDevice manufacturer None$"):
         await run_step(harness, step)
 
-    assert raised.value.message == "'not_supported': TestingDevice manufacturer None"
     assert harness.order == [MARK_STEP_RUNNING, APPLY_OPERATIONS]
     assert harness.executor.updates == []
     assert harness.step_records.applied_writes == []

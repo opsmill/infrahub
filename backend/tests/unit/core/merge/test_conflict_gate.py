@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from uuid import uuid4
 
 import pytest
@@ -60,10 +61,9 @@ class TestRefuseEveryConflictGate:
     ) -> None:
         diff_reader = FakeBranchDiffReader(conflicts=[(HEIGHT_PATH, conflict(selected_branch=selected_branch))])
 
-        with pytest.raises(MergeRefusedError) as exc_info:
+        with pytest.raises(MergeRefusedError, match=rf"^{re.escape(EVERY_CONFLICT_REFUSAL)}$"):
             await RefuseEveryConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
 
-        assert exc_info.value.message == EVERY_CONFLICT_REFUSAL
         assert diff_reader.conflict_requests == [BRANCH_DIFF_REQUEST]
 
 
@@ -98,12 +98,14 @@ class TestRefuseUnresolvedConflictGate:
             ]
         )
 
-        with pytest.raises(MergeConflictsUnresolvedError) as exc_info:
+        with pytest.raises(
+            MergeConflictsUnresolvedError,
+            match=(
+                r"^Unable to merge the branch 'feature', conflict resolution missing: "
+                r"data/17d2/height/value, data/17d4/color/value$"
+            ),
+        ) as exc_info:
             await RefuseUnresolvedConflictGate(diff_reader=diff_reader).check(source_branch=source_branch)
 
-        assert exc_info.value.message == (
-            "Unable to merge the branch 'feature', conflict resolution missing: "
-            "data/17d2/height/value, data/17d4/color/value"
-        )
         assert exc_info.value.conflict_paths == [HEIGHT_PATH, COLOR_PATH]
         assert exc_info.value.branch_name == BRANCH_NAME

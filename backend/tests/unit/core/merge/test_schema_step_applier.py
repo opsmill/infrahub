@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -125,6 +126,10 @@ PART_NUMBER_HAS_DUPLICATES = SchemaValidatorPathResponseData(
 )
 MIGRATION_FAILURE = "Neo.ClientError.Statement.SyntaxError near part_number='PN-1'"
 SAVE_FAILURE = "Unable to connect to bolt://database:7687"
+DUPLICATES_FINAL_CHECK_FAILURE = (
+    "the final check failed. The validation attribute.unique.update of the attribute 'part_number' of "
+    "'TestingDevice' failed for 2 nodes."
+)
 
 
 class AdvancingClock:
@@ -661,16 +666,12 @@ async def test_failed_final_check_raises_its_failed_outcomes_and_writes_no_copy(
         causes=(),
     )
 
-    with pytest.raises(MergeFinalCheckFailedError) as exc_info:
+    with pytest.raises(MergeFinalCheckFailedError, match=rf"^{re.escape(DUPLICATES_FINAL_CHECK_FAILURE)}$") as exc_info:
         await harness.apply()
 
     error = exc_info.value
     assert not isinstance(error, MergeFailedError)
     assert error.outcomes == (duplicates,)
-    assert error.message == (
-        "the final check failed. The validation attribute.unique.update of the attribute 'part_number' of "
-        "'TestingDevice' failed for 2 nodes."
-    )
     assert len(harness.step_timestamps) == 2
     assert list(error.step_timestamps) == harness.step_timestamps
     (final_validations,) = harness.store.calls_of(CREATE_FINAL_VALIDATION_RECORDS)
@@ -703,12 +704,14 @@ async def test_failed_save_of_a_step_raises_with_the_timestamps_of_the_steps_tha
         behaviour=DoubleBehaviour(executor_error=save_error),
     )
 
-    with pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with pytest.raises(
+        MergeSchemaStepFailedError,
+        match=r"^the schema change 'schema_change_101' \(version 101\) failed in the save of the schema$",
+    ) as exc_info:
         await harness.apply()
 
     error = exc_info.value
     assert error.__cause__ is save_error
-    assert error.message == "the schema change 'schema_change_101' (version 101) failed in the save of the schema"
     assert (error.schema_change_summary, error.version, error.failed_part, error.schema_path) == (
         "schema_change_101",
         101,
@@ -777,13 +780,12 @@ async def test_step_that_fails_in_a_migration_names_the_migration_and_the_schema
         behaviour=DoubleBehaviour(migration_failure=migration_error, failed_migration=case.record),
     )
 
-    with pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with pytest.raises(MergeSchemaStepFailedError, match=rf"^{re.escape(case.message)}$") as exc_info:
         await harness.apply()
 
     error = exc_info.value
     assert error.__cause__ is migration_error
     assert (error.failed_part, error.schema_path) == (case.failed_part, case.schema_path)
-    assert error.message == case.message
     assert harness.store.calls_of(GET_FAILED_MIGRATION) == [{"step_id": "step-0"}]
     assert harness.started_step_ids == ["step-0"]
     assert list(error.step_timestamps) == harness.step_timestamps
@@ -802,12 +804,17 @@ async def test_step_failure_names_no_migration_and_logs_the_error_when_its_migra
         ),
     )
 
-    with caplog.at_level(logging.ERROR, logger="infrahub"), pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with (
+        caplog.at_level(logging.ERROR, logger="infrahub"),
+        pytest.raises(
+            MergeSchemaStepFailedError,
+            match=r"^the schema change 'schema_change_1' \(version 1\) failed in its migrations$",
+        ) as exc_info,
+    ):
         await harness.apply()
 
     error = exc_info.value
     assert error.__cause__ is migration_error
-    assert error.message == "the schema change 'schema_change_1' (version 1) failed in its migrations"
     assert list(error.step_timestamps) == harness.step_timestamps
     failed_reads = find_logged_events(
         caplog, event="Could not read the failed migration of a step of a merge", step_id="step-0"
@@ -825,11 +832,13 @@ async def test_step_whose_status_is_not_stored_fails_in_the_write_of_its_status(
         behaviour=DoubleBehaviour(step_records=RecordingStepRecordStore(order=[], running_stored=False)),
     )
 
-    with pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with pytest.raises(
+        MergeSchemaStepFailedError,
+        match=r"^the schema change 'schema_change_101' \(version 101\) failed in the write of its status$",
+    ) as exc_info:
         await harness.apply()
 
     error = exc_info.value
-    assert error.message == "the schema change 'schema_change_101' (version 101) failed in the write of its status"
     assert list(error.step_timestamps) == harness.step_timestamps
     assert len(harness.step_timestamps) == 1
     assert harness.executor.updates == []
@@ -847,12 +856,13 @@ async def test_failed_copy_of_the_metadata_raises_with_the_timestamps_of_the_ste
         behaviour=DoubleBehaviour(metadata_error=copy_error),
     )
 
-    with pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with pytest.raises(
+        MergeSchemaStepFailedError, match=r"^the copy of the metadata of the schema failed$"
+    ) as exc_info:
         await harness.apply()
 
     error = exc_info.value
     assert error.__cause__ is copy_error
-    assert error.message == "the copy of the metadata of the schema failed"
     assert harness.started_step_ids == ["step-0"]
     assert list(error.step_timestamps) == harness.step_timestamps
     assert harness.executor.updates == []
@@ -890,12 +900,11 @@ async def test_final_check_that_cannot_run_or_be_stored_raises_with_the_timestam
         ),
     )
 
-    with pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with pytest.raises(MergeSchemaStepFailedError, match=r"^the final check failed$") as exc_info:
         await harness.apply()
 
     error = exc_info.value
     assert error.__cause__ is (case.validator_error or case.final_validation_error)
-    assert error.message == "the final check failed"
     assert len(harness.step_timestamps) == 2
     assert list(error.step_timestamps) == harness.step_timestamps
     assert harness.store.calls_of(COMPLETE_MERGE_APPLICATION) == []
@@ -927,12 +936,13 @@ async def test_failed_completion_raises_with_the_timestamps_of_every_step(
         behaviour=DoubleBehaviour(completion_stored=case.completion_stored, completion_error=case.completion_error),
     )
 
-    with pytest.raises(MergeSchemaStepFailedError) as exc_info:
+    with pytest.raises(
+        MergeSchemaStepFailedError, match=r"^the write of the schema changes of the default branch failed$"
+    ) as exc_info:
         await harness.apply()
 
     error = exc_info.value
     assert error.__cause__ is case.completion_error
-    assert error.message == "the write of the schema changes of the default branch failed"
     assert (error.schema_change_summary, error.version, error.schema_path) == (None, None, None)
     assert len(harness.step_timestamps) == 3
     assert list(error.step_timestamps) == harness.step_timestamps

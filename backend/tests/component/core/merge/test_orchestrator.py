@@ -755,6 +755,8 @@ class FailedMergeRecordsCase:
     step_error: Callable[[], BaseException] | None = None
     ipam_error: Callable[[], BaseException] | None = None
     rolled_back: bool = True
+    raised_as_it_is: bool = False
+    """Whether the merge raises the error itself, rather than a merge failure that the error caused."""
 
 
 def _close(status: SchemaChangeApplicationStatus, error: str) -> MergeStoreCall:
@@ -785,6 +787,7 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="cancellation_during_the_steps_takes_them_from_the_stored_steps",
+        raised_as_it_is=True,
         expected_message="",
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(FIRST_STEP_AT, None),
@@ -803,6 +806,7 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="refusal_after_the_checks_of_the_schema_changes_stores_no_value_of_a_node",
+        raised_as_it_is=True,
         expected_message=CONSTRAINT_REFUSAL_TEXT,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(None,),
@@ -812,6 +816,7 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="error_that_is_not_a_refusal_after_the_checks_of_the_schema_changes_closes_the_application_as_rolled_back",
+        raised_as_it_is=True,
         expected_message=DATABASE_MESSAGE,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(None,),
@@ -821,6 +826,7 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="error_that_is_not_a_refusal_after_the_checks_of_the_schema_changes_and_not_rolled_back_leaves_the_application_failed",
+        raised_as_it_is=True,
         expected_message=DATABASE_MESSAGE,
         stored_status=SchemaChangeApplicationStatus.RUNNING,
         stored_step_ats=(None,),
@@ -831,6 +837,7 @@ FAILED_MERGE_RECORDS_CASES: list[FailedMergeRecordsCase] = [
     ),
     FailedMergeRecordsCase(
         name="application_that_the_checks_refused_is_left_as_it_is",
+        raised_as_it_is=True,
         expected_message=SCHEMA_CHANGE_REFUSAL_TEXT,
         stored_status=SchemaChangeApplicationStatus.REFUSED,
         stored_step_ats=(None,),
@@ -875,6 +882,8 @@ class UnreadApplicationCase:
     graph_merge_error: Callable[[], BaseException] | None = None
     step_error: Callable[[], BaseException] | None = None
     ipam_error: Callable[[], BaseException] | None = None
+    raised_as_it_is: bool = False
+    """Whether the merge raises the error itself, rather than a merge failure that the error caused."""
 
 
 UNREAD_APPLICATION_AFTER_A_STEP_MAY_HAVE_STARTED_CASES: list[UnreadApplicationCase] = [
@@ -893,6 +902,7 @@ UNREAD_APPLICATION_AFTER_A_STEP_MAY_HAVE_STARTED_CASES: list[UnreadApplicationCa
 UNREAD_APPLICATION_BEFORE_ANY_STEP_CASES: list[UnreadApplicationCase] = [
     UnreadApplicationCase(
         name="refusal_of_the_constraints_after_the_checks_stored_the_application",
+        raised_as_it_is=True,
         expected_message=CONSTRAINT_REFUSAL_TEXT,
         graph_merge_error=_constraint_refusal,
     ),
@@ -978,9 +988,7 @@ class TestRecordsOfAFailedMerge:
         with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
             await harness.orchestrator.merge(context=context)
 
-        if (errors[0] is not None and not isinstance(raised_error, MergeFailedError)) or not isinstance(
-            raised_error, Exception
-        ):
+        if case.raised_as_it_is:
             assert raised.value is raised_error
         else:
             assert isinstance(raised.value, MergeFailedError)
@@ -1052,13 +1060,14 @@ class TestRecordsOfAFailedMerge:
         merge_applications = RecordingMergeApplicationStore(order=[])
         merge_applications.read_error = RuntimeError(DATABASE_MESSAGE)
         graph_merge_error = case.graph_merge_error() if case.graph_merge_error is not None else None
+        ipam_error = case.ipam_error() if case.ipam_error is not None else None
         harness = self._harness(
             db=db,
             source_branch=source_branch,
             default_branch=default_branch_scope_class,
             merge_applications=merge_applications,
             graph_merge_error=graph_merge_error,
-            ipam_error=case.ipam_error() if case.ipam_error is not None else None,
+            ipam_error=ipam_error,
             application_id=case.application_id,
         )
         orchestrator = orchestrator_with(
@@ -1080,10 +1089,11 @@ class TestRecordsOfAFailedMerge:
         with pytest.raises(BaseException, match=f"^{re.escape(case.expected_message)}$") as raised:
             await orchestrator.merge(context=_context(default_branch_scope_class))
 
-        if isinstance(graph_merge_error, MergeConstraintsViolatedError):
+        if case.raised_as_it_is:
             assert raised.value is graph_merge_error
         else:
             assert isinstance(raised.value, MergeFailedError)
+            assert raised.value.__cause__ is (graph_merge_error or ipam_error)
         assert [call.method for call in merge_applications.calls] == [GET_MERGE_APPLICATION]
         assert (await Branch.get_by_name(db=db, name=source_branch.name)).status == BranchStatus.OPEN
         assert await harness.merge_write_blocker.get() is None
@@ -1148,7 +1158,7 @@ class FailedCloseOfTheApplicationCase:
     close_error: Exception | None = None
 
 
-FAILED_CLOSE_OF_THE_APPLICATION_CASES = [
+FAILED_CLOSE_OF_THE_APPLICATION_CASES: list[FailedCloseOfTheApplicationCase] = [
     FailedCloseOfTheApplicationCase(
         name="deletion_of_the_schema_changes_on_the_default_branch",
         undo_error=RuntimeError(DATABASE_MESSAGE),
