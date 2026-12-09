@@ -138,8 +138,9 @@ steps, and skips a step with no operation. Each step:
 - runs its migrations on a node scope: a `default_on_branch` step on the nodes that the branch's diff
   lists as changed (`BranchDiffNodesScope`), a `branch_on_default` step on the nodes created on the
   default branch or the global branch after `branched_from` and before the merge timestamp
-  (`CreatedNodesScope`). A migration of branch-local data runs on every node when the scope is a window
-  of created nodes (`MigrationScopeSelector`).
+  (`CreatedNodesScope`). When the scope is a window of created nodes, a migration of branch-local data
+  and a relationship removal run on every node (`MigrationScopeSelector`): no merge copies branch-local
+  data to the nodes from before the window, and a node from before the window can gain a peer inside it.
 
 Before the first step that saves the schema, `SchemaVertexMetadataRepository.copy_previous_metadata`
 copies `updated_at` and `updated_by` into `previous_updated_at` and `previous_updated_by` on every

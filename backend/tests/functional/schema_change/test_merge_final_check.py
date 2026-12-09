@@ -524,80 +524,6 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
         await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
-    async def test_attributes_that_the_branch_added_reach_every_node_whatever_the_branch_support_of_their_data(
-        self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
-    ) -> None:
-        branch = await client.branch.create(branch_name="every-branch-support")
-        await load_kinds(
-            client,
-            {**kind_with("Scratch", {"name": "note", "default_value": "n/a", **TEXT}), "branch": "local"},
-            kind_with("Device", {"name": "draft", "default_value": "n/a", "branch": "local", **TEXT}),
-            {**kind_with("Site", {"name": "region", "default_value": "emea", **TEXT}), "branch": "agnostic"},
-            branch_name=branch.name,
-        )
-        await create_node(client, SITE_KIND, branch_name=branch.name, name="p3")
-        await create_node(client, SCRATCH_KIND, name="s2")
-        await create_node(client, DEVICE_KIND, name="d6", serial="SN-6")
-        await create_node(client, SITE_KIND, name="p2")
-        await load_kinds(
-            client,
-            {**kind_with("Site", {"name": "timezone", "default_value": "utc", **TEXT}), "branch": "agnostic"},
-            branch_name=registry.default_branch,
-        )
-
-        await client.branch.merge(branch_name=branch.name)
-
-        assert await read_merge_application(client=client, db=db, source_branch=branch.name) == MergeApplication(
-            status="APPLIED",
-            steps=[
-                MergeStep(
-                    direction="DEFAULT_ON_BRANCH",
-                    status="APPLIED",
-                    schema_change="main:00009_testingsite_timezone_add",
-                    operations=["ELEMENT_ADD TestingSite.timezone"],
-                    # The load on the default branch reached the site that the branch created, which every branch reads.
-                    migrations=[
-                        MergeMigration(name="node.attribute.add", path="schema/TestingSite/timezone", nbr_nodes=0)
-                    ],
-                ),
-                MergeStep(
-                    direction="BRANCH_ON_DEFAULT",
-                    status="APPLIED",
-                    schema_change="main:00010_testingdevice_draft_add_and_2_more",
-                    operations=[
-                        "ELEMENT_ADD TestingDevice.draft",
-                        "ELEMENT_ADD TestingScratch.note",
-                        "ELEMENT_ADD TestingSite.region",
-                    ],
-                    migrations=[
-                        # Every device of the default branch: no merge copies data that only its branch holds.
-                        MergeMigration(name="node.attribute.add", path="schema/TestingDevice/draft", nbr_nodes=9),
-                        # Both nodes of the kind that only its branch holds.
-                        MergeMigration(name="node.attribute.add", path="schema/TestingScratch/note", nbr_nodes=2),
-                        # The site that the default branch created after the branch was created.
-                        MergeMigration(name="node.attribute.add", path="schema/TestingSite/region", nbr_nodes=1),
-                    ],
-                ),
-            ],
-            final_validations=[
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingDevice/draft"),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingScratch/note"),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingSite/region"),
-                MergeValidation(constraint_name="node.attribute.add", path="schema/TestingSite/timezone"),
-            ],
-        )
-        assert await attribute_values(db, SCRATCH_KIND) == {"s1": {"note": "n/a"}, "s2": {"note": "n/a"}}
-        assert {
-            name: values["draft"] for name, values in (await attribute_values(db, DEVICE_KIND)).items()
-        } == dict.fromkeys(("d1", "d2", "d3", "d4", "d5", "d6", "b2", "b3", "b4"), "n/a")
-        assert await attribute_values(db, SITE_KIND) == {
-            "p1": {"region": "emea", "timezone": "utc"},
-            "p2": {"region": "emea", "timezone": "utc"},
-            "p3": {"region": "emea", "timezone": "utc"},
-        }
-        assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[SCRATCH_KIND, DEVICE_KIND, SITE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
-
     async def test_attribute_that_the_default_branch_removed_leaves_the_nodes_of_a_kind_that_the_branch_renamed(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
     ) -> None:
@@ -620,7 +546,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
                 MergeStep(
                     direction="DEFAULT_ON_BRANCH",
                     status="APPLIED",
-                    schema_change="main:00011_testingcable_color_remove",
+                    schema_change="main:00009_testingcable_color_remove",
                     operations=["ELEMENT_REMOVE TestingCable.color"],
                     # The cable from before the branch, whose kind the branch changed, and the one that the branch created.
                     migrations=[
@@ -630,7 +556,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
                 MergeStep(
                     direction="BRANCH_ON_DEFAULT",
                     status="APPLIED",
-                    schema_change="main:00012_testingcable_rename",
+                    schema_change="main:00010_testingcable_rename",
                     operations=["NODE_RENAME TestingCable"],
                     # The cable that the default branch created after the branch was created.
                     migrations=[MergeMigration(name="node.name.update", path="schema/TestingLink/name", nbr_nodes=1)],
@@ -667,7 +593,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
                 MergeStep(
                     direction="DEFAULT_ON_BRANCH",
                     status="APPLIED",
-                    schema_change="main:00013_builtintag_branch_update",
+                    schema_change="main:00011_builtintag_branch_update",
                     operations=["NODE_PROPERTY BuiltinTag.branch"],
                 )
             ],

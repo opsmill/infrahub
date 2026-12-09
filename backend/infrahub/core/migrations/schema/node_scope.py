@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, assert_never
 
 from pydantic import BaseModel, ConfigDict, field_serializer, field_validator
 
-from infrahub.core.constants import BranchSupportType, SchemaPathType
+from infrahub.core.constants import SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE, BranchSupportType, SchemaPathType
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.migrations.shared import SchemaMigration
 from infrahub.core.query import Query, QueryType
@@ -142,8 +142,9 @@ class MigrationScopeSelector:
     ) -> list[str] | None:
         """Return the nodes that the migration runs on, or `None` for every node.
 
-        A migration of branch-local data runs on every node when the scope is a window of created nodes, because no
-        merge copies branch-local data to the nodes that existed before the window.
+        When the scope is a window of created nodes, a migration of branch-local data runs on every node, because no
+        merge copies branch-local data to the nodes that existed before the window. A relationship removal runs on
+        every node too, because a node that existed before the window can have gained a peer inside it.
         """
         match data.node_scope:
             case None:
@@ -151,7 +152,7 @@ class MigrationScopeSelector:
             case BranchDiffNodesScope():
                 return node_ids
             case CreatedNodesScope():
-                if self._writes_branch_local_data(
+                if migration.migration_name == SCHEMA_UPDATE_NODE_RELATIONSHIP_REMOVE or self._writes_branch_local_data(
                     path=migration.path, previous_schema=data.previous_schema, new_schema=data.new_schema
                 ):
                     return None

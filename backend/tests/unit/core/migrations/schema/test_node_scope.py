@@ -133,7 +133,7 @@ class ScopeSelectionCase:
     previous: Sequence[MainSchemaTypes]
     new: Sequence[MainSchemaTypes]
     runs_on_every_node: bool
-    """Whether the migration writes branch-local data, so that a step from a branch runs it on every node."""
+    """Whether a step from a branch runs the migration on every node: it writes branch-local data or removes a relationship."""
 
 
 FULL = [RACK, SITE, SCRATCH]
@@ -223,7 +223,7 @@ CASES = [
         ),
         previous=FULL,
         new=[_without_relationship(RACK, "site"), SITE, SCRATCH],
-        runs_on_every_node=False,
+        runs_on_every_node=True,
     ),
     ScopeSelectionCase(
         name="branch_local_relationship_removed",
@@ -257,7 +257,9 @@ CASES = [
 
 
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in CASES])
-def test_step_from_a_branch_runs_only_branch_local_migrations_on_every_node(case: ScopeSelectionCase) -> None:
+def test_step_from_a_branch_runs_branch_local_migrations_and_relationship_removals_on_every_node(
+    case: ScopeSelectionCase,
+) -> None:
     data = _data(node_scope=BRANCH_ON_DEFAULT_BRANCH, migration=case.migration, previous=case.previous, new=case.new)
 
     selected = MigrationScopeSelector().scope_for(migration=case.migration, data=data, node_ids=NODE_IDS)
