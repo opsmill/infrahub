@@ -169,7 +169,7 @@ query MergeOfBranch {
 
 The `status` of the merge application is `RUNNING`, `REFUSED`, `FAILED`, `ROLLED_BACK` or `APPLIED`, and `error` holds the reason of a refused, failed or rolled-back merge. Each step applies one schema change. Its `direction` is `DEFAULT_ON_BRANCH` for a schema change of the default branch, run on the objects that came from the branch, and `BRANCH_ON_DEFAULT` for a schema change of the branch, run on the objects of the default branch. A step of a refused merge is `NOT_REACHED`, and a step whose operations the merge did not apply is `SKIPPED`.
 
-`final_validations` lists the validations of the check after the last schema change, with the objects that fail each one. It is empty for a merge that did not reach that check, such as a refused merge. `failing_nodes` lists only the objects of the kinds that you can view, and `hidden_count` counts the others.
+`final_validations` lists the validations of the check after the last schema change, with the objects that fail each one. It is empty for a merge that did not reach that check, such as a refused merge. `failing_nodes` lists only the objects of the kinds that you can view on both the default branch and the merged branch, and `hidden_count` counts the others, including the objects that neither branch holds.
 
 The query returns `null` when the branch has no merge application, for example because neither branch changed the schema. A merge refused by a conflict stores no merge application.
 

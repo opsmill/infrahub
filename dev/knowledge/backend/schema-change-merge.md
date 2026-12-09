@@ -238,7 +238,9 @@ them, else from the stored steps.
 When the revert, the realignment, the undo or the close fails, the rollback is incomplete, and the branch
 keeps its merge status. The handler then closes the application as `failed`, best effort; a close as
 `failed` deletes no copy, so the copies that the undo did not delete stay: all of them when the revert, the
-realignment or the undo failed before it deleted any, none when only the close after the undo failed. After an
+realignment or the undo failed before it deleted any, none when only the close after the undo failed. When the
+lift of the write protection or the write of `OPEN` fails, the rollback is incomplete too, and the application
+keeps the status that its close under the lock gave it. After an
 incomplete rollback, or a failed read of the application after a step may have started, the merge sets
 the branch to `MERGE_FAILED` and the write protection to `MERGE_FAILED` before it returns, while the merge
 flow still holds the merge lock. `infrahub recover merge` then finds the branch without `--force` and

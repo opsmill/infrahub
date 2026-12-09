@@ -196,7 +196,8 @@ effort.
    stored, for example
    because the branch was deleted during the load, `mark_applied` returns false and `complete`
    raises `SchemaChangeRecordNotFoundError` (HTTP 422). The two status writes of the repository
-   (`mark_applied` and `mark_failed`) each return whether they changed the records, and the recorder or the runner decides what a false result means.
+   (`mark_applied` and `mark_failed`) each return whether they changed the records, and the
+   recorder or the runner decides what a false result means.
 4. When the update raises an `Exception`, the coordinator has already rolled back. The runner calls
    `fail` with the text of the error and raises the same exception again.
 5. When the load is cancelled (`asyncio.CancelledError`) after `start` returned, the update runs
@@ -323,8 +324,7 @@ A schema change and its application stay `running` when:
 The coordinator rolls back only on an `Exception`, and `asyncio.CancelledError` is not one. A
 cancellation does not reach the coordinator during a load, because the runner shields the update.
 A schema update that calls the coordinator without the runner, such as a rebase or a step of a
-merge, is not shielded this way
-([IFC-3637](https://opsmill.atlassian.net/browse/IFC-3637)).
+merge, is not shielded this way.
 
 A migration record keeps an earlier status when one of its own writes fails after the retries, even
 when the load succeeds. After a failed load, `fail` closes every record that is `waiting` or
