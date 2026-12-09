@@ -1,0 +1,1 @@
+Fixed the CSV table preview of artifacts and file objects dropping a double quote that does not enclose a whole value, such as `55" screen` or a quote that is never closed, and merging the rest of the row into one cell; the quote is now shown as typed.
