@@ -13,7 +13,6 @@ exclude = { glob = [
   "schema/schema.graphql",
   "schema/openapi.json",
   "docs/docs/reference/**",
-  ".github/workflows/*.lock.yml",
 ] }
 
 [[repos]]
@@ -25,7 +24,8 @@ id = "trailing-whitespace"
 exclude = { glob = [
   "docs/docs/media/**/*.svg", "backend/infrahub/api/static/**", ".specify/**",
   ".github/agents/agentic-workflows.agent.md", "docs/archive/guides/object-conversion.mdx",
-  "docs/docs/development/git-best-practices.mdx", "docs/docs/release-notes/infrahub/release-0_15_0.mdx",
+  "docs/docs/development/git-best-practices.mdx", ".github/workflows/*.lock.yml",
+  "docs/docs/release-notes/infrahub/release-0_15_0.mdx",
   "docs/docs/release-notes/infrahub/release-1_10_0.mdx", "docs/docs/release-notes/infrahub/release-1_8_0.mdx",
   "docs/docs/release-notes/infrahub/release-0_12.mdx", "dev/specs/ifc-2428-filters/**",
   "dev/specs/archive/ifc-2886-priority-api-backpressure/critiques/critique-20260710.md",
