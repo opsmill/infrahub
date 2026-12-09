@@ -24,6 +24,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       major_minor_version: ${{ steps.release.outputs.major_minor_version }}
       latest_tag: ${{ steps.release.outputs.latest_tag }}
+      is_highest_version: ${{ steps.highest.outputs.is_highest_version }}
     steps:
       - name: "Check out repository code"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
@@ -63,6 +64,40 @@ jobs:
               -H "X-GitHub-Api-Version: 2022-11-28" \
               https://api.github.com/repos/${{ github.repository }}/releases/latest \
               | jq -r '.tag_name') >> "$GITHUB_OUTPUT"
+
+      - name: "Check if this release is the highest released version"
+        # Decides if the sync-docs job publishes the documentation. It compares the release
+        # version with every infrahub-v* tag (pre-releases excluded), so it does not depend on
+        # the GitHub API or on the "Latest" mark of the release.
+        id: highest
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          IS_HIGHEST=$(git tag --list 'infrahub-v*' | uv run python -c '
+          import os
+          import sys
+
+          from packaging.version import InvalidVersion, Version
+
+          current = Version(os.environ["VERSION"])
+          released = []
+          for tag in sys.stdin.read().split():
+              try:
+                  version = Version(tag.removeprefix("infrahub-v"))
+              except InvalidVersion:
+                  continue
+              if not version.is_prerelease and not version.is_devrelease:
+                  released.append(version)
+          if not released:
+              sys.exit("No infrahub-v* release tag found")
+          print(str(current >= max(released)).lower())
+          ')
+          echo "is_highest_version=$IS_HIGHEST" >> "$GITHUB_OUTPUT"
+          if [ "$IS_HIGHEST" = "true" ]; then
+            echo "::notice::$VERSION is the highest released version. The sync-docs job publishes the documentation, unless this is a pre-release."
+          else
+            echo "::notice::$VERSION is not the highest released version. The sync-docs job does not publish the documentation."
+          fi
 
       - name: "Publish guard: resolved version must match the release tag"
         if: github.event.release.tag_name != format('infrahub-v{0}', steps.release.outputs.version)
@@ -171,8 +206,9 @@ jobs:
 
   sync-docs:
     needs: check_release
-    # Publish the documentation only for the latest release that is not a pre-release.
-    # A patch release for an older minor version must not replace the newer documentation.
-    if: github.event.release.prerelease == false && needs.check_release.outputs.latest_tag == github.event.release.tag_name
+    # Publish the documentation only for a release that is not a pre-release and that has the
+    # highest released version. A patch release for an older minor version must not replace the
+    # newer documentation.
+    if: github.event.release.prerelease == false && needs.check_release.outputs.is_highest_version == 'true'
     uses: ./.github/workflows/sync-docs.yml
     secrets: inherit
