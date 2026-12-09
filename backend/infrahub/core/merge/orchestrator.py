@@ -18,6 +18,7 @@ from infrahub.exceptions import (
     MergeFinalCheckFailedError,
     MergeRecoveryRequiredError,
     MergeRefusedError,
+    MergeSchemaChangesRefusedError,
     MergeSchemaStepFailedError,
 )
 from infrahub.log import get_logger
@@ -115,6 +116,32 @@ class ChangelogCollectorFactory(Protocol):
     """Builds a changelog collector for a diff, reading the graph through the given database and branch."""
 
     def __call__(self, *, diff: EnrichedDiffRoot, db: InfrahubDatabase, branch: Branch) -> ChangelogCollector: ...
+
+
+def build_failed_merge_application(
+    *, application: MergeApplicationRecord, error: BaseException, branch_name: str, refused_before_first_write: bool
+) -> FailedMergeApplication:
+    """Return the application of a failed merge with the status and the errors that close it after the rollback.
+
+    A refusal of the schema changes keeps its own text, which holds no value of a node; any other refusal before the
+    first write gets a fixed text.
+    """
+    if refused_before_first_write:
+        refusal_text = (
+            error.message if isinstance(error, MergeSchemaChangesRefusedError) else REFUSED_AFTER_SCHEMA_CHECKS_ERROR
+        )
+        return FailedMergeApplication(
+            record=application,
+            reverted_status=SchemaChangeApplicationStatus.REFUSED,
+            reverted_error=refusal_text,
+            failed_error=refusal_text,
+        )
+    return FailedMergeApplication(
+        record=application,
+        reverted_status=SchemaChangeApplicationStatus.ROLLED_BACK,
+        reverted_error=build_merge_failed_error(branch_name=branch_name, error=error, rolled_back=True).message,
+        failed_error=build_merge_failed_error(branch_name=branch_name, error=error, rolled_back=False).message,
+    )
 
 
 class BranchMergeOrchestrator:
@@ -310,9 +337,10 @@ class BranchMergeOrchestrator:
             pre_merge_state=pre_merge_state,
             application=None
             if application is None
-            else self._failed_application(
+            else build_failed_merge_application(
                 application=application,
                 error=error,
+                branch_name=self.source_branch.name,
                 refused_before_first_write=not graph_merged and isinstance(error, MERGE_REFUSAL_ERRORS),
             ),
             user_id=user_id,
@@ -335,28 +363,6 @@ class BranchMergeOrchestrator:
         if application is None:
             return ()
         return application.step_timestamps
-
-    def _failed_application(
-        self, *, application: MergeApplicationRecord, error: BaseException, refused_before_first_write: bool
-    ) -> FailedMergeApplication:
-        """Return the application of the merge with the status and the errors that close it after the rollback."""
-        if refused_before_first_write:
-            return FailedMergeApplication(
-                record=application,
-                reverted_status=SchemaChangeApplicationStatus.REFUSED,
-                reverted_error=REFUSED_AFTER_SCHEMA_CHECKS_ERROR,
-                failed_error=REFUSED_AFTER_SCHEMA_CHECKS_ERROR,
-            )
-        return FailedMergeApplication(
-            record=application,
-            reverted_status=SchemaChangeApplicationStatus.ROLLED_BACK,
-            reverted_error=build_merge_failed_error(
-                branch_name=self.source_branch.name, error=error, rolled_back=True
-            ).message,
-            failed_error=build_merge_failed_error(
-                branch_name=self.source_branch.name, error=error, rolled_back=False
-            ).message,
-        )
 
     async def _leave_for_recovery(self, user_id: str) -> None:
         """Set the branch to MERGE_FAILED and the write protection to match, so that a recovery finds the merge; raises nothing but cancellation.

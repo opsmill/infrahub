@@ -125,9 +125,11 @@ nodes and its causes, and the text then ends with
 and no error of a validation. The gate builds the text. A database error while the gate stores the refused
 application is logged with its traceback (`merge.schema_gate.refused_application_not_created` or
 `merge.schema_gate.refused_application_not_closed`) and does not replace the refusal. When the close fails, or the
-create fails part way, the application stays `running`; the next check of the same source branch deletes it, as it
-deletes any application that is not applied. A refusal of item 4 raises the error of the gate as it is and stores no
-application.
+create fails after it stored the application, the rollback of the merge reads the application and closes it as
+`refused` with the text of the refusal (see [When a merge fails](#when-a-merge-fails)). When that read or that close
+fails too, the application stays `running` or `failed`, and the next check of the same source branch deletes it, as
+it deletes any application that is not applied. A refusal of item 4 raises the error of the gate as it is and stores
+no application.
 
 Which constraints the gate runs, and in which view, is in
 [Schema Checks at Merge and Rebase](merge-schema-checks.md).
@@ -231,7 +233,8 @@ them, else from the stored steps.
 
 1. Under the global schema lock, it reverts the graph, realigns the schema of the default branch, and
    closes the application with `MergeApplicationCloser`: as `refused` for a refusal before the first
-   write, as `rolled_back` otherwise. The closer first deletes the copies with `undo_merge_completion`
+   write, with the text of `MergeSchemaChangesRefusedError` or, for another refusal, a fixed text
+   (`build_failed_merge_application`), and as `rolled_back` otherwise. The closer first deletes the copies with `undo_merge_completion`
    when the application is `applied`, so no schema load takes a version after a copy that the undo deletes.
 2. It lifts the write protection, then sets the branch to `OPEN`.
 
