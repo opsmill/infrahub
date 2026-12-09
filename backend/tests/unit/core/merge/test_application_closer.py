@@ -64,7 +64,7 @@ REFUSED = SchemaChangeApplicationStatus.REFUSED
 RUNNING = SchemaChangeApplicationStatus.RUNNING
 APPLIED = SchemaChangeApplicationStatus.APPLIED
 
-CLOSE_CASES = [
+CLOSE_CASES: list[CloseCase] = [
     CloseCase(name="running_as_failed", stored_status=RUNNING, status=FAILED, expected_calls=[_close(FAILED)]),
     CloseCase(
         name="applied_as_failed_keeps_the_schema_changes_on_the_default_branch",

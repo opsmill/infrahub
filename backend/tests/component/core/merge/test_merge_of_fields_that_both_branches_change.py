@@ -296,7 +296,7 @@ class FieldCase:
     field_name: str
 
 
-FIELD_CASES = [
+FIELD_CASES: list[FieldCase] = [
     FieldCase(name="attribute", schema_kind="SchemaAttribute", kind=SUPPLIER, field_name="asset_tag"),
     FieldCase(name="relationship", schema_kind="SchemaRelationship", kind=VENDOR, field_name="contacts"),
 ]

@@ -889,7 +889,7 @@ class StoredPositionsCase:
     unique_position: int
 
 
-STORED_POSITIONS_CASES = [
+STORED_POSITIONS_CASES: list[StoredPositionsCase] = [
     StoredPositionsCase(
         name="without_stored_positions_a_cause_names_the_index_of_its_operation",
         operation_positions=None,

@@ -167,7 +167,7 @@ class MergedCase:
     expected_tag: Callable[[TagData], dict[str, Any]]
 
 
-MERGED_CASES = [
+MERGED_CASES: list[MergedCase] = [
     MergedCase(
         name="default_branch_changes_the_value_of_an_attribute_from_before_the_branch",
         default_branch_renames=False,
@@ -253,7 +253,7 @@ class EdgeReadCase:
     """The edge type and the property of each relationship index that the plan seeks."""
 
 
-EDGE_READ_CASES = [
+EDGE_READ_CASES: list[EdgeReadCase] = [
     EdgeReadCase(
         name="default_branch_from_its_edges_after_the_branch",
         changed_on_default_branch=True,

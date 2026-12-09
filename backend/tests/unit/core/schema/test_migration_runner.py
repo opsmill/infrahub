@@ -88,7 +88,7 @@ class StepCase:
     operation_ats: list[Timestamp]
 
 
-STEP_CASES = [
+STEP_CASES: list[StepCase] = [
     StepCase(
         name="migrations_that_report_to_a_step_with_a_node_scope_and_an_earlier_timestamp",
         step_id=STEP_ID,
@@ -177,7 +177,7 @@ class RequiresContextCase:
     expected: bool
 
 
-REQUIRES_CONTEXT_CASES = [
+REQUIRES_CONTEXT_CASES: list[RequiresContextCase] = [
     RequiresContextCase(
         name="workflow_migrations_need_the_context_of_their_request",
         runner=SchemaUpdateMigrationRunner(executor=MigrationExecutor.WORKFLOW, workflow=ExecutionRecordingWorkflow()),

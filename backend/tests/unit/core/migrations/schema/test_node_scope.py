@@ -140,7 +140,7 @@ FULL = [RACK, SITE, SCRATCH]
 OLD_SCRATCH, RENAMED_SCRATCH = _renamed(SCRATCH, schema_id="scratch-id", name="Notepad")
 OLD_RACK, RENAMED_RACK = _renamed(RACK, schema_id="rack-id", name="Cabinet")
 
-CASES = [
+CASES: list[ScopeSelectionCase] = [
     ScopeSelectionCase(
         name="branch_aware_attribute_added",
         migration=path_migration(migration_name="node.attribute.add", schema_kind="ScopeRack", field_name="height"),

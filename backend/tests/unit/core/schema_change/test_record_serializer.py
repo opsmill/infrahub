@@ -371,7 +371,7 @@ STEP_PROPERTIES: dict[str, CypherValue] = {
     "updated_at": UPDATED_AT,
 }
 
-STEP_CASES = [
+STEP_CASES: list[StepCase] = [
     StepCase(
         name="running_step_of_a_load_with_its_timestamp",
         record=SchemaChangeStep(
@@ -471,7 +471,7 @@ def test_step_round_trips_through_its_properties(test_case: StepCase) -> None:
     assert serializer.step_from_properties(properties=test_case.properties) == test_case.record
 
 
-INVALID_STEP_CASES = [
+INVALID_STEP_CASES: list[InvalidPropertiesCase] = [
     InvalidPropertiesCase(
         name="left_out_operations_not_set",
         properties={
@@ -520,7 +520,7 @@ class LeftOutOperationsCase:
     expected: tuple[StoredLeftOutOperation, ...]
 
 
-LEFT_OUT_OPERATIONS_CASES = [
+LEFT_OUT_OPERATIONS_CASES: list[LeftOutOperationsCase] = [
     LeftOutOperationsCase(name="step_that_applies_every_operation", text="[]", expected=()),
     LeftOutOperationsCase(
         name="operation_without_value", text=LEFT_OUT_OPERATIONS, expected=LEFT_OUT_OPERATION_RECORDS
@@ -581,7 +581,7 @@ class InvalidLeftOutOperationsCase:
     error: str
 
 
-INVALID_LEFT_OUT_OPERATIONS_CASES = [
+INVALID_LEFT_OUT_OPERATIONS_CASES: list[InvalidLeftOutOperationsCase] = [
     InvalidLeftOutOperationsCase(
         name="text_that_is_not_a_list",
         text='{"position": 0}',
@@ -649,7 +649,7 @@ VALIDATION_PROPERTIES: dict[str, CypherValue] = {
 }
 FAILING_NODE_PROPERTIES = ("failing_node_ids", "failing_node_details")
 
-VALIDATION_CASES = [
+VALIDATION_CASES: list[ValidationCase] = [
     ValidationCase(
         name="passed_validation_with_a_total_of_zero_and_two_empty_lists",
         record=SchemaChangeValidation(
@@ -805,7 +805,7 @@ IMPACT_PROPERTIES: dict[str, CypherValue] = {
     "resolutions_hash": "d41d8cd98f00b204e9800998ecf8427e",
 }
 
-IMPACT_CASES = [
+IMPACT_CASES: list[ImpactCase] = [
     ImpactCase(
         name="with_the_version_of_both_branches_and_no_refusal",
         record=SchemaChangeImpact(

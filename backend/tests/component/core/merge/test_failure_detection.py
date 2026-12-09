@@ -331,7 +331,7 @@ class UnclosedApplicationCase:
     """The methods of the store that the detection calls, in order."""
 
 
-UNCLOSED_APPLICATION_CASES = [
+UNCLOSED_APPLICATION_CASES: list[UnclosedApplicationCase] = [
     UnclosedApplicationCase(
         name="read_of_the_application_fails", read_fails=True, expected_calls=[GET_MERGE_APPLICATION]
     ),

@@ -402,7 +402,7 @@ class GivenSchemaCase:
     """The kinds that the nodes carry after the migration, when they are not the kinds they had before."""
 
 
-KIND_CASES = [
+KIND_CASES: list[GivenSchemaCase] = [
     GivenSchemaCase(
         name="node_remove",
         migration_name="node.remove",
@@ -596,7 +596,7 @@ def _make_serial_read_only(schema: SchemaBranch, kind: str) -> SchemaPath:
     return _attribute_path(kind=kind, name="serial", property_name="read_only")
 
 
-GENERIC_CASES = [
+GENERIC_CASES: list[GivenSchemaCase] = [
     GivenSchemaCase(
         name="attribute_remove",
         migration_name="node.attribute.remove",
@@ -651,7 +651,7 @@ class JsonPayloadCase:
     migration: GivenSchemaCase
 
 
-JSON_PAYLOAD_CASES = [
+JSON_PAYLOAD_CASES: list[JsonPayloadCase] = [
     JsonPayloadCase(
         name="relationship_remove_on_a_kind",
         kind=VEHICLE_KIND,

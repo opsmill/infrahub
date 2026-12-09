@@ -43,7 +43,7 @@ class HasNodeOrGenericCase:
     expected: bool
 
 
-HAS_NODE_OR_GENERIC_CASES = [
+HAS_NODE_OR_GENERIC_CASES: list[HasNodeOrGenericCase] = [
     HasNodeOrGenericCase(name="node", kind="TestingCar", expected=True),
     HasNodeOrGenericCase(name="generic", kind="TestingInterface", expected=True),
     HasNodeOrGenericCase(name="missing_kind", kind="TestingMissing", expected=False),
@@ -91,7 +91,7 @@ class KindByIdCase:
     expected_kind: str | None
 
 
-KIND_BY_ID_CASES = [
+KIND_BY_ID_CASES: list[KindByIdCase] = [
     KindByIdCase(name="node", kind_id=CAR_ID, expected_kind="TestingCar"),
     KindByIdCase(name="generic", kind_id=INTERFACE_ID, expected_kind="TestingInterface"),
     KindByIdCase(name="missing_id", kind_id="missing-id", expected_kind=None),
@@ -123,7 +123,7 @@ class KindsInheritingCase:
     expected: list[str]
 
 
-KINDS_INHERITING_CASES = [
+KINDS_INHERITING_CASES: list[KindsInheritingCase] = [
     KindsInheritingCase(name="generic", kind="TestingInterface", expected=INHERITING_KINDS),
     KindsInheritingCase(name="node", kind="TestingCar", expected=[]),
     KindsInheritingCase(name="missing_kind", kind="TestingMissing", expected=[]),
@@ -179,7 +179,7 @@ class FieldDefinitionCase:
     expected_name: str | None
 
 
-FIELD_DEFINITION_CASES = [
+FIELD_DEFINITION_CASES: list[FieldDefinitionCase] = [
     FieldDefinitionCase(name="attribute", section=ATTRIBUTES, field_name="color", expected_name="color"),
     FieldDefinitionCase(name="relationship", section=RELATIONSHIPS, field_name="owner", expected_name="owner"),
     FieldDefinitionCase(name="missing_attribute", section=ATTRIBUTES, field_name="missing", expected_name=None),

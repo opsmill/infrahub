@@ -9,6 +9,7 @@ from infrahub.core.constants import SchemaPathType
 from infrahub.core.models import SchemaDiff, SchemaItemCause, SchemaUpdateConstraintInfo, SchemaUpdateValidationResult
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.schema_branch import SchemaBranch
+from infrahub.core.schema_change.constants import SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES
 from infrahub.core.schema_change.enums import SchemaChangeValidationResult
 from infrahub.core.schema_change.replay.validation_runner import StepValidationRunner, ValidationOutcome
 from infrahub.core.validators.model import SchemaViolation
@@ -38,7 +39,7 @@ DEVICE_UNIQUENESS_PATH = SchemaPath(
 ATLANTA_ID = "18a2cd60-1111-4a6b-9c3d-2e4f6a8b0c1d"
 BOSTON_ID = "18a2cd60-2222-4a6b-9c3d-2e4f6a8b0c1d"
 CHECKER_ERROR = "The checker could not read the nodes"
-NBR_FAILING_NODES_OVER_THE_STORED_LIMIT = 1003
+NBR_FAILING_NODES_OVER_THE_STORED_LIMIT = SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES + 3
 
 
 def build_branch() -> Branch:
@@ -173,7 +174,9 @@ async def test_run_turns_a_response_into_its_outcome(case: OutcomeCase) -> None:
     assert await run_one(response=case.response) == case.expected
 
 
-async def test_run_stores_the_full_total_and_the_first_thousand_nodes_of_a_validation_that_fails_on_more() -> None:
+async def test_run_stores_the_full_total_and_the_first_nodes_up_to_the_limit_of_a_validation_that_fails_on_more() -> (
+    None
+):
     node_ids = [f"node-{index:04d}" for index in range(NBR_FAILING_NODES_OVER_THE_STORED_LIMIT)]
 
     outcome = await run_one(
@@ -185,9 +188,10 @@ async def test_run_stores_the_full_total_and_the_first_thousand_nodes_of_a_valid
     )
 
     assert outcome.result == SchemaChangeValidationResult.FAILED
-    assert outcome.failing_nodes_total == 1003
-    assert outcome.failing_node_ids == tuple(node_ids[:1000])
-    assert outcome.failing_node_details == tuple(f"serial='{node_id}'" for node_id in node_ids[:1000])
+    kept_node_ids = node_ids[:SCHEMA_CHANGE_VALIDATION_MAX_FAILING_NODES]
+    assert outcome.failing_nodes_total == NBR_FAILING_NODES_OVER_THE_STORED_LIMIT
+    assert outcome.failing_node_ids == tuple(kept_node_ids)
+    assert outcome.failing_node_details == tuple(f"serial='{node_id}'" for node_id in kept_node_ids)
 
 
 async def test_run_returns_one_outcome_for_each_response_ordered_by_kind_field_property_and_constraint() -> None:
