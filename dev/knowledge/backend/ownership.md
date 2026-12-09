@@ -120,49 +120,44 @@ relationship.
   loses its last peer: only a write of `None` or of an empty list clears them.
 - The query compares only the key properties of a set (`lineage_set_key_filter`), so another property on the vertex
   does not hide the set.
-- Before the query checks that the node is active, it takes a write lock on the node vertex in the database
-  (`SET n.uuid = n.uuid`), for every kind of holder. The lock lasts until the commit of the transaction. So two
-  open transactions cannot both create a set with the same key, or an active edge to the same owner, on any write
-  path: the owner resolution of a merge, a node create, an object conversion. `NodeSourcesWriteQuery` and
-  `NodeOwnerEdgesCloseQuery` take the lock too. The copy of the owner edges of a branch in a merge
-  (`BulkMergeOwnershipEdgesQuery`) takes no lock. It depends on the merge write block (`MergeWriteBlocker`, see
-  [Merge Failure Recovery](merge-failure-recovery.md)), which refuses the other writes on the default branch and on
-  the source branch during the merge.
-  The attribute rename migration, the only other code that creates a set, takes the same lock before it reads the
-  sets of the node. It looks for the set with the new key in the same way, on all branches and on each `Node` vertex
-  of the UUID. After the lock, it gives no set to a node that is not active, with the same check of a later
-  `deleted` `IS_PART_OF` edge as a write of owners.
-- The lock is on the node vertex because Neo4j does not order two writes by the edges that they create. The create
-  of an edge does not wait for a `SET` on either end vertex. Only a `SET` on the same vertex or on the same edge
-  makes another transaction wait.
-- An application lock (`InfrahubMultiLock`) in the mutation cannot replace the lock in the owner queries. Some
-  writers do not run through a mutation and cannot lock each node before their first write: the IPAM reconciler
-  writes inside the transaction of a create, after the create, and the migrations and the merge write with Cypher
-  over many nodes.
-- All branches share the node vertex, and the owner queries match it by UUID only. So two writes of owners of one
-  node on two different branches also run one after the other.
-- Only the owner queries and the attribute rename migration take this lock. `Node._update` and `Node.delete` take no
-  lock of their own, and a value write or a delete locks an attribute vertex before an owner query locks the node
-  vertex. This gives these known risks:
-  - An owner update and a delete of one node at the same time can deadlock. Neo4j stops one of them with
-    `DeadlockDetected`, and the update, upsert and delete mutations retry it (`retry_db_transaction`). The delete
-    can also leave an open `HAS_OWNER` edge on a deleted node, which `verify_graph` reports.
-  - A save reads its time before an owner query waits for the lock. So when two owner updates of one node run at
-    the same time, the check below can refuse the update that waits, with `QueryError`.
-  - An update that waits behind a delete of the node can write an active `HAS_VALUE` edge on a deleted attribute.
+- The copy of the owner edges of a branch in a merge (`BulkMergeOwnershipEdgesQuery`) depends on the merge write
+  block (`MergeWriteBlocker`, see [Merge Failure Recovery](merge-failure-recovery.md)), which refuses the other
+  writes on the default branch and on the source branch during the merge.
+- The attribute rename migration is the only other code that creates a set. It looks for the set with the new key
+  in the same way, on all branches and on each `Node` vertex of the UUID. It gives no set to a node that is not
+  active, with the same check of a later `deleted` `IS_PART_OF` edge as a write of owners.
+- The owner queries and the attribute rename migration take no lock. So two transactions that write owners of one
+  node at the same time can each read the holder before the other commits. This gives these known risks:
+  - Two first writes with the same key create two sets. A read gives the owners of both sets, with no error.
+    `verify_graph` reports the two sets.
+  - Two writes of the same owner create two active edges to the owner. A later write closes only one of them, so
+    the owner stays in the list.
+  - Each write closes only the edges that it read. So two writes with different owners can leave the owners of
+    both writes active. No test checks this case.
+  - An owner write and a delete of the node can leave an open owner edge on the deleted node. `verify_graph`
+    reports it.
+  - The attribute rename migration can give a set to a node whose delete commits while the migration runs.
+  - When two owner updates of one node run at the same time, and the update with the later time commits first, the
+    check below refuses the other update with `QueryError`.
+  - An update that runs at the same time as a delete of the node can write an active `HAS_VALUE` edge on a deleted
+    attribute. `develop` has this risk too.
   - An update or a delete of a node that is already deleted raises no `NodeNotFoundError`.
-- The check that the node is active comes after the lock, so it reads a delete of the node that another
-  transaction commits while the query waits for the lock. The query then writes nothing, for every kind of holder.
-  It raises `QueryError`, unless the caller sets `skip_inactive`. Only the owner resolution of a merge sets it: the
+- A lock that orders two owner writes must be a `SET` on a vertex that both writes change, such as the node vertex.
+  Neo4j does not order two writes by the edges that they create: the create of an edge does not wait for a `SET` on
+  either end vertex. An application lock (`InfrahubMultiLock`) in the mutation would not cover all the writers. Some
+  writers do not run through a mutation: the IPAM reconciler writes inside the transaction of a create, after the
+  create, and the migrations and the merge write with Cypher over many nodes.
+- The query checks that the node is active, and then writes nothing when it is not, for every kind of holder. It
+  raises `QueryError`, unless the caller sets `skip_inactive`. Only the owner resolution of a merge sets it: the
   merge skips the node and logs a warning (see Diff and Merge).
-- The caller gives the write time before the query waits for the lock, so that delete can have a later time than
-  the write. The check also refuses the write when the node has a `deleted` `IS_PART_OF` edge after `$at`, on a
-  branch that the branch of the query reads at `$at`. An isolated branch reads its origin branch at the start of the
-  branch, so a later delete on the origin branch does not stop a write on the branch. In the same way, the check
+- The caller gives the write time, so a delete that commits before the query reads the node can have a later time
+  than the write. The check also refuses the write when the node has a `deleted` `IS_PART_OF` edge after `$at`, on
+  a branch that the branch of the query reads at `$at`. An isolated branch reads its origin branch at the start of
+  the branch, so a later delete on the origin branch does not stop a write on the branch. In the same way, the check
   refuses the write when the holder has an owner edge with a `from` time after `$at` on such a branch: the write
-  would not see that edge and would leave both lists active. The query does not read the time after the lock,
-  because each caller gives the time that its other writes use: the merge writes at the merge time, and a save
-  writes the owners at the time of its other fields.
+  would not see that edge and would leave both lists active. The query does not read its own time, because each
+  caller gives the time that its other writes use: the merge writes at the merge time, and a save writes the owners
+  at the time of its other fields.
 - `NodeOwnerEdgesCloseQuery` (the delete of a node) does not refuse a later edge. It also closes each open edge of
   the write branch with a `from` time after `$at`, so a delete with a time from its caller leaves no open owner
   edge. Such an edge gets a `to` time before its `from` time, and `verify_graph` reports it as written after the
@@ -220,7 +215,7 @@ branch, a `deleted` edge for an edge that the branch inherits. The write branch 
 attribute is the branch of the query, as for a write, also when the node is branch-agnostic. A branch-agnostic
 attribute of a branch-aware node uses the branch of the node, so its global owner edges stay open until the retirement
 of the branch-agnostic attributes closes them. This is one more write query for each deleted node.
-After the lock, the query reads no holder when the node, its attributes and its sets have no owner edge, no source
+The query reads no holder when the node, its attributes and its sets have no owner edge, no source
 edge and no template mark, and no `HAS_OWNER_SOURCE` edge ends at the node. This check reads the edges on all
 branches and at all times, so a closed edge also makes the query read the holders.
 
@@ -345,8 +340,7 @@ The reserved names of the holders that are not attributes are in `core/ownership
   On another branch, the new set gets its edges on that branch until the merge runs the migration on the default
   branch.
   When the migration has a node scope (`MigrationInput.node_ids`), the query reads only the nodes in the scope, and
-  its count of changes reads the same nodes as its write. A rename locks each node in the write only, because the
-  count runs as a read query.
+  its count of changes reads the same nodes as its write.
 - The removal of a kind (`core/migrations/schema/node_remove.py`) closes the owner edges and the source edges that
   start at each node of the kind, at its attributes and at its `LineageSet` vertices. For the edges that end at a node
   of the kind, it does what a delete of the node does: it closes each `HAS_OWNER_SOURCE` edge, and the `HAS_OWNER`
@@ -404,10 +398,6 @@ the row of that branch, and a peer that another branch added shows in it too.
 - When a save gives a new single `source` to an attribute that has several sources, the changelog records no
   previous source. The save does not read the stored list, because a profile sets the single source of each
   attribute that it fills, and the read would run for each of them. The new source replaces all sources.
-- Two transactions that write the same nodes in a different order deadlock, on every branch, because each one
-  locks the nodes in its own order (see "Order of the nodes"). Only the cascade of `NodeManager.delete`, the profile
-  refresh, the IPAM reconciler and the bulk recompute writer sort their nodes. Nothing retries a chunk of the bulk
-  recompute writer after a deadlock: the flow fails, and the chunks that committed before stay written.
 - Step 1 of the graph migration `m085` skips an attribute whose owner a branch wrote and then cleared before the upgrade.
   The release before closed the edge of the branch at the clear, and added its own `deleted` edge for the owner of
   the default branch at that time. So a read on the branch at a time between the write and the clear gives two
@@ -470,8 +460,8 @@ the row of that branch, and a peer that another branch added shows in it too.
 - A schema update does not block writes on the branch (`core/schema/update_coordinator.py`). A write that still
   uses the schema from before the removal of a field can write owners of that field after the removal migration
   read the node, for example the copy from an object template at a create. That owner edge stays open on a set that
-  the node no longer reaches, and no read shows it. The node lock of a rename does not cover this: the migration
-  does not find a set that a write commits after the migration read.
+  the node no longer reaches, and no read shows it. The migration does not find a set that a write commits after
+  the migration read.
 - When a branch changes the kind of a node (a kind migration) and then merges, the default branch loses the owner
   changes of the node and the relationship changes that it made on the old `Node` vertex after the start of the
   branch. Three causes are older than the owner model: the kind migration copies only the open edges

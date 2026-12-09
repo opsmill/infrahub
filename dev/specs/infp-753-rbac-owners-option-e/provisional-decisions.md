@@ -94,7 +94,7 @@ Not checked: no experiment ran at the full size of 10,000 devices. The files of 
 
 ## Decision of 2026-11-20: the lock of two writes at the same time
 
-The maintainer made this decision on 2026-11-20. It replaces PD-2 for this build. The rows above keep the values of 2026-11-12 and 2026-11-16. Partly reversed on 2026-12-08: `NodeLockQuery` and the order of the node IDs are removed ("Decision of 2026-12-08: no node lock in updates and deletes").
+The maintainer made this decision on 2026-11-20. It replaces PD-2 for this build. The rows above keep the values of 2026-11-12 and 2026-11-16. Partly reversed on 2026-12-08: `NodeLockQuery` and the order of the node IDs are removed ("Decision of 2026-12-08: no node lock in updates and deletes"). Reversed on 2026-12-09: the owner queries and the attribute rename migration take no lock ("Decision of 2026-12-09: no lock in the owner queries").
 
 - Two writes of the same node at the same time run one after the other because of a write lock in the database on the node vertex (`SET n.uuid = n.uuid`). The lock lasts until the commit.
   - `Node._update` and `Node.delete` take it at their start (`NodeLockQuery`).
@@ -226,7 +226,7 @@ The maintainer made these decisions on 2026-12-02. spec.md ("Session 2026-12-02"
 
 ## Decision of 2026-12-08: no node lock in updates and deletes
 
-The maintainer made this decision on 2026-12-08, in the review meeting of pull request 11620. It reverses a part of "Decision of 2026-11-20: the lock of two writes at the same time". Line numbers are at commit `d6afc9b17f`.
+The maintainer made this decision on 2026-12-08, in the review meeting of pull request 11620. It reverses a part of "Decision of 2026-11-20: the lock of two writes at the same time". Line numbers are at commit `d6afc9b17f`. The part "Kept" about the lock of the owner queries and of the attribute rename migration is reversed on 2026-12-09 ("Decision of 2026-12-09: no lock in the owner queries").
 
 - Reversed:
   - `Node._update` and `Node.delete` take no node lock. `NodeLockQuery` is removed.
@@ -264,6 +264,32 @@ Tests removed with the lock, because each one tests the node lock or the order o
 - `backend/tests/component/profiles/test_refresh.py`: the two tests of refreshes and deletes in the reverse order.
 - `backend/tests/component/merge_recompute_coalescing/test_bulk_recompute_writer.py`: the test of two bulk writes in the reverse order.
 - `backend/tests/component/graphql/mutations/test_object_conversion.py`: the test of an owner write that commits while the conversion waits.
+
+## Decision of 2026-12-09: no lock in the owner queries
+
+The maintainer made this decision on 2026-12-09, after a review question on pull request 11620 about the lock in the owner queries. It reverses the part "Kept" of "Decision of 2026-12-08: no node lock in updates and deletes" about this lock.
+
+- Reversed:
+  - The owner queries take no lock on the node vertex: `OwnerStateWriteQuery` and its subclasses `NodeSourcesWriteQuery` and `NodeOwnerEdgesCloseQuery`.
+  - The attribute rename migration (`LineageSetKeyMigrationQuery`) takes no lock.
+  - PD-5 no longer holds for two writes at the same time: two first writes can create two `LineageSet` vertices for one key.
+  - FR-032 no longer holds for two writes at the same time. Each write closes only the edges that it read, so the state can mix both writes.
+- Kept:
+  - The check that the node is active and the check of a later edge, in the owner queries and in the attribute rename migration. They see only the writes and the deletes that commit before the query reads.
+  - No mutation takes `InfrahubMultiLock` for owners.
+
+Risk. Run of 2026-12-09 at commit `1241445d60`, with the lock removed: 10 of the 58 tests of `test_lineage_sets.py` and `test_storage.py` failed.
+
+- Two first writes in open transactions created two sets for one key. A read gives the owners of both sets. `verify_graph` reports the two sets.
+- Two writes of the same owner in open transactions created two active edges to the owner. A later write closes only one of them, so the owner stays in the list.
+- An owner write and a delete of the node in open transactions: 7 of 8 cases failed (the node, the attribute `name` and the relationship `cars`, on the default branch and on a branch). The write left an open owner edge on the deleted node, or did not fail after the delete. `verify_graph` reports the open edge.
+- The attribute rename migration gave a set to a node whose delete committed while the rename ran.
+- No test checks two writes with different owners at the same time.
+
+Tests removed with the lock, because each one tests the lock:
+
+- `backend/tests/component/core/ownership/test_lineage_sets.py`: the test of two first writes, the test of two writes of one owner, the test of an owner write and a node delete, and the test of an attribute rename and a node delete, each in open transactions.
+- The test helper `wait_for_the_other_write` (`backend/tests/helpers/ownership.py`), which only these tests used.
 
 ## Decisions of 2026-12-10: sources from profiles and object templates
 

@@ -1,5 +1,3 @@
-import asyncio
-
 import pytest
 
 from infrahub.core import registry
@@ -7,10 +5,9 @@ from infrahub.core.branch import Branch
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
-from infrahub.core.migrations.query.lineage_set_attribute import LineageSetKeyMigrationQuery
 from infrahub.core.node import Node
 from infrahub.core.ownership.fields import NODE_OWNERS_FIELD, owner_list_value
-from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, HolderKind, StoredOwnerState, field_holder
+from infrahub.core.ownership.models import NODE_HOLDER, HolderKey, StoredOwnerState, field_holder
 from infrahub.core.ownership.repository import OwnershipRepository
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.schema.schema_branch import SchemaBranch
@@ -18,7 +15,7 @@ from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.database.validation import GraphCheck, collect_graph_violations, verify_graph
 from infrahub.exceptions import QueryError
-from tests.helpers.ownership import SECONDS_TO_WAIT, USER_ID, read_owners, wait_for_the_other_write
+from tests.helpers.ownership import USER_ID, read_owners
 
 
 @pytest.fixture
@@ -71,64 +68,6 @@ async def _count_field_sets(db: InfrahubDatabase, node_id: str) -> int:
         params={"node_id": node_id},
     )
     return records[0]["sets"]
-
-
-async def test_two_first_writes_in_open_transactions_create_one_set(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, group_ids: list[str]
-) -> None:
-    holder = _holder(default_branch=default_branch, field_name="cars")
-    first_is_written = asyncio.Event()
-
-    async def first_write() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            await _write(db=dbt, branch=default_branch, node_id=person.id, holder=holder, owner_ids=group_ids[:1])
-            first_is_written.set()
-            # The second write runs while this transaction is open.
-            await wait_for_the_other_write(db=db, other=second)
-
-    async def second_write() -> None:
-        await asyncio.wait_for(first_is_written.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            await _write(db=dbt, branch=default_branch, node_id=person.id, holder=holder, owner_ids=group_ids[1:])
-
-    second = asyncio.ensure_future(second_write())
-    await asyncio.gather(first_write(), second)
-
-    assert await _count_field_sets(db=db, node_id=person.id) == 1
-    assert await read_owners(db=db, branch=default_branch, node_id=person.id, holder=holder) == tuple(group_ids[1:])
-
-
-async def test_two_writes_of_one_owner_in_open_transactions_create_one_edge(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, group_ids: list[str]
-) -> None:
-    branch = await create_branch(db=db, branch_name="two-writes")
-    first_is_written = asyncio.Event()
-
-    async def first_write() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            await _write(db=dbt, branch=branch, node_id=person.id, holder=NODE_HOLDER, owner_ids=group_ids[:1])
-            first_is_written.set()
-            # The second write runs while this transaction is open.
-            await wait_for_the_other_write(db=db, other=second)
-
-    async def second_write() -> None:
-        await asyncio.wait_for(first_is_written.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            await _write(db=dbt, branch=branch, node_id=person.id, holder=NODE_HOLDER, owner_ids=group_ids[:1])
-
-    second = asyncio.ensure_future(second_write())
-    await asyncio.gather(first_write(), second)
-
-    records = await db.execute_query(
-        query="""
-MATCH ()-[r:HAS_OWNER {branch: $branch, status: "active"}]->(:Node {uuid: $owner_id})
-WHERE r.to IS NULL
-RETURN count(r) AS edges
-""",
-        params={"branch": branch.name, "owner_id": group_ids[0]},
-    )
-    assert records[0]["edges"] == 1
-    assert await read_owners(db=db, branch=branch, node_id=person.id, holder=NODE_HOLDER) == tuple(group_ids[:1])
 
 
 async def test_write_of_a_repeated_owner_creates_one_edge(
@@ -243,74 +182,6 @@ SET r.to = NULL
 
 
 @pytest.mark.parametrize(
-    ("field_name", "on_branch", "delete_first"),
-    [
-        *[
-            pytest.param(field_name, on_branch, False, id=f"write-first-{branch_id}-{field_name or 'node'}")
-            for branch_id, on_branch in (("default-branch", False), ("branch", True))
-            for field_name in (None, "name", "cars")
-        ],
-        # A write after the delete fails its check that the node is active before it reads the holder.
-        pytest.param(None, False, True, id="delete-first-default-branch-node"),
-        pytest.param(None, True, True, id="delete-first-branch-node"),
-    ],
-)
-async def test_owner_write_and_node_delete_in_open_transactions_leave_no_open_owner_edge(
-    db: InfrahubDatabase,
-    default_branch: Branch,
-    person: Node,
-    group_ids: list[str],
-    field_name: str | None,
-    on_branch: bool,
-    delete_first: bool,
-) -> None:
-    branch = await create_branch(db=db, branch_name="write-and-delete") if on_branch else default_branch
-    holder = _holder(default_branch=default_branch, field_name=field_name) if field_name else NODE_HOLDER
-    first_is_done = asyncio.Event()
-
-    async def write_owners() -> None:
-        if delete_first:
-            await asyncio.wait_for(first_is_done.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            if delete_first:
-                with pytest.raises(QueryError):
-                    await _write(db=dbt, branch=branch, node_id=person.id, holder=holder, owner_ids=group_ids[:1])
-            else:
-                await _write(db=dbt, branch=branch, node_id=person.id, holder=holder, owner_ids=group_ids[:1])
-                first_is_done.set()
-                # The delete runs while this transaction is open.
-                await wait_for_the_other_write(db=db, other=deletion)
-
-    async def delete_node() -> None:
-        if not delete_first:
-            await asyncio.wait_for(first_is_done.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=branch, id=person.id, raise_on_error=True)
-            await node.delete(db=dbt)
-            if delete_first:
-                first_is_done.set()
-                # The owner write runs while this transaction is open.
-                await wait_for_the_other_write(db=db, other=owner_write)
-
-    owner_write = asyncio.ensure_future(write_owners())
-    deletion = asyncio.ensure_future(delete_node())
-    await asyncio.gather(owner_write, deletion)
-
-    records = await db.execute_query(
-        query="""
-MATCH (n:Node {uuid: $node_id})
-MATCH (h)-[r:HAS_OWNER|HAS_LINEAGE_SET]->()
-WHERE (h = n OR EXISTS { (n)-[:HAS_ATTRIBUTE|HAS_LINEAGE_SET]->(h) })
-AND r.branch = $branch AND r.status = "active" AND r.to IS NULL
-RETURN count(r) AS open_edges
-""",
-        params={"node_id": person.id, "branch": branch.name},
-    )
-    assert records[0]["open_edges"] == 0
-    await verify_graph(db=db, kinds=["TestPerson"])
-
-
-@pytest.mark.parametrize(
     ("field_name", "on_branch"),
     [
         pytest.param(field_name, on_branch, id=f"{branch_id}-{field_name or 'node'}")
@@ -328,7 +199,7 @@ async def test_owner_write_at_a_time_before_a_committed_node_delete_fails(
 ) -> None:
     branch = await create_branch(db=db, branch_name="write-before-delete") if on_branch else default_branch
     holder = _holder(default_branch=default_branch, field_name=field_name) if field_name else NODE_HOLDER
-    # A write takes its time before it waits for the lock that the delete holds.
+    # A write takes its time before a delete of the node commits.
     write_at = Timestamp()
     node = await NodeManager.get_one(db=db, branch=branch, id=person.id, raise_on_error=True)
     await node.delete(db=db)
@@ -382,7 +253,7 @@ async def test_owner_write_at_a_time_before_a_committed_owner_write_fails(
 ) -> None:
     branch = await create_branch(db=db, branch_name="write-before-write") if on_branch else default_branch
     holder = _holder(default_branch=default_branch, field_name=field_name) if field_name else NODE_HOLDER
-    # A write can take its time before it waits for the lock that another write holds.
+    # A write can take its time before another write of the node commits.
     write_at = Timestamp()
     await _write(db=db, branch=branch, node_id=person.id, holder=holder, owner_ids=group_ids[1:])
 
@@ -403,7 +274,7 @@ async def test_node_delete_at_a_time_before_a_committed_owner_write_leaves_no_op
 ) -> None:
     branch = await create_branch(db=db, branch_name="delete-before-write") if on_branch else default_branch
     holder = _holder(default_branch=default_branch, field_name=field_name) if field_name else NODE_HOLDER
-    # A delete can take its time from its caller, before it waits for the lock that an owner write holds.
+    # A delete can take its time from its caller, before an owner write of the node commits.
     delete_at = Timestamp()
     await _write(db=db, branch=branch, node_id=person.id, holder=holder, owner_ids=group_ids[:1])
     node = await NodeManager.get_one(db=db, branch=branch, id=person.id, raise_on_error=True)
@@ -423,58 +294,3 @@ async def test_owner_write_on_a_branch_ignores_a_later_node_delete_on_the_defaul
     await _write(db=db, branch=branch, node_id=person.id, holder=NODE_HOLDER, owner_ids=group_ids[:1], at=write_at)
 
     assert await read_owners(db=db, branch=branch, node_id=person.id, holder=NODE_HOLDER) == tuple(group_ids[:1])
-
-
-async def test_attribute_rename_gives_no_set_to_a_node_whose_delete_commits_while_the_rename_waits(
-    db: InfrahubDatabase, default_branch: Branch, person: Node, group_ids: list[str]
-) -> None:
-    profile = await Node.init(db=db, schema="ProfileTestPerson")
-    await profile.new(db=db, profile_name="person-profile")
-    await profile.save(db=db)
-    await _write(
-        db=db,
-        branch=default_branch,
-        node_id=profile.id,
-        holder=HolderKey(kind=HolderKind.TARGET_SET, attribute="name"),
-        owner_ids=group_ids[:1],
-    )
-    # The rename takes its time before it waits for the lock that the delete holds.
-    rename_at = Timestamp()
-    node_is_deleted = asyncio.Event()
-
-    async def delete_node() -> None:
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            node = await NodeManager.get_one(db=dbt, branch=default_branch, id=profile.id, raise_on_error=True)
-            await node.delete(db=dbt)
-            node_is_deleted.set()
-            # The rename runs while this transaction is open.
-            await wait_for_the_other_write(db=db, other=rename)
-
-    async def rename_attribute() -> None:
-        await asyncio.wait_for(node_is_deleted.wait(), timeout=SECONDS_TO_WAIT)
-        async with db.start_session() as session_db, session_db.start_transaction() as dbt:
-            query = await LineageSetKeyMigrationQuery.init(
-                db=dbt,
-                branch=default_branch,
-                at=rename_at,
-                node_kinds=["ProfileTestPerson"],
-                set_key={"attribute": "name"},
-                new_set_key={"attribute": "full_name"},
-            )
-            await query.execute(db=dbt)
-
-    rename = asyncio.ensure_future(rename_attribute())
-    await asyncio.gather(delete_node(), rename)
-
-    records = await db.execute_query(
-        query="""
-MATCH (n:Node {uuid: $node_id})
-MATCH (h)-[r:HAS_OWNER|HAS_TARGET_LINEAGE_SET]->()
-WHERE (h = n OR EXISTS { (n)-[:HAS_TARGET_LINEAGE_SET]->(h) })
-AND r.status = "active" AND r.to IS NULL
-RETURN count(r) AS open_edges
-""",
-        params={"node_id": profile.id},
-    )
-    assert records[0]["open_edges"] == 0
-    await verify_graph(db=db, kinds=["ProfileTestPerson"])

@@ -539,7 +539,7 @@ CALL (n, h) {
             holder = f"(:Node {{uuid: n.uuid}})-[:{self._set_edge}]->(s:LineageSet)"
             condition = f"AND {lineage_set_key_filter(vertex='s', key='set_key')}"
         return """AND NOT EXISTS {
-    // A write that commits while this write waits for the lock can have a later time than this write
+    // A write with a later time can commit before this write reads the holder
     MATCH %(holder)s-[later_edge:%(edge_types)s]->()
     WHERE later_edge.branch IN $later_branches AND later_edge.from > $at %(condition)s
 }""" % {"holder": holder, "edge_types": self.closed_edge_types, "condition": condition}
@@ -589,11 +589,6 @@ CALL (n, h) {
         )
         query = """
 MATCH (n:Node {uuid: $node_id})
-CALL (n) {
-    // The lock lasts until the commit and comes before the check of the node, so the check reads a committed delete
-    SET n.uuid = n.uuid
-}
-WITH n
 MATCH (n)-[r:IS_PART_OF]->(:Root)
 WHERE %(branch_filter)s
 WITH n, r
@@ -602,7 +597,7 @@ LIMIT 1
 WITH n, r
 WHERE r.status = "active"
 AND NOT EXISTS {
-    // A delete that commits while the write waits for the lock can have a later time than the write
+    // A delete with a later time can commit before this write reads the node
     MATCH (n)-[later:IS_PART_OF {status: "deleted"}]->(:Root)
     WHERE later.branch IN $later_branches AND later.from > $at
 }
@@ -720,7 +715,7 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
     """
 
     name = "ownership_node_owner_edges_close"
-    # A delete can take its time from its caller, before an owner write that committed while the delete waited.
+    # A delete can take its time from its caller, before an owner write of the node commits.
     closes_later_edges = True
     raise_error_if_empty = False
     closed_edge_types = f"{OwnerStateWriteQuery.closed_edge_types}|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_SOURCE"
@@ -745,7 +740,7 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
         await super().query_init(db=db, **kwargs)
 
     def _holders_query(self, branch_filter: str) -> str:  # noqa: ARG002
-        # Most nodes have no owner, so this check skips their holders; it comes after the lock to read committed edges.
+        # Most nodes have no owner, so this check skips their holders.
         return """
 WITH n
 WHERE EXISTS { (n)-[:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->() }

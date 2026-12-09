@@ -219,3 +219,7 @@ Runs after the last code change of this round, each package in its own pytest se
 
 - Section 5, finding 5, says: "A later round made the node delete, the node update and every other writer lock the node on every branch, before any field." The maintainer reversed this on 2026-12-08. `Node._update`, `Node.delete` and the object conversion take no node lock. The cascade of `NodeManager.delete`, the profile refresh, the IPAM reconciler and the bulk recompute writer no longer lock or save their nodes in the order of the node IDs. The owner queries and the attribute rename migration still take the lock ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-08").
 - The erratum of 2026-11-20 says that the write lock in the database on the node vertex gives FR-032. Since 2026-12-08, only the writes of owners and sources take this lock. One owner state stays, but an owner update that waits for the lock can fail.
+
+## Erratum, 2026-12-09
+
+- Section 5 says that the attribute rename migration takes the node lock, and section 6, "Lock of the mutation", says that the database lock that keeps one owner set for each key is in this pull request. The maintainer removed this lock on 2026-12-09. The owner queries and the attribute rename migration take no lock, so two writes at the same time can create two sets for one key, and FR-032 does not hold for them ([provisional-decisions.md](provisional-decisions.md), "Decision of 2026-12-09").

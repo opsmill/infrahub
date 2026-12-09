@@ -38,16 +38,6 @@ def profile_and_template_kinds(
     return [f"{prefix}{kind}" for kind in kinds for prefix in ("Profile", "Template")], kinds_to_skip
 
 
-# The write lock lasts until the commit, so the reads after it see a committed delete and no other write creates the set
-NODE_LOCK = """
-CALL (n) {
-    WITH n
-    WHERE $new_set_key IS NOT NULL
-    SET n.uuid = n.uuid
-}
-"""
-
-
 class LineageSetKeyMigrationQuery(MigrationSelectionQuery):
     """Close the sets of owners and sources of one attribute or relationship of some node kinds, and their edges.
 
@@ -87,17 +77,16 @@ class LineageSetKeyMigrationQuery(MigrationSelectionQuery):
         self.kinds_to_skip = kinds_to_skip or []
         super().__init__(**kwargs)
 
-    def render_selection(self, lock: bool = False) -> str:
-        """Return the nodes and their sets with the key, after the lock of each node when `lock` is True."""
+    def render_selection(self) -> str:
+        """Return the active nodes and their sets with the key."""
         branch_filter, _ = self.branch.get_query_filter_path(at=self.at)
         return """
 %(node_match)s
 MATCH (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
 WHERE %(same_key)s
 WITH DISTINCT n, s
-%(lock)s
 // ------------
-// A rename gives no set to a node that is not active after the lock
+// A rename gives no set to a node that is not active
 // ------------
 CALL (n) {
     OPTIONAL MATCH (n)-[r:IS_PART_OF]->(:Root)
@@ -106,7 +95,7 @@ CALL (n) {
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
     LIMIT 1
     RETURN r.status = "active" AND NOT EXISTS {
-        // A delete that commits while the query waits for the lock can have a later time than the query
+        // A delete with a later time can commit before the query reads the node
         MATCH (n)-[later:IS_PART_OF {status: "deleted"}]->(:Root)
         WHERE later.branch IN $later_branches AND later.from > $at
     } AS is_active
@@ -128,7 +117,6 @@ WHERE attached.status = "active"
             ),
             "branch_filter": branch_filter,
             "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
-            "lock": NODE_LOCK if lock else "",
         }
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -231,7 +219,7 @@ CALL (edge) {
 }
 RETURN DISTINCT elementId(s) AS lineage_set
         """ % {
-            "selection": self.render_selection(lock=True),
+            "selection": self.render_selection(),
             "branch_filter": branch_filter,
             "inherited_filter": inherited_filter,
             "same_new_key": lineage_set_key_filter(vertex="existing", key="new_set_key"),
