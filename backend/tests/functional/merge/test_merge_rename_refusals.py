@@ -13,6 +13,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.schema import NodeExtensionSchema, RelationshipSchema, SchemaExtension, SchemaRoot
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.database.validation import verify_graph
@@ -35,7 +36,6 @@ CARD_KIND = "TestingCard"
 TAG_KIND = "TestingTag"
 CARD_NAMES = ["line-card-1", "line-card-2"]
 TAG_DESCRIPTION = "blue"
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 
 
 @dataclass(frozen=True)
@@ -292,7 +292,7 @@ class TestMergeRefusals(TestInfrahubApp):
             default_branch_dataset.card_ids[0]: "line-card-1-main",
             default_branch_dataset.card_ids[1]: "line-card-2-main",
         }
-        await verify_graph(db=db, kinds=[CARD_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_relationship_added_on_the_branch_to_a_kind_that_the_default_branch_renamed_refuses_the_merge(
         self,
@@ -321,7 +321,7 @@ class TestMergeRefusals(TestInfrahubApp):
         assert rack_after is not None
         assert rack_after.get_kind() == "TestingCabinet"
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
-        await verify_graph(db=db, kinds=["TestingCabinet", CARD_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=["TestingCabinet", CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_relationship_added_on_the_default_branch_to_a_kind_that_the_branch_renamed_refuses_the_merge(
         self,
@@ -355,7 +355,7 @@ class TestMergeRefusals(TestInfrahubApp):
         assert default_branch_schema.has(name=POWER_SLOT_KIND)
         assert not default_branch_schema.has(name="TestingBladeSlot")
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
-        await verify_graph(db=db, kinds=[POWER_SLOT_KIND, TAG_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[POWER_SLOT_KIND, TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_renamed_on_the_default_branch_on_a_kind_that_the_branch_renamed_refuses_the_merge(
         self,
@@ -394,7 +394,7 @@ class TestMergeRefusals(TestInfrahubApp):
         assert tag_after.get_kind() == TAG_KIND
         assert tag_after.get_attribute("note").value == TAG_DESCRIPTION
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
-        await verify_graph(db=db, kinds=[TAG_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_peer_added_on_the_default_branch_to_a_node_of_a_kind_that_the_branch_renamed_refuses_the_merge(
         self,
@@ -430,4 +430,4 @@ class TestMergeRefusals(TestInfrahubApp):
         }
         assert not registry.schema.get_schema_branch(name=registry.default_branch).has(name="TestingMarker")
         await _assert_merge_is_stored_as_refused(db, service, branch_name=branch.name, refusal=expected)
-        await verify_graph(db=db, kinds=[TAG_KIND, POWER_SLOT_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[TAG_KIND, POWER_SLOT_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

@@ -17,6 +17,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.protocols import CoreProposedChange, CoreSchemaCheck
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.database.validation import verify_graph
@@ -27,7 +28,6 @@ from tests.adapters.cache import MemoryCache
 from tests.adapters.event import MemoryInfrahubEvent
 from tests.adapters.workflow import HoldingWorkflowExecution
 from tests.component.core.merge.helpers import (
-    SCHEMA_VERTEX_KINDS,
     WIDGET_COLOR,
     WIDGET_KIND,
     WIDGET_NAME,
@@ -419,4 +419,4 @@ class TestMergeOfAProposedChangeThatDoesNotMerge:
             name=WIDGET_KIND, branch=widget_branches.default_branch, duplicate=False
         )
         assert [attribute.name for attribute in widget.attributes if not attribute.inherited] == ["name"]
-        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

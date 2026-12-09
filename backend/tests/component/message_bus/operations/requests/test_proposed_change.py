@@ -15,6 +15,7 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.schema import RelationshipSchema
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.validators.enum import ConstraintIdentifier
 from infrahub.database import InfrahubDatabase
@@ -195,7 +196,7 @@ async def test_get_proposed_change_schema_integrity_constraints_leaves_out_the_n
                 }
             ],
         }
-        for index, schema_kind in enumerate(["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"])
+        for index, schema_kind in enumerate(INTERNAL_SCHEMA_NODE_KINDS)
     ]
 
     constraints = await _get_proposed_change_schema_integrity_constraints(

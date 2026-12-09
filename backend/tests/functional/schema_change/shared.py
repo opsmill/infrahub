@@ -94,9 +94,6 @@ async def read_schema_change_history(db: InfrahubDatabase, branch: str) -> Schem
     return SchemaChangeHistorySnapshot(page=page, operations=operations, applications=applications)
 
 
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
-
-
 def kind_with(name: str, *attributes: dict[str, Any], namespace: str = "Testing") -> dict[str, Any]:
     """Return a definition that names a kind and these attributes only; a load leaves the rest of the kind as it is."""
     return {"name": name, "namespace": namespace, "attributes": [deepcopy(attribute) for attribute in attributes]}

@@ -9,6 +9,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from infrahub.workers.dependencies import build_database
 from tests.helpers.db_query_failer import DatabaseErrorQueryInfrahubDatabase
@@ -22,7 +23,6 @@ from tests.integration.schema_lifecycle.shared import (
 )
 
 from .shared import (
-    SCHEMA_VERTEX_KINDS,
     MergeApplication,
     MergeMigration,
     MergeStep,
@@ -328,7 +328,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert await _branches_with_attribute(db, twingo_id, "nbr_seats") == []
         assert await stored_branch_status(db, branch_name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[CAR_KIND, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CAR_KIND, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_merge_after_a_failed_merge_applies_each_schema_change_of_both_branches_as_one_step(
         self,
@@ -409,7 +409,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
             db, branch_with_three_schema_changes.car_of_the_default_branch_id, "nbr_seats"
         ) == [GLOBAL_BRANCH]
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[CAR_KIND, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CAR_KIND, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_removal_that_the_default_branch_already_made_is_left_out_and_the_addition_loaded_with_it_is_applied(
         self,
@@ -483,7 +483,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert len(on_branch["operation"]) == 1
         assert set(on_branch["operation"]) < set(on_branch["LOAD"])
         assert set(on_branch["LOAD"]).isdisjoint(on_default_branch["MERGE"])
-        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_that_both_branches_renamed_stays_refused_once_the_branch_gives_it_the_name_of_the_default_branch(
         self,
@@ -583,7 +583,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert await attribute_values(db, TAG_KIND, key="label") == {"electric": {}, "diesel": {}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[TAG_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_removal_of_an_attribute_that_the_default_branch_changed_merges_once_the_default_branch_removes_it(
         self,
@@ -668,7 +668,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert await stored_attribute_names(db, PERSON_KIND) == ["name"]
         assert await attribute_values(db, PERSON_KIND) == {"john": {}, "jane": {}, "jack": {}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_that_both_branches_add_with_another_kind_stays_refused_once_the_branch_sets_the_kind_of_the_default_branch(
         self,
@@ -762,7 +762,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[INTERIOR_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[INTERIOR_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_that_both_branches_add_with_another_kind_merges_once_the_branch_removes_it(
         self,
@@ -847,7 +847,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
             "peugeot": {"country": "unknown", "asset_tag": None},
             "citroen": {"country": "FR", "asset_tag": "M-1"},
         }
-        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_that_both_branches_add_with_another_kind_merges_under_the_name_that_the_branch_then_gives_it(
         self,
@@ -929,7 +929,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
             "jim": {"asset_tag": None, "tag": 12},
             "joe": {"asset_tag": "P-9", "tag": None},
         }
-        await verify_graph(db=db, kinds=[PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_that_both_branches_add_with_one_definition_is_refused_before_any_write(
         self,
@@ -994,7 +994,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert attribute_names(CAR_KIND) == ["description", "mileage", "name", "nbr_seats", "paint", "serial"]
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[CAR_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CAR_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_relationship_that_both_branches_add_merges_once_the_branch_removes_it(
         self,
@@ -1087,7 +1087,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         renault = await client.get(kind=MANUFACTURER_KIND_01, id=renault_id, include=["contacts"])
         assert [peer.id for peer in renault.contacts.peers] == []
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_two_relationships_that_each_branch_renamed_to_one_name_are_refused_before_any_write(
         self,
@@ -1158,7 +1158,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert [peer.id for peer in shared.cars.peers] == [megane_id]
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[TAG_KIND, CAR_KIND, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[TAG_KIND, CAR_KIND, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_relationship_that_both_branches_renamed_to_one_name_is_refused_before_any_write(
         self,
@@ -1241,7 +1241,7 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert [peer.id for peer in dacia.clients.peers] == [john_id]
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[MANUFACTURER_KIND_01, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_relationship_that_the_branch_adds_under_the_name_of_a_rename_of_the_default_branch_merges_once_the_branch_renames_it(
         self,
@@ -1331,4 +1331,4 @@ class TestMergeOfOrderedSchemaChanges(TestSchemaLifecycleBase):
         assert [peer.id for peer in wool.links.peers] == [megane_id]
         assert [peer.id for peer in wool.owners.peers] == [john_id]
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[INTERIOR_KIND, CAR_KIND, PERSON_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[INTERIOR_KIND, CAR_KIND, PERSON_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

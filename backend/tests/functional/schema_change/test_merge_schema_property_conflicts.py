@@ -13,13 +13,13 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.manager import NodeManager
 from infrahub.core.protocols import CoreDataCheck, CoreProposedChange
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from infrahub.proposed_change.constants import ProposedChangeState
 from tests.helpers.constants import PREFECT_EVENT_WAIT_SECONDS
 from tests.helpers.test_app import TestInfrahubApp
 
 from .shared import (
-    SCHEMA_VERTEX_KINDS,
     MergeApplication,
     MergeStep,
     MergeValidation,
@@ -203,7 +203,7 @@ class TestMergeOfSchemaPropertiesThatBothBranchesChanged(TestInfrahubApp):
         assert _device_attribute("model").label == "Hardware model"
         assert (await _stored_device_attribute(db, "model")).label == "Hardware model"
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_label_that_both_branches_changed_keeps_the_value_of_the_default_branch_when_the_reviewer_selects_it(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: None
@@ -246,7 +246,7 @@ class TestMergeOfSchemaPropertiesThatBothBranchesChanged(TestInfrahubApp):
         assert _device_attribute("serial").label == "Serial number"
         assert (await _stored_device_attribute(db, "serial")).label == "Serial number"
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_dropdown_whose_choices_both_branches_changed_holds_the_list_of_the_branch_that_the_reviewer_selects(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: None
@@ -307,7 +307,7 @@ class TestMergeOfSchemaPropertiesThatBothBranchesChanged(TestInfrahubApp):
             "leaf-2": "planned",
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_enumeration_whose_values_both_branches_changed_keeps_the_list_of_the_default_branch_that_the_reviewer_selects(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: None
@@ -359,4 +359,4 @@ class TestMergeOfSchemaPropertiesThatBothBranchesChanged(TestInfrahubApp):
             edge["node"]["name"]["value"]: edge["node"]["role"]["value"] for edge in devices[DEVICE_KIND]["edges"]
         } == {"leaf-1": "leaf", "leaf-2": None}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

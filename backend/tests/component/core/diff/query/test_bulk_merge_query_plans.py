@@ -16,6 +16,7 @@ from infrahub.core.diff.query.bulk_merge import (
 )
 from infrahub.core.initialization import create_branch
 from infrahub.core.node import Node
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.timestamp import Timestamp
 from tests.helpers.planner_statistics import refresh_planner_statistics
 from tests.helpers.query_plan import explain_plan_operators
@@ -38,7 +39,6 @@ WHOLE_GRAPH_SCANS = (
     "UnionNodeByLabelsScan",
 )
 GRAPH_LABELS = ("Node", "Attribute", "Relationship")
-SCHEMA_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 SOURCE_BRANCH_SEEK = re.compile(r"RelationshipIndexSeek.*:(\w+)\(branch\)\]-.* WHERE branch = \$source_branch")
 
 
@@ -55,13 +55,17 @@ CASES = [
         name="node-existence",
         query_class=BulkMergeNodeExistenceQuery,
         source_branch_reads={"IS_PART_OF", "HAS_ATTRIBUTE"},
-        exclusions={"excluded_node_uuids": [], "excluded_kinds": SCHEMA_KINDS},
+        exclusions={"excluded_node_uuids": [], "excluded_kinds": INTERNAL_SCHEMA_NODE_KINDS},
     ),
     BulkMergeQueryCase(
         name="relationship-edges",
         query_class=BulkMergeRelationshipEdgesQuery,
         source_branch_reads={"IS_RELATED"},
-        exclusions={"excluded_node_uuids": [], "excluded_kinds": SCHEMA_KINDS, "excluded_relationship_paths": []},
+        exclusions={
+            "excluded_node_uuids": [],
+            "excluded_kinds": INTERNAL_SCHEMA_NODE_KINDS,
+            "excluded_relationship_paths": [],
+        },
     ),
     BulkMergeQueryCase(
         name="attribute-property-edges",
@@ -69,7 +73,7 @@ CASES = [
         source_branch_reads={"HAS_VALUE", "IS_PROTECTED", "HAS_OWNER", "HAS_SOURCE"},
         exclusions={
             "excluded_node_uuids": [],
-            "excluded_kinds": SCHEMA_KINDS,
+            "excluded_kinds": INTERNAL_SCHEMA_NODE_KINDS,
             "excluded_attribute_property_paths": [],
         },
     ),
@@ -79,7 +83,7 @@ CASES = [
         source_branch_reads={"IS_PROTECTED", "HAS_OWNER", "HAS_SOURCE"},
         exclusions={
             "excluded_node_uuids": [],
-            "excluded_kinds": SCHEMA_KINDS,
+            "excluded_kinds": INTERNAL_SCHEMA_NODE_KINDS,
             "excluded_relationship_paths": [],
             "excluded_relationship_property_paths": [],
         },

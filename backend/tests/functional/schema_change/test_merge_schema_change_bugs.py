@@ -8,6 +8,7 @@ import pytest
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from tests.helpers.schema.rack import CARD, POWER_SLOT, RACK, SLOT
 from tests.helpers.test_app import TestInfrahubApp
@@ -16,7 +17,6 @@ from .shared import (
     CARD_KIND,
     POWER_SLOT_KIND,
     RACK_KIND,
-    SCHEMA_VERTEX_KINDS,
     SLOT_KIND,
     MergeApplication,
     MergeMigration,
@@ -138,7 +138,7 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
             "card-4": {"vendor": None, "model": None, "asset_tag": "unassigned"},
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[CARD_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attributes_that_the_default_branch_removed_merge_once_the_branch_removes_the_one_that_it_changed(
         self,
@@ -237,7 +237,7 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
         assert await stored_attribute_names(db, RACK_KIND) == ["name"]
         assert await attribute_values(db, RACK_KIND) == {"rack-1": {}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[RACK_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_unique_attribute_renamed_on_a_generic_keeps_its_values_on_a_kind_that_the_default_branch_added(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -323,7 +323,7 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
         }
         assert await attribute_values(db, DATA_SLOT_KIND) == {"data-1": {"serial_number": "S3"}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[SLOT_KIND, POWER_SLOT_KIND, DATA_SLOT_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[SLOT_KIND, POWER_SLOT_KIND, DATA_SLOT_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_added_under_the_name_that_another_attribute_had_before_its_rename_leaves_both_attributes(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -378,7 +378,7 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
             "card-5": {"maker": "initech", "model": None, "asset_tag": "A-5", "vendor": None},
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[CARD_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_removed_then_added_with_another_kind_ends_with_the_kind_of_the_addition_and_no_value(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -433,4 +433,4 @@ class TestMergeOfSchemaChangesThatOneCalculationCombinedWrongly(TestInfrahubApp)
             "card-6": None,
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[CARD_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

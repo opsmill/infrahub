@@ -17,6 +17,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
 
-SCHEMA_KINDS = ("SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship")
 CAR_KIND = "TestingCar"
 PERSON_KIND = "TestingPerson"
 TAG_KIND = "TestingTag"
@@ -275,7 +275,7 @@ class TestMergeWithoutSchemaVertices:
 
         merge_at = Timestamp()
         diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=branch)
-        await diff_merger.merge_graph(at=merge_at, excluded_kinds=SCHEMA_KINDS)
+        await diff_merger.merge_graph(at=merge_at, excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
         return MergedBranch(
             branch=branch,
@@ -332,7 +332,7 @@ class TestMergeWithoutSchemaVertices:
 
         assert (
             await _kinds_with_an_edge_written_at(
-                db=db, branch=default_branch_scope_class, at=merged.merge_at, kinds=SCHEMA_KINDS
+                db=db, branch=default_branch_scope_class, at=merged.merge_at, kinds=INTERNAL_SCHEMA_NODE_KINDS
             )
             == set()
         )
@@ -341,7 +341,7 @@ class TestMergeWithoutSchemaVertices:
         ) == set(data_kinds)
 
     async def test_the_merge_stamps_no_schema_vertex(self, db: InfrahubDatabase, merged: MergedBranch) -> None:
-        assert await _vertices_stamped_at(db=db, at=merged.merge_at, kinds=SCHEMA_KINDS) == set()
+        assert await _vertices_stamped_at(db=db, at=merged.merge_at, kinds=INTERNAL_SCHEMA_NODE_KINDS) == set()
         assert await _vertices_stamped_at(db=db, at=merged.merge_at, kinds=[CAR_KIND, PERSON_KIND]) == {
             CAR_KIND,
             PERSON_KIND,
@@ -454,12 +454,15 @@ class TestMergeOfASchemaChangeThatTheBranchUndid:
             diff_branch_name=branch.name, tracking_id=tracking_id, exclude_actions=()
         )
         data_uuids = await diff_repository.get_affected_node_uuids(
-            diff_branch_name=branch.name, tracking_id=tracking_id, exclude_actions=(), exclude_kinds=SCHEMA_KINDS
+            diff_branch_name=branch.name,
+            tracking_id=tracking_id,
+            exclude_actions=(),
+            exclude_kinds=INTERNAL_SCHEMA_NODE_KINDS,
         )
 
         merge_at = Timestamp()
         diff_merger = await component_registry.get_component(DiffMerger, db=db, branch=branch)
-        await diff_merger.merge_graph(at=merge_at, excluded_kinds=SCHEMA_KINDS)
+        await diff_merger.merge_graph(at=merge_at, excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
         return MergedUndoneChange(
             merge_at=merge_at,
@@ -474,7 +477,7 @@ class TestMergeOfASchemaChangeThatTheBranchUndid:
         assert merged.schema_vertices_in_the_diff == []
 
         written_kinds = await _kinds_with_an_edge_written_at(
-            db=db, branch=default_branch_scope_class, at=merged.merge_at, kinds=SCHEMA_KINDS
+            db=db, branch=default_branch_scope_class, at=merged.merge_at, kinds=INTERNAL_SCHEMA_NODE_KINDS
         )
 
         assert written_kinds == set()

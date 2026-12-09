@@ -26,6 +26,7 @@ from infrahub.core.models import SchemaBranchHash
 from infrahub.core.node import Node
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
@@ -50,7 +51,6 @@ from tests.helpers.db_validation import count_branch_edges_at, get_node_metadata
 
 from .conftest import FailAtBranchResetRecoverer, build_identifier, build_recovery
 from .helpers import (
-    SCHEMA_VERTEX_KINDS,
     WIDGET_KIND,
     BranchWithTwoSchemaChanges,
     MergeFailure,
@@ -742,4 +742,4 @@ class TestRecoveryOfAMergeWithTwoSchemaChanges:
         reopened_branch = await Branch.get_by_name(db=db, name=BRANCH_WITH_TWO_SCHEMA_CHANGES)
         assert reopened_branch.status is BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=stopped.cache).get() is None
-        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

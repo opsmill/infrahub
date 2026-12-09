@@ -12,13 +12,13 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
 from infrahub.database.validation import verify_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 from .shared import (
-    SCHEMA_VERTEX_KINDS,
     MergeApplication,
     MergeMigration,
     MergeStep,
@@ -197,7 +197,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert await attribute_values(db, DEVICE_KIND) == devices_before
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_value_longer_than_a_limit_that_a_later_schema_change_of_the_branch_raised_does_not_stop_the_merge(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -244,7 +244,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert device.get_attribute(name="comment").parameters.max_length == 50
         assert (await attribute_values(db, DEVICE_KIND))["d4"]["comment"] == THIRTY_CHARACTERS
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_value_that_a_node_of_each_branch_holds_for_an_attribute_made_unique_then_renamed_fails_the_merge(
         self,
@@ -345,7 +345,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert await attribute_values(db, DEVICE_KIND) == devices_before
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_unique_default_value_that_the_default_branch_added_fails_the_merge_on_the_nodes_that_the_branch_created(
         self,
@@ -425,7 +425,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert await attribute_values(db, MODULE_KIND) == {}
         assert await stored_branch_status(db, branch.name) == BranchStatus.OPEN
         assert await MergeWriteBlocker(cache=service.cache).get() is None
-        await verify_graph(db=db, kinds=[MODULE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[MODULE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_schema_changes_of_the_default_branch_reach_the_devices_that_the_branch_created_and_the_attribute_that_it_renamed(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -522,7 +522,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
             "b4": ("300", "unknown"),
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attributes_that_the_branch_added_reach_every_node_whatever_the_branch_support_of_their_data(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -596,7 +596,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
             "p3": {"region": "emea", "timezone": "utc"},
         }
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[SCRATCH_KIND, DEVICE_KIND, SITE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[SCRATCH_KIND, DEVICE_KIND, SITE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_that_the_default_branch_removed_leaves_the_nodes_of_a_kind_that_the_branch_renamed(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -650,7 +650,7 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert cable is not None
         assert cable.get_kind() == LINK_KIND
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[LINK_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[LINK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_core_schema_update_of_the_default_branch_with_a_property_that_no_schema_load_can_change_is_applied(
         self, db: InfrahubDatabase, client: InfrahubClient, default_branch_dataset: DefaultBranchDataset
@@ -676,4 +676,4 @@ class TestMergeFinalCheckAndNodeSets(TestInfrahubApp):
         assert tag.branch == BranchSupportType.AWARE
         assert await attribute_values(db, MODULE_KIND) == {"m3": {"asset_tag": "M-3"}}
         assert await stored_branch_status(db, branch.name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[MODULE_KIND, TAG_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[MODULE_KIND, TAG_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

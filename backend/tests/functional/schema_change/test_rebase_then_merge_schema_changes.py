@@ -10,6 +10,7 @@ from infrahub.cli.db import mark_branches_needing_rebase, trigger_rebase_branche
 from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_HISTORY_MAX_LIMIT,
     SCHEMA_CHANGE_OPERATIONS_MAX_LIMIT,
@@ -19,7 +20,6 @@ from infrahub.database.validation import verify_graph
 from tests.helpers.test_app import TestInfrahubApp
 
 from .shared import (
-    SCHEMA_VERTEX_KINDS,
     MergeApplication,
     MergeMigration,
     MergeStep,
@@ -294,7 +294,7 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
         }
         assert await stored_branch_status(db, BRANCH_WITH_DATA_ONLY) == BranchStatus.MERGED
         assert await _schema_changes(client, registry.default_branch) == []
-        await verify_graph(db=db, kinds=[PHYSICAL_DEVICE_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[PHYSICAL_DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_schema_loaded_before_and_after_the_upgrade_merges_as_one_schema_change_after_the_rebase(
         self, db: InfrahubDatabase, client: InfrahubClient, branches_open_at_the_upgrade: list[str]
@@ -357,7 +357,7 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
             "rack-4": {"height": None, "position": None},
         }
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[RACK_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[RACK_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_attribute_added_to_a_generic_before_the_upgrade_reaches_the_kinds_that_inherit_it_on_the_default_branch(
         self, db: InfrahubDatabase, client: InfrahubClient, branches_open_at_the_upgrade: list[str]
@@ -428,7 +428,7 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
         }
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
         await verify_graph(
-            db=db, kinds=[GENERIC_DEVICE_KIND, PHYSICAL_DEVICE_KIND, VIRTUAL_DEVICE_KIND, *SCHEMA_VERTEX_KINDS]
+            db=db, kinds=[GENERIC_DEVICE_KIND, PHYSICAL_DEVICE_KIND, VIRTUAL_DEVICE_KIND, *INTERNAL_SCHEMA_NODE_KINDS]
         )
 
     async def test_rename_then_change_of_kind_from_before_the_upgrade_merge_as_two_schema_changes(
@@ -502,4 +502,4 @@ class TestMergeOfBranchesThatWereOpenAtTheUpgrade(TestInfrahubApp):
             "card-4": {"serial_number": "LC4"},
         }
         assert await stored_branch_status(db, branch_name) == BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[LINE_CARD_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[LINE_CARD_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

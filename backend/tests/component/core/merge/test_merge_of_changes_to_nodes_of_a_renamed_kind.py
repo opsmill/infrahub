@@ -11,6 +11,7 @@ import pytest
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.database.validation import verify_graph
@@ -19,7 +20,7 @@ from tests.component.core.schema_change.helpers import load_schema_file
 from tests.helpers.db_validation import active_value_labels
 from tests.node_creation import create_and_save
 
-from .helpers import SCHEMA_VERTEX_KINDS, merge_with_the_components_of_a_merge, store_default_branch_schema
+from .helpers import merge_with_the_components_of_a_merge, store_default_branch_schema
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -312,7 +313,7 @@ async def test_merge_is_refused_before_any_write(
         SchemaChangeApplicationStatus.REFUSED,
         expected_text,
     )
-    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *SCHEMA_VERTEX_KINDS])
+    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *INTERNAL_SCHEMA_NODE_KINDS])
 
 
 @pytest.mark.parametrize("case", MERGED_CASES, ids=lambda case: case.name)
@@ -335,7 +336,7 @@ async def test_merge_keeps_the_change(
         name=default_branch.name, schema=await registry.schema.load_schema_from_db(db=db, branch=default_branch)
     )
     assert await _read_tag(db=db, branch=default_branch, tag_id=data.tag_id) == case.expected_tag(data)
-    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *SCHEMA_VERTEX_KINDS])
+    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *INTERNAL_SCHEMA_NODE_KINDS])
 
 
 async def test_merge_keeps_an_attribute_that_the_default_branch_removed_off_the_nodes_of_the_kind_that_the_branch_renamed(
@@ -364,4 +365,4 @@ async def test_merge_keeps_an_attribute_that_the_default_branch_removed_off_the_
         await active_value_labels(db=db, node_id=data.tag_id, attribute_name="color", branch_name=default_branch.name)
         == []
     )
-    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *SCHEMA_VERTEX_KINDS])
+    await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *INTERNAL_SCHEMA_NODE_KINDS])

@@ -15,6 +15,7 @@ from infrahub.core.constants import HashableModelState
 from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.core.schema import AttributeSchema, GenericSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.candidate_comparer import SchemaCandidateComparer
 from infrahub.core.schema_change.enums import SchemaOperationNodeType, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.factory import build_schema_candidate_builder
@@ -35,7 +36,6 @@ ASSET_KIND = "TestingAsset"
 SWITCH_KIND = "TestingSwitch"
 ROUTER_KIND = "TestingRouter"
 TEST_KINDS = (ASSET_KIND, SWITCH_KIND, ROUTER_KIND)
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 SAVE_USER_ID = "schema-save-user"
 
 
@@ -324,7 +324,7 @@ class TestRemoveThenAddAnAttribute:
         ) == [added.id]
 
     async def test_the_graph_is_valid_after_the_saves(self, db: InfrahubDatabase, saves: RemoveThenAddSaves) -> None:
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
 
 @dataclass(frozen=True)
@@ -429,7 +429,7 @@ class TestRenameAUniqueAttributeOfAGenericAfterAKindThatInheritsItWasAdded:
         )
 
     async def test_the_graph_is_valid_after_the_saves(self, db: InfrahubDatabase, saves: RenameOnGenericSaves) -> None:
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
 
 @dataclass(frozen=True)
@@ -551,7 +551,7 @@ class TestRenameAUniqueAttributeOfAGenericSavedWithAKindThatInheritsIt:
     async def test_the_graph_is_valid_after_the_saves(
         self, db: InfrahubDatabase, saves: RenameOfAnInheritedAttributeSaves
     ) -> None:
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
 
 class TestRenameAUniqueAttributeThatAGenericGainedAfterAKindInheritedFromIt:
@@ -626,7 +626,7 @@ class TestRenameAUniqueAttributeThatAGenericGainedAfterAKindInheritedFromIt:
     async def test_the_graph_is_valid_after_the_saves(
         self, db: InfrahubDatabase, saves: RenameOfAnInheritedAttributeSaves
     ) -> None:
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
 
 async def test_a_save_links_each_inherited_attribute_to_the_attribute_of_the_generic_before_the_schema_is_read_back(

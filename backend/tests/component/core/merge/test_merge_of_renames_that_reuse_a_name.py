@@ -11,12 +11,12 @@ from fast_depends import dependency_provider as provider
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from tests.component.core.schema_change.helpers import load_schema_file
 from tests.node_creation import create_and_save
 
 from .helpers import (
-    SCHEMA_VERTEX_KINDS,
     WIDGET_KIND,
     WIDGET_NAME,
     merge_with_the_components_of_a_merge,
@@ -176,4 +176,4 @@ class TestMergeOfASwapOfTwoAttributeNamesAcrossThreeLoads:
         }
 
     async def test_graph_is_valid(self, db: InfrahubDatabase, merged_swap: MergedSwap) -> None:
-        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

@@ -20,6 +20,7 @@ from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.branch.tasks import rebase_branch
 from infrahub.core.initialization import create_branch
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import (
     SchemaChangeEdgeType,
     SchemaChangeRecordLabel,
@@ -50,7 +51,6 @@ if TYPE_CHECKING:
 WIDGET_KIND = "TestingWidget"
 OLDER_GRAPH_VERSION = 84
 GRAPH_VERSION_OF_THE_RECORDS = 85
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 ATTRIBUTES = SchemaOperationSection.ATTRIBUTES
 
 NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
@@ -248,7 +248,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             "name",
             "weight",
         ]
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
     async def test_rebase_stores_the_rename_before_the_change_of_the_kind_of_the_renamed_attribute(
         self,
@@ -295,7 +295,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
                 others.schema_change_id: [renames.schema_change_id],
             },
         )
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
     async def test_rebase_stores_no_schema_change_for_a_branch_with_the_schema_of_the_default_branch(
         self,
@@ -360,7 +360,7 @@ class TestRebaseOfABranchWithAnOlderGraphVersion:
             OLDER_GRAPH_VERSION,
             branched_from,
         )
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)
 
     async def test_upgrade_reports_a_branch_whose_schema_changes_cannot_be_built_as_failed_and_rebases_the_next_branch(
         self,

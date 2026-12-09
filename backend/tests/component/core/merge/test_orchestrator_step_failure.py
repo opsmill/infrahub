@@ -10,6 +10,7 @@ from infrahub.core.branch import Branch
 from infrahub.core.branch.enums import BranchStatus
 from infrahub.core.merge.write_blocker import MergeWriteBlocker
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import SchemaChangeApplicationStatus, SchemaChangeStepStatus
 from infrahub.core.schema_change.factory import build_merge_application_repository
 from infrahub.core.timestamp import Timestamp
@@ -18,7 +19,6 @@ from infrahub.exceptions import MergeFailedError
 from tests.component.core.schema_change.helpers import read_schema_change_records
 
 from .helpers import (
-    SCHEMA_VERTEX_KINDS,
     WIDGET_KIND,
     BranchWithTwoSchemaChanges,
     DefaultBranchState,
@@ -228,7 +228,7 @@ class TestMergeThatFailsAtEachPoint:
 
         assert state_after.edges == failed_merge.state_before.edges
         assert state_after.vertex_metadata == failed_merge.state_before.vertex_metadata
-        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_application_is_rolled_back_with_the_status_of_each_step(
         self, db: InfrahubDatabase, failed_merge: FailedMergeRun
@@ -292,4 +292,4 @@ class TestMergeThatFailsAtEachPoint:
         ]
         assert widget.description == "A part with a color and a serial"
         assert (await Branch.get_by_name(db=db, name=BRANCH_NAME)).status is BranchStatus.MERGED
-        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])

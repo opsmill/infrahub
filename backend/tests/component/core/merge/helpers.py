@@ -64,7 +64,6 @@ if TYPE_CHECKING:
 
 FAILURE_TEXT = "This merge fails on purpose"
 WIDGET_KIND = "TestingWidget"
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 WIDGET_SERIAL: dict[str, Any] = {"name": "serial", "kind": "Text", "optional": True, "branch": "agnostic"}

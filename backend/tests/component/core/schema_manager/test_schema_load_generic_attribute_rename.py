@@ -16,6 +16,7 @@ from infrahub.core.manager import NodeManager
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
 from infrahub.core.schema import SchemaRoot
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import DirectMigrations, SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaChangeSource
@@ -31,7 +32,6 @@ if TYPE_CHECKING:
 
 ASSET_KIND = "TestingAsset"
 SWITCH_KIND = "TestingSwitch"
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 LOAD_USER_ID = "schema-load-user"
 
 ASSET_AND_SWITCH_FILE: dict[str, Any] = {
@@ -182,4 +182,4 @@ class TestLoadARenameOfAGenericAttributeAfterTheLoadOfTheGenericAndAKindThatInhe
         assert [(vertex.id, vertex.name.value) for vertex in vertices] == [(loads.serial_id, "serial_number")]
 
     async def test_the_graph_is_valid_after_the_loads(self, db: InfrahubDatabase, loads: RenameLoads) -> None:
-        await verify_graph(db=db, kinds=SCHEMA_VERTEX_KINDS)
+        await verify_graph(db=db, kinds=INTERNAL_SCHEMA_NODE_KINDS)

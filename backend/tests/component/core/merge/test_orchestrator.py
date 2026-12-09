@@ -41,6 +41,7 @@ from infrahub.core.models import HashableModelDiff, SchemaDiff
 from infrahub.core.node import Node
 from infrahub.core.path import SchemaPath
 from infrahub.core.registry import registry
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema_change.enums import (
     SchemaChangeApplicationStatus,
     SchemaChangeApplicationType,
@@ -1396,7 +1397,6 @@ class TestSchemaStepsOfAMerge:
 
 
 WIDGET_KIND = "TestingWidget"
-SCHEMA_VERTEX_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 WIDGET_NAME: dict[str, Any] = {"name": "name", "kind": "Text", "unique": True}
 WIDGET_COLOR: dict[str, Any] = {"name": "color", "kind": "Text", "optional": True}
 
@@ -1463,7 +1463,7 @@ class TestMergeOfABranchWithASchemaChange:
         await diff_coordinator.update_branch_diff(base_branch=default_branch, diff_branch=branch)
         tracking_id = BranchTrackingId(name=branch.name)
         data_nodes_in_the_diff = await diff_repository.get_affected_node_uuids(
-            diff_branch_name=branch.name, tracking_id=tracking_id, exclude_kinds=SCHEMA_VERTEX_KINDS
+            diff_branch_name=branch.name, tracking_id=tracking_id, exclude_kinds=INTERNAL_SCHEMA_NODE_KINDS
         )
         schema_vertices_in_the_diff = sorted(
             set(await diff_repository.get_affected_node_uuids(diff_branch_name=branch.name, tracking_id=tracking_id))
@@ -1523,7 +1523,7 @@ class TestMergeOfABranchWithASchemaChange:
         assert {
             widget.get_attribute("name").value: widget.get_attribute("color").value for widget in widgets.values()
         } == {"sprocket": None, "gear": "teal"}
-        await verify_graph(db=db, kinds=[WIDGET_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[WIDGET_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_merge_stores_one_applied_application_with_the_step_of_the_schema_change(
         self, db: InfrahubDatabase, merged: MergedSchemaChange

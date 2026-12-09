@@ -13,6 +13,7 @@ from infrahub.core.node import Node
 from infrahub.core.protocols import CoreNumberPool
 from infrahub.core.query.resource_manager import TrackingPool
 from infrahub.core.schema.attribute_parameters import NumberPoolParameters
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.database.validation import verify_graph
 from infrahub.exceptions import ValidationError
 from infrahub.log import get_logger
@@ -22,7 +23,6 @@ from infrahub.pools.schema_number_pool_synchronizer import SchemaNumberPoolSynch
 from infrahub.pools.schema_number_pool_upserter import SchemaNumberPoolUpserter
 from infrahub.pools.scoped_number_pool_reader import ScopedNumberPoolReader
 from tests.functional.schema_change.shared import (
-    SCHEMA_VERTEX_KINDS,
     MergeApplication,
     MergeMigration,
     MergeStep,
@@ -902,7 +902,7 @@ class TestNumberPoolAttributeAddedOnABranchThenMerged(TestInfrahubApp):
                 MergeValidation(constraint_name="node.attribute.add", path="schema/TestingServer/rack_unit")
             ],
         )
-        await verify_graph(db=db, kinds=[SERVER_KIND, *SCHEMA_VERTEX_KINDS])
+        await verify_graph(db=db, kinds=[SERVER_KIND, *INTERNAL_SCHEMA_NODE_KINDS])
 
     async def test_one_schema_number_pool_exists_and_the_attribute_of_the_default_branch_holds_its_id(
         self, db: InfrahubDatabase, default_branch: Branch, merged_branch: str

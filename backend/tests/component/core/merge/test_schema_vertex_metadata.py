@@ -16,6 +16,7 @@ from infrahub.core.node import Node
 from infrahub.core.query.rollback import RollbackScope
 from infrahub.core.registry import registry
 from infrahub.core.rollback import GraphRollbacker
+from infrahub.core.schema.constants import INTERNAL_SCHEMA_NODE_KINDS
 from infrahub.core.schema.migration_runner import MigrationExecutor, SchemaUpdateMigrationRunner
 from infrahub.core.schema.update_coordinator import SchemaUpdateCoordinator
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
 CAR_KIND = "TestingCar"
 PERSON_KIND = "TestingPerson"
 TAG_KIND = "TestingTag"
-SCHEMA_KINDS = ["SchemaNode", "SchemaGeneric", "SchemaAttribute", "SchemaRelationship"]
 SAVE_USER_ID = "8c1f6b2e-3d47-4a09-9e15-7b2a4c6d8f01"
 SMALL_BATCH_SIZE = 4
 """Smaller than the number of schema vertices, and not one of its divisors, so the last batch is a partial one."""
@@ -338,4 +338,4 @@ class TestSchemaVertexMetadataCopy:
         assert len(scans) > 0
         assert ["ByLabel" in operator_type for operator_type, _ in scans] == [True] * len(scans)
         scanned_labels = {label for _, details in scans for label in details.removeprefix("schema_vertex:").split("|")}
-        assert scanned_labels == set(SCHEMA_KINDS)
+        assert scanned_labels == set(INTERNAL_SCHEMA_NODE_KINDS)
