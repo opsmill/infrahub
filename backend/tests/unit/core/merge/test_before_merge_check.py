@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import asyncio
+from typing import TYPE_CHECKING, override
 
 import pytest
 
@@ -69,6 +70,23 @@ REMOVE_WEIGHT = remove_element(kind=DEVICE, section=ATTRIBUTES, name="weight")
 LABEL_WEIGHT = set_element_property(kind=DEVICE, section=ATTRIBUTES, name="weight", property_name="label", value="Mass")
 
 
+FIVE_STEPS_WITH_A_CONSTRAINT_EACH = [
+    [
+        set_element_property(
+            kind=DEVICE, section=ATTRIBUTES, name="manufacturer", property_name="parameters.max_length", value=10
+        )
+    ],
+    [LIMIT_TAG_DESCRIPTION],
+    [MAKE_PART_NUMBER_UNIQUE],
+    [
+        set_element_property(
+            kind=DEVICE, section=ATTRIBUTES, name="part_number", property_name="parameters.max_length", value=30
+        )
+    ],
+    [set_element_property(kind=TAG, section=ATTRIBUTES, name="name", property_name="parameters.max_length", value=40)],
+]
+
+
 def limit_manufacturer(max_length: int) -> SchemaOperation:
     return set_element_property(
         kind=DEVICE, section=ATTRIBUTES, name="manufacturer", property_name="parameters.max_length", value=max_length
@@ -80,6 +98,24 @@ async def outcomes_of(
 ) -> dict[str, list[ValidationOutcome]]:
     check = UnstoredBeforeMergeCheck(validation_runner=StepValidationRunner(migration_validator=validator))
     return await check.outcomes(branch=branch, default_branch=Branch(name="main"), plan=plan, user_id=USER_ID)
+
+
+class FirstValidationFailsMigrationValidator(RecordingMigrationValidator):
+    """A migration validator whose first validation raises, while the others that the bound allows never finish."""
+
+    def __init__(self, *, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+        self.nbr_started_at_failure: int | None = None
+
+    @override
+    async def validate(self, *, message: SchemaValidateMigrationData) -> list[SchemaValidatorPathResponseData]:
+        self.messages.append(message)
+        if len(self.messages) > 1:
+            await asyncio.Event().wait()
+        await asyncio.sleep(0)
+        self.nbr_started_at_failure = len(self.messages)
+        raise self.error
 
 
 def requested_constraints(message: SchemaValidateMigrationData) -> list[tuple[str, str]]:
@@ -199,21 +235,7 @@ async def test_constraint_that_a_later_step_replaces_is_not_validated(equivalenc
 async def test_at_most_two_steps_are_validated_at_the_same_time(equivalence_base_schema: SchemaBranch) -> None:
     plan = build_merge_plan(
         base_schema=equivalence_base_schema,
-        branch_changes=[
-            [limit_manufacturer(10)],
-            [LIMIT_TAG_DESCRIPTION],
-            [MAKE_PART_NUMBER_UNIQUE],
-            [
-                set_element_property(
-                    kind=DEVICE, section=ATTRIBUTES, name="part_number", property_name="parameters.max_length", value=30
-                )
-            ],
-            [
-                set_element_property(
-                    kind=TAG, section=ATTRIBUTES, name="name", property_name="parameters.max_length", value=40
-                )
-            ],
-        ],
+        branch_changes=FIVE_STEPS_WITH_A_CONSTRAINT_EACH,
     )
     validator = ConcurrencyRecordingMigrationValidator()
 
@@ -224,6 +246,22 @@ async def test_at_most_two_steps_are_validated_at_the_same_time(equivalence_base
     assert len(validator.messages) == 5
     assert validator.max_running == 2
     assert validator.nbr_running == 0
+
+
+async def test_no_validation_starts_after_the_first_failure_and_the_error_is_raised_as_it_is(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    plan = build_merge_plan(base_schema=equivalence_base_schema, branch_changes=FIVE_STEPS_WITH_A_CONSTRAINT_EACH)
+    error = RuntimeError("The validation failed")
+    validator = FirstValidationFailsMigrationValidator(error=error)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await outcomes_of(plan, validator, Branch(name="branch-1"))
+
+    assert exc_info.value is error
+    assert validator.nbr_started_at_failure is not None
+    assert len(validator.messages) == validator.nbr_started_at_failure
+    assert len(validator.messages) < len(plan.plan.branch_on_default)
 
 
 async def test_plan_without_a_step_on_the_default_branch_gives_no_outcome_and_validates_nothing(

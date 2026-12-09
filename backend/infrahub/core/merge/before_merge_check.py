@@ -41,28 +41,43 @@ class UnstoredBeforeMergeCheck(BeforeMergeCheck):
         Raises:
             ValueError: When a step holds no candidate, as a refused step does, before any validation runs.
 
+        Any error that a validation raises is raised as it is, and the validations that have not started do not start.
+
         """
         candidates = [self._candidate(step=step) for step in plan.plan.branch_on_default]
         semaphore = asyncio.Semaphore(SCHEMA_CHANGE_STEP_VALIDATION_CONCURRENCY)
 
+        has_failed = False
+
         async def validate(step: PlannedStep, candidate: SchemaCandidate) -> list[ValidationOutcome]:
+            nonlocal has_failed
             async with semaphore:
-                return await self.validation_runner.run(
-                    branch=branch,
-                    schema=candidate.schema,
-                    validation=candidate.validation,
-                    skip=step.replaced_constraints,
-                    is_isolated=False,
-                )
+                # The task group cancels the other tasks only after this one releases the semaphore.
+                if has_failed:
+                    return []
+                try:
+                    return await self.validation_runner.run(
+                        branch=branch,
+                        schema=candidate.schema,
+                        validation=candidate.validation,
+                        skip=step.replaced_constraints,
+                        is_isolated=False,
+                    )
+                except Exception:
+                    has_failed = True
+                    raise
 
         steps = plan.plan.branch_on_default
-        outcomes = await asyncio.gather(
-            *(validate(step=step, candidate=candidate) for step, candidate in zip(steps, candidates, strict=True))
-        )
-        return {
-            step.schema_change.schema_change_id: step_outcomes
-            for step, step_outcomes in zip(steps, outcomes, strict=True)
-        }
+        try:
+            async with asyncio.TaskGroup() as task_group:
+                tasks = [
+                    task_group.create_task(validate(step=step, candidate=candidate))
+                    for step, candidate in zip(steps, candidates, strict=True)
+                ]
+        except ExceptionGroup as group:
+            # The task group raises its errors as a group, and the first one is the one that stopped the others.
+            raise group.exceptions[0] from group
+        return {step.schema_change.schema_change_id: task.result() for step, task in zip(steps, tasks, strict=True)}
 
     def _candidate(self, *, step: PlannedStep) -> SchemaCandidate:
         if step.candidate is None:
