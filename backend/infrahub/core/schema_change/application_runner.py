@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import TYPE_CHECKING, Protocol
+
+import anyio
 
 from infrahub.core.schema_change.record_errors import RECORD_WRITE_ERRORS
 from infrahub.exceptions import Error
@@ -23,8 +26,6 @@ if TYPE_CHECKING:
 
 log = get_logger()
 
-LOAD_CANCELLED_ERROR = "The schema load was cancelled before it completed"
-
 
 class ApplicationRecorder(Protocol):
     async def start(
@@ -40,8 +41,6 @@ class ApplicationRecorder(Protocol):
     async def complete(self, *, recording: SchemaChangeRecording, branch: Branch, user_id: str) -> None: ...
 
     async def fail(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool: ...
-
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool: ...
 
 
 class SchemaUpdateExecutor(Protocol):
@@ -94,8 +93,8 @@ class SchemaChangeApplicationRunner:
         The schema change is recorded as applied as the last step of the update, so a failure to record it rolls the
         update back. When the update raises, the schema change is recorded as failed with the text of the error, and
         the same exception is raised again; a failure to record that is logged. When the load is cancelled after the
-        schema change is created, a schema change that is still running is recorded as failed in a write that the
-        cancellation does not stop, then the cancellation goes on; one already recorded as applied keeps that status.
+        schema change is created, the update and the record of its result run to their end, the cancellation is raised
+        afterwards, and an error of the update is logged.
 
         A candidate without operations is applied without storing a schema change, and a warning names the branch.
         Once the schema change is stored, a warning names each migration that has no cause, with the schema change ID.
@@ -132,6 +131,35 @@ class SchemaChangeApplicationRunner:
             branch=branch, candidate=candidate, schema_change_id=recording.schema_change_id
         )
 
+        # A cancelled load must still end as applied or rolled back, because a merge replays only applied changes.
+        update = asyncio.create_task(
+            self._apply_recorded(
+                branch=branch,
+                origin_schema=origin_schema,
+                candidate=candidate,
+                at=at,
+                migrations_run=migrations_run,
+                user_id=user_id,
+                recording=recording,
+            )
+        )
+        try:
+            return await asyncio.shield(update)
+        except asyncio.CancelledError:
+            await self._wait_for_cancelled_update(update=update, recording=recording)
+            raise
+
+    async def _apply_recorded(
+        self,
+        *,
+        branch: Branch,
+        origin_schema: SchemaBranch,
+        candidate: SchemaCandidate,
+        at: Timestamp,
+        migrations_run: MigrationsRun,
+        user_id: str,
+        recording: SchemaChangeRecording,
+    ) -> str:
         async def record_completion() -> None:
             await self.recorder.complete(recording=recording, branch=branch, user_id=user_id)
 
@@ -146,12 +174,25 @@ class SchemaChangeApplicationRunner:
                 step_id=recording.step_id,
                 final_step=record_completion,
             )
-        except asyncio.CancelledError:
-            await asyncio.shield(self._record_cancellation(recording=recording, user_id=user_id))
-            raise
         except Exception as exc:
             await self._record_failure(recording=recording, error=error_text(exc), user_id=user_id)
             raise
+
+    @staticmethod
+    async def _wait_for_cancelled_update(*, update: asyncio.Task[str], recording: SchemaChangeRecording) -> None:
+        # An anyio 4 cancel scope cancels again at every await; the shield stops that from waking this loop each time.
+        with anyio.CancelScope(shield=True):
+            while not update.done():
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.wait({update})
+        error = update.exception()
+        if error is not None:
+            log.error(
+                "The schema load failed after it was cancelled",
+                schema_change_id=recording.schema_change_id,
+                step_id=recording.step_id,
+                exc_info=error,
+            )
 
     def _warn_about_migrations_without_cause(
         self, *, branch: Branch, candidate: SchemaCandidate, schema_change_id: str
@@ -192,27 +233,6 @@ class SchemaChangeApplicationRunner:
             step_id=step_id,
             final_step=final_step,
         )
-
-    async def _record_cancellation(self, *, recording: SchemaChangeRecording, user_id: str) -> None:
-        # The cancellation can arrive after the schema change was recorded as applied, and a cancelled load does not
-        # roll back the schema, so only a schema change that is still running is recorded as failed.
-        try:
-            recorded = await self.recorder.fail_if_running(
-                recording=recording, error=LOAD_CANCELLED_ERROR, user_id=user_id
-            )
-        except RECORD_WRITE_ERRORS:
-            log.exception(
-                "Could not record the failure of a schema change",
-                schema_change_id=recording.schema_change_id,
-                step_id=recording.step_id,
-            )
-            return
-        if not recorded:
-            log.warning(
-                "The schema load was cancelled after its schema change stopped running, so its status is kept",
-                schema_change_id=recording.schema_change_id,
-                step_id=recording.step_id,
-            )
 
     async def _record_failure(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> None:
         try:

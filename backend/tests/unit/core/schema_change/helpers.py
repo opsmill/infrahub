@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, override
 
@@ -1012,7 +1012,6 @@ class BrokenRecordOperationBuilder(SchemaOperationBuilder):
 RECORDER_START = "start"
 RECORDER_COMPLETE = "complete"
 RECORDER_FAIL = "fail"
-RECORDER_FAIL_IF_RUNNING = "fail_if_running"
 EXECUTOR_EXECUTE = "execute"
 EXECUTOR_ROLLBACK = "rollback"
 RECORDED_SCHEMA_CHANGE_ID = "2f1c9a64-8d3e-4b7a-9c51-0e6d4f3a8b21"
@@ -1028,13 +1027,12 @@ class SchemaApplicationCall:
 class RecordingApplicationRecorder(ApplicationRecorder):
     """An application recorder that appends each call to `calls`, which it can share with an executor.
 
-    `start` returns a recording with `RECORDED_SCHEMA_CHANGE_ID` and `RECORDED_STEP_ID`, `fail` returns
-    `stored`, and `fail_if_running` returns `running`.
+    `start` returns a recording with `RECORDED_SCHEMA_CHANGE_ID` and `RECORDED_STEP_ID`, and `fail` returns
+    `stored`.
     """
 
-    def __init__(self, calls: list[SchemaApplicationCall], running: bool = True, stored: bool = True) -> None:
+    def __init__(self, calls: list[SchemaApplicationCall], stored: bool = True) -> None:
         self.calls = calls
-        self.running = running
         self.stored = stored
 
     @override
@@ -1078,16 +1076,6 @@ class RecordingApplicationRecorder(ApplicationRecorder):
         )
         return self.stored
 
-    @override
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool:
-        self.calls.append(
-            SchemaApplicationCall(
-                method=RECORDER_FAIL_IF_RUNNING,
-                arguments={"recording": recording, "error": error, "user_id": user_id},
-            )
-        )
-        return self.running
-
 
 class FailingStartApplicationRecorder(RecordingApplicationRecorder):
     """An application recorder that records each call, and raises a database error from `start`."""
@@ -1113,33 +1101,6 @@ class FailingApplicationRecorder(RecordingApplicationRecorder):
     async def fail(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool:
         await super().fail(recording=recording, error=error, user_id=user_id)
         raise DatabaseError(message=FAILING_STORE_ERROR)
-
-
-@dataclass
-class FailGate:
-    started: asyncio.Event = field(default_factory=asyncio.Event)
-    opened: asyncio.Event = field(default_factory=asyncio.Event)
-    finished: asyncio.Event = field(default_factory=asyncio.Event)
-
-
-class GatedFailApplicationRecorder(RecordingApplicationRecorder):
-    """An application recorder that records each call; `fail_if_running` sets `gate.started`, waits for `gate.opened`, then records.
-
-    `gate.finished` is set when `fail_if_running` returns or is cancelled.
-    """
-
-    def __init__(self, calls: list[SchemaApplicationCall], gate: FailGate) -> None:
-        super().__init__(calls=calls)
-        self.gate = gate
-
-    @override
-    async def fail_if_running(self, *, recording: SchemaChangeRecording, error: str, user_id: str) -> bool:
-        self.gate.started.set()
-        try:
-            await self.gate.opened.wait()
-            return await super().fail_if_running(recording=recording, error=error, user_id=user_id)
-        finally:
-            self.gate.finished.set()
 
 
 class FailingCompleteApplicationRecorder(RecordingApplicationRecorder):
@@ -1247,12 +1208,17 @@ class FailingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
         raise self.error
 
 
-class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
-    """A schema update executor that records each call, sets `started`, then waits until it is cancelled."""
+class GatedSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
+    """A schema update executor that records each call, sets `started` and waits for `released`.
 
-    def __init__(self, calls: list[SchemaApplicationCall]) -> None:
-        super().__init__(calls=calls, updated_hash="")
+    It then raises `error` when one is given, and otherwise runs the final step and returns `updated_hash`.
+    """
+
+    def __init__(self, calls: list[SchemaApplicationCall], updated_hash: str, error: Exception | None = None) -> None:
+        super().__init__(calls=calls, updated_hash=updated_hash)
+        self.error = error
         self.started = asyncio.Event()
+        self.released = asyncio.Event()
 
     @override
     async def execute(
@@ -1286,5 +1252,8 @@ class BlockingSchemaUpdateExecutor(RecordingSchemaUpdateExecutor):
             final_step=None,
         )
         self.started.set()
-        await asyncio.Event().wait()
+        await self.released.wait()
+        if self.error is not None:
+            raise self.error
+        await self._run_final_step(final_step=final_step)
         return self.updated_hash

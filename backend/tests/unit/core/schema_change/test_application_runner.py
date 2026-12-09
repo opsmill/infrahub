@@ -4,6 +4,7 @@ import asyncio
 import logging
 from dataclasses import dataclass, replace
 
+import anyio
 import pytest
 
 from infrahub.auth.session import AccountSession
@@ -21,7 +22,7 @@ from infrahub.core.models import (
 from infrahub.core.path import SchemaPath
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema.update_coordinator import DirectMigrations, WorkflowMigrations
-from infrahub.core.schema_change.application_runner import LOAD_CANCELLED_ERROR, SchemaChangeApplicationRunner
+from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.candidate import SchemaCandidate
 from infrahub.core.schema_change.enums import SchemaChangeSource, SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.operations import SchemaOperation
@@ -37,15 +38,12 @@ from tests.unit.core.schema_change.helpers import (
     RECORDED_STEP_ID,
     RECORDER_COMPLETE,
     RECORDER_FAIL,
-    RECORDER_FAIL_IF_RUNNING,
     RECORDER_START,
-    BlockingSchemaUpdateExecutor,
-    FailGate,
     FailingApplicationRecorder,
     FailingCompleteApplicationRecorder,
     FailingSchemaUpdateExecutor,
     FailingStartApplicationRecorder,
-    GatedFailApplicationRecorder,
+    GatedSchemaUpdateExecutor,
     RecordingApplicationRecorder,
     RecordingSchemaUpdateExecutor,
     SchemaApplicationCall,
@@ -57,9 +55,7 @@ RECORD_FAILURE_EVENT = "Could not record the failure of a schema change"
 RECORDS_DELETED_EVENT = "The records of the schema change were deleted before its failure could be recorded"
 NO_OPERATION_EVENT = "Applying a schema change that has no operation, without recording it"
 NO_CAUSE_EVENT = "A migration of the schema change has no recorded cause"
-CANCELLED_AFTER_RUNNING_EVENT = (
-    "The schema load was cancelled after its schema change stopped running, so its status is kept"
-)
+CANCELLED_LOAD_FAILURE_EVENT = "The schema load failed after it was cancelled"
 CHANGED_KIND = "TestCar"
 MIGRATION_FAILURE = "The migration node.attribute.add failed on 2 nodes"
 
@@ -323,74 +319,109 @@ async def test_run_records_the_failure_and_raises_when_recording_the_application
     ]
 
 
-def _cancelled_fail_call(run_input: RunInput) -> SchemaApplicationCall:
-    return SchemaApplicationCall(
-        method=RECORDER_FAIL_IF_RUNNING,
-        arguments={"recording": _recording(run_input), "error": LOAD_CANCELLED_ERROR, "user_id": USER_ID},
-    )
+@dataclass(frozen=True)
+class CancellationCase:
+    name: str
+    cancellations: int
 
 
-async def test_run_records_the_failure_and_raises_the_cancellation_when_the_load_is_cancelled() -> None:
+CANCELLATION_CASES: list[CancellationCase] = [
+    CancellationCase(name="cancelled_once", cancellations=1),
+    CancellationCase(name="cancelled_again_during_the_update", cancellations=2),
+]
+
+
+async def _cancel_during_the_update(
+    runner: SchemaChangeApplicationRunner, executor: GatedSchemaUpdateExecutor, run_input: RunInput, cancellations: int
+) -> asyncio.Task[str]:
+    load = asyncio.create_task(_run(runner=runner, run_input=run_input))
+    await executor.started.wait()
+    for _ in range(cancellations):
+        load.cancel()
+        await asyncio.sleep(0)
+    executor.released.set()
+    return load
+
+
+@pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in CANCELLATION_CASES])
+async def test_run_finishes_the_update_and_records_it_applied_then_raises_the_cancellation_when_the_load_is_cancelled(
+    test_case: CancellationCase,
+) -> None:
     calls: list[SchemaApplicationCall] = []
-    executor = BlockingSchemaUpdateExecutor(calls=calls)
+    executor = GatedSchemaUpdateExecutor(calls=calls, updated_hash=UPDATED_HASH)
     runner = SchemaChangeApplicationRunner(recorder=RecordingApplicationRecorder(calls=calls), executor=executor)
     run_input = _build_run_input()
-    load = asyncio.create_task(_run(runner=runner, run_input=run_input))
-    await executor.started.wait()
 
-    load.cancel()
-
-    with pytest.raises(asyncio.CancelledError):
-        await load
-    assert calls == [_start_call(run_input), _execute_call(run_input), _cancelled_fail_call(run_input)]
-
-
-async def test_run_finishes_recording_the_failure_when_the_load_is_cancelled_again_during_the_write() -> None:
-    calls: list[SchemaApplicationCall] = []
-    executor = BlockingSchemaUpdateExecutor(calls=calls)
-    gate = FailGate()
-    runner = SchemaChangeApplicationRunner(
-        recorder=GatedFailApplicationRecorder(calls=calls, gate=gate), executor=executor
+    load = await _cancel_during_the_update(
+        runner=runner, executor=executor, run_input=run_input, cancellations=test_case.cancellations
     )
-    run_input = _build_run_input()
-    load = asyncio.create_task(_run(runner=runner, run_input=run_input))
-    await executor.started.wait()
-    load.cancel()
-    await gate.started.wait()
 
-    load.cancel()
     with pytest.raises(asyncio.CancelledError):
         await load
-    gate.opened.set()
-    await gate.finished.wait()
+    assert calls == [
+        _start_call(run_input),
+        _execute_call(run_input),
+        SchemaApplicationCall(
+            method=RECORDER_COMPLETE,
+            arguments={"recording": _recording(run_input), "branch": run_input.branch, "user_id": USER_ID},
+        ),
+    ]
 
-    assert calls == [_start_call(run_input), _execute_call(run_input), _cancelled_fail_call(run_input)]
+
+async def test_run_finishes_the_update_and_records_it_applied_when_an_anyio_cancel_scope_cancels_the_load() -> None:
+    calls: list[SchemaApplicationCall] = []
+    executor = GatedSchemaUpdateExecutor(calls=calls, updated_hash=UPDATED_HASH)
+    runner = SchemaChangeApplicationRunner(recorder=RecordingApplicationRecorder(calls=calls), executor=executor)
+    run_input = _build_run_input()
+
+    async with anyio.create_task_group() as task_group:
+        task_group.start_soon(_run, runner, run_input)
+        await executor.started.wait()
+        task_group.cancel_scope.cancel()
+        executor.released.set()
+
+    assert task_group.cancel_scope.cancelled_caught
+    assert calls == [
+        _start_call(run_input),
+        _execute_call(run_input),
+        SchemaApplicationCall(
+            method=RECORDER_COMPLETE,
+            arguments={"recording": _recording(run_input), "branch": run_input.branch, "user_id": USER_ID},
+        ),
+    ]
 
 
-async def test_run_keeps_the_status_of_a_schema_change_that_stopped_running_when_the_load_is_cancelled(
+async def test_run_records_the_failure_of_the_update_and_logs_it_then_raises_the_cancellation_when_the_load_is_cancelled(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     calls: list[SchemaApplicationCall] = []
-    executor = BlockingSchemaUpdateExecutor(calls=calls)
-    runner = SchemaChangeApplicationRunner(
-        recorder=RecordingApplicationRecorder(calls=calls, running=False), executor=executor
+    executor = GatedSchemaUpdateExecutor(
+        calls=calls, updated_hash=UPDATED_HASH, error=MigrationError(message=MIGRATION_FAILURE)
     )
+    runner = SchemaChangeApplicationRunner(recorder=RecordingApplicationRecorder(calls=calls), executor=executor)
     run_input = _build_run_input()
-    load = asyncio.create_task(_run(runner=runner, run_input=run_input))
-    await executor.started.wait()
 
-    load.cancel()
+    with caplog.at_level(logging.ERROR, logger="infrahub"):
+        load = await _cancel_during_the_update(runner=runner, executor=executor, run_input=run_input, cancellations=1)
+        with pytest.raises(asyncio.CancelledError):
+            await load
 
-    with caplog.at_level(logging.WARNING, logger="infrahub"), pytest.raises(asyncio.CancelledError):
-        await load
-    assert calls == [_start_call(run_input), _execute_call(run_input), _cancelled_fail_call(run_input)]
-    warnings = find_logged_events(
+    assert calls == [
+        _start_call(run_input),
+        _execute_call(run_input),
+        SchemaApplicationCall(
+            method=RECORDER_FAIL,
+            arguments={"recording": _recording(run_input), "error": MIGRATION_FAILURE, "user_id": USER_ID},
+        ),
+    ]
+    failures = find_logged_events(
         caplog,
-        event=CANCELLED_AFTER_RUNNING_EVENT,
+        event=CANCELLED_LOAD_FAILURE_EVENT,
         schema_change_id=RECORDED_SCHEMA_CHANGE_ID,
         step_id=RECORDED_STEP_ID,
     )
-    assert len(warnings) == 1
+    assert len(failures) == 1
+    assert failures[0]["exc_info"]
 
 
 async def test_run_applies_a_candidate_without_operations_without_recording_it_and_logs_a_warning(

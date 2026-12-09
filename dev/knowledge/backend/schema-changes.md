@@ -200,13 +200,15 @@ effort.
    records, and the recorder or the runner decides what a false result means.
 4. When the update raises an `Exception`, the coordinator has already rolled back. The runner calls
    `fail` with the text of the error and raises the same exception again.
-5. When the load is cancelled (`asyncio.CancelledError`) after `start` returned, the runner calls `fail_if_running` with
-   the error `The schema load was cancelled before it completed` inside `asyncio.shield`, then lets
-   the cancellation go on. `fail_if_running` changes the schema change only while it is `running`:
-   a cancellation can arrive after the final step recorded the schema change as applied, and a
-   cancelled load keeps its schema, so that schema change stays `applied` and the runner logs a
-   warning. It leaves the migration records as they are: cancelling the request does not cancel
-   the migration flow run on the task worker, which keeps writing the status of each migration.
+5. When the load is cancelled (`asyncio.CancelledError`) after `start` returned, the update runs
+   to its end in a task that the runner protects with `asyncio.shield`, and the runner waits for
+   that task before it raises the cancellation again. The load then ends as any other load does:
+   `applied` through `complete`, or `failed` through `fail` after the coordinator's rollback, so a
+   merge replays a cancelled load that ended `applied`. The wait ignores further cancellations and
+   runs in an anyio `CancelScope(shield=True)`, because an anyio cancel scope cancels again at
+   every await. The caller of the API load keeps the schema lock until the update ends. When the
+   update raised, the caller receives the cancellation instead of the error, so the runner logs
+   `The schema load failed after it was cancelled` with the error.
 
 A failure of `fail` itself is logged when it is one of `RECORD_WRITE_ERRORS`
 (`core/schema_change/record_errors.py`: a `DatabaseError`, a `QueryError`, a `QueryTimeoutError` or
@@ -291,9 +293,9 @@ Schema change, and the application and step of a load:
 - `running`: by `start`, at the beginning of a load.
 - `applied`: by `complete` at the end of a load, or directly by `record_applied` for a mutation. Only
   this status gets a version and a parent.
-- `failed`: by `fail` (`SchemaChangeMarkFailedQuery`) when the update raises, or by
-  `fail_if_running` (the same query) when the load is cancelled. The same statement stores the
-  error on the step and the application; `fail` also closes the migration records of the step.
+- `failed`: by `fail` (`SchemaChangeMarkFailedQuery`) when the update raises, also when the load
+  was cancelled during the update. The same statement stores the error on the step and the
+  application and closes the migration records of the step.
 
 Migration record:
 
@@ -303,9 +305,6 @@ Migration record:
 - When the load fails, `fail` sets an `applied` record to `rolled_back`, because the rollback
   removes what the migration wrote, a `waiting` record to `cancelled`, and a `running` record to
   `failed` with the error of the load added to its errors. A `failed` record keeps its status.
-- When the load is cancelled, `fail_if_running` leaves the records as they are. The migration flow
-  run keeps running on the task worker and sets each record from the result of its migration, so
-  the records show what ran, even after the application is `failed`.
 
 The statuses of a merge application (`running`, `applied`, `refused`, `failed`, `rolled_back`) and of
 its steps are in [Schema Changes at Merge](schema-change-merge.md#statuses-of-a-merge-application-and-its-steps).
@@ -318,17 +317,15 @@ A schema change and its application stay `running` when:
 
 - `fail` raises a record write error after its retries; the runner logs it and raises the error of
   the load;
-- the process stops before the shielded write of `fail` runs;
+- the process stops during the load, before `complete` or `fail` runs;
 - the load is cancelled while `start` creates the schema change, so the runner has no recording to
   mark `failed`.
 
 The coordinator rolls back only on an `Exception`, and `asyncio.CancelledError` is not one. A
-cancelled load therefore records a running schema change as `failed`, but the coordinator does not roll
-back the schema and the data that the load wrote before the cancellation, nor cancel the
-migration flow run. The rollback on cancellation belongs to the coordinator, which every schema
-update uses, not to the records
-([IFC-3637](https://opsmill.atlassian.net/browse/IFC-3637)). The migration records of a cancelled
-load stay `waiting` or `running` when the task worker stops too.
+cancellation does not reach the coordinator during a load, because the runner shields the update.
+A schema update that calls the coordinator without the runner, such as a rebase or a step of a
+merge, is not shielded this way
+([IFC-3637](https://opsmill.atlassian.net/browse/IFC-3637)).
 
 A migration record keeps an earlier status when one of its own writes fails after the retries, even
 when the load succeeds. After a failed load, `fail` closes every record that is `waiting` or
