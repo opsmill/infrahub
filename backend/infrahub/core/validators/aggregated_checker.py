@@ -103,7 +103,7 @@ class AggregatedConstraintChecker:
         if not data_path.field_name:
             return ""
         details: list[str] = []
-        if data_path.value:
+        if data_path.value is not None:
             field = data_path.field_name
             if data_path.property_name:
                 field += f".{data_path.property_name}"

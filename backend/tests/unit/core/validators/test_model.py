@@ -85,6 +85,18 @@ VIOLATION_DETAIL_TEST_CASES: list[ViolationDetailTestCase] = [
         expected_message=f"{MESSAGE_UP_TO_THE_NODE} The error relates to field drivers=3.",
     ),
     ViolationDetailTestCase(
+        name="count_of_zero_of_a_relationship",
+        data_path=data_path(field_name="drivers", value=0),
+        expected_detail="drivers=0",
+        expected_message=f"{MESSAGE_UP_TO_THE_NODE} The error relates to field drivers=0.",
+    ),
+    ViolationDetailTestCase(
+        name="empty_value_of_a_field",
+        data_path=data_path(field_name="name", value=""),
+        expected_detail="name=''",
+        expected_message=f"{MESSAGE_UP_TO_THE_NODE} The error relates to field name=''.",
+    ),
+    ViolationDetailTestCase(
         name="value_and_peer_of_one_field",
         data_path=data_path(field_name="owner", value="john", peer_id="17d9"),
         expected_detail="owner='john',owner.id=17d9",
