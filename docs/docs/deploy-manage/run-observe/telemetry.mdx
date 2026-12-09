@@ -19,14 +19,14 @@ Each snapshot includes a SHA-256 checksum for data integrity verification.
 
 ## License information in snapshots
 
-In an edition of Infrahub that requires a license, Infrahub adds a `license` block to a snapshot whenever the edition reports a license status. Infrahub Community snapshots have no `license` block.
+In an edition of Infrahub that requires a license, every snapshot has a `license` block. When Infrahub cannot determine the license status, the block still appears, with the status `unknown`. Infrahub Community snapshots have no `license` block.
 
 | Field | Description |
 |-------|-------------|
 | `status` | The license status when the snapshot was taken: `valid`, `invalid`, or `unknown` when the status could not be determined |
 | `kind` | The type of license the edition reports, such as an evaluation; `null` when the edition sets none |
 | `starts_at` | When the current evaluation or license starts, as ISO 8601 text in UTC; `null` when there is none |
-| `ends_at` | When the current evaluation or license ends, as ISO 8601 text in UTC; `null` when there is none |
+| `ends_at` | The first instant after the current evaluation or license, as ISO 8601 text in UTC; `null` when there is none |
 
 ## Viewing stored snapshots
 
