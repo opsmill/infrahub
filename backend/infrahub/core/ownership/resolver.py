@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .constants import MAX_INHERITANCE_DEPTH, MAX_NODES_FOR_LINEAGE_WALK
+from .constants import MAX_INHERITANCE_DEPTH
 from .models import NODE_HOLDER
 from .resolution import resolve_node_ownership
 
@@ -11,6 +11,9 @@ if TYPE_CHECKING:
 
     from .models import ResolvedOwnership, StoredNodeOwnership
     from .repository import OwnershipRepository
+
+MAX_NODES_FOR_LINEAGE_WALK = 10
+"""The most nodes that one read resolves with a walk to the parents for each node, in place of one read for each level."""
 
 
 class OwnershipResolver:

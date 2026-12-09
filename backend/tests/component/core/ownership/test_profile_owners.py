@@ -10,7 +10,6 @@ from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
 from infrahub.core.node.create import create_node
-from infrahub.core.ownership.constants import MAX_NODES_FOR_LINEAGE_WALK
 from infrahub.core.ownership.models import (
     NODE_HOLDER,
     NODE_TARGET_HOLDER,
@@ -21,7 +20,7 @@ from infrahub.core.ownership.models import (
     StoredOwnerState,
 )
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.ownership.resolver import OwnershipResolver
+from infrahub.core.ownership.resolver import MAX_NODES_FOR_LINEAGE_WALK, OwnershipResolver
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.query import QueryType
 from infrahub.core.schema.schema_branch import SchemaBranch

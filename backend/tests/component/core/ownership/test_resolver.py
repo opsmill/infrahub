@@ -8,10 +8,10 @@ from infrahub.core.constants import InfrahubKind
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.ownership.constants import MAX_INHERITANCE_DEPTH, MAX_NODES_FOR_LINEAGE_WALK
+from infrahub.core.ownership.constants import MAX_INHERITANCE_DEPTH
 from infrahub.core.ownership.models import OwnerOrigin, OwnerState, ResolvedOwnership
 from infrahub.core.ownership.repository import OwnershipRepository
-from infrahub.core.ownership.resolver import OwnershipResolver
+from infrahub.core.ownership.resolver import MAX_NODES_FOR_LINEAGE_WALK, OwnershipResolver
 from infrahub.core.ownership.writer import OwnershipWriter
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.timestamp import Timestamp

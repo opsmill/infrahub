@@ -488,10 +488,10 @@ the row of that branch, and a peer that another branch added shows in it too.
 | File | Content |
 |---|---|
 | `core/ownership/models.py` | Holders, states and the resolved result |
-| `core/ownership/constants.py` | The depth limit, the node limit of the walk and the ID of the `NoOwner` vertex |
+| `core/ownership/constants.py` | The depth limit and the ID of the `NoOwner` vertex |
 | `core/ownership/queries.py` | The read query, the write query and the close query |
 | `core/ownership/repository.py` | `OwnershipRepository`: the reads and writes as one branch does them |
-| `core/ownership/resolver.py`, `resolution.py` | The owners that apply |
+| `core/ownership/resolver.py`, `resolution.py` | The owners that apply, and the node limit of the walk |
 | `core/ownership/sources.py` | The source edges |
 | `core/ownership/input.py` | The kinds that can be an owner, and the checks of owner references |
 | `core/ownership/writer.py` | `OwnershipWriter`: the write of one holder of a saved node |
