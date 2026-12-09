@@ -1,0 +1,1 @@
+Upgraded Prefect to `3.9.6` (from `3.8.6`) and `prefect-redis` to `0.4.0` (from `0.3.0`). Because these versions require it, also upgraded `whenever` to `0.10.5` (from `0.9.3`), FastAPI to `0.165.2` (from `0.150.0`), Starlette to `1.6.0` (from `1.3.1`) and `redis` to `8.2.0` (from `8.1.0`).
