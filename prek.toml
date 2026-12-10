@@ -3,7 +3,6 @@
 #:schema https://www.schemastore.org/prek.json
 
 exclude = { glob = [
-  "CHANGELOG.md",
   "backend/infrahub/core/schema/generated/**",
   "backend/infrahub/core/protocols.py",
   "backend/infrahub/generators/graphql_queries/*.py",
@@ -125,6 +124,6 @@ rev = "v3.12.0"
 
 [[repos.hooks]]
 id = "vale"
-files = { glob = ["docs/**/*.md", "docs/**/*.mdx", "changelog/**/*.md", "changelog/**/*.mdx"] }
+files = { glob = ["docs/**/*.md", "docs/**/*.mdx", "changelog/**/*.md", "changelog/**/*.mdx", "CHANGELOG.md"] }
 exclude = { glob = ["docs/node_modules/**"] }
 args = ["--config=.vale.ini"]
