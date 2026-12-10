@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import pytest
-from fast_depends import dependency_provider as provider
 
 from infrahub import lock
 from infrahub.auth.session import AccountSession
@@ -399,10 +398,6 @@ def _creation_harness_with(harness: CreationHarness, db: InfrahubDatabase, cache
 
 
 class TestBranchCreationSubmittedBeforeAMerge:
-    @pytest.fixture
-    def dependency_provider(self) -> Provider:
-        return provider
-
     @pytest.fixture
     def local_locks(self) -> None:
         lock.initialize_lock(local_only=True)
