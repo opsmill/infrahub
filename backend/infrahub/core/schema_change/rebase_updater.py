@@ -11,6 +11,7 @@ from infrahub.exceptions import (
     SchemaAttributeRenameChainError,
     SchemaNameReusedError,
 )
+from infrahub.log import get_logger
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.repository import AppliedSchemaChanges
     from infrahub.core.schema_change.version_resolver import SchemaChangeVersionResolver
     from infrahub.core.timestamp import Timestamp
+
+log = get_logger()
 
 # A rebase cannot state changes that reuse a name as schema changes, but a new branch stores each schema load in order
 # and a merge applies such changes when each one has a load of its own.
@@ -143,7 +146,11 @@ class RebaseSchemaChangeUpdater:
                 at=rebase_at,
             )
         except RECORD_WRITE_ERRORS as exc:
-            raise self._write_error(branch=branch, error=exc) from exc
+            # The text of a database error can hold the query and its parameters, so only the log holds it.
+            log.exception(
+                "Could not write the schema change records of the branch during its rebase", branch=branch.name
+            )
+            raise self._write_error(branch=branch) from exc
 
     async def _move_operation_names(
         self, *, branch: Branch, default_branch: Branch, previous_branched_from: Timestamp, rebase_at: Timestamp
@@ -186,7 +193,11 @@ class RebaseSchemaChangeUpdater:
         try:
             await self.store.move_operation_names(branch=branch.name, operations_by_schema_change=moved_operations)
         except RECORD_WRITE_ERRORS as exc:
-            raise self._write_error(branch=branch, error=exc) from exc
+            # The text of a database error can hold the query and its parameters, so only the log holds it.
+            log.exception(
+                "Could not write the schema change records of the branch during its rebase", branch=branch.name
+            )
+            raise self._write_error(branch=branch) from exc
 
     def _difference_error_text(self, *, error: Exception) -> str:
         """Return the text of an error that building the difference raised, with the advice when the branch reused a name."""
@@ -196,19 +207,13 @@ class RebaseSchemaChangeUpdater:
                 f"The branch renamed the attributes {attributes} of '{error.kind}' so that one of them took the name "
                 "that another one had."
             )
-        elif isinstance(error, SchemaNameReusedError) and error.section is not None and error.name is not None:
-            field_type = error.section.value.removesuffix("s")
-            renames = (
-                f"The branch freed the {field_type} name '{error.name}' of '{error.kind}' and gave it to another "
-                f"{field_type}."
-            )
         elif isinstance(error, SchemaNameReusedError):
             renames = f"The branch freed the kind name '{error.kind}' and gave it to another kind."
         else:
             return str(error)
         return f"{renames} {REUSED_NAME_REBASE_ADVICE}"
 
-    def _write_error(self, *, branch: Branch, error: Exception) -> RebaseSchemaChangeRecordsError:
+    def _write_error(self, *, branch: Branch) -> RebaseSchemaChangeRecordsError:
         return RebaseSchemaChangeRecordsError(
-            f"The schema change records of the branch {branch.name} could not be written during its rebase: {error}"
+            f"The schema change records of the branch {branch.name} could not be written during its rebase."
         )

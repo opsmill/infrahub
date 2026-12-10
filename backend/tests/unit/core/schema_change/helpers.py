@@ -32,7 +32,6 @@ from infrahub.core.schema.derived_kinds import get_object_template_kind, get_pro
 from infrahub.core.schema.schema_branch import SchemaBranch
 from infrahub.core.schema_change.application_runner import ApplicationRecorder, SchemaUpdateExecutor
 from infrahub.core.schema_change.applier import SchemaChangeApplier
-from infrahub.core.schema_change.difference_builder import SchemaDifferenceOperationBuilder
 from infrahub.core.schema_change.operation_builder import SchemaOperationBuilder, SchemaOperationBuildResult
 from infrahub.core.schema_change.protocols import StoredSchemaReader
 from infrahub.core.schema_change.rebase_updater import RebaseSchemaChangeStore
@@ -822,18 +821,6 @@ class RecordingRebaseSchemaChangeStore(RebaseSchemaChangeStore):
         self.calls.append(SchemaChangeRepositoryCall(method=method, arguments=arguments))
 
 
-class FailingDifferenceBuilder(SchemaDifferenceOperationBuilder):
-    """A builder of the difference of two schemas that raises its error from every build."""
-
-    def __init__(self, error: Exception) -> None:
-        super().__init__(operation_builder=SchemaOperationBuilder())
-        self.error = error
-
-    @override
-    def build(self, *, start_schema: SchemaBranch, end_schema: SchemaBranch) -> list[list[SchemaOperation]]:
-        raise self.error
-
-
 class FailingRebaseSchemaChangeStore(RecordingRebaseSchemaChangeStore):
     """A store of the records of a rebase that records each call, and raises a database error from its two writes."""
 
@@ -878,7 +865,10 @@ class StoredSchemaRead:
 
 
 class RecordingStoredSchemaReader(StoredSchemaReader):
-    """Returns the schema of the branch from `schemas_by_branch`, or else the schema it was built with, and keeps the branch and the time of each read."""
+    """Returns the schema of the branch from `schemas_by_branch`, or else the schema it was built with.
+
+    It keeps the branch and the time of each read.
+    """
 
     def __init__(self, schema: SchemaBranch, schemas_by_branch: Mapping[str, SchemaBranch] | None = None) -> None:
         self.schema = schema
