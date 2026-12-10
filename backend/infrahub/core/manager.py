@@ -428,6 +428,50 @@ class NodeManager:
             include_metadata=include_metadata,
         )
 
+    @classmethod
+    async def query_hierarchies(
+        cls,
+        db: InfrahubDatabase,
+        ids: list[str],
+        direction: RelationshipHierarchyDirection,
+        node_schema: NodeSchema,
+        filters: dict,
+        include_metadata: MetadataQueryOptions | MetadataOptions = MetadataOptions.LINKED_NODES,
+        fields: dict | None = None,
+        at: Timestamp | str | None = None,
+        branch: Branch | str | None = None,
+        order: OrderModel | None = None,
+    ) -> dict[str, list[Node]]:
+        """Return the ancestors or the descendants of each of these nodes, read with one query for all of them."""
+        branch = await registry.get_branch(branch=branch, db=db)
+        at = Timestamp(at)
+
+        query = await NodeGetHierarchyQuery.init(
+            db=db,
+            direction=direction,
+            node_ids=ids,
+            node_schema=node_schema,
+            filters=filters,
+            at=at,
+            branch=branch,
+            order=order,
+        )
+        await query.execute(db=db)
+        peer_ids_by_source = query.get_peer_ids_by_source()
+
+        all_peer_ids = list(dict.fromkeys(peer_id for peer_ids in peer_ids_by_source.values() for peer_id in peer_ids))
+        peers = (
+            await cls.get_many(
+                db=db, ids=all_peer_ids, fields=fields, at=at, branch=branch, include_metadata=include_metadata
+            )
+            if all_peer_ids
+            else {}
+        )
+        return {
+            source_id: [peers[peer_id] for peer_id in peer_ids if peer_id in peers]
+            for source_id, peer_ids in peer_ids_by_source.items()
+        }
+
     @overload
     @classmethod
     async def find_object(
