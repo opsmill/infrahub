@@ -208,14 +208,9 @@ page.get_by_role("combobox", name="Site")
 
 ### 3. `get_by_label` (for form inputs)
 
-Pass `exact=True` for a one-word label such as "Status": the default match is a case-insensitive
-substring, so it also hits the app header's Git sync indicator ("Checking Git repository sync status")
-while that indicator loads or after its check fails.
-
 ```python
 page.get_by_label("Name *")
 page.get_by_label("Description")
-page.get_by_label("Status", exact=True)
 ```
 
 ### 4. `get_by_text` (for content verification)
@@ -240,7 +235,9 @@ Scope selectors to containers to avoid ambiguity:
 page.get_by_test_id("object-items").get_by_role("link", name="my-tenant")
 ```
 
-Use `exact=True` when name matching could be ambiguous:
+Use `exact=True` when name matching could be ambiguous: `name=` and `get_by_label` match a
+case-insensitive substring, and the app header's indicators have labels such as "Checking Git
+repository sync status" while they load or fail. An exact label includes a required field's ` *`:
 
 ```python
 page.get_by_role("link", name="Cisco IOS", exact=True)
