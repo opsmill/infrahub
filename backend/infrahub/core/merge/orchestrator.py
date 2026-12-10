@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from opentelemetry import trace
@@ -75,6 +76,19 @@ def refuse_merge_under_protection(protection: MergeProtection | None, source_bra
             merging_branch=protection.branch,
         )
     raise MergeRefusedError("Cannot merge a branch while a merge is in progress.")
+
+
+@dataclass(frozen=True)
+class _GraphMergeResult:
+    """What the merge under the global graph lock gives the work that follows it."""
+
+    branch_diff: EnrichedDiffRoot
+    ipam_node_details: list[IpamNodeDetails]
+    schema_diff: SchemaDiff | None
+    """What the steps changed in the schema of the destination, or none when they changed nothing."""
+
+    schema_hash: str | None
+    """The schema hash of the destination after the steps, or none when they changed nothing."""
 
 
 REFUSED_AFTER_SCHEMA_CHECKS_ERROR = (
@@ -204,22 +218,69 @@ class BranchMergeOrchestrator:
         # Publish the shared write-protection key before any graph write
         await self.merge_start_gate.block_writes(branch=self.source_branch)
 
+        self.log.info("Acquiring global graph lock for merge")
+        graph_lock = lock.registry.global_graph_lock()
+        try:
+            await graph_lock.acquire()
+        except BaseException:
+            # Nothing was written, so only the write protection is lifted.
+            await self.merge_write_blocker.delete()
+            raise
+        try:
+            self.log.info("Global graph lock acquired for merge")
+            merged = await self._merge_under_graph_lock(context=context, user_id=user_id)
+        finally:
+            await graph_lock.release()
+
+        # Failing to update diffs must not fail the merge or trigger a rollback of correct data.
+        try:
+            await self.diff_repository.mark_tracking_ids_merged(
+                tracking_ids=[BranchTrackingId(name=self.source_branch.name)]
+            )
+            await self.diff_repository.freeze_diffs_for_branch(branch_name=self.source_branch.name)
+        except Exception:
+            self.log.exception("Diff finalization failed after merge; merge is committed, continuing")
+
+        # Point of no return: merge fully succeeded. Advance to MERGED.
+        self.source_branch.status = BranchStatus.MERGED
+        await self.source_branch.save(db=self.db, user_id=user_id)
+        self._cache_source_branch()
+
+        # Lift the write protection now that the merge has fully succeeded.
+        await self.merge_write_blocker.delete()
+
+        await self._run_post_merge(
+            context=context,
+            proposed_change_id=proposed_change_id,
+            ipam_node_details=merged.ipam_node_details,
+            branch_diff=merged.branch_diff,
+            schema_diff=merged.schema_diff,
+            schema_hash=merged.schema_hash,
+        )
+
+    async def _merge_under_graph_lock(self, *, context: InfrahubContext, user_id: str) -> _GraphMergeResult:
+        """Merge the graph and apply the schema steps, and roll the merge back when it fails, while the caller holds the global graph lock.
+
+        The steps save the schema of the destination one at a time, so a schema load or a rebase that ran between two
+        of them, or between a failure and its rollback, would read a schema that the rollback then removes.
+
+        Raises:
+            MergeFailedError: When the merge fails after its first write, once the rollback has run.
+
+        """
         schema_diff: SchemaDiff | None = None
         schema_updated_hash: str | None = None
         gate_result: MergeSchemaGateResult | None = None
         pre_merge_state: PreMergeState | None = None
 
         try:
-            self.log.info("Acquiring global graph lock for merge")
-            async with lock.registry.global_graph_lock():
-                self.log.info("Global graph lock acquired for merge")
-                # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
-                # before this capture and the merge start.
-                pre_merge_state = await self._capture_pre_merge_state()
-                merge_at = pre_merge_state.captured_at
-                await self._record_merge_start(merge_at=merge_at, user_id=user_id)
-                with trace.get_tracer(__name__).start_as_current_span("merge.graph_merge"):
-                    gate_result = await self.graph_merger.merge(at=merge_at, user_id=user_id)
+            # Taken under the graph lock, which includes the schema lock, so that a schema load in flight commits
+            # before this capture and the merge start.
+            pre_merge_state = await self._capture_pre_merge_state()
+            merge_at = pre_merge_state.captured_at
+            await self._record_merge_start(merge_at=merge_at, user_id=user_id)
+            with trace.get_tracer(__name__).start_as_current_span("merge.graph_merge"):
+                gate_result = await self.graph_merger.merge(at=merge_at, user_id=user_id)
 
             self.log.info("Loading enriched diff")
             with trace.get_tracer(__name__).start_as_current_span("merge.load_diff"):
@@ -263,28 +324,9 @@ class BranchMergeOrchestrator:
                 raise merge_failed_error from exc
             raise
 
-        # Failing to update diffs must not fail the merge or trigger a rollback of correct data.
-        try:
-            await self.diff_repository.mark_tracking_ids_merged(
-                tracking_ids=[BranchTrackingId(name=self.source_branch.name)]
-            )
-            await self.diff_repository.freeze_diffs_for_branch(branch_name=self.source_branch.name)
-        except Exception:
-            self.log.exception("Diff finalization failed after merge; merge is committed, continuing")
-
-        # Point of no return: merge fully succeeded. Advance to MERGED.
-        self.source_branch.status = BranchStatus.MERGED
-        await self.source_branch.save(db=self.db, user_id=user_id)
-        self._cache_source_branch()
-
-        # Lift the write protection now that the merge has fully succeeded.
-        await self.merge_write_blocker.delete()
-
-        await self._run_post_merge(
-            context=context,
-            proposed_change_id=proposed_change_id,
-            ipam_node_details=ipam_node_details,
+        return _GraphMergeResult(
             branch_diff=branch_diff,
+            ipam_node_details=ipam_node_details,
             schema_diff=schema_diff,
             schema_hash=schema_updated_hash,
         )

@@ -190,10 +190,10 @@ hash must always describe the stored schema.
   writes the stored hash, so a stored hash that does not describe the stored schema can leave a
   process with a partial schema until a restart.
 
-**Known gap in invariant 2.** A schema load that passed the write-block check before the merge set
-its key, but gets the schema lock only once the merge releases the graph lock, writes during the
-merge's migrations, after the merge start. A failed merge then reverts that load, which has to be
-run again. Closing this needs the schema lock held until the end of the merge.
+**Schema loads that wait for the schema lock.** A schema load that passed the write-block check
+before the merge set its key waits for the schema lock until the merge releases the graph lock, after
+its steps or after its rollback, and checks the write protection again once it holds the lock. So it
+never writes during the merge window.
 
 ## Re-evaluate recovery if any of these change
 

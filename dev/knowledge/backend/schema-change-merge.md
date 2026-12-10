@@ -23,7 +23,10 @@ the application of a merge, its steps, its validation records and its copies.
    the branch, or the default branch after the branch's `branched_from`, holds an applied schema change.
    Branch creation reads it (see [Branch Status](branch-status.md)).
 2. Under the global graph lock, the merge captures the state that a rollback restores, sets the branch
-   to `MERGING` with `merge_started_at`, and calls `GraphMerger.merge` with the merge timestamp.
+   to `MERGING` with `merge_started_at`, and calls `GraphMerger.merge` with the merge timestamp. The
+   merge holds the lock until items 3 and 4 and the read of the IPAM details end, and, when the merge
+   fails, until its rollback ends, so no schema load and no rebase runs between two steps or before the
+   rollback removes what the steps saved.
 3. `GraphMerger.merge` updates the diff and, under the diff lock, runs `MergeSchemaGate.check`, then the
    constraints of the data diff against the schema that the plan ends with, then
    `DiffMerger.merge_graph` with `excluded_kinds=INTERNAL_SCHEMA_NODE_KINDS`: the vertices of
@@ -32,7 +35,8 @@ the application of a merge, its steps, its validation records and its copies.
    and not the diff: the diff holds no node for a schema property that the branch changed and then
    set back, and the branch still has an open edge for it.
 4. `MergeSchemaStepApplier.apply` runs the steps, the final check and the completion.
-5. The merge reads the IPAM details, sets the branch to `MERGED` and lifts the write protection.
+5. The merge reads the IPAM details, releases the global graph lock, sets the branch to `MERGED` and
+   lifts the write protection.
 
 Any error after the capture of step 2 goes to the rollback of the merge (see
 [When a merge fails](#when-a-merge-fails)).
