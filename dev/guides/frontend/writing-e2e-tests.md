@@ -208,9 +208,14 @@ page.get_by_role("combobox", name="Site")
 
 ### 3. `get_by_label` (for form inputs)
 
+Pass `exact=True` for a one-word label such as "Status": the default match is a case-insensitive
+substring, so it also hits the app header's Git sync indicator ("Checking Git repository sync status")
+while that indicator loads or after its check fails.
+
 ```python
 page.get_by_label("Name *")
 page.get_by_label("Description")
+page.get_by_label("Status", exact=True)
 ```
 
 ### 4. `get_by_text` (for content verification)
@@ -365,7 +370,7 @@ await page.get_by_test_id("modal-delete-confirm").click()
 ### Dropdown/Select
 
 ```python
-await page.get_by_label("Status").click()
+await page.get_by_label("Status", exact=True).click()
 await page.get_by_role("option", name="Maintenance").click()
 ```
 
