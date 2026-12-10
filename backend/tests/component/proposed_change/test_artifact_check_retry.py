@@ -291,7 +291,6 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
         definition = await client.get(
             kind=CoreArtifactDefinition, id=check_model.artifact_definition, branch=SOURCE_BRANCH
         )
-        target = await client.get(kind=TestKind.PERSON, id=check_model.target_id, branch=SOURCE_BRANCH)
         repository = ProposedChangeRepository(
             repository_id=check_model.repository_id,
             repository_name=check_model.repository_name,
@@ -323,7 +322,7 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
             destination_branch=default_branch.name,
         )
 
-        async def run_target(check_id: str | None) -> ValidatorConclusion:
+        async def run_target(check_id: str) -> ValidatorConclusion:
             # The target check logs through the run logger, which needs a flow run.
             @flow(name="artifact-target-check")
             async def run_in_flow() -> ValidatorConclusion:
@@ -331,23 +330,20 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
                     client=client,
                     model=request,
                     context=check_model.context,
-                    artifact_definition=definition,
-                    member=target,
-                    artifact_id=None,
-                    validator_id=validator.id,
-                    check_id=check_id,
-                    api_request_slots=asyncio.Semaphore(client.max_concurrent_execution),
+                    check_model=check_model.model_copy(update={"artifact_id": None, "check_id": check_id}),
                 )
 
             return await run_in_flow()
 
+        reserved_check_id = str(uuid4())
         with override_workflow(workflow=TerminalArtifactWorkflow(), dependency_provider=dependency_provider):
             with use_repositories(CancelledArtifactRepositories(), dependency_provider):
-                failed = await run_target(check_id=None)
+                failed = await run_target(check_id=reserved_check_id)
             assert failed == ValidatorConclusion.FAILURE
             checks = await client.filters(kind=CoreArtifactCheck, validator__ids=[validator.id])
             assert len(checks) == 1
             failed_check = checks[0]
+            assert failed_check.id == reserved_check_id
             assert failed_check.conclusion.value == ValidatorConclusion.FAILURE.value
             assert (
                 failed_check.message.value == "Failed to render artifact: Artifact worker terminated without a result"

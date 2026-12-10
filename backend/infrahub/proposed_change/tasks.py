@@ -106,6 +106,7 @@ from infrahub.message_bus.types import (
 from infrahub.proposed_change.artifact_retry import (
     UNRESOLVED_CHECK_CONCLUSIONS,
     ArtifactCheckState,
+    ArtifactRunPlan,
     ArtifactRunPlanner,
     ArtifactTarget,
 )
@@ -797,8 +798,58 @@ async def run_proposed_change_user_tests(model: RequestProposedChangeUserTests) 
             log.info(msg=f"repository_tests_completed return_code={return_code}")
 
 
-async def _run_artifact_target(
+async def _prepare_artifact_checks(
     client: InfrahubClient,
+    model: RequestArtifactDefinitionCheck,
+    context: InfrahubContext,
+    artifact_definition: CoreArtifactDefinition,
+    targets: ArtifactDefinitionTargets,
+    plan: ArtifactRunPlan,
+    validator_id: str,
+) -> PreparedArtifactChecks:
+    members_by_id = {member.id: member for member in targets.members}
+    check_models: list[CheckArtifactCreate] = []
+    has_failed_target = False
+    # A parameter that follows a relationship sends one API request per target, so targets are read one at a time.
+    for target_id in plan.target_ids:
+        member = members_by_id[target_id]
+        artifact_id = targets.artifacts_by_member.get(target_id)
+        check_id = plan.check_ids.get(target_id)
+        if check_id is None and artifact_id is None:
+            check_id = str(uuid.uuid4())
+        target_name = artifact_target_name(display_label=member.display_label, target_id=member.id)
+        try:
+            check_models.append(
+                await _build_artifact_check(
+                    model=model,
+                    context=context,
+                    artifact_definition=artifact_definition,
+                    member=member,
+                    artifact_id=artifact_id,
+                    validator_id=validator_id,
+                    check_id=check_id,
+                    target_name=target_name,
+                )
+            )
+        # A target whose parameters cannot be read must stay visible as a failed check.
+        except Exception as exc:
+            log = get_run_logger()
+            log.exception("Artifact target check failed", extra={"target_id": target_id})
+            await _record_artifact_target_failure(
+                client=client,
+                model=model,
+                validator_id=validator_id,
+                check_id=check_id,
+                artifact_id=artifact_id,
+                target_id=target_id,
+                target_name=target_name,
+                error=exc,
+            )
+            has_failed_target = True
+    return PreparedArtifactChecks(check_models=check_models, has_failed_target=has_failed_target)
+
+
+async def _build_artifact_check(
     model: RequestArtifactDefinitionCheck,
     context: InfrahubContext,
     artifact_definition: CoreArtifactDefinition,
@@ -806,40 +857,43 @@ async def _run_artifact_target(
     artifact_id: str | None,
     validator_id: str,
     check_id: str | None,
-    api_request_slots: asyncio.Semaphore,
+    target_name: str,
+) -> CheckArtifactCreate:
+    repository = model.branch_diff.get_repository(repository_id=model.artifact_definition.repository_id)
+    return CheckArtifactCreate(
+        context=context,
+        artifact_name=model.artifact_definition.artifact_name,
+        artifact_id=artifact_id,
+        artifact_definition=model.artifact_definition.definition_id,
+        artifact_definition_name=model.artifact_definition.definition_name,
+        commit=repository.source_commit,
+        content_type=model.artifact_definition.content_type,
+        transform_type=model.artifact_definition.transform_kind,
+        transform_location=model.artifact_definition.transform_location,
+        convert_query_response=model.artifact_definition.convert_query_response,
+        repository_id=repository.repository_id,
+        repository_name=repository.repository_name,
+        repository_kind=repository.kind,
+        branch_name=model.source_branch,
+        query=model.artifact_definition.query_name,
+        query_id=model.artifact_definition.query_id,
+        variables=await member.extract(params=artifact_definition.parameters.value),
+        target_id=member.id,
+        target_kind=member.get_kind(),
+        target_name=target_name,
+        timeout=model.artifact_definition.timeout,
+        validator_id=validator_id,
+        check_id=check_id,
+    )
+
+
+async def _run_artifact_target(
+    client: InfrahubClient,
+    model: RequestArtifactDefinitionCheck,
+    context: InfrahubContext,
+    check_model: CheckArtifactCreate,
 ) -> ValidatorConclusion:
-    if check_id is None and artifact_id is None:
-        check_id = str(uuid.uuid4())
-    target_name = artifact_target_name(display_label=member.display_label, target_id=member.id)
     try:
-        repository = model.branch_diff.get_repository(repository_id=model.artifact_definition.repository_id)
-        async with api_request_slots:
-            variables = await member.extract(params=artifact_definition.parameters.value)
-        check_model = CheckArtifactCreate(
-            context=context,
-            artifact_name=model.artifact_definition.artifact_name,
-            artifact_id=artifact_id,
-            artifact_definition=model.artifact_definition.definition_id,
-            artifact_definition_name=model.artifact_definition.definition_name,
-            commit=repository.source_commit,
-            content_type=model.artifact_definition.content_type,
-            transform_type=model.artifact_definition.transform_kind,
-            transform_location=model.artifact_definition.transform_location,
-            convert_query_response=model.artifact_definition.convert_query_response,
-            repository_id=repository.repository_id,
-            repository_name=repository.repository_name,
-            repository_kind=repository.kind,
-            branch_name=model.source_branch,
-            query=model.artifact_definition.query_name,
-            query_id=model.artifact_definition.query_id,
-            variables=variables,
-            target_id=member.id,
-            target_kind=member.get_kind(),
-            target_name=target_name,
-            timeout=model.artifact_definition.timeout,
-            validator_id=validator_id,
-            check_id=check_id,
-        )
         return await get_workflow().execute_workflow(
             workflow=GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE,
             context=context,
@@ -848,29 +902,49 @@ async def _run_artifact_target(
         )
     except WorkflowOrchestrationError:
         raise
-    # Preparation and terminal worker failures must stay visible as a failed check of the target.
+    # A worker that ends without a result must leave a failed check on the target.
     except Exception as exc:
         log = get_run_logger()
-        log.exception("Artifact target check failed", extra={"target_id": member.id})
-        try:
-            async with api_request_slots:
-                await save_artifact_check(
-                    client=client,
-                    validator_id=validator_id,
-                    check_id=check_id,
-                    artifact_id=artifact_id,
-                    name=artifact_check_name(
-                        artifact_name=model.artifact_definition.artifact_name, target_name=target_name
-                    ),
-                    origin=model.artifact_definition.repository_id,
-                    conclusion=ValidatorConclusion.FAILURE,
-                    severity=Severity.CRITICAL,
-                    message=f"Failed to render artifact: {exc}",
-                )
-        # Recording the failure must not replace the failed conclusion of the target.
-        except Exception:
-            log.exception("Unable to record the artifact check failure", extra={"target_id": member.id})
+        log.exception("Artifact target check failed", extra={"target_id": check_model.target_id})
+        await _record_artifact_target_failure(
+            client=client,
+            model=model,
+            validator_id=check_model.validator_id,
+            check_id=check_model.check_id,
+            artifact_id=check_model.artifact_id,
+            target_id=check_model.target_id,
+            target_name=check_model.target_name,
+            error=exc,
+        )
         return ValidatorConclusion.FAILURE
+
+
+async def _record_artifact_target_failure(
+    client: InfrahubClient,
+    model: RequestArtifactDefinitionCheck,
+    validator_id: str,
+    check_id: str | None,
+    artifact_id: str | None,
+    target_id: str,
+    target_name: str,
+    error: Exception,
+) -> None:
+    try:
+        await save_artifact_check(
+            client=client,
+            validator_id=validator_id,
+            check_id=check_id,
+            artifact_id=artifact_id,
+            name=artifact_check_name(artifact_name=model.artifact_definition.artifact_name, target_name=target_name),
+            origin=model.artifact_definition.repository_id,
+            conclusion=ValidatorConclusion.FAILURE,
+            severity=Severity.CRITICAL,
+            message=f"Failed to render artifact: {error}",
+        )
+    # Recording the failure must not replace the failed conclusion of the target.
+    except Exception:
+        log = get_run_logger()
+        log.exception("Unable to record the artifact check failure", extra={"target_id": target_id})
 
 
 async def _select_artifact_targets(
@@ -1062,6 +1136,15 @@ class ArtifactDefinitionTargets:
     artifacts_by_member: dict[str, str]
 
 
+@dataclass(frozen=True)
+class PreparedArtifactChecks:
+    check_models: list[CheckArtifactCreate]
+    """Render requests of the targets whose parameters were read."""
+
+    has_failed_target: bool
+    """The parameters of a target could not be read, and its check was saved as failed."""
+
+
 async def _load_artifact_targets(
     client: InfrahubClient, model: RequestArtifactDefinitionCheck, artifact_definition: CoreArtifactDefinition
 ) -> ArtifactDefinitionTargets:
@@ -1186,23 +1269,21 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
     if plan.keeps_failure:
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
 
-    members_by_id = {member.id: member for member in targets.members}
-    # Every target can send API requests at the same moment, so they share the client's batch bound.
-    api_request_slots = asyncio.Semaphore(client.max_concurrent_execution)
+    prepared = await _prepare_artifact_checks(
+        client=client,
+        model=model,
+        context=context,
+        artifact_definition=artifact_definition,
+        targets=targets,
+        plan=plan,
+        validator_id=validator.id,
+    )
+    if prepared.has_failed_target:
+        validator.conclusion.value = ValidatorConclusion.FAILURE.value
     await _run_artifact_checks(
         checks=[
-            _run_artifact_target(
-                client=client,
-                model=model,
-                context=context,
-                artifact_definition=artifact_definition,
-                member=members_by_id[target_id],
-                artifact_id=targets.artifacts_by_member.get(target_id),
-                validator_id=validator.id,
-                check_id=plan.check_ids.get(target_id),
-                api_request_slots=api_request_slots,
-            )
-            for target_id in plan.target_ids
+            _run_artifact_target(client=client, model=model, context=context, check_model=check_model)
+            for check_model in prepared.check_models
         ],
         validator=validator,
         proposed_change_id=model.proposed_change,

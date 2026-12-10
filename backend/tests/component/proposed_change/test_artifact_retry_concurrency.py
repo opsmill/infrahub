@@ -9,8 +9,7 @@ from infrahub_sdk import Config, InfrahubClient
 
 from infrahub import lock
 from infrahub.artifacts.models import CheckArtifactCreate
-from infrahub.core.constants import InfrahubKind, ValidatorConclusion, ValidatorState
-from infrahub.core.manager import NodeManager
+from infrahub.core.constants import ValidatorConclusion, ValidatorState
 from infrahub.proposed_change.tasks import validate_artifacts_generation
 from infrahub.workers.dependencies import build_client
 from infrahub.workflows.catalogue import GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE
@@ -40,9 +39,6 @@ if TYPE_CHECKING:
 WAIT_TIMEOUT_SECONDS = 30
 FIRST_TARGET_FINISHED = "first target finished"
 FAILED_TARGET_COUNT = 3
-REQUEST_BOUND = 2
-"""Fewer than the failed targets, so a retry of all of them has to wait for a free slot."""
-WORKER_FAILURE = "Artifact worker failed"
 
 
 class NotifyingLockTimeline(LockTimeline):
@@ -139,39 +135,6 @@ class KindCountingRequester:
             self.in_flight -= 1
 
 
-class SimultaneouslyFailingArtifactWorkflow(WorkflowRecorder):
-    """Fail every artifact check at the same moment, once the given number of checks has started."""
-
-    def __init__(self, target_count: int) -> None:
-        super().__init__()
-        self.target_count = target_count
-        self.all_started = asyncio.Event()
-
-    async def execute_workflow(
-        self,
-        workflow: WorkflowDefinition,
-        expected_return: type | None = None,
-        context: InfrahubContext | EventContext | None = None,
-        parameters: dict[str, Any] | None = None,
-        tags: list[str] | None = None,
-        priority: WorkflowPriority | None = None,
-    ) -> Any:
-        result = await super().execute_workflow(
-            workflow=workflow,
-            expected_return=expected_return,
-            context=context,
-            parameters=parameters,
-            tags=tags,
-            priority=priority,
-        )
-        if workflow != GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE:
-            return result
-        if len(self.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)) == self.target_count:
-            self.all_started.set()
-        await asyncio.wait_for(self.all_started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
-        raise RuntimeError(WORKER_FAILURE)
-
-
 @pytest.fixture
 def lock_timeline() -> Generator[NotifyingLockTimeline]:
     original = lock.registry
@@ -265,19 +228,7 @@ class TestArtifactRetryConcurrency(ArtifactRetryTestBase):
             conclusion=ValidatorConclusion.SUCCESS,
         )
 
-    def _bounded_client(
-        self, test_client: InfrahubTestClient, api_admin_token: str, requester: KindCountingRequester
-    ) -> InfrahubClient:
-        return InfrahubClient(
-            config=Config(
-                api_token=api_admin_token,
-                requester=requester,
-                sync_requester=test_client.sync_request,
-                max_concurrent_execution=REQUEST_BOUND,
-            )
-        )
-
-    async def test_target_parameter_lookups_share_the_client_batch_bound(
+    async def test_target_parameter_lookups_run_one_at_a_time(
         self,
         db: InfrahubDatabase,
         dataset: RetryDataset,
@@ -291,19 +242,19 @@ class TestArtifactRetryConcurrency(ArtifactRetryTestBase):
         history = await self._history(db=db, dataset=dataset)
         model = self._request(dataset=dataset, proposed_change_id=history.proposed_change_id)
         requester = KindCountingRequester(forward=test_client.async_request, kind=SITE_KIND)
-        bounded_client = self._bounded_client(
-            test_client=test_client, api_admin_token=api_admin_token, requester=requester
+        counting_client = InfrahubClient(
+            config=Config(api_token=api_admin_token, requester=requester, sync_requester=test_client.sync_request)
         )
         workflow = ArtifactCheckWorkflow(client=client)
 
         with (
-            override_dependency(build_client, lambda: bounded_client, dependency_provider=dependency_provider),
+            override_dependency(build_client, lambda: counting_client, dependency_provider=dependency_provider),
             override_workflow(workflow=workflow, dependency_provider=dependency_provider),
         ):
             await validate_artifacts_generation(model=model, context=self._make_context(admin_account, default_branch))
 
         assert requester.requests == FAILED_TARGET_COUNT
-        assert requester.most_in_flight == REQUEST_BOUND
+        assert requester.most_in_flight == 1
         calls = workflow.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)
         assert sorted((call["parameters"]["model"].variables for call in calls), key=itemgetter("name")) == [
             {"name": "failed-1", "site": "retry-site"},
@@ -315,45 +266,4 @@ class TestArtifactRetryConcurrency(ArtifactRetryTestBase):
             validator_id=history.validator_id,
             state=ValidatorState.COMPLETED,
             conclusion=ValidatorConclusion.SUCCESS,
-        )
-
-    async def test_failed_targets_record_their_checks_within_the_client_batch_bound(
-        self,
-        db: InfrahubDatabase,
-        dataset: RetryDataset,
-        test_client: InfrahubTestClient,
-        api_admin_token: str,
-        dependency_provider: Provider,
-        default_branch: Branch,
-        admin_account: CoreAccount,
-    ) -> None:
-        history = await self._history(db=db, dataset=dataset)
-        model = self._request(dataset=dataset, proposed_change_id=history.proposed_change_id)
-        requester = KindCountingRequester(forward=test_client.async_request, kind=InfrahubKind.ARTIFACTCHECK)
-        bounded_client = self._bounded_client(
-            test_client=test_client, api_admin_token=api_admin_token, requester=requester
-        )
-        workflow = SimultaneouslyFailingArtifactWorkflow(target_count=FAILED_TARGET_COUNT)
-
-        with (
-            override_dependency(build_client, lambda: bounded_client, dependency_provider=dependency_provider),
-            override_workflow(workflow=workflow, dependency_provider=dependency_provider),
-        ):
-            await validate_artifacts_generation(model=model, context=self._make_context(admin_account, default_branch))
-
-        assert requester.most_in_flight == REQUEST_BOUND
-        failed_check_ids = [history.check_ids[device.id] for device in dataset.devices[:FAILED_TARGET_COUNT]]
-        checks = await NodeManager.get_many(db=db, ids=failed_check_ids)
-        assert (
-            sorted((check.conclusion.value.value, check.message.value) for check in checks.values())
-            == [
-                (ValidatorConclusion.FAILURE.value, f"Failed to render artifact: {WORKER_FAILURE}"),
-            ]
-            * FAILED_TARGET_COUNT
-        )
-        await self._assert_validator(
-            db=db,
-            validator_id=history.validator_id,
-            state=ValidatorState.COMPLETED,
-            conclusion=ValidatorConclusion.FAILURE,
         )
