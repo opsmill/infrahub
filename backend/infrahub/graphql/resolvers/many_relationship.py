@@ -33,7 +33,9 @@ if TYPE_CHECKING:
 
 
 class ManyRelationshipResolver:
-    def __init__(self) -> None:
+    def __init__(self, chunk_size: int, parallel_reads: int) -> None:
+        self._chunk_size = chunk_size
+        self._parallel_reads = parallel_reads
         self._data_loader_instances: dict[QueryPeerParams, PeerRelationshipsDataLoader] = {}
         self._count_loaders: dict[tuple[str, str | None, str, int, Hashable], PeerCountDataLoader] = {}
 
@@ -84,24 +86,14 @@ class ManyRelationshipResolver:
                 at=at,
                 branch_agnostic=rel_schema.branch is BranchSupportType.AGNOSTIC,
             )
-            loader = PeerCountDataLoader(db=db, query_params=query_params)
-            self._count_loaders[key] = loader
-        count = await loader.load_count(list(dict.fromkeys(ids)))
-        if count is not None:
-            return count
-
-        # Keep count failures local to the field when a grouped read fails.
-        async with db.start_session(read_only=True) as dbs:
-            return await NodeManager.count_peers(
-                db=dbs,
-                ids=ids,
-                source_kind=source_kind,
-                schema=rel_schema,
-                filters=filters,
-                at=at,
-                branch=branch,
-                branch_agnostic=rel_schema.branch is BranchSupportType.AGNOSTIC,
+            loader = PeerCountDataLoader(
+                db=db,
+                query_params=query_params,
+                chunk_size=self._chunk_size,
+                parallel_reads=self._parallel_reads,
             )
+            self._count_loaders[key] = loader
+        return await loader.load_count(list(dict.fromkeys(ids)))
 
     def _build_relationship_meta_response(
         self, relationship: Relationship, metadata_fields: dict[str, Any]

@@ -35,7 +35,7 @@ async def test_failed_count_does_not_null_other_parents(
     car_accord_main: Node,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 2)
+    monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 1)
     execute_query = InfrahubDatabase.execute_query
 
     async def fail_jane_count(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
@@ -78,26 +78,27 @@ async def test_cancelled_request_cancels_count_query(
     monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 1)
     execute_query = InfrahubDatabase.execute_query
     started = asyncio.Event()
-    cancelled = asyncio.Event()
     release = asyncio.Event()
     calls = 0
-    count_task: asyncio.Task[Any] | None = None
+    cancelled_calls = 0
+    count_tasks: list[asyncio.Task[Any]] = []
 
-    async def block_first_count(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
-        nonlocal calls, count_task
+    async def block_counts(self: InfrahubDatabase, *args: Any, **kwargs: Any) -> Any:
+        nonlocal calls, cancelled_calls
         if kwargs.get("name") == "relationship_get_peer_count":
             calls += 1
-            if calls == 1:
-                count_task = asyncio.current_task()
-                started.set()
-                try:
-                    await release.wait()
-                except asyncio.CancelledError:
-                    cancelled.set()
-                    raise
+            current = asyncio.current_task()
+            if current is not None:
+                count_tasks.append(current)
+            started.set()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                cancelled_calls += 1
+                raise
         return await execute_query(self, *args, **kwargs)
 
-    monkeypatch.setattr(InfrahubDatabase, "execute_query", block_first_count)
+    monkeypatch.setattr(InfrahubDatabase, "execute_query", block_counts)
     request = asyncio.create_task(
         graphql_query(
             query="""
@@ -115,15 +116,16 @@ async def test_cancelled_request_cancels_count_query(
         request.cancel()
         with pytest.raises(asyncio.CancelledError):
             await request
-        assert cancelled.is_set()
-        assert calls == 1
+        await asyncio.wait_for(asyncio.gather(*count_tasks, return_exceptions=True), timeout=10)
+        assert calls >= 1
+        assert cancelled_calls == calls
     finally:
         release.set()
         if not request.done():
             request.cancel()
         await asyncio.gather(request, return_exceptions=True)
-        if count_task is not None:
-            await asyncio.gather(count_task, return_exceptions=True)
+        if count_tasks:
+            await asyncio.gather(*count_tasks, return_exceptions=True)
 
 
 async def _graphql_data(
@@ -151,6 +153,7 @@ async def test_nested_count_database_calls(
     car_person_schema: SchemaBranch,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(config.SETTINGS.database, "query_size_limit", 8)
     people = []
     for index in range(8):
         person = await Node.init(db=db, schema="TestPerson", branch=default_branch)

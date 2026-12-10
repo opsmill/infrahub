@@ -4,9 +4,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiodataloader import DataLoader
-from neo4j.exceptions import DriverError, Neo4jError
+from neo4j.exceptions import SessionExpired, TransientError
 
-from infrahub import config
 from infrahub.core.branch.models import Branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
@@ -16,9 +15,14 @@ from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
 from infrahub.exceptions import DatabaseError, QueryTimeoutError
+from infrahub.log import get_logger
 from infrahub.utilities.chunks import chunked
 
 from .shared import to_frozen_set
+
+log = get_logger()
+
+PEER_COUNT_PARALLEL_READS = 4
 
 
 def peer_count_filter_key(value: Any) -> Hashable:
@@ -100,13 +104,21 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
 
 
 class PeerCountDataLoader:
-    def __init__(self, db: InfrahubDatabase, query_params: QueryPeerParams) -> None:
+    def __init__(
+        self,
+        db: InfrahubDatabase,
+        query_params: QueryPeerParams,
+        chunk_size: int,
+        parallel_reads: int,
+    ) -> None:
         self.db = db
         self.query_params = query_params
-        self._pending: list[tuple[list[str], asyncio.Future[int | None]]] = []
+        self.chunk_size = chunk_size
+        self.parallel_reads = parallel_reads
+        self._pending: list[tuple[list[str], asyncio.Future[int]]] = []
 
-    async def load_count(self, ids: list[str]) -> int | None:
-        future: asyncio.Future[int | None] = asyncio.get_running_loop().create_future()
+    async def load_count(self, ids: list[str]) -> int:
+        future: asyncio.Future[int] = asyncio.get_running_loop().create_future()
         batch = self._pending
         batch.append((ids, future))
         if len(batch) == 1:
@@ -128,28 +140,44 @@ class PeerCountDataLoader:
                         waiter.set_exception(exc)
         return await future
 
-    async def _dispatch(self, batch: list[tuple[list[str], asyncio.Future[int | None]]]) -> None:
+    async def _dispatch(self, batch: list[tuple[list[str], asyncio.Future[int]]]) -> None:
         keys = list(dict.fromkeys(key for ids, waiter in batch if not waiter.cancelled() for key in ids))
+        semaphore = asyncio.Semaphore(self.parallel_reads)
         counts: dict[str, int] = {}
-        failed: set[str] = set()
-        for ids_batch in chunked(keys, config.SETTINGS.database.query_size_limit):
-            try:
-                async with self.db.start_session(read_only=True) as db:
-                    counts.update(
-                        await NodeManager.count_peers_by_source(
-                            db=db,
-                            ids=ids_batch,
-                            source_kind=self.query_params.source_kind,
-                            schema=self.query_params.schema,
-                            filters=self.query_params.filters,
-                            at=self.query_params.at,
-                            branch=self.query_params.branch,
-                            branch_agnostic=self.query_params.branch_agnostic,
+        errors: dict[str, Exception] = {}
+
+        async def count_chunk(ids_batch: list[str]) -> None:
+            async with semaphore:
+                try:
+                    async with self.db.start_session(read_only=True) as db:
+                        counts.update(
+                            await NodeManager.count_peers_by_source(
+                                db=db,
+                                ids=ids_batch,
+                                source_kind=self.query_params.source_kind,
+                                schema=self.query_params.schema,
+                                filters=self.query_params.filters,
+                                at=self.query_params.at,
+                                branch=self.query_params.branch,
+                                branch_agnostic=self.query_params.branch_agnostic,
+                            )
                         )
+                except (QueryTimeoutError, TransientError, DatabaseError, SessionExpired) as exc:
+                    log.warning(
+                        "Grouped relationship count failed",
+                        relationship=self.query_params.schema.name,
+                        ids=len(ids_batch),
+                        error=str(exc),
                     )
-            except (DatabaseError, DriverError, Neo4jError, QueryTimeoutError):
-                failed.update(ids_batch)
+                    errors.update(dict.fromkeys(ids_batch, exc))
+
+        await asyncio.gather(*(count_chunk(ids_batch) for ids_batch in chunked(keys, self.chunk_size)))
 
         for ids, waiter in batch:
-            if not waiter.done():
-                waiter.set_result(None if failed.intersection(ids) else sum(counts.get(key, 0) for key in ids))
+            if waiter.done():
+                continue
+            error = next((errors[key] for key in ids if key in errors), None)
+            if error is None:
+                waiter.set_result(sum(counts.get(key, 0) for key in ids))
+            else:
+                waiter.set_exception(error)

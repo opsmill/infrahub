@@ -5,11 +5,13 @@ from typing import TYPE_CHECKING
 
 from starlette.background import BackgroundTasks
 
+from infrahub import config
 from infrahub.context import InfrahubContext
 from infrahub.core import registry
 from infrahub.core.constants import SYSTEM_USER_ID
 from infrahub.core.timestamp import Timestamp
 from infrahub.exceptions import InitializationError
+from infrahub.graphql.loaders.peers import PEER_COUNT_PARALLEL_READS
 from infrahub.graphql.registry import registry as graphql_registry
 from infrahub.graphql.resolvers.account_metadata import AccountMetadataResolver
 from infrahub.graphql.resolvers.many_relationship import ManyRelationshipResolver
@@ -138,7 +140,10 @@ async def prepare_graphql_params(
             db=db,
             branch=branch,
             single_relationship_resolver=SingleRelationshipResolver(),
-            many_relationship_resolver=ManyRelationshipResolver(),
+            many_relationship_resolver=ManyRelationshipResolver(
+                chunk_size=config.SETTINGS.database.query_size_limit,
+                parallel_reads=PEER_COUNT_PARALLEL_READS,
+            ),
             account_metadata_resolver=AccountMetadataResolver(),
             object_by_id_resolver=ObjectByIdResolver(),
             at=Timestamp(at),
