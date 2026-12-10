@@ -53,6 +53,8 @@ from tests.unit.core.schema_change.replay.helpers import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from pydantic import JsonValue
+
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.core.schema_change.operations import SchemaOperation
     from infrahub.core.schema_change.replay.planner import StoredSchemaChange
@@ -79,6 +81,10 @@ NATION = "TestingNation"
 SITE = "TestingSite"
 CITY = "TestingCity"
 EQUIPMENT = "TestingEquipment"
+VIRTUAL_INTERFACE = "TestingVirtualInterface"
+TESTING_NAMESPACE = "Testing"
+BASE_TESTING_KINDS = frozenset({DEVICE, INTERFACE, INTERFACE_HOLDER, PHYSICAL_INTERFACE, VIRTUAL_INTERFACE, SFP, TAG})
+"""The kinds and generics of the namespace `Testing` in the schema that both sides start from."""
 
 DEFAULT_ON_BRANCH = SchemaChangeStepDirection.DEFAULT_ON_BRANCH
 BRANCH_ON_DEFAULT = SchemaChangeStepDirection.BRANCH_ON_DEFAULT
@@ -169,6 +175,15 @@ class PlanCase:
     """When given, the plan has no refusal and the kind of each of these attributes of the device in its final schema is this."""
     final_attribute_texts: dict[str, tuple[str | None, str | None]] | None = None
     """When given, the label and the description of each of these attributes of the device in the final schema."""
+    final_kinds: frozenset[str] | None = None
+    """When given, the plan has no refusal and these are the kinds and generics of the namespace `Testing` in its final schema."""
+    final_attributes: dict[tuple[str, str], str | None] | None = None
+    """When given, the kind of each of these attributes, by its kind and its name, in the final schema; `None` when it has none."""
+    final_relationships: dict[tuple[str, str], tuple[str, str | None] | None] | None = None
+    """When given, the peer and the identifier of each of these relationships, by its kind and its name, in the final schema.
+
+    `None` when the final schema has no such relationship.
+    """
 
 
 REMOVE_WEIGHT = remove_device_attribute("weight")
@@ -305,7 +320,7 @@ ADD_CABINET = add_kind(
     definition={"name": "Cabinet", "namespace": "Testing", "attributes": [{"name": "name", "kind": "Text"}]},
 )
 RENAME_RACK_TO_CABINET = rename_kind(kind=RACK, namespace="Testing", name="Cabinet")
-RACK_TAGS = {
+RACK_TAGS: dict[str, JsonValue] = {
     "name": "tags",
     "peer": TAG,
     "cardinality": "many",
@@ -394,6 +409,54 @@ DEVICE_LABELS = add_element(
     definition={"name": "labels", "peer": TAG, "kind": "Generic", "optional": True, "cardinality": "many"},
 )
 REMOVE_DEVICE_LABELS = remove_element(kind=DEVICE, section=RELATIONSHIPS, name="labels")
+REMOVE_RACK = remove_kind(kind=RACK)
+CABINET_HEIGHT = add_element(kind=CABINET, section=ATTRIBUTES, definition={"name": "height", "kind": "Number"})
+RACK_SFPS: dict[str, JsonValue] = {
+    "name": "sfps",
+    "peer": SFP,
+    "cardinality": "many",
+    "optional": True,
+    "identifier": "testingrack__testingsfp",
+}
+ADD_RACK_WITH_SFPS = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [RACK_SFPS],
+    },
+)
+ADD_TAG_WITH_THE_SFPS_OF_THE_RACK = add_kind(
+    kind=TAG,
+    definition={
+        "name": "Tag",
+        "namespace": "Testing",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [RACK_SFPS],
+    },
+)
+RENAME_TAG_TO_RACK = rename_kind(kind=TAG, namespace="Testing", name="Rack")
+ADD_LABELLED_RACK_WITH_TAGS = add_kind(
+    kind=RACK,
+    definition={
+        "name": "Rack",
+        "namespace": "Testing",
+        "label": "Enclosure",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [RACK_TAGS],
+    },
+)
+ADD_LABELLED_CABINET_WITH_THE_TAGS_OF_THE_RACK = add_kind(
+    kind=CABINET,
+    definition={
+        "name": "Cabinet",
+        "namespace": "Testing",
+        "label": "Enclosure",
+        "attributes": [{"name": "name", "kind": "Text"}],
+        "relationships": [RACK_TAGS],
+    },
+)
 
 ASSET_TAG_ADDED_ON_BOTH_SIDES_REFUSAL = (
     "Both branches added the attribute 'asset_tag' of 'TestingDevice'. Remove it on the branch, or rename it on the "
@@ -487,6 +550,12 @@ RACK_ADDED_WITH_A_DIFFERENT_DEFINITION_THAT_THE_DEFAULT_BRANCH_CANNOT_HOLD_REFUS
     "Both branches added the kind 'TestingRack' with different values. Set the same values on the branch, or rename "
     "the kind on the branch."
 )
+TAG_RENAMED_TO_THE_NAME_OF_A_KIND_THAT_THE_SCHEMA_HAS_REFUSAL = (
+    "Schema operation 0 (node_rename) adds the kind TestingRack, which the schema already has."
+)
+RACK_ADDED_UNDER_THE_NAME_OF_A_KIND_THAT_THE_SCHEMA_HAS_REFUSAL = (
+    "Schema operation 0 (node_add) adds the kind TestingRack, which the schema already has."
+)
 RACK_ADDED_WITH_DIFFERENT_RELATIONSHIPS_REFUSAL = (
     "Both branches added the kind 'TestingRack' with different values of: relationships. Set the same values on the "
     "branch, or rename the kind on the branch."
@@ -545,6 +614,18 @@ ADDITION_CASES: list[PlanCase] = [
         branch_changes=[[ADD_RACK]],
         default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
         branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH)],
+    ),
+    PlanCase(
+        name="kind_with_a_relationship_added_on_both_sides_then_removed_on_the_branch",
+        default_branch_changes=[[ADD_RACK_WITH_TAGS]],
+        branch_changes=[[ADD_RACK_WITH_TAGS], [REMOVE_RACK]],
+        default_on_branch=[applied(ADD_RACK_WITH_TAGS)],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ADDED_AND_REMOVED_ON_BRANCH),
+        ],
+        final_kinds=BASE_TESTING_KINDS | {RACK},
+        final_relationships={(RACK, "tags"): (TAG, "testingrack__testingtag")},
     ),
     PlanCase(
         name="kind_added_on_both_sides_with_a_different_definition_is_refused_on_its_last_schema_change",
@@ -701,6 +782,20 @@ ADDITION_CASES: list[PlanCase] = [
         ],
     ),
     PlanCase(
+        name="attribute_added_on_the_branch_then_renamed_to_a_name_that_the_default_branch_added_is_refused",
+        default_branch_changes=[[TAG_NUMBER]],
+        branch_changes=[[ASSET_TAG_TEXT], [RENAME_ASSET_TAG_TO_TAG]],
+        default_on_branch=[
+            StepSummary(operations=[TAG_NUMBER], operation_positions=[0], refusal=TAG_ADDED_ON_BOTH_SIDES_REFUSAL)
+        ],
+        branch_on_default=[
+            applied(ASSET_TAG_TEXT),
+            StepSummary(
+                operations=[RENAME_ASSET_TAG_TO_TAG], operation_positions=[0], refusal=TAG_ADDED_ON_BOTH_SIDES_REFUSAL
+            ),
+        ],
+    ),
+    PlanCase(
         name="attribute_that_both_sides_removed_then_added_again_is_refused",
         default_branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
         branch_changes=[[REMOVE_WEIGHT], [WEIGHT_TEXT]],
@@ -854,6 +949,25 @@ ADDITION_CASES: list[PlanCase] = [
         branch_on_default=[applied(RENAME_SPARE_SFPS_TO_LABELS)],
     ),
     PlanCase(
+        name="kind_added_on_the_branch_under_the_name_that_the_default_branch_gave_another_kind_is_refused",
+        default_branch_changes=[[RENAME_TAG_TO_RACK]],
+        branch_changes=[[ADD_RACK_WITH_SFPS]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_TAG_TO_RACK],
+                operation_positions=[0],
+                refusal=TAG_RENAMED_TO_THE_NAME_OF_A_KIND_THAT_THE_SCHEMA_HAS_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[ADD_RACK_WITH_SFPS],
+                operation_positions=[0],
+                refusal=RACK_ADDED_UNDER_THE_NAME_OF_A_KIND_THAT_THE_SCHEMA_HAS_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
         name="kind_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_default_branch_lacks",
         default_branch_changes=[[ADD_RACK]],
         branch_changes=[[ADD_RACK], [RENAME_RACK_TO_CABINET]],
@@ -869,6 +983,59 @@ ADDITION_CASES: list[PlanCase] = [
             applied(ADD_CABINET_WITH_THE_TAGS_OF_THE_RACK),
             left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
         ],
+    ),
+    PlanCase(
+        name="kind_with_a_relationship_added_on_both_sides_then_renamed_on_the_branch_to_a_kind_that_the_default_branch_added_with_an_equal_definition",
+        default_branch_changes=[[ADD_LABELLED_RACK_WITH_TAGS, ADD_LABELLED_CABINET_WITH_THE_TAGS_OF_THE_RACK]],
+        branch_changes=[[ADD_LABELLED_RACK_WITH_TAGS], [RENAME_RACK_TO_CABINET]],
+        default_on_branch=[
+            StepSummary(
+                operations=[ADD_LABELLED_RACK_WITH_TAGS],
+                operation_positions=[0],
+                left_out=[(1, SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_BRANCH)],
+            )
+        ],
+        branch_on_default=[
+            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+            left_out(SchemaChangeLeftOutReason.ALREADY_EXISTS_ON_DEFAULT_BRANCH),
+        ],
+        final_kinds=BASE_TESTING_KINDS | {RACK, CABINET},
+        final_relationships={
+            (RACK, "tags"): (TAG, "testingrack__testingtag"),
+            (CABINET, "tags"): (TAG, "testingrack__testingtag"),
+        },
+    ),
+    PlanCase(
+        name="kind_with_a_relationship_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_branch_freed_before_adding_it",
+        default_branch_changes=[[ADD_RACK_WITH_SFPS]],
+        branch_changes=[[RENAME_TAG_TO_MARKER, ADD_RACK_WITH_SFPS], [RENAME_RACK_TO_TAG]],
+        default_on_branch=[applied(ADD_RACK_WITH_SFPS)],
+        branch_on_default=[
+            applied(RENAME_TAG_TO_MARKER, ADD_TAG_WITH_THE_SFPS_OF_THE_RACK),
+            left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
+        ],
+        final_kinds=BASE_TESTING_KINDS | {RACK, MARKER},
+        final_attributes={(MARKER, "description"): "Text", (TAG, "description"): None},
+        final_relationships={
+            (RACK, "sfps"): (SFP, "testingrack__testingsfp"),
+            (TAG, "sfps"): (SFP, "testingrack__testingsfp"),
+        },
+    ),
+    PlanCase(
+        name="attribute_of_a_kind_added_in_the_same_schema_change_on_both_sides_then_renamed_on_the_branch_follows_the_kind",
+        default_branch_changes=[[ADD_RACK_WITH_TAGS]],
+        branch_changes=[[ADD_RACK_WITH_TAGS, RACK_HEIGHT], [RENAME_RACK_TO_CABINET]],
+        default_on_branch=[applied(ADD_RACK_WITH_TAGS)],
+        branch_on_default=[
+            applied(ADD_CABINET_WITH_THE_TAGS_OF_THE_RACK, CABINET_HEIGHT),
+            left_out(SchemaChangeLeftOutReason.INCLUDED_IN_ADDITION),
+        ],
+        final_kinds=BASE_TESTING_KINDS | {RACK, CABINET},
+        final_attributes={(CABINET, "height"): "Number", (RACK, "height"): None},
+        final_relationships={
+            (RACK, "tags"): (TAG, "testingrack__testingtag"),
+            (CABINET, "tags"): (TAG, "testingrack__testingtag"),
+        },
     ),
     PlanCase(
         name="attribute_added_on_both_sides_then_renamed_on_the_branch_to_a_name_that_the_branch_freed_after_adding_it_is_refused",
@@ -1858,6 +2025,42 @@ def plan_case(*, base_schema: SchemaBranch, case: PlanCase) -> SchemaReplayPlan:
     return plan_sides(sides, SchemaConflictResolutions(resolutions=case.resolutions))
 
 
+def final_attribute_kind(*, schema: SchemaBranch, kind: str, name: str) -> str | None:
+    attribute = schema.get(name=kind, duplicate=False).get_attribute_or_none(name=name)
+    return None if attribute is None else attribute.kind
+
+
+def final_relationship_peer_and_identifier(
+    *, schema: SchemaBranch, kind: str, name: str
+) -> tuple[str, str | None] | None:
+    relationship = schema.get(name=kind, duplicate=False).get_relationship_or_none(name=name)
+    return None if relationship is None else (relationship.peer, relationship.identifier)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="The names of a direction are translated back to the names of the target side without the renames of the "
+    "direction's earlier steps, so the removal names 'vendor' after a step that renamed it to 'maker'",
+)
+def test_attribute_that_the_branch_renamed_then_removed_is_removed_under_its_name_on_the_branch_after_the_rename(
+    equivalence_base_schema: SchemaBranch,
+) -> None:
+    case = PlanCase(
+        name="attribute_renamed_on_both_sides_then_removed_on_the_branch",
+        default_branch_changes=[[RENAME_MANUFACTURER_TO_VENDOR]],
+        branch_changes=[[RENAME_MANUFACTURER_TO_MAKER], [remove_device_attribute("maker")]],
+        default_on_branch=[],
+        branch_on_default=[],
+    )
+
+    plan = plan_case(base_schema=equivalence_base_schema, case=case)
+
+    assert summarize_steps(plan.branch_on_default) == [
+        applied(rename_device_attribute("vendor", "maker")),
+        applied(remove_device_attribute("maker")),
+    ]
+
+
 @pytest.mark.parametrize("test_case", [pytest.param(tc, id=tc.name) for tc in PLAN_CASES])
 def test_steps_of_each_direction(test_case: PlanCase, equivalence_base_schema: SchemaBranch) -> None:
     plan = plan_case(base_schema=equivalence_base_schema, case=test_case)
@@ -1877,6 +2080,26 @@ def test_steps_of_each_direction(test_case: PlanCase, equivalence_base_schema: S
             name: (device.get_attribute(name=name).label, device.get_attribute(name=name).description)
             for name in test_case.final_attribute_texts
         } == test_case.final_attribute_texts
+    if test_case.final_kinds is not None:
+        assert plan.refusals == []
+        assert plan.final_schema is not None
+        assert {
+            kind
+            for kind in plan.final_schema.node_and_generic_names
+            if plan.final_schema.get(name=kind, duplicate=False).namespace == TESTING_NAMESPACE
+        } == test_case.final_kinds
+    if test_case.final_attributes is not None:
+        assert plan.final_schema is not None
+        assert {
+            (kind, name): final_attribute_kind(schema=plan.final_schema, kind=kind, name=name)
+            for kind, name in test_case.final_attributes
+        } == test_case.final_attributes
+    if test_case.final_relationships is not None:
+        assert plan.final_schema is not None
+        assert {
+            (kind, name): final_relationship_peer_and_identifier(schema=plan.final_schema, kind=kind, name=name)
+            for kind, name in test_case.final_relationships
+        } == test_case.final_relationships
 
 
 @pytest.fixture(scope="module")
