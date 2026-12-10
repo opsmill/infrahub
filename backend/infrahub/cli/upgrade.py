@@ -112,7 +112,7 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation fails before upgrading.
+        typer.Exit: If the prerequisite validation, a database migration or the core schema update fails.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
