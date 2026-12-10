@@ -242,16 +242,16 @@ async def test_stress_never_sheds_an_exempt_priority() -> None:
     assert low.reason == RejectionReason.STRESS
 
 
-async def test_codel_sheds_an_exempt_priority_with_the_level_one_retry_after() -> None:
-    """CoDel still sheds an exempt class, and its Retry-After uses the level-1 wait instead of the stress tier."""
-    # ratio 60 is 12x LOW's trigger: without the exemption the holder itself would be shed, with a 10s hint.
+async def test_codel_sheds_an_exempt_priority_with_the_retry_after_of_its_stress_tier() -> None:
+    """CoDel still sheds an exempt class, and its Retry-After still follows the stress tier of that class."""
+    # ratio 60 is 12x LOW's trigger, the severe tier with a 10s hint: without the exemption the holder itself is shed.
     controller, slot_pool = _build(ratio=60.0, samples=100, stress_exempt_priorities=frozenset({Priority.LOW}))
 
     result = await _second_follower(controller, slot_pool, priority=Priority.LOW)
 
     assert isinstance(result, Rejected)
     assert result.reason == RejectionReason.CODEL
-    assert result.retry_after == 1
+    assert result.retry_after == 10
 
 
 async def test_retry_after_reflects_per_priority_stress_tier() -> None:

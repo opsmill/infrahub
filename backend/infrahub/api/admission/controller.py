@@ -112,8 +112,8 @@ class AdmissionController:
     never reaches it. The backstop is a third, unconditional per-class memory-safety cap that
     bounds the waiter queue regardless of either signal.
 
-    Stress never sheds a class in ``stress_exempt_priorities``, and its Retry-After ignores the stress
-    tier; CoDel and the backstop still apply to it.
+    Stress never sheds a class in ``stress_exempt_priorities``. CoDel and the backstop still shed it,
+    with the same Retry-After as for any other class.
     """
 
     def __init__(
@@ -159,7 +159,7 @@ class AdmissionController:
         # Sample it once and let the policy track how long load has persisted.
         ratio = self._current_stress_ratio()
         self._retry_policy.observe(ratio=ratio)
-        tier = self._stress_tier(priority=priority, ratio=ratio)
+        tier = stress_tier(ratio=ratio, threshold=self._stress_thresholds[priority])
 
         if self._slot_pool.waiters(priority=priority) >= self._backstop_max_waiters[priority]:
             self._observe_rejected(priority=priority, reason=RejectionReason.BACKSTOP)
@@ -172,7 +172,11 @@ class AdmissionController:
         # a random fraction of its requests, and a shed one gets its fast 429 without waiting behind
         # a saturated pool or consuming waiter capacity. CoDel keys off the measured sojourn, so it
         # can only run once a slot is held — a request shed here never reaches it.
-        if tier >= 1 and self._rng() < stress_shed_fraction(tier=tier):
+        if (
+            priority not in self._stress_exempt_priorities
+            and tier >= 1
+            and self._rng() < stress_shed_fraction(tier=tier)
+        ):
             self._observe_rejected(priority=priority, reason=RejectionReason.STRESS)
             return Rejected(reason=RejectionReason.STRESS, retry_after=self._retry_policy.retry_after(tier=tier))
 
@@ -212,11 +216,6 @@ class AdmissionController:
         for observer in self._observers:
             with _contained_observer_failure():
                 observer.on_sojourn(priority=priority, seconds=seconds)
-
-    def _stress_tier(self, *, priority: Priority, ratio: float) -> int:
-        if priority in self._stress_exempt_priorities:
-            return 0
-        return stress_tier(ratio=ratio, threshold=self._stress_thresholds[priority])
 
     def _current_stress_ratio(self) -> float:
         # Below the sample floor the ratio is unreliable (a cold or outlier floor would distort

@@ -65,8 +65,9 @@ Exempt every priority in `writer_read_priorities` from the stress shed (`stress_
 priorities do, so the readers' load would otherwise shed the requests that the setting moved off the
 readers.
 
-- Stress never sheds an exempt request, and its `Retry-After` ignores the stress tier. CoDel and the
-  backstop still shed it.
+- Stress never sheds an exempt request. CoDel and the backstop still shed it, and the `Retry-After`
+  of that shed follows the stress tier and the sustained load as for any class, so that a client
+  under load keeps backing off ([ADR 0007](../../adr/0007-adaptive-retry-after-under-load.md)).
 - The signal does not protect the writer for them: a load on the writer, such as a large import,
   slows these requests down without a stress shed.
 - The exemption follows the priority, not where a session ran, so it stays during a leader election.
