@@ -37,7 +37,6 @@ import {
   getRebaseAccess,
   getRepositoryActionAccess,
   getStateBadges,
-  getSyncAction,
   getUnavailableStatus,
   isErrorNotToastedByClient,
   isLoadingFirstPage,
@@ -920,27 +919,25 @@ describe("getCommitLogStatus", () => {
   const rewritten = log({ condition: RepositoryGitCondition.REWRITTEN });
   const orphaned = log({ condition: RepositoryGitCondition.ORPHANED });
 
-  test("offers Sync now when the next sync would import the pending commits", () => {
+  test("offers no action when the next sync imports the pending commits", () => {
     // WHEN
     const status = getCommitLogStatus(behind, context());
 
     // THEN
     expect(toText(status.headline)).toBe("3 commits pending import");
-    expect(toText(status.detail)).toBe(
-      "Sync now to import them, or wait for the next sync, usually within a minute."
-    );
+    expect(toText(status.detail)).toBe("The next sync imports them, usually within a minute.");
     expect(status.tone).toBe("info");
-    expect(status.primary).toEqual({ kind: "sync", access: ALLOWED_ACCESS });
+    expect(status.primary).toBeNull();
     expect(status.secondary).toBeNull();
   });
 
-  test("says a repository added on the branch can be synced now or by the next sync", () => {
+  test("says a repository added on the branch is imported by the next sync", () => {
     // WHEN
     const status = getCommitLogStatus(behind, context({ isStaging: true }));
 
     // THEN
     expect(toText(status.detail)).toBe(
-      "This repository was added on this branch. Sync now to import them, or wait for the next sync, usually within a minute."
+      "This repository was added on this branch. The next sync imports them, usually within a minute."
     );
   });
 
@@ -1007,9 +1004,7 @@ describe("getCommitLogStatus", () => {
 
     // THEN
     expect(toText(status.headline)).toBe("1 commit pending import");
-    expect(toText(status.detail)).toBe(
-      "Sync now to import it, or wait for the next sync, usually within a minute."
-    );
+    expect(toText(status.detail)).toBe("The next sync imports it, usually within a minute.");
   });
 
   test("says the branch is up to date with the commit it uses", () => {
@@ -1020,8 +1015,7 @@ describe("getCommitLogStatus", () => {
     expect(toText(status.headline)).toBe("Up to date with main");
     expect(toText(status.detail)).toBe("This branch uses the latest commit of main, aaaaaaa.");
     expect(status.tone).toBe("success");
-    expect(status.primary).toBeNull();
-    expect(status.secondary).toEqual({ kind: "sync", access: ALLOWED_ACCESS });
+    expect(status.secondary).toBeNull();
   });
 
   test("offers Check remote now on an up-to-date read-only repository", () => {
@@ -1111,16 +1105,14 @@ describe("getCommitLogStatus", () => {
     expect(status.secondary).toBeNull();
   });
 
-  test("offers Sync now to import the new head after a rewrite on a read-write repository", () => {
+  test("says the next sync imports the new head after a rewrite on a read-write repository", () => {
     // WHEN
     const status = getCommitLogStatus(rewritten, context());
 
     // THEN
     expect(toText(status.headline)).toBe("History of main was rewritten");
-    expect(toText(status.detail)).toContain(
-      "Sync now to import the new head, or wait for the next sync"
-    );
-    expect(status.primary).toEqual({ kind: "sync", access: ALLOWED_ACCESS });
+    expect(toText(status.detail)).toContain("The next sync imports the new head");
+    expect(status.primary).toBeNull();
   });
 
   test("asks to import the new head after a rewrite on a read-only repository, without a sync", () => {
@@ -1135,16 +1127,16 @@ describe("getCommitLogStatus", () => {
     expect(status.secondary).toEqual({ kind: "check", access: ALLOWED_ACCESS });
   });
 
-  test("offers Sync now to import the new head when the commit in use left the remote of a read-write repository", () => {
+  test("says the next sync imports the new head when the commit in use left the remote of a read-write repository", () => {
     // WHEN
     const status = getCommitLogStatus(orphaned, context());
 
     // THEN
     expect(toText(status.headline)).toBe("Commit in use not found on the remote");
     expect(toText(status.detail)).toBe(
-      "The commit this branch uses, aaaaaaa, is no longer on the remote. Sync now to import the new head of main, or wait for the next sync, usually within a minute."
+      "The commit this branch uses, aaaaaaa, is no longer on the remote. The next sync imports the new head of main, usually within a minute."
     );
-    expect(status.primary).toEqual({ kind: "sync", access: ALLOWED_ACCESS });
+    expect(status.primary).toBeNull();
   });
 
   test("asks to import the new head when the commit in use left the remote of a read-only repository", () => {
@@ -1199,7 +1191,7 @@ describe("getCommitLogStatus", () => {
       "The branch or tag was deleted or renamed in Git, so the latest commit cannot be imported. The repository keeps using aaaaaaa. Restore the branch in Git, or change the default branch of the repository."
     );
     expect(status.primary).toBeNull();
-    expect(status.secondary).toEqual({ kind: "sync", access: ALLOWED_ACCESS });
+    expect(status.secondary).toBeNull();
   });
 
   test("asks to push the branch when the remote has no branch of its name", () => {
@@ -1212,20 +1204,6 @@ describe("getCommitLogStatus", () => {
     // THEN
     expect(toText(status.headline)).toBe("No branch feature-1 on the remote");
     expect(status.primary).toBeNull();
-    expect(status.secondary).toEqual({ kind: "sync", access: ALLOWED_ACCESS });
-  });
-
-  test("replaces the state with the running sync", () => {
-    // WHEN
-    const status = getCommitLogStatus(behind, context({ running: "sync" }));
-
-    // THEN
-    expect(toText(status.headline)).toBe("Sync running");
-    expect(toText(status.detail)).toBe(
-      "New commits are being fetched from the remote and imported. The commit log updates when the sync ends."
-    );
-    expect(status.primary).toBeNull();
-    expect(status.secondary).toBeNull();
   });
 
   test("replaces the state with the running rebase onto the default branch", () => {
@@ -1272,21 +1250,6 @@ describe("getCommitLogStatus", () => {
     // THEN
     expect(statuses.map((status) => status.canRefresh)).toEqual([false, false, false, false]);
   });
-});
-
-describe("getSyncAction", () => {
-  const repositoryAccess: ActionAccess = { status: "allowed" };
-
-  test.each([
-    { isReadOnly: false, rebaseOnly: false, expected: { kind: "sync", access: repositoryAccess } },
-    { isReadOnly: false, rebaseOnly: true, expected: null },
-    { isReadOnly: true, rebaseOnly: false, expected: null },
-  ])(
-    "returns $expected for isReadOnly=$isReadOnly and rebaseOnly=$rebaseOnly",
-    ({ isReadOnly, rebaseOnly, expected }) => {
-      expect(getSyncAction({ isReadOnly, rebaseOnly, repositoryAccess })).toEqual(expected);
-    }
-  );
 });
 
 describe("getCheckAction", () => {

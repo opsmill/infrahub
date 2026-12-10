@@ -1,11 +1,5 @@
 import { Button, Tooltip } from "@infrahub/ui";
-import {
-  ArrowDownToLineIcon,
-  GitBranchIcon,
-  type LucideIcon,
-  RadarIcon,
-  RefreshCwIcon,
-} from "lucide-react";
+import { ArrowDownToLineIcon, GitBranchIcon, type LucideIcon, RadarIcon } from "lucide-react";
 import React from "react";
 
 import { RefreshButton } from "@/shared/components/buttons/refresh-button";
@@ -29,14 +23,12 @@ const ACTION_LABEL: Record<CommitLogActionKind, string> = {
   import: "Import latest commit",
   rebase: "Rebase branch",
   check: "Check remote now",
-  sync: "Sync now",
 };
 
 const ACTION_ICON: Record<CommitLogActionKind, LucideIcon> = {
   import: ArrowDownToLineIcon,
   rebase: GitBranchIcon,
   check: RadarIcon,
-  sync: RefreshCwIcon,
 };
 
 export interface RepositoryCommitsStatusActionsProps {
@@ -69,8 +61,6 @@ export function RepositoryCommitsStatusActions({
         return setIsConfirmingRebase(true);
       case "check":
         return actions.checkRemote();
-      case "sync":
-        return actions.syncRepository();
     }
   };
 

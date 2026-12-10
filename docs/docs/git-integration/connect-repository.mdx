@@ -408,6 +408,7 @@ The repository sync status indicator in the header tells you whether anything is
    - From the repository detail view, click the **Actions** menu
    - Select **Check connectivity** to verify authentication and connection
    - Select **Reimport current commit** to force reimport without changing the reference
+   - For a read-write repository, select **Sync now** to fetch and import new commits without waiting for the next synchronization
    - For read-only repositories, select **Import latest commit** to fetch and import the latest commit from the remote for the tracked ref
 
 4. **Check that a task worker answers.** When you select **Check connectivity**, open the **Commits** tab, or add a repository, Infrahub waits for a task worker to answer for up to the number of seconds set by [`INFRAHUB_BROKER_RPC_TIMEOUT`](../reference/configuration.mdx#broker). When no task worker answers in that time, the request fails with the error code `WORKER_TIMEOUT`. Check that the task workers are running, then try again.
@@ -422,7 +423,7 @@ The repository sync status indicator in the header tells you whether anything is
 
    If you reimport while the ref is still missing from the remote, the status stays **Tracked Ref Missing**. For when Infrahub sets this status and what it blocks, see [when the tracked ref of a read-only repository is deleted](./overview.mdx#when-the-tracked-ref-of-a-read-only-repository-is-deleted).
 
-8. **Fix an `.infrahub.yml` entry that fails the import.** When the task log names an entry of `.infrahub.yml`, fix that entry in the repository and push the commit. Infrahub imports the new commit of a read-write repository at the next synchronization, or right away when you select **Sync now** on the repository's **Commits** tab. For a read-only repository, run **Import latest commit**. The [entries that fail the import](./overview.mdx#entries-in-infrahubyml-that-fail-the-import) are listed on the Git integration overview.
+8. **Fix an `.infrahub.yml` entry that fails the import.** When the task log names an entry of `.infrahub.yml`, fix that entry in the repository and push the commit. Infrahub imports the new commit of a read-write repository at the next synchronization, or when you select **Sync now** in the repository's **Actions** menu, which starts the synchronization at once. For a read-only repository, run **Import latest commit**. The [entries that fail the import](./overview.mdx#entries-in-infrahubyml-that-fail-the-import) are listed on the Git integration overview.
 
 :::success Validation
 A healthy repository connection should show `Online` for operational status and `In sync` for sync status once all operations complete.
