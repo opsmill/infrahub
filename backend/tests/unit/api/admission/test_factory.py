@@ -1,60 +1,56 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from infrahub import config
+from infrahub.api.admission.constants import RejectionReason
 from infrahub.api.admission.controller import Admitted
 from infrahub.api.admission.factory import build_admission_controller
 from infrahub.api.admission.priority import Priority
-from infrahub.database import load_signal_registry
-from infrahub.database.load_signal import ReferenceQueryLoadTracker
 from infrahub.workflows.constants import WorkflowPriority
 
-# At its top tier stress sheds 80% of the requests of a class, at random, so in this many admissions a class that
-# stress gates is both admitted and shed, except with a probability below 1e-9.
+if TYPE_CHECKING:
+    from infrahub.database.load_signal import ReferenceQueryLoadTracker
+
+# At the ratio of the tracker below, stress sheds 80% of the requests of a class at random, so a class it gates sheds
+# none of this many requests with a probability of 0.2**100.
 _ADMISSIONS = 100
+
+pytestmark = pytest.mark.usefixtures("severely_stressed_tracker")
 
 
 @pytest.fixture
-def severely_stressed_tracker(monkeypatch: pytest.MonkeyPatch) -> ReferenceQueryLoadTracker:
-    # A clock that never advances keeps every sample inside the window.
-    tracker = ReferenceQueryLoadTracker(observers=[], clock=lambda: 0.0)
+def severely_stressed_tracker(stress_tracker: ReferenceQueryLoadTracker) -> None:
     # A 1 ms floor and a 1 s median give a ratio of 1000, at least 10x the default trigger of every class.
-    tracker.record(0.001)
+    stress_tracker.record(0.001)
     for _ in range(10):
-        tracker.record(1.0)
-    monkeypatch.setattr(load_signal_registry, "_reference_query_load_tracker", tracker)
-    return tracker
+        stress_tracker.record(1.0)
 
 
-async def _outcomes(*, writer_read_priorities: list[WorkflowPriority], priority: Priority) -> set[str]:
+async def _rejection_reasons(*, priority: Priority) -> set[RejectionReason]:
     settings = config.SETTINGS.active_settings
     settings = settings.model_copy(
-        update={"database": settings.database.model_copy(update={"writer_read_priorities": writer_read_priorities})}
+        update={"database": settings.database.model_copy(update={"writer_read_priorities": [WorkflowPriority.HIGH]})}
     )
     controller = build_admission_controller(
         settings=settings, admission_observers=[], slot_pool_observers=[], retry_policy_observers=[]
     )
 
-    outcomes: set[str] = set()
+    reasons: set[RejectionReason] = set()
     for _ in range(_ADMISSIONS):
         decision = await controller.admit(priority=priority)
         if isinstance(decision, Admitted):
             controller.release(acquisition=decision.acquisition)
-            outcomes.add("admitted")
         else:
-            outcomes.add(decision.reason.value)
-    return outcomes
+            reasons.add(decision.reason)
+    return reasons
 
 
-@pytest.mark.usefixtures("severely_stressed_tracker")
 async def test_writer_read_priority_is_not_shed_for_stress() -> None:
-    assert await _outcomes(writer_read_priorities=[WorkflowPriority.HIGH], priority=Priority.HIGH) == {"admitted"}
+    assert await _rejection_reasons(priority=Priority.HIGH) == set()
 
 
-@pytest.mark.usefixtures("severely_stressed_tracker")
 async def test_priority_not_listed_is_shed_for_stress() -> None:
-    assert await _outcomes(writer_read_priorities=[WorkflowPriority.HIGH], priority=Priority.MEDIUM) == {
-        "admitted",
-        "stress",
-    }
+    assert await _rejection_reasons(priority=Priority.MEDIUM) == {RejectionReason.STRESS}

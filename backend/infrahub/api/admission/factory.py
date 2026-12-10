@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING
 
 from infrahub.database.load_signal_registry import get_reference_query_load_tracker
-from infrahub.workflows.constants import WorkflowPriority
 
 from . import metrics
 from .capacity import derive_max_concurrency
@@ -65,7 +64,7 @@ def build_admission_controller(
     }
     # The reads of these priorities run on the cluster leader, so the stress of the readers must not shed them.
     stress_exempt_priorities = frozenset(
-        _admission_priority(priority) for priority in settings.database.writer_read_priorities
+        priority for priority in Priority if priority.workflow_priority in settings.database.writer_read_priorities
     )
     # HIGH gets a larger effective target so it sheds last; MEDIUM and LOW share the base target.
     codel = {
@@ -103,15 +102,3 @@ def build_admission_controller(
         retry_policy=retry_policy,
         observers=admission_observers,
     )
-
-
-def _admission_priority(priority: WorkflowPriority) -> Priority:
-    match priority:
-        case WorkflowPriority.HIGH:
-            return Priority.HIGH
-        case WorkflowPriority.MEDIUM:
-            return Priority.MEDIUM
-        case WorkflowPriority.LOW:
-            return Priority.LOW
-        case _:
-            assert_never(priority)

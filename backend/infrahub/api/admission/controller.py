@@ -173,8 +173,8 @@ class AdmissionController:
         # a saturated pool or consuming waiter capacity. CoDel keys off the measured sojourn, so it
         # can only run once a slot is held — a request shed here never reaches it.
         if (
-            priority not in self._stress_exempt_priorities
-            and tier >= 1
+            tier >= 1
+            and priority not in self._stress_exempt_priorities
             and self._rng() < stress_shed_fraction(tier=tier)
         ):
             self._observe_rejected(priority=priority, reason=RejectionReason.STRESS)
