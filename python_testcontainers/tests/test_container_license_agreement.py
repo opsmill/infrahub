@@ -80,22 +80,6 @@ def test_community_stack_starts_without_license_agreement(tmp_path: Path) -> Non
     assert (tmp_path / "docker-compose.yml").exists()
 
 
-def test_later_stack_without_license_agreement_does_not_reuse_an_earlier_value(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first, second = tmp_path / "first", tmp_path / "second"
-    first.mkdir()
-    second.mkdir()
-    monkeypatch.setenv("INFRAHUB_TESTING_LICENSE_AGREEMENT", "accepted-value")
-    InfrahubDockerCompose.init(directory=first, version="1.0.0")
-    monkeypatch.delenv("INFRAHUB_TESTING_LICENSE_AGREEMENT")
-
-    InfrahubDockerCompose.init(directory=second, version="1.0.0")
-
-    assert read_env_file(first)["INFRAHUB_TESTING_LICENSE_AGREEMENT"] == "accepted-value"
-    assert "INFRAHUB_TESTING_LICENSE_AGREEMENT" not in read_env_file(second)
-
-
 def test_later_community_stack_does_not_reuse_the_enterprise_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

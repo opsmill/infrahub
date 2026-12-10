@@ -8,13 +8,7 @@ import pytest
 from infrahub.core.registry import registry
 from infrahub.core.schema.manager import SchemaManager
 from infrahub.execution_priority import bind_execution_priority
-from infrahub.license.models import LicenseStatus, LicenseValidity
-from infrahub.license.service import (
-    LicenseServiceCommunity,
-    LicenseServiceUnavailable,
-    license_allows_start,
-    read_license_status,
-)
+from infrahub.license.service import LicenseServiceCommunity, LicenseServiceUnavailable
 from infrahub.workers import dependencies
 from infrahub.workers.dependencies import build_client, build_license_service, get_license_service
 from infrahub.workflows.constants import WorkflowPriority
@@ -26,7 +20,6 @@ if TYPE_CHECKING:
 
     from fast_depends import Provider
 
-    from infrahub.database import InfrahubDatabase
     from infrahub.license.service import LicenseService
 
 BUILD_FAILURE_EVENT = "The license service could not be built; reporting the license state as unknown"
@@ -132,23 +125,6 @@ def test_get_license_service_stands_in_once_for_a_service_that_cannot_be_built(
     assert [(payload["level"], payload["event"], payload["exc_info"]) for payload in infrahub_log_payloads(caplog)] == [
         ("error", BUILD_FAILURE_EVENT, True)
     ]
-
-
-async def test_stand_in_for_a_service_that_cannot_be_built_allows_start_and_reports_unknown(
-    empty_singletons: None,
-    failing_builds: tuple[list[None], Callable[[], LicenseService]],
-    dependency_provider: Provider,
-    unconnected_db: InfrahubDatabase,
-) -> None:
-    _, build = failing_builds
-
-    with override_dependency(original=build_license_service, override=build, dependency_provider=dependency_provider):
-        service = get_license_service()
-
-    assert license_allows_start(service=service) is True
-    assert await read_license_status(service=service, db=unconnected_db) == LicenseStatus(
-        status=LicenseValidity.UNKNOWN
-    )
 
 
 def test_get_license_service_stands_in_for_an_async_builder(

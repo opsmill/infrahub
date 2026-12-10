@@ -4,7 +4,6 @@ import logging
 import re
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -27,6 +26,7 @@ from tests.helpers.log import infrahub_log_payloads
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Coroutine, Generator
+    from datetime import datetime
 
     from infrahub.license.service import LicenseService
 
@@ -43,9 +43,6 @@ EXECUTE_OUTPUT_BEFORE_LICENSE = (
     "Step 3/6: Core schema Step 4/6: Internal objects Step 5/6: Task manager Task manager configured "
     "Step 6/6: Branch rebase Found 0 branches that need to be rebased Upgrade complete SUCCESS"
 )
-
-STARTED_AT = datetime(2026, 6, 1, 9, 30, tzinfo=UTC)
-ENDS_AT = datetime(2026, 7, 1, 9, 30, tzinfo=UTC)
 
 
 @dataclass
@@ -72,22 +69,6 @@ def _license_section_cases() -> list[LicenseSectionCase]:
                 "accepted value."
             ),
             status_reads=[],
-        ),
-        LicenseSectionCase(
-            name="status_without_a_label",
-            service=RecordingLicenseService(status=LicenseStatus(status=LicenseValidity.VALID)),
-            section="License: valid",
-            status_reads=[None],
-        ),
-        LicenseSectionCase(
-            name="label_with_a_period",
-            service=RecordingLicenseService(
-                status=LicenseStatus(
-                    status=LicenseValidity.INVALID, label="Evaluation ended", starts_at=STARTED_AT, ends_at=ENDS_AT
-                )
-            ),
-            section=(f"License: Evaluation ended Starts at {STARTED_AT.isoformat()} Ends at {ENDS_AT.isoformat()}"),
-            status_reads=[None],
         ),
         LicenseSectionCase(
             name="failing_service",

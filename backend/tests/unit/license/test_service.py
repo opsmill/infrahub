@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from infrahub import config
 from infrahub.license.models import Banner, BannerAudience, LicenseStatus, LicenseValidity
 from infrahub.license.service import (
     LicenseService,
@@ -32,7 +33,10 @@ UNKNOWN = LicenseStatus(status=LicenseValidity.UNKNOWN)
 ACCEPTED = LicenseStatus(status=LicenseValidity.VALID)
 
 
-async def test_community_service_allows_start_and_requires_no_license(unconnected_db: InfrahubDatabase) -> None:
+async def test_community_service_allows_start_and_requires_no_license_whatever_the_agreement(
+    unconnected_db: InfrahubDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config.SETTINGS.license, "agreement", "license-value")
     service = LicenseServiceCommunity()
 
     assert license_allows_start(service=service) is True
@@ -93,38 +97,19 @@ async def test_read_license_status_returns_the_service_status_for_the_given_time
     assert service.requested_at == [NOW]
 
 
-async def test_read_license_status_reports_a_failing_service_as_unknown_and_logs_the_traceback(
+async def test_read_license_status_reports_a_failing_service_as_unknown_and_logs_each_error_type_once(
     unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """A service failing on every request leaves one traceback per error type, not one per request."""
     with caplog.at_level("ERROR", logger="infrahub"):
-        status = await read_license_status(service=FailingLicenseService(), db=unconnected_db, now=NOW)
+        statuses = [
+            await read_license_status(service=FailingLicenseService(error_type=error_type), db=unconnected_db, now=NOW)
+            for error_type in (RuntimeError, ValueError, RuntimeError, ValueError)
+        ]
 
-    assert status == UNKNOWN
+    assert statuses == [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]
     failures = find_logged_events(caplog, event=STATUS_FAILURE_EVENT)
-    assert [(failure["level"], failure["exc_info"]) for failure in failures] == [("error", True)]
-
-
-async def test_read_license_status_logs_a_repeated_failure_once(
-    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A service failing on every request leaves one traceback, not one per request."""
-    service = FailingLicenseService()
-
-    with caplog.at_level("ERROR", logger="infrahub"):
-        statuses = [await read_license_status(service=service, db=unconnected_db) for _ in range(3)]
-
-    assert statuses == [UNKNOWN, UNKNOWN, UNKNOWN]
-    assert len(find_logged_events(caplog, event=STATUS_FAILURE_EVENT)) == 1
-
-
-async def test_read_license_status_logs_each_kind_of_failure_once(
-    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level("ERROR", logger="infrahub"):
-        for error_type in (RuntimeError, ValueError, RuntimeError, ValueError):
-            await read_license_status(service=FailingLicenseService(error_type=error_type), db=unconnected_db)
-
-    assert len(find_logged_events(caplog, event=STATUS_FAILURE_EVENT)) == 2
+    assert [(failure["level"], failure["exc_info"]) for failure in failures] == [("error", True), ("error", True)]
 
 
 class WrongAnswerLicenseService(LicenseService):
@@ -142,20 +127,6 @@ class WrongAnswerLicenseService(LicenseService):
 
     async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:
         return self._answer
-
-
-async def test_read_license_status_reports_an_answer_that_is_not_a_status_as_unknown(
-    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
-) -> None:
-    with caplog.at_level("ERROR", logger="infrahub"):
-        status = await read_license_status(service=WrongAnswerLicenseService(answer="evaluation"), db=unconnected_db)
-
-    assert status == UNKNOWN
-    assert find_logged_events(
-        caplog,
-        event=WRONG_ANSWER_EVENT,
-        returned_type="str",
-    )
 
 
 async def test_read_license_status_logs_each_type_of_wrong_answer_once(

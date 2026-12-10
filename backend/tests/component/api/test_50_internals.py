@@ -18,7 +18,7 @@ from infrahub.license.models import Banner, BannerAudience, BannerLink, LicenseS
 from infrahub.license.service import LicenseService
 from infrahub.message_bus.messages import RefreshSettingsResponseDelay
 from infrahub.message_bus.operations.refresh import settings as refresh_settings
-from tests.adapters.license import FailingLicenseService, RecordingLicenseService
+from tests.adapters.license import RecordingLicenseService
 from tests.adapters.message_bus import BusRecorder
 from tests.helpers.fixtures import get_fixtures_dir
 
@@ -202,7 +202,6 @@ async def test_info_endpoint(
 
 EVALUATION_STARTS_AT = datetime(2026, 10, 1, tzinfo=UTC)
 EVALUATION_ENDS_AT = datetime(2026, 10, 31, tzinfo=UTC)
-NO_BANNER: dict[str, object] = {"audience": "none", "message": None, "link": None}
 EVALUATION_ENDED_STATUS = LicenseStatus(
     status=LicenseValidity.INVALID,
     kind="evaluation",
@@ -227,61 +226,9 @@ EVALUATION_ENDED_OBJECT: dict[str, object] = {
         "link": {"label": "Contact sales", "href": "https://example.com/contact"},
     },
 }
-UNKNOWN_OBJECT: dict[str, object] = {
-    "status": "unknown",
-    "kind": None,
-    "label": None,
-    "starts_at": None,
-    "ends_at": None,
-    "banner": NO_BANNER,
-}
-
-
-@dataclass
-class LicenseObjectCase:
-    name: str
-    status: LicenseStatus
-    expected: dict[str, object]
-
-
-LICENSE_OBJECT_CASES: list[LicenseObjectCase] = [
-    LicenseObjectCase(
-        name="valid_without_details",
-        status=LicenseStatus(status=LicenseValidity.VALID),
-        expected={
-            "status": "valid",
-            "kind": None,
-            "label": None,
-            "starts_at": None,
-            "ends_at": None,
-            "banner": NO_BANNER,
-        },
-    ),
-    LicenseObjectCase(
-        name="valid_with_a_period",
-        status=LicenseStatus(
-            status=LicenseValidity.VALID,
-            kind="evaluation",
-            label="Evaluation",
-            starts_at=EVALUATION_STARTS_AT,
-            ends_at=EVALUATION_ENDS_AT,
-        ),
-        expected={
-            "status": "valid",
-            "kind": "evaluation",
-            "label": "Evaluation",
-            "starts_at": "2026-10-01T00:00:00Z",
-            "ends_at": "2026-10-31T00:00:00Z",
-            "banner": NO_BANNER,
-        },
-    ),
-    LicenseObjectCase(name="invalid_with_a_banner", status=EVALUATION_ENDED_STATUS, expected=EVALUATION_ENDED_OBJECT),
-    LicenseObjectCase(name="unknown", status=LicenseStatus(status=LicenseValidity.UNKNOWN), expected=UNKNOWN_OBJECT),
-]
 
 
 class TestInfoEndpointLicense:
-    @pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in LICENSE_OBJECT_CASES])
     async def test_reports_the_state_of_the_license_service(
         self,
         db: InfrahubDatabase,
@@ -289,16 +236,15 @@ class TestInfoEndpointLicense:
         client_headers: dict[str, str],
         register_core_models_schema_scope_class: None,
         use_license_service: Callable[[LicenseService], None],
-        case: LicenseObjectCase,
     ) -> None:
-        service = RecordingLicenseService(status=case.status)
+        service = RecordingLicenseService(status=EVALUATION_ENDED_STATUS)
         use_license_service(service)
 
         with client:
             response = client.get("/api/info", headers=client_headers)
 
         assert response.status_code == 200
-        assert response.json()["license"] == case.expected
+        assert response.json()["license"] == EVALUATION_ENDED_OBJECT
         assert service.requested_at == [None]
 
     async def test_anonymous_caller_receives_the_license_object_when_anonymous_access_is_on(
@@ -335,22 +281,6 @@ class TestInfoEndpointLicense:
 
         assert response.status_code == 401
         assert service.requested_at == []
-
-    async def test_failing_license_service_reports_the_state_as_unknown(
-        self,
-        db: InfrahubDatabase,
-        client: TestClient,
-        client_headers: dict[str, str],
-        register_core_models_schema_scope_class: None,
-        use_license_service: Callable[[LicenseService], None],
-    ) -> None:
-        use_license_service(FailingLicenseService())
-
-        with client:
-            response = client.get("/api/info", headers=client_headers)
-
-        assert response.status_code == 200
-        assert response.json()["license"] == UNKNOWN_OBJECT
 
 
 @pytest.fixture

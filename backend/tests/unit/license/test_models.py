@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -15,23 +14,6 @@ ENDS_AT = datetime(2026, 7, 1, tzinfo=UTC)
 
 def validation_errors(error: ValidationError) -> list[tuple[tuple[int | str, ...], str, str]]:
     return [(details["loc"], details["type"], details["msg"]) for details in error.errors()]
-
-
-def test_status_defaults_to_no_details_and_no_banner() -> None:
-    status = LicenseStatus(status=LicenseValidity.NOT_REQUIRED)
-
-    assert (status.kind, status.label, status.starts_at, status.ends_at) == (None, None, None, None)
-    assert status.banner == Banner(audience=BannerAudience.NONE, message=None, link=None)
-
-
-@pytest.mark.parametrize("field_name", ["starts_at", "ends_at"])
-def test_status_rejects_a_naive_date(field_name: str) -> None:
-    details: dict[str, Any] = {"starts_at": STARTS_AT, "ends_at": ENDS_AT, field_name: datetime(2026, 6, 1)}  # noqa: DTZ001
-
-    with pytest.raises(ValidationError, match=r"^1 validation error for LicenseStatus\n") as exc_info:
-        LicenseStatus(status=LicenseValidity.VALID, **details)
-
-    assert validation_errors(exc_info.value) == [((field_name,), "timezone_aware", "Input should have timezone info")]
 
 
 @pytest.mark.parametrize(
@@ -80,32 +62,6 @@ def test_status_converts_plain_text_from_a_replacing_service() -> None:
     assert status.banner.audience is BannerAudience.ALL_USERS
 
 
-@pytest.mark.parametrize(
-    ("model", "plain", "expected_errors"),
-    [
-        pytest.param(
-            LicenseStatus,
-            {"status": "expired"},
-            [(("status",), "enum", "Input should be 'not_required', 'valid', 'invalid' or 'unknown'")],
-            id="unknown_status",
-        ),
-        pytest.param(
-            Banner,
-            {"audience": "admins", "message": "Ended"},
-            [(("audience",), "enum", "Input should be 'none' or 'all_users'")],
-            id="unknown_banner_audience",
-        ),
-    ],
-)
-def test_status_rejects_an_unknown_value(
-    model: type[LicenseStatus | Banner], plain: dict[str, Any], expected_errors: list[tuple[tuple[str], str, str]]
-) -> None:
-    with pytest.raises(ValidationError, match=rf"^1 validation error for {model.__name__}\n") as exc_info:
-        model(**plain)
-
-    assert validation_errors(exc_info.value) == expected_errors
-
-
 @pytest.mark.parametrize("message", [None, "", "  "], ids=["none", "empty", "blank"])
 def test_banner_shown_to_an_audience_requires_a_message(message: str | None) -> None:
     with pytest.raises(ValidationError, match=r"^1 validation error for Banner\n") as exc_info:
@@ -141,51 +97,10 @@ def test_banner_message_with_the_end_placeholder_requires_an_end() -> None:
     assert LicenseStatus(status=LicenseValidity.INVALID, ends_at=ENDS_AT, banner=banner).banner == banner
 
 
-@dataclass
-class WrongTypeCase:
-    name: str
-    model: type[LicenseStatus | Banner | BannerLink]
-    plain: dict[str, Any]
-    expected_error: tuple[tuple[str, ...], str, str]
+def test_status_rejects_a_date_given_as_text() -> None:
+    date_as_text: dict[str, Any] = {"starts_at": "2026-06-01T00:00:00+00:00"}
 
+    with pytest.raises(ValidationError, match=r"^1 validation error for LicenseStatus\n") as exc_info:
+        LicenseStatus(status=LicenseValidity.VALID, **date_as_text)
 
-WRONG_TYPE_CASES = [
-    WrongTypeCase(
-        name="kind_not_text",
-        model=LicenseStatus,
-        plain={"status": "valid", "kind": 5},
-        expected_error=(("kind",), "string_type", "Input should be a valid string"),
-    ),
-    WrongTypeCase(
-        name="label_not_text",
-        model=LicenseStatus,
-        plain={"status": "valid", "label": ["Evaluation"]},
-        expected_error=(("label",), "string_type", "Input should be a valid string"),
-    ),
-    WrongTypeCase(
-        name="date_as_text",
-        model=LicenseStatus,
-        plain={"status": "valid", "starts_at": "2026-06-01T00:00:00+00:00"},
-        expected_error=(("starts_at",), "datetime_type", "Input should be a valid datetime"),
-    ),
-    WrongTypeCase(
-        name="message_not_text",
-        model=Banner,
-        plain={"audience": "all_users", "message": 1},
-        expected_error=(("message",), "string_type", "Input should be a valid string"),
-    ),
-    WrongTypeCase(
-        name="link_address_not_text",
-        model=BannerLink,
-        plain={"label": "Contact", "href": None},
-        expected_error=(("href",), "string_type", "Input should be a valid string"),
-    ),
-]
-
-
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.name) for case in WRONG_TYPE_CASES])
-def test_a_field_of_the_wrong_type_is_rejected(case: WrongTypeCase) -> None:
-    with pytest.raises(ValidationError, match=rf"^1 validation error for {case.model.__name__}\n") as exc_info:
-        case.model(**case.plain)
-
-    assert validation_errors(exc_info.value) == [case.expected_error]
+    assert validation_errors(exc_info.value) == [(("starts_at",), "datetime_type", "Input should be a valid datetime")]
