@@ -237,7 +237,8 @@ page.get_by_test_id("object-items").get_by_role("link", name="my-tenant")
 
 Use `exact=True` when name matching could be ambiguous: `name=` and `get_by_label` match a
 case-insensitive substring, and the app header's indicators have labels such as "Checking Git
-repository sync status" while they load or fail. An exact label includes a required field's ` *`:
+repository sync status" while they load or fail. An exact label keeps a required field's asterisk
+(`"Name *"`):
 
 ```python
 page.get_by_role("link", name="Cisco IOS", exact=True)
