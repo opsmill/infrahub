@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from infrahub.core import registry
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, BranchSupportType
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.utils import InfrahubStringEnum
 
 if TYPE_CHECKING:
@@ -248,13 +249,13 @@ async def _check_orphaned_active_edges(db: InfrahubDatabase, kinds: list[str] | 
 // Group on the uuid rather than the vertex: a kind update copies the node vertex and both copies point at
 // the same field, so an edge left open on either of them means the field is still in use on that branch.
 // ----------------
-MATCH (n:%(node_labels)s)-[r:HAS_ATTRIBUTE|IS_RELATED|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]-(field:Attribute|Relationship|LineageSet)
+MATCH (n:%(node_labels)s)-[r:HAS_ATTRIBUTE|IS_RELATED|%(lineage_set_edges)s]-(field:Attribute|Relationship|LineageSet)
 WHERE r.status = "deleted" OR r.to IS NOT NULL
 WITH DISTINCT n.uuid AS node_id, field, r.branch AS branch
 // ----------------
 // Then every edge the branch holds between that uuid and the field, deciding whether it deleted it
 // ----------------
-MATCH (node_copy:Node {uuid: node_id})-[r:HAS_ATTRIBUTE|IS_RELATED|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]-(field)
+MATCH (node_copy:Node {uuid: node_id})-[r:HAS_ATTRIBUTE|IS_RELATED|%(lineage_set_edges)s]-(field)
 WHERE r.branch = branch
 WITH node_id, field, branch,
     count(CASE WHEN r.status = "active" AND r.to IS NULL THEN 1 END) AS open_edges,
@@ -266,7 +267,7 @@ WHERE open_edges = 0 AND delete_time IS NOT NULL
 // The delete writes the field's edges at the same instant, so only what is still open, or what carries a
 // later time, is a violation
 // ----------------
-MATCH (field)-[child:HAS_VALUE|IS_PROTECTED|HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE|IS_RELATED]-(peer)
+MATCH (field)-[child:HAS_VALUE|IS_PROTECTED|%(holder_list_edges)s|IS_RELATED]-(peer)
 WHERE coalesce(peer.uuid, "") <> node_id
 // ----------------
 // A branch that forked after the delete inherits it, so writing the field there is an update to something
@@ -294,7 +295,11 @@ RETURN DISTINCT
     child.branch AS edge_on,
     labels(field)[0] AS field_type,
     type(child) AS child_type
-    """ % {"node_labels": _node_labels(kinds)}
+    """ % {
+        "node_labels": _node_labels(kinds),
+        "holder_list_edges": HOLDER_LIST_EDGES,
+        "lineage_set_edges": LINEAGE_SET_EDGES,
+    }
     records = await db.execute_query(query=query, params={"default_branch": registry.default_branch})
     violations = []
     for record in records:
@@ -608,12 +613,12 @@ async def _check_duplicate_lineage_sets(db: InfrahubDatabase, kinds: list[str] |
     A read gives the owners of all sets with the same key, so two sets give owners that no write stored.
     """
     query = """
-MATCH (n:%(node_labels)s)-[e:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
+MATCH (n:%(node_labels)s)-[e:%(lineage_set_edges)s]->(s:LineageSet)
 WITH n.uuid AS node_id, type(e) AS edge_type, s.attribute AS attribute, s.identifier AS identifier,
     s.direction AS direction, count(DISTINCT s) AS num_sets
 WHERE num_sets > 1
 RETURN node_id, edge_type, attribute, identifier, direction, num_sets
-    """ % {"node_labels": _node_labels(kinds)}
+    """ % {"node_labels": _node_labels(kinds), "lineage_set_edges": LINEAGE_SET_EDGES}
     records = await db.execute_query(query=query)
     violations = []
     for record in records:

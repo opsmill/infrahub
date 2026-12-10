@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import InfrahubKind
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.ownership.constants import LINEAGE_SET_EDGES
 from infrahub.core.ownership.models import HolderKey, HolderList, HolderVertex
 from infrahub.core.query import Query, QueryType
 from infrahub.core.timestamp import Timestamp
@@ -125,7 +126,7 @@ CALL () {%(patterns)s
 }
 // A kind migration links the vertices of one UUID to the same holder, so only the latest link on the branch counts
 CALL (n, holder) {
-    OPTIONAL MATCH (linked:Node)-[link:HAS_ATTRIBUTE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(holder)
+    OPTIONAL MATCH (linked:Node)-[link:HAS_ATTRIBUTE|%(lineage_set_edges)s]->(holder)
     WHERE linked.uuid = n.uuid AND %(link_filter)s
     RETURN linked
     ORDER BY link.branch_level DESC, link.from DESC, link.status ASC
@@ -152,6 +153,7 @@ RETURN n.uuid AS node_uuid, n.kind AS node_kind, elementId(n) AS node_db_id, hol
         """ % {
             "patterns": "\n    UNION ALL".join(patterns),
             "link_filter": link_filter,
+            "lineage_set_edges": LINEAGE_SET_EDGES,
         }
         self.add_to_query(query)
         self.return_labels = [

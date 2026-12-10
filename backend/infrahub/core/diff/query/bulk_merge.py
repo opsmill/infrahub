@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME
 from infrahub.core.constants.database import DatabaseEdgeType
+from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.core.ownership.models import HolderList, HolderVertex
 from infrahub.core.query import Query, QueryType
 from infrahub.core.query.subquery import VERSIONED_VALUE_EDGE_TYPES
@@ -209,14 +210,14 @@ CALL (n, tgt_n, src) {
     // ------------------------------
     WITH DISTINCT tgt_n, src
     CALL (tgt_n, src) {
-        MATCH (tgt_n)-[own_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_SOURCE]->()
+        MATCH (tgt_n)-[own_rel:%(holder_list_edges)s|%(lineage_set_edges)s]->()
         WHERE own_rel.branch = $target_branch
         AND own_rel.status = "active"
         AND own_rel.to IS NULL
         SET own_rel.to = $at, own_rel.to_user_id = src.from_user_id
     }
     CALL (tgt_n, src) {
-        MATCH (tgt_n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(:LineageSet)-[set_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
+        MATCH (tgt_n)-[:%(lineage_set_edges)s]->(:LineageSet)-[set_rel:%(holder_list_edges)s]->()
         WHERE set_rel.branch = $target_branch
         AND set_rel.status = "active"
         AND set_rel.to IS NULL
@@ -295,7 +296,7 @@ CALL (a, src) {
         MATCH ()-[kept:HAS_ATTRIBUTE {branch: $source_branch, status: "active"}]->(a)
         WHERE kept.to IS NULL
     }
-    MATCH (a)-[own_rel:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
+    MATCH (a)-[own_rel:%(holder_list_edges)s]->()
     WHERE own_rel.branch = $target_branch
     AND own_rel.status = "active"
     AND own_rel.to IS NULL
@@ -344,7 +345,7 @@ CALL (n, a, src) {
     }
     SET a.created_at = $at, a.created_by = COALESCE(earliest_by, src.from_user_id)
 }
-        """
+        """ % {"holder_list_edges": HOLDER_LIST_EDGES, "lineage_set_edges": LINEAGE_SET_EDGES}
         self.add_to_query(query=query)
 
 
@@ -1191,10 +1192,10 @@ CALL (child, src, prop_from_user_id) {
     WITH child, src, prop_from_user_id
     WHERE src.status = "deleted" AND child:LineageSet
     AND NOT EXISTS {
-        MATCH ()-[kept:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET {branch: $source_branch, status: "active"}]->(child)
+        MATCH ()-[kept:%(lineage_set_edges)s {branch: $source_branch, status: "active"}]->(child)
         WHERE kept.to IS NULL
     }
-    MATCH (child)-[set_edge:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->()
+    MATCH (child)-[set_edge:%(holder_list_edges)s]->()
     WHERE set_edge.branch = $target_branch
     AND set_edge.status = "active"
     AND set_edge.to IS NULL
@@ -1261,5 +1262,9 @@ CALL (holder, src, child, edge_type) {
         new_e.to = NULL,
         new_e.to_user_id = NULL
 }
-        """ % {"patterns": "\n    UNION ALL".join(patterns)}
+        """ % {
+            "patterns": "\n    UNION ALL".join(patterns),
+            "holder_list_edges": HOLDER_LIST_EDGES,
+            "lineage_set_edges": LINEAGE_SET_EDGES,
+        }
         self.add_to_query(query=query)

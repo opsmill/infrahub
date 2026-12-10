@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, RelationshipStatus
+from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.core.ownership.queries import lineage_set_key_filter
 from infrahub.core.query import QueryType
 from infrahub.core.schema.generic_schema import GenericSchema
@@ -82,7 +83,7 @@ class LineageSetKeyMigrationQuery(MigrationSelectionQuery):
         branch_filter, _ = self.branch.get_query_filter_path(at=self.at)
         return """
 %(node_match)s
-MATCH (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
+MATCH (n)-[:%(lineage_set_edges)s]->(s:LineageSet)
 WHERE %(same_key)s
 WITH DISTINCT n, s
 // ------------
@@ -103,7 +104,7 @@ CALL (n) {
 WITH n, s, is_active
 WHERE $new_set_key IS NULL OR is_active
 CALL (n, s) {
-    MATCH (n)-[r:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s)
+    MATCH (n)-[r:%(lineage_set_edges)s]->(s)
     WHERE %(branch_filter)s
     RETURN r AS attached
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -117,6 +118,7 @@ WHERE attached.status = "active"
             ),
             "branch_filter": branch_filter,
             "same_key": lineage_set_key_filter(vertex="s", key="set_key"),
+            "lineage_set_edges": LINEAGE_SET_EDGES,
         }
 
     async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:  # noqa: ARG002
@@ -155,7 +157,7 @@ WHERE attached.status = "active"
         query = """
 %(selection)s
 CALL (s) {
-    MATCH (s)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
+    MATCH (s)-[r:%(holder_list_edges)s]->(peer)
     WHERE %(branch_filter)s
     WITH peer, type(r) AS edge_type, r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -171,7 +173,7 @@ CALL (n, attached, held) {
     WITH n, attached, held
     WHERE $new_set_key IS NOT NULL
     CALL (n, attached) {
-        OPTIONAL MATCH (:Node {uuid: n.uuid})-[e:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(existing:LineageSet)
+        OPTIONAL MATCH (:Node {uuid: n.uuid})-[e:%(lineage_set_edges)s]->(existing:LineageSet)
         WHERE type(e) = type(attached) AND %(same_new_key)s
         RETURN existing
         ORDER BY elementId(existing)
@@ -211,7 +213,7 @@ CALL (edge) {
     WITH edge, startNode(edge) AS holder, endNode(edge) AS peer
     WHERE edge.branch <> $branch
     OR EXISTS {
-        MATCH (holder)-[inherited:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(peer)
+        MATCH (holder)-[inherited:%(holder_list_edges)s|%(lineage_set_edges)s]->(peer)
         WHERE type(inherited) = type(edge) AND inherited.branch <> $branch
         AND inherited.status = "active" AND %(inherited_filter)s
     }
@@ -223,5 +225,7 @@ RETURN DISTINCT elementId(s) AS lineage_set
             "branch_filter": branch_filter,
             "inherited_filter": inherited_filter,
             "same_new_key": lineage_set_key_filter(vertex="existing", key="new_set_key"),
+            "holder_list_edges": HOLDER_LIST_EDGES,
+            "lineage_set_edges": LINEAGE_SET_EDGES,
         }
         self.add_to_query(query)

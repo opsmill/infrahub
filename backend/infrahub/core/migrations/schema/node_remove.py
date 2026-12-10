@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from infrahub.core.constants import GLOBAL_BRANCH_NAME, SCHEMA_UPDATE_NODE_REMOVE, RelationshipStatus
 from infrahub.core.migrations.schema.phases import MigrationPhase
+from infrahub.core.ownership.constants import HOLDER_LIST_EDGES, LINEAGE_SET_EDGES
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
 from ..query import MigrationQuery
@@ -275,7 +276,7 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
     WITH active_node
     MATCH (active_node)-[
         e:HAS_ATTRIBUTE|IS_RELATED|IS_PART_OF
-        |HAS_OWNER|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_OWNER_SOURCE|HAS_SOURCE
+        |%(holder_list_edges)s|%(lineage_set_edges)s
     ]->(peer:Attribute|Relationship|Root|Node|NoOwner|LineageSet)
     WITH DISTINCT active_node, type(e) AS edge_type, peer
     CALL (active_node, edge_type, peer) {
@@ -372,6 +373,8 @@ class NodeRemoveMigrationQueryOut(NodeRemoveMigrationBaseQuery):
             "selection": self.render_selection(),
             "stamp_active_node": stamp_active_node,
             "stamp_peer_node": stamp_peer_node,
+            "holder_list_edges": HOLDER_LIST_EDGES,
+            "lineage_set_edges": LINEAGE_SET_EDGES,
         }
         self.add_to_query(query)
 

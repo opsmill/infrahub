@@ -8,7 +8,13 @@ from infrahub.core.query import Query, QueryType
 from infrahub.core.query.subquery import ranks_latest_value
 from infrahub.core.query.vertex_metadata import stamp_vertex_metadata
 
-from .constants import MAX_INHERITANCE_DEPTH, NO_OWNER_VERTEX_UUID, PROFILE_PRIORITY_ATTRIBUTE
+from .constants import (
+    HOLDER_LIST_EDGES,
+    LINEAGE_SET_EDGES,
+    MAX_INHERITANCE_DEPTH,
+    NO_OWNER_VERTEX_UUID,
+    PROFILE_PRIORITY_ATTRIBUTE,
+)
 from .models import NODE_HOLDER, NODE_SOURCES_HOLDER, HolderKey, HolderVertex
 
 if TYPE_CHECKING:
@@ -233,7 +239,7 @@ CALL (node_id) {
 WITH node_id, n, part_of
 WHERE part_of.status = "active"
 CALL (n) {
-    MATCH (n)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
+    MATCH (n)-[r:%(holder_list_edges)s]->(peer)
     WHERE %(branch_filter)s
     WITH peer, type(r) AS edge_type, r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -258,13 +264,13 @@ CALL (n) {
     RETURN min(parent.uuid) AS parent_id
 }
 CALL (n) {
-    MATCH (n)-[attached:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->(s:LineageSet)
+    MATCH (n)-[attached:%(lineage_set_edges)s]->(s:LineageSet)
     WHERE %(attached_filter)s
     WITH s, type(attached) AS set_type, attached
     ORDER BY attached.branch_level DESC, attached.from DESC, attached.status ASC
     WITH s, set_type, head(collect(attached)) AS latest_attached
     WHERE latest_attached.status = "active"
-    MATCH (s)-[r:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
+    MATCH (s)-[r:%(holder_list_edges)s]->(peer)
     WHERE %(branch_filter)s
     WITH s, set_type, peer, type(r) AS edge_type, r
     ORDER BY r.branch_level DESC, r.from DESC, r.status ASC
@@ -278,7 +284,7 @@ CALL (n) {
 CALL (n) {
     WITH n
     WHERE $with_attributes AND n.uuid IN $node_ids
-    MATCH (n)-[r1:HAS_ATTRIBUTE]->(a:Attribute)-[r2:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE]->(peer)
+    MATCH (n)-[r1:HAS_ATTRIBUTE]->(a:Attribute)-[r2:%(holder_list_edges)s]->(peer)
     WHERE all(r IN [r1, r2] WHERE %(branch_filter)s)
     WITH a, peer, type(r2) AS edge_type, r1, r2
     ORDER BY r1.branch_level DESC, r1.from DESC, r1.status ASC, r2.branch_level DESC, r2.from DESC, r2.status ASC
@@ -308,6 +314,8 @@ CALL (n) {
             "branch_filter": branch_filter,
             "attached_filter": attached_filter,
             "profile_label": InfrahubKind.PROFILE,
+            "holder_list_edges": HOLDER_LIST_EDGES,
+            "lineage_set_edges": LINEAGE_SET_EDGES,
         }
         self.add_to_query(query)
         self.return_labels = [
@@ -710,14 +718,14 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
     # A delete can take its time from its caller, before an owner write of the node commits.
     closes_later_edges = True
     raise_error_if_empty = False
-    closed_edge_types = f"{OwnerStateWriteQuery.closed_edge_types}|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_SOURCE"
+    closed_edge_types = f"{HOLDER_LIST_EDGES}|{LINEAGE_SET_EDGES}"
     # The delete of an attribute closes the edge to the source of the attribute.
     edge_condition = """AND (type(r) <> "HAS_SOURCE" OR NOT h:Attribute)
     AND (
         h = n
-        OR EXISTS { (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_ATTRIBUTE]->(h) }
+        OR EXISTS { (n)-[:%(lineage_set_edges)s|HAS_ATTRIBUTE]->(h) }
         OR (type(r) = "HAS_OWNER_SOURCE" AND peer = n)
-    )"""
+    )""" % {"lineage_set_edges": LINEAGE_SET_EDGES}
 
     # A write puts the owner edges of a branch-aware attribute on the branch of the query, also for a shared node.
     close_branch = """CASE WHEN h:Attribute AND h.branch_support <> "agnostic" THEN $attribute_branch
@@ -735,19 +743,19 @@ class NodeOwnerEdgesCloseQuery(OwnerStateWriteQuery):
         # Most nodes have no owner, so this check skips their holders.
         return """
 WITH n
-WHERE EXISTS { (n)-[:HAS_OWNER|HAS_OWNER_SOURCE|HAS_SOURCE|HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET]->() }
+WHERE EXISTS { (n)-[:%(holder_list_edges)s|%(lineage_set_edges)s]->() }
 OR EXISTS { (n)-[:HAS_ATTRIBUTE]->(:Attribute)-[:HAS_OWNER|HAS_OWNER_SOURCE]->() }
 OR EXISTS { ()-[:HAS_OWNER_SOURCE]->(n) }
 CALL (n) {
     RETURN n AS h
     UNION
-    MATCH (n)-[:HAS_LINEAGE_SET|HAS_TARGET_LINEAGE_SET|HAS_ATTRIBUTE]->(h:LineageSet|Attribute)
+    MATCH (n)-[:%(lineage_set_edges)s|HAS_ATTRIBUTE]->(h:LineageSet|Attribute)
     RETURN h
     UNION
     MATCH (h)-[:HAS_OWNER_SOURCE]->(n)
     RETURN h
 }
-"""
+""" % {"holder_list_edges": HOLDER_LIST_EDGES, "lineage_set_edges": LINEAGE_SET_EDGES}
 
 
 class NodeLabelsReadQuery(Query):

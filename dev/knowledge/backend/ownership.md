@@ -485,7 +485,7 @@ the row of that branch, and a peer that another branch added shows in it too.
 | File | Content |
 |---|---|
 | `core/ownership/models.py` | Holders, states and the resolved result |
-| `core/ownership/constants.py` | The depth limit and the ID of the `NoOwner` vertex |
+| `core/ownership/constants.py` | The depth limit, the ID of the `NoOwner` vertex, and the edge types that the Cypher of the owner queries names (`HOLDER_LIST_EDGES`, `LINEAGE_SET_EDGES`) |
 | `core/ownership/queries.py` | The read query, the write query and the close query |
 | `core/ownership/repository.py` | `OwnershipRepository`: the reads and writes as one branch does them |
 | `core/ownership/resolver.py`, `resolution.py` | The owners that apply, and the node limit of the walk |
