@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -19,12 +20,10 @@ LICENSE_AGREEMENT_ERROR = (
 
 @pytest.fixture(autouse=True)
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (
-        "INFRAHUB_TESTING_ENTERPRISE",
-        "INFRAHUB_TESTING_LICENSE_AGREEMENT",
-        "INFRAHUB_TESTING_TASKMGR_SCALEOUT",
-    ):
-        monkeypatch.delenv(name, raising=False)
+    """Remove every variable the stack reads, so a value set in the shell cannot change what the tests assert."""
+    for name in list(os.environ):
+        if name.startswith("INFRAHUB_TESTING_") or name in container.PROJECT_ENV_VARIABLES:
+            monkeypatch.delenv(name)
 
 
 def read_env_file(directory: Path) -> dict[str, str]:
