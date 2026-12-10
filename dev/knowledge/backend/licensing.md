@@ -24,9 +24,13 @@ expired license, without a Community change, unless that situation should show t
 | `starts_at`, `ends_at` | The first instant of the current evaluation or license and the first instant after it; optional |
 | `banner` | `audience` (`none`, the default, or `all_users`), `message`, and an optional `link` (`label`, `href`) |
 
-A status the API cannot show raises `ValueError` while the service builds it, so it reads `unknown`:
+`LicenseStatus`, `Banner` and `BannerLink` are frozen, strict Pydantic models, because a replacing service
+builds them and the type checker does not cover its values. A status the API cannot show raises
+`pydantic.ValidationError`, a `ValueError`, while the service builds it, so it reads `unknown`:
 
-- a status or audience value that is not one of those listed above, or a field of the wrong type;
+- a status or audience value that is not one of those listed above; these two fields also accept the text
+  of a value, such as `"valid"`;
+- a field of another type, such as text for a date; a dictionary for the banner or the link is converted;
 - a date without a time zone, or an `ends_at` that is not after `starts_at` (both dates are stored in UTC);
 - a banner whose audience is not `none` and that has no message, or a link without a label or an address;
 - a message that contains `{ends_at}` when the status has no `ends_at`. The UI replaces `{ends_at}` with

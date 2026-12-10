@@ -30,13 +30,14 @@ GraphQL change, no CI change.
 
 - `LicenseValidity(StrEnum)`: `NOT_REQUIRED`, `VALID`, `INVALID`, `UNKNOWN`.
 - `BannerAudience(StrEnum)`: `NONE`, `ALL_USERS`.
-- `BannerLink` frozen dataclass: `label`, `href`, both non-blank.
-- `Banner` frozen dataclass: `audience = NONE`, `message: str | None`, `link: BannerLink | None`; a message is
+- `BannerLink` frozen Pydantic model: `label`, `href`, both non-blank.
+- `Banner` frozen Pydantic model: `audience = NONE`, `message: str | None`, `link: BannerLink | None`; a message is
   required when the audience is not `NONE`.
-- `LicenseStatus` frozen dataclass: `status`, `kind: str | None`, `label: str | None`,
+- `LicenseStatus` frozen Pydantic model: `status`, `kind: str | None`, `label: str | None`,
   `starts_at: datetime | None`, `ends_at: datetime | None`, `banner: Banner`, all set by the service.
-  `__post_init__` converts plain text to the enum, requires timezone-aware dates and stores them in UTC,
-  rejects an end that is not after the start, and rejects a message with `{ends_at}` when there is no end.
+  The three models are strict, except that `status` and `audience` also accept the text of a value. They
+  require timezone-aware dates and store them in UTC, reject an end that is not after the start, and reject a
+  message with `{ends_at}` when there is no end.
   The backend decides nothing from `kind` or `label` and only copies them to its outputs; the UI reads `kind`
   to recognize an evaluation.
 
