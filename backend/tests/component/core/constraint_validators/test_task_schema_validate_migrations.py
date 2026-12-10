@@ -10,7 +10,11 @@ from infrahub.core.validators.models.validate_migration import (
 )
 from infrahub.core.validators.tasks import schema_validate_migrations
 from infrahub.database import InfrahubDatabase
-from tests.component.core.constraint_validators.helpers import raising_checker_registered
+from tests.component.core.constraint_validators.helpers import (
+    CHECKER_BUILD_ERROR,
+    checker_that_fails_to_build_registered,
+    raising_checker_registered,
+)
 from tests.conftest import TestHelper
 
 PERSON_NAME_PATH = SchemaPath(path_type=SchemaPathType.ATTRIBUTE, schema_kind="TestPerson", field_name="name")
@@ -82,5 +86,35 @@ async def test_checker_that_raises_gives_a_response_with_the_error_and_no_violat
             schema_path=PERSON_NAME_PATH,
             violations=[],
             error="The checker could not read the nodes",
+        )
+    ]
+
+
+async def test_validation_task_that_fails_gives_a_response_with_its_error_for_its_constraint(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    prefect_test_fixture: None,
+    person_john_main: Node,
+) -> None:
+    schema = registry.schema.get_schema_branch(name=default_branch.name).duplicate()
+
+    with checker_that_fails_to_build_registered():
+        responses = await schema_validate_migrations(
+            message=SchemaValidateMigrationData(
+                branch=default_branch,
+                schema_branch=schema,
+                constraints=[
+                    SchemaUpdateConstraintInfo(constraint_name="attribute.regex.update", path=PERSON_NAME_PATH)
+                ],
+                is_isolated=True,
+            )
+        )
+
+    assert responses == [
+        SchemaValidatorPathResponseData(
+            constraint_name="attribute.regex.update",
+            schema_path=PERSON_NAME_PATH,
+            violations=[],
+            error=CHECKER_BUILD_ERROR,
         )
     ]

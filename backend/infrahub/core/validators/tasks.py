@@ -9,6 +9,7 @@ from prefect.logging import get_run_logger
 from prefect.utilities.annotations import quote
 
 from infrahub.core.branch import Branch  # noqa: TC001
+from infrahub.core.models import SchemaUpdateConstraintInfo
 from infrahub.core.path import SchemaPath  # noqa: TC001
 from infrahub.core.schema import GenericSchema, NodeSchema
 from infrahub.core.validators.aggregated_checker import AggregatedConstraintChecker
@@ -42,6 +43,7 @@ async def schema_validate_migrations(message: SchemaValidateMigrationData) -> li
             continue
         batch.add(
             task=schema_path_validate,
+            node=constraint,
             branch=message.branch,
             constraint_name=constraint.constraint_name,
             node_schema=schema,
@@ -52,7 +54,23 @@ async def schema_validate_migrations(message: SchemaValidateMigrationData) -> li
             database=await get_database(),
         )
 
-    return [result async for _, result in batch.execute()]
+    responses: list[SchemaValidatorPathResponseData] = []
+    async for constraint, result in batch.execute():
+        if isinstance(result, SchemaValidatorPathResponseData):
+            responses.append(result)
+        elif isinstance(result, Exception) and isinstance(constraint, SchemaUpdateConstraintInfo):
+            log.error(
+                f"The validation of {constraint.constraint_name} on {constraint.path.get_path()} failed",
+                exc_info=result,
+            )
+            responses.append(
+                SchemaValidatorPathResponseData(
+                    error=str(result), constraint_name=constraint.constraint_name, schema_path=constraint.path
+                )
+            )
+        else:
+            raise TypeError(f"A schema validation task returned {result!r}, which is neither a response nor an error")
+    return responses
 
 
 @task(

@@ -12,6 +12,7 @@ from infrahub.dependencies.interface import DependencyBuilder, DependencyBuilder
 from infrahub.dependencies.registry import get_component_registry
 
 RAISING_CHECKER_ERROR = "The checker could not read the nodes"
+CHECKER_BUILD_ERROR = "The checker could not be built"
 
 
 class RaisingConstraintChecker(ConstraintCheckerInterface):
@@ -42,11 +43,30 @@ class RaisingConstraintCheckerDependency(DependencyBuilder[AggregatedConstraintC
         )
 
 
+class FailingToBuildConstraintCheckerDependency(DependencyBuilder[AggregatedConstraintChecker]):
+    """Raises when it builds the aggregated checker, so that the validation task fails before any check."""
+
+    @classmethod
+    def build(cls, context: DependencyBuilderContext) -> AggregatedConstraintChecker:
+        raise RuntimeError(CHECKER_BUILD_ERROR)
+
+
 @contextmanager
 def raising_checker_registered() -> Iterator[None]:
     """Give every schema validation the raising checker inside the block, and the registered checkers after it."""
     component_registry = get_component_registry()
     component_registry.track_dependency(RaisingConstraintCheckerDependency)
+    try:
+        yield
+    finally:
+        component_registry.track_dependency(AggregatedSchemaConstraintsDependency)
+
+
+@contextmanager
+def checker_that_fails_to_build_registered() -> Iterator[None]:
+    """Make the build of the checker of every schema validation fail inside the block, and register the checkers after it."""
+    component_registry = get_component_registry()
+    component_registry.track_dependency(FailingToBuildConstraintCheckerDependency)
     try:
         yield
     finally:
