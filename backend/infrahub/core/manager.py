@@ -1190,16 +1190,20 @@ class NodeManager:
             tracking_pool_attribute_names = cls._pool_tracked_attribute_names(
                 schemas=[node.schema for node in nodes_info_by_id.values() if node.schema is not None], fields=fields
             )
-        attribute_query_args: dict[str, Any] = {
-            "db": db,
-            "ids": list(nodes_info_by_id.keys()),
-            "fields": fields,
-            "branch": branch,
-            "include_metadata": attribute_metadata_options,
-            "tracking_pool_attribute_names": tracking_pool_attribute_names,
-            "at": at,
-            "branch_agnostic": branch_agnostic,
-        }
+
+        async def build_attribute_query(group_values: bool = False) -> NodeListGetAttributeQuery:
+            return await NodeListGetAttributeQuery.init(
+                db=db,
+                ids=list(nodes_info_by_id.keys()),
+                fields=fields,
+                branch=branch,
+                include_metadata=attribute_metadata_options,
+                tracking_pool_attribute_names=tracking_pool_attribute_names,
+                at=at,
+                branch_agnostic=branch_agnostic,
+                group_values=group_values,
+            )
+
         metadata_is_empty = (
             include_metadata == MetadataQueryOptions()
             if isinstance(include_metadata, MetadataQueryOptions)
@@ -1212,12 +1216,12 @@ class NodeManager:
             and cls._is_value_only_selection(fields=fields, nodes=nodes_info_by_id.values())
         )
 
-        query = await NodeListGetAttributeQuery.init(**attribute_query_args, group_values=use_grouped_attributes)
+        query = await build_attribute_query(group_values=use_grouped_attributes)
         await query.execute(db=db)
         node_attributes = query.get_grouped_attribute_values() if query.group_values else None
         if node_attributes is None:
             if query.group_values:
-                query = await NodeListGetAttributeQuery.init(**attribute_query_args)
+                query = await build_attribute_query()
                 await query.execute(db=db)
             node_attributes = {node_id: node.attrs for node_id, node in query.get_attributes_group_by_node().items()}
 
