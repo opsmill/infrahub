@@ -20,6 +20,7 @@ from infrahub.core.node.delete_validator import NodeDeleteValidator
 from infrahub.core.order import OrderModel
 from infrahub.core.protocols_base import CoreNode
 from infrahub.core.query.node import (
+    GROUPED_ATTRIBUTE_FIELD_KEYS,
     AttributeFromDB,
     GroupedPeerNodes,
     NodeGetByHFIDQuery,
@@ -1134,8 +1135,7 @@ class NodeManager:
             and all(
                 isinstance(selection, dict)
                 and bool(selection)
-                and selection.keys() <= {"value", "is_default"}
-                and all(value is None for value in selection.values())
+                and selection.keys() <= GROUPED_ATTRIBUTE_FIELD_KEYS.keys()
                 for _, selection in selected_fields
             )
             and all(node.schema is not None and selected_names <= set(node.schema.attribute_names) for node in nodes)
