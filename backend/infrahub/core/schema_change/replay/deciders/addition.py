@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from infrahub.core.schema.basenode_schema import SCHEMA_PATH_PROPERTIES
 from infrahub.core.schema_change.enums import SchemaChangeLeftOutReason, SchemaOperationType
+from infrahub.core.schema_change.operation_builder import ORDER_WEIGHT_KEY
 from infrahub.core.schema_change.operations import (
     ADD_OPERATION_TYPES,
     INSTANCE_ID_KEY,
@@ -34,8 +35,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.target_namer import SchemaReplayTargetNamer
 
 log = get_logger()
-
-ORDER_WEIGHT_KEY = "order_weight"
 
 DEFINITION_KEYS_OF_ONE_SIDE = frozenset({INSTANCE_ID_KEY, ORDER_WEIGHT_KEY, NUMBER_POOL_ID_KEY})
 """The values of a definition that a side sets without a stored operation, so two sides never hold the same ones."""

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.core.constants import NUMBER_POOL_ATTRIBUTE_KIND
 from infrahub.core.schema_change.applier import ATTRIBUTE_KIND_KEY
 from infrahub.core.schema_change.enums import SchemaOperationSection, SchemaOperationType
 from infrahub.core.schema_change.replay.deciders.decider import Decider
@@ -11,8 +12,6 @@ from infrahub.core.schema_change.replay.side_replay import Decisions
 
 if TYPE_CHECKING:
     from infrahub.core.schema_change.replay.side_replay import Replay
-
-NUMBER_POOL_ATTRIBUTE_KIND = "NumberPool"
 
 
 class NumberPoolDecider(Decider):

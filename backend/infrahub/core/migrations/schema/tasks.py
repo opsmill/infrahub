@@ -141,7 +141,7 @@ async def schema_apply_migrations(message: SchemaApplyMigrationData) -> list[str
 
 
 def _unquote[T](value: object, expected_type: type[T]) -> T | None:
-    """Return the value of a task argument, which a call outside the task engine leaves inside `quote()`.
+    """Return the value of a task argument, which a call outside the task engine leaves inside the annotation that keeps Prefect from walking it.
 
     Raises:
         TypeError: When the value is not of the expected type.
@@ -178,7 +178,7 @@ async def schema_path_migrate(
 ) -> SchemaMigrationPathResponseData:
     """Run one schema migration on the nodes in `node_ids`, or on every node when it is `None`.
 
-    A caller passes `node_ids` and `new_schema_branch` wrapped in `quote()`, so that Prefect does not walk them.
+    A caller wraps `node_ids` and `new_schema_branch` in an annotation that keeps Prefect from walking them.
 
     Args:
         operation_ats: The timestamps of the earlier writes of the same operation, whose vertices keep their previous
