@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import anyio
 import pytest
 from infrahub_sdk.exceptions import ModuleImportError, NodeNotFoundError, URLNotFoundError
 from infrahub_sdk.node import InfrahubNode
@@ -162,6 +163,9 @@ if TYPE_CHECKING:
     from infrahub.core.models import SchemaUpdateConstraintInfo
     from infrahub.core.schema.schema_branch import SchemaBranch
     from infrahub.database import InfrahubDatabase
+
+# Below Docker's 10-second stop timeout, so a stopping worker ends the validation before it is killed.
+ARTIFACT_CHECK_DRAIN_TIMEOUT_SECONDS = 5
 
 
 async def _proposed_change_transition_state(
@@ -1024,18 +1028,20 @@ async def _run_artifact_checks(
             await asyncio.gather(*tasks, return_exceptions=True)
 
     check_run = asyncio.create_task(run_and_drain())
-    cancelled = False
-    while True:
-        try:
-            await asyncio.shield(check_run)
-            break
-        except asyncio.CancelledError:
-            if check_run.cancelled():
-                raise
-            # Submitted checks must finish writing before a replacement run can acquire the definition lock.
-            cancelled = True
-    if cancelled:
-        raise asyncio.CancelledError
+    await _wait_for_check_run(check_run=check_run, drain_timeout_seconds=ARTIFACT_CHECK_DRAIN_TIMEOUT_SECONDS)
+
+
+async def _wait_for_check_run(check_run: asyncio.Task[None], drain_timeout_seconds: float) -> None:
+    try:
+        await asyncio.shield(check_run)
+    except asyncio.CancelledError:
+        if check_run.cancelled():
+            raise
+        # Submitted checks get a bounded time to finish writing before a replacement run can acquire the definition
+        # lock, and the shield keeps a cancellation that is delivered again on every loop pass from ending it early.
+        with anyio.move_on_after(drain_timeout_seconds, shield=True):
+            await asyncio.wait([check_run])
+        raise
 
 
 @flow(

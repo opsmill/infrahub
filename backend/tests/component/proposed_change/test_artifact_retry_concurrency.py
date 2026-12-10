@@ -4,6 +4,7 @@ import asyncio
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
+import anyio
 import pytest
 from infrahub_sdk import Config, InfrahubClient
 
@@ -142,31 +143,30 @@ class TestArtifactRetryConcurrency(ArtifactRetryTestBase):
         def lock_actions() -> list[LockAction]:
             return [event.action for event in lock_timeline.events if event.name == lock_name]
 
+        # A cancelled anyio scope cancels its task again on every loop pass, as the worker's task group does.
+        first_scope = anyio.CancelScope()
+
+        async def run_first() -> None:
+            with first_scope:
+                await validate_artifacts_generation(model=model, context=context)
+
         with override_workflow(workflow=workflow, dependency_provider=dependency_provider):
-            first = asyncio.create_task(validate_artifacts_generation(model=model, context=context))
+            first = asyncio.create_task(run_first())
             second: asyncio.Task[None] | None = None
             try:
                 await asyncio.wait_for(workflow.first_run_started.wait(), timeout=WAIT_TIMEOUT_SECONDS)
-                first.cancel()
+                first_scope.cancel()
                 second = asyncio.create_task(validate_artifacts_generation(model=model, context=context))
                 await lock_timeline.wait_until(lambda: lock_timeline.waiting(lock_name) == 1)
 
-                assert not first.done()
-                assert lock_actions() == [LockAction.WAIT, LockAction.ACQUIRE, LockAction.WAIT]
-                assert len(workflow.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)) == 3
-
-                assert first.cancel()
-                cancellation_scheduled = asyncio.Event()
-                asyncio.get_running_loop().call_soon(cancellation_scheduled.set)
-                await asyncio.wait_for(cancellation_scheduled.wait(), timeout=WAIT_TIMEOUT_SECONDS)
                 assert not first.done()
                 assert lock_actions() == [LockAction.WAIT, LockAction.ACQUIRE, LockAction.WAIT]
                 assert not workflow.first_target_cancelled
                 assert len(workflow.get_execute_calls_for(GIT_REPOSITORIES_CHECK_ARTIFACT_CREATE)) == 3
 
                 workflow.release_first_target.set()
-                with pytest.raises(asyncio.CancelledError, match=r"^$"):
-                    await asyncio.wait_for(first, timeout=WAIT_TIMEOUT_SECONDS)
+                await asyncio.wait_for(first, timeout=WAIT_TIMEOUT_SECONDS)
+                assert first_scope.cancelled_caught
                 await asyncio.wait_for(second, timeout=WAIT_TIMEOUT_SECONDS)
             finally:
                 workflow.release_first_target.set()
