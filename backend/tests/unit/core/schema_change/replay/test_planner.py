@@ -1048,6 +1048,15 @@ MANUFACTURER_RENAMED_TO_ONE_NAME_REFUSAL = (
     "again on a new branch without the rename."
 )
 RENAME_VENDOR_TO_VENDOR = rename_device_attribute("vendor", "vendor")
+TAG_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "Both branches renamed the kind 'TestingTag' to 'TestingMarker'. Make the branch's changes again on a new branch "
+    "without the rename."
+)
+INTERFACE_HOLDER_RENAMED_TO_ONE_NAME_REFUSAL = (
+    "Both branches renamed the kind 'TestingInterfaceHolder' to 'TestingChassis'. Make the branch's changes again on "
+    "a new branch without the rename."
+)
+RENAME_MARKER_TO_MARKER = rename_kind(kind=MARKER, namespace="Testing", name="Marker")
 RENAME_SPARE_SFPS_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spare_sfps", new_name="spares")
 RENAME_SPARES_TO_SPARES = rename_element(kind=DEVICE, section=RELATIONSHIPS, name="spares", new_name="spares")
 SPARE_SFPS_RENAMED_TO_ONE_NAME_REFUSAL = (
@@ -1209,24 +1218,55 @@ RENAME_CASES: list[PlanCase] = [
         branch_on_default=[applied(REMOVE_VENDOR), applied(RENAME_MANUFACTURER_TO_VENDOR)],
     ),
     PlanCase(
-        name="kind_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch",
+        name="kind_renamed_on_both_sides_to_the_same_name_is_refused",
         default_branch_changes=[[RENAME_TAG_TO_MARKER]],
-        branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_LABEL_TO_MARKER]],
-        default_on_branch=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH)],
+        branch_changes=[[RENAME_TAG_TO_MARKER]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_MARKER_TO_MARKER], operation_positions=[0], refusal=TAG_RENAMED_TO_ONE_NAME_REFUSAL
+            )
+        ],
         branch_on_default=[
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH),
+            StepSummary(
+                operations=[RENAME_MARKER_TO_MARKER], operation_positions=[0], refusal=TAG_RENAMED_TO_ONE_NAME_REFUSAL
+            )
         ],
     ),
     PlanCase(
-        name="kind_renamed_on_the_default_branch_then_renamed_to_the_name_of_the_branch",
+        name="kind_renamed_on_the_branch_then_renamed_to_the_name_of_the_default_branch_is_refused",
+        default_branch_changes=[[RENAME_TAG_TO_MARKER]],
+        branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_LABEL_TO_MARKER]],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_MARKER_TO_MARKER], operation_positions=[0], refusal=TAG_RENAMED_TO_ONE_NAME_REFUSAL
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[rename_kind(kind=MARKER, namespace="Testing", name="Label")],
+                operation_positions=[0],
+                refusal=TAG_RENAMED_TO_ONE_NAME_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_MARKER_TO_MARKER], operation_positions=[0], checked=False),
+        ],
+    ),
+    PlanCase(
+        name="kind_renamed_on_the_default_branch_then_renamed_to_the_name_of_the_branch_is_refused",
         default_branch_changes=[[RENAME_TAG_TO_LABEL], [RENAME_LABEL_TO_MARKER]],
         branch_changes=[[RENAME_TAG_TO_MARKER]],
         default_on_branch=[
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
-            left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_BRANCH),
+            StepSummary(
+                operations=[rename_kind(kind=MARKER, namespace="Testing", name="Label")],
+                operation_positions=[0],
+                refusal=TAG_RENAMED_TO_ONE_NAME_REFUSAL,
+            ),
+            StepSummary(operations=[RENAME_MARKER_TO_MARKER], operation_positions=[0], checked=False),
         ],
-        branch_on_default=[left_out(SchemaChangeLeftOutReason.ALREADY_RENAMED_ON_DEFAULT_BRANCH)],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_MARKER_TO_MARKER], operation_positions=[0], refusal=TAG_RENAMED_TO_ONE_NAME_REFUSAL
+            )
+        ],
     ),
 ]
 
@@ -1587,6 +1627,7 @@ RENAME_INTERFACE_HOLDER_TO_CHASSIS = [
     set_kind_property(kind=DEVICE, property_name="inherit_from", value=[CHASSIS]),
     set_element_property(kind=INTERFACE, section=RELATIONSHIPS, name="device", property_name="peer", value=CHASSIS),
 ]
+RENAME_CHASSIS_TO_CHASSIS = rename_kind(kind=CHASSIS, namespace="Testing", name="Chassis")
 ADD_LAG_INTERFACE = add_kind(
     kind=LAG_INTERFACE, definition={"name": "LagInterface", "namespace": "Testing", "inherit_from": [INTERFACE]}
 )
@@ -1705,6 +1746,25 @@ KIND_REFERENCE_CASES: list[PlanCase] = [
                 operations=RENAME_INTERFACE_HOLDER_TO_CHASSIS,
                 operation_positions=[0, 1, 2],
                 refusal=SHELF_NAMES_A_KIND_THAT_THE_BRANCH_RENAMED_REFUSAL,
+            )
+        ],
+    ),
+    PlanCase(
+        name="generic_renamed_on_both_sides_to_the_same_name_is_refused",
+        default_branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        branch_changes=[RENAME_INTERFACE_HOLDER_TO_CHASSIS],
+        default_on_branch=[
+            StepSummary(
+                operations=[RENAME_CHASSIS_TO_CHASSIS, *RENAME_INTERFACE_HOLDER_TO_CHASSIS[1:]],
+                operation_positions=[0, 1, 2],
+                refusal=INTERFACE_HOLDER_RENAMED_TO_ONE_NAME_REFUSAL,
+            )
+        ],
+        branch_on_default=[
+            StepSummary(
+                operations=[RENAME_CHASSIS_TO_CHASSIS, *RENAME_INTERFACE_HOLDER_TO_CHASSIS[1:]],
+                operation_positions=[0, 1, 2],
+                refusal=INTERFACE_HOLDER_RENAMED_TO_ONE_NAME_REFUSAL,
             )
         ],
     ),
@@ -1999,7 +2059,7 @@ def _reasons_of(cases: Sequence[PlanCase]) -> set[SchemaChangeLeftOutReason]:
 
 def test_the_cases_leave_an_operation_out_for_every_reason() -> None:
     assert _reasons_of(PLAN_CASES) == set(SchemaChangeLeftOutReason)
-    assert len(SchemaChangeLeftOutReason) == 13
+    assert len(SchemaChangeLeftOutReason) == 11
 
 
 def test_each_step_holds_its_schema_change_its_direction_and_the_stored_operation_that_it_leaves_out(

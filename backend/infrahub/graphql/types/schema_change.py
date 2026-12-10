@@ -169,12 +169,6 @@ SchemaChangeLeftOutReason = Enum.from_enum(
                 "The same side added the element with a name that the other side has, then renamed it; the addition "
                 "is applied with the last name."
             ),
-            SchemaChangeLeftOutReasonEnum.ALREADY_RENAMED_ON_DEFAULT_BRANCH: (
-                "Both sides renamed the element, and gave it the same last name."
-            ),
-            SchemaChangeLeftOutReasonEnum.ALREADY_RENAMED_ON_BRANCH: (
-                "Both sides renamed the element, and gave it the same last name."
-            ),
         },
     ),
 )

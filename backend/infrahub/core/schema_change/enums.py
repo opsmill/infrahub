@@ -72,8 +72,6 @@ class SchemaChangeLeftOutReason(InfrahubStringEnum):
     ADDED_AND_REMOVED_ON_BRANCH = "added_and_removed_on_branch"
     ADDED_AND_REMOVED_ON_DEFAULT_BRANCH = "added_and_removed_on_default_branch"
     INCLUDED_IN_ADDITION = "included_in_addition"
-    ALREADY_RENAMED_ON_DEFAULT_BRANCH = "already_renamed_on_default_branch"
-    ALREADY_RENAMED_ON_BRANCH = "already_renamed_on_branch"
     CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH = "conflict_resolved_for_default_branch"
     CONFLICT_RESOLVED_FOR_BRANCH = "conflict_resolved_for_branch"
 

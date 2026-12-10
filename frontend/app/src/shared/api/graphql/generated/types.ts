@@ -40596,10 +40596,6 @@ export const SchemaChangeLeftOutReason = {
   ALREADY_EXISTS_ON_DEFAULT_BRANCH: 'ALREADY_EXISTS_ON_DEFAULT_BRANCH',
   ALREADY_REMOVED_ON_BRANCH: 'ALREADY_REMOVED_ON_BRANCH',
   ALREADY_REMOVED_ON_DEFAULT_BRANCH: 'ALREADY_REMOVED_ON_DEFAULT_BRANCH',
-  /** Both sides renamed the element, and gave it the same last name. */
-  ALREADY_RENAMED_ON_BRANCH: 'ALREADY_RENAMED_ON_BRANCH',
-  /** Both sides renamed the element, and gave it the same last name. */
-  ALREADY_RENAMED_ON_DEFAULT_BRANCH: 'ALREADY_RENAMED_ON_DEFAULT_BRANCH',
   CONFLICT_RESOLVED_FOR_BRANCH: 'CONFLICT_RESOLVED_FOR_BRANCH',
   CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH: 'CONFLICT_RESOLVED_FOR_DEFAULT_BRANCH',
   /** The same side added the element with a name that the other side has, then renamed it; the addition is applied with the last name. */

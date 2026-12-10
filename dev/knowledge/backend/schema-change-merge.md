@@ -93,6 +93,8 @@ The refusals each end with what the user does. Examples from the deciders:
 
 - `Both branches renamed <element>: the branch to '<name>', the default branch to '<name>'. Make the
   branch's changes again on a new branch without the rename.`
+- `Both branches renamed <element> to '<name>'. Make the branch's changes again on a new branch
+  without the rename.` (for a kind, an attribute or a relationship that both sides gave the same name)
 - `Both branches added <element>. Remove it on the branch, or rename it on the branch.` (for a
   relationship: `Remove it on the branch.`)
 - `The default branch removed <element>, which the branch changed. Remove it on the branch as well.`
