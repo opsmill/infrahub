@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from copy import copy
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
@@ -57,7 +56,6 @@ if TYPE_CHECKING:
     from infrahub.database import InfrahubDatabase
 
 SchemaProtocol = TypeVar("SchemaProtocol")
-GROUPED_NODE_LOAD_SLICE_SECONDS = 0.020
 
 
 def identify_node_class(node: NodeToProcess) -> type[Node]:
@@ -1217,7 +1215,6 @@ class NodeManager:
         query = await NodeListGetAttributeQuery.init(**attribute_query_args, group_values=use_grouped_attributes)
         await query.execute(db=db)
         node_attributes = query.get_grouped_attribute_values() if query.group_values else None
-        grouped_loop = asyncio.get_running_loop() if node_attributes else None
         if node_attributes is None:
             if query.group_values:
                 query = await NodeListGetAttributeQuery.init(**attribute_query_args)
@@ -1225,7 +1222,6 @@ class NodeManager:
             node_attributes = {node_id: node.attrs for node_id, node in query.get_attributes_group_by_node().items()}
 
         nodes: dict[str, Node] = {}
-        next_yield = grouped_loop.time() + GROUPED_NODE_LOAD_SLICE_SECONDS if grouped_loop else 0.0
 
         for node_id in ids:
             if node_id not in nodes_info_by_id:
@@ -1260,9 +1256,6 @@ class NodeManager:
             item._set_updated_by(node.updated_by)
 
             nodes[node_id] = item
-            if grouped_loop and grouped_loop.time() >= next_yield:
-                await asyncio.sleep(0)
-                next_yield = grouped_loop.time() + GROUPED_NODE_LOAD_SLICE_SECONDS
 
         relationships_metadata_options = (
             include_metadata.relationship_level
