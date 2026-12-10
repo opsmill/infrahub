@@ -76,9 +76,10 @@ The active edges of a holder give its state (`StoredOwnerState`, `OwnerState`):
     `NodeListGetAttributeQuery`). The `HAS_SOURCE` edges of these vertices use this rule too.
   - From a `Relationship` vertex, the read takes the latest `HAS_SOURCE` edge, so the link has one source at most
     (`core/query/relationship.py`).
-- The merge copies an owner edge or a source edge of the branch also when its owner or source is deleted, so the
-  default branch reads the same list as the branch and the diff. Only the `HAS_OWNER_SOURCE` mark needs a live
-  template.
+- The merge copies an owner edge of the branch also when its owner is deleted, and a source edge of a node or of a
+  relationship also when its source is deleted, so the default branch reads the same list as the branch and the
+  diff. The `HAS_OWNER_SOURCE` mark needs a live template, and the `HAS_SOURCE` edge of an attribute needs a live
+  source (see Diff and Merge).
 - The changelog of a merge records no change for an owner list or a source list that the default branch held just
   before the merge (`DiffChangelogCollector`). An attribute value and the source of one link have no such check: the
   changelog records them also when the default branch holds the same value.
@@ -289,8 +290,9 @@ The reserved names of the holders that are not attributes are in `core/ownership
   repository: from the upgrade (`m085`), the reads hide a repository owner, so these edges give no change on any
   branch.
 - `DiffOwnerHoldersQuery` reads the `HAS_SOURCE` edges of a node, of its branch-aware attributes and of the
-  `LineageSet` of each relationship (`HOLDER_PATTERNS` in `core/diff/query/ownership.py`). `DiffQueryParser` skips
-  the `HAS_OWNER` and `HAS_SOURCE` paths of an attribute, so only the differ gives these properties.
+  `LineageSet` of each relationship (`holder_edge_patterns` in `core/diff/query/ownership.py`). The queries that
+  list the changes of the diff do not read the `HAS_OWNER` edges of an attribute, and `DiffQueryParser` skips the
+  `HAS_SOURCE` paths of an attribute, so only the differ gives these properties.
 - `OwnershipDiffer` (`core/diff/ownership_differ.py`) takes the field name of a set or of a node holder from the
   schema of the diff branch. For a change of the base branch, it uses the schema of the base branch when the schema
   of the diff branch does not have the kind. So after a kind migration on the base branch, different owner changes on
