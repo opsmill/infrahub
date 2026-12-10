@@ -99,8 +99,10 @@ Root node skips it.
 
 ## The license agreement setting
 
-`INFRAHUB_LICENSE_AGREEMENT`, or `agreement` under `[license]` in the settings file, which wins over the
-variable as for every setting. Community keeps it as text and never reads it; the replacing service
+`INFRAHUB_LICENSE_AGREEMENT`, or `agreement` under `[license]` in the settings file. That file is the
+path in `INFRAHUB_CONFIG`, or `infrahub.toml` in the working directory when the variable is unset; when
+the file does not exist, the settings come from the environment only. A value in the file wins over the
+variable, as for every setting. Community keeps it as text and never reads it; the replacing service
 decides which values it accepts.
 
 - Build the variable name from `LICENSE_AGREEMENT_ENV_VAR` instead of writing it out in code or
