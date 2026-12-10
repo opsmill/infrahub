@@ -168,6 +168,32 @@ async def test_read_license_status_reports_a_status_built_without_validation_as_
     assert [failure["level"] for failure in find_logged_events(caplog, event=STATUS_FAILURE_EVENT)] == ["error"]
 
 
+MISSPELLED_LABEL: dict[str, Any] = {"lable": "Evaluation"}
+
+
+class MisspelledFieldLicenseService(LicenseService):
+    """Builds its status with a misspelled field name, as a defective service could."""
+
+    def may_start(self) -> bool:
+        return True
+
+    async def on_startup(self, db: InfrahubDatabase) -> None:
+        pass
+
+    async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:
+        return LicenseStatus(status=LicenseValidity.VALID, **MISSPELLED_LABEL)
+
+
+async def test_read_license_status_reports_a_status_with_a_misspelled_field_as_unknown(
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        status = await read_license_status(service=MisspelledFieldLicenseService(), db=unconnected_db)
+
+    assert status == UNKNOWN
+    assert [failure["level"] for failure in find_logged_events(caplog, event=STATUS_FAILURE_EVENT)] == ["error"]
+
+
 class UnhashableMeta(type):
     """Builds classes that cannot be hashed, as a metaclass that defines equality without a hash does."""
 

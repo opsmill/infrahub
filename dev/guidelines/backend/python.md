@@ -160,6 +160,10 @@ does not cover, so use a Pydantic model instead, with `strict=True` when a value
 rather than be converted:
 
 ```python
+from dataclasses import dataclass
+
+from pydantic import BaseModel, ConfigDict
+
 # ❌ Bad - a dataclass re-implementing type validation
 @dataclass(frozen=True)
 class ServiceReport:

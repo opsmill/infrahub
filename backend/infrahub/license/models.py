@@ -17,8 +17,9 @@ def _require_non_blank(value: str) -> str:
 
 NonBlankText = Annotated[str, AfterValidator(_require_non_blank)]
 
-# A replacing service builds these models, so a value of another type, such as text for a date, is rejected.
-_REPLACING_SERVICE_INPUT = ConfigDict(frozen=True, strict=True, revalidate_instances="always")
+# A replacing service builds these models, so a misspelled field or a value of another type, such as text for a
+# date, is rejected.
+_REPLACING_SERVICE_INPUT = ConfigDict(frozen=True, strict=True, extra="forbid", revalidate_instances="always")
 
 
 class LicenseValidity(StrEnum):

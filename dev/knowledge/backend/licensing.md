@@ -30,6 +30,7 @@ builds them and the type checker does not cover its values. A status the API can
 
 - a status or audience value that is not one of those listed above; these two fields also accept the text
   of a value, such as `"valid"`;
+- a field that the model does not declare, such as a misspelled name;
 - a field of another type, such as text for a date; a dictionary for the banner or the link is converted;
 - a date without a time zone, or an `ends_at` that is not after `starts_at` (both dates are stored in UTC);
 - a banner whose audience is not `none` and that has no message, or a link without a label or an address;
