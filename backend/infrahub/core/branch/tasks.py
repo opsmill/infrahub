@@ -791,7 +791,7 @@ async def post_process_branch_merge(
             return
 
         # send diff update requests for every active branch-tracking diff
-        active_branches = await Branch.get_list(db=db)
+        active_branches = await Branch.get_list(db=db, limit=None)
         active_branch_names = {branch.name for branch in active_branches}
         diff_roots = await diff_repository.get_roots_metadata(base_branch_names=[target_branch])
         for diff_root in diff_roots:

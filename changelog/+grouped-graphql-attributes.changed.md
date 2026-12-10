@@ -1,0 +1,1 @@
+Sped up GraphQL list queries and relationship fields of cardinality many when they request only attribute values and flags (`value`, `is_default`, `is_from_profile`, `is_protected`) and no metadata, on Neo4j.

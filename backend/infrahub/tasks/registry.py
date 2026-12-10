@@ -99,7 +99,7 @@ async def refresh_branches(db: InfrahubDatabase) -> None:
     """
     async with lock.registry.local_schema_lock():
         cached_before_read = dict(registry.branch)
-        active_branches = await registry.branch_object.get_list(db=db)
+        active_branches = await registry.branch_object.get_list(db=db, limit=None)
         for active_branch in active_branches:
             if active_branch.name == GLOBAL_BRANCH_NAME:
                 # Avoid processing updates for the global branch as it doesn't

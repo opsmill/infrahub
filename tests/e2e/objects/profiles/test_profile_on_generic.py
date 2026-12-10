@@ -66,7 +66,7 @@ class TestProfileOnGeneric:
         await expect(admin_page.get_by_label("Description")).to_be_visible()
         await expect(admin_page.get_by_label("MTU")).to_be_visible()
         await expect(admin_page.get_by_label("Enabled")).to_be_visible()
-        await expect(admin_page.get_by_label("Status")).to_be_visible()
+        await expect(admin_page.get_by_label("Status", exact=True)).to_be_visible()
         await expect(admin_page.get_by_label("Role")).to_be_visible()
 
         # verify Interface L2 mandatory attributes and relationships are not visible
@@ -89,7 +89,7 @@ class TestProfileOnGeneric:
         await admin_page.get_by_label("Profile Priority").fill("2000")
         await admin_page.get_by_label("MTU").fill("256")
         await admin_page.get_by_role("group", name="Enabled").locator("label").filter(has_text="True").click()
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_text("Provisioning").click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("InfraInterfaceL2 created")).to_be_visible()
@@ -105,7 +105,7 @@ class TestProfileOnGeneric:
         # fill and submit form
         await admin_page.get_by_label("Profile Name *").fill(GENERIC_PROFILE_NAME)
         await admin_page.get_by_label("Profile Priority").fill("2000")
-        await admin_page.get_by_label("Status").click()
+        await admin_page.get_by_label("Status", exact=True).click()
         await admin_page.get_by_text("Maintenance", exact=True).click()
         await admin_page.get_by_role("button", name="Save").click()
         await expect(admin_page.get_by_text("InfraInterface created")).to_be_visible()

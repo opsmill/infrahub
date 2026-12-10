@@ -2,7 +2,7 @@
 
 > Part of: `dev/guidelines/` | Related: [Documentation Guidelines](documentation.md)
 
-Markdown formatting rules enforced by markdownlint and project conventions.
+Markdown formatting rules enforced by rumdl and project conventions.
 
 ## Basic Formatting
 
