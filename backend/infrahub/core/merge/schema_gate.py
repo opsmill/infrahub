@@ -127,7 +127,9 @@ class MergeSchemaGate:
         if plan.plan.refusals:
             await self._refuse(steps=steps, refusals=[], validations={}, merge_at=merge_at, user_id=user_id)
         renamed_field_refusals = await self.renamed_field_detector.detect(plan=plan.plan, branch=self.source_branch)
-        renamed_kind_refusals = await self.renamed_kind_detector.detect(plan=plan.plan, branch=self.source_branch)
+        renamed_kind_refusals = await self.renamed_kind_detector.detect(
+            plan=plan.plan, ancestor_schema=plan.ancestor_schema, branch=self.source_branch
+        )
         if renamed_field_refusals or renamed_kind_refusals:
             await self._refuse(
                 steps=steps,

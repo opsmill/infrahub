@@ -514,3 +514,56 @@ async def test_merge_keeps_an_attribute_that_the_default_branch_removed_off_the_
         for tag_id in tags
     } == {tag_id: [] for tag_id in tags}
     await verify_graph(db=db, kinds=[TAG, LABEL, OWNER, *INTERNAL_SCHEMA_NODE_KINDS])
+
+
+async def test_merge_is_refused_when_the_default_branch_changed_a_node_of_a_kind_inheriting_from_a_generic_that_the_branch_renamed(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    dependency_provider: Provider,
+) -> None:
+    """The migration of the generic's rename moves the tag to a new vertex, which the new peer would not reach."""
+    await store_default_branch_schema(db=db, default_branch=default_branch)
+    marking = kind_definition("Marking", attributes=[COLOR])
+    tag = kind_definition("Tag", attributes=[NAME], relationships=[OWNERS], inherit_from=["TestingMarking"])
+    await load_schema_file(
+        db=db,
+        branch=default_branch,
+        schema_file=schema_file(kind_definition("Owner", attributes=[NAME]), tag, generics=[marking]),
+    )
+    owner_one = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="owner-one")
+    owner_two = await create_and_save(db=db, branch=default_branch, schema=OWNER, name="owner-two")
+    tag_node = await create_and_save(db=db, branch=default_branch, schema=TAG, name="tag-one", owners=[owner_one])
+    branch = await create_branch(branch_name=BRANCH_NAME, db=db)
+    marking_schema = registry.schema.get_schema_branch(name=branch.name).get(name="TestingMarking", duplicate=False)
+    emblem = {
+        **marking,
+        "name": "Emblem",
+        "id": marking_schema.get_id(),
+        "attributes": [{**COLOR, "id": marking_schema.get_attribute("color").get_id()}],
+    }
+    await load_schema_file(
+        db=db, branch=branch, schema_file=schema_file({**tag, "inherit_from": ["TestingEmblem"]}, generics=[emblem])
+    )
+    await _add_owner_two(
+        db=db,
+        branch=default_branch,
+        data=TagData(tag_id=tag_node.id, owner_one_id=owner_one.id, owner_two_id=owner_two.id),
+    )
+    tag_before = await _read_tag(db=db, branch=default_branch, tag_id=tag_node.id)
+    expected_text = (
+        "The branch renamed the kind 'TestingMarking' to 'TestingEmblem', and the default branch deleted, added an "
+        f"attribute to or changed the peers of 1 node of that kind ({tag_node.id}). Make the branch's changes again on "
+        "a new branch without the rename."
+    )
+
+    with pytest.raises(MergeSchemaChangesRefusedError, match=f"^{re.escape(expected_text)}$"):
+        await merge_with_the_components_of_a_merge(
+            db=db,
+            branch=branch,
+            default_branch=default_branch,
+            dependency_provider=dependency_provider,
+            user_id=USER_ID,
+        )
+
+    assert await _read_tag(db=db, branch=default_branch, tag_id=tag_node.id) == tag_before
