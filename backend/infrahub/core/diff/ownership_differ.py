@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import batched
 from typing import TYPE_CHECKING
 
 from infrahub import config
@@ -9,6 +8,7 @@ from infrahub.core.constants import DiffAction
 from infrahub.core.ownership.fields import diff_field_name, owner_list_value
 from infrahub.core.ownership.models import INHERIT
 from infrahub.core.ownership.repository import OwnershipRepository
+from infrahub.utilities.chunks import chunked
 
 from .model.path import DiffAttribute, DiffNode, DiffProperty, DiffRoot, NodeIdentifier
 from .query.ownership import DiffOwnerHoldersQuery, OwnerHolderChange
@@ -139,9 +139,7 @@ class OwnershipDiffer:
     ) -> FieldNames:
         """Return the holders whose owner edges changed, without the holders of the fields that the schema lacks."""
         node_batches: list[list[str] | None] = (
-            [None]
-            if node_uuids is None
-            else [list(batch) for batch in batched(node_uuids, config.SETTINGS.database.query_size_limit, strict=False)]
+            [None] if node_uuids is None else [*chunked(list(node_uuids), config.SETTINGS.database.query_size_limit)]
         )
         changes: FieldNames = {}
         # The query groups its rows by node, so two batches never give the same holder.
@@ -165,8 +163,8 @@ class OwnershipDiffer:
         """Return the stored state of each holder of the nodes that does not inherit, as the branch reads it at `at`."""
         repository = OwnershipRepository(db=self.db, branch=branch, at=at)
         states: OwnerStates = {}
-        for node_ids_chunk in batched(node_ids, config.SETTINGS.database.query_size_limit, strict=False):
-            stored = await repository.read(node_ids=list(node_ids_chunk), attributes=True)
+        for node_ids_chunk in chunked(node_ids, config.SETTINGS.database.query_size_limit):
+            stored = await repository.read(node_ids=node_ids_chunk, attributes=True)
             for node_id, node in stored.items():
                 for holder, state in node.holders.items():
                     states[node_id, holder] = state
