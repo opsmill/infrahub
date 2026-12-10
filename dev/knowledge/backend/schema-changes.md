@@ -485,7 +485,13 @@ node that the default branch holds needs the permission on the default branch on
 that only the merged branch holds needs it on the merged branch too. Every other stored node, on a
 kind that the viewer cannot view or on no branch that is read, is counted in `hidden_count` and
 not returned. `FailingNodeViewFilter` (`core/schema_change/failing_node_filter.py`) applies this
-rule; the resolver only pages its result.
+rule; the resolver only pages its result. One loader reads the failing nodes of every validation of
+a request, keyed by the validation and the branches that it is read on (`FailingNodeKey`): one query
+reads the stored nodes of all the validations, and the filter reads each branch once for all of
+them, the merged branch of a merge only for the nodes that the default branch does not hold. The
+load of a branch and its merge read the same two branches in opposite orders; the branch read first
+is then also read for nodes that the other branch holds, and each node is still taken from the first
+branch of its own order that holds it.
 
 `InfrahubSchemaChangeMergeApplication(source_branch)` returns the latest merge application of a
 branch, whatever its status and the branch of the request. While a branch of that name exists, a

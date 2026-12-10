@@ -19,7 +19,7 @@ from infrahub.core.schema_change.constants import (
     SCHEMA_CHANGE_VALIDATIONS_DEFAULT_LIMIT,
     SCHEMA_CHANGE_VALIDATIONS_MAX_LIMIT,
 )
-from infrahub.core.schema_change.failing_node_filter import FailingNodeScope, FailingNodeViewFilter
+from infrahub.core.schema_change.failing_node_filter import FailingNodeKey, FailingNodeScope, FailingNodeViewFilter
 from infrahub.core.schema_change.history_reader import SchemaOperationKey, StoredSchemaOperation
 from infrahub.core.schema_change.operations import build_schema_change_name
 from infrahub.core.timestamp import Timestamp
@@ -542,8 +542,8 @@ async def schema_change_validation_failing_nodes_resolver(
         node_manager=NodeManager,
         permission_manager=_request_permissions(graphql_context=graphql_context),
     )
-    of_viewer = await parent.loaders.failing_nodes(scope=parent.failing_node_scope, view_filter=view_filter).load(
-        parent.id
+    of_viewer = await parent.loaders.failing_nodes(view_filter=view_filter).load(
+        FailingNodeKey(validation_id=parent.id, scope=parent.failing_node_scope)
     )
     return _failing_nodes_to_graphql(of_viewer=of_viewer, page=page)
 

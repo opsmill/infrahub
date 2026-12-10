@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from infrahub.core.constants import PermissionAction
 from infrahub.core.constants.schema import DISPLAY_LABEL_ATTRIBUTE_NAME
@@ -11,13 +11,18 @@ from infrahub.exceptions import BranchNotFoundError, SchemaNotFoundError
 from infrahub.permissions.types import define_object_permission_from_branch
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
-    from infrahub.core.manager import NodeManager
     from infrahub.core.query.node import NodeStoredLabels
     from infrahub.core.schema_change.history_reader import StoredFailingNodes
     from infrahub.database import InfrahubDatabase
     from infrahub.permissions.manager import PermissionManager
+
+
+class StoredLabelsReader(Protocol):
+    async def get_stored_labels(
+        self, db: InfrahubDatabase, ids: list[str], branch: str, label_names: list[str]
+    ) -> dict[str, NodeStoredLabels]: ...
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,14 @@ class FailingNodeScope:
     fallback_branches: tuple[str, ...] = ()
     """The branches on which a node that no other branch of the scope holds is read; the viewer then needs the view
     permission on the branch that holds it too."""
+
+
+@dataclass(frozen=True)
+class FailingNodeKey:
+    """The failing nodes of one validation, read in one scope."""
+
+    validation_id: str
+    scope: FailingNodeScope
 
 
 @dataclass(frozen=True)
@@ -86,6 +99,26 @@ class ViewableFailingNodes:
         return FailingNodesOfViewer(total=stored.total, nodes=nodes, hidden_count=len(stored.node_ids) - len(nodes))
 
 
+def _read_order(scope: FailingNodeScope) -> list[str]:
+    return list(dict.fromkeys([scope.branch, *scope.permission_branches, *scope.fallback_branches]))
+
+
+def _next_branch_to_read(pending: Sequence[str], orders: Collection[Sequence[str]], read: Mapping[str, object]) -> str:
+    """Return the first pending branch that comes after read branches only in every scope, else the first one.
+
+    Two scopes can order the same branches differently: the branch then read first is read for nodes that a branch
+    before it in one of the scopes may hold, which makes that read larger and does not change where a node is read.
+    """
+    for branch in pending:
+        if all(earlier in read for order in orders if branch in order for earlier in order[: order.index(branch)]):
+            return branch
+    return pending[0]
+
+
+def _held_before(node_id: str, branch: str, order: Sequence[str], read: Mapping[str, Mapping[str, object]]) -> bool:
+    return any(node_id in read.get(earlier, {}) for earlier in order[: order.index(branch)])
+
+
 class FailingNodeViewFilter:
     """Reads the current kind and display label of failing nodes, and keeps the nodes whose kind the viewer can view.
 
@@ -94,69 +127,90 @@ class FailingNodeViewFilter:
     """
 
     def __init__(
-        self, db: InfrahubDatabase, node_manager: type[NodeManager], permission_manager: PermissionManager
+        self, db: InfrahubDatabase, node_manager: StoredLabelsReader, permission_manager: PermissionManager
     ) -> None:
         self.db = db
         self.node_manager = node_manager
         self.permission_manager = permission_manager
 
     async def filter(
-        self, *, stored: Mapping[str, StoredFailingNodes], scope: FailingNodeScope
-    ) -> dict[str, FailingNodesOfViewer]:
-        """Return what the viewer may read of the failing nodes of each validation, by the ID of the validation.
+        self, *, stored: Mapping[FailingNodeKey, StoredFailingNodes]
+    ) -> dict[FailingNodeKey, FailingNodesOfViewer]:
+        """Return what the viewer may read of the failing nodes of each validation in each scope.
 
-        A node is read on the branch of the scope first, then on each of its permission branches and then on each
-        of its fallback branches until a branch holds it, so a node is only read on a branch where the permission is
-        checked. Its kind is the one it has on the branch that holds it. The viewer can view a node with the view
-        permission on its kind on every permission branch of the scope and on the branch that holds it.
+        In each scope, a node is read on the branch of the scope first, then on each of its permission branches and
+        then on each of its fallback branches until a branch holds it, so a node is only read on a branch where the
+        permission is checked. Its kind is the one it has on the branch that holds it. The viewer can view a node
+        with the view permission on its kind on every permission branch of the scope and on the branch that holds
+        it. Each branch is read once for all the scopes.
         """
-        viewable = await self._viewable(
-            node_ids=list(dict.fromkeys(node_id for nodes in stored.values() for node_id in nodes.node_ids)),
-            scope=scope,
-        )
-        return {validation_id: viewable.of_validation(stored=nodes) for validation_id, nodes in stored.items()}
+        node_ids_by_scope: dict[FailingNodeScope, list[str]] = {}
+        for key, stored_nodes in stored.items():
+            node_ids_by_scope.setdefault(key.scope, []).extend(stored_nodes.node_ids)
+        node_ids_by_scope = {scope: list(dict.fromkeys(node_ids)) for scope, node_ids in node_ids_by_scope.items()}
 
-    async def _viewable(self, node_ids: Sequence[str], scope: FailingNodeScope) -> ViewableFailingNodes:
-        found = await self._read_stored_labels(
-            node_ids=node_ids,
-            branches=list(dict.fromkeys([scope.branch, *scope.permission_branches, *scope.fallback_branches])),
-        )
-        viewable_kinds: dict[tuple[str, str], bool] = {}
-        nodes: dict[str, ViewableFailingNode] = {}
-        for node_id, (stored, read_branch) in found.items():
-            kind_on_branch = (stored.kind, read_branch)
-            if kind_on_branch not in viewable_kinds:
-                viewable_kinds[kind_on_branch] = self._can_view(
-                    kind=stored.kind,
-                    schema_branch=read_branch,
-                    permission_branches=list(dict.fromkeys([*scope.permission_branches, read_branch])),
-                )
-            if viewable_kinds[kind_on_branch]:
-                nodes[node_id] = ViewableFailingNode(kind=stored.kind, display_label=stored.display_label)
-        return ViewableFailingNodes(nodes=nodes)
+        read = await self._read_stored_labels(node_ids_by_scope=node_ids_by_scope)
+        viewable_kinds: dict[tuple[str, str, tuple[str, ...]], bool] = {}
+        viewable_by_scope: dict[FailingNodeScope, ViewableFailingNodes] = {}
+        for scope, node_ids in node_ids_by_scope.items():
+            order = _read_order(scope=scope)
+            nodes: dict[str, ViewableFailingNode] = {}
+            for node_id in node_ids:
+                read_branch = next((branch for branch in order if node_id in read.get(branch, {})), None)
+                if read_branch is None:
+                    continue
+                stored_labels = read[read_branch][node_id]
+                permission_branches = tuple(dict.fromkeys([*scope.permission_branches, read_branch]))
+                kind_on_branches = (stored_labels.kind, read_branch, permission_branches)
+                if kind_on_branches not in viewable_kinds:
+                    viewable_kinds[kind_on_branches] = self._can_view(
+                        kind=stored_labels.kind, schema_branch=read_branch, permission_branches=permission_branches
+                    )
+                if viewable_kinds[kind_on_branches]:
+                    nodes[node_id] = ViewableFailingNode(
+                        kind=stored_labels.kind, display_label=stored_labels.display_label
+                    )
+            viewable_by_scope[scope] = ViewableFailingNodes(nodes=nodes)
+        return {
+            key: viewable_by_scope[key.scope].of_validation(stored=stored_nodes) for key, stored_nodes in stored.items()
+        }
 
     async def _read_stored_labels(
-        self, node_ids: Sequence[str], branches: Sequence[str]
-    ) -> dict[str, tuple[NodeStoredLabels, str]]:
-        """Return the stored labels of each node that a branch holds, with the first branch that holds it."""
-        found: dict[str, tuple[NodeStoredLabels, str]] = {}
-        remaining = list(dict.fromkeys(node_ids))
-        if not remaining:
-            return found
+        self, node_ids_by_scope: Mapping[FailingNodeScope, Sequence[str]]
+    ) -> dict[str, dict[str, NodeStoredLabels]]:
+        """Return the stored labels of the nodes that each branch holds, by branch and then by node ID.
+
+        Each branch is read at most once, for the nodes of each scope that no branch before it in the scope holds.
+        """
+        orders = {scope: _read_order(scope=scope) for scope, node_ids in node_ids_by_scope.items() if node_ids}
+        pending = list(dict.fromkeys(branch for order in orders.values() for branch in order))
+        read: dict[str, dict[str, NodeStoredLabels]] = {}
+        if not pending:
+            return read
         async with self.db.start_session(read_only=True) as db:
-            for read_branch in branches:
-                if not remaining:
-                    break
+            while pending:
+                read_branch = _next_branch_to_read(pending=pending, orders=orders.values(), read=read)
+                pending.remove(read_branch)
+                node_ids = list(
+                    dict.fromkeys(
+                        node_id
+                        for scope, order in orders.items()
+                        if read_branch in order
+                        for node_id in node_ids_by_scope[scope]
+                        if not _held_before(node_id=node_id, branch=read_branch, order=order, read=read)
+                    )
+                )
+                read[read_branch] = {}
+                if not node_ids:
+                    continue
                 try:
-                    stored_labels = await self.node_manager.get_stored_labels(
-                        db=db, ids=remaining, branch=read_branch, label_names=[DISPLAY_LABEL_ATTRIBUTE_NAME]
+                    read[read_branch] = await self.node_manager.get_stored_labels(
+                        db=db, ids=node_ids, branch=read_branch, label_names=[DISPLAY_LABEL_ATTRIBUTE_NAME]
                     )
                 except BranchNotFoundError:
-                    # A branch of the scope can be deleted after its validations ran, and then holds no node.
+                    # A branch of a scope can be deleted after its validations ran, and then holds no node.
                     continue
-                found.update({node_id: (stored, read_branch) for node_id, stored in stored_labels.items()})
-                remaining = [node_id for node_id in remaining if node_id not in stored_labels]
-        return found
+        return read
 
     def _can_view(self, kind: str, schema_branch: str, permission_branches: Sequence[str]) -> bool:
         try:
