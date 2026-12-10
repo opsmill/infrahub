@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from operator import itemgetter
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 import pytest
 import ujson
@@ -9,14 +10,21 @@ import ujson
 from infrahub.auth.session import AccountSession
 from infrahub.auth.types import AuthType
 from infrahub.core import registry
-from infrahub.core.constants import GlobalPermissions, InfrahubKind, PermissionAction, PermissionDecision
+from infrahub.core.constants import (
+    GlobalPermissions,
+    InfrahubKind,
+    MetadataOptions,
+    PermissionAction,
+    PermissionDecision,
+)
+from infrahub.core.manager import NodeManager
 from infrahub.graphql.analyzer import InfrahubGraphQLQueryAnalyzer
 from infrahub.graphql.api.dependencies import build_graphql_query_permission_checker
 from infrahub.graphql.initialization import prepare_graphql_params
 from infrahub.services import InfrahubServices
 from infrahub.services.adapters.workflow.local import WorkflowLocalExecution
 from tests.adapters.event import MemoryInfrahubEvent
-from tests.helpers.graphql import graphql
+from tests.helpers.graphql import graphql, graphql_query
 from tests.helpers.ownership import SOURCES_FIELD, add_node, create, run
 from tests.helpers.schema.ownership import OWNERSHIP_SCHEMA
 
@@ -37,6 +45,12 @@ mutation($name: String!, $metadata: NodeMetadataInput) {
 UPDATE_TENANT = """
 mutation($id: String!, $metadata: NodeMetadataInput) {
     TestTenantUpdate(data: {id: $id, node_metadata: $metadata}) { ok }
+}
+"""
+
+RENAME_TENANT = """
+mutation($id: String!, $name: String!, $source: String!) {
+    TestTenantUpdate(data: {id: $id, name: {value: $name, source: $source}}) { ok }
 }
 """
 
@@ -228,6 +242,26 @@ class TestNodeSources:
         assert await read_sources(db=db, branch=branch, node_id=tenant_id) == [
             {"id": group.id, "kind": None, "display_label": None, "hfid": None, "is_deleted": True}
         ]
+
+    async def test_update_with_an_attribute_source_that_does_not_exist_changes_nothing(
+        self, db: InfrahubDatabase, default_branch_scope_class: Branch, sources: dict[str, Node]
+    ) -> None:
+        branch = default_branch_scope_class
+        tenant_id = await create_with_sources(db=db, branch=branch, kind="TestTenant", name="tenant-unknown-source")
+        unknown_id = str(uuid4())
+
+        result = await graphql_query(
+            query=RENAME_TENANT,
+            db=db,
+            branch=branch,
+            variables={"id": tenant_id, "name": "tenant-renamed", "source": unknown_id},
+        )
+
+        assert [error.message for error in result.errors or []] == [f"Source not found: {unknown_id} at name.source"]
+        tenant = await NodeManager.get_one(
+            db=db, branch=branch, id=tenant_id, include_metadata=MetadataOptions.SOURCE, raise_on_error=True
+        )
+        assert (tenant.name.value, tenant.name.source_id) == ("tenant-unknown-source", None)
 
 
 class TestNodeSourcesPermissions:
