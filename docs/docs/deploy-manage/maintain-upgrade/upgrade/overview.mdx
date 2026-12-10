@@ -83,9 +83,16 @@ Upgrade complete SUCCESS
 
 Lines such as `Cleaning up …`, `Recomputing HFID/display_label …`, `Normalized N HFID value(s) …`, and `Rewrote … → …` are migration progress messages, not errors. They tell you which data the current migration is about to touch and are expected output.
 
-When a database migration fails, Step 1/6 prints `Applying <migration>... FAILED` with the errors of that migration, then `Upgrade cancelled due to migration failure`, and the upgrade stops before Step 2/6. Without `--verbose`, Step 1/6 also prints the `infrahub db migrate` command that runs the failed migration again with the internal logs. The migrations applied before the failed one stay applied, so the next `infrahub upgrade` starts with the failed migration. When the pending migrations fail a check before any of them runs, Step 1/6 prints the errors of that check instead of a failed migration.
+When a database migration fails, the command prints `Applying <migration>... FAILED` with the errors of that migration, then `Upgrade cancelled due to migration failure. FAILED`, and stops before Step 2/6. Without `--verbose`, it also prints the command that runs the failed migration again with the internal logs: `infrahub db migrate --migration-number <number> --verbose`. The migrations applied before the failed one stay applied, so the next `infrahub upgrade` starts with the failed migration. When the pending migrations fail a check before any of them runs, the command prints the errors of that check instead of a failed migration.
 
-When the upgrade stops at Step 1/6, stops because the core schema update fails at Step 3/6, or stops on an unexpected error, `infrahub upgrade` exits with code 1, so a script or job that runs the command detects the failure. A branch whose rebase fails a validation or a migration in Step 6/6 does not change the exit code: the command prints `Rebased branch '<name>' (ID: ...) FAILED`, completes the upgrade and exits with code 0. Any other error during a rebase stops the upgrade with exit code 1.
+`infrahub upgrade` exits with code 1 in these cases, so a script or job that runs the command detects the failure:
+
+- the database prerequisite check before Step 1/6 fails;
+- a database migration fails in Step 1/6;
+- the core schema update fails in Step 3/6;
+- any other error stops the command, including a rebase error other than the failures described below.
+
+With `--rebase-branches`, when the rebase of a branch fails a validation or a migration in Step 6/6, the command prints `Rebased branch '<name>' (ID: ...) FAILED`, continues with the next branch, prints `Upgrade complete SUCCESS` and exits with code 0.
 
 ### What `--verbose` does
 
