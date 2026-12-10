@@ -25,14 +25,25 @@ Schema definitions (Python)
        ▼
   uv run invoke schema.generate-graphqlschema  ← offline, no instance needed
        │
-       ├──► schema/schema.graphql
+       └──► schema/schema.graphql
+
+  uv run invoke schema.generate-jsonschema     ← offline, no instance needed
+       │
        └──► schema/openapi.json
 
        │
        ▼
-  cd frontend/app && npm run codegen      ← offline, reads local files
+  cd frontend/app && pnpm codegen              ← offline, reads schema/schema.graphql and the graphql() queries in src/
        │
-       ├──► frontend/app/src/shared/api/graphql/generated/types.ts
+       └──► frontend/app/src/shared/api/graphql/generated/types.ts
+
+  cd frontend/app && pnpm codegen:graphql      ← offline, reads schema/schema.graphql and the graphql() queries in src/
+       │
+       ├──► frontend/app/src/shared/api/graphql/generated/graphql-env.d.ts
+       └──► frontend/app/src/shared/api/graphql/generated/graphql-cache.d.ts
+
+  cd frontend/app && pnpm codegen:openapi      ← offline, reads schema/openapi.json
+       │
        └──► frontend/app/src/shared/api/rest/types.generated.ts
 ```
 
@@ -50,7 +61,7 @@ Schema definitions (Python)
 Changes that do **not** require regeneration:
 
 - Modifying Python business logic
-- Changing frontend components
+- Changing frontend components without adding or changing a `graphql()` query
 
 ## Validation
 
