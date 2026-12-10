@@ -40,7 +40,7 @@ class RenameDecider(Decider):
                     f"{WITHOUT_THE_RENAME_ADVICE}",
                 )
             else:
-                # The diff holds no conflict for a name that both sides gave, and each side moved every node or attribute itself.
+                # Each side moved the nodes or attribute values itself and the diff holds no conflict; a relationship follows this rule.
                 refusals.setdefault(
                     operations[0].change_index,
                     f"Both branches renamed {subject.description} to '{names[replay.source_side]}'. "

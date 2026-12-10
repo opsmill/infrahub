@@ -16,8 +16,9 @@ if TYPE_CHECKING:
 class RenamedKindFieldDecider(Decider):
     """Refuses the rename of a field of a kind that the target side renamed, or of a generic that such a kind inherits.
 
-    The merge applies the kind migration and the rename of the field to different vertices of each node, so a read of
-    such a node can return the value from before the branch.
+    The merge applies the kind migration and the rename of an attribute to different vertices of each node, so a read
+    of such a node can return the value from before the branch. A renamed relationship keeps its identifier and moves
+    no data, and it is refused by the same rule as an attribute.
     """
 
     def decide(self, *, replay: Replay, decided: Decisions) -> Decisions:

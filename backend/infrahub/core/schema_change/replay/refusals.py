@@ -69,8 +69,8 @@ class ReplayRefusalWriter:
     def _element_on_both_sides(self, *, element: SchemaElementKey) -> str:
         """Return the refusal of an attribute or a relationship that each side added under this name.
 
-        Each side wrote its own attribute on every node of the kind, and a merge would leave such a node with both;
-        a relationship follows the same rule.
+        Each side wrote its own attribute on every node of the kind, and a merge would leave such a node with both. Adding
+        a relationship writes no data, and it is refused by the same rule as an attribute.
         """
         ways_out = "Remove it on the branch, or rename it on the branch."
         if element.section == SchemaOperationSection.RELATIONSHIPS:

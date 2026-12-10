@@ -52,7 +52,10 @@ class _Rename:
 
 
 class RenamedFieldChangeDetector:
-    """Finds the values that a merge would lose, because one side changed them on a field that the other side renamed.
+    """Finds the attribute values that a merge would lose, because one side changed them on an attribute that the other side renamed.
+
+    A renamed relationship keeps its identifier, so the merge loses none of its peers, but a change of its peers is
+    refused by the same rule as a change of an attribute value.
 
     It reads the renames from the planned steps and the changed values from the stored diff of the branch, and runs no
     query on the nodes.
