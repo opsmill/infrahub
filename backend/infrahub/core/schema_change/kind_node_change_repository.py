@@ -49,7 +49,8 @@ class KindNodeChangesQuery(Query):
     """Return, by kind, the nodes that were on the default branch at `branched_from` and that one branch then changed.
 
     A node counts when its vertex of that kind has an edge that `changed_on` wrote, after `changed_after` when it is
-    given, whose type is a key of `edge_statuses` and whose status is one of that key's statuses.
+    given, whose type is a key of `edge_statuses` and whose status is one of that key's statuses. An active edge that
+    has an end does not count, because the same side removed the attribute or the peer that the edge added.
 
     Each edge type is read through its index on `from` when `changed_after` is given, and through its index on `branch`
     otherwise, so the read follows the edges that changed and not the nodes of the kinds.
@@ -95,6 +96,7 @@ class KindNodeChangesQuery(Query):
             MATCH {_NODE_EDGE_PATTERNS[edge_type]}
             USING INDEX SEEK e:{edge_type.value}({seek_property})
             WHERE {seek_filter} AND e.status IN $edge_statuses.{edge_type.value}
+            AND (e.to IS NULL OR e.status <> $active)
             RETURN DISTINCT n
             """
             for edge_type in edge_statuses
@@ -141,7 +143,7 @@ class KindNodeChangeRepository(RenamedKindNodeChangeReader):
         """Return the nodes that the default branch deleted, gave an attribute or gave a peer, after `branched_from`.
 
         A peer that the default branch removed is not read: the removal sets the end of the active edge, and the read
-        selects edges by their start.
+        selects edges by their start and skips an active edge that has an end.
         """
         return await self._read(
             kinds=kinds,

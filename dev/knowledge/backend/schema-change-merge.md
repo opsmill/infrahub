@@ -114,6 +114,8 @@ The refusals each end with what the user does. Examples from the deciders:
    too. When the default branch renamed the kind, only an active `HAS_ATTRIBUTE` edge of the
    branch counts, because the merge carries the branch's other changes of the node. A new value of an
    attribute changes only the attribute's vertex, which both node vertices share, so it never counts.
+   An active edge that has an end never counts either: the same side removed the peer or the attribute
+   that the edge added, so a peer or an attribute that one side added and then removed refuses nothing.
    The diff cannot answer this: its default branch side covers only the fields that the branch
    changed. The query reads each edge type that counts through its index on `from` for the default
    branch, whose `branch` index holds nearly every edge, and through its index on `branch` for the

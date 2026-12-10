@@ -221,8 +221,9 @@ class KindNodeChangeDataset:
     """The nodes of the default branch from before the branch, and what each side changed afterwards.
 
     The default branch changed the name of `tag-value`, added a peer to `tag-peer-added`, deleted `tag-deleted`, added
-    the attribute `color` to the badges, removed the attribute `color` from the stickers and created `tag-after`. The
-    branch added a peer to `tag-branch-peer`, added the attribute `size` to the stickers and created
+    a peer to `tag-peer-removed` and then removed it, added the attribute `color` to the badges, removed the attribute
+    `color` from the stickers and created `tag-after`. The branch added a peer to `tag-branch-peer`, added the
+    attribute `size` to the stickers, added the attribute `size` to the badges and then removed it, and created
     `sticker-on-branch` with a size.
     """
 
@@ -302,6 +303,7 @@ class TestKindNodeChangeRepository:
             "tag-value",
             "tag-peer-added",
             "tag-deleted",
+            "tag-peer-removed",
             "tag-branch-peer",
         ):
             tag = await create_and_save(db=db, branch=default_branch, schema=TAG, name=name, owners=[owner_one])
@@ -318,6 +320,8 @@ class TestKindNodeChangeRepository:
             db=db, branch=default_branch, id=node_ids["tag-deleted"], raise_on_error=True
         )
         await deleted.delete(db=db)
+        await _update_tag(db, default_branch, node_ids["tag-peer-removed"], owners=[owner_one.id, owner_two.id])
+        await _update_tag(db, default_branch, node_ids["tag-peer-removed"], owners=[owner_one.id])
         await load_schema_file(
             db=db,
             branch=default_branch,
@@ -331,6 +335,14 @@ class TestKindNodeChangeRepository:
         await _update_tag(db, branch, node_ids["tag-branch-peer"], owners=[owner_one.id, owner_two.id])
         await load_schema_file(
             db=db, branch=branch, schema_file=schema_file(kind_definition("Sticker", attributes=[NAME, COLOR, SIZE]))
+        )
+        await load_schema_file(
+            db=db, branch=branch, schema_file=schema_file(kind_definition("Badge", attributes=[NAME, SIZE]))
+        )
+        await load_schema_file(
+            db=db,
+            branch=branch,
+            schema_file=schema_file(kind_definition("Badge", attributes=[NAME, {**SIZE, "state": "absent"}])),
         )
         created_on_branch = await create_and_save(
             db=db, branch=branch, schema=STICKER, name="sticker-two", size="large"
@@ -347,7 +359,11 @@ class TestKindNodeChangeRepository:
     async def test_nodes_that_the_default_branch_deleted_or_gave_an_attribute_or_a_peer_are_read_by_kind(
         self, repository: KindNodeChangeRepository, dataset: KindNodeChangeDataset
     ) -> None:
-        """A new value, a removed attribute, a node created after the branch and a kind not asked for are left out."""
+        """The nodes that a merge would not change wrongly are left out.
+
+        These are a new value, a removed attribute, a peer added and then removed, a node created after the branch and a
+        kind not asked for.
+        """
         changes = await repository.get_nodes_changed_on_default_branch(
             kinds=[TAG, BADGE, STICKER], branched_from=dataset.branched_from, max_listed=MAX_LISTED
         )
@@ -370,9 +386,9 @@ class TestKindNodeChangeRepository:
     async def test_nodes_to_which_the_branch_added_an_attribute_are_read_without_the_nodes_that_it_created(
         self, repository: KindNodeChangeRepository, dataset: KindNodeChangeDataset
     ) -> None:
-        """A peer that the branch added does not count."""
+        """A peer that the branch added does not count, nor an attribute that it added and then removed."""
         changes = await repository.get_nodes_given_an_attribute_on_branch(
-            kinds=[TAG, STICKER],
+            kinds=[TAG, BADGE, STICKER],
             branch=dataset.branch.name,
             branched_from=dataset.branched_from,
             max_listed=MAX_LISTED,
