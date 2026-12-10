@@ -336,6 +336,7 @@ class TestArtifactCheckRetry(ArtifactRegenTestBase):
                     artifact_id=None,
                     validator_id=validator.id,
                     check_id=check_id,
+                    api_request_slots=asyncio.Semaphore(client.max_concurrent_execution),
                 )
 
             return await run_in_flow()

@@ -204,7 +204,7 @@ class TestScopedArtifactRetry(ArtifactRetryTestBase):
         admin_account: CoreAccount,
     ) -> None:
         target = await Node.init(db=db, schema="TestRetryDevice", branch=SOURCE_BRANCH)
-        await target.new(db=db, name=f"without-artifact-{uuid4()}", color="blue")
+        await target.new(db=db, name=f"without-artifact-{uuid4()}", color="blue", site=dataset.site_id)
         await target.save(db=db)
         group = await NodeManager.get_one(
             db=db, id=dataset.group_id, kind=InfrahubKind.STANDARDGROUP, branch=SOURCE_BRANCH, raise_on_error=True

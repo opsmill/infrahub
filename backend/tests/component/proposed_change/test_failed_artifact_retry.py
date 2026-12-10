@@ -20,7 +20,7 @@ from infrahub.core.constants import (
 from infrahub.core.initialization import create_branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.node import Node
-from infrahub.core.schema import AttributeSchema, NodeSchema, SchemaRoot
+from infrahub.core.schema import AttributeSchema, NodeSchema, RelationshipSchema, SchemaRoot
 from infrahub.exceptions import ResourceNotFoundError, ValidationError, WorkflowOrchestrationError
 from infrahub.message_bus.types import (
     ProposedChangeArtifactDefinition,
@@ -74,8 +74,16 @@ query RetryDevices($ids: [ID!]!) {
     }
 }
 """
+SITE_KIND = "TestRetrySite"
 ARTIFACT_SCHEMA = SchemaRoot(
     nodes=[
+        NodeSchema(
+            name="RetrySite",
+            namespace="Test",
+            default_filter="name__value",
+            display_label="name__value",
+            attributes=[AttributeSchema(name="name", kind="Text")],
+        ),
         NodeSchema(
             name="RetryDevice",
             namespace="Test",
@@ -83,7 +91,8 @@ ARTIFACT_SCHEMA = SchemaRoot(
             display_label="name__value",
             inherit_from=["CoreArtifactTarget"],
             attributes=[AttributeSchema(name="name", kind="Text"), AttributeSchema(name="color", kind="Text")],
-        )
+            relationships=[RelationshipSchema(name="site", peer=SITE_KIND, optional=True, cardinality="one")],
+        ),
     ]
 )
 
@@ -93,6 +102,9 @@ class RetryDataset:
     devices: tuple[Node, ...]
     artifact_ids: tuple[str | None, ...]
     """Artifact of each device on the source branch, in the order of `devices`."""
+
+    site_id: str
+    """Site of every device, which the definition reads through a parameter."""
 
     group_id: str
     repository: ProposedChangeRepository
@@ -166,10 +178,13 @@ class ArtifactRetryTestBase(ArtifactRegenTestBase):
     @pytest.fixture(scope="class")
     async def dataset(self, db: InfrahubDatabase, default_branch: Branch, client: InfrahubClient) -> RetryDataset:
         await load_schema(db=db, schema=ARTIFACT_SCHEMA, update_db=True)
+        site = await Node.init(db=db, schema=SITE_KIND)
+        await site.new(db=db, name="retry-site")
+        await site.save(db=db)
         devices = []
         for name in ("failed-1", "failed-2", "failed-3", "changed-success-1", "changed-success-2", "success"):
             device = await Node.init(db=db, schema="TestRetryDevice")
-            await device.new(db=db, name=name, color="blue")
+            await device.new(db=db, name=name, color="blue", site=site)
             await device.save(db=db)
             devices.append(device)
 
@@ -201,7 +216,7 @@ class ArtifactRetryTestBase(ArtifactRegenTestBase):
             transformation=transform,
             content_type="text/plain",
             artifact_name="device-config",
-            parameters={"value": {"name": "name__value"}},
+            parameters={"value": {"name": "name__value", "site": "site__name__value"}},
         )
         await definition.save(db=db)
         source_branch = await create_branch(branch_name=SOURCE_BRANCH, db=db)
@@ -230,6 +245,7 @@ class ArtifactRetryTestBase(ArtifactRegenTestBase):
         return RetryDataset(
             devices=tuple(devices),
             artifact_ids=tuple(artifact_ids),
+            site_id=site.id,
             group_id=group.id,
             repository=ProposedChangeRepository(
                 repository_id=repository.id,
@@ -593,7 +609,7 @@ class TestFailedArtifactRetry(ArtifactRetryTestBase):
     ) -> None:
         history = await self._history(db=db, dataset=dataset)
         unrendered_device = await Node.init(db=db, schema="TestRetryDevice", branch=SOURCE_BRANCH)
-        await unrendered_device.new(db=db, name="name-at-the-retry", color="blue")
+        await unrendered_device.new(db=db, name="name-at-the-retry", color="blue", site=dataset.site_id)
         await unrendered_device.save(db=db)
         stale_check = await Node.init(db=db, schema="CoreArtifactCheck")
         await stale_check.new(

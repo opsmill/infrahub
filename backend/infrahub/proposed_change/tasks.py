@@ -806,12 +806,15 @@ async def _run_artifact_target(
     artifact_id: str | None,
     validator_id: str,
     check_id: str | None,
+    api_request_slots: asyncio.Semaphore,
 ) -> ValidatorConclusion:
     if check_id is None and artifact_id is None:
         check_id = str(uuid.uuid4())
     target_name = artifact_target_name(display_label=member.display_label, target_id=member.id)
     try:
         repository = model.branch_diff.get_repository(repository_id=model.artifact_definition.repository_id)
+        async with api_request_slots:
+            variables = await member.extract(params=artifact_definition.parameters.value)
         check_model = CheckArtifactCreate(
             context=context,
             artifact_name=model.artifact_definition.artifact_name,
@@ -829,7 +832,7 @@ async def _run_artifact_target(
             branch_name=model.source_branch,
             query=model.artifact_definition.query_name,
             query_id=model.artifact_definition.query_id,
-            variables=await member.extract(params=artifact_definition.parameters.value),
+            variables=variables,
             target_id=member.id,
             target_kind=member.get_kind(),
             target_name=target_name,
@@ -850,19 +853,20 @@ async def _run_artifact_target(
         log = get_run_logger()
         log.exception("Artifact target check failed", extra={"target_id": member.id})
         try:
-            await save_artifact_check(
-                client=client,
-                validator_id=validator_id,
-                check_id=check_id,
-                artifact_id=artifact_id,
-                name=artifact_check_name(
-                    artifact_name=model.artifact_definition.artifact_name, target_name=target_name
-                ),
-                origin=model.artifact_definition.repository_id,
-                conclusion=ValidatorConclusion.FAILURE,
-                severity=Severity.CRITICAL,
-                message=f"Failed to render artifact: {exc}",
-            )
+            async with api_request_slots:
+                await save_artifact_check(
+                    client=client,
+                    validator_id=validator_id,
+                    check_id=check_id,
+                    artifact_id=artifact_id,
+                    name=artifact_check_name(
+                        artifact_name=model.artifact_definition.artifact_name, target_name=target_name
+                    ),
+                    origin=model.artifact_definition.repository_id,
+                    conclusion=ValidatorConclusion.FAILURE,
+                    severity=Severity.CRITICAL,
+                    message=f"Failed to render artifact: {exc}",
+                )
         # Recording the failure must not replace the failed conclusion of the target.
         except Exception:
             log.exception("Unable to record the artifact check failure", extra={"target_id": member.id})
@@ -1183,6 +1187,8 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
         validator.conclusion.value = ValidatorConclusion.FAILURE.value
 
     members_by_id = {member.id: member for member in targets.members}
+    # Every target can send API requests at the same moment, so they share the client's batch bound.
+    api_request_slots = asyncio.Semaphore(client.max_concurrent_execution)
     await _run_artifact_checks(
         checks=[
             _run_artifact_target(
@@ -1194,6 +1200,7 @@ async def _validate_artifacts_generation(model: RequestArtifactDefinitionCheck, 
                 artifact_id=targets.artifacts_by_member.get(target_id),
                 validator_id=validator.id,
                 check_id=plan.check_ids.get(target_id),
+                api_request_slots=api_request_slots,
             )
             for target_id in plan.target_ids
         ],
