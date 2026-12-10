@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from infrahub.core.schema_change.record_serializer import (
         RecordProperties,
         SchemaChangeRecordSerializer,
-        ValidationCreateParameter,
     )
     from infrahub.core.schema_change.replay.planner import PlannedStep
     from infrahub.core.schema_change.replay.validation_runner import ValidationOutcome
@@ -147,48 +146,6 @@ class MergeStepStatusUpdateQuery(Query):
     def get_data(self) -> bool:
         """Return whether the step was found."""
         return self.get_result() is not None
-
-
-class MergeStepValidationCreateQuery(Query):
-    """Create the validation records of a step, and an edge from each stored operation that caused one.
-
-    The operations are those of the schema change of the step. A cause whose operation position that schema change
-    does not hold creates no edge, and the record is created without it.
-    """
-
-    name = "schema-change-merge-step-validation-create"
-    type = QueryType.WRITE
-    insert_return = False
-    raise_error_if_empty = True
-
-    def __init__(self, step_id: str, validations: Sequence[ValidationCreateParameter], **kwargs: Any) -> None:
-        super().__init__(**kwargs)
-        self.params["step_id"] = step_id
-        self.params["validations"] = list(validations)
-        # A subquery that returns nothing keeps the outer row when a cause matches no operation, and the operations are
-        # collected once because `position` has no index.
-        query = (
-            """
-        MATCH (step:%(step_label)s {uuid: $step_id})
-        OPTIONAL MATCH (step)<-[:%(schema_change_has_step)s]-(:%(schema_change_label)s)
-            -[:%(has_operation)s]->(stored_operation:%(operation_label)s)
-        WITH step, collect(stored_operation) AS operations
-        CALL (step, operations) {
-            UNWIND $validations AS validation
-            CREATE (record:%(validation_label)s)
-            SET record = validation.properties
-            CREATE (step)-[:%(step_has_validation)s]->(record)
-            WITH operations, record, validation
-            UNWIND validation.causes AS validation_cause
-            UNWIND [operation IN operations WHERE operation.position = validation_cause.operation_position] AS operation
-            CREATE (operation)-[:%(caused_validation)s {cause: validation_cause.cause}]->(record)
-        }
-        RETURN step.uuid AS step_id
-        """
-            % CYPHER_NAMES
-        )
-        self.add_to_query(query)
-        self.return_labels = ["step_id"]
 
 
 class MergeFinalValidationCreateQuery(Query):
@@ -818,33 +775,6 @@ class MergeApplicationRepository(MergeApplicationStore):
         )
         await self._write(query=query)
         return query.get_data()
-
-    async def create_validation_records(self, *, step_id: str, validations: Sequence[ValidationOutcome]) -> None:
-        """Create one validation record under a step for each outcome, with the index of the outcome as its position.
-
-        The same statement links each record to the stored operation of each of its causes, among the operations of
-        the schema change of the step; a cause whose operation position is not stored leaves the record without that
-        link.
-
-        Raises:
-            QueryError: When the step is not stored.
-
-        """
-        if not validations:
-            return
-
-        created_at = Timestamp().to_string()
-        query = MergeStepValidationCreateQuery(
-            step_id=step_id,
-            validations=[
-                self.serializer.validation_to_create_parameter(
-                    record=self._validation_record(position=position, outcome=outcome, created_at=created_at),
-                    causes=outcome.causes,
-                )
-                for position, outcome in enumerate(validations)
-            ],
-        )
-        await self._write(query=query)
 
     async def create_final_validation_records(
         self, *, application_id: str, validations: Sequence[ValidationOutcome]

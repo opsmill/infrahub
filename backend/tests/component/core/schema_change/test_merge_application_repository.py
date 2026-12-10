@@ -74,7 +74,6 @@ APPLICATION_HAS_VALIDATION = "SCHEMA_APPLICATION_HAS_VALIDATION"
 HAS_OPERATION = "SCHEMA_CHANGE_HAS_OPERATION"
 HAS_PARENT = "SCHEMA_CHANGE_HAS_PARENT"
 CAUSED_MIGRATION = "SCHEMA_OPERATION_CAUSED_MIGRATION"
-CAUSED_VALIDATION = "SCHEMA_OPERATION_CAUSED_VALIDATION"
 
 
 def set_model_property(*, element_name: str, property_name: str, value: str) -> SchemaOperation:
@@ -639,18 +638,6 @@ class TestMergeApplicationOfFourSteps:
         assert await repository.mark_step_applied(step_id=MISSING_ID) is False
         assert await read_schema_change_records(db=db) == before
 
-    async def test_create_validation_records_of_a_step_that_is_not_stored_raises_and_stores_nothing(
-        self, db: InfrahubDatabase, scenario: MergeScenario
-    ) -> None:
-        before = await read_schema_change_records(db=db)
-
-        with pytest.raises(QueryError, match=QUERY_ERROR):
-            await build_merge_application_repository(db=db).create_validation_records(
-                step_id=MISSING_ID, validations=validation_outcomes()
-            )
-
-        assert await read_schema_change_records(db=db) == before
-
     async def test_create_final_validation_records_of_an_application_that_is_not_stored_raises_and_stores_nothing(
         self, db: InfrahubDatabase, scenario: MergeScenario
     ) -> None:
@@ -701,29 +688,6 @@ class TestMergeApplicationOfFourSteps:
 
         assert await build_merge_application_repository(db=db).undo_merge_completion(application_id=MISSING_ID) is False
         assert await read_schema_change_records(db=db) == before
-
-    async def test_create_validation_records_stores_each_outcome_under_the_step_linked_to_the_operations_that_caused_it(
-        self, db: InfrahubDatabase, scenario: MergeScenario
-    ) -> None:
-        before = await read_schema_change_records(db=db)
-
-        await build_merge_application_repository(db=db).create_validation_records(
-            step_id=scenario.model_step_id, validations=validation_outcomes()
-        )
-
-        records = await read_schema_change_records(db=db)
-        validation_ids = child_ids(records, scenario.model_step_id, HAS_VALIDATION)
-        assert set(records) - set(before) == set(validation_ids)
-        assert validation_properties(records, validation_ids) == EXPECTED_VALIDATION_PROPERTIES
-        operations = operation_ids(records, scenario.model_change.id)
-        assert {
-            position: records[operation_id].causes(CAUSED_VALIDATION) for position, operation_id in operations.items()
-        } == {
-            0: sorted([(validation_ids[0], "stated"), (validation_ids[1], "stated")]),
-            1: [],
-            2: [(validation_ids[1], "derived")],
-        }
-        assert records[scenario.created.application_id].peers(APPLICATION_HAS_VALIDATION) == []
 
     async def test_create_final_validation_records_stores_each_outcome_under_the_application_with_no_link(
         self, db: InfrahubDatabase, scenario: MergeScenario

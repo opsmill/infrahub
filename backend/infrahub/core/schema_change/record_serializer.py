@@ -58,13 +58,6 @@ class MigrationCreateParameter(TypedDict):
     causes: list[MigrationCauseProperties]
 
 
-class ValidationCreateParameter(TypedDict):
-    """One validation record to create: its properties, and its causes, which a vertex property cannot hold."""
-
-    properties: RecordProperties
-    causes: list[MigrationCauseProperties]
-
-
 class SchemaChangeRecordSerializer:
     """Turn a schema change record into the properties a query writes, and the properties a query returns into a record.
 
@@ -428,17 +421,6 @@ class SchemaChangeRecordSerializer:
     ) -> MigrationCreateParameter:
         return MigrationCreateParameter(
             properties=self.migration_to_properties(record=record),
-            causes=[
-                MigrationCauseProperties(operation_position=cause.operation_position, cause=cause.cause.value)
-                for cause in causes
-            ],
-        )
-
-    def validation_to_create_parameter(
-        self, record: SchemaChangeValidation, causes: Sequence[SchemaItemCause]
-    ) -> ValidationCreateParameter:
-        return ValidationCreateParameter(
-            properties=self.validation_to_properties(record=record),
             causes=[
                 MigrationCauseProperties(operation_position=cause.operation_position, cause=cause.cause.value)
                 for cause in causes
