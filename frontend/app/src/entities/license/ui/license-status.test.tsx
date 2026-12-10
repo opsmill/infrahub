@@ -148,7 +148,7 @@ describe("LicenseStatus", () => {
     // THEN
     await expect
       .element(status.getByRole("link", { name: "License agreement" }))
-      .toHaveAttribute("href", "https://example.com/infrahub-license-agreement");
+      .toHaveAttribute("href", "https://opsmill.com/legal");
     await expect.element(status.getByRole("button", { name: "Copy Deployment ID" })).toBeVisible();
     expect(status.getByRole("button", { name: /^Copy / }).elements()).toHaveLength(1);
   });

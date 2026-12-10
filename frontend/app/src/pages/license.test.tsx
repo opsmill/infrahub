@@ -65,7 +65,7 @@ describe("LicensePage", () => {
     await expect.element(component.getByText("Evaluation", { exact: true })).toBeVisible();
     await expect
       .element(component.getByRole("link", { name: "License agreement" }))
-      .toHaveAttribute("href", "https://example.com/infrahub-license-agreement");
+      .toHaveAttribute("href", "https://opsmill.com/legal");
     await expect
       .element(component.getByRole("heading", { name: "What Infrahub Enterprise adds" }))
       .toBeVisible();

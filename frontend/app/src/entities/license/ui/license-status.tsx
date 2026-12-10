@@ -18,8 +18,7 @@ import { ExternalLink } from "@/entities/license/ui/external-link";
 import { useLicense } from "@/entities/license/ui/hooks/use-license";
 import { LicenseEditionCard } from "@/entities/license/ui/license-edition-card";
 
-// shortcut: placeholder address, replace it with the published license agreement before release.
-const LICENSE_AGREEMENT_URL = "https://example.com/infrahub-license-agreement";
+const LICENSE_AGREEMENT_URL = "https://opsmill.com/legal";
 
 const TONE_VARIANT = {
   success: "green",
