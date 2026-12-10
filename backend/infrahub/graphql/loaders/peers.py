@@ -1,8 +1,12 @@
+import asyncio
+from collections.abc import Hashable
 from dataclasses import dataclass, field
 from typing import Any
 
 from aiodataloader import DataLoader
+from neo4j.exceptions import DriverError, Neo4jError
 
+from infrahub import config
 from infrahub.core.branch.models import Branch
 from infrahub.core.manager import NodeManager
 from infrahub.core.metadata.model import MetadataQueryOptions
@@ -11,8 +15,18 @@ from infrahub.core.relationship.model import Relationship
 from infrahub.core.schema.relationship_schema import RelationshipSchema
 from infrahub.core.timestamp import Timestamp
 from infrahub.database import InfrahubDatabase
+from infrahub.exceptions import DatabaseError, QueryTimeoutError
+from infrahub.utilities.chunks import chunked
 
 from .shared import to_frozen_set
+
+
+def peer_count_filter_key(value: Any) -> Hashable:
+    if isinstance(value, dict):
+        return frozenset((key, peer_count_filter_key(item)) for key, item in value.items())
+    if isinstance(value, list):
+        return tuple(peer_count_filter_key(item) for item in value)
+    return type(value), value
 
 
 @dataclass
@@ -83,3 +97,59 @@ class PeerRelationshipsDataLoader(DataLoader[str, list[Relationship]]):
         for node_id in keys:
             results.append(peer_rels_by_node_id.get(node_id, []))
         return results
+
+
+class PeerCountDataLoader:
+    def __init__(self, db: InfrahubDatabase, query_params: QueryPeerParams) -> None:
+        self.db = db
+        self.query_params = query_params
+        self._pending: list[tuple[list[str], asyncio.Future[int | None]]] = []
+
+    async def load_count(self, ids: list[str]) -> int | None:
+        future: asyncio.Future[int | None] = asyncio.get_running_loop().create_future()
+        batch = self._pending
+        batch.append((ids, future))
+        if len(batch) == 1:
+            try:
+                # Let sibling resolvers join, then run the batch in this resolver's task.
+                await asyncio.sleep(0)
+                self._pending = []
+                await self._dispatch(batch)
+            except asyncio.CancelledError:
+                if self._pending is batch:
+                    self._pending = []
+                for _, waiter in batch:
+                    waiter.cancel()
+                raise
+            except Exception as exc:  # noqa: BLE001
+                # Deliver unexpected failures to GraphQL rather than stranding sibling futures.
+                for _, waiter in batch:
+                    if not waiter.done():
+                        waiter.set_exception(exc)
+        return await future
+
+    async def _dispatch(self, batch: list[tuple[list[str], asyncio.Future[int | None]]]) -> None:
+        keys = list(dict.fromkeys(key for ids, waiter in batch if not waiter.cancelled() for key in ids))
+        counts: dict[str, int] = {}
+        failed: set[str] = set()
+        for ids_batch in chunked(keys, config.SETTINGS.database.query_size_limit):
+            try:
+                async with self.db.start_session(read_only=True) as db:
+                    counts.update(
+                        await NodeManager.count_peers_by_source(
+                            db=db,
+                            ids=ids_batch,
+                            source_kind=self.query_params.source_kind,
+                            schema=self.query_params.schema,
+                            filters=self.query_params.filters,
+                            at=self.query_params.at,
+                            branch=self.query_params.branch,
+                            branch_agnostic=self.query_params.branch_agnostic,
+                        )
+                    )
+            except (DatabaseError, DriverError, Neo4jError, QueryTimeoutError):
+                failed.update(ids_batch)
+
+        for ids, waiter in batch:
+            if not waiter.done():
+                waiter.set_result(None if failed.intersection(ids) else sum(counts.get(key, 0) for key in ids))

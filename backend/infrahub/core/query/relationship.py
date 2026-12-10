@@ -1117,6 +1117,21 @@ RETURN updated_at, updated_by
             yield data
 
 
+class RelationshipGetPeerCountsQuery(RelationshipGetPeerQuery):
+    name = "relationship_get_peer_count"
+
+    async def query_init(self, db: InfrahubDatabase, **kwargs: Any) -> None:
+        await super().query_init(db=db, **kwargs)
+        self.return_labels = ["source_node.uuid AS source_uuid", "count(*) AS peer_count"]
+        self.order_by = []
+
+    def get_counts(self) -> dict[str, int]:
+        return {
+            result.get_as_type("source_uuid", str): result.get_as_type("peer_count", int)
+            for result in self.get_results()
+        }
+
+
 class RelationshipGetByIdentifierQuery(Query):
     name = "relationship_get_identifier"
     type = QueryType.READ

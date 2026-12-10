@@ -31,7 +31,7 @@ from infrahub.core.query.node import (
     NodeToProcess,
 )
 from infrahub.core.query.node_get_list_builder import NodeGetListQueryBuilder
-from infrahub.core.query.relationship import RelationshipGetPeerQuery
+from infrahub.core.query.relationship import RelationshipGetPeerCountsQuery, RelationshipGetPeerQuery
 from infrahub.core.registry import registry
 from infrahub.core.relationship import Relationship
 from infrahub.core.relationship.model import PeerWithRelationshipMetadata
@@ -275,6 +275,35 @@ class NodeManager:
             branch_agnostic=branch_agnostic,
         )
         return await query.count(db=db)
+
+    @classmethod
+    async def count_peers_by_source(
+        cls,
+        ids: list[str],
+        source_kind: str,
+        schema: RelationshipSchema,
+        filters: dict,
+        db: InfrahubDatabase,
+        at: Timestamp | str | None = None,
+        branch: Branch | str | None = None,
+        branch_agnostic: bool = False,
+    ) -> dict[str, int]:
+        branch = await registry.get_branch(branch=branch, db=db)
+        at = Timestamp(at)
+
+        query = await RelationshipGetPeerCountsQuery.init(
+            db=db,
+            branch=branch,
+            source_ids=ids,
+            source_kind=source_kind,
+            schema=schema,
+            filters=filters,
+            rel=Relationship,
+            at=at,
+            branch_agnostic=branch_agnostic,
+        )
+        await query.execute(db=db)
+        return query.get_counts()
 
     @classmethod
     async def query_peers(
