@@ -75,8 +75,7 @@ class BranchStatusChecker:
             protection = await self.merge_write_blocker.get()
         except Exception:
             log.exception("merge-protection cache lookup failed; falling back to branch status in the database")
-            await self._check_merging_status_from_db(branch)
-            return
+            protection = await self._get_merge_protection_from_db()
 
         if protection is None:
             return
@@ -144,40 +143,6 @@ class BranchStatusChecker:
         if merging:
             return MergeProtection(branch=merging[0], state=MergeProtectionState.MERGING)
         return None
-
-    async def _check_merging_status_from_db(self, branch: Branch) -> None:
-        """Cache-unreachable fallback: enforce the gate from the durable branch status.
-
-        Raises:
-            MergeInProgressError: if the branch is blocked by an in-progress merge.
-            MergeRecoveryRequiredError: if the branch is blocked by a failed merge awaiting recovery.
-
-        """
-        # Filter to protected branches server-side: an unfiltered list is capped at the default page
-        # size, so on a deployment with many branches a merging/failed branch could be missed and the
-        # block wrongly lifted. At most one branch is protected at a time.
-        branches = await Branch.get_list(
-            db=self.db,
-            branch_filters=BranchListFilters(statuses=[BranchStatus.MERGE_FAILED, BranchStatus.MERGING]),
-        )
-        failed = sorted(b.name for b in branches if b.status == BranchStatus.MERGE_FAILED)
-        merging = sorted(b.name for b in branches if b.status == BranchStatus.MERGING)
-
-        # A durable MERGE_FAILED takes precedence: it needs recovery and is the more severe state.
-        if failed and (branch.name in failed or branch.is_default):
-            raise MergeRecoveryRequiredError(
-                identifier=branch.name, message=MERGE_RECOVERY_REQUIRED_MESSAGE, merging_branch=failed[0]
-            ) from None
-
-        if branch.name in merging:
-            raise MergeInProgressError(
-                identifier=branch.name, message=_merging_branch_message(branch.name), merging_branch=branch.name
-            ) from None
-
-        if branch.is_default and merging:
-            raise MergeInProgressError(
-                identifier=branch.name, message=MERGE_IN_PROGRESS_MESSAGE, merging_branch=merging[0]
-            ) from None
 
     async def check(self, branch: Branch) -> None:
         self.check_needs_rebase_status(branch)
