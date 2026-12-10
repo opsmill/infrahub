@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from infrahub.license.models import LicenseStatus, LicenseValidity
+from infrahub.license.models import Banner, BannerAudience, LicenseStatus, LicenseValidity
 from infrahub.license.service import (
     LicenseService,
     LicenseServiceCommunity,
@@ -172,6 +172,26 @@ async def test_read_license_status_logs_each_type_of_wrong_answer_once(
     assert [
         (payload["level"], payload["returned_type"]) for payload in find_logged_events(caplog, event=WRONG_ANSWER_EVENT)
     ] == [("error", "str"), ("error", "NoneType")]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        LicenseStatus.model_construct(status=LicenseValidity.VALID, kind=5),
+        LicenseStatus.model_construct(
+            status=LicenseValidity.INVALID, banner=Banner.model_construct(audience=BannerAudience.ALL_USERS)
+        ),
+    ],
+    ids=["kind_not_text", "banner_without_a_message"],
+)
+async def test_read_license_status_reports_a_status_built_without_validation_as_unknown(
+    answer: LicenseStatus, unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("ERROR", logger="infrahub"):
+        status = await read_license_status(service=WrongAnswerLicenseService(answer=answer), db=unconnected_db)
+
+    assert status == UNKNOWN
+    assert [failure["level"] for failure in find_logged_events(caplog, event=STATUS_FAILURE_EVENT)] == ["error"]
 
 
 class UnhashableMeta(type):

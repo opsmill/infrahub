@@ -201,21 +201,19 @@ async def test_upgrade_prints_the_license_section_after_the_upgrade_completes(
     _assert_status_reads(test_case=license_section_case)
 
 
-class UnreportableStatusLicenseService(RecordingLicenseService):
-    """Returns a status whose value is replaced after construction, so the report cannot be built from it."""
-
-    def __init__(self) -> None:
-        status = LicenseStatus(status=LicenseValidity.VALID)
-        # The constructor rejects an unknown status, so the defect is planted after construction.
-        object.__setattr__(status, "status", "not-a-status")
-        super().__init__(status=status)
+def fail_to_build_report_lines(may_start: bool, status: LicenseStatus | None) -> list[str]:
+    raise RuntimeError("license report failure")
 
 
 async def test_license_section_that_cannot_be_built_is_logged_and_skipped(
-    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture
+    unconnected_db: InfrahubDatabase, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The helpers report every defect of a license service as a status, so the defect is planted in the report.
+    monkeypatch.setattr(upgrade, "license_report_lines", fail_to_build_report_lines)
+    service = RecordingLicenseService(status=LicenseStatus(status=LicenseValidity.VALID))
+
     with caplog.at_level("INFO", logger="infrahub"), console.capture() as capture:
-        await _print_license_section(service=UnreportableStatusLicenseService(), db=unconnected_db)
+        await _print_license_section(service=service, db=unconnected_db)
 
     assert not capture.get()
     assert [(payload["level"], payload["event"], payload["exc_info"]) for payload in infrahub_log_payloads(caplog)] == [

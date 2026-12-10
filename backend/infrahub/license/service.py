@@ -25,7 +25,10 @@ class LicenseService(ABC):
 
     @abstractmethod
     async def on_startup(self, db: InfrahubDatabase) -> None:
-        """Run once when an API server or a task worker starts, after the graph version is validated."""
+        """Run when an API server or a task worker starts, after the graph version is validated.
+
+        Each process of an API server runs it at the same time, so it must be safe to run several times at once.
+        """
 
     @abstractmethod
     async def status(self, db: InfrahubDatabase, now: datetime | None = None) -> LicenseStatus:
@@ -103,13 +106,16 @@ async def read_license_status(
     """Return the service's license state, reporting an error or a wrong answer as unknown, logged once per type."""
     try:
         status = await service.status(db=db, now=now)
+        if isinstance(status, LicenseStatus):
+            # A status built or changed without validation would otherwise fail the API response.
+            status = LicenseStatus.model_validate(status)
     # Top-level boundary: a defect in a replaceable license service must not fail a startup or a request.
     except Exception as exc:
-        if _is_first_report(_reported_failure_types, type(exc)):
+        if _is_first_report(reported=_reported_failure_types, item=type(exc)):
             log.exception("The license service failed; reporting the license state as unknown")
         return UNKNOWN_STATUS
     if not isinstance(status, LicenseStatus):
-        if _is_first_report(_reported_answer_types, type(status)):
+        if _is_first_report(reported=_reported_answer_types, item=type(status)):
             log.error(
                 "The license service returned something other than a license status; "
                 "reporting the license state as unknown",
