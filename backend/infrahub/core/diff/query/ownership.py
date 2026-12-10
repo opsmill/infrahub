@@ -80,6 +80,7 @@ class DiffOwnerHoldersQuery(Query):
         self,
         from_time: Timestamp,
         to_time: Timestamp,
+        id_function_name: str,
         node_uuids: list[str] | None = None,
         node_kinds: list[str] | None = None,
         **kwargs: Any,
@@ -146,7 +147,7 @@ WITH n, holder_vertex, holder_list, holder,
     CASE WHEN r.to IS NOT NULL AND $from_time <= r.to < $to_time THEN r.to ELSE r.from END AS changed_at
 WHERE (holder:Attribute OR n.branch_support = "aware")
 AND ($node_kinds IS NULL OR n.kind IN $node_kinds)
-RETURN n.uuid AS node_uuid, n.kind AS node_kind, elementId(n) AS node_db_id, holder_vertex, holder_list,
+RETURN n.uuid AS node_uuid, n.kind AS node_kind, %(id_func)s(n) AS node_db_id, holder_vertex, holder_list,
     CASE WHEN holder:Attribute THEN holder.name ELSE holder.attribute END AS attribute_name,
     holder.identifier AS identifier, holder.direction AS direction,
     coalesce(holder.uuid, n.uuid) AS holder_uuid, max(changed_at) AS changed_at
@@ -154,6 +155,7 @@ RETURN n.uuid AS node_uuid, n.kind AS node_kind, elementId(n) AS node_db_id, hol
             "patterns": "\n    UNION ALL".join(patterns),
             "link_filter": link_filter,
             "lineage_set_edges": LINEAGE_SET_EDGES,
+            "id_func": id_function_name,
         }
         self.add_to_query(query)
         self.return_labels = [

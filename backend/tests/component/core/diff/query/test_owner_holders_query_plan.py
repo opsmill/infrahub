@@ -57,7 +57,9 @@ class TestOwnerQueryPlans:
         self, db: InfrahubDatabase, owner_branch: tuple[Branch, Timestamp]
     ) -> None:
         branch, from_time = owner_branch
-        query = DiffOwnerHoldersQuery(branch=branch, from_time=from_time, to_time=Timestamp())
+        query = DiffOwnerHoldersQuery(
+            branch=branch, from_time=from_time, to_time=Timestamp(), id_function_name=db.get_id_function_name()
+        )
 
         plan_operators = await explain_plan_operators(db=db, query=query)
 

@@ -148,6 +148,7 @@ class OwnershipDiffer:
                 branch=branch,
                 from_time=from_time,
                 to_time=to_time,
+                id_function_name=self.db.get_id_function_name(),
                 node_uuids=node_batch,
                 node_kinds=node_kinds,
             )
