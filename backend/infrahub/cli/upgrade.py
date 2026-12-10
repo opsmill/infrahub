@@ -112,7 +112,8 @@ async def upgrade_cmd(
     """Upgrade Infrahub to the latest version.
 
     Raises:
-        typer.Exit: If the prerequisite validation fails before upgrading.
+        typer.Exit: If the prerequisite validation fails before upgrading, or if a database migration or the core
+            schema update fails.
 
     """
     logging.getLogger("infrahub").setLevel(logging.WARNING)
@@ -141,15 +142,16 @@ async def upgrade_cmd(
         await dbdriver.close()
         return
 
-    await _upgrade_execute(
-        db=dbdriver,
-        root_node_graph_version=root_node.graph_version,
-        rebase_branches=rebase_branches,
-        interactive=interactive,
-        verbose=verbose,
-    )
-
-    await dbdriver.close()
+    try:
+        await _upgrade_execute(
+            db=dbdriver,
+            root_node_graph_version=root_node.graph_version,
+            rebase_branches=rebase_branches,
+            interactive=interactive,
+            verbose=verbose,
+        )
+    finally:
+        await dbdriver.close()
 
 
 async def _upgrade_execute(
@@ -159,19 +161,24 @@ async def _upgrade_execute(
     interactive: bool = False,
     verbose: bool = False,
 ) -> None:
-    """Execute the full upgrade sequence with structured step output."""
+    """Execute the full upgrade sequence with structured step output.
+
+    Raises:
+        typer.Exit: If a database migration fails.
+
+    """
     console.log("[bold]Step 1/6: Database migrations[/bold]")
     migrations = await detect_migration_to_run(current_graph_version=root_node_graph_version)
 
     if verbose:
         if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
             console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-            return
+            raise typer.Exit(1)
     else:
         with suppress_internal_logs():
             if not await migrate_database(db=db, initialize=False, migrations=migrations, verbose=verbose):
                 console.log(f"Upgrade cancelled due to migration failure. {FAILED_BADGE}")
-                return
+                raise typer.Exit(1)
 
     console.log("[bold]Step 2/6: Internal schema[/bold]")
     await initialize_internal_schema()
