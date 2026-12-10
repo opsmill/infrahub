@@ -81,9 +81,10 @@ class HideReplacedBranchAttributeSourcesQuery(HideReplacedBranchAttributeOwnersQ
 class CloseRepositoryOwnerEdgesQuery(Query):
     """Close the open owner edges from attributes to repositories, on every branch, and count them by repository.
 
-    It closes only the edges that the report before the close lists: those of an attribute with an open
-    `HAS_ATTRIBUTE` edge. Each edge keeps its `from` time and gets a `to` time, so a read at an earlier time still
-    returns the repository.
+    It closes only the edges that the report before the close lists: each edge of a branch, and the other edges
+    of an attribute with an open `HAS_ATTRIBUTE` edge. A branch reads the attribute of a node that the default branch
+    deleted after the start of the branch, so the close does not check the `HAS_ATTRIBUTE` edge of a branch edge.
+    Each edge keeps its `from` time and gets a `to` time, so a read at an earlier time still returns the repository.
     The writes are batched, so this query cannot run inside an explicit transaction. A second run finds no open
     edge.
     """
@@ -101,10 +102,13 @@ class CloseRepositoryOwnerEdgesQuery(Query):
         query = """
 MATCH (a:Attribute)-[r:HAS_OWNER]->(repository:%(repository_label)s)
 WHERE r.status = "active" AND r.to IS NULL
-AND EXISTS {
-    MATCH (:Node)-[ha:HAS_ATTRIBUTE]->(a)
-    WHERE %(open_attribute_edge)s
-}
+AND (
+    r.branch_level > 1
+    OR EXISTS {
+        MATCH (:Node)-[ha:HAS_ATTRIBUTE]->(a)
+        WHERE %(open_attribute_edge)s
+    }
+)
 CALL (r) {
     SET r.to = $at, r.to_user_id = $user_id
 } IN TRANSACTIONS OF $batch_size ROWS

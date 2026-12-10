@@ -73,9 +73,11 @@ class RepositoryOwnersReportQuery(Query):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
+        # The upgrade closes the edges that this report lists, and a branch reads the attribute of a node that the
+        # default branch deleted after the start of the branch.
         query = """
 MATCH (repository:%(repository_label)s)<-[r:HAS_OWNER]-(attribute:Attribute)<-[ha:HAS_ATTRIBUTE]-(node:Node)
-WHERE %(open_edge)s AND %(open_attribute_edge)s
+WHERE %(open_edge)s AND (r.branch_level > 1 OR %(open_attribute_edge)s)
         """ % {
             "repository_label": InfrahubKind.GENERICREPOSITORY,
             "open_edge": OPEN_EDGE_FILTER,

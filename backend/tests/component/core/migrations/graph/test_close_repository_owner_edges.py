@@ -193,6 +193,41 @@ async def test_close_skips_the_attributes_that_the_report_skips(
     assert [edge["to"] is not None for edge in edges].count(True) == 1
 
 
+async def test_branch_reads_no_repository_owner_of_its_own_after_the_default_branch_deletes_the_node(
+    db: InfrahubDatabase,
+    default_branch: Branch,
+    register_core_models_schema: SchemaBranch,
+    car_person_schema: SchemaBranch,
+) -> None:
+    """The branch reads the attribute at its start, also after the default branch closes its `HAS_ATTRIBUTE` edge."""
+    repository = await Node.init(db=db, schema=InfrahubKind.REPOSITORY)
+    await repository.new(db=db, name="repo01", location="git@github.com:user/repo01.git")
+    await repository.save(db=db)
+    person = await Node.init(db=db, schema="TestPerson")
+    await person.new(db=db, name="John")
+    await person.save(db=db)
+    car = await create_car(db=db, name="deleted-on-default-branch", person=person)
+    branch = await create_branch(db=db, branch_name="branch1")
+    await add_owner_edge(db=db, query=ADD_ATTRIBUTE_OWNER, branch=branch, node_id=car.id, owner_id=repository.id)
+    default_branch_car = await NodeManager.get_one(db=db, branch=default_branch, id=car.id, raise_on_error=True)
+    await default_branch_car.delete(db=db)
+    assert await _color_owner_ids(db=db, branch=branch, node_id=car.id) == {repository.id}
+
+    console = Console(width=1000, log_time=False, log_path=False)
+    with console.capture() as capture:
+        result = await Migration085().execute(migration_input=MigrationInput(db=db, console=console))
+
+    assert result.errors == []
+    assert [line.rstrip() for line in capture.get().splitlines()] == [
+        "Attributes that a repository owns, before the close: 1",
+        f"  TestCar.color, repository {repository.id} ({InfrahubKind.REPOSITORY}), branch {branch.name}: 1",
+        "Closed 1 owner edge(s) from attributes to repositories.",
+        f"  repository {repository.id} ({InfrahubKind.REPOSITORY}): 1",
+        "Closed 0 owner edge(s) from links.",
+    ]
+    assert await _color_owner_ids(db=db, branch=branch, node_id=car.id) is None
+
+
 async def test_branch_made_before_the_upgrade_reads_no_repository_owner_after_the_upgrade(
     db: InfrahubDatabase,
     default_branch: Branch,
