@@ -1126,7 +1126,7 @@ class BulkMergeOwnershipEdgesQuery(Query):
         patterns = [
             f"""
     MATCH {pattern}-[src:{edge_type.value}]->(child)
-    USING INDEX src:{edge_type.value}(branch)
+    USING INDEX SEEK src:{edge_type.value}(branch)
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN DISTINCT n, {"holder" if "holder" in pattern else "n"} AS holder,
@@ -1137,7 +1137,7 @@ class BulkMergeOwnershipEdgesQuery(Query):
         patterns += [
             f"""
     MATCH {pattern}-[src:{DatabaseEdgeType.HAS_OWNER_SOURCE.value}]->(child)
-    USING INDEX src:{DatabaseEdgeType.HAS_OWNER_SOURCE.value}(branch)
+    USING INDEX SEEK src:{DatabaseEdgeType.HAS_OWNER_SOURCE.value}(branch)
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN DISTINCT n, {"n" if vertex is HolderVertex.NODE else "holder"} AS holder,
@@ -1148,7 +1148,7 @@ class BulkMergeOwnershipEdgesQuery(Query):
         patterns += [
             f"""
     MATCH (n:Node)-[src:{edge_type.value}]->(child:LineageSet)
-    USING INDEX src:{edge_type.value}(branch)
+    USING INDEX SEEK src:{edge_type.value}(branch)
     WHERE src.branch = $source_branch
     AND src.to IS NULL
     RETURN n, n AS holder,

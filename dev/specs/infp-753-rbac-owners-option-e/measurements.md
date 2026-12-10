@@ -287,7 +287,7 @@ Pull request 1 adds 9 range indexes: `from`, `to` and `branch` on `HAS_OWNER_SOU
 
 - Without the indexes, the count and the merge read every edge of the three types (`DirectedRelationshipTypeScan`).
 - With `USING INDEX`, the plan of `DiffOwnerHoldersQuery` read the whole `branch` index of `HAS_OWNER` and of `HAS_OWNER_SOURCE` (`DirectedRelationshipIndexScan`). It used a seek only for `HAS_SOURCE`. Without the `branch` indexes, the planner used the `from` index, which cost less. With `USING INDEX SEEK`, each read is a seek, so the query now uses this hint.
-- The merge query uses a seek on each of its 8 reads with `USING INDEX`. `USING INDEX SEEK` gives the same 21,961 db hits.
+- The merge query uses a seek on each of its 8 reads with `USING INDEX`. `USING INDEX SEEK` gives the same 21,961 db hits. The query now uses `USING INDEX SEEK`, as the other bulk merge queries do, so that its plan does not depend on the statistics.
 - With the indexes dropped, the queries that name them in a hint still ran. Neo4j ignores a hint that it cannot use, unless `dbms.cypher.hints_error` is set.
 
 ### Limits of these numbers
