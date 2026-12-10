@@ -16,6 +16,7 @@ from infrahub.core.diff.merger.merger import DiffMerger
 from infrahub.core.diff.model.path import BranchTrackingId
 from infrahub.core.diff.repository.repository import DiffRepository
 from infrahub.core.initialization import create_branch
+from infrahub.core.merge.cleared_value_resolver import ClearedValueResolver
 from infrahub.core.merge.constraints import MergeConstraintValidator
 from infrahub.core.merge.graph_merger import GraphMerger
 from infrahub.core.merge.schema_analyzer import MergeSchemaAnalyzer
@@ -110,6 +111,7 @@ class TestDiffCoordinatorLocks:
                     destination_branch=default_branch,
                     diff_repository=diff_repository,
                     schema_manager=registry.schema,
+                    cleared_value_resolver=ClearedValueResolver(),
                 ),
                 constraint_validator=MergeConstraintValidator(
                     branch=diff_branch,

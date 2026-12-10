@@ -14,6 +14,7 @@ from infrahub.core.constants import SYSTEM_USER_ID, BranchSupportType
 from infrahub.core.migrations.schema.node_attribute_add import NodeAttributeAddMigration
 from infrahub.core.migrations.shared import MigrationInput, MigrationResult
 from infrahub.core.schema import SchemaRoot, core_models, internal_schema
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer, SchemaFieldClears
 from infrahub.core.schema.definitions.deprecated import deprecated_models
 from infrahub.core.schema_change.applier import SchemaChangeApplier
 from infrahub.core.schema_change.candidate import SchemaCandidateBuilder
@@ -131,7 +132,12 @@ class OperationBuilderThatFailsUnexpectedly(SchemaOperationBuilder):
     """Raises an error that building operations does not document."""
 
     def build(
-        self, *, branch_schema: SchemaBranch, schema_root: SchemaRoot, default_branch_schema: SchemaBranch
+        self,
+        *,
+        branch_schema: SchemaBranch,
+        schema_root: SchemaRoot,
+        default_branch_schema: SchemaBranch,
+        clears: SchemaFieldClears,
     ) -> SchemaOperationBuildResult:
         raise RuntimeError(UNEXPECTED_FAILURE)
 
@@ -187,7 +193,7 @@ class TestCoreSchemaUpdate:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
-            operation_builder=SchemaOperationBuilder(),
+            operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
             applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=DifferingKindComparer(),
             linker=SchemaCauseLinker(),
@@ -214,7 +220,7 @@ class TestCoreSchemaUpdate:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         candidate_builder = SchemaCandidateBuilder(
-            operation_builder=OperationBuilderThatFailsUnexpectedly(),
+            operation_builder=OperationBuilderThatFailsUnexpectedly(clearer=SchemaFieldClearer()),
             applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
             comparer=SchemaCandidateComparer(),
             linker=SchemaCauseLinker(),

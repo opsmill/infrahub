@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from infrahub.core.schema.cleared_fields import SchemaFieldClearer
 from infrahub.core.schema_change.application_migration_recorder import ApplicationMigrationRecorder
 from infrahub.core.schema_change.application_runner import SchemaChangeApplicationRunner
 from infrahub.core.schema_change.applier import SchemaChangeApplier
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 
 def build_schema_candidate_builder() -> SchemaCandidateBuilder:
     return SchemaCandidateBuilder(
-        operation_builder=SchemaOperationBuilder(),
+        operation_builder=SchemaOperationBuilder(clearer=SchemaFieldClearer()),
         applier=SchemaChangeApplier(processor=SchemaBranchProcessor()),
         comparer=SchemaCandidateComparer(),
         linker=SchemaCauseLinker(),

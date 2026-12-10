@@ -81,7 +81,30 @@ Expected: `GET /api/schema/InfraInterface` and `GET /api/schema/InfraEthernet` b
 
 ## Scenario 7: removing a key keeps the value and warns (FR-012)
 
-1. Load `device.yml` from Scenario 1 with `regex: "^dev-"` on main.
-2. Remove the `regex` line from the file, keep the `parameters` key with nothing in it or remove it too, and load the file again.
+1. Copy `device.yml` from Scenario 1 to `shelf.yml`, change `name: Device` to `name: Shelf`, and load it with `regex: "^dev-"` on main. Scenario 1 leaves `router-1` on main, which does not match `^dev-`, so this scenario uses a node kind that has no nodes.
+2. Remove the `regex` line and the `parameters` line from the file, and load the file again.
 
-Expected: `infrahubctl` reports that the schema is already up to date and prints one warning of type `kept_value` that names `parameters.regex` and `InfraDevice.name`. `GET /api/schema/InfraDevice` still shows the regex. Loading `regex: null` then clears it, as in Scenario 1.
+Expected: `infrahubctl` reports that the schema is already up to date and prints one warning of type `kept_value` that names `parameters.regex` and `InfraShelf.name`. `GET /api/schema/InfraShelf` still shows the regex. Loading `regex: null` then clears it, as in Scenario 1.
+
+## Scenario 8: a key with no value does not clear (FR-013)
+
+1. Load `shelf.yml` from Scenario 7 with `regex: "^dev-"` on main.
+2. Remove the `regex` line and keep the `parameters:` line with nothing under it. Load the file again.
+
+   Expected: the same result as Scenario 7: the schema is already up to date, one `kept_value` warning names `parameters.regex`, and the regex stays.
+
+3. Change the line to `parameters: null` and run `infrahubctl schema format device.yml`.
+
+   Expected: the formatted file still holds `parameters: null`. Loading it clears every parameter of `name`.
+
+4. Write `{name: name, kind: Text, description: }` in flow style for the attribute and run `infrahubctl schema format shelf.yml`.
+
+   Expected: the formatter refuses the file with an error and leaves it unchanged, because writing the empty value as `null` would change what the load does.
+
+## Scenario 9: a `FULL` export keeps a required attribute required (FR-011, SC-005)
+
+1. Write `cabinet.yml` with a node `InfraCabinet` that has a unique attribute `name` of kind `Text` and an attribute `status` of kind `Text` with `optional: false`. Load it on main and create a branch `export-target`. Scenario 1 leaves `router-1` on main without a `status`, so a required `status` cannot be added to `InfraDevice`.
+2. Load the same file with `optional: true` on `status` on `export-target`.
+3. Run `infrahubctl schema export --mode FULL --namespaces Infra --single-file`, then load the written `schema.yml` on `export-target`.
+
+Expected: `GET /api/schema/InfraCabinet?branch=export-target` shows `optional: false` for `status`. With `--mode BRIEF` instead, the export has no `optional` key for `status`, and the attribute stays optional on `export-target`.

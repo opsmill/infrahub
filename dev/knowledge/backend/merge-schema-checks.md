@@ -65,6 +65,11 @@ that only the default branch changed is replaced by the source branch's older va
 that field. Checking that change against the default branch's current data would refuse nodes that the default
 branch's schema allows.
 
+For an allow-listed field (see [schema-load.md](schema-load.md)), `MergeSchemaAnalyzer.get_candidate_schema` gives
+the candidate the source branch's value, `None` included, when the default branch did not change the field since the
+branch was created, so a value cleared on the branch is not replaced by the default branch's value. It loads the
+default branch's schema at the creation of the branch for this only when the schemas differ.
+
 ## Limits
 
 - A schema change made on the default branch is checked against the branch's data only through the candidate schema,
@@ -82,6 +87,11 @@ branch's schema allows.
   `has_schema_changes()` is false: a generic's `uniqueness_constraints` does not reach a node that has uniqueness
   constraints of its own, so no `SchemaNode` changes. The same condition skips the schema update of the default
   branch after the merge. Rebase checks these changes.
+- A value cleared on the branch keeps the default branch's value in the candidate when the default branch changed
+  the same field since the branch was created; for `parameters`, a change to any parameter counts. The diff reports
+  the conflict.
+- When the schema at the creation of the branch cannot be loaded, the candidate of the Schema Integrity check keeps
+  the default branch's value of each field the branch cleared, and a warning names the branch.
 - The Schema Integrity check of a proposed change reads the branch view, so it can pass while the merge of the
   proposed change is refused.
 

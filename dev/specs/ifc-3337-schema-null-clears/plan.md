@@ -13,13 +13,14 @@ A schema author cannot remove a value such as `parameters.regex` by loading the 
 - keeps the stored `optional` value when the file has no `optional` key;
 - makes the merge, rebase and proposed-change checks use the source branch's cleared value when the destination branch did not change the field since the branch was created;
 - reports ignored nulls, and stored values kept because the file leaves out their key, as warnings in the existing response shape, and logs the response warnings in the Git repository sync;
-- makes `infrahubctl schema export` and `infrahubctl schema format --strip-defaults` keep `optional: false` on attributes, because a missing key no longer means `false` (FR-011).
+- makes `infrahubctl schema format --strip-defaults` keep `optional: false` on attributes, because a missing key no longer means `false` (FR-011); the schema export, which runs on the server since #11745, writes `optional: false` in its `FULL` mode and needs no change;
+- makes the SDK drop each key with no value when it reads a schema file, so only a written `null` clears a value, and makes `infrahubctl schema format` write a `null` as `null` (FR-013).
 
 Details and the alternatives considered are in [research.md](research.md).
 
 ## Technical Context
 
-**Language/Version**: Python 3.14 (backend), SDK: the Python versions set by `requires-python` in `python_sdk/pyproject.toml` (two new `SchemaWarningType` values, and `optional: false` kept by the schema export and the schema formatter)
+**Language/Version**: Python 3.14 (backend), SDK: the Python versions set by `requires-python` in `python_sdk/pyproject.toml` (two new `SchemaWarningType` values, `optional: false` kept by the schema formatter, empty keys dropped when a schema file is read, and `null` kept by the schema formatter)
 
 **Primary Dependencies**: FastAPI, Pydantic 2, Prefect, Neo4j driver 6; no new dependency
 
@@ -31,11 +32,11 @@ Details and the alternatives considered are in [research.md](research.md).
 
 **Project Type**: Web service (backend only; no frontend change)
 
-**Performance Goals**: A schema load without any `null` does the same work as today plus one walk of the payload. The merge, rebase and proposed-change checks load the common-ancestor schema only when the source and destination schemas differ. Deciding whether to load it adds no query. The merge and the rebase already load it in that case; the proposed-change check loads it in addition.
+**Performance Goals**: A schema load without any `null` does the same work as today plus one walk of the payload. The merge, rebase and proposed-change checks load the common-ancestor schema only when the hashes of the source and destination schemas differ and `has_schema_changes()` finds a schema change on the source branch. Comparing the hashes needs no query; `has_schema_changes()` runs one diff summary query when they differ. The proposed-change check loads the common-ancestor schema in addition to today's work.
 
 **Constraints**: The response shape of `POST /api/schema/load` does not change. The two new warning types need the matching SDK release, because SDK versions released before this change fail to parse them (research Decision 5).
 
-**Scale/Scope**: About 11 backend modules changed, 2 new modules, 3 SDK modules, 2 regenerated files (`schema/openapi.json`, frontend REST types), 1 docs page, 1 `dev/knowledge/backend/` note, 1 changelog fragment
+**Scale/Scope**: About 11 backend modules changed, 2 new modules, 3 SDK modules, 2 regenerated files (`schema/openapi.json`, frontend REST types), 1 docs page, 1 `dev/knowledge/backend/` note, 2 changelog fragments (the `optional` change has its own, added on 2026-12-04)
 
 ## Constitution Check
 
@@ -79,7 +80,7 @@ dev/specs/ifc-3337-schema-null-clears/
 
 ```text
 backend/infrahub/
-├── api/schema.py                              # SchemaLoadAPI records the nulls; build_candidate_from_submitted_schemas and build_candidate_from_schemas take the clears of each file; the endpoints add candidate.warnings
+├── api/schema.py                              # SchemaLoadAPI keeps the raw payload; the endpoints read the clears with SchemaFieldClearsReader and pass them to build_candidate_from_submitted_schemas and build_candidate_from_schemas; the endpoints add candidate.warnings
 ├── core/schema/
 │   ├── __init__.py                            # SchemaWarningType gets ignored_value and kept_value
 │   └── cleared_fields.py                      # NEW: allow-list, SchemaFieldClears, SchemaFieldClearer (clears and the ignored_value and kept_value warnings), SchemaFieldClearResult
@@ -90,9 +91,9 @@ backend/infrahub/
 ├── core/merge/
 │   ├── builder.py                             # build_branch_merge_orchestrator passes ClearedValueResolver to MergeSchemaAnalyzer
 │   ├── cleared_value_resolver.py              # NEW: ClearedValueResolver
-│   ├── graph_merger.py                        # _validate_constraints awaits get_candidate_schema with its has_schema_changes result
-│   └── schema_analyzer.py                     # takes ClearedValueResolver; get_candidate_schema becomes async and runs it when told the source and destination schemas differ
-├── core/branch/tasks.py                       # rebase_branch passes ClearedValueResolver and awaits get_candidate_schema with schema_differs_from_default_branch
+│   ├── graph_merger.py                        # _validate_constraints awaits get_candidate_schema
+│   └── schema_analyzer.py                     # takes ClearedValueResolver; get_candidate_schema becomes async and runs it when the hashes differ and the source branch changed its schema
+├── core/branch/tasks.py                       # rebase_branch passes ClearedValueResolver and awaits get_candidate_schema
 ├── proposed_change/tasks.py                   # schema integrity check uses MergeSchemaAnalyzer
 └── git/integrator.py                          # import_schema_files logs the response warnings it has not logged already
 
@@ -118,11 +119,11 @@ backend/tests/unit/core/schema_change/test_applier_known_bugs.py         # build
 backend/tests/unit/core/schema_change/test_applier_changed_target.py     # builds SchemaOperationBuilder or SchemaCandidateBuilder
 backend/tests/component/cli/test_core_schema_update.py                   # builds SchemaOperationBuilder
 
-The tests, the benchmark and the core schema update (`cli/db.py::update_core_schema`) that call `from_schema_root` do not change, because the clears default to none there.
+The tests, the benchmark and the core schema update (`cli/db.py::update_core_schema`) that call `from_schema_root` pass an empty `SchemaFieldClears()`, because `clears` is required (revised on 2026-12-07).
 
 python_sdk/infrahub_sdk/schema/__init__.py     # SchemaWarningType gets ignored_value and kept_value
-python_sdk/infrahub_sdk/schema/export.py       # _ATTR_EXPORT_DEFAULTS no longer leaves out optional: false (FR-011)
-python_sdk/infrahub_sdk/ctl/schema_format.py   # ATTRIBUTE_DEFAULTS no longer lists optional, so --strip-defaults keeps it (FR-011)
+python_sdk/infrahub_sdk/ctl/schema_format.py   # ATTRIBUTE_DEFAULTS no longer lists optional, so --strip-defaults keeps it (FR-011); a null is written as null (FR-013)
+python_sdk/infrahub_sdk/yaml.py                # SchemaFile reads with a loader that drops keys with no value (FR-013)
 
 schema/openapi.json                            # regenerated: SchemaWarningType enum
 frontend/app/src/shared/api/rest/types.generated.ts  # regenerated: SchemaWarningType
@@ -134,12 +135,12 @@ changelog/                                     # one towncrier fragment (FR-009)
 
 If the Git repository sync reuses `read_only_field_warnings` to recognize the read-only field warnings, the function moves from `api/schema.py` to `core/schema/` (research Decision 8).
 
-**Structure Decision**: Backend, plus one SDK pull request. The SDK and `infrahubctl` already send `null` unchanged and print the response warnings. The SDK pull request, on the `infrahub-develop` branch, adds the two new warning types to its enum and makes the schema export and the schema formatter keep `optional: false` on attributes (FR-011, research Decision 6). It lands before the submodule pointer is updated here.
+**Structure Decision**: Backend, plus one SDK pull request. The SDK and `infrahubctl` already send `null` unchanged and print the response warnings. The SDK pull request, on the `infrahub-develop` branch, adds the two new warning types to its enum, makes the schema formatter keep `optional: false` on attributes (FR-011, research Decision 6), and makes `SchemaFile` drop keys with no value and the schema formatter keep `null` (FR-013, research Decision 10). The SDK branch builds on the server-side schema export from opsmill/infrahub-sdk-python#1554. It lands before the submodule pointer is updated here.
 
 ## Implementation order
 
-0. The SDK pull request on `infrahub-develop` (the `ignored_value` and `kept_value` warning types, and `optional: false` kept by the schema export and the schema formatter, FR-011), the two warning types in the backend, the submodule pointer update, and the regenerated `schema/openapi.json` and frontend REST types.
-1. Allow-list constant and the payload walk (`SchemaFieldClears.from_payload` and `merge`), with unit tests.
+0. The SDK pull request on `infrahub-develop` (the `ignored_value` and `kept_value` warning types, and `optional: false` kept by the schema formatter, FR-011), the two warning types in the backend, the submodule pointer update, and the regenerated `schema/openapi.json` and frontend REST types.
+1. Allow-list constant and the payload walk (`SchemaFieldClearsReader.read`), with unit tests.
 2. `SchemaFieldClearer`, with unit tests for each field, FR-003, FR-004, FR-005, FR-006 and FR-012.
 3. `SchemaOperationBuilder` (runs the clearer, counts cleared paths as stated), `SchemaCandidate.warnings`, the factory, and the applier test for `None` on each allow-listed field, with unit tests.
 4. `SchemaLoadAPI`, `build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` wiring, with component tests on the load and check endpoints (FR-001, FR-002, FR-006, FR-008, User Story 2, profiles and templates, attributes inherited from a generic, the stored operation with a `null` value).
@@ -147,6 +148,7 @@ If the Git repository sync reuses `read_only_field_warnings` to recognize the re
 6. Git repository sync logging (FR-010).
 7. Integration Docker test for `computed_attribute: null`.
 8. Docs page, changelog fragment (FR-009), `dev/knowledge/backend/` note on how a schema load combines a file with the stored schema.
+9. Added on 2026-12-03, after #11745 and the quickstart walk: on the SDK branch, `SchemaFile` drops keys with no value and the schema formatter keeps `null` (FR-013); then the submodule pointer, a repository sync test for an empty key, and updates to the docs page, the changelog fragment, the knowledge note and the quickstart for FR-011 and FR-013.
 
 ## Exceptions not identified yet
 

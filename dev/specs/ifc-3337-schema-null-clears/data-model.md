@@ -37,11 +37,11 @@ Frozen dataclass. Everything the payload walk records for one schema file.
 | `values_set` | `frozenset[SchemaPath]` | Each allow-listed field that the file sets to a value. A value on the deprecated top-level `regex`, `min_length` or `max_length` is recorded as the matching field inside `parameters` |
 | `listed_elements` | `frozenset[SchemaPath]` | Each attribute and relationship that the file lists, with `path_type` `attribute` or `relationship`, the element name as `field_name`, and no `property_name` (FR-012) |
 | `optional_keys` | `tuple[tuple[str, str, bool \| None], ...]` | `(kind, attribute name, value of the optional key)` for each attribute in the file; `None` when the key is missing |
+| `stored_ids` | `tuple[tuple[SchemaPath, str], ...]` | The `id` that the file gives a node, generic, attribute or relationship, keyed by its path without a property name. A later file's `id` replaces an earlier one for the same path |
 
-Operations:
+`SchemaFieldClears` holds data only. The component `SchemaFieldClearsReader`, in the same module, builds it:
 
-- `from_payload(payload: dict) -> SchemaFieldClears`: walks the raw payload of one file (`nodes`, `generics`, `extensions.nodes`, their `attributes` and `relationships`).
-- `merge(later: SchemaFieldClears) -> SchemaFieldClears`: combines two files in load order (research Decision 4):
+- `read(payloads: Sequence[Mapping[str, Any]]) -> SchemaFieldClears`: walks the raw payload of each file (`nodes`, `generics`, `extensions.nodes`, their `attributes` and `relationships`), then combines the files in load order (research Decision 4):
   - a clear from the earlier file is dropped when the later file's `values_set` contains the same field, and a clear of `parameters` is dropped when it contains any field inside `parameters`;
   - `ignored` of both files is kept;
   - `values_set` and `listed_elements` are the union of both files;
@@ -61,9 +61,9 @@ Component in `backend/infrahub/core/schema/cleared_fields.py`. Takes no collabor
   1. Sets each cleared field in `candidate` to its never-set value (research Decision 3), including the deprecated top-level fields for `parameters` (FR-005). Skips a path whose element is not in `candidate`, and skips a `parameters` clear on a `NumberPool` attribute with an FR-004 warning.
   2. Sets `optional` on each attribute in `optional_keys`: to the recorded value when there is one, otherwise to the value in `before` when the attribute exists there (FR-003, research Decision 6).
   3. Builds the FR-006 warnings from `ignored`, one per field name.
-  4. Builds the FR-012 warnings: for each element in `listed_elements` that exists in `before` and in `candidate` and is not inherited from a generic in `candidate`, and for each allow-listed field path of that element that is in neither `clears` nor `values_set`, one `{kind, field}` entry when the value in `candidate` is not the never-set value. For `parameters`, each field inside it is a path of its own, and a `NumberPool` attribute is skipped. The entries are grouped into one `kept_value` warning per field path.
+  4. Builds the FR-012 warnings: for each element in `listed_elements` that exists in `before` and in `candidate`, and for each allow-listed field path of that element that is in neither `clears` nor `values_set`, one `{kind, field}` entry when the value in `candidate` is not the never-set value. For `parameters`, each field inside it is a path of its own, and a `NumberPool` attribute is skipped. The entries are grouped into one `kept_value` warning per field path.
 
-  Step 4 reads `candidate` after steps 1 and 2, and the combined `clears` and `values_set` that `merge` returns. A value that a clear removed is therefore not reported. A `parameters` clear that `merge` dropped, because a later file sets a field inside `parameters`, does not count as stating the other parameters, so each of them that holds a stored value is reported (spec Edge Cases).
+  Step 4 reads `candidate` after steps 1 and 2, and the combined `clears` and `values_set` that `SchemaFieldClearsReader.read` returns. A value that a clear removed is therefore not reported. A `parameters` clear that the reader dropped, because a later file sets a field inside `parameters`, does not count as stating the other parameters, so each of them that holds a stored value is reported (spec Edge Cases).
 
 ## `SchemaFieldClearResult`
 
@@ -78,8 +78,9 @@ Frozen dataclass in `backend/infrahub/core/schema/cleared_fields.py`. What `Sche
 
 The clears travel next to the files, not inside them (research Decision 2):
 
-- `api/schema.py::build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` take one `SchemaFieldClears` for each file, in the same order as the schemas, as a required parameter. `build_candidate_from_schemas` combines them with `merge` where it combines the schemas.
-- `SchemaCandidateBuilder.from_schema_root` and `SchemaOperationBuilder.build` take the combined clears as a keyword parameter that defaults to no clears.
+- `SchemaLoadAPI` keeps the raw payload of its file. The load and check endpoints pass the payloads of the request, in file order, to `SchemaFieldClearsReader.read`.
+- `api/schema.py::build_candidate_from_submitted_schemas` and `build_candidate_from_schemas` take the combined `SchemaFieldClears` as a required parameter.
+- `SchemaCandidateBuilder.from_schema_root` and `SchemaOperationBuilder.build` take the combined clears as a required keyword parameter. A caller without a schema file payload, such as the core schema update, passes an empty `SchemaFieldClears()`.
 - `SchemaOperationBuilder.build` calls `apply` once, after `direct_load_schema.load_schema(schema=schema_root)` and before it keeps the unprocessed copy of each kind, with `before` set to `branch_schema`.
 - The builder counts a path as stated when the file states it or when it is in `cleared`, so it builds an operation that sets the field to `None` (research Decision 3).
 - `SchemaOperationBuildResult` and `SchemaCandidate` get a `warnings: list[SchemaWarning]` field. `from_schema_root` passes the clearer's warnings on both of its returns, including the early return when the diff is empty, and `from_operations` leaves the list empty.
@@ -92,11 +93,11 @@ The clears travel next to the files, not inside them (research Decision 2):
 Component in `backend/infrahub/core/merge/` used by `MergeSchemaAnalyzer.get_candidate_schema` (research Decision 7). Takes no collaborators. `MergeSchemaAnalyzer` takes it as a required constructor parameter.
 
 - `resolve(candidate: SchemaBranch, source: SchemaBranch, destination: SchemaBranch, common_ancestor: SchemaBranch) -> None`
-  - For each kind present in `source`, `destination` and `common_ancestor`, including the generated profile and template kinds, and each allow-listed field: when `destination` equals `common_ancestor`, set `candidate` to the `source` value. The candidate is not processed again after `update`, so its profile and template kinds are not rebuilt from the nodes, and they copy `parameters` and the other allow-listed fields from them.
-  - `parameters` is compared as one value.
+  - For each kind present in `source`, `destination` and `common_ancestor`, including the generated profile and template kinds, and each allow-listed field: when `destination` equals `common_ancestor`, set `candidate` to the `source` value; when `source` equals `common_ancestor`, set it to the `destination` value; when both changed, leave the value of `update`. Revised on 2026-12-07: before, the resolver handled only the first case, so a merge put back a value that the destination cleared or changed after the source branch was created. The candidate is not processed again after `update`, so its profile and template kinds are not rebuilt from the nodes, and they copy `parameters` and the other allow-listed fields from them.
+  - `parameters` is compared as one value. The deprecated top-level `regex`, `min_length` and `max_length` are resolved as separate fields, because the kinds without these fields in `parameters`, such as `URL`, still read them (revised on 2026-12-07).
   - Skips `parameters` on a `NumberPool` attribute (FR-001), as `SchemaFieldClearer` does.
 
-`get_candidate_schema` calls it only when its caller says the source and destination schemas differ (research Decision 7). The candidate it returns is also the target schema of `calculate_validations` and `calculate_source_validations`, so both the branch-view and the merge-view constraints read the cleared value.
+`get_candidate_schema` calls it only when the hashes of the source and destination schemas differ and `has_schema_changes()` finds a schema change on the source branch (research Decision 7). The candidate it returns is also the target schema of `calculate_validations` and `calculate_source_validations`, so both the branch-view and the merge-view constraints read the cleared value.
 
 ## Stored schema change of a load that clears a field
 
